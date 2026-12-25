@@ -344,6 +344,14 @@ TEST_CASE("Reject invalid panel geometry before changing either board", "[panel]
     CHECK_THROWS_AS(panel_keepouts(p), std::invalid_argument);
     p.separation = PanelTabs{{{20000, 5000, 21000, 5500}}, -1, 100};
     CHECK_THROWS_AS(panel_keepouts(p), std::invalid_argument);
+    p.separation = PanelCuttingDisc{{{20000, 0, 20000, 10000}}, 350, 800};
+    const auto disc_keepouts = panel_keepouts(p);
+    REQUIRE(!disc_keepouts.empty());
+    CHECK(disc_keepouts.front().feature == "cutting_disc[0]");
+    const auto disc_audit = audit_panel(connector_board(), p);
+    CHECK(hit(disc_audit, "cutting_disc[0]", "body"));
+    std::get<PanelCuttingDisc>(p.separation).lines_um[0].x0 = 100;
+    CHECK_THROWS_AS(panel_keepouts(p), std::invalid_argument);
     p = panel();
     p.fiducials.front().half_width_um = std::numeric_limits<double>::quiet_NaN();
     Board board;

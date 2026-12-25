@@ -13,6 +13,9 @@
 //  3. hole-head-clear: stitching vias or non-hole-net copper features
 //     intruding into a configurable screw-head clearance radius around a
 //     mounting hole (scaled by recognized metric drill size when unset).
+//  4. capacitor-stress (plan item 334): two-pad ceramic chip capacitors near
+//     a break line (or board edge as a note when no panel profile is given),
+//     screw hole, or connector. This is a stress risk, not a failure rate.
 
 #include <optional>
 #include <string>
@@ -21,6 +24,7 @@
 
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/panel.hpp"
 #include "kr/placement_io.hpp"
 
 namespace kr {
@@ -29,6 +33,7 @@ enum class AssemblyAuditClass {
     SolderHeatNear,
     HoleCovered,
     HoleHeadClear,
+    CapacitorStress,
 };
 
 const char* assembly_audit_class_name(AssemblyAuditClass cls);
@@ -58,6 +63,16 @@ struct AssemblyPlacementAuditOptions {
     std::optional<double> hole_head_clear_mm;
     double default_m3_head_clear_mm = 3.3;
     bool check_copper_features_in_head_clear = true;
+
+    // 4. capacitor-stress (plan item 334; set cap_stress_mm <= 0 to disable).
+    //    Knowles gives a 5 mm stress zone from a board edge or fixing point.
+    //    cap_stress_angle_deg sets the minimum angle from parallel (0..90 deg);
+    //    default is 45 deg (perpendicular parts only, per the 29-board Kill
+    //    criterion where all angles flagged 48.07% > 25%); ignored for a
+    //    cutting disc (Murata).
+    double cap_stress_mm = 5.0;
+    double cap_stress_angle_deg = 45.0;
+    double cap_stress_min_size_mm = 0.0;
 };
 
 struct AssemblyPlacementFinding {
@@ -65,10 +80,11 @@ struct AssemblyPlacementFinding {
     AssemblyAuditSeverity severity = AssemblyAuditSeverity::Warning;
     bool refusal = false;  // Always false; hole-covered is strictly an assembly-sequence note.
 
-    std::string feature_kind;  // e.g. "smt_part", "module_overhang", "stitching_via", "via", "copper_pad"
-    std::string primary_ref;   // Small SMT part, overhanging module, via label, or copper part
+    std::string feature_kind;  // e.g. "smt_part", "module_overhang", "stitching_via", "via", "copper_pad",
+                               // "v_score", "tabs", "cutting_disc", "board_edge", "screw_hole", "connector"
+    std::string primary_ref;   // Small SMT part, overhanging module, via label, copper part, or chip capacitor
     std::string primary_pad;   // Pad number when applicable
-    std::string secondary_ref; // Heavy thermal-mass part or mounting hole footprint reference
+    std::string secondary_ref; // Heavy pad part, mounting hole, break line, or connector reference
     std::string secondary_pad; // Heavy pad number or mounting hole pad number
     std::string layer;         // Mounting/copper layer (e.g. "F.Cu", "B.Cu")
     std::string net_name;      // Relevant net name (heavy pad net or intruding via/pad net)
@@ -83,9 +99,19 @@ struct AssemblyPlacementFinding {
     //                      center_distance_mm = distance from hole center to part envelope (0 if covered).
     //  * hole-head-clear:  measured_mm = exact edge distance from hole center to via/feature rim in mm;
     //                      center_distance_mm = exact center-to-center distance in mm.
+    //  * capacitor-stress: measured_mm = exact edge distance in mm from capacitor pads to stress feature;
+    //                      center_distance_mm = distance in mm from capacitor center to closest feature point.
     double measured_mm = 0.0;
     std::optional<double> center_distance_mm;
     double threshold_mm = 0.0;
+
+    // Mechanical flex stress details for capacitor-stress (null/empty for other classes).
+    std::optional<double> angle_deg;
+    std::optional<double> angle_limit_deg;
+    std::optional<double> part_size_mm;
+    std::string separation_method;
+    std::string limit_source;
+    bool direction_rule_applied = false;
 
     std::string reason;
 };
@@ -94,8 +120,11 @@ struct AssemblyPlacementCounts {
     int solder_heat_near = 0;
     int hole_covered = 0;
     int hole_head_clear = 0;
+    int capacitor_stress = 0;
 
-    int total() const { return solder_heat_near + hole_covered + hole_head_clear; }
+    int total() const {
+        return solder_heat_near + hole_covered + hole_head_clear + capacitor_stress;
+    }
 };
 
 struct AssemblyPlacementAuditReport {
@@ -103,6 +132,7 @@ struct AssemblyPlacementAuditReport {
     bool read_only = true;
     AssemblyPlacementAuditOptions options;
     AssemblyPlacementCounts counts;
+    int chip_capacitors_checked = 0;
     std::vector<AssemblyPlacementFinding> findings;
 };
 
@@ -118,14 +148,16 @@ double resolve_hole_head_clearance_mm(double drill_mm,
 // PlacementBoard internally). Never modifies pcb or any file on disk.
 AssemblyPlacementAuditReport audit_assembly_placement(
     const KiCadPcb& pcb,
-    const AssemblyPlacementAuditOptions& options = {});
+    const AssemblyPlacementAuditOptions& options = {},
+    const PanelProfile* panel = nullptr);
 
 // Overload accepting a pre-extracted PlacementBoard plus the source KiCadPcb
 // (for zones and vias). Never modifies either input.
 AssemblyPlacementAuditReport audit_assembly_placement(
     const KiCadPcb& pcb,
     const PlacementBoard& placement,
-    const AssemblyPlacementAuditOptions& options = {});
+    const AssemblyPlacementAuditOptions& options = {},
+    const PanelProfile* panel = nullptr);
 
 // Deterministic, locale-independent JSON serialization with sorted keys.
 std::string format_assembly_placement_audit_json(const AssemblyPlacementAuditReport& report);

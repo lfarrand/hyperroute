@@ -28,13 +28,19 @@ struct PanelTabs {
     double part_gap_um = 0;
 };
 
+struct PanelCuttingDisc {
+    std::vector<Box> lines_um;
+    double copper_gap_um = 0;
+    double part_gap_um = 0;
+};
+
 struct PanelFiducial {
     Vec2 centre_um;
     double half_width_um = 0;  // Square that includes the mark and its clear area.
 };
 
 struct PanelProfile {
-    std::variant<PanelVScore, PanelTabs> separation;
+    std::variant<PanelVScore, PanelTabs, PanelCuttingDisc> separation;
     std::vector<Box> rails_um;
     std::vector<Box> neighbours_um;
     std::vector<PanelFiducial> fiducials;

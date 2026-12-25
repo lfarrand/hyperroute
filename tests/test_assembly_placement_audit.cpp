@@ -711,4 +711,410 @@ TEST_CASE("Edge cases: KiCad 10 tenting lists, via-ring mounting holes, headers,
     std::ostringstream out_bad, err_bad;
     CHECK(run_cli({"--pcb-in", "x.kicad_pcb", "--solder-heat-near-mm", "-1"}, out_bad, err_bad) == kExitUsage);
     CHECK(run_cli({"--pcb-in", "x.kicad_pcb", "--hole-head-clear-mm", "-1"}, out_bad, err_bad) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", "x.kicad_pcb", "--cap-stress-mm", "-1"}, out_bad, err_bad) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", "x.kicad_pcb", "--cap-stress-angle-deg", "-1"}, out_bad, err_bad) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", "x.kicad_pcb", "--cap-stress-angle-deg", "95"}, out_bad, err_bad) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", "x.kicad_pcb", "--cap-stress-min-size-mm", "-1"}, out_bad, err_bad) == kExitUsage);
+}
+
+TEST_CASE("capacitor-stress checks parallel/perpendicular limits, panel profiles, cutting disc, and exclusions",
+          "[assembly_placement_audit][capacitor_stress]") {
+    const std::string pcb_text = R"((kicad_pcb (version 20240108) (generator "test")
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+    (44 "Edge.Cuts" user)
+    (47 "F.CrtYd" user)
+    (49 "F.Fab" user)
+  )
+  (net 0 "")
+  (net 1 "VCC")
+  (net 2 "GND")
+  (gr_rect (start 0 0) (end 60 45) (layer "Edge.Cuts"))
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 57 10 0)
+    (property "Reference" "C_PERP_IN")
+    (property "Value" "100n X7R")
+    (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 57 20 90)
+    (property "Reference" "C_PAR_IN")
+    (property "Value" "100n")
+    (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 52 10 0)
+    (property "Reference" "C_PERP_OUT")
+    (property "Value" "100n")
+    (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 52 20 90)
+    (property "Reference" "C_PAR_OUT")
+    (property "Value" "100n")
+    (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 56.5 28 35)
+    (property "Reference" "C_DIAG_55")
+    (property "Value" "100n")
+    (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 56.5 34 55)
+    (property "Reference" "C_DIAG_35")
+    (property "Value" "100n")
+    (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Resistor_SMD:R_0603_1608Metric" (layer "F.Cu") (at 58 15 0)
+    (property "Reference" "R1")
+    (property "Value" "10k")
+    (fp_rect (start -0.8 -0.4) (end 0.8 0.4) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:CP_Elec_4x5.4" (layer "F.Cu") (at 57 25 0)
+    (property "Reference" "C99")
+    (property "Value" "10u Electrolytic")
+    (pad "1" smd rect (at -1.5 0) (size 1.0 1.2) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 1.5 0) (size 1.0 1.2) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 57 5 0)
+    (attr smd dnp)
+    (property "Reference" "C98")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P2.50mm" (layer "F.Cu") (at 57 38 0)
+    (property "Reference" "C97")
+    (property "Value" "100n")
+    (pad "1" thru_hole circle (at -1.25 0) (size 1.4 1.4) (drill 0.8) (layers "*.Cu" "*.Mask") (net 1 "VCC"))
+    (pad "2" thru_hole circle (at 1.25 0) (size 1.4 1.4) (drill 0.8) (layers "*.Cu" "*.Mask") (net 2 "GND"))
+  )
+))";
+
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+
+    // 1. Default options (5 mm, >= 45 deg), no panel profile -> board_edge Note only, resistor/elec/DNP/THT excluded.
+    const auto rep_default = audit_assembly_placement(pcb);
+    CHECK(rep_default.chip_capacitors_checked == 6);
+    REQUIRE(rep_default.counts.capacitor_stress == 2);
+    CHECK(rep_default.findings[0].audit_class == AssemblyAuditClass::CapacitorStress);
+    CHECK(rep_default.findings[0].primary_ref == "C_PERP_IN");
+    CHECK(rep_default.findings[0].secondary_ref == "Edge.Cuts");
+    CHECK(rep_default.findings[0].severity == AssemblyAuditSeverity::Note);
+    CHECK_FALSE(rep_default.findings[0].refusal);
+    CHECK(rep_default.findings[0].separation_method == "board_edge");
+    CHECK(rep_default.findings[0].direction_rule_applied);
+    CHECK(rep_default.findings[0].measured_mm == Catch::Approx(1.8).margin(1e-3));
+    REQUIRE(rep_default.findings[0].angle_deg.has_value());
+    CHECK(*rep_default.findings[0].angle_deg == Catch::Approx(90.0).margin(0.1));
+    REQUIRE(rep_default.findings[0].angle_limit_deg.has_value());
+    CHECK(*rep_default.findings[0].angle_limit_deg == Catch::Approx(45.0));
+    CHECK_THAT(rep_default.findings[0].limit_source, ContainsSubstring("Knowles"));
+    CHECK_THAT(rep_default.findings[0].reason, ContainsSubstring("Note (no panel profile)"));
+    CHECK_THAT(rep_default.findings[0].reason, ContainsSubstring("This is a stress risk, not a failure rate."));
+
+    CHECK(rep_default.findings[1].primary_ref == "C_DIAG_55");
+    REQUIRE(rep_default.findings[1].angle_deg.has_value());
+    CHECK(*rep_default.findings[1].angle_deg == Catch::Approx(55.0).margin(0.2));
+
+    // Unified audit without a panel profile must not fail the board verdict.
+    const auto unified_no_panel = run_unified_board_audit(pcb);
+    CHECK(unified_no_panel.verdict.verdict != BoardVerdict::DrcFailed);
+
+    // 2. All-angles mode (angle_deg = 0) reports parallel inside limit too, sorted near & perpendicular first.
+    AssemblyPlacementAuditOptions all_angles;
+    all_angles.cap_stress_angle_deg = 0.0;
+    const auto rep_all = audit_assembly_placement(pcb, all_angles);
+    REQUIRE(rep_all.counts.capacitor_stress == 4);
+    CHECK(rep_all.findings[0].primary_ref == "C_PERP_IN");   // perpendicular, 1.8 mm
+    CHECK(rep_all.findings[1].primary_ref == "C_DIAG_55");   // perpendicular (55 deg)
+    CHECK(rep_all.findings[2].primary_ref == "C_PAR_IN");    // non-perpendicular, nearer (2.55 mm, 0 deg)
+    CHECK(rep_all.findings[3].primary_ref == "C_DIAG_35");   // non-perpendicular, farther (2.76 mm, 35 deg)
+    REQUIRE(rep_all.findings[2].angle_deg.has_value());
+    CHECK(*rep_all.findings[2].angle_deg == Catch::Approx(0.0).margin(0.1));
+    REQUIRE(rep_all.findings[3].angle_deg.has_value());
+    CHECK(*rep_all.findings[3].angle_deg == Catch::Approx(35.0).margin(0.2));
+
+    // 3. Panel profile with V-score emits Warning (not Note) on v_score[0].
+    PanelProfile vscore_profile;
+    vscore_profile.separation = PanelVScore{{{60000, 0, 60000, 40000}}, 350, 800};
+    const auto rep_vscore = audit_assembly_placement(pcb, {}, &vscore_profile);
+    REQUIRE(rep_vscore.counts.capacitor_stress == 2);
+    CHECK(rep_vscore.findings[0].severity == AssemblyAuditSeverity::Warning);
+    CHECK(rep_vscore.findings[0].separation_method == "v_score");
+    CHECK(rep_vscore.findings[0].secondary_ref == "v_score[0]");
+    CHECK(rep_vscore.findings[0].direction_rule_applied);
+
+    // 4. Panel profile with breakaway tabs checks only tab locations.
+    PanelProfile tab_profile;
+    tab_profile.separation = PanelTabs{{{60000, 8000, 61000, 12000}}, 200, 500};
+    const auto rep_tabs = audit_assembly_placement(pcb, {}, &tab_profile);
+    REQUIRE(rep_tabs.counts.capacitor_stress == 1);
+    CHECK(rep_tabs.findings[0].primary_ref == "C_PERP_IN");
+    CHECK(rep_tabs.findings[0].separation_method == "tabs");
+    CHECK(rep_tabs.findings[0].secondary_ref == "tab[0]");
+    CHECK(rep_tabs.findings[0].severity == AssemblyAuditSeverity::Warning);
+
+    // 5. Panel profile with cutting disc ignores the direction rule (Murata): parallel C_PAR_IN is flagged too!
+    PanelProfile disc_profile;
+    disc_profile.separation = PanelCuttingDisc{{{60000, 0, 60000, 40000}}, 350, 800};
+    const auto rep_disc = audit_assembly_placement(pcb, {}, &disc_profile);
+    REQUIRE(rep_disc.counts.capacitor_stress == 4);
+    bool saw_par_in = false;
+    for (const auto& f : rep_disc.findings) {
+        CHECK(f.separation_method == "cutting_disc");
+        CHECK(f.secondary_ref == "cutting_disc[0]");
+        CHECK(f.severity == AssemblyAuditSeverity::Warning);
+        CHECK_FALSE(f.direction_rule_applied);
+        CHECK_FALSE(f.angle_limit_deg.has_value());
+        CHECK_THAT(f.reason, ContainsSubstring("direction rule is not valid for a cutting disc"));
+        CHECK_THAT(f.reason, ContainsSubstring("This is a stress risk, not a failure rate."));
+        if (f.primary_ref == "C_PAR_IN") saw_par_in = true;
+    }
+    CHECK(saw_par_in);
+}
+
+TEST_CASE("capacitor-stress handles curved edges and stress-relief slots between part and edge",
+          "[assembly_placement_audit][capacitor_stress]") {
+    // 1. Curved edge (circular board of radius 20 mm centered at (50, 50)).
+    const std::string curved_pcb_text = R"((kicad_pcb (version 20240108) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user) (49 "F.Fab" user))
+  (net 0 "") (net 1 "VCC") (net 2 "GND")
+  (gr_circle (center 50 50) (end 70 50) (layer "Edge.Cuts"))
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 62.0208 62.0208 -45)
+    (property "Reference" "C_RADIAL")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 62.0208 37.9792 -45)
+    (property "Reference" "C_TANGENT")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 50 50 0)
+    (property "Reference" "C_CENTER")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+))";
+    const KiCadPcb curved_pcb = read_kicad_pcb(curved_pcb_text);
+    const auto rep_curved = audit_assembly_placement(curved_pcb);
+    CHECK(rep_curved.chip_capacitors_checked == 3);
+    REQUIRE(rep_curved.counts.capacitor_stress == 1);
+    CHECK(rep_curved.findings[0].primary_ref == "C_RADIAL");
+    REQUIRE(rep_curved.findings[0].angle_deg.has_value());
+    CHECK(*rep_curved.findings[0].angle_deg == Catch::Approx(90.0).margin(1.0));
+    CHECK(rep_curved.findings[0].measured_mm < 3.0);
+
+    AssemblyPlacementAuditOptions curved_all;
+    curved_all.cap_stress_angle_deg = 0.0;
+    const auto rep_curved_all = audit_assembly_placement(curved_pcb, curved_all);
+    REQUIRE(rep_curved_all.counts.capacitor_stress == 2);
+    CHECK(rep_curved_all.findings[0].primary_ref == "C_RADIAL");
+    CHECK(rep_curved_all.findings[1].primary_ref == "C_TANGENT");
+    REQUIRE(rep_curved_all.findings[1].angle_deg.has_value());
+    CHECK(*rep_curved_all.findings[1].angle_deg == Catch::Approx(0.0).margin(1.5));
+
+    // 2. Stress-relief slot (interior Edge.Cuts cutout) between part and edge/V-score.
+    const std::string slot_pcb_text = R"((kicad_pcb (version 20240108) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user) (49 "F.Fab" user))
+  (net 0 "") (net 1 "VCC") (net 2 "GND")
+  (gr_rect (start 0 0) (end 60 45) (layer "Edge.Cuts"))
+  (gr_rect (start 58.2 14) (end 58.8 26) (layer "Edge.Cuts"))
+  (gr_circle (center 58.5 34) (end 58.9 34) (layer "Edge.Cuts"))
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 56.5 20 0)
+    (property "Reference" "C_SHIELDED")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 56.5 8 0)
+    (property "Reference" "C_UNSHIELDED")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 56.5 34 0)
+    (property "Reference" "C_SMALL_HOLE")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+))";
+    const KiCadPcb slot_pcb = read_kicad_pcb(slot_pcb_text);
+    const auto rep_slot = audit_assembly_placement(slot_pcb);
+    CHECK(rep_slot.chip_capacitors_checked == 3);
+    REQUIRE(rep_slot.counts.capacitor_stress == 2);
+    // C_SHIELDED is blocked by the 12 mm stress-relief slot; C_UNSHIELDED and C_SMALL_HOLE are exposed.
+    bool saw_shielded = false, saw_unshielded = false, saw_small_hole = false;
+    for (const auto& f : rep_slot.findings) {
+        if (f.primary_ref == "C_SHIELDED") saw_shielded = true;
+        if (f.primary_ref == "C_UNSHIELDED") saw_unshielded = true;
+        if (f.primary_ref == "C_SMALL_HOLE") saw_small_hole = true;
+    }
+    CHECK_FALSE(saw_shielded);
+    CHECK(saw_unshielded);
+    CHECK(saw_small_hole);
+
+    // Same slot shields C_SHIELDED from a V-score panel break line along x=60.
+    PanelProfile vp;
+    vp.separation = PanelVScore{{{60000, 0, 60000, 40000}}, 350, 800};
+    const auto rep_slot_vscore = audit_assembly_placement(slot_pcb, {}, &vp);
+    CHECK(rep_slot_vscore.counts.capacitor_stress == 2);
+    for (const auto& f : rep_slot_vscore.findings) {
+        CHECK(f.primary_ref != "C_SHIELDED");
+        CHECK(f.separation_method == "v_score");
+    }
+}
+
+TEST_CASE("capacitor-stress measures screw holes, connectors, package size filter, and CLI options",
+          "[assembly_placement_audit][capacitor_stress]") {
+    const std::string pcb_text = R"((kicad_pcb (version 20240108) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user) (47 "F.CrtYd" user) (49 "F.Fab" user))
+  (net 0 "") (net 1 "VCC") (net 2 "GND")
+  (gr_rect (start 0 0) (end 100 80) (layer "Edge.Cuts"))
+
+  (footprint "MountingHole:MountingHole_3.2mm_M3" (layer "F.Cu") (at 30 40)
+    (property "Reference" "MH1")
+    (property "Value" "M3")
+    (pad "1" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 35 40 0)
+    (property "Reference" "C_SCREW_RAD")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0603_1608Metric" (layer "F.Cu") (at 25 40 90)
+    (property "Reference" "C_SCREW_TAN")
+    (property "Value" "100n")
+    (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical" (layer "F.Cu") (at 70 40)
+    (property "Reference" "J1")
+    (property "Value" "Conn_01x04")
+    (fp_rect (start -1.27 -1.27) (end 1.27 8.89) (layer "F.Fab"))
+    (pad "1" thru_hole rect (at 0 0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 1 "VCC"))
+    (pad "2" thru_hole circle (at 0 2.54) (size 1.7 1.7) (drill 1.0) (layers "*.Cu" "*.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_1206_3216Metric" (layer "F.Cu") (at 74.5 40 0)
+    (property "Reference" "C_CONN_1206")
+    (property "Value" "10u X7R")
+    (fp_rect (start -1.6 -0.8) (end 1.6 0.8) (layer "F.Fab"))
+    (pad "1" smd rect (at -1.475 0) (size 1.15 1.8) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 1.475 0) (size 1.15 1.8) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+
+  (footprint "Capacitor_SMD:C_0402_1005Metric" (layer "F.Cu") (at 65.5 40 0)
+    (property "Reference" "C_CONN_0402")
+    (property "Value" "100n")
+    (fp_rect (start -0.5 -0.25) (end 0.5 0.25) (layer "F.Fab"))
+    (pad "1" smd rect (at -0.48 0) (size 0.56 0.62) (layers "F.Cu" "F.Paste" "F.Mask") (net 1 "VCC"))
+    (pad "2" smd rect (at 0.48 0) (size 0.56 0.62) (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "GND"))
+  )
+))";
+
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    const auto rep = audit_assembly_placement(pcb);
+    CHECK(rep.chip_capacitors_checked == 4);
+    REQUIRE(rep.counts.capacitor_stress == 3);
+
+    bool saw_screw = false, saw_1206 = false, saw_0402 = false;
+    for (const auto& f : rep.findings) {
+        if (f.audit_class != AssemblyAuditClass::CapacitorStress) continue;
+        CHECK(f.severity == AssemblyAuditSeverity::Warning);
+        CHECK_THAT(f.reason, ContainsSubstring("This is a stress risk, not a failure rate."));
+        if (f.primary_ref == "C_SCREW_RAD") {
+            saw_screw = true;
+            CHECK(f.feature_kind == "screw_hole");
+            CHECK(f.secondary_ref == "MH1");
+            REQUIRE(f.angle_deg.has_value());
+            CHECK(*f.angle_deg == Catch::Approx(90.0).margin(0.1));
+        } else if (f.primary_ref == "C_CONN_1206") {
+            saw_1206 = true;
+            CHECK(f.feature_kind == "connector");
+            CHECK(f.secondary_ref == "J1");
+            REQUIRE(f.part_size_mm.has_value());
+            CHECK(*f.part_size_mm == Catch::Approx(3.2).margin(0.01));
+        } else if (f.primary_ref == "C_CONN_0402") {
+            saw_0402 = true;
+            CHECK(f.feature_kind == "connector");
+            REQUIRE(f.part_size_mm.has_value());
+            CHECK(*f.part_size_mm == Catch::Approx(1.0).margin(0.01));
+        }
+    }
+    CHECK(saw_screw);
+    CHECK(saw_1206);
+    CHECK(saw_0402);
+
+    // CLI options: min-size filter keeps 1206 only; cap-stress-mm 0 disables check.
+    TempDir tmp("cap_stress_cli");
+    const auto pcb_path = tmp.at("board.kicad_pcb");
+    write_file_bytes(pcb_path, pcb_text);
+    const std::string sha_before = sha256_hex(read_file_bytes(pcb_path));
+
+    const auto j_size = tmp.at("size.json");
+    const auto h_size = tmp.at("size.html");
+    const auto j_off = tmp.at("off.json");
+    std::ostringstream o1, e1, o2, e2;
+    const int rc1 = run_cli({"--pcb-in", pcb_path.string(),
+                             "--cap-stress-mm", "6.0",
+                             "--cap-stress-angle-deg", "45",
+                             "--cap-stress-min-size-mm", "2.0",
+                             "--audit-json", j_size.string(),
+                             "--report-html", h_size.string()}, o1, e1);
+    const int rc2 = run_cli({"--pcb-in", pcb_path.string(),
+                             "--cap-stress-mm", "0",
+                             "--audit-json", j_off.string()}, o2, e2);
+    CHECK(rc1 == 2);  // Unrouted synthetic board -> incomplete, never drc-failed (3) or hard error (1).
+    CHECK(rc2 == 2);
+    CHECK(sha256_hex(read_file_bytes(pcb_path)) == sha_before);
+
+    const std::string js = read_file_bytes(j_size);
+    const std::string hs = read_file_bytes(h_size);
+    const std::string jo = read_file_bytes(j_off);
+    CHECK_THAT(js, ContainsSubstring("\"capacitor_stress\":1"));
+    CHECK_THAT(js, ContainsSubstring("\"chip_capacitors_checked\": 1"));
+    CHECK_THAT(js, ContainsSubstring("\"C_CONN_1206\""));
+    CHECK_THAT(js, ContainsSubstring("\"cap_stress_mm\":6.0000"));
+    CHECK_THAT(js, ContainsSubstring("\"cap_stress_angle_deg\":45.00"));
+    CHECK_THAT(js, ContainsSubstring("\"cap_stress_min_size_mm\":2.0000"));
+    CHECK_THAT(js, ContainsSubstring("This is a stress risk, not a failure rate."));
+    CHECK_THAT(hs, ContainsSubstring("capacitor-stress=<strong>1</strong>"));
+    CHECK_THAT(hs, ContainsSubstring("stress risk, not a failure rate"));
+    CHECK_THAT(jo, ContainsSubstring("\"capacitor_stress\":0"));
 }

@@ -1,0 +1,1442 @@
+{
+  "10mm_all": {
+    "boards": {
+      "StickHub": {
+        "by_kind": {
+          "board_edge": 37,
+          "connector": 37,
+          "screw_hole": 19
+        },
+        "checked": 37,
+        "findings": 93,
+        "suite": "demo",
+        "unique_caps": 37,
+        "verdict": "drc-failed"
+      },
+      "cap_chain": {
+        "by_kind": {
+          "board_edge": 2,
+          "connector": 2,
+          "screw_hole": 0
+        },
+        "checked": 2,
+        "findings": 4,
+        "suite": "krt",
+        "unique_caps": 2,
+        "verdict": "incomplete"
+      },
+      "complex_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "ecc83-pp": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "esp_prog": {
+        "by_kind": {
+          "board_edge": 4,
+          "connector": 4,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 8,
+        "suite": "krt",
+        "unique_caps": 4,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_fresh": {
+        "by_kind": {
+          "board_edge": 12,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 12,
+        "suite": "krt",
+        "unique_caps": 12,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_human": {
+        "by_kind": {
+          "board_edge": 12,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 12,
+        "suite": "krt",
+        "unique_caps": 12,
+        "verdict": "drc-failed"
+      },
+      "fb_t2q_pairs": {
+        "by_kind": {
+          "board_edge": 12,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 12,
+        "suite": "krt",
+        "unique_caps": 12,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_pairs2": {
+        "by_kind": {
+          "board_edge": 12,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 12,
+        "suite": "krt",
+        "unique_caps": 12,
+        "verdict": "incomplete"
+      },
+      "flat_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "glasgow_revC": {
+        "by_kind": {
+          "board_edge": 25,
+          "connector": 72,
+          "screw_hole": 13
+        },
+        "checked": 91,
+        "findings": 110,
+        "suite": "krt",
+        "unique_caps": 77,
+        "verdict": "incomplete"
+      },
+      "haasoscope_pro_max_test": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "interf_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "kit-dev-coldfire-xilinx_5213": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 33,
+          "screw_hole": 12
+        },
+        "checked": 49,
+        "findings": 45,
+        "suite": "demo",
+        "unique_caps": 36,
+        "verdict": "complete-clean"
+      },
+      "lvds_converter_dualclk": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 4,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 4,
+        "verdict": "incomplete"
+      },
+      "multichannel_mixer-unrouted": {
+        "by_kind": {
+          "board_edge": 3,
+          "connector": 3,
+          "screw_hole": 0
+        },
+        "checked": 29,
+        "findings": 6,
+        "suite": "demo",
+        "unique_caps": 5,
+        "verdict": "incomplete"
+      },
+      "orangecrab_ext_pll": {
+        "by_kind": {
+          "board_edge": 70,
+          "connector": 75,
+          "screw_hole": 29
+        },
+        "checked": 75,
+        "findings": 174,
+        "suite": "krt",
+        "unique_caps": 75,
+        "verdict": "drc-failed"
+      },
+      "pic_programmer": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "qfn_csi_underpad_diff": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_diffpair_escape": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_interior_pads": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_underpad_coupling": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "rp2350_fpga_eensy_prePlane": {
+        "by_kind": {
+          "board_edge": 28,
+          "connector": 8,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 36,
+        "suite": "krt",
+        "unique_caps": 28,
+        "verdict": "incomplete"
+      },
+      "sonde_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "splitflap_driver": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 10,
+          "screw_hole": 0
+        },
+        "checked": 10,
+        "findings": 15,
+        "suite": "krt",
+        "unique_caps": 10,
+        "verdict": "incomplete"
+      },
+      "tigard": {
+        "by_kind": {
+          "board_edge": 7,
+          "connector": 20,
+          "screw_hole": 2
+        },
+        "checked": 26,
+        "findings": 29,
+        "suite": "krt",
+        "unique_caps": 21,
+        "verdict": "incomplete"
+      },
+      "ulx3s": {
+        "by_kind": {
+          "board_edge": 14,
+          "connector": 41,
+          "screw_hole": 14
+        },
+        "checked": 70,
+        "findings": 69,
+        "suite": "krt",
+        "unique_caps": 42,
+        "verdict": "incomplete"
+      },
+      "video": {
+        "by_kind": {
+          "board_edge": 19,
+          "connector": 5,
+          "screw_hole": 0
+        },
+        "checked": 69,
+        "findings": 24,
+        "suite": "demo",
+        "unique_caps": 22,
+        "verdict": "drc-failed"
+      },
+      "watchy": {
+        "by_kind": {
+          "board_edge": 11,
+          "connector": 23,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 34,
+        "suite": "krt",
+        "unique_caps": 26,
+        "verdict": "incomplete"
+      }
+    },
+    "by_kind": {
+      "board_edge": 274,
+      "connector": 337,
+      "screw_hole": 89
+    },
+    "checked": 570,
+    "findings": 700,
+    "unique_caps": 437
+  },
+  "10mm_perp": {
+    "boards": {
+      "StickHub": {
+        "by_kind": {
+          "board_edge": 35,
+          "connector": 37,
+          "screw_hole": 3
+        },
+        "checked": 37,
+        "findings": 75,
+        "suite": "demo",
+        "unique_caps": 37,
+        "verdict": "drc-failed"
+      },
+      "cap_chain": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 2,
+          "screw_hole": 0
+        },
+        "checked": 2,
+        "findings": 2,
+        "suite": "krt",
+        "unique_caps": 2,
+        "verdict": "incomplete"
+      },
+      "complex_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "ecc83-pp": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "esp_prog": {
+        "by_kind": {
+          "board_edge": 3,
+          "connector": 4,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 7,
+        "suite": "krt",
+        "unique_caps": 4,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_fresh": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_human": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "drc-failed"
+      },
+      "fb_t2q_pairs": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_pairs2": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "incomplete"
+      },
+      "flat_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "glasgow_revC": {
+        "by_kind": {
+          "board_edge": 10,
+          "connector": 51,
+          "screw_hole": 7
+        },
+        "checked": 91,
+        "findings": 68,
+        "suite": "krt",
+        "unique_caps": 58,
+        "verdict": "incomplete"
+      },
+      "haasoscope_pro_max_test": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "interf_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "kit-dev-coldfire-xilinx_5213": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 18,
+          "screw_hole": 10
+        },
+        "checked": 49,
+        "findings": 28,
+        "suite": "demo",
+        "unique_caps": 25,
+        "verdict": "complete-clean"
+      },
+      "lvds_converter_dualclk": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 4,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 4,
+        "suite": "krt",
+        "unique_caps": 4,
+        "verdict": "incomplete"
+      },
+      "multichannel_mixer-unrouted": {
+        "by_kind": {
+          "board_edge": 3,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 29,
+        "findings": 3,
+        "suite": "demo",
+        "unique_caps": 3,
+        "verdict": "incomplete"
+      },
+      "orangecrab_ext_pll": {
+        "by_kind": {
+          "board_edge": 46,
+          "connector": 54,
+          "screw_hole": 13
+        },
+        "checked": 75,
+        "findings": 113,
+        "suite": "krt",
+        "unique_caps": 67,
+        "verdict": "drc-failed"
+      },
+      "pic_programmer": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "qfn_csi_underpad_diff": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_diffpair_escape": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_interior_pads": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_underpad_coupling": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "rp2350_fpga_eensy_prePlane": {
+        "by_kind": {
+          "board_edge": 25,
+          "connector": 2,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 27,
+        "suite": "krt",
+        "unique_caps": 27,
+        "verdict": "incomplete"
+      },
+      "sonde_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "splitflap_driver": {
+        "by_kind": {
+          "board_edge": 4,
+          "connector": 8,
+          "screw_hole": 0
+        },
+        "checked": 10,
+        "findings": 12,
+        "suite": "krt",
+        "unique_caps": 8,
+        "verdict": "incomplete"
+      },
+      "tigard": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 15,
+          "screw_hole": 1
+        },
+        "checked": 26,
+        "findings": 17,
+        "suite": "krt",
+        "unique_caps": 15,
+        "verdict": "incomplete"
+      },
+      "ulx3s": {
+        "by_kind": {
+          "board_edge": 6,
+          "connector": 26,
+          "screw_hole": 6
+        },
+        "checked": 70,
+        "findings": 38,
+        "suite": "krt",
+        "unique_caps": 32,
+        "verdict": "incomplete"
+      },
+      "video": {
+        "by_kind": {
+          "board_edge": 9,
+          "connector": 4,
+          "screw_hole": 0
+        },
+        "checked": 69,
+        "findings": 13,
+        "suite": "demo",
+        "unique_caps": 12,
+        "verdict": "drc-failed"
+      },
+      "watchy": {
+        "by_kind": {
+          "board_edge": 6,
+          "connector": 18,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 24,
+        "suite": "krt",
+        "unique_caps": 21,
+        "verdict": "incomplete"
+      }
+    },
+    "by_kind": {
+      "board_edge": 168,
+      "connector": 243,
+      "screw_hole": 40
+    },
+    "checked": 570,
+    "findings": 451,
+    "unique_caps": 335
+  },
+  "5mm_all": {
+    "boards": {
+      "StickHub": {
+        "by_kind": {
+          "board_edge": 22,
+          "connector": 37,
+          "screw_hole": 11
+        },
+        "checked": 37,
+        "findings": 70,
+        "suite": "demo",
+        "unique_caps": 37,
+        "verdict": "drc-failed"
+      },
+      "cap_chain": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 2,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "complex_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "ecc83-pp": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "esp_prog": {
+        "by_kind": {
+          "board_edge": 4,
+          "connector": 1,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 4,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_fresh": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_human": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "drc-failed"
+      },
+      "fb_t2q_pairs": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_pairs2": {
+        "by_kind": {
+          "board_edge": 5,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 5,
+        "suite": "krt",
+        "unique_caps": 5,
+        "verdict": "incomplete"
+      },
+      "flat_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "glasgow_revC": {
+        "by_kind": {
+          "board_edge": 9,
+          "connector": 39,
+          "screw_hole": 3
+        },
+        "checked": 91,
+        "findings": 51,
+        "suite": "krt",
+        "unique_caps": 48,
+        "verdict": "incomplete"
+      },
+      "haasoscope_pro_max_test": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "interf_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "kit-dev-coldfire-xilinx_5213": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 15,
+          "screw_hole": 1
+        },
+        "checked": 49,
+        "findings": 16,
+        "suite": "demo",
+        "unique_caps": 16,
+        "verdict": "complete-clean"
+      },
+      "lvds_converter_dualclk": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "multichannel_mixer-unrouted": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 29,
+        "findings": 1,
+        "suite": "demo",
+        "unique_caps": 1,
+        "verdict": "incomplete"
+      },
+      "orangecrab_ext_pll": {
+        "by_kind": {
+          "board_edge": 27,
+          "connector": 54,
+          "screw_hole": 12
+        },
+        "checked": 75,
+        "findings": 93,
+        "suite": "krt",
+        "unique_caps": 59,
+        "verdict": "drc-failed"
+      },
+      "pic_programmer": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "qfn_csi_underpad_diff": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_diffpair_escape": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_interior_pads": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_underpad_coupling": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "rp2350_fpga_eensy_prePlane": {
+        "by_kind": {
+          "board_edge": 15,
+          "connector": 3,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 18,
+        "suite": "krt",
+        "unique_caps": 15,
+        "verdict": "incomplete"
+      },
+      "sonde_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "splitflap_driver": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 6,
+          "screw_hole": 0
+        },
+        "checked": 10,
+        "findings": 6,
+        "suite": "krt",
+        "unique_caps": 6,
+        "verdict": "incomplete"
+      },
+      "tigard": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 13,
+          "screw_hole": 1
+        },
+        "checked": 26,
+        "findings": 15,
+        "suite": "krt",
+        "unique_caps": 13,
+        "verdict": "incomplete"
+      },
+      "ulx3s": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 22,
+          "screw_hole": 5
+        },
+        "checked": 70,
+        "findings": 28,
+        "suite": "krt",
+        "unique_caps": 25,
+        "verdict": "incomplete"
+      },
+      "video": {
+        "by_kind": {
+          "board_edge": 9,
+          "connector": 3,
+          "screw_hole": 0
+        },
+        "checked": 69,
+        "findings": 12,
+        "suite": "demo",
+        "unique_caps": 12,
+        "verdict": "drc-failed"
+      },
+      "watchy": {
+        "by_kind": {
+          "board_edge": 3,
+          "connector": 17,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 20,
+        "suite": "krt",
+        "unique_caps": 18,
+        "verdict": "incomplete"
+      }
+    },
+    "by_kind": {
+      "board_edge": 112,
+      "connector": 210,
+      "screw_hole": 33
+    },
+    "checked": 570,
+    "findings": 355,
+    "unique_caps": 274
+  },
+  "5mm_perp": {
+    "boards": {
+      "StickHub": {
+        "by_kind": {
+          "board_edge": 21,
+          "connector": 35,
+          "screw_hole": 2
+        },
+        "checked": 37,
+        "findings": 58,
+        "suite": "demo",
+        "unique_caps": 37,
+        "verdict": "drc-failed"
+      },
+      "cap_chain": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 2,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "complex_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "ecc83-pp": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "esp_prog": {
+        "by_kind": {
+          "board_edge": 3,
+          "connector": 1,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 4,
+        "suite": "krt",
+        "unique_caps": 3,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_fresh": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_human": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "drc-failed"
+      },
+      "fb_t2q_pairs": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "fb_t2q_pairs2": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 12,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "flat_hierarchy": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "glasgow_revC": {
+        "by_kind": {
+          "board_edge": 2,
+          "connector": 22,
+          "screw_hole": 1
+        },
+        "checked": 91,
+        "findings": 25,
+        "suite": "krt",
+        "unique_caps": 25,
+        "verdict": "incomplete"
+      },
+      "haasoscope_pro_max_test": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "interf_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "kit-dev-coldfire-xilinx_5213": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 2,
+          "screw_hole": 0
+        },
+        "checked": 49,
+        "findings": 2,
+        "suite": "demo",
+        "unique_caps": 2,
+        "verdict": "complete-clean"
+      },
+      "lvds_converter_dualclk": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 4,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "multichannel_mixer-unrouted": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 29,
+        "findings": 1,
+        "suite": "demo",
+        "unique_caps": 1,
+        "verdict": "incomplete"
+      },
+      "orangecrab_ext_pll": {
+        "by_kind": {
+          "board_edge": 15,
+          "connector": 34,
+          "screw_hole": 5
+        },
+        "checked": 75,
+        "findings": 54,
+        "suite": "krt",
+        "unique_caps": 43,
+        "verdict": "drc-failed"
+      },
+      "pic_programmer": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "demo",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "qfn_csi_underpad_diff": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_diffpair_escape": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_interior_pads": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "qfn_underpad_coupling": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "complete-clean"
+      },
+      "rp2350_fpga_eensy_prePlane": {
+        "by_kind": {
+          "board_edge": 14,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 14,
+        "suite": "krt",
+        "unique_caps": 14,
+        "verdict": "incomplete"
+      },
+      "sonde_u": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 0,
+          "screw_hole": 0
+        },
+        "checked": 0,
+        "findings": 0,
+        "suite": "krt",
+        "unique_caps": 0,
+        "verdict": "incomplete"
+      },
+      "splitflap_driver": {
+        "by_kind": {
+          "board_edge": 0,
+          "connector": 4,
+          "screw_hole": 0
+        },
+        "checked": 10,
+        "findings": 4,
+        "suite": "krt",
+        "unique_caps": 4,
+        "verdict": "incomplete"
+      },
+      "tigard": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 11,
+          "screw_hole": 0
+        },
+        "checked": 26,
+        "findings": 12,
+        "suite": "krt",
+        "unique_caps": 11,
+        "verdict": "incomplete"
+      },
+      "ulx3s": {
+        "by_kind": {
+          "board_edge": 1,
+          "connector": 13,
+          "screw_hole": 0
+        },
+        "checked": 70,
+        "findings": 14,
+        "suite": "krt",
+        "unique_caps": 14,
+        "verdict": "incomplete"
+      },
+      "video": {
+        "by_kind": {
+          "board_edge": 2,
+          "connector": 3,
+          "screw_hole": 0
+        },
+        "checked": 69,
+        "findings": 5,
+        "suite": "demo",
+        "unique_caps": 5,
+        "verdict": "drc-failed"
+      },
+      "watchy": {
+        "by_kind": {
+          "board_edge": 3,
+          "connector": 13,
+          "screw_hole": 0
+        },
+        "checked": 28,
+        "findings": 16,
+        "suite": "krt",
+        "unique_caps": 14,
+        "verdict": "incomplete"
+      }
+    },
+    "by_kind": {
+      "board_edge": 63,
+      "connector": 138,
+      "screw_hole": 8
+    },
+    "checked": 570,
+    "findings": 209,
+    "unique_caps": 173
+  }
+}

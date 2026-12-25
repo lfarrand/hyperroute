@@ -8,9 +8,14 @@
 #include <cstdio>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <tuple>
 #include <utility>
+
+#include "kr/commutation_loop.hpp"
+#include "kr/decoupling_names.hpp"
+#include "kr/region_infer.hpp"
 
 namespace kr {
 
@@ -316,6 +321,425 @@ bool hint_contains_metric(std::string_view lower_text, std::string_view token) {
     return false;
 }
 
+bool ref_has_prefix_digit(std::string_view ref_low, std::string_view prefix_low) {
+    if (ref_low.size() <= prefix_low.size()) return false;
+    if (ref_low.compare(0, prefix_low.size(), prefix_low) != 0) return false;
+    return std::isdigit(static_cast<unsigned char>(ref_low[prefix_low.size()])) != 0;
+}
+
+bool contains_digit_token(std::string_view lower_text, std::string_view token) {
+    std::size_t pos = lower_text.find(token);
+    while (pos != std::string_view::npos) {
+        const bool left_ok = (pos == 0) || !std::isdigit(static_cast<unsigned char>(lower_text[pos - 1]));
+        const std::size_t end_pos = pos + token.size();
+        const bool right_ok = (end_pos >= lower_text.size()) ||
+                              !std::isdigit(static_cast<unsigned char>(lower_text[end_pos]));
+        if (left_ok && right_ok) return true;
+        pos = lower_text.find(token, pos + 1);
+    }
+    return false;
+}
+
+double infer_chip_package_length_mm(std::string_view footprint) {
+    const std::string fp_low = to_lower_ascii(footprint);
+    struct ChipCode {
+        std::string_view code;
+        double length_mm;
+    };
+    static constexpr ChipCode kCodes[] = {
+        {"01005", 0.4}, {"0201", 0.6}, {"0402", 1.0}, {"0603", 1.6},
+        {"0805", 2.0},  {"1206", 3.2}, {"1210", 3.2}, {"1808", 4.5},
+        {"1812", 4.5},  {"2220", 5.7}, {"2225", 5.7},
+    };
+    for (const auto& entry : kCodes) {
+        if (contains_digit_token(fp_low, entry.code)) return entry.length_mm;
+    }
+    return 0.0;
+}
+
+struct ChipCapacitorInfo {
+    const PlacementPart* part = nullptr;
+    const PlacementPad* pad0 = nullptr;
+    const PlacementPad* pad1 = nullptr;
+    Vec2 center_um{};
+    Vec2 u_axis{};
+    double body_length_mm = 0.0;
+    std::vector<Shape> copper_shapes;
+    Box bbox;
+};
+
+bool extract_two_pad_chip_capacitor(const PlacementPart& part,
+                                    const KiCadFootprint* fp,
+                                    ChipCapacitorInfo& out) {
+    if (part.reference.empty() || part_is_non_component_marker(part)) return false;
+    if (fp && fp->dnp) return false;
+    const std::string ref_low = to_lower_ascii(part.reference);
+    if (ref_low.rfind("cp", 0) == 0 || ref_low.rfind("ec", 0) == 0 || ref_low.rfind("tc", 0) == 0) {
+        return false;
+    }
+    if (!is_capacitor_reference(part.reference) && !is_capacitor_part(part.reference, part.footprint)) {
+        return false;
+    }
+    if (fp && classify_capacitor_kind(*fp) == CapacitorKind::Electrolytic) return false;
+
+    const std::string fp_low = to_lower_ascii(part.footprint);
+    const std::string val_low = to_lower_ascii(part.value);
+    static constexpr std::string_view kExcludedTerms[] = {
+        "tantal", "electrolytic", "c_elec", "cp_", "cpol", "capae", "capmp", "cappr",
+        "film", "radial", "axial", "trimmer", "supercap",
+    };
+    for (std::string_view term : kExcludedTerms) {
+        if (fp_low.find(term) != std::string::npos || val_low.find(term) != std::string::npos) {
+            return false;
+        }
+    }
+
+    const PlacementPad* smd_pads[2] = {nullptr, nullptr};
+    int smd_count = 0;
+    for (const auto& pad : part.pads) {
+        if (pad.pad_type == "thru_hole") return false;
+        if (pad.pad_type == "smd" && pad.has_copper()) {
+            if (smd_count >= 2) return false;
+            smd_pads[smd_count++] = &pad;
+        }
+    }
+    if (smd_count != 2) return false;
+
+    const Vec2 axis_vec = smd_pads[1]->position_um - smd_pads[0]->position_um;
+    const double axis_len = norm(axis_vec);
+    if (axis_len <= kZeroGap) return false;
+
+    out.part = &part;
+    out.pad0 = smd_pads[0];
+    out.pad1 = smd_pads[1];
+    out.center_um = (smd_pads[0]->position_um + smd_pads[1]->position_um) * 0.5;
+    out.u_axis = axis_vec * (1.0 / axis_len);
+
+    if (!part.local_body_um.empty() && part.local_body_um.x1 > part.local_body_um.x0 &&
+        part.local_body_um.y1 > part.local_body_um.y0) {
+        out.body_length_mm = std::max(part.local_body_um.x1 - part.local_body_um.x0,
+                                      part.local_body_um.y1 - part.local_body_um.y0) / 1000.0;
+    } else {
+        const double inferred = infer_chip_package_length_mm(part.footprint);
+        out.body_length_mm = (inferred > 0.0) ? inferred : (axis_len / 1000.0);
+    }
+
+    out.copper_shapes.clear();
+    out.bbox = Box{};
+    for (const PlacementPad* pad : smd_pads) {
+        for (const auto& sh : pad->copper_shapes_world) {
+            out.copper_shapes.push_back(sh);
+            out.bbox.add(sh.bbox());
+        }
+    }
+    if (out.copper_shapes.empty()) {
+        const Shape fallback = Shape::circle(out.center_um, 1.0);
+        out.copper_shapes.push_back(fallback);
+        out.bbox.add(fallback.bbox());
+    }
+    return true;
+}
+
+struct StressConnectorInfo {
+    const PlacementPart* part = nullptr;
+    std::vector<Shape> shapes;
+    Box bbox;
+};
+
+bool is_stress_connector_part(const PlacementPart& part, const KiCadFootprint* fp, double min_drill_um) {
+    if (part.reference.empty() || part_is_non_component_marker(part)) return false;
+    if (fp && fp->dnp) return false;
+    if (part_is_only_mounting_holes(part, min_drill_um)) return false;
+
+    const std::string fp_low = to_lower_ascii(part.footprint);
+    if (fp_low.find("solderjumper") != std::string::npos ||
+        fp_low.find("solder_jumper") != std::string::npos ||
+        fp_low.find("testpoint") != std::string::npos ||
+        fp_low.find("fiducial") != std::string::npos) {
+        return false;
+    }
+
+    const std::string ref_low = to_lower_ascii(part.reference);
+    bool by_ref = ref_has_prefix_digit(ref_low, "j") || ref_has_prefix_digit(ref_low, "p") ||
+                  ref_has_prefix_digit(ref_low, "con") || ref_has_prefix_digit(ref_low, "cn") ||
+                  ref_has_prefix_digit(ref_low, "usb") || ref_has_prefix_digit(ref_low, "hdr") ||
+                  ref_has_prefix_digit(ref_low, "tb");
+
+    static constexpr std::string_view kConnTerms[] = {
+        "connector", "pinheader", "pinsocket", "terminalblock", "terminal_block",
+        "barreljack", "barrel_jack", "usb", "rj45", "hdmi", "dsub", "jst",
+        "molex", "coaxial", "audiojack", "card_socket", "sd_card", "fpc", "ffc",
+        "idc", "pcie", "sata",
+    };
+    bool by_lib = false;
+    for (std::string_view term : kConnTerms) {
+        if (fp_low.find(term) != std::string::npos) {
+            by_lib = true;
+            break;
+        }
+    }
+    if (!by_ref && !by_lib) return false;
+
+    // Exclude single-pad SMD test pads named P1/J1 unless they have a through-hole or connector library.
+    bool has_tht = false;
+    for (const auto& pad : part.pads) {
+        if (pad.pad_type == "thru_hole" || pad.pad_type == "np_thru_hole") {
+            has_tht = true;
+            break;
+        }
+    }
+    if (!by_lib && !has_tht && part.pads.size() < 2) return false;
+    return true;
+}
+
+struct CutoutObstacle {
+    const Shape* shape = nullptr;
+    Box bbox;
+};
+
+bool segment_blocked_by_cutouts(Vec2 p, Vec2 q, const std::vector<CutoutObstacle>& cutouts) {
+    if (cutouts.empty()) return false;
+    const Vec2 v = q - p;
+    const double seg_len = norm(v);
+    if (seg_len <= 2.0) return false;
+    const double eps = std::min(0.01, 1.0 / seg_len);
+    const Vec2 p_in = p + v * eps;
+    const Vec2 q_in = q - v * eps;
+    const double sx0 = std::min(p_in.x, q_in.x);
+    const double sx1 = std::max(p_in.x, q_in.x);
+    const double sy0 = std::min(p_in.y, q_in.y);
+    const double sy1 = std::max(p_in.y, q_in.y);
+    for (const auto& obs : cutouts) {
+        if (sx1 < obs.bbox.x0 - kZeroGap || sx0 > obs.bbox.x1 + kZeroGap ||
+            sy1 < obs.bbox.y0 - kZeroGap || sy0 > obs.bbox.y1 + kZeroGap) {
+            continue;
+        }
+        if (dist_segment_shape(p_in, q_in, *obs.shape) <= kZeroGap) return true;
+    }
+    return false;
+}
+
+bool ray_hit_segment_t(Vec2 p, Vec2 target, Vec2 a, Vec2 d, double& out_t) {
+    const Vec2 r = target - p;
+    const double denom = cross(r, d);
+    if (std::abs(denom) <= 1e-12) return false;
+    const Vec2 w = a - p;
+    const double s = cross(w, d) / denom;
+    if (s <= 1.0 - 1e-9) return false;
+    const double t = cross(w, r) / denom;
+    if (t < 0.0 || t > 1.0) return false;
+    out_t = t;
+    return true;
+}
+
+bool segment_segment_hit_t(Vec2 u, Vec2 v, Vec2 a, Vec2 d, double& out_t) {
+    const Vec2 e = v - u;
+    const double denom = cross(e, d);
+    if (std::abs(denom) <= 1e-12) return false;
+    const Vec2 w = a - u;
+    const double s = cross(w, d) / denom;
+    const double t = cross(w, e) / denom;
+    if (s < -1e-9 || s > 1.0 + 1e-9 || t < 0.0 || t > 1.0) return false;
+    out_t = t;
+    return true;
+}
+
+struct SegmentStressHit {
+    bool valid = false;
+    double edge_dist_um = 1e300;
+    double center_dist_um = 1e300;
+    Vec2 closest_pt_um{};
+    double angle_deg = 0.0;
+};
+
+SegmentStressHit measure_unblocked_segment_stress(
+    const ChipCapacitorInfo& cap,
+    Vec2 seg_a,
+    Vec2 seg_b,
+    double threshold_um,
+    bool use_segment_tangent_only,
+    const std::vector<CutoutObstacle>& cutouts) {
+    SegmentStressHit best;
+    const Vec2 d = seg_b - seg_a;
+    const double seg_len = norm(d);
+    if (seg_len <= kZeroGap) return best;
+
+    Box seg_box;
+    seg_box.add(seg_a);
+    seg_box.add(seg_b);
+    if (!boxes_within(cap.bbox, seg_box, threshold_um + kZeroGap)) return best;
+
+    const Vec2 u_seg = d * (1.0 / seg_len);
+    const double t_proj = std::clamp(dot(cap.center_um - seg_a, d) / (seg_len * seg_len), 0.0, 1.0);
+    const Vec2 q0 = seg_a + d * t_proj;
+
+    auto eval_sub = [&](double t0, double t1) {
+        const Vec2 sub_a = seg_a + d * t0;
+        const Vec2 sub_b = seg_a + d * t1;
+        double edge_d = 1e300;
+        for (const auto& sh : cap.copper_shapes) {
+            edge_d = std::min(edge_d, dist_segment_shape(sub_a, sub_b, sh));
+            if (edge_d <= 0.0) {
+                edge_d = 0.0;
+                break;
+            }
+        }
+        if (edge_d >= threshold_um - kZeroGap) return;
+
+        const double t_cl = std::clamp(t_proj, t0, t1);
+        const Vec2 q_cl = seg_a + d * t_cl;
+        const double c_dist = norm(cap.center_um - q_cl);
+
+        double ang = 0.0;
+        if (use_segment_tangent_only || (t_cl > 1e-9 && t_cl < 1.0 - 1e-9)) {
+            const double cos_a = std::clamp(std::abs(dot(cap.u_axis, u_seg)), 0.0, 1.0);
+            ang = std::acos(cos_a) * (180.0 / kPi);
+        } else {
+            const Vec2 radial = cap.center_um - q_cl;
+            const double rad_len = norm(radial);
+            if (rad_len > kZeroGap) {
+                const double sin_a = std::clamp(std::abs(dot(cap.u_axis, radial * (1.0 / rad_len))), 0.0, 1.0);
+                ang = std::asin(sin_a) * (180.0 / kPi);
+            } else {
+                const double cos_a = std::clamp(std::abs(dot(cap.u_axis, u_seg)), 0.0, 1.0);
+                ang = std::acos(cos_a) * (180.0 / kPi);
+            }
+        }
+
+        if (!best.valid || edge_d < best.edge_dist_um - kZeroGap ||
+            (std::abs(edge_d - best.edge_dist_um) <= kZeroGap && ang > best.angle_deg + 1e-6)) {
+            best.valid = true;
+            best.edge_dist_um = edge_d;
+            best.center_dist_um = c_dist;
+            best.closest_pt_um = q_cl;
+            best.angle_deg = ang;
+        }
+    };
+
+    if (!segment_blocked_by_cutouts(cap.center_um, q0, cutouts)) {
+        eval_sub(0.0, 1.0);
+        return best;
+    }
+
+    // Direct path to closest point crosses a cutout (stress-relief slot). Partition
+    // the segment into visible sub-segments using exact cutout shadow rays.
+    Box tri_box = seg_box;
+    tri_box.add(cap.center_um);
+    std::vector<double> ts = {0.0, 1.0, t_proj};
+    for (const auto& obs : cutouts) {
+        if (!boxes_within(tri_box, obs.bbox, kZeroGap)) continue;
+        const Shape& cut = *obs.shape;
+        if (cut.kind == Shape::Kind::Polygon && cut.pts.size() >= 2) {
+            const std::size_t n = cut.pts.size();
+            for (std::size_t idx = 0; idx < n; ++idx) {
+                double hit_t = 0.0;
+                if (ray_hit_segment_t(cap.center_um, cut.pts[idx], seg_a, d, hit_t)) {
+                    ts.push_back(hit_t);
+                }
+                if (segment_segment_hit_t(cut.pts[idx], cut.pts[(idx + 1) % n], seg_a, d, hit_t)) {
+                    ts.push_back(hit_t);
+                }
+            }
+        } else if (cut.kind == Shape::Kind::Circle && cut.r > 0.0) {
+            const Vec2 to_c = cut.a - cap.center_um;
+            const double dc = norm(to_c);
+            if (dc > cut.r + kZeroGap) {
+                const double sin_a = cut.r / dc;
+                const double cos_a = std::sqrt(std::max(0.0, 1.0 - sin_a * sin_a));
+                const Vec2 u_c = to_c * (1.0 / dc);
+                const Vec2 perp_c{-u_c.y, u_c.x};
+                const double len_t = dc * cos_a;
+                const Vec2 t_pos = cap.center_um + (u_c * cos_a + perp_c * sin_a) * len_t;
+                const Vec2 t_neg = cap.center_um + (u_c * cos_a - perp_c * sin_a) * len_t;
+                double hit_t = 0.0;
+                if (ray_hit_segment_t(cap.center_um, t_pos, seg_a, d, hit_t)) ts.push_back(hit_t);
+                if (ray_hit_segment_t(cap.center_um, t_neg, seg_a, d, hit_t)) ts.push_back(hit_t);
+            }
+        }
+    }
+
+    std::sort(ts.begin(), ts.end());
+    std::vector<double> uniq;
+    uniq.reserve(ts.size());
+    for (double val : ts) {
+        if (uniq.empty() || val - uniq.back() > 1e-9) uniq.push_back(val);
+    }
+    for (std::size_t idx = 0; idx + 1 < uniq.size(); ++idx) {
+        const double t_mid = 0.5 * (uniq[idx] + uniq[idx + 1]);
+        const Vec2 q_mid = seg_a + d * t_mid;
+        if (segment_blocked_by_cutouts(cap.center_um, q_mid, cutouts)) continue;
+        eval_sub(uniq[idx], uniq[idx + 1]);
+    }
+    return best;
+}
+
+std::pair<Vec2, Vec2> closest_point_and_normal_on_shape(Vec2 p, const Shape& sh) {
+    if (sh.kind == Shape::Kind::Circle) {
+        const Vec2 v = p - sh.a;
+        const double dist_v = norm(v);
+        if (dist_v > kZeroGap) {
+            const Vec2 u = v * (1.0 / dist_v);
+            const Vec2 q = (dist_v > sh.r) ? (sh.a + u * sh.r) : p;
+            return {q, u};
+        }
+        return {sh.a, Vec2{1.0, 0.0}};
+    }
+    if (sh.kind == Shape::Kind::Capsule) {
+        const Vec2 d = sh.b - sh.a;
+        const double len2 = dot(d, d);
+        const double t = (len2 > 1e-18) ? std::clamp(dot(p - sh.a, d) / len2, 0.0, 1.0) : 0.0;
+        const Vec2 core = sh.a + d * t;
+        const Vec2 v = p - core;
+        const double dist_v = norm(v);
+        if (dist_v > kZeroGap) {
+            const Vec2 u = v * (1.0 / dist_v);
+            const Vec2 q = (dist_v > sh.r) ? (core + u * sh.r) : p;
+            return {q, u};
+        }
+        return {core, Vec2{1.0, 0.0}};
+    }
+    if (sh.pts.size() >= 2) {
+        double best_d2 = 1e300;
+        Vec2 best_q = sh.pts[0];
+        Vec2 best_n{1.0, 0.0};
+        const std::size_t n = sh.pts.size();
+        for (std::size_t idx = 0; idx < n; ++idx) {
+            const Vec2 a = sh.pts[idx];
+            const Vec2 b = sh.pts[(idx + 1) % n];
+            const Vec2 e = b - a;
+            const double len2 = dot(e, e);
+            const double t = (len2 > 1e-18) ? std::clamp(dot(p - a, e) / len2, 0.0, 1.0) : 0.0;
+            const Vec2 q = a + e * t;
+            const Vec2 diff = p - q;
+            const double d2 = dot(diff, diff);
+            if (d2 < best_d2) {
+                best_d2 = d2;
+                best_q = q;
+                const double dl = std::sqrt(d2);
+                if (dl > kZeroGap) {
+                    best_n = diff * (1.0 / dl);
+                } else if (len2 > 1e-18) {
+                    const double el = std::sqrt(len2);
+                    best_n = Vec2{-e.y / el, e.x / el};
+                }
+            }
+        }
+        return {best_q, best_n};
+    }
+    return {p, Vec2{1.0, 0.0}};
+}
+
+std::string cap_stress_limit_source(double cap_stress_mm, bool direction_rule_applied) {
+    const bool is_default_dist = std::abs(cap_stress_mm - 5.0) <= 1e-9;
+    std::string src = is_default_dist ? "Knowles (5 mm stress zone)" : "User distance limit";
+    if (direction_rule_applied) {
+        src += "; Murata/KEMET/TDK (orientation rule)";
+    } else {
+        src += "; Murata (direction rule not valid for a cutting disc)";
+    }
+    return src;
+}
+
 }  // namespace
 
 const char* assembly_audit_class_name(AssemblyAuditClass cls) {
@@ -323,6 +747,7 @@ const char* assembly_audit_class_name(AssemblyAuditClass cls) {
         case AssemblyAuditClass::SolderHeatNear: return "solder-heat-near";
         case AssemblyAuditClass::HoleCovered: return "hole-covered";
         case AssemblyAuditClass::HoleHeadClear: return "hole-head-clear";
+        case AssemblyAuditClass::CapacitorStress: return "capacitor-stress";
     }
     return "solder-heat-near";
 }
@@ -396,7 +821,8 @@ double resolve_hole_head_clearance_mm(double drill_mm,
 
 AssemblyPlacementAuditReport audit_assembly_placement(
     const KiCadPcb& pcb,
-    const AssemblyPlacementAuditOptions& options) {
+    const AssemblyPlacementAuditOptions& options,
+    const PanelProfile* panel) {
     if (!options.enabled) {
         AssemblyPlacementAuditReport disabled;
         disabled.enabled = false;
@@ -405,13 +831,14 @@ AssemblyPlacementAuditReport audit_assembly_placement(
         return disabled;
     }
     const PlacementBoard placement = extract_placement_board(pcb);
-    return audit_assembly_placement(pcb, placement, options);
+    return audit_assembly_placement(pcb, placement, options, panel);
 }
 
 AssemblyPlacementAuditReport audit_assembly_placement(
     const KiCadPcb& pcb,
     const PlacementBoard& placement,
-    const AssemblyPlacementAuditOptions& options) {
+    const AssemblyPlacementAuditOptions& options,
+    const PanelProfile* panel) {
     AssemblyPlacementAuditReport report;
     report.enabled = options.enabled;
     report.read_only = true;
@@ -758,13 +1185,446 @@ AssemblyPlacementAuditReport audit_assembly_placement(
         }
     }
 
+    // -----------------------------------------------------------------------
+    // 4. capacitor-stress (plan item 334)
+    // -----------------------------------------------------------------------
+    if (std::isfinite(options.cap_stress_mm) && options.cap_stress_mm > 0.0) {
+        const double stress_limit_um = options.cap_stress_mm * 1000.0;
+        const double min_angle_deg =
+            std::isfinite(options.cap_stress_angle_deg)
+                ? std::clamp(options.cap_stress_angle_deg, 0.0, 90.0)
+                : 0.0;
+        const double min_size_mm =
+            (std::isfinite(options.cap_stress_min_size_mm) && options.cap_stress_min_size_mm > 0.0)
+                ? options.cap_stress_min_size_mm
+                : 0.0;
+
+        std::map<std::size_t, const KiCadFootprint*> fp_by_index;
+        for (const auto& fp : pcb.footprints) {
+            if (fp.top_level_index > 0) fp_by_index.emplace(fp.top_level_index, &fp);
+        }
+
+        // Collect interior board cutouts (stress-relief slots) with cached bboxes.
+        std::vector<CutoutObstacle> cutouts;
+        cutouts.reserve(placement.cutouts.size());
+        for (const auto& cut : placement.cutouts) {
+            cutouts.push_back({&cut, cut.bbox()});
+        }
+
+        // Collect break-line features from the panel profile (item 268), or smooth board-edge
+        // chains split at sharp corners (> 30 deg turn) when absent. Each feature is evaluated at
+        // its single nearest unblocked point so a curved edge cannot trigger on a distant chord.
+        struct BreakLineFeature {
+            std::vector<std::pair<Vec2, Vec2>> segments;
+            Box bbox;
+            std::string feature_ref;
+            std::string method;
+            bool direction_rule_applied = true;
+            bool use_segment_tangent_only = false;
+            AssemblyAuditSeverity severity = AssemblyAuditSeverity::Warning;
+        };
+        std::vector<BreakLineFeature> break_features;
+        auto push_feature = [&](BreakLineFeature feat) {
+            for (const auto& [a, b] : feat.segments) {
+                feat.bbox.add(a);
+                feat.bbox.add(b);
+            }
+            if (!feat.segments.empty()) break_features.push_back(std::move(feat));
+        };
+
+        if (panel != nullptr) {
+            if (const auto* score = std::get_if<PanelVScore>(&panel->separation)) {
+                for (std::size_t idx = 0; idx < score->lines_um.size(); ++idx) {
+                    const Box& b = score->lines_um[idx];
+                    BreakLineFeature feat;
+                    feat.segments.push_back({{b.x0, b.y0}, {b.x1, b.y1}});
+                    feat.feature_ref = "v_score[" + std::to_string(idx) + "]";
+                    feat.method = "v_score";
+                    feat.direction_rule_applied = true;
+                    feat.use_segment_tangent_only = true;
+                    feat.severity = AssemblyAuditSeverity::Warning;
+                    push_feature(std::move(feat));
+                }
+            } else if (const auto* disc = std::get_if<PanelCuttingDisc>(&panel->separation)) {
+                for (std::size_t idx = 0; idx < disc->lines_um.size(); ++idx) {
+                    const Box& b = disc->lines_um[idx];
+                    BreakLineFeature feat;
+                    feat.segments.push_back({{b.x0, b.y0}, {b.x1, b.y1}});
+                    feat.feature_ref = "cutting_disc[" + std::to_string(idx) + "]";
+                    feat.method = "cutting_disc";
+                    feat.direction_rule_applied = false;
+                    feat.use_segment_tangent_only = true;
+                    feat.severity = AssemblyAuditSeverity::Warning;
+                    push_feature(std::move(feat));
+                }
+            } else {
+                const auto& tabs = std::get<PanelTabs>(panel->separation);
+                for (std::size_t idx = 0; idx < tabs.tabs_um.size(); ++idx) {
+                    const Box& b = tabs.tabs_um[idx];
+                    const Vec2 c0{b.x0, b.y0}, c1{b.x1, b.y0}, c2{b.x1, b.y1}, c3{b.x0, b.y1};
+                    BreakLineFeature feat;
+                    feat.segments = {{c0, c1}, {c1, c2}, {c2, c3}, {c3, c0}};
+                    feat.feature_ref = "tab[" + std::to_string(idx) + "]";
+                    feat.method = "tabs";
+                    feat.direction_rule_applied = true;
+                    feat.use_segment_tangent_only = false;
+                    feat.severity = AssemblyAuditSeverity::Warning;
+                    push_feature(std::move(feat));
+                }
+            }
+        } else {
+            constexpr double kSharpCornerCos = 0.8660254037844386;  // cos(30 deg)
+            for (const auto& poly : placement.outlines) {
+                if (poly.size() < 2) continue;
+                std::vector<std::pair<Vec2, Vec2>> edges;
+                edges.reserve(poly.size());
+                const std::size_t n = poly.size();
+                for (std::size_t idx = 0; idx < n; ++idx) {
+                    const Vec2 a = poly[idx];
+                    const Vec2 b = poly[(idx + 1) % n];
+                    if (norm(b - a) > kZeroGap) edges.push_back({a, b});
+                }
+                if (edges.empty()) continue;
+
+                std::vector<std::size_t> corners;
+                const std::size_t m = edges.size();
+                for (std::size_t idx = 0; idx < m; ++idx) {
+                    const auto& prev = edges[(idx + m - 1) % m];
+                    const auto& curr = edges[idx];
+                    const Vec2 u_prev = (prev.second - prev.first) * (1.0 / norm(prev.second - prev.first));
+                    const Vec2 u_curr = (curr.second - curr.first) * (1.0 / norm(curr.second - curr.first));
+                    if (dot(u_prev, u_curr) < kSharpCornerCos) {
+                        corners.push_back(idx);
+                    }
+                }
+                if (corners.empty()) {
+                    BreakLineFeature feat;
+                    feat.segments = std::move(edges);
+                    feat.feature_ref = "Edge.Cuts";
+                    feat.method = "board_edge";
+                    feat.direction_rule_applied = true;
+                    feat.use_segment_tangent_only = false;
+                    feat.severity = AssemblyAuditSeverity::Note;
+                    push_feature(std::move(feat));
+                } else {
+                    for (std::size_t c = 0; c < corners.size(); ++c) {
+                        const std::size_t start = corners[c];
+                        const std::size_t stop = corners[(c + 1) % corners.size()];
+                        BreakLineFeature feat;
+                        std::size_t idx = start;
+                        do {
+                            feat.segments.push_back(edges[idx]);
+                            idx = (idx + 1) % m;
+                        } while (idx != stop);
+                        feat.feature_ref = "Edge.Cuts";
+                        feat.method = "board_edge";
+                        feat.direction_rule_applied = true;
+                        feat.use_segment_tangent_only = false;
+                        feat.severity = AssemblyAuditSeverity::Note;
+                        push_feature(std::move(feat));
+                    }
+                }
+            }
+        }
+
+        // Collect connectors once.
+        std::vector<StressConnectorInfo> connectors;
+        for (const auto& part : placement.parts) {
+            const auto fp_it = fp_by_index.find(part.top_level_index);
+            const KiCadFootprint* fp = (fp_it != fp_by_index.end()) ? fp_it->second : nullptr;
+            if (!is_stress_connector_part(part, fp, min_drill_um)) continue;
+            StressConnectorInfo info;
+            info.part = &part;
+            for (const auto& sh : part.body_world.shapes_world) {
+                info.shapes.push_back(sh);
+                info.bbox.add(sh.bbox());
+            }
+            for (const auto& pad : part.pads) {
+                if (!pad.copper_shapes_world.empty()) {
+                    for (const auto& sh : pad.copper_shapes_world) {
+                        info.shapes.push_back(sh);
+                        info.bbox.add(sh.bbox());
+                    }
+                } else {
+                    const double rad = 0.5 * std::max({pad.drill_um, pad.size_um.x, pad.size_um.y});
+                    if (rad > kZeroGap) {
+                        const Shape sh = Shape::circle(pad.position_um, rad);
+                        info.shapes.push_back(sh);
+                        info.bbox.add(sh.bbox());
+                    }
+                }
+            }
+            if (info.shapes.empty()) {
+                for (const auto& sh : part.active_courtyard().shapes_world) {
+                    info.shapes.push_back(sh);
+                    info.bbox.add(sh.bbox());
+                }
+            }
+            if (!info.shapes.empty()) connectors.push_back(std::move(info));
+        }
+
+        auto angle_triggers = [&](double ang_deg, bool dir_rule) -> bool {
+            if (!dir_rule) return true;
+            return ang_deg >= min_angle_deg - 1e-6;
+        };
+
+        auto is_better_stress = [](double edge_a, double ang_a, bool dir_a, const std::string& ref_a,
+                                   double edge_b, double ang_b, bool dir_b, const std::string& ref_b) -> bool {
+            const int bucket_a = dir_a ? ((ang_a >= 45.0 - 1e-6) ? 0 : 2) : 1;
+            const int bucket_b = dir_b ? ((ang_b >= 45.0 - 1e-6) ? 0 : 2) : 1;
+            if (bucket_a != bucket_b) return bucket_a < bucket_b;
+            if (std::abs(edge_a - edge_b) > kZeroGap) return edge_a < edge_b;
+            if (std::abs(ang_a - ang_b) > 1e-6) return ang_a > ang_b;
+            return ref_a < ref_b;
+        };
+
+        for (const auto& part : placement.parts) {
+            const auto fp_it = fp_by_index.find(part.top_level_index);
+            const KiCadFootprint* fp = (fp_it != fp_by_index.end()) ? fp_it->second : nullptr;
+            ChipCapacitorInfo cap;
+            if (!extract_two_pad_chip_capacitor(part, fp, cap)) continue;
+            if (min_size_mm > 0.0 && cap.body_length_mm < min_size_mm - 1e-6) continue;
+            ++report.chip_capacitors_checked;
+
+            const std::string cap_layer = (part.side == PlacementSide::Front) ? "F.Cu" : "B.Cu";
+
+            auto emit_cap_finding = [&](const std::string& method,
+                                        const std::string& sec_ref,
+                                        const std::string& sec_pad,
+                                        Vec2 sec_pos_um,
+                                        double edge_dist_um,
+                                        double center_dist_um,
+                                        double ang_deg,
+                                        bool dir_rule,
+                                        AssemblyAuditSeverity sev) {
+                AssemblyPlacementFinding f;
+                f.audit_class = AssemblyAuditClass::CapacitorStress;
+                f.severity = sev;
+                f.refusal = false;
+                f.feature_kind = method;
+                f.primary_ref = part.reference;
+                f.secondary_ref = sec_ref;
+                f.secondary_pad = sec_pad;
+                f.layer = cap_layer;
+                f.primary_pos_um = cap.center_um;
+                f.secondary_pos_um = sec_pos_um;
+                f.measured_mm = edge_dist_um / 1000.0;
+                f.center_distance_mm = center_dist_um / 1000.0;
+                f.threshold_mm = options.cap_stress_mm;
+                f.angle_deg = ang_deg;
+                if (dir_rule) f.angle_limit_deg = min_angle_deg;
+                f.part_size_mm = cap.body_length_mm;
+                f.separation_method = method;
+                f.limit_source = cap_stress_limit_source(options.cap_stress_mm, dir_rule);
+                f.direction_rule_applied = dir_rule;
+
+                std::string target_desc;
+                if (method == "v_score") {
+                    target_desc = "panel V-score line " + sec_ref;
+                } else if (method == "tabs") {
+                    target_desc = "panel breakaway tab " + sec_ref;
+                } else if (method == "cutting_disc") {
+                    target_desc = "cutting disc line " + sec_ref;
+                } else if (method == "board_edge") {
+                    target_desc = "possible break line " + sec_ref;
+                } else if (method == "screw_hole") {
+                    target_desc = "screw hole " + format_ref_pad(sec_ref, sec_pad);
+                } else {
+                    target_desc = "connector " + sec_ref;
+                }
+
+                std::string prefix = (method == "board_edge") ? "Note (no panel profile): chip capacitor "
+                                                              : "Chip capacitor ";
+                f.reason = prefix + part.reference + " (" + format_mm_fixed(cap.body_length_mm, 2) +
+                           " mm) on " + cap_layer + " is " + format_mm_fixed(f.measured_mm) +
+                           " mm edge (" + format_mm_fixed(*f.center_distance_mm) +
+                           " mm center) from " + target_desc;
+                if (dir_rule) {
+                    const char* ref_dir = (method == "screw_hole") ? "tangent" : "parallel";
+                    f.reason += " at " + format_mm_fixed(ang_deg, 1) + " deg from " + ref_dir +
+                                " (limit " + format_mm_fixed(options.cap_stress_mm) + " mm, angle >= " +
+                                format_mm_fixed(min_angle_deg, 1) + " deg; source: " + f.limit_source + "). ";
+                } else {
+                    f.reason += " (angle " + format_mm_fixed(ang_deg, 1) +
+                                " deg; direction rule is not valid for a cutting disc; limit " +
+                                format_mm_fixed(options.cap_stress_mm) + " mm; source: " + f.limit_source + "). ";
+                }
+                f.reason += "This is a stress risk, not a failure rate.";
+
+                report.findings.push_back(std::move(f));
+                ++report.counts.capacitor_stress;
+            };
+
+            // 4a. Nearest triggering break-line feature (from panel profile or smooth board-edge chain).
+            {
+                bool found = false;
+                double best_edge = 1e300;
+                double best_center = 1e300;
+                double best_ang = 0.0;
+                Vec2 best_pt{};
+                const BreakLineFeature* best_feat = nullptr;
+
+                for (const auto& feat : break_features) {
+                    if (!boxes_within(cap.bbox, feat.bbox, stress_limit_um + kZeroGap)) continue;
+                    bool feat_valid = false;
+                    double feat_min_edge = 1e300;
+                    SegmentStressHit feat_center_hit;
+                    for (const auto& [sa, sb] : feat.segments) {
+                        const SegmentStressHit hit = measure_unblocked_segment_stress(
+                            cap, sa, sb, stress_limit_um, feat.use_segment_tangent_only, cutouts);
+                        if (!hit.valid) continue;
+                        feat_valid = true;
+                        if (hit.edge_dist_um < feat_min_edge) feat_min_edge = hit.edge_dist_um;
+                        if (!feat_center_hit.valid ||
+                            hit.center_dist_um < feat_center_hit.center_dist_um - kZeroGap ||
+                            (std::abs(hit.center_dist_um - feat_center_hit.center_dist_um) <= kZeroGap &&
+                             hit.angle_deg > feat_center_hit.angle_deg + 1e-6)) {
+                            feat_center_hit = hit;
+                        }
+                    }
+                    if (!feat_valid || !feat_center_hit.valid) continue;
+                    if (!angle_triggers(feat_center_hit.angle_deg, feat.direction_rule_applied)) continue;
+                    if (!found || is_better_stress(feat_min_edge, feat_center_hit.angle_deg,
+                                                   feat.direction_rule_applied, feat.feature_ref,
+                                                   best_edge, best_ang,
+                                                   best_feat->direction_rule_applied, best_feat->feature_ref)) {
+                        found = true;
+                        best_edge = feat_min_edge;
+                        best_center = feat_center_hit.center_dist_um;
+                        best_ang = feat_center_hit.angle_deg;
+                        best_pt = feat_center_hit.closest_pt_um;
+                        best_feat = &feat;
+                    }
+                }
+                if (found && best_feat) {
+                    emit_cap_finding(best_feat->method, best_feat->feature_ref, "", best_pt,
+                                     best_edge, best_center, best_ang,
+                                     best_feat->direction_rule_applied, best_feat->severity);
+                }
+            }
+
+            // 4b. Nearest triggering screw hole.
+            {
+                bool found = false;
+                double best_edge = 1e300;
+                double best_center = 1e300;
+                double best_ang = 0.0;
+                const MountingHoleInfo* best_hole = nullptr;
+
+                for (const auto& hole : mounting_holes) {
+                    const Vec2 hpos = hole.pad->position_um;
+                    const Box hbox{hpos.x - hole.radius_um, hpos.y - hole.radius_um,
+                                   hpos.x + hole.radius_um, hpos.y + hole.radius_um};
+                    if (!boxes_within(cap.bbox, hbox, stress_limit_um + kZeroGap)) continue;
+                    if (segment_blocked_by_cutouts(cap.center_um, hpos, cutouts)) continue;
+
+                    const Shape hole_sh = Shape::circle(hpos, hole.radius_um);
+                    const double edge_um = dist_shapes_pair(cap.copper_shapes, {hole_sh});
+                    if (edge_um >= stress_limit_um - kZeroGap) continue;
+
+                    const Vec2 radial = cap.center_um - hpos;
+                    const double c_dist = norm(radial);
+                    double ang_deg = 0.0;
+                    if (c_dist > kZeroGap) {
+                        const double sin_a = std::clamp(std::abs(dot(cap.u_axis, radial * (1.0 / c_dist))), 0.0, 1.0);
+                        ang_deg = std::asin(sin_a) * (180.0 / kPi);
+                    }
+                    if (!angle_triggers(ang_deg, true)) continue;
+                    const std::string key = format_ref_pad(hole.part->reference, hole.pad->pad_number);
+                    const std::string best_key =
+                        best_hole ? format_ref_pad(best_hole->part->reference, best_hole->pad->pad_number) : "";
+                    if (!found || is_better_stress(edge_um, ang_deg, true, key,
+                                                   best_edge, best_ang, true, best_key)) {
+                        found = true;
+                        best_edge = edge_um;
+                        best_center = c_dist;
+                        best_ang = ang_deg;
+                        best_hole = &hole;
+                    }
+                }
+                if (found && best_hole) {
+                    emit_cap_finding("screw_hole", best_hole->part->reference, best_hole->pad->pad_number,
+                                     best_hole->pad->position_um, best_edge, best_center, best_ang,
+                                     true, AssemblyAuditSeverity::Warning);
+                }
+            }
+
+            // 4c. Nearest triggering connector.
+            {
+                bool found = false;
+                double best_edge = 1e300;
+                double best_center = 1e300;
+                double best_ang = 0.0;
+                Vec2 best_pt{};
+                const StressConnectorInfo* best_conn = nullptr;
+
+                for (const auto& conn : connectors) {
+                    if (conn.part->reference == part.reference) continue;
+                    if (!boxes_within(cap.bbox, conn.bbox, stress_limit_um + kZeroGap)) continue;
+
+                    const double edge_um = dist_shapes_pair(cap.copper_shapes, conn.shapes);
+                    if (edge_um >= stress_limit_um - kZeroGap) continue;
+
+                    double min_c = 1e300;
+                    Vec2 closest_q{conn.part->x_um, conn.part->y_um};
+                    Vec2 closest_n{1.0, 0.0};
+                    for (const auto& sh : conn.shapes) {
+                        const auto [q, nrm] = closest_point_and_normal_on_shape(cap.center_um, sh);
+                        const double d = norm(cap.center_um - q);
+                        if (d < min_c) {
+                            min_c = d;
+                            closest_q = q;
+                            closest_n = nrm;
+                        }
+                    }
+                    if (segment_blocked_by_cutouts(cap.center_um, closest_q, cutouts)) continue;
+
+                    const double sin_a = std::clamp(std::abs(dot(cap.u_axis, closest_n)), 0.0, 1.0);
+                    const double ang_deg = std::asin(sin_a) * (180.0 / kPi);
+                    if (!angle_triggers(ang_deg, true)) continue;
+                    const std::string best_ref = best_conn ? best_conn->part->reference : "";
+                    if (!found || is_better_stress(edge_um, ang_deg, true, conn.part->reference,
+                                                   best_edge, best_ang, true, best_ref)) {
+                        found = true;
+                        best_edge = edge_um;
+                        best_center = min_c;
+                        best_ang = ang_deg;
+                        best_pt = closest_q;
+                        best_conn = &conn;
+                    }
+                }
+                if (found && best_conn) {
+                    emit_cap_finding("connector", best_conn->part->reference, "", best_pt,
+                                     best_edge, best_center, best_ang,
+                                     true, AssemblyAuditSeverity::Warning);
+                }
+            }
+        }
+    }
+
     // Strict deterministic sort independent of input order or thread scheduling.
+    // Capacitor stress findings are ordered near and perpendicular first.
     std::sort(report.findings.begin(), report.findings.end(),
               [](const AssemblyPlacementFinding& a, const AssemblyPlacementFinding& b) {
-                  return std::tie(a.audit_class, a.secondary_ref, a.secondary_pad, a.primary_ref,
+                  if (a.audit_class != b.audit_class) return a.audit_class < b.audit_class;
+                  if (a.audit_class == AssemblyAuditClass::CapacitorStress) {
+                      const double ang_a = a.angle_deg.value_or(0.0);
+                      const double ang_b = b.angle_deg.value_or(0.0);
+                      const int bucket_a = a.direction_rule_applied ? ((ang_a >= 45.0 - 1e-6) ? 0 : 2) : 1;
+                      const int bucket_b = b.direction_rule_applied ? ((ang_b >= 45.0 - 1e-6) ? 0 : 2) : 1;
+                      const double neg_ang_a = -ang_a;
+                      const double neg_ang_b = -ang_b;
+                      return std::tie(bucket_a, a.measured_mm, neg_ang_a, a.primary_ref,
+                                      a.secondary_ref, a.secondary_pad, a.feature_kind, a.layer,
+                                      a.primary_pos_um.x, a.primary_pos_um.y, a.reason) <
+                             std::tie(bucket_b, b.measured_mm, neg_ang_b, b.primary_ref,
+                                      b.secondary_ref, b.secondary_pad, b.feature_kind, b.layer,
+                                      b.primary_pos_um.x, b.primary_pos_um.y, b.reason);
+                  }
+                  return std::tie(a.secondary_ref, a.secondary_pad, a.primary_ref,
                                   a.primary_pad, a.feature_kind, a.layer, a.primary_pos_um.x,
                                   a.primary_pos_um.y, a.measured_mm, a.reason) <
-                         std::tie(b.audit_class, b.secondary_ref, b.secondary_pad, b.primary_ref,
+                         std::tie(b.secondary_ref, b.secondary_pad, b.primary_ref,
                                   b.primary_pad, b.feature_kind, b.layer, b.primary_pos_um.x,
                                   b.primary_pos_um.y, b.measured_mm, b.reason);
               });
@@ -776,7 +1636,9 @@ std::string format_assembly_placement_audit_json(const AssemblyPlacementAuditRep
     std::ostringstream os;
     os.imbue(std::locale::classic());
     os << "{\n";
+    os << "    \"chip_capacitors_checked\": " << report.chip_capacitors_checked << ",\n";
     os << "    \"counts\": {"
+       << "\"capacitor_stress\":" << report.counts.capacitor_stress << ","
        << "\"hole_covered\":" << report.counts.hole_covered << ","
        << "\"hole_head_clear\":" << report.counts.hole_head_clear << ","
        << "\"solder_heat_near\":" << report.counts.solder_heat_near << ","
@@ -788,13 +1650,18 @@ std::string format_assembly_placement_audit_json(const AssemblyPlacementAuditRep
         const auto& f = report.findings[idx];
         if (idx > 0) os << ",";
         os << "\n      {"
+           << "\"angle_deg\":" << json_opt_num(f.angle_deg, 2) << ","
+           << "\"angle_limit_deg\":" << json_opt_num(f.angle_limit_deg, 2) << ","
            << "\"center_distance_mm\":" << json_opt_num(f.center_distance_mm, 4) << ","
            << "\"class\":" << json_escape(assembly_audit_class_name(f.audit_class)) << ","
+           << "\"direction_rule_applied\":" << (f.direction_rule_applied ? "true" : "false") << ","
            << "\"feature_kind\":" << json_escape(f.feature_kind) << ","
            << "\"layer\":" << json_escape(f.layer) << ","
+           << "\"limit_source\":" << (f.limit_source.empty() ? "null" : json_escape(f.limit_source)) << ","
            << "\"measured_mm\":" << json_num(f.measured_mm, 4) << ","
            << "\"metric_size\":" << (f.metric_size.empty() ? "null" : json_escape(f.metric_size)) << ","
            << "\"net\":" << (f.net_name.empty() ? "null" : json_escape(f.net_name)) << ","
+           << "\"part_size_mm\":" << json_opt_num(f.part_size_mm, 4) << ","
            << "\"primary_pad\":" << (f.primary_pad.empty() ? "null" : json_escape(f.primary_pad)) << ","
            << "\"primary_pos_mm\":[" << json_num(f.primary_pos_um.x / 1000.0, 4) << ","
            << json_num(f.primary_pos_um.y / 1000.0, 4) << "],"
@@ -805,6 +1672,8 @@ std::string format_assembly_placement_audit_json(const AssemblyPlacementAuditRep
            << "\"secondary_pos_mm\":[" << json_num(f.secondary_pos_um.x / 1000.0, 4) << ","
            << json_num(f.secondary_pos_um.y / 1000.0, 4) << "],"
            << "\"secondary_ref\":" << json_escape(f.secondary_ref) << ","
+           << "\"separation_method\":"
+           << (f.separation_method.empty() ? "null" : json_escape(f.separation_method)) << ","
            << "\"severity\":" << json_escape(assembly_audit_severity_name(f.severity)) << ","
            << "\"threshold_mm\":" << json_num(f.threshold_mm, 4)
            << "}";
@@ -813,6 +1682,9 @@ std::string format_assembly_placement_audit_json(const AssemblyPlacementAuditRep
     os << "],\n";
     os << "    \"read_only\": " << (report.read_only ? "true" : "false") << ",\n";
     os << "    \"thresholds\": {"
+       << "\"cap_stress_angle_deg\":" << json_num(report.options.cap_stress_angle_deg, 2) << ","
+       << "\"cap_stress_min_size_mm\":" << json_num(report.options.cap_stress_min_size_mm, 4) << ","
+       << "\"cap_stress_mm\":" << json_num(report.options.cap_stress_mm, 4) << ","
        << "\"check_copper_features_in_head_clear\":"
        << (report.options.check_copper_features_in_head_clear ? "true" : "false") << ","
        << "\"default_m3_head_clear_mm\":" << json_num(report.options.default_m3_head_clear_mm, 4) << ","
