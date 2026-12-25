@@ -92,6 +92,7 @@ class SExpr:
 
 _WS = " \t\r\n\f\v"
 _BARE_STOP = re.compile(r'[\s()"#]')
+_NUMBER = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?")
 
 
 def parse_sexpr(text):
@@ -1014,6 +1015,39 @@ def _is_hidden(node):
             if item.is_list and item.head == "hide":
                 return item.atom(1, "yes") != "no"
     return False
+
+
+def read_net(net_node, nets_by_id, *, net_name=None, where="item"):
+    """The net name of one item of a board file: "" is a net without a name, None is no net.
+
+    `net_node` is the `(net ...)` of the item in the tree of any parser of these tools, or None. The
+    forms are `(net 1 "GND")`, `(net 1)` with `nets_by_id`, and `(net "GND")` of KiCad 10. A quoted
+    name can contain only digits. `net_name` is the value of the `(net_name ...)` of a zone, or None.
+    It has priority over the number, as in KiCad 10. A number that `nets_by_id` does not have gives
+    "". Each other form raises ValueError with `where` in the message."""
+    if net_node is None:
+        return net_name
+    atoms = []  # (text, is quoted) after "net". A list has the text None.
+    for item in (net_node if isinstance(net_node, list) else net_node.items)[1:]:
+        if isinstance(item, list) or getattr(item, "is_list", hasattr(item, "items")):
+            atoms.append((None, False))
+        elif isinstance(item, str):
+            atoms.append((str(item), getattr(item, "quoted", False)))
+        else:
+            atoms.append((item.value if hasattr(item, "value") else item.atom, item.quoted))
+    texts = [text for text, _ in atoms]
+    first, quoted = atoms[0] if atoms else (None, False)
+    numeric = first is not None and not quoted and _NUMBER.fullmatch(first)
+    integer = numeric and first.isdigit()
+    if None in texts or len(atoms) not in (1, 2) or (numeric or len(atoms) == 2) and not integer:
+        form = " ".join(["net"] + ["(...)" if text is None else _quote_kicad_str(text) if is_quoted else text
+                                   for text, is_quoted in atoms])
+        raise ValueError(f'{where}: unknown form ({form}). The known forms are (net 1 "GND"), (net 1) and (net "GND")')
+    if net_name is not None:
+        return net_name
+    if len(atoms) == 2:
+        return texts[1]
+    return nets_by_id.get(int(first), "") if integer else first
 
 
 def _extract_net_from_node(node, nets_by_id, inline_nets):

@@ -35,6 +35,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import connectivity_score as cs  # noqa: E402
+import kicad_noswig as ns  # noqa: E402
 import kicad_roundtrip as rt  # noqa: E402
 
 SCHEMA_VERSION = 1
@@ -99,7 +100,7 @@ def _parse_kicad_sexpr(text):
                     break
                 chars.append(c)
                 i += 1
-            tokens.append(("str", "".join(chars)))
+            tokens.append(("str", rt.QuotedAtom("".join(chars))))
         else:
             start = i
             while i < n and not text[i].isspace() and text[i] not in '()"':
@@ -132,6 +133,14 @@ def _child(node, head):
 
 def _children(node, head):
     return [item for item in node[1:] if isinstance(item, list) and item and item[0] == head]
+
+
+def _item_net(item, nets_by_id, where):
+    """The normalized net name of a pad, a track, a via or a zone. "" is no net or a net without a name:
+    KiCad 10 does not write the net of such an item, and the facts must not change when it saves the board."""
+    name = _child(item, "net_name")
+    return _norm_net(ns.read_net(
+        _child(item, "net"), nets_by_id, net_name=name[1] if name and len(name) > 1 else None, where=where))
 
 
 def _point_in_polygon(x, y, pts):
@@ -208,7 +217,6 @@ def _expand_pad_layers(raw_layers, copper_stack):
 
 def _zone_polygons_mm(zone_node):
     """The outline and the cutouts of a zone that has more than one polygon. kicad_noswig has the rules."""
-    ns = rt._noswig()
 
     def sexpr(node):
         if isinstance(node, list):
@@ -526,11 +534,11 @@ def extract_native_board_facts(
     if not copper_stack:
         copper_stack = ["F.Cu", "B.Cu"]
 
-    # 2. Net ID -> normalized net name table.
+    # 2. Net number -> net name table. A file from KiCad 10 has no table.
     nets_by_id = {}
     for net_node in _children(root, "net"):
-        if len(net_node) >= 3:
-            nets_by_id[str(net_node[1])] = _norm_net(net_node[2])
+        if len(net_node) >= 3 and str(net_node[1]).isdecimal():
+            nets_by_id[int(net_node[1])] = str(net_node[2])
 
     # 3. Footprints, components, physical pads, and non-authoritative silkscreen labels.
     components = {}
@@ -595,12 +603,7 @@ def extract_native_board_facts(
             if not cu_layers:
                 continue
 
-            pnet_node = _child(pad, "net")
-            pnet = ""
-            if pnet_node and len(pnet_node) >= 3:
-                pnet = _norm_net(pnet_node[2])
-            elif pnet_node and len(pnet_node) >= 2:
-                pnet = nets_by_id.get(str(pnet_node[1]), "")
+            pnet = _item_net(pad, nets_by_id, f"pad {ref}-{pnum}")
 
             puid_node = _child(pad, "uuid")
             puuid = str(puid_node[1]) if (puid_node and len(puid_node) > 1) else ""
@@ -666,10 +669,10 @@ def extract_native_board_facts(
     # 4. Tracks, vias, and copper zones (reference planes).
     copper_items = []
     for seg in _children(root, "segment"):
-        s_n, e_n, w_n, l_n, n_n = _child(seg, "start"), _child(seg, "end"), _child(seg, "width"), _child(seg, "layer"), _child(seg, "net")
+        s_n, e_n, w_n, l_n = _child(seg, "start"), _child(seg, "end"), _child(seg, "width"), _child(seg, "layer")
         if not (s_n and e_n and l_n):
             continue
-        net_name = nets_by_id.get(str(n_n[1]), "") if (n_n and len(n_n) > 1) else ""
+        net_name = _item_net(seg, nets_by_id, "segment")
         copper_items.append({
             "kind": "track",
             "net": net_name,
@@ -680,10 +683,10 @@ def extract_native_board_facts(
         })
 
     for via in _children(root, "via"):
-        at_n, sz_n, dr_n, l_n, n_n = _child(via, "at"), _child(via, "size"), _child(via, "drill"), _child(via, "layers"), _child(via, "net")
+        at_n, sz_n, dr_n, l_n = _child(via, "at"), _child(via, "size"), _child(via, "drill"), _child(via, "layers")
         if not at_n:
             continue
-        net_name = nets_by_id.get(str(n_n[1]), "") if (n_n and len(n_n) > 1) else ""
+        net_name = _item_net(via, nets_by_id, "via")
         vlayers = _expand_pad_layers(l_n[1:] if l_n else copper_stack, copper_stack)
         # Through-vias spanning top..bottom also connect inner copper layers.
         if len(vlayers) == 2 and vlayers[0] in copper_stack and vlayers[1] in copper_stack:
@@ -700,11 +703,7 @@ def extract_native_board_facts(
 
     zones = []
     for z in _children(root, "zone"):
-        znet_n = _child(z, "net_name")
-        znet_id = _child(z, "net")
-        znet = _norm_net(znet_n[1]) if (znet_n and len(znet_n) > 1) else (
-            nets_by_id.get(str(znet_id[1]), "") if (znet_id and len(znet_id) > 1) else ""
-        )
+        znet = _item_net(z, nets_by_id, "zone")
         zlayer_n = _child(z, "layer")
         zlayers_n = _child(z, "layers")
         zlayers = (
@@ -1842,21 +1841,27 @@ def main(argv=None):
         ap.error("pass --self-test or --suite SUITE.json")
 
     if args.self_test:
-        facts, questions, rq = build_replayable_benchmark_fixtures(
-            board_path=args.board, use_kicad_live=args.kicad_live
-        )
+        try:
+            facts, questions, rq = build_replayable_benchmark_fixtures(
+                board_path=args.board, use_kicad_live=args.kicad_live
+            )
+        except ValueError as e:
+            ap.error(f"cannot read the board: {e}")
         report = evaluate_suite(questions, facts, routing_quality=rq)
     else:
         with open(args.suite, encoding="utf-8") as f:
             suite_data = json.load(f)
         if args.board:
-            facts = extract_native_board_facts(
-                args.board,
-                use_kicad_live=args.kicad_live,
-                authoritative_netlist=suite_data.get("authoritative_netlist"),
-                rules_override=suite_data.get("rules_override"),
-                pad_findings=suite_data.get("pad_findings"),
-            )
+            try:
+                facts = extract_native_board_facts(
+                    args.board,
+                    use_kicad_live=args.kicad_live,
+                    authoritative_netlist=suite_data.get("authoritative_netlist"),
+                    rules_override=suite_data.get("rules_override"),
+                    pad_findings=suite_data.get("pad_findings"),
+                )
+            except ValueError as e:
+                ap.error(f"cannot read the board: {e}")
         elif "native_facts" in suite_data:
             facts = suite_data["native_facts"]
         else:

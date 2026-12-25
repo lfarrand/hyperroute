@@ -153,20 +153,11 @@ def _layer_of(node):
 def _pad_net_key(pad_node):
     """Extract normalized net identity from a KiCad 4-10 pad node, or '' if unconnected."""
     net = _sexpr_first(pad_node, "net")
-    if not net or len(net) < 2:
-        return ""
-    if len(net) >= 3:
-        # KiCad 4-9: (net 3 "GND") or (net 0 "")
-        name = str(net[2])
-        if name:
-            return rt.plain_net_name(name)
-        idx = str(net[1])
-        return "" if idx in ("0", "") else f"__net_{idx}"
-    # KiCad 10: (net "GND") or legacy (net 0)
-    raw = str(net[1])
-    if raw in ("", "0"):
-        return ""
-    return rt.plain_net_name(raw)
+    name = ns.read_net(net, {}, where="pad")
+    if name:
+        return rt.plain_net_name(name)
+    # KiCad 4-9: (net 3 "") is a net without a name. (net 0 "") is no net.
+    return f"__net_{net[1]}" if net and len(net) > 2 and net[1] != "0" else ""
 
 
 def _pad_has_copper(pad_node, copper_layer_names=None):

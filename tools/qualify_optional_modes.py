@@ -271,18 +271,12 @@ def extract_per_net_copper(board_path):
     root = roots[0]
     net_names = {}
     for net_node in root.find_all("net"):
-        if len(net_node.items) >= 3:
-            net_names[net_node.atom(1)] = net_node.atom(2)
+        if len(net_node.items) >= 3 and net_node.atom(1).isdecimal():
+            net_names[int(net_node.atom(1))] = net_node.atom(2)
     counts = {}
 
     def resolve_net(node):
-        n = node.find("net")
-        if not n or len(n.items) < 2:
-            return ""
-        tok = n.atom(1)
-        if tok in net_names:
-            return net_names[tok]
-        return tok
+        return kn.read_net(node.find("net"), net_names, where=node.head)
 
     for seg in root.find_all("segment"):
         name = resolve_net(seg)

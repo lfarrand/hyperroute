@@ -57,7 +57,7 @@ HIDDEN = os.path.join(HERE, "hidden.py")
 class SExprNode:
     """Minimal S-expression node preserving exact UTF-8 character spans for surgical edits."""
 
-    __slots__ = ("is_list", "atom", "items", "start", "end")
+    __slots__ = ("is_list", "atom", "items", "start", "end", "quoted")
 
     def __init__(
         self,
@@ -66,7 +66,9 @@ class SExprNode:
         items: list[SExprNode] | None = None,
         start: int = 0,
         end: int = 0,
+        quoted: bool = False,
     ) -> None:
+        self.quoted = quoted
         self.is_list = is_list
         self.atom = atom
         self.items = items if items is not None else []
@@ -164,7 +166,7 @@ def parse_sexpr(text: str) -> SExprNode:
                 else:
                     buf.append(ch)
                     i += 1
-            node = SExprNode(False, "".join(buf), None, start, i)
+            node = SExprNode(False, "".join(buf), None, start, i, quoted=True)
             if not stack:
                 raise ValueError("quoted atom outside top-level list")
             stack[-1].items.append(node)
@@ -234,14 +236,7 @@ def _extract_pts_mm(pts_node: SExprNode | None) -> list[tuple[float, float]]:
 
 
 def _parse_net_ref(net_node: SExprNode | None, net_by_id: dict[int, str]) -> str:
-    if net_node is None or len(net_node.items) < 2:
-        return ""
-    if len(net_node.items) >= 3:
-        return net_node.atom_at(2)
-    raw = net_node.atom_at(1)
-    if raw.isdigit() and int(raw) in net_by_id:
-        return net_by_id[int(raw)]
-    return raw
+    return ns.read_net(net_node, net_by_id) or ""
 
 
 def parse_kicad_pcb_text(text: str) -> dict[str, Any]:

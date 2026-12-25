@@ -2045,7 +2045,7 @@ item's work can be done on a cloud machine.
 | 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | open |
 | 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | open |
 | 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | open |
-| 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | open |
+| 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | done 2026-12-24 |
 | 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
 | 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | done 2026-12-24 |
@@ -2477,7 +2477,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 371 -->
     - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
-    - **375** Read a net that has only a name in the board fact tool.
 
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
     <!-- 328 -->
@@ -3072,7 +3071,6 @@ flowchart LR
     %% 371
     i371["371 Give the SWIG-free DSN the pad corners of KiCad"]
     %% 375
-    i375["375 Read a net that has only a name in the board fact tool"]
     %% 376
     i376["376 Use one list of supply and ground net names for the placer and the decoupling audit"]
     %% 373
@@ -3353,7 +3351,6 @@ flowchart LR
   %% 388 follows 328
   %% 388 follows 346
   %% 389 follows 375
-  i375 --> i389
   %% 391 follows 358
   i358 --> i391
   %% 392 follows 373
@@ -17359,7 +17356,15 @@ Boards without a `.kicad_dru` file are byte-identical to `main`. The record list
 
 ### 375. Read a net that has only a name in the board fact tool
 
-**Status:** open
+**Status:** done 2026-12-24
+
+**Completed (2026-12-24).** One function, `read_net()` in `tools/kicad_noswig.py`, reads the two forms for pads, tracks, vias and zones. An unknown form gives an error. The [sweep](../bench/sweeps/2026-12-24_item375-kicad10-nets/README.md) has the 134 board files, the tools and the boards with new facts.
+
+- The 80 files without a name-only net have the same result as `main`: 77 have byte-identical facts, and 3 fuzz inputs give the same error. 51 of the 54 other files have new facts.
+- KiCad 10.0.9 saved 123 boards. The net of each item stays the same, except 10 items on 2 boards. KiCad itself changed the net of these items.
+- **The first condition of "Done when" is met for the nets only.** Other facts can change when KiCad saves a board. The first two conditions contradict each other: the corrections for the other facts change the facts of files in the old form, and the second condition does not permit that. Item 389 has these corrections.
+- Four other tools had a related fault with a quoted name such as `"0"` or `"42"`: `verify_power_refill.py`, `qualify_optional_modes.py`, `heldout_corpus.py` and `placement_eval.py`.
+- Not corrected: the tool sorts the copper layers by number, and KiCad 9 and 10 give `B.Cu` the number 2. This causes false open connections on boards with more than two layers, for example 63 on `coldfire` and 59 on `video`. The tool also does not read `module` footprints, the layer name `F&B.Cu` or track arcs. Item 389 has these faults.
 
 **Why.** KiCad 10 writes the net of a pad, a track, a via and a zone as `(net "GND")`. Older files have a number and a name, `(net 1 "GND")`.
 `tools/board_fact_verify.py` reads the name after the number, or looks for the number in the net table of the file. A file with only names has neither. Its pads, tracks and vias, and each zone without `net_name`, thus have no net in the facts.

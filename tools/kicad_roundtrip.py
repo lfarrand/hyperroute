@@ -895,9 +895,14 @@ def explain_rows(report):
     return rows, pads
 
 
+class QuotedAtom(str):
+    """An atom that has quotes in the file: "42" is a name, and 42 is a number."""
+    quoted = True
+
+
 def sexpr_parse(text):
-    """Parse KiCad s-expression text into nested lists of strings. Quoted strings keep their
-    quotes stripped; comments (# to end of line, outside quotes) are skipped."""
+    """Parse KiCad s-expression text into nested lists of strings. A quoted string becomes a
+    QuotedAtom without its quotes; comments (# to end of line, outside quotes) are skipped."""
     tokens = re.findall(r'"(?:[^"\\]|\\.)*"|[()]|#[^\n]*|[^\s()"]+', text)
     stack, cur = [], []
     for t in tokens:
@@ -912,7 +917,7 @@ def sexpr_parse(text):
             done, cur = cur, stack.pop()
             cur.append(done)
         else:
-            cur.append(t[1:-1].replace('\\"', '"') if t.startswith('"') else t)
+            cur.append(QuotedAtom(t[1:-1].replace('\\"', '"')) if t.startswith('"') else t)
     if stack:
         raise ValueError("unbalanced '('")
     return cur
