@@ -1374,6 +1374,7 @@ Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing 
 The command prints the outline, copper layers, footprints with pad nets, nets and zones.
 See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) to set up Git and to check what the summary omits.
 Use `tools/visual_report.py --before OLD.kicad_pcb --pcb NEW.kicad_pcb --out diff.html` to compare segments, arcs, vias, zone outlines, saved zone fills and pad nets in integer nanometres.
+Before comparison, the tool joins touching or overlapping collinear straight tracks with equal net, layer, width and saved flags with zero tolerance, and reports track count changes separately.
 The report also compares other board records by kind without UUIDs, and writes `other board data differs` when they do not agree.
 Use the full board diff for a patch or to inspect external project files.
 

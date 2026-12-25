@@ -311,9 +311,9 @@ class BoardComparisonTests(unittest.TestCase):
         base = _comparison_board()
         track = '(segment (start 1 1) (end 5 1) (width 0.2) (layer "F.Cu") (net 1))'
         split = track.replace("end 5", "end 3") + track.replace("start 1", "start 3")
-        # In review order. Item 322 owns the divided track.
+        # In review order. Item 322 joins the divided track and reports the track count separately.
         cases = [
-            (track, split, {"A": ["segments"]}, []),
+            (track, split, {}, []),
             ("(start 1 1) (end 5 1)", "(start 5 1) (end 1 1)", {}, []),
             ("width 0.2", "width 0.200001", {"A": ["segments"]}, []),
             ("at 5 1", "at 5.1 1", {"A": ["vias"]}, []),
@@ -430,6 +430,144 @@ class BoardComparisonTests(unittest.TestCase):
         _, totals = vr.compute_board_diff(b, b, before_drc=before_drc, after_drc=after_drc)
         self.assertEqual(totals["net_changes"], {"A": ["DRC counts"]})
         self.assertEqual(totals["other_board_data"], [])
+
+    def test_divided_tracks_join_and_strict_limits(self):
+        base = _comparison_board()
+        track = '(segment (start 1 1) (end 5 1) (width 0.2) (layer "F.Cu") (net 1))'
+
+        def seg(x1, y1, x2, y2, w="0.2", layer="F.Cu", net=1, extra=""):
+            return f'(segment (start {x1} {y1}) (end {x2} {y2}) (width {w}) (layer "{layer}") (net {net}){extra})'
+
+        # 1. Divided in two and in three, with overlaps, duplicates, reversed ends and a via at the joint.
+        same_copper_cases = [
+            ("split_two", seg(1, 1, 3, 1) + seg(3, 1, 5, 1), 1),
+            ("split_two_reversed", seg(5, 1, 3, 1) + seg(3, 1, 1, 1), 1),
+            ("split_three", seg(4, 1, 5, 1) + seg(1, 1, 2, 1) + seg(2, 1, 4, 1), 2),
+            ("overlap_two", seg(1, 1, 4, 1) + seg(2, 1, 5, 1), 1),
+            ("overlap_three", seg(1, 1, 3.5, 1) + seg(2, 1, 4.5, 1) + seg(3, 1, 5, 1), 2),
+            ("contained_overlap", seg(1, 1, 5, 1) + seg(2, 1, 4, 1), 1),
+            ("duplicate", seg(1, 1, 5, 1) + seg(1, 1, 5, 1), 1),
+            ("duplicate_reversed", seg(1, 1, 5, 1) + seg(5, 1, 1, 1), 1),
+            ("zero_length_on_track", seg(1, 1, 5, 1) + seg(3, 1, 3, 1), 1),
+        ]
+        via_joint = '(via (at 3 1) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))'
+        for with_via in (False, True):
+            b_src = base.replace(track, track + via_joint) if with_via else base
+            b_before = vr.parse_kicad_pcb(b_src)
+            for label, repl, delta in same_copper_cases:
+                with self.subTest(case=label, via_at_joint=with_via):
+                    a_src = b_src.replace(track, repl)
+                    b_after = vr.parse_kicad_pcb(a_src)
+                    _, totals = vr.compute_board_diff(b_before, b_after)
+                    self.assertEqual(totals["net_changes"], {})
+                    self.assertEqual(totals["changed_nets"], 0)
+                    self.assertEqual(totals["other_board_data"], [])
+                    self.assertEqual(totals["track_count_before"], 1)
+                    self.assertEqual(totals["track_count_after"], 1 + delta)
+                    self.assertEqual(totals["track_count_delta"], delta)
+                    self.assertEqual(totals["track_count_changes"], {"A": {"before": 1, "after": 1 + delta, "delta": delta}})
+
+        # Moving the via at the joint must still report a via change.
+        b_via = vr.parse_kicad_pcb(base.replace(track, track + via_joint))
+        a_via = vr.parse_kicad_pcb(base.replace(track, seg(1, 1, 3, 1) + seg(3, 1, 5, 1) + via_joint.replace("at 3 1", "at 3.000001 1")))
+        _, totals = vr.compute_board_diff(b_via, a_via)
+        self.assertEqual(totals["net_changes"], {"A": ["vias"]})
+
+        # Vertical and negative-slope diagonal tracks divided at exact integer points.
+        for label, orig, parts in [
+            ("vertical", seg(2, 1, 2, 7), seg(2, 1, 2, 3) + seg(2, 3, 2, 5) + seg(2, 5, 2, 7)),
+            ("diag_pos", seg(1, 1, 4, 7), seg(1, 1, 2, 3) + seg(2, 3, 4, 7)),
+            ("diag_neg", seg(1, 7, 4, 1), seg(1, 7, 2, 5) + seg(2, 5, 4, 1)),
+        ]:
+            with self.subTest(axis=label):
+                _, totals = vr.compute_board_diff(
+                    vr.parse_kicad_pcb(base.replace(track, orig)),
+                    vr.parse_kicad_pcb(base.replace(track, parts)),
+                )
+                self.assertEqual(totals["net_changes"], {})
+                self.assertEqual(totals["other_board_data"], [])
+                self.assertGreater(totals["track_count_delta"], 0)
+
+        # Standalone zero-length segment deduplicates with a duplicate, and reports a 1 nm move.
+        z_before = vr.parse_kicad_pcb(base.replace(track, seg(3, 2, 3, 2)))
+        z_dup = vr.parse_kicad_pcb(base.replace(track, seg(3, 2, 3, 2) + seg(3, 2, 3, 2)))
+        z_moved = vr.parse_kicad_pcb(base.replace(track, seg(3.000001, 2, 3.000001, 2)))
+        _, z_tot = vr.compute_board_diff(z_before, z_dup)
+        self.assertEqual(z_tot["net_changes"], {})
+        self.assertEqual(z_tot["track_count_delta"], 1)
+        _, z_mov_tot = vr.compute_board_diff(z_before, z_moved)
+        self.assertEqual(z_mov_tot["net_changes"], {"A": ["segments"]})
+
+        # Netless divided track joins without reporting other_board_data, while keeping track count delta.
+        nl_base = base[:-1] + " " + seg(0, 2, 2, 2, net=0) + ")"
+        nl_split = base[:-1] + " " + seg(0, 2, 1, 2, net=0) + seg(1, 2, 2, 2, net=0) + ")"
+        _, nl_tot = vr.compute_board_diff(vr.parse_kicad_pcb(nl_base), vr.parse_kicad_pcb(nl_split))
+        self.assertEqual(nl_tot["net_changes"], {})
+        self.assertEqual(nl_tot["other_board_data"], [])
+        self.assertEqual(nl_tot["track_count_delta"], 1)
+        self.assertEqual(nl_tot["track_count_changes"], {})
+
+        # Netless via still reports other_board_data when moved.
+        nl_via_a = base[:-1] + ' (via (at 2 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 0)))'
+        nl_via_b = base[:-1] + ' (via (at 3 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 0)))'
+        _, nl_via_tot = vr.compute_board_diff(vr.parse_kicad_pcb(nl_via_a), vr.parse_kicad_pcb(nl_via_b))
+        self.assertEqual(nl_via_tot["other_board_data"], ["via"])
+
+        # 2. Strict zero-tolerance limits: 1 nm gap, different width, 1 nm off axis, layer, net, flags.
+        must_report_cases = [
+            ("gap_1nm_horiz", seg(1, 1, 3, 1) + seg(3.000001, 1, 5, 1), {"A": ["segments"]}),
+            ("diff_width_1nm", seg(1, 1, 3, 1, w="0.2") + seg(3, 1, 5, 1, w="0.200001"), {"A": ["segments"]}),
+            ("off_axis_1nm_parallel", seg(1, 1, 3, 1) + seg(3, 1.000001, 5, 1.000001), {"A": ["segments"]}),
+            ("off_axis_1nm_kink", seg(1, 1, 3, 1.000001) + seg(3, 1.000001, 5, 1), {"A": ["segments"]}),
+            ("off_axis_1nm_tilt", seg(1, 1, 3, 1) + seg(3, 1, 5, 1.000001), {"A": ["segments"]}),
+            ("diff_layer", seg(1, 1, 3, 1, layer="F.Cu") + seg(3, 1, 5, 1, layer="B.Cu"), {"A": ["segments"]}),
+            ("diff_net", seg(1, 1, 3, 1, net=1) + seg(3, 1, 5, 1, net=2), {"A": ["segments"], "GND": ["segments"]}),
+            ("diff_locked", seg(1, 1, 3, 1, extra=" (locked)") + seg(3, 1, 5, 1), {"A": ["segments"]}),
+        ]
+        b_base = vr.parse_kicad_pcb(base)
+        for label, repl, expected_nets in must_report_cases:
+            with self.subTest(limit=label):
+                _, totals = vr.compute_board_diff(b_base, vr.parse_kicad_pcb(base.replace(track, repl)))
+                self.assertEqual(totals["net_changes"], expected_nets)
+                self.assertEqual(totals["other_board_data"], [])
+
+        # Diagonal track 1 nm off axis and vertical 1 nm gap must stay reported.
+        _, diag_off = vr.compute_board_diff(
+            vr.parse_kicad_pcb(base.replace(track, seg(1, 1, 5, 5))),
+            vr.parse_kicad_pcb(base.replace(track, seg(1, 1, 3, 3.000001) + seg(3, 3.000001, 5, 5))),
+        )
+        self.assertEqual(diag_off["net_changes"], {"A": ["segments"]})
+        _, vert_gap = vr.compute_board_diff(
+            vr.parse_kicad_pcb(base.replace(track, seg(2, 1, 2, 5))),
+            vr.parse_kicad_pcb(base.replace(track, seg(2, 1, 2, 3) + seg(2, 3.000001, 2, 5))),
+        )
+        self.assertEqual(vert_gap["net_changes"], {"A": ["segments"]})
+
+        # Malformed segments fall back safely without joining or crashing.
+        self.assertIsNone(vr._segment_geometry(("F.Cu", "B.Cu"), ()))
+        self.assertIsNone(vr._segment_geometry(("F.Cu",), (("xy", "bad", 0), ("xy", 1, 0), ("width", 1), ("layer", "F.Cu"))))
+        self.assertIsNone(vr._segment_geometry(("F.Cu",), (("xy", 0, 0), ("xy", 1, 0), ("xy", 2, 0), ("layer", "F.Cu"))))
+        self.assertIsNone(vr._segment_geometry(("F.Cu",), (("xy", 0, 0), ("xy", 1, 0), ("width", 1), ("width", 2), ("layer", "F.Cu"))))
+        self.assertIsNone(vr._segment_geometry(("F.Cu",), (("xy", 0, 0), ("xy", 1, 0), ("width", 1), ("layer", "F.Cu"), ("layer", "F.Cu"))))
+        self.assertIsNone(vr._segment_geometry(("F.Cu",), (("xy", 0, 0), ("xy", 1, 0), ("width", 1), ("layer", "B.Cu"))))
+        bad_seg_board = base.replace(track, '(segment (start 1 1) (end 5 1) (layer "F.Cu") (net 1))')
+        _, bad_tot = vr.compute_board_diff(b_base, vr.parse_kicad_pcb(bad_seg_board))
+        self.assertEqual(bad_tot["net_changes"], {"A": ["segments"]})
+
+        # HTML report shows the separate track count fact (including > 8 nets summary).
+        many_nets = "".join(f' (net {i} "N{i}")' for i in range(3, 13))
+        many_segs_b = "".join(seg(1, i, 5, i, net=i) for i in range(3, 13))
+        many_segs_a = "".join(seg(1, i, 3, i, net=i) + seg(3, i, 5, i, net=i) for i in range(3, 13))
+        many_b = vr.parse_kicad_pcb(base.replace('(net 2 "GND")', '(net 2 "GND")' + many_nets).replace(track, many_segs_b))
+        many_a = vr.parse_kicad_pcb(base.replace('(net 2 "GND")', '(net 2 "GND")' + many_nets).replace(track, many_segs_a))
+        diff_items, diff_totals = vr.compute_board_diff(many_b, many_a)
+        self.assertEqual(diff_totals["changed_nets"], 0)
+        self.assertEqual(diff_totals["track_count_delta"], 10)
+        html_doc = vr.build_report_html(many_a, before_board=many_b, diff_items=diff_items, diff_totals=diff_totals)
+        self.assertIn('data-track-count-change="true"', html_doc)
+        self.assertIn("and 2 more nets", html_doc)
+        self.assertIn('data-no-copper-diff="true"', html_doc)
+        _extract_svgs(html_doc)
 
 
 class VisualReportUnitTests(unittest.TestCase):

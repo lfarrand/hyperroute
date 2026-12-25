@@ -3060,7 +3060,7 @@ item's work can be done on a cloud machine.
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | open |
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | open |
 | 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | in progress |
-| 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | open |
+| 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | done 2026-12-25 |
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | done 2026-12-25 |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, zone_fill_check, USER_GUIDE, tests |  | done 2026-12-25 |
@@ -3520,7 +3520,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 321 -->
     - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 322 -->
-    - **322** Do not report a divided track as a copper change (follows 321).
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (follows 321).
 
@@ -3927,7 +3926,6 @@ flowchart LR
     %% 321
     i321["321 Show each kind of board change, or name it as not compared (in progress)"]
     %% 322
-    i322["322 Do not report a divided track as a copper change"]
     %% 323
     i323["323 Make before and after pictures when a pull request changes a route"]
     %% 398
@@ -4314,7 +4312,6 @@ flowchart LR
   %% 320 follows 276
   i276 --> i320
   %% 322 follows 321
-  i321 --> i322
   %% 323 follows 321
   i321 --> i323
   %% 327 follows 267
@@ -17426,7 +17423,11 @@ The time for the largest of the 29 boards is filed, before and after.
 
 ### 322. Do not report a divided track as a copper change
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** `tools/visual_report.py` now joins touching or overlapping collinear straight tracks with equal net, layer, width and saved flags in integer nanometres with zero tolerance before comparison, and reports raw track count changes separately in both JSON (`track_count_before`, `track_count_after`, `track_count_delta`, `track_count_changes`) and HTML (`data-track-count-change="true"`). `--board-facts` is unchanged.
+On all 29 routed benchmark boards (8 KiCad 10.0.9 demos and 21 KRT boards), dividing all `24,566` straight tracks at exact integer nanometre midpoints reports `0` changed nets and `0` other board data differences (`1,909` false changed nets before).
+On the three primary real route pairs (`default` vs `--route-tidy` on `watchy`, `kit-dev-coldfire-xilinx_5213` and `video`), `1` changed net disappears (`PREVGH` on `watchy`: `43 -> 42`), so the kill criterion does not fire. See [bench/sweeps/2026-12-25_item322-divided-track-join/README.md](../bench/sweeps/2026-12-25_item322-divided-track-join/README.md). No route changed.
 
 **Why.** One track divided in two makes the same copper, but `tools/visual_report.py` reports a changed net.
 Such false changes hide the real ones. The number in real route pairs is not known.
