@@ -10,6 +10,7 @@
 // static clearance, and produces deterministic clearance-verified directional escape
 // lanes with ordered boundary exits.
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -146,6 +147,38 @@ EscapeLanePlan plan_directional_escape_lanes_raw(const Board& board, const Route
                                                  const EscapeGridSpec& grid, const EscapeLaneConfig& cfg,
                                                  const std::vector<uint8_t>* routable_nets = nullptr,
                                                  std::function<bool()> stop = {});
+
+// Copper of a net that a lane can join: a track with its centre line and half its width, or a shape.
+struct LaneContact {
+    std::vector<Vec2> track;  // empty for a shape
+    double radius = 0;
+    Shape shape;
+    bool touches(const Shape& other) const;
+};
+
+// The part of a lane that the copper in `contacts` (all on the lane's layer) needs: from the start
+// of `pts` to the last join with a contact. A join is the point of the lane nearest to the contact, and
+// for a track also the point nearest to each of its ends that touches the lane. A lane that ends at a
+// join overlaps the copper there, so KiCad reports no unconnected end. The lane also gets a corner
+// where a short end segment of a track joins only the lane: without it, KiCad can count both ends of
+// that segment as one. Empty if no contact needs copper past the start.
+std::vector<Vec2> trim_lane_tail(const std::vector<Vec2>& pts, double width, const std::vector<LaneContact>& contacts);
+
+// The whole copper of one lane in the result of its net: indices of its stub, lane and via, -1 if absent.
+struct LaneCopper {
+    std::size_t escape = 0;  // the caller's index
+    int net = -1, pad = -1;  // the net, and the lane's own pad within the net
+    int layer = 0;           // the layer of the stub
+    int stub = -1, lane = -1, via = -1;
+    bool used = true, via_used = false;  // written by trim_lane_copper()
+};
+
+// Cut each lane at the last copper that it joins, and remove the pieces that join nothing. Every
+// contact with other copper stays, so no connection is lost. Copper of the board is not changed.
+// The first `own_wires` fixed tracks and `own_vias` fixed vias are the board's own: during a route,
+// the planned lanes come after them.
+void trim_lane_copper(const Board& board, std::size_t own_wires, std::size_t own_vias, RouteResult& res,
+                      std::vector<LaneCopper>& lanes);
 
 }  // namespace detail
 

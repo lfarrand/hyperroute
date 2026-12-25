@@ -3,9 +3,11 @@
 // Step R6 (plan item 55): unit, stress, invariance, and determinism tests for
 // directional escape lanes and ordered bus fan-outs (--escape-lanes).
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -2978,4 +2980,512 @@ TEST_CASE("escape lanes: outer-ring BGA pads use their own layer or a preferred 
     }
     CHECK(smd > 0);
     CHECK(tht == 1);
+}
+
+namespace {
+
+// Net names with a dangling track end (KiCad's rule), each named once per end.
+std::vector<std::string> nets_with_dangling_ends(const Board& b, const RouteResult& r) {
+    std::vector<std::string> out;
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni)
+        for (const Vec2& p : krtest::dangling_track_ends(b, r, static_cast<int>(ni)))
+            out.push_back(b.nets[ni].name + " at " + std::to_string(p.x) + "," + std::to_string(p.y));
+    return out;
+}
+
+// Lanes, with or without a via, whose routed copper stops before the planned exit.
+int shortened_lanes(const RouteResult& r, const EscapeLanePlan& plan, bool with_via) {
+    int n = 0;
+    for (const auto& lane : plan.lanes) {
+        const auto& pts = lane.has_via ? lane.lane_pts : lane.pad_stub;
+        if (lane.has_via != with_via || pts.size() < 2) continue;
+        for (const auto& w : r.nets[static_cast<std::size_t>(lane.net)].wires)
+            if (w.layer == lane.escape_layer && w.pts.size() >= 2 && norm(w.pts.front() - pts.front()) < 1e-6 &&
+                norm(w.pts.back() - pts.back()) > w.width)
+                ++n;
+    }
+    return n;
+}
+
+// A part with 1-pin taps near its lanes, so that the routes join the lanes in their middle.
+std::string make_tap_dsn(const std::string& part_pins, double pad_um, const std::vector<std::pair<int, Vec2>>& taps,
+                         int tap_layer) {
+    krtest::BoardSpec s;
+    s.w = s.h = 34000;
+    s.layers = 4;
+    s.width = 150;
+    s.clearance = 125;
+    s.with_via = false;
+    s.extra_structure = "    (via \"Via[0-3]_450:200_um\")\n";
+    auto stack = [](double dia, int only) {
+        std::ostringstream o;
+        for (int l = 0; l < 4; ++l)
+            if (only < 0 || l == only) o << " (shape (circle " << krtest::layer_name(l, 4) << " " << dia << "))";
+        return o.str() + " (attach off))\n";
+    };
+    s.extra_library = "    (image PART" + part_pins + ")\n    (image TAP (pin PadT 1 0 0))\n" +
+                      "    (padstack PadS" + stack(pad_um, 0) + "    (padstack PadT" + stack(500, tap_layer) +
+                      "    (padstack \"Via[0-3]_450:200_um\"" + stack(450, -1);
+    s.comps = {{"PART", "U1", 17000, 17000}};
+    for (std::size_t i = 0; i < taps.size(); ++i) {
+        const std::string id = std::to_string(i);
+        s.comps.push_back({"TAP", "T" + id, 17000 + taps[i].second.x, 17000 + taps[i].second.y});
+        s.nets.push_back({"N" + id, {"U1-" + std::to_string(taps[i].first), "T" + id + "-1"}});
+    }
+    return krtest::make_dsn(s);
+}
+
+// A 2 x 6 connector with a tap beside the end of each lane.
+std::string connector_with_taps() {
+    std::ostringstream pins;
+    std::vector<std::pair<int, Vec2>> taps;
+    for (int i = 0; i < 12; ++i) {
+        const int row = i / 2, col = i % 2;
+        pins << " (pin PadS " << i + 1 << " " << (col - 0.5) * 1270.0 << " " << (row - 2.5) * 1270.0 << ")";
+        taps.push_back({i + 1, {(col ? 1 : -1) * (2200.0 + (row % 2) * 900.0), (row - 2.5) * 2200.0 + 450.0}});
+    }
+    return make_tap_dsn(pins.str(), 500, taps, -1);
+}
+
+// An n x n BGA with a square of taps round it. The balls in order of angle go to the taps, `turn` places on.
+std::string bga_with_taps(int n, int turn, int tap_layer) {
+    const double d = 3600.0;
+    std::ostringstream pins;
+    std::vector<std::pair<double, int>> balls;
+    for (int i = 0; i < n * n; ++i) {
+        const double x = (i % n - (n - 1) / 2.0) * 1000.0, y = (i / n - (n - 1) / 2.0) * 1000.0;
+        pins << " (pin PadS " << i + 1 << " " << x << " " << y << ")";
+        balls.push_back({std::atan2(y, x + 1e-3 * (i / n)), i + 1});
+    }
+    std::sort(balls.begin(), balls.end());
+    const int m = n * n;
+    std::vector<std::pair<int, Vec2>> taps;
+    for (int i = 0; i < m; ++i) {
+        const double t = 8.0 * i / m;
+        const int side = static_cast<int>(t / 2);
+        const double u = std::round((t - 2 * side - 1) * d / 50.0) * 50.0;
+        const Vec2 at[4] = {{-d, -u}, {u, -d}, {d, u}, {-u, d}};
+        taps.push_back({balls[static_cast<std::size_t>((i + turn) % m)].second, at[side]});
+    }
+    return make_tap_dsn(pins.str(), 400, taps, tap_layer);
+}
+
+RouterOptions lane_options() {
+    RouterOptions opt;
+    opt.edge_clearance_um = 300.0;
+    opt.grid_um = 100.0;
+    opt.escape_lanes = true;
+    return opt;
+}
+
+}  // namespace
+
+TEST_CASE("escape lanes: a lane that the route joins in its middle ends at the join", "[escape_lanes][item361]") {
+    auto check = [&](const std::string& dsn, bool with_via) {
+        const Board b = read_dsn(dsn);
+        RouterOptions opt = lane_options();
+        const RouteResult r = route_board(b, opt);
+        CHECK(r.connections_routed == r.connections);
+        CHECK(verify_routes(b, r, opt).empty());
+        check_all_routed_connected(b, r);
+        CHECK(shortened_lanes(r, plan_directional_escape_lanes(b, opt), with_via) > 0);
+        CHECK(nets_with_dangling_ends(b, r) == std::vector<std::string>{});
+        opt.threads = 4;
+        CHECK(render_ses(b, route_board(b, opt)) == render_ses(b, r));
+        opt.cleanup = false;  // the copper before pull-tight
+        const RouteResult raw = route_board(b, opt);
+        CHECK(raw.connections_routed == raw.connections);
+        check_all_routed_connected(b, raw);
+        CHECK(nets_with_dangling_ends(b, raw) == std::vector<std::string>{});
+    };
+    SECTION("connector lanes without a via") { check(connector_with_taps(), false); }
+    SECTION("5 x 5 BGA, plated taps") { check(bga_with_taps(5, 0, -1), true); }
+    SECTION("5 x 5 BGA, other order") { check(bga_with_taps(5, 3, -1), true); }
+    SECTION("6 x 6 BGA, taps on B.Cu") { check(bga_with_taps(6, 3, 3), true); }
+}
+
+TEST_CASE("escape lanes: a lane whose net did not route leaves no copper", "[escape_lanes][item361]") {
+    // A keepout on each layer closes the area round pad 1 of J2, so BUS_x of that pad cannot route.
+    BackplaneSpec s;
+    s.scramble_pairs = false;
+    const double cy = std::max(18000.0, (s.rows - 1) * s.pitch_y_um + 10000.0) / 2;
+    const double px = s.span_x_um + 9000.0 - s.pitch_x_um / 2, py = cy - (s.rows - 1) * s.pitch_y_um / 2;
+    std::ostringstream wall;
+    for (int l = 0; l < s.layers; ++l) {
+        const std::string name = krtest::layer_name(l, s.layers);
+        auto rect = [&](double x0, double y0, double x1, double y1) {
+            wall << "    (keepout \"\" (rect " << name << " " << px + x0 << " " << py + y0 << " " << px + x1 << " "
+                 << py + y1 << "))\n";
+        };
+        rect(-560, -560, 560, -460);
+        rect(-560, 460, 560, 560);
+        rect(-560, -560, -460, 560);
+        rect(460, -560, 560, 560);
+    }
+    s.extra_structure = wall.str();
+    const Board b = read_dsn(make_backplane_dsn(s));
+    const RouterOptions opt = lane_options();
+    const EscapeLanePlan plan = plan_directional_escape_lanes(b, opt);
+    const RouteResult r = route_board(b, opt);
+
+    int open_with_lane = 0;
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
+        if (r.nets[ni].complete()) continue;
+        const bool lane = std::any_of(plan.lanes.begin(), plan.lanes.end(),
+                                      [&](const auto& l) { return l.net == static_cast<int>(ni); });
+        if (!lane) continue;
+        ++open_with_lane;
+        INFO("net " << b.nets[ni].name);
+        CHECK(r.nets[ni].wires.empty());
+        CHECK(r.nets[ni].vias.empty());
+    }
+    CHECK(open_with_lane == 1);
+    CHECK(r.connections_routed == r.connections - 1);
+    CHECK(verify_routes(b, r, opt).empty());
+    check_all_routed_connected(b, r);
+    CHECK(nets_with_dangling_ends(b, r) == std::vector<std::string>{});
+}
+
+TEST_CASE("escape lanes: a lane of kept copper is not changed", "[escape_lanes][item361]") {
+    Board b = read_dsn(make_backplane_dsn({}));
+    const RouterOptions opt = lane_options();
+    const EscapeLanePlan plan = plan_directional_escape_lanes(b, opt);
+    // The whole lane of one net, with its unused end, is copper of the board before the route.
+    const auto lane = std::find_if(plan.lanes.begin(), plan.lanes.end(),
+                                   [](const auto& l) { return l.has_via && l.lane_pts.size() >= 2; });
+    REQUIRE(lane != plan.lanes.end());
+    const std::size_t ni = static_cast<std::size_t>(lane->net);
+    b.fixed_wires.push_back({lane->net, lane->pad_layer, lane->width, lane->pad_stub});
+    b.fixed_wires.push_back({lane->net, lane->escape_layer, lane->width, lane->lane_pts});
+    b.fixed_vias.push_back({lane->net, b.nets[ni].via, lane->via_pos});
+    const Board before = b;
+
+    const RouteResult r = route_board(b, opt);
+    CHECK(r.escape_lanes.pads_used > 0);
+    CHECK(std::count(r.fixed_wire_removed.begin(), r.fixed_wire_removed.end(), 1) == 0);
+    CHECK(std::count(r.fixed_via_removed.begin(), r.fixed_via_removed.end(), 1) == 0);
+    CHECK(r.fixed_wire_kept_parts.empty());
+    REQUIRE(b.fixed_wires.size() == before.fixed_wires.size());
+    for (std::size_t i = 0; i < before.fixed_wires.size(); ++i) {
+        REQUIRE(b.fixed_wires[i].pts.size() == before.fixed_wires[i].pts.size());
+        for (std::size_t k = 0; k < before.fixed_wires[i].pts.size(); ++k)
+            CHECK(norm(b.fixed_wires[i].pts[k] - before.fixed_wires[i].pts[k]) == 0.0);
+    }
+    CHECK(r.connections_routed == r.connections);
+    CHECK(verify_routes(b, r, opt).empty());
+    check_all_routed_connected(b, r, true);
+    CHECK(nets_with_dangling_ends(b, r) == std::vector<std::string>{});
+}
+
+TEST_CASE("escape lanes: a lane that joins only copper that was there before stays joined", "[escape_lanes][item361]") {
+    // For each lane with a via in turn, other copper of its net meets the lane and goes to the
+    // tap. The net then needs no new track but the lane.
+    const Board base = read_dsn(bga_with_taps(5, 3, -1));
+    const RouterOptions opt = lane_options();
+    const EscapeLanePlan plan = plan_directional_escape_lanes(base, opt);
+    enum class Kind { Track, Via, Pad, Pour };
+    const Kind kind = GENERATE(Kind::Track, Kind::Via, Kind::Pad, Kind::Pour);
+    int joined = 0;
+    for (const auto& lane : plan.lanes) {
+        if (!lane.has_via || lane.lane_pts.size() < 2) continue;
+        Board b = base;
+        Net& net = b.nets[static_cast<std::size_t>(lane.net)];
+        const int tap = net.pads[lane.net_pad_k == 0 ? 1 : 0];
+        Pad& pad = b.pads[static_cast<std::size_t>(tap)];
+        // The planner makes no lane with a via or a pad of the net in its middle: put these at its end.
+        const Vec2 mid = kind == Kind::Via || kind == Kind::Pad ? lane.lane_pts.back()
+                                                                : (lane.lane_pts[0] + lane.lane_pts[1]) * 0.5;
+        const int other = lane.escape_layer == 2 ? 1 : 2;
+        if (kind == Kind::Track) b.fixed_wires.push_back({lane.net, lane.escape_layer, 150, {pad.pos, mid}});
+        if (kind == Kind::Via) {
+            b.fixed_wires.push_back({lane.net, other, 150, {pad.pos, mid}});
+            b.fixed_vias.push_back({lane.net, net.via, mid});
+        }
+        if (kind == Kind::Pad) {
+            pad.pos = mid;
+            for (auto& cs : pad.copper) cs.shape = Shape::circle(mid, 250);
+        }
+        if (kind == Kind::Pour) {
+            const Vec2 along = pad.pos - mid, side = Vec2{-along.y, along.x} * (300.0 / norm(along));
+            b.planes.push_back({lane.net, lane.escape_layer, {mid - side, pad.pos - side, pad.pos + side, mid + side}, {}});
+        }
+        const RouteResult r = route_board(b, opt);
+        const auto& nr = r.nets[static_cast<std::size_t>(lane.net)];
+        const bool kept_lane = std::any_of(nr.wires.begin(), nr.wires.end(), [&](const auto& w) {
+            return w.layer == lane.escape_layer && norm(w.pts.front() - lane.via_pos) < 1e-6;
+        });
+        if (!nr.complete() || !kept_lane) continue;
+        ++joined;
+        INFO("net " << net.name);
+        if (kind != Kind::Pour) {
+            CHECK(copper_connected(b, r, lane.net, true));
+            CHECK(krtest::dangling_track_ends(b, r, lane.net).empty());
+        }
+        // The lane reaches the other copper and does not pass it.
+        for (const auto& w : nr.wires)
+            if (w.layer == lane.escape_layer && norm(w.pts.front() - lane.via_pos) < 1e-6)
+                CHECK(norm(w.pts.back() - lane.via_pos) >= norm(mid - lane.via_pos) - 350);
+    }
+    CHECK(joined > 0);
+}
+
+TEST_CASE("escape lanes: the cut of a lane at the last copper that it joins", "[escape_lanes][item361]") {
+    // A lane 200 um wide: 10 mm to the right, then 10 mm up.
+    const std::vector<Vec2> lane = {{0, 0}, {10000, 0}, {10000, 10000}};
+    using Contact = detail::LaneContact;
+    auto track = [](std::vector<Vec2> pts) { return Contact{std::move(pts), 100, {}}; };
+    auto shape = [](Shape s) { return Contact{{}, 0, std::move(s)}; };
+    auto cut = [&](const std::vector<Contact>& contacts) { return detail::trim_lane_tail(lane, 200.0, contacts); };
+    auto ends_at = [&](const std::vector<Vec2>& got, std::size_t points, Vec2 end) {
+        REQUIRE(got.size() == points);
+        CHECK(norm(got.back() - end) < 1e-3);
+    };
+    // A track that ends on the lane, one that crosses it, and one that ends beside its centre line.
+    ends_at(cut({track({{4000, 0}, {4000, 5000}})}), 2, {4000, 0});
+    ends_at(cut({track({{4000, -3000}, {5000, 1000}})}), 2, {4750, 0});
+    ends_at(cut({track({{4000, 150}, {4000, 5000}})}), 2, {4000, 0});
+    // The last contact decides, also past the bend. A contact away from the lane does not count.
+    ends_at(cut({track({{10000, 6000}, {15000, 6000}}), shape(Shape::circle({3000, 0}, 300)),
+                 track({{0, 9000}, {5000, 9000}})}), 3, {10000, 6000});
+    ends_at(cut({track({{10000, 10000}, {12000, 12000}})}), 3, {10000, 10000});
+    // Exactly at the bend: no segment of no length.
+    ends_at(cut({track({{10000, 0}, {15000, 0}})}), 2, {10000, 0});
+    // A track along the lane keeps it to the far end of the track, with a corner at the near end.
+    ends_at(cut({track({{4000, 0}, {6000, 0}})}), 3, {6000, 0});
+    // A via, and a pad: its far side, or the nearest point of a pad beside the lane.
+    ends_at(cut({shape(Shape::circle({7000, 50}, 300))}), 2, {7000, 0});
+    ends_at(cut({shape(Shape::rect(5000, -500, 6000, 500))}), 2, {6000, 0});
+    ends_at(cut({shape(Shape::polygon({{5000, 50}, {4000, 900}, {6000, 900}}))}), 2, {5000, 0});
+    // A pour with a window over the lane: the lane ends at the last edge of the copper.
+    ends_at(cut({shape(Shape::polygon({{-500, -500}, {8000, -500}, {8000, 500}, {-500, 500}},
+                                {{{6000, -400}, {9000, -400}, {9000, 400}, {6000, 400}}}))}), 2, {6000, 0});
+    // The next segment of a joined track runs beside the lane's end. It is no reason for a longer lane.
+    ends_at(cut({track({{4000, 0}, {4100, 100}, {4100, 5000}})}), 2, {4000, 0});
+    // A track with both its ends on the lane keeps both, also if one is not exactly on the centre line.
+    ends_at(cut({track({{2000, 0}, {2000, 3000}, {7000, 3000}, {7000, 5}})}), 2, {7000, 0});
+    // A short end segment in the middle of the lane gets a corner there. A long one does not.
+    const auto corner = cut({track({{4000, 0}, {4080, 80}, {4080, 5000}}), track({{8000, 0}, {8000, 5000}})});
+    ends_at(corner, 3, {8000, 0});
+    CHECK(norm(corner[1] - Vec2{4000, 0}) < 1e-3);
+    ends_at(cut({track({{4000, 0}, {4000, 5000}}), track({{8000, 0}, {8000, 5000}})}), 2, {8000, 0});
+    // No corner if other copper is at that end. Here the short track lies on the lane.
+    ends_at(cut({track({{4070, 0}, {4000, 0}}), track({{4000, 0}, {4000, 5000}})}), 2, {4070, 0});
+    // Past the bend, in the order of the lane.
+    const auto corners = cut({track({{10000, 7000}, {10080, 7080}, {15000, 7080}}), track({{10000, 5000}, {10080, 5080}, {15000, 5080}})});
+    ends_at(corners, 4, {10000, 7000});
+    CHECK(norm(corners[2] - Vec2{10000, 5000}) < 1e-3);
+    // No contact, or none past the start.
+    CHECK(cut({}).empty());
+    CHECK(cut({track({{0, 0}, {-5000, 0}})}).empty());
+    CHECK(detail::trim_lane_tail({{0, 0}}, 200.0, {shape(Shape::circle({0, 0}, 300))}).empty());
+}
+
+TEST_CASE("escape lanes: the pieces of a lane that nothing joins are removed", "[escape_lanes][item361]") {
+    // One lane by hand: a pad on F.Cu at (0, 0), a stub to a via at (1000, 0), and a lane on In2.Cu to (9000, 0).
+    Board b;
+    b.layers.resize(4);
+    b.vias.push_back({"V", 450, 200, 0, 3});
+    b.nets.resize(1);
+    b.nets[0].via = 0;
+    b.nets[0].pads = {0};
+    b.pads.resize(1);
+    b.pads[0].net = 0;
+    b.pads[0].copper = {{0, Shape::circle({0, 0}, 250)}};
+    // A planned lane of the net that is not used. It is no copper of the board.
+    b.fixed_wires.push_back({0, 2, 150, {{5000, 0}, {5000, 5000}}});
+    b.fixed_vias.push_back({0, 0, {7000, 0}});
+
+    RouteResult r;
+    r.nets.resize(1);
+    detail::LaneCopper lc;
+    auto cut = [&](std::vector<RoutedWire> route, std::size_t own_vias = 0) {
+        r.nets[0].wires = std::move(route);
+        const int n = static_cast<int>(r.nets[0].wires.size());
+        r.nets[0].wires.push_back({0, 150, {{0, 0}, {1000, 0}}});
+        r.nets[0].wires.push_back({2, 150, {{1000, 0}, {9000, 0}}});
+        r.nets[0].vias = {{0, {1000, 0}}};
+        lc = {};
+        lc.net = lc.pad = lc.layer = lc.via = 0;
+        lc.stub = n;
+        lc.lane = n + 1;
+        std::vector<detail::LaneCopper> lanes = {lc};
+        detail::trim_lane_copper(b, 0, own_vias, r, lanes);
+        lc = lanes[0];
+        return r.nets[0].wires.size() - static_cast<std::size_t>(n);
+    };
+    SECTION("nothing joins it") {
+        CHECK(cut({}) == 0);
+        CHECK(r.nets[0].vias.empty());
+        CHECK_FALSE(lc.used);
+        CHECK_FALSE(lc.via_used);
+        // Copper on the pad alone needs no lane.
+        CHECK(cut({{0, 150, {{0, 0}, {-3000, 0}}}}) == 0);
+        CHECK_FALSE(lc.used);
+    }
+    SECTION("the lane is joined") {
+        CHECK(cut({{2, 150, {{4000, 0}, {4000, 3000}}}}) == 2);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{4000, 0}) < 1e-6);
+        CHECK(r.nets[0].vias.size() == 1);
+        CHECK(lc.via_used);
+        // A pour also counts.
+        b.planes.push_back({0, 2, {{2000, -500}, {3000, -500}, {3000, 500}, {2000, 500}}, {}});
+        CHECK(cut({}) == 2);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{3000, 0}) < 1e-6);
+        b.planes.clear();
+        // A via of the board on the lane counts, and a planned one does not.
+        CHECK(cut({}, 1) == 2);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{7000, 0}) < 1e-6);
+    }
+    SECTION("a via at the edge of the lane") {
+        // The edges of the via and the lane meet at (8000, 75) without an overlap.
+        b.fixed_vias[0].pos = {8000, 300};
+        // It has no other way to the lane: it keeps the lane.
+        CHECK(cut({{2, 150, {{4000, 0}, {4000, 3000}}}}, 1) == 2);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{8000, 0}) < 1e-6);
+        // A track joins it to the lane in another place: the lane ends there.
+        CHECK(cut({{2, 150, {{4000, 0}, {4000, 3000}, {8000, 3000}, {8000, 300}}}}, 1) == 2);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{4000, 0}) < 1e-6);
+        // The same through a track on another layer to the lane's own via.
+        CHECK(cut({{2, 150, {{4000, 0}, {4000, 3000}}}, {3, 150, {{1000, 0}, {8000, 300}}}}, 1) == 2);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{4000, 0}) < 1e-6);
+        // The other end of that track is not at the lane.
+        CHECK(cut({{2, 150, {{4000, 0}, {4000, 3000}}}, {3, 150, {{1000, 2000}, {8000, 300}}}}, 1) == 2);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{8000, 0}) < 1e-6);
+    }
+    SECTION("an alternate path needs more than an edge touch") {
+        // One track grazes the stub at x = 600. The other grazes the pad at y = 325.
+        CHECK(cut({{0, 150, {{600, 150}, {600, 325}}}, {0, 150, {{600, 325}, {0, 325}}}}) == 1);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{600, 0}) < 1e-6);
+        // Two parallel tracks meet edge to edge. Only the first overlaps the stub.
+        CHECK(cut({{0, 150, {{450, 0}, {450, 1000}}}, {0, 150, {{600, 150}, {600, 1000}}}}) == 1);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{600, 0}) < 1e-6);
+        // A via on the other track is tangent to the first track, not a bridge.
+        b.fixed_vias[0].pos = {600, 450};
+        CHECK(cut({{0, 150, {{500, 150}, {600, 150}}}, {0, 150, {{0, 0}, {0, 450}, {600, 450}}}}, 1) == 1);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{600, 0}) < 1e-6);
+        // Move the track 1 um into the rectangular pad. Now it has another way.
+        b.pads[0].copper[0].shape = Shape::rect(-250, -250, 250, 250);
+        CHECK(cut({{0, 150, {{600, 150}, {600, 324}}}, {0, 150, {{600, 324}, {0, 324}}}}) == 0);
+        // A board via at the start of the stub also overlaps the rectangular pad.
+        b.fixed_vias[0].pos = {-290, 0};
+        CHECK(cut({}, 1) == 0);
+        // A pad that meets only the edge of the pad at the start cannot replace the stub.
+        b.pads[0].copper[0].shape = Shape::rect(-50, -50, 50, 50);
+        b.nets[0].pads.push_back(1);
+        b.pads.resize(2);
+        b.pads[1].net = 0;
+        b.pads[1].copper = {{0, Shape::rect(-150, -50, -50, 50)}};
+        CHECK(cut({}) == 1);
+    }
+    SECTION("only the via is joined, on another layer") {
+        CHECK(cut({{3, 150, {{1000, 0}, {1000, 3000}}}}) == 1);
+        CHECK(r.nets[0].vias.size() == 1);
+        CHECK(lc.used);
+        CHECK(lc.via_used);
+        // If the rules permit no stub, the lane stays: the via then ends nearer to its last layer.
+        b.via_span_rules.max_stub_layers = 0;
+        CHECK(cut({{1, 150, {{1000, 0}, {1000, 3000}}}}) == 2);
+    }
+    SECTION("only the stub is joined") {
+        CHECK(cut({{0, 150, {{600, 0}, {600, 3000}}}}) == 1);
+        CHECK(norm(r.nets[0].wires.back().pts.back() - Vec2{600, 0}) < 1e-6);
+        CHECK(r.nets[0].vias.empty());
+        CHECK(lc.used);
+        CHECK_FALSE(lc.via_used);
+        // A track that meets the start of the stub, but not the small pad there, keeps the stub.
+        b.pads[0].copper[0].shape = Shape::circle({0, 0}, 50);
+        CHECK(cut({{0, 150, {{0, 140}, {0, 3000}}}}) == 1);
+        CHECK(lc.used);
+        // Copper on the rim of the via, beside the stub, needs the via.
+        CHECK(cut({{0, 150, {{1000, 260}, {1000, 3000}}}}) == 1);
+        CHECK(r.nets[0].vias.size() == 1);
+    }
+}
+
+TEST_CASE("escape lanes: edge contact cannot replace overlapping copper", "[escape_lanes][item361][lane_overlap]") {
+    Board b;
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.vias.push_back({"Via[0-1]_450:200_um", 450, 200, 0, 1});
+    b.nets.resize(1);
+    b.nets[0].name = "N";
+    b.nets[0].pads = {0, 1};
+    b.pads.resize(2);
+    for (auto& pad : b.pads) pad.net = 0;
+    RouteResult r;
+    r.nets.resize(1);
+    NetRoute& net = r.nets[0];
+    detail::LaneCopper lane;
+    lane.net = lane.pad = lane.stub = 0;
+
+    const bool via = GENERATE(true, false);
+    CAPTURE(via);
+    if (via) {
+        // The second pad is 75 um from the end of the stub. Only the via overlaps it.
+        b.pads[0].copper = {{0, Shape::rect(3700, -2275, 4100, -2025)}};
+        b.pads[1].copper = {{0, Shape::rect(3175, -2575, 3575, -2325)}};
+        net.wires = {{0, 150, {{3900, -2150}, {3650, -2400}}}};
+        net.vias = {{0, {3650, -2400}}};
+        lane.via = 0;
+    } else {
+        // The track touches the small pad but overlaps the round start of the wider stub.
+        b.pads[0].copper = {{0, Shape::circle({2000, -2000}, 50)}};
+        b.pads[1].copper = {{0, Shape::circle({2000, -4000}, 200)}};
+        net.wires = {{0, 150, {{2000, -2000}, {3000, -2000}}},
+                     {0, 150, {{2000, -2125}, {2000, -4000}}}};
+    }
+    std::vector<detail::LaneCopper> lanes = {lane};
+    detail::trim_lane_copper(b, 0, 0, r, lanes);
+    CHECK(copper_connected(b, r, 0));
+    CHECK(lanes[0].used);
+    CHECK(lanes[0].via_used == via);
+    CHECK(net.vias.size() == (via ? 1 : 0));
+    CHECK(net.wires.size() == (via ? 1 : 2));
+
+    // Give the live KiCad test the actual trimmed session.
+    std::string dir;
+#ifdef _MSC_VER
+    char* buf = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&buf, &len, "KR_LANE_SESSIONS") == 0 && buf) {
+        dir = buf;
+        std::free(buf);
+    }
+#else
+    if (const char* path = std::getenv("KR_LANE_SESSIONS")) dir = path;
+#endif
+    if (!dir.empty()) {
+        std::ofstream out(std::filesystem::path(dir) / (via ? "via.ses" : "stub.ses"));
+        out << render_ses(b, r);
+        REQUIRE(out.good());
+    }
+}
+
+TEST_CASE("escape lanes: removing two lane vias preserves the route via", "[escape_lanes][item361][lane_erase]") {
+    Board b;
+    b.layers.resize(2);
+    b.vias.push_back({"V", 450, 200, 0, 1});
+    b.nets.resize(1);
+    b.nets[0].pads = {0, 1};
+    b.pads.resize(2);
+    b.pads[0].net = b.pads[1].net = 0;
+    b.pads[0].copper = {{0, Shape::circle({0, 0}, 250)}};
+    b.pads[1].copper = {{1, Shape::circle({0, 4000}, 250)}};
+    RouteResult r;
+    r.nets.resize(1);
+    NetRoute& net = r.nets[0];
+    net.wires = {{0, 150, {{0, 0}, {1000, 0}}}, {1, 150, {{0, 4000}, {1000, 4000}}},
+                 {0, 150, {{0, 0}, {0, 2000}}}, {1, 150, {{0, 2000}, {0, 4000}}}};
+    net.vias = {{0, {1000, 0}}, {0, {1000, 4000}}, {0, {0, 2000}}};
+    std::vector<detail::LaneCopper> lanes(2);
+    for (int i : {0, 1}) {
+        auto& lane = lanes[static_cast<std::size_t>(i)];
+        lane.net = 0;
+        lane.pad = lane.layer = lane.stub = lane.via = i;
+    }
+    detail::trim_lane_copper(b, 0, 0, r, lanes);
+    CHECK_FALSE(lanes[0].via_used);
+    CHECK_FALSE(lanes[1].via_used);
+    REQUIRE(net.vias.size() == 1);
+    CHECK(norm(net.vias[0].pos - Vec2{0, 2000}) < 1e-6);
+    CHECK(copper_connected(b, r, 0));
 }

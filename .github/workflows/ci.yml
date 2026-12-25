@@ -381,6 +381,7 @@ jobs:
           run_bg test_corpus_large 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_corpus_large.py || rc=1'
           run_bg test_copperhead 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead.py || rc=1'
           run_bg test_ulx3s_drc_repros 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1'
+          run_bg test_escape_dangling 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_escape_dangling.py || rc=1'
           run_bg test_large_board_regions 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_large_board_regions.py || rc=1'
           run_bg test_krt_drc_reproduction 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_krt_drc_reproduction.py || rc=1'
           run_bg test_tiled_video 'TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1'

@@ -1,0 +1,761 @@
+{
+ "base": "c1cbf41b",
+ "kicad": "10.0.9",
+ "threads": 4,
+ "boards": {
+  "cap_chain": {
+   "default": {
+    "routed": 4,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "3b2ee8266239",
+    "session_after": "3b2ee8266239"
+   },
+   "escape_lanes_before": {
+    "routed": 4,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "3b2ee8266239"
+   },
+   "escape_lanes_after": {
+    "routed": 4,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "3b2ee8266239"
+   }
+  },
+  "complex_hierarchy": {
+   "default": {
+    "routed": 112,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "bd3ddcb36c52",
+    "session_after": "bd3ddcb36c52"
+   },
+   "escape_lanes_before": {
+    "routed": 112,
+    "kicad_open": 0,
+    "dangling_tracks": 4,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "6541453ee8ff"
+   },
+   "escape_lanes_after": {
+    "routed": 112,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "f957d53e7bff"
+   }
+  },
+  "ecc83-pp": {
+   "default": {
+    "routed": 20,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "28c58a7798af",
+    "session_after": "28c58a7798af"
+   },
+   "escape_lanes_before": {
+    "routed": 20,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "28c58a7798af"
+   },
+   "escape_lanes_after": {
+    "routed": 20,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "28c58a7798af"
+   }
+  },
+  "esp_prog": {
+   "default": {
+    "routed": 45,
+    "kicad_open": 1,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "2c11fae7df45",
+    "session_after": "2c11fae7df45"
+   },
+   "escape_lanes_before": {
+    "routed": 45,
+    "kicad_open": 1,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "fc0e40f7d17e"
+   },
+   "escape_lanes_after": {
+    "routed": 45,
+    "kicad_open": 1,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "fc0e40f7d17e"
+   }
+  },
+  "fb_t2q_fresh": {
+   "default": {
+    "routed": 115,
+    "kicad_open": 24,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "ccdccfa79469",
+    "session_after": "ccdccfa79469"
+   },
+   "escape_lanes_before": {
+    "routed": 118,
+    "kicad_open": 21,
+    "dangling_tracks": 1,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "45e7897c8969"
+   },
+   "escape_lanes_after": {
+    "routed": 118,
+    "kicad_open": 21,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "f412f42cc7e7"
+   }
+  },
+  "fb_t2q_human": {
+   "default": {
+    "routed": 118,
+    "kicad_open": 21,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "5c9c4b3e88bf",
+    "session_after": "5c9c4b3e88bf"
+   },
+   "escape_lanes_before": {
+    "routed": 117,
+    "kicad_open": 22,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "6b0768a48e5d"
+   },
+   "escape_lanes_after": {
+    "routed": 117,
+    "kicad_open": 22,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "176d889fec50"
+   }
+  },
+  "fb_t2q_pairs": {
+   "default": {
+    "routed": 115,
+    "kicad_open": 24,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "f61f28b3a8f8",
+    "session_after": "f61f28b3a8f8"
+   },
+   "escape_lanes_before": {
+    "routed": 118,
+    "kicad_open": 21,
+    "dangling_tracks": 1,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "a5d0a89bca86"
+   },
+   "escape_lanes_after": {
+    "routed": 118,
+    "kicad_open": 21,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "3920dd6a0df3"
+   }
+  },
+  "fb_t2q_pairs2": {
+   "default": {
+    "routed": 118,
+    "kicad_open": 21,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "b0637c8b255d",
+    "session_after": "b0637c8b255d"
+   },
+   "escape_lanes_before": {
+    "routed": 122,
+    "kicad_open": 17,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "7d0a97871f5e"
+   },
+   "escape_lanes_after": {
+    "routed": 122,
+    "kicad_open": 17,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "5ebef5aedfa9"
+   }
+  },
+  "flat_hierarchy": {
+   "default": {
+    "routed": 127,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "f483a65e0e88",
+    "session_after": "f483a65e0e88"
+   },
+   "escape_lanes_before": {
+    "routed": 127,
+    "kicad_open": 0,
+    "dangling_tracks": 8,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "5a475da82225"
+   },
+   "escape_lanes_after": {
+    "routed": 127,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "45fde502cf09"
+   }
+  },
+  "glasgow_revC": {
+   "default": {
+    "routed": 813,
+    "kicad_open": 66,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "0a349560d091",
+    "session_after": "0a349560d091"
+   },
+   "escape_lanes_before": {
+    "routed": 797,
+    "kicad_open": 79,
+    "dangling_tracks": 16,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "adf813499000"
+   },
+   "escape_lanes_after": {
+    "routed": 797,
+    "kicad_open": 79,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "795a9d3a5287"
+   }
+  },
+  "haasoscope_pro_max_test": {
+   "default": {
+    "routed": 336,
+    "kicad_open": 208,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "548c9779ccde",
+    "session_after": "548c9779ccde"
+   },
+   "escape_lanes_before": {
+    "routed": 341,
+    "kicad_open": 203,
+    "dangling_tracks": 18,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "23887147acd1"
+   },
+   "escape_lanes_after": {
+    "routed": 341,
+    "kicad_open": 203,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "0b3712581f5d"
+   }
+  },
+  "interf_u": {
+   "default": {
+    "routed": 198,
+    "kicad_open": 2,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "09cae336f876",
+    "session_after": "09cae336f876"
+   },
+   "escape_lanes_before": {
+    "routed": 193,
+    "kicad_open": 7,
+    "dangling_tracks": 14,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "7044b9339a54"
+   },
+   "escape_lanes_after": {
+    "routed": 193,
+    "kicad_open": 7,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "0056605005a7"
+   }
+  },
+  "kit-dev-coldfire-xilinx_5213": {
+   "default": {
+    "routed": 534,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 1,
+    "session": "e010ff8879a0",
+    "session_after": "e010ff8879a0"
+   },
+   "escape_lanes_before": {
+    "routed": 533,
+    "kicad_open": 1,
+    "dangling_tracks": 19,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "743c8208c77b"
+   },
+   "escape_lanes_after": {
+    "routed": 533,
+    "kicad_open": 1,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "d959a407361a"
+   }
+  },
+  "lvds_converter_dualclk": {
+   "default": {
+    "routed": 54,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "605bdce479de",
+    "session_after": "605bdce479de"
+   },
+   "escape_lanes_before": {
+    "routed": 54,
+    "kicad_open": 0,
+    "dangling_tracks": 6,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "dd3f3d90191c"
+   },
+   "escape_lanes_after": {
+    "routed": 54,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "c0dcd2648894"
+   }
+  },
+  "multichannel_mixer": {
+   "default": {
+    "routed": 160,
+    "kicad_open": 40,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "8aa29a36d0d7",
+    "session_after": "8aa29a36d0d7"
+   },
+   "escape_lanes_before": {
+    "routed": 160,
+    "kicad_open": 40,
+    "dangling_tracks": 3,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "08b68f1b8f4a"
+   },
+   "escape_lanes_after": {
+    "routed": 160,
+    "kicad_open": 40,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "90d813f87b54"
+   }
+  },
+  "orangecrab_ext_pll": {
+   "default": {
+    "routed": 553,
+    "kicad_open": 187,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "dd46637930fb",
+    "session_after": "dd46637930fb"
+   },
+   "escape_lanes_before": {
+    "routed": 545,
+    "kicad_open": 195,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "636f15f36e82"
+   },
+   "escape_lanes_after": {
+    "routed": 545,
+    "kicad_open": 195,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "636f15f36e82"
+   }
+  },
+  "pic_programmer": {
+   "default": {
+    "routed": 125,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "c434c0e2c2af",
+    "session_after": "c434c0e2c2af"
+   },
+   "escape_lanes_before": {
+    "routed": 125,
+    "kicad_open": 0,
+    "dangling_tracks": 3,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "aea8aef5c326"
+   },
+   "escape_lanes_after": {
+    "routed": 125,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "6ff152a25515"
+   }
+  },
+  "qfn_csi_underpad_diff": {
+   "default": {
+    "routed": 4,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "66705ca32333",
+    "session_after": "66705ca32333"
+   },
+   "escape_lanes_before": {
+    "routed": 4,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "66705ca32333"
+   },
+   "escape_lanes_after": {
+    "routed": 4,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "66705ca32333"
+   }
+  },
+  "qfn_diffpair_escape": {
+   "default": {
+    "routed": 1,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "7bca7e9a0824",
+    "session_after": "7bca7e9a0824"
+   },
+   "escape_lanes_before": {
+    "routed": 1,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "7bca7e9a0824"
+   },
+   "escape_lanes_after": {
+    "routed": 1,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "7bca7e9a0824"
+   }
+  },
+  "qfn_interior_pads": {
+   "default": {
+    "routed": 3,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "7cd804912c96",
+    "session_after": "7cd804912c96"
+   },
+   "escape_lanes_before": {
+    "routed": 3,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "7cd804912c96"
+   },
+   "escape_lanes_after": {
+    "routed": 3,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "7cd804912c96"
+   }
+  },
+  "qfn_underpad_coupling": {
+   "default": {
+    "routed": 0,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "08dffa8469ff",
+    "session_after": "08dffa8469ff"
+   },
+   "escape_lanes_before": {
+    "routed": 0,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "08dffa8469ff"
+   },
+   "escape_lanes_after": {
+    "routed": 0,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "08dffa8469ff"
+   }
+  },
+  "rp2350_fpga_eensy_prePlane": {
+   "default": {
+    "routed": 195,
+    "kicad_open": 46,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "1d1c41a00f63",
+    "session_after": "1d1c41a00f63"
+   },
+   "escape_lanes_before": {
+    "routed": 195,
+    "kicad_open": 46,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "1d1c41a00f63"
+   },
+   "escape_lanes_after": {
+    "routed": 195,
+    "kicad_open": 46,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "1d1c41a00f63"
+   }
+  },
+  "sonde_u": {
+   "default": {
+    "routed": 66,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "17372e671d5e",
+    "session_after": "17372e671d5e"
+   },
+   "escape_lanes_before": {
+    "routed": 66,
+    "kicad_open": 0,
+    "dangling_tracks": 11,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "f474e8b31f0a"
+   },
+   "escape_lanes_after": {
+    "routed": 66,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "e680e68a33b7"
+   }
+  },
+  "splitflap_driver": {
+   "default": {
+    "routed": 201,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "7d092399065b",
+    "session_after": "7d092399065b"
+   },
+   "escape_lanes_before": {
+    "routed": 201,
+    "kicad_open": 0,
+    "dangling_tracks": 19,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "ce2a5483fc9c"
+   },
+   "escape_lanes_after": {
+    "routed": 201,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "faa8d025949e"
+   }
+  },
+  "StickHub": {
+   "default": {
+    "routed": 222,
+    "kicad_open": 4,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "e7218a362515",
+    "session_after": "e7218a362515"
+   },
+   "escape_lanes_before": {
+    "routed": 222,
+    "kicad_open": 4,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "e7218a362515"
+   },
+   "escape_lanes_after": {
+    "routed": 222,
+    "kicad_open": 4,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "e7218a362515"
+   }
+  },
+  "tigard": {
+   "default": {
+    "routed": 311,
+    "kicad_open": 0,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "d597baa2d8f3",
+    "session_after": "d597baa2d8f3"
+   },
+   "escape_lanes_before": {
+    "routed": 308,
+    "kicad_open": 3,
+    "dangling_tracks": 7,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "afea11c5e30a"
+   },
+   "escape_lanes_after": {
+    "routed": 308,
+    "kicad_open": 3,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "bf381e49808d"
+   }
+  },
+  "ulx3s": {
+   "default": {
+    "routed": 695,
+    "kicad_open": 136,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "5118a3e19167",
+    "session_after": "5118a3e19167"
+   },
+   "escape_lanes_before": {
+    "routed": 692,
+    "kicad_open": 139,
+    "dangling_tracks": 7,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "8c108abcdd90"
+   },
+   "escape_lanes_after": {
+    "routed": 692,
+    "kicad_open": 139,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "8ebca0fc5403"
+   }
+  },
+  "video": {
+   "default": {
+    "routed": 1434,
+    "kicad_open": 24,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "7c342e204b48",
+    "session_after": "7c342e204b48"
+   },
+   "escape_lanes_before": {
+    "routed": 1428,
+    "kicad_open": 30,
+    "dangling_tracks": 5,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "0c178765e0d9"
+   },
+   "escape_lanes_after": {
+    "routed": 1428,
+    "kicad_open": 30,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "197388fc8823"
+   }
+  },
+  "watchy": {
+   "default": {
+    "routed": 178,
+    "kicad_open": 14,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "session": "4002fdaa081b",
+    "session_after": "4002fdaa081b"
+   },
+   "escape_lanes_before": {
+    "routed": 178,
+    "kicad_open": 14,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "4002fdaa081b"
+   },
+   "escape_lanes_after": {
+    "routed": 178,
+    "kicad_open": 14,
+    "dangling_tracks": 0,
+    "dangling_vias": 0,
+    "new_drc_errors": 0,
+    "session": "4002fdaa081b"
+   }
+  }
+ }
+}
