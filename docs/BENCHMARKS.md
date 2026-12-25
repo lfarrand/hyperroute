@@ -784,6 +784,9 @@ development.
 
 Item 134 did not use the held-out boards.
 
+**24 December 2026, item 375 (error, not an evaluation).** During development, a scan of all board files in the repository also read the 17 held-out boards with `tools/board_fact_verify.py` and saved copies of them in KiCad 10.0.9.
+There was no entry before the access. No router ran, and there is no routing result. The review found the error before the merge, and the data is not in the record. Item 375 changed no router default.
+
 ## Public large boards (item 132)
 
 The [six Antmicro projects](../bench/corpus/large/README.md) form the `large-boards`

@@ -393,8 +393,8 @@ def _resolve_net_from_node(net_node, id_to_name):
             return id_to_name.get(idx, ""), False
         except ValueError:
             pass
-    raw = net_node.atom_at(1)
-    if raw in ("", "0"):
+    raw = net_node.atom_at(1)  # a quoted "0" is a name
+    if not raw:
         return "", True
     return rt.plain_net_name(raw), True
 

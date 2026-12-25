@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 225.
+- Done: 226.
 
-- Not done: 174.
+- Not done: 173.
 
 - In progress: 20.
 
-- Open: 154.
+- Open: 153.
 
 - Blocked: 0.
 
@@ -21,6 +21,10 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 **25 December 2026.** Wave 43 adds three open items from a [review of 14 questions before ordering a board](docs/PCB_ORDER_REVIEW.md).
 Item 397 checks access for programming and recovery. Item 398 shows which rules changed and which nets they affect.
 Item 399 checks plated slot dimensions in the drill files. These checks are planned.
+
+**24 December 2026.** Item 375 is `done 2026-12-24`. `tools/board_fact_verify.py` reads the net form of KiCad 10, `(net "GND")`. Before, a board in this form had no net on its pads, tracks and vias.
+The 80 files without this form give the same result as before, and 51 files have new facts. Four other tools read a quoted name such as `"0"` or `"42"` incorrectly, and they are corrected.
+The tool still gives false open connections on some routed boards with more than two layers, because it puts `B.Cu` after `F.Cu`. The [sweep](bench/sweeps/2026-12-24_item375-kicad10-nets/README.md) has the boards. Item 389 is new and open, for these faults.
 
 **24 December 2026.** Item 388 is new, and it is open: look up example circuits from IC datasheets and replicate the manufacturer's suggested layout in placement and routing.
 
@@ -1561,7 +1565,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 371 -->
     - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
-    - **375** Read a net that has only a name in the board fact tool.
 
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
     <!-- 328 -->
