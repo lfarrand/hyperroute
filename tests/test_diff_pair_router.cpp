@@ -1232,3 +1232,154 @@ TEST_CASE("The pair search makes its window larger", "[diff_pair][item386]") {
     REQUIRE(pr.notes.size() == 1);
     CHECK_THAT(pr.notes[0], ContainsSubstring("found in a window of 60.3 x 30.5 mm"));
 }
+
+TEST_CASE("Differential pair router obeys trunk width, breakout length and narrow leg limits", "[diff_pair][item368]") {
+    // Build a 2-layer board where U1 has two fine-pitch SMD pads at (5, 8.0) and (5, 8.38) mm (0.38 mm pitch)
+    // flanked by two keepout walls from x=4.5 to x=6.0 mm that leave a narrow breakout corridor for 120 um traces
+    // but block 280 um trunk traces. Beyond x=6.0 mm, the board is open so the 280 um / 150 um trunk fits cleanly.
+    auto make_neckdown_board = [&]() {
+        SyntheticBoardOpts opts;
+        opts.four_layer = false;
+        opts.include_stackup = true;
+        opts.load_on_back = false;
+        opts.board_w_mm = 30.0;
+        opts.board_h_mm = 16.0;
+        opts.src_y_p_mm = 8.0;
+        opts.src_y_n_mm = 8.38;
+        opts.dst_y_p_mm = 8.0;
+        opts.dst_y_n_mm = 8.5;
+        std::string text = make_synthetic_pair_pcb(opts);
+        // Add two keepout strips above and below the U1 pads on F.Cu from x=4.5 to x=6.0 mm:
+        // top wall y in [6.0, 7.78], bottom wall y in [8.60, 10.4] -> clear channel y in [7.78, 8.60] (820 um wide).
+        // A 120 um track at y=8.0 needs half_w(60) + static_margin(10) = 70 um -> top edge at 7.93 > 7.78 (fits!).
+        // A 280 um track at y=8.0 needs half_w(140) + static_margin(10) = 150 um -> and two 280 um tracks at 430 um
+        // pitch centered at 8.19 sit at 7.975 and 8.405 with outer edges at 7.825 and 8.555, plus 0.38 mm pad pitch
+        // blocks a 280 um mutual clearance (280 + 120 + 1 = 401 > 380 um)!
+        const std::string walls =
+            "\t(zone (net \"\") (layers \"F.Cu\") (uuid \"ko_top\") "
+            "(keepout (tracks not_allowed) (vias not_allowed)) "
+            "(polygon (pts (xy 4.5 6.0) (xy 6.0 6.0) (xy 6.0 7.78) (xy 4.5 7.78))))\n"
+            "\t(zone (net \"\") (layers \"F.Cu\") (uuid \"ko_bot\") "
+            "(keepout (tracks not_allowed) (vias not_allowed)) "
+            "(polygon (pts (xy 4.5 8.60) (xy 6.0 8.60) (xy 6.0 10.4) (xy 4.5 10.4))))\n";
+        text.insert(text.rfind(')'), walls);
+        return read_kicad_pcb(text);
+    };
+
+    const KiCadPcb pcb = make_neckdown_board();
+    const KiCadDesignRules rules = parse_kicad_project_rules(
+        R"({"board":{"design_settings":{"rules":{"min_track_width":0.10,"min_clearance":0.12}}}})");
+
+    auto make_intent = [&]() {
+        DiffPairIntent intent = make_pair_intent();
+        intent.preferred_width_um.reset();
+        intent.preferred_gap_um.reset();
+        intent.trunk_limits.trunk_width_um = 280.0;
+        intent.trunk_limits.trunk_gap_um = 150.0;
+        intent.trunk_limits.breakout_width_um = 120.0;
+        intent.trunk_limits.max_breakout_um = 2500.0;
+        intent.trunk_limits.narrow_leg_layers_specified = true;
+        intent.trunk_limits.narrow_leg_layers = {"F.Cu"};
+        intent.trunk_limits.max_narrow_share = 0.25;
+        return intent;
+    };
+
+    // 1. Passes with narrow breakout on F.Cu and 280 um trunk across the open board (both Joint and LeadAndFollow).
+    for (const auto strat : {DiffPairStrategy::Joint, DiffPairStrategy::LeadAndFollow}) {
+        DiffPairRouteOptions ropts;
+        ropts.strategy = strat;
+        ropts.allow_vias = false;
+        std::string routed_text;
+        const RoutedDiffPairResult res = route_diff_pair(pcb, make_intent(), rules, ropts, &routed_text);
+        const std::string first_refusal = res.refusal_reasons.empty() ? std::string{} : res.refusal_reasons.front();
+        INFO(first_refusal);
+        REQUIRE(res.routed);
+        CHECK(res.metrics.endpoints_connected);
+        CHECK(res.metrics.polarity_preserved);
+        CHECK(res.metrics.violations.empty());
+        CHECK(res.metrics.leg_p_narrow_length_um > 0.0);
+        CHECK(res.metrics.leg_n_narrow_length_um > 0.0);
+        CHECK(res.metrics.max_breakout_distance_um <= 2500.0 + 1e-3);
+        CHECK(res.metrics.leg_p_narrow_share <= 0.25 + 1e-6);
+        CHECK(res.metrics.leg_n_narrow_share <= 0.25 + 1e-6);
+        // Must report both narrow (120 um) and trunk (280 um) lengths on F.Cu.
+        bool saw_narrow = false;
+        bool saw_trunk = false;
+        for (const auto& wl : res.metrics.length_by_width_layer) {
+            CHECK(wl.layer == "F.Cu");
+            if (wl.narrow && std::abs(wl.width_um - 120.0) < 1.0) saw_narrow = true;
+            if (!wl.narrow && std::abs(wl.width_um - 280.0) < 1.0) saw_trunk = true;
+        }
+        CHECK(saw_narrow);
+        CHECK(saw_trunk);
+
+        // Breakout right at its measured limit still passes; below its measured limit fails.
+        if (strat == DiffPairStrategy::Joint) {
+            const double exact_limit = res.metrics.max_breakout_distance_um;
+            DiffPairIntent at_limit = make_intent();
+            at_limit.trunk_limits.max_breakout_um = exact_limit;
+            const RoutedDiffPairResult ok_at = route_diff_pair(pcb, at_limit, rules, ropts);
+            CHECK(ok_at.routed);
+
+            DiffPairIntent too_tight = make_intent();
+            too_tight.trunk_limits.max_breakout_um = std::max(100.0, exact_limit - 500.0);
+            const RoutedDiffPairResult fail_tight = route_diff_pair(pcb, too_tight, rules, ropts);
+            CHECK_FALSE(fail_tight.routed);
+            REQUIRE_FALSE(fail_tight.refusal_reasons.empty());
+            CHECK_THAT(fail_tight.refusal_reasons.front(), ContainsSubstring("breakout"));
+        }
+    }
+
+    // 2. Narrow leg on a layer that does not permit it (F.Cu excluded from narrow_leg_layers).
+    {
+        DiffPairIntent forbid_f = make_intent();
+        forbid_f.trunk_limits.narrow_leg_layers = {"B.Cu"};
+        DiffPairRouteOptions ropts;
+        ropts.strategy = DiffPairStrategy::Joint;
+        ropts.allow_vias = false;
+        const RoutedDiffPairResult res = route_diff_pair(pcb, forbid_f, rules, ropts);
+        CHECK_FALSE(res.routed);
+        REQUIRE_FALSE(res.refusal_reasons.empty());
+        CHECK_THAT(res.refusal_reasons.front(), ContainsSubstring("F.Cu"));
+        CHECK(res.segments_p.empty());
+        CHECK(res.segments_n.empty());
+    }
+
+    // 3. Narrow share exceeded (e.g. max_narrow_share = 0.01).
+    {
+        DiffPairIntent tight_share = make_intent();
+        tight_share.trunk_limits.max_narrow_share = 0.01;
+        DiffPairRouteOptions ropts;
+        ropts.strategy = DiffPairStrategy::Joint;
+        ropts.allow_vias = false;
+        const RoutedDiffPairResult res = route_diff_pair(pcb, tight_share, rules, ropts);
+        CHECK_FALSE(res.routed);
+        REQUIRE_FALSE(res.refusal_reasons.empty());
+        CHECK_THAT(res.refusal_reasons.front(), ContainsSubstring("max_narrow_share"));
+        CHECK(res.segments_p.empty());
+        CHECK(res.segments_n.empty());
+    }
+
+    // 4. Hard pre-validation refusals: breakout_width_um > trunk_width_um, below floor, unknown layer.
+    {
+        DiffPairIntent bad = make_intent();
+        bad.trunk_limits.breakout_width_um = 350.0;
+        const RoutedDiffPairResult res = route_diff_pair(pcb, bad, rules, DiffPairRouteOptions{});
+        CHECK(res.refused_hard_limit);
+        CHECK_FALSE(res.routed);
+    }
+    {
+        DiffPairIntent bad = make_intent();
+        bad.trunk_limits.breakout_width_um = 50.0;
+        const RoutedDiffPairResult res = route_diff_pair(pcb, bad, rules, DiffPairRouteOptions{});
+        CHECK(res.refused_hard_limit);
+        CHECK_FALSE(res.routed);
+    }
+    {
+        DiffPairIntent bad = make_intent();
+        bad.trunk_limits.narrow_leg_layers = {"In9.Cu"};
+        const RoutedDiffPairResult res = route_diff_pair(pcb, bad, rules, DiffPairRouteOptions{});
+        CHECK(res.refused_hard_limit);
+        CHECK_FALSE(res.routed);
+    }
+}

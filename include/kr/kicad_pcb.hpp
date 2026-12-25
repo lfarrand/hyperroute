@@ -639,6 +639,43 @@ struct DiffPairBudgets {
     std::optional<double> edge_rate_ps;
 };
 
+struct DiffPairTrunkLimits {
+    // Target coupled trunk width and edge-to-edge gap (um).
+    std::optional<double> trunk_width_um;
+    std::optional<double> trunk_gap_um;
+    // Narrow breakout/leg track width (um) used near pads or vias when trunk width does not fit.
+    std::optional<double> breakout_width_um;
+    // Maximum along-leg distance (um) of a narrow breakout from its nearest pad or via.
+    std::optional<double> max_breakout_um;
+    // Maximum length (um) of any single contiguous narrow leg run.
+    std::optional<double> max_leg_length_um;
+    // Copper layers that permit narrow legs (width < trunk_width_um).
+    // When narrow_leg_layers_specified is true and the vector is empty, no layer permits narrow legs.
+    bool narrow_leg_layers_specified = false;
+    std::vector<std::string> narrow_leg_layers;
+    // Maximum share [0, 1] of narrow-leg length in each leg's routed copper length.
+    std::optional<double> max_narrow_share;
+
+    bool active() const {
+        return trunk_width_um.has_value() || trunk_gap_um.has_value() || breakout_width_um.has_value() ||
+               max_breakout_um.has_value() || max_leg_length_um.has_value() || narrow_leg_layers_specified ||
+               max_narrow_share.has_value();
+    }
+
+    bool operator==(const DiffPairTrunkLimits&) const = default;
+};
+
+struct PairWidthLayerLength {
+    std::string layer;
+    double width_um = 0.0;
+    double leg_p_length_um = 0.0;
+    double leg_n_length_um = 0.0;
+    double total_length_um = 0.0;
+    bool narrow = false;
+
+    bool operator==(const PairWidthLayerLength&) const = default;
+};
+
 struct DiffPairIntent {
     std::string name;
     std::string net_p;
@@ -668,6 +705,7 @@ struct DiffPairIntent {
     std::vector<std::string> reference_nets;
 
     DiffPairBudgets budgets;
+    DiffPairTrunkLimits trunk_limits;
 };
 
 // Discover differential pairs deterministically from KiCad P/N naming conventions.

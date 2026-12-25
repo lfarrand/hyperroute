@@ -2209,6 +2209,19 @@ void read_pair_path(const JsonValue& v, const std::string& path, std::vector<std
     }
 }
 
+bool read_opt_string_array(const JsonValue& v, const std::string& path,
+                           std::optional<std::vector<std::string>>& out,
+                           std::vector<PlanValidationError>& errors) {
+    if (v.kind == JsonValue::Kind::Null) {
+        out = std::nullopt;
+        return true;
+    }
+    std::vector<std::string> arr;
+    if (!read_string_array(v, path, arr, errors)) return false;
+    out = std::move(arr);
+    return true;
+}
+
 void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, DiffPairsStageParams& out,
                              std::vector<PlanValidationError>& errors) {
     for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
@@ -2255,9 +2268,28 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
                         read_opt_double(rval, rkp, rule.skew_budget_ps, errors);
                     } else if (rk == "path") {
                         read_pair_path(rval, rkp, rule.path, errors);
+                    } else if (rk == "trunk_width_um") {
+                        read_opt_double(rval, rkp, rule.trunk_width_um, errors);
+                    } else if (rk == "trunk_gap_um") {
+                        read_opt_double(rval, rkp, rule.trunk_gap_um, errors);
+                    } else if (rk == "breakout_width_um") {
+                        read_opt_double(rval, rkp, rule.breakout_width_um, errors);
+                    } else if (rk == "max_breakout_mm") {
+                        read_opt_double(rval, rkp, rule.max_breakout_mm, errors);
+                    } else if (rk == "max_leg_length_mm") {
+                        read_opt_double(rval, rkp, rule.max_leg_length_mm, errors);
+                    } else if (rk == "narrow_leg_layers") {
+                        read_opt_string_array(rval, rkp, rule.narrow_leg_layers, errors);
+                    } else if (rk == "max_narrow_share") {
+                        read_opt_double(rval, rkp, rule.max_narrow_share, errors);
+                    } else if (rk == "uncoupled_length_limit_mm") {
+                        read_opt_double(rval, rkp, rule.uncoupled_length_limit_mm, errors);
                     } else {
                         push_unknown_key(errors, rkp, rval, "pair_rule parameter", rk,
-                                         {"name", "width_um", "gap_um", "skew_budget_mm", "skew_budget_ps", "path"});
+                                         {"name", "width_um", "gap_um", "skew_budget_mm", "skew_budget_ps", "path",
+                                          "trunk_width_um", "trunk_gap_um", "breakout_width_um", "max_breakout_mm",
+                                          "max_leg_length_mm", "narrow_leg_layers", "max_narrow_share",
+                                          "uncoupled_length_limit_mm"});
                     }
                 }
                 out.pair_rules.push_back(std::move(rule));
@@ -2266,9 +2298,21 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
             read_opt_double(v, kp, out.skew_budget_mm, errors);
         } else if (k == "skew_budget_ps") {
             read_opt_double(v, kp, out.skew_budget_ps, errors);
+        } else if (k == "max_breakout_mm") {
+            read_opt_double(v, kp, out.max_breakout_mm, errors);
+        } else if (k == "max_leg_length_mm") {
+            read_opt_double(v, kp, out.max_leg_length_mm, errors);
+        } else if (k == "narrow_leg_layers") {
+            read_opt_string_array(v, kp, out.narrow_leg_layers, errors);
+        } else if (k == "max_narrow_share") {
+            read_opt_double(v, kp, out.max_narrow_share, errors);
+        } else if (k == "uncoupled_length_limit_mm") {
+            read_opt_double(v, kp, out.uncoupled_length_limit_mm, errors);
         } else {
             push_unknown_key(errors, kp, v, "diff_pairs parameter", k,
-                             {"mode", "pair_rules", "skew_budget_mm", "skew_budget_ps"});
+                             {"mode", "pair_rules", "skew_budget_mm", "skew_budget_ps", "max_breakout_mm",
+                              "max_leg_length_mm", "narrow_leg_layers", "max_narrow_share",
+                              "uncoupled_length_limit_mm"});
         }
     }
 }
@@ -4119,8 +4163,29 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
             }
             case PlanStageKind::DiffPairs: {
                 const auto& p = std::get<DiffPairsStageParams>(st.params);
+                auto check_mm_limit = [&](const std::optional<double>& v, const std::string& path) {
+                    if (!v) return;
+                    if (!std::isfinite(*v) || *v < 0.0 || !valid_length_um(*v * 1000.0)) {
+                        push_err(errors, path, "must be finite, non-negative, and within the board length limit");
+                    }
+                };
+                auto check_share = [&](const std::optional<double>& v, const std::string& path) {
+                    if (!v) return;
+                    if (!std::isfinite(*v) || *v < 0.0 || *v > 1.0) {
+                        push_err(errors, path, "max_narrow_share must be finite and within [0.0, 1.0]");
+                    }
+                };
+                auto check_opt_layers = [&](const std::optional<std::vector<std::string>>& v, const std::string& path) {
+                    if (!v) return;
+                    check_non_empty_strings(*v, path, errors);
+                };
                 check_non_negative_opt(p.skew_budget_mm, join_path(pp, "skew_budget_mm"), errors);
                 check_non_negative_opt(p.skew_budget_ps, join_path(pp, "skew_budget_ps"), errors);
+                check_mm_limit(p.max_breakout_mm, join_path(pp, "max_breakout_mm"));
+                check_mm_limit(p.max_leg_length_mm, join_path(pp, "max_leg_length_mm"));
+                check_mm_limit(p.uncoupled_length_limit_mm, join_path(pp, "uncoupled_length_limit_mm"));
+                check_share(p.max_narrow_share, join_path(pp, "max_narrow_share"));
+                check_opt_layers(p.narrow_leg_layers, join_path(pp, "narrow_leg_layers"));
                 std::set<std::string> rule_names;
                 for (std::size_t k = 0; k < p.pair_rules.size(); ++k) {
                     const auto& r = p.pair_rules[k];
@@ -4136,8 +4201,46 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                     if (!std::isfinite(r.gap_um) || !valid_length_um(r.gap_um)) {
                         push_err(errors, join_path(rp, "gap_um"), "gap_um must be finite and within [0, kMaxLengthUm]");
                     }
+                    if (r.trunk_width_um) {
+                        if (!std::isfinite(*r.trunk_width_um) || *r.trunk_width_um <= 0.0 ||
+                            !valid_length_um(*r.trunk_width_um)) {
+                            push_err(errors, join_path(rp, "trunk_width_um"),
+                                     "trunk_width_um must be finite and within (0, kMaxLengthUm]");
+                        } else if (r.width_um > 0.0 && std::abs(r.width_um - *r.trunk_width_um) > 1e-6) {
+                            push_err(errors, join_path(rp, "trunk_width_um"),
+                                     "width_um and trunk_width_um disagree; use trunk_width_um and breakout_width_um");
+                        }
+                    }
+                    if (r.trunk_gap_um) {
+                        if (!std::isfinite(*r.trunk_gap_um) || *r.trunk_gap_um <= 0.0 ||
+                            !valid_length_um(*r.trunk_gap_um)) {
+                            push_err(errors, join_path(rp, "trunk_gap_um"),
+                                     "trunk_gap_um must be finite and within (0, kMaxLengthUm]");
+                        } else if (r.gap_um > 0.0 && std::abs(r.gap_um - *r.trunk_gap_um) > 1e-6) {
+                            push_err(errors, join_path(rp, "trunk_gap_um"),
+                                     "gap_um and trunk_gap_um disagree; use trunk_gap_um");
+                        }
+                    }
+                    if (r.breakout_width_um) {
+                        if (!std::isfinite(*r.breakout_width_um) || *r.breakout_width_um <= 0.0 ||
+                            !valid_length_um(*r.breakout_width_um)) {
+                            push_err(errors, join_path(rp, "breakout_width_um"),
+                                     "breakout_width_um must be finite and within (0, kMaxLengthUm]");
+                        } else {
+                            const double eff_tw = r.trunk_width_um ? *r.trunk_width_um : r.width_um;
+                            if (eff_tw > 0.0 && *r.breakout_width_um > eff_tw + 1e-6) {
+                                push_err(errors, join_path(rp, "breakout_width_um"),
+                                         "breakout_width_um must not exceed trunk width");
+                            }
+                        }
+                    }
                     check_non_negative_opt(r.skew_budget_mm, join_path(rp, "skew_budget_mm"), errors);
                     check_non_negative_opt(r.skew_budget_ps, join_path(rp, "skew_budget_ps"), errors);
+                    check_mm_limit(r.max_breakout_mm, join_path(rp, "max_breakout_mm"));
+                    check_mm_limit(r.max_leg_length_mm, join_path(rp, "max_leg_length_mm"));
+                    check_mm_limit(r.uncoupled_length_limit_mm, join_path(rp, "uncoupled_length_limit_mm"));
+                    check_share(r.max_narrow_share, join_path(rp, "max_narrow_share"));
+                    check_opt_layers(r.narrow_leg_layers, join_path(rp, "narrow_leg_layers"));
                     if (r.path.size() == 1) push_err(errors, join_path(rp, "path"), "path must have a source and a load");
                     std::set<std::string> stops;
                     for (std::size_t j = 0; j < r.path.size(); ++j)
@@ -5561,6 +5664,19 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                     os << "            \"gap_um\": " << json_double(r.gap_um);
                     if (r.skew_budget_mm) os << ",\n            \"skew_budget_mm\": " << json_double(*r.skew_budget_mm);
                     if (r.skew_budget_ps) os << ",\n            \"skew_budget_ps\": " << json_double(*r.skew_budget_ps);
+                    if (r.trunk_width_um) os << ",\n            \"trunk_width_um\": " << json_double(*r.trunk_width_um);
+                    if (r.trunk_gap_um) os << ",\n            \"trunk_gap_um\": " << json_double(*r.trunk_gap_um);
+                    if (r.breakout_width_um) os << ",\n            \"breakout_width_um\": " << json_double(*r.breakout_width_um);
+                    if (r.max_breakout_mm) os << ",\n            \"max_breakout_mm\": " << json_double(*r.max_breakout_mm);
+                    if (r.max_leg_length_mm) os << ",\n            \"max_leg_length_mm\": " << json_double(*r.max_leg_length_mm);
+                    if (r.narrow_leg_layers) {
+                        os << ",\n            \"narrow_leg_layers\": ";
+                        write_string_array(os, *r.narrow_leg_layers);
+                    }
+                    if (r.max_narrow_share) os << ",\n            \"max_narrow_share\": " << json_double(*r.max_narrow_share);
+                    if (r.uncoupled_length_limit_mm) {
+                        os << ",\n            \"uncoupled_length_limit_mm\": " << json_double(*r.uncoupled_length_limit_mm);
+                    }
                     for (std::size_t j = 0; j < r.path.size(); ++j)
                         os << (j ? ", [" : ",\n            \"path\": [[") << json_escape(r.path[j][0]) << ", "
                            << json_escape(r.path[j][1]) << (j + 1 < r.path.size() ? "]" : "]]");
@@ -5569,6 +5685,16 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 os << (p.pair_rules.empty() ? "]" : "        ]");
                 if (p.skew_budget_mm) os << ",\n        \"skew_budget_mm\": " << json_double(*p.skew_budget_mm);
                 if (p.skew_budget_ps) os << ",\n        \"skew_budget_ps\": " << json_double(*p.skew_budget_ps);
+                if (p.max_breakout_mm) os << ",\n        \"max_breakout_mm\": " << json_double(*p.max_breakout_mm);
+                if (p.max_leg_length_mm) os << ",\n        \"max_leg_length_mm\": " << json_double(*p.max_leg_length_mm);
+                if (p.narrow_leg_layers) {
+                    os << ",\n        \"narrow_leg_layers\": ";
+                    write_string_array(os, *p.narrow_leg_layers);
+                }
+                if (p.max_narrow_share) os << ",\n        \"max_narrow_share\": " << json_double(*p.max_narrow_share);
+                if (p.uncoupled_length_limit_mm) {
+                    os << ",\n        \"uncoupled_length_limit_mm\": " << json_double(*p.uncoupled_length_limit_mm);
+                }
                 os << "\n";
                 break;
             }
@@ -6919,6 +7045,19 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
             os << "\"name\": " << json_escape(p.name) << ", \"net_p\": " << json_escape(p.net_p) << ", \"net_n\": "
                << json_escape(p.net_n) << ", \"ok\": " << (p.ok ? "true" : "false") << ", \"reason\": "
                << json_escape(p.reason);
+            if (!p.length_by_width_layer.empty()) {
+                os << ", \"length_by_width_layer\": [";
+                for (std::size_t k = 0; k < p.length_by_width_layer.size(); ++k) {
+                    const auto& wl = p.length_by_width_layer[k];
+                    os << (k ? ", " : "") << "{\"layer\": " << json_escape(wl.layer)
+                       << ", \"width_um\": " << json_double(wl.width_um)
+                       << ", \"leg_p_length_mm\": " << json_double(wl.leg_p_length_mm)
+                       << ", \"leg_n_length_mm\": " << json_double(wl.leg_n_length_mm)
+                       << ", \"total_length_mm\": " << json_double(wl.total_length_mm)
+                       << ", \"narrow\": " << (wl.narrow ? "true" : "false") << "}";
+                }
+                os << "]";
+            }
         });
         list("violations", s.violations, [&](const StageViolation& v) {
             os << "\"type\": " << json_escape(v.type) << ", \"net\": " << json_escape(v.net) << ", \"other\": "

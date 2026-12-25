@@ -104,6 +104,15 @@ struct DiffPairInspectOptions {
     std::optional<double> target_impedance_ohm;
     std::optional<double> impedance_tolerance_ohm;
 
+    // Optional trunk, breakout, and narrow-leg limit overrides (take precedence over intent limits when set).
+    std::optional<double> trunk_width_um;
+    std::optional<double> trunk_gap_um;
+    std::optional<double> breakout_width_um;
+    std::optional<double> max_breakout_um;
+    std::optional<double> max_leg_length_um;
+    std::optional<double> max_narrow_share;
+    std::optional<std::vector<std::string>> narrow_leg_layers;
+
     // Apply the conformal mask model only where the stackup gives thickness and permittivity.
     bool model_solder_mask = false;
     // Set the effective return diameter to include the via barrel mismatch delay.
@@ -143,6 +152,23 @@ struct UncoupledRun {
     double end_dist_um = 0.0;
     double length_um = 0.0;
     bool exceeds_limit = false;
+};
+
+struct NarrowLegRun {
+    std::string leg;  // "P" or "N"
+    std::string layer;
+    double min_width_um = 0.0;
+    double max_width_um = 0.0;
+    Vec2 start_um;
+    Vec2 end_um;
+    Vec2 mid_um;
+    double start_dist_um = 0.0;
+    double end_dist_um = 0.0;
+    double length_um = 0.0;
+    double max_anchor_distance_um = 0.0;
+    bool layer_permitted = true;
+    bool exceeds_breakout_limit = false;
+    bool exceeds_leg_length_limit = false;
 };
 
 struct SkewProfileSample {
@@ -232,14 +258,18 @@ struct SplitReferenceFinding {
 };
 
 enum class InspectorFindingKind {
+    BreakoutLengthExceeded,
     DelaySkewExceeded,
     ImpedanceOutOfBand,
     LengthSkewExceeded,
     MissingReturnVia,
+    NarrowLegLayerForbidden,
+    NarrowLegShareExceeded,
     OpenLeg,
     PolarityCrossing,
     ReferenceCopperGap,
     SplitReferencePlane,
+    TrunkWidthViolation,
     UncoupledRunExceeded,
     UnpermittedViaTransition,
 };
@@ -307,6 +337,14 @@ struct DiffPairInspectReport {
     std::optional<double> impedance_tolerance_ohm;
     std::optional<double> target_width_um;
     std::optional<double> target_gap_um;
+    std::optional<double> trunk_width_um;
+    std::optional<double> trunk_gap_um;
+    std::optional<double> breakout_width_um;
+    std::optional<double> max_breakout_um;
+    std::optional<double> max_leg_length_um;
+    std::optional<double> max_narrow_share;
+    bool narrow_leg_layers_specified = false;
+    std::vector<std::string> narrow_leg_layers;
     double gap_tolerance_um = 50.0;
     double return_via_max_distance_um = 2500.0;
 
@@ -315,6 +353,7 @@ struct DiffPairInspectReport {
     CheckResult check_length_skew;
     CheckResult check_delay_skew;
     CheckResult check_uncoupled_length;
+    CheckResult check_trunk_and_breakout;
     CheckResult check_impedance_band;
     CheckResult check_reference_copper;
     CheckResult check_return_vias;
@@ -332,6 +371,15 @@ struct DiffPairInspectReport {
     double combined_coupled_fraction = 0.0;
     double max_uncoupled_length_um = 0.0;
     std::vector<UncoupledRun> uncoupled_runs;
+    std::vector<PairWidthLayerLength> length_by_width_layer;
+    std::vector<NarrowLegRun> narrow_leg_runs;
+    double leg_p_narrow_length_um = 0.0;
+    double leg_n_narrow_length_um = 0.0;
+    double leg_p_narrow_share = 0.0;
+    double leg_n_narrow_share = 0.0;
+    double combined_narrow_share = 0.0;
+    double max_breakout_distance_um = 0.0;
+    double max_narrow_leg_length_um = 0.0;
     std::vector<SkewProfileSample> skew_profile;
 
     // Delay & skew model outputs.
@@ -373,6 +421,11 @@ struct DiffPairInspectReport {
     std::vector<std::string> warnings;
     ZoneFillCheckReport zone_fill_check;
 };
+
+// Aggregate routed copper length by (layer, width_um) in deterministic board layer order.
+std::vector<PairWidthLayerLength> summarize_pair_length_by_width_layer(
+    const KiCadPcb& pcb, const RoutedPairView& view,
+    std::optional<double> trunk_width_um = std::nullopt);
 
 // Resolve a declared pair by name (explicit board property first, then naming-convention
 // discovery, then matching net_p/net_n of any discovered pair) and resolve its endpoints.

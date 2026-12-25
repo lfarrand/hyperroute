@@ -3726,6 +3726,29 @@ KiCadBoardProperty encode_pair_intent_property(const DiffPairIntent& intent) {
     if (intent.budgets.edge_rate_ps) {
         os << " (edge_rate_ps " << format_clean_double(*intent.budgets.edge_rate_ps, 4) << ")";
     }
+    if (intent.trunk_limits.trunk_width_um) {
+        os << " (trunk_width_um " << format_um(*intent.trunk_limits.trunk_width_um) << ")";
+    }
+    if (intent.trunk_limits.trunk_gap_um) {
+        os << " (trunk_gap_um " << format_um(*intent.trunk_limits.trunk_gap_um) << ")";
+    }
+    if (intent.trunk_limits.breakout_width_um) {
+        os << " (breakout_width_um " << format_um(*intent.trunk_limits.breakout_width_um) << ")";
+    }
+    if (intent.trunk_limits.max_breakout_um) {
+        os << " (max_breakout_um " << format_um(*intent.trunk_limits.max_breakout_um) << ")";
+    }
+    if (intent.trunk_limits.max_leg_length_um) {
+        os << " (max_leg_length_um " << format_um(*intent.trunk_limits.max_leg_length_um) << ")";
+    }
+    if (intent.trunk_limits.narrow_leg_layers_specified) {
+        os << " (narrow_leg_layers";
+        for (const auto& l : intent.trunk_limits.narrow_leg_layers) os << " " << quote_kicad_string(l);
+        os << ")";
+    }
+    if (intent.trunk_limits.max_narrow_share) {
+        os << " (max_narrow_share " << format_clean_double(*intent.trunk_limits.max_narrow_share, 6) << ")";
+    }
     os << ")";
 
     KiCadBoardProperty prop;
@@ -3812,6 +3835,18 @@ std::optional<DiffPairIntent> decode_pair_intent_property(const KiCadBoardProper
         read_opt("skew_limit_um", out.budgets.skew_limit_um);
         read_opt("uncoupled_length_limit_um", out.budgets.uncoupled_length_limit_um);
         read_opt("edge_rate_ps", out.budgets.edge_rate_ps);
+        read_opt("trunk_width_um", out.trunk_limits.trunk_width_um);
+        read_opt("trunk_gap_um", out.trunk_limits.trunk_gap_um);
+        read_opt("breakout_width_um", out.trunk_limits.breakout_width_um);
+        read_opt("max_breakout_um", out.trunk_limits.max_breakout_um);
+        read_opt("max_leg_length_um", out.trunk_limits.max_leg_length_um);
+        read_opt("max_narrow_share", out.trunk_limits.max_narrow_share);
+        if (const auto* nll = root.find("narrow_leg_layers")) {
+            out.trunk_limits.narrow_leg_layers_specified = true;
+            for (std::size_t i = 1; i < nll->size(); ++i) {
+                out.trunk_limits.narrow_leg_layers.push_back(nll->atom_at(i));
+            }
+        }
         return out;
     } catch (const std::exception& e) {
         if (error) *error = e.what();
@@ -3887,11 +3922,17 @@ ResolvedPairRules resolve_diff_pair_rules(const KiCadPcb& pcb, const DiffPairInt
         };
 
         // 1. Pair intent preferences and hard limits
-        if (intent.preferred_width_um) {
+        if (intent.trunk_limits.trunk_width_um) {
+            w_req = *intent.trunk_limits.trunk_width_um;
+            w_req_src = "pair trunk width";
+        } else if (intent.preferred_width_um) {
             w_req = *intent.preferred_width_um;
             w_req_src = "pair preference";
         }
-        if (intent.preferred_gap_um) {
+        if (intent.trunk_limits.trunk_gap_um) {
+            g_req = *intent.trunk_limits.trunk_gap_um;
+            g_req_src = "pair trunk gap";
+        } else if (intent.preferred_gap_um) {
             g_req = *intent.preferred_gap_um;
             g_req_src = "pair preference";
         }

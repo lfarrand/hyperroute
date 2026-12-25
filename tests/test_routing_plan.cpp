@@ -4559,3 +4559,186 @@ TEST_CASE("A rolled-back route cannot add a skipped net to the job selection", "
     CHECK(after.result.notes == before.result.notes);
     CHECK(render_ses(board, after.result) == render_ses(board, before.result));
 }
+
+TEST_CASE("Routing plan schema parses, validates and serializes pair trunk, breakout and leg limits",
+          "[plan_contract][item368]") {
+    RoutingPlan plan;
+    DiffPairsStageParams dp;
+    dp.max_breakout_mm = 2.5;
+    dp.max_leg_length_mm = 2.0;
+    dp.narrow_leg_layers = std::vector<std::string>{"F.Cu", "B.Cu"};
+    dp.max_narrow_share = 0.2;
+    dp.uncoupled_length_limit_mm = 3.0;
+    DiffPairRuleSpec rule;
+    rule.name = "USB";
+    rule.trunk_width_um = 250.0;
+    rule.trunk_gap_um = 150.0;
+    rule.breakout_width_um = 120.0;
+    rule.max_breakout_mm = 1.5;
+    rule.max_leg_length_mm = 1.5;
+    rule.narrow_leg_layers = std::vector<std::string>{"F.Cu"};
+    rule.max_narrow_share = 0.15;
+    rule.uncoupled_length_limit_mm = 2.0;
+    dp.pair_rules.push_back(rule);
+    plan.stages = {{"pairs", PlanStageKind::DiffPairs, true, true, false, dp}};
+
+    const std::string json = serialize_routing_plan_json(plan);
+    const PlanParseResult parsed = parse_routing_plan_json(json);
+    REQUIRE(parsed.ok);
+    CHECK(std::get<DiffPairsStageParams>(parsed.plan.stages.at(0).params) == dp);
+    CHECK(serialize_routing_plan_json(parsed.plan) == json);
+
+    // Unknown key typo suggestion works for new keys.
+    {
+        const PlanParseResult bad = parse_routing_plan_json(
+            R"({"schema_version": 1, "stages": [{"stage": "diff_pairs", "params": {"pair_rules": [{"name": "A", "trunk_widht_um": 200}]}}]})");
+        CHECK_FALSE(bad.ok);
+        CHECK(has_error_at(bad.errors, "stages[0].params.pair_rules[0].trunk_widht_um", "trunk_width_um"));
+    }
+    // Conflicting width_um vs trunk_width_um, breakout_width_um > trunk_width_um, and out-of-range share are rejected.
+    {
+        const PlanParseResult bad = parse_routing_plan_json(
+            R"({"schema_version": 1, "stages": [{"stage": "diff_pairs", "params": {"max_narrow_share": 1.5, "pair_rules": [{"name": "A", "width_um": 180, "trunk_width_um": 250, "breakout_width_um": 300, "max_breakout_mm": -1}]}}]})");
+        CHECK_FALSE(bad.ok);
+        CHECK(has_error_at(bad.errors, "stages[0].params.max_narrow_share"));
+        CHECK(has_error_at(bad.errors, "stages[0].params.pair_rules[0].trunk_width_um"));
+        CHECK(has_error_at(bad.errors, "stages[0].params.pair_rules[0].breakout_width_um"));
+        CHECK(has_error_at(bad.errors, "stages[0].params.pair_rules[0].max_breakout_mm"));
+    }
+}
+
+TEST_CASE("Native diff_pairs stage enforces trunk width, breakout length and leg limits and reports width-layer lengths",
+          "[plan_contract][item368]") {
+    // Build a 2-layer board where U1 has tight pads at 0.38 mm pitch flanked by foreign OBS pads so only a 120 um
+    // breakout escapes into the 280 um / 150 um trunk.
+    auto make_board = [&]() {
+        StagePairBoard out;
+        out.gap_um["A"] = 150;
+        out.board.layers = {{"F.Cu"}, {"B.Cu"}};
+        out.board.vias.push_back({"Via[0-1]_600:300_um", 600, 300, 0, 1});
+        for (const char* name : {"A_P", "A_N", "OBS1", "OBS2"}) {
+            Net net;
+            net.name = name;
+            net.width = 120;
+            net.clearance = 120;
+            net.via = 0;
+            out.board.nets.push_back(net);
+        }
+        struct P {
+            const char* ref;
+            const char* pin;
+            int net;
+            double x, y, w, h;
+        };
+        const std::vector<P> pads = {
+            {"U1", "1", 0, 5.0, 8.0, 0.5, 0.25},
+            {"U1", "2", 1, 5.0, 8.38, 0.5, 0.25},
+            {"J1", "1", 0, 25.0, 8.0, 0.5, 0.25},
+            {"J1", "2", 1, 25.0, 8.5, 0.5, 0.25},
+            {"K1", "1", 2, 5.25, 7.65, 1.5, 0.20},
+            {"K2", "1", 3, 5.25, 8.73, 1.5, 0.20},
+        };
+        for (const auto& p : pads) {
+            const Vec2 at{p.x * 1000.0, -p.y * 1000.0};
+            const double hw = p.w * 500.0;
+            const double hh = p.h * 500.0;
+            const std::vector<Vec2> box = {{at.x - hw, at.y - hh}, {at.x + hw, at.y - hh},
+                                           {at.x + hw, at.y + hh}, {at.x - hw, at.y + hh}};
+            out.board.nets[p.net].pads.push_back(static_cast<int>(out.board.pads.size()));
+            out.board.pads.push_back({p.ref, p.pin, p.net, at, {{0, Shape::polygon(box)}}});
+        }
+        out.pcb =
+            "(kicad_pcb (version 20260206) (generator \"test\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+            "(net 1 \"A_P\") (net 2 \"A_N\") (net 3 \"OBS1\") (net 4 \"OBS2\")\n"
+            "(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"U1\" (at 0 0) (layer \"F.SilkS\"))"
+            " (pad \"1\" smd rect (at 5 8) (size 0.5 0.25) (layers \"F.Cu\") (net 1 \"A_P\"))"
+            " (pad \"2\" smd rect (at 5 8.38) (size 0.5 0.25) (layers \"F.Cu\") (net 2 \"A_N\")))\n"
+            "(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"J1\" (at 0 0) (layer \"F.SilkS\"))"
+            " (pad \"1\" smd rect (at 25 8) (size 0.5 0.25) (layers \"F.Cu\") (net 1 \"A_P\"))"
+            " (pad \"2\" smd rect (at 25 8.5) (size 0.5 0.25) (layers \"F.Cu\") (net 2 \"A_N\")))\n"
+            "(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"K1\" (at 0 0) (layer \"F.SilkS\"))"
+            " (pad \"1\" smd rect (at 5.25 7.65) (size 1.5 0.2) (layers \"F.Cu\") (net 3 \"OBS1\")))\n"
+            "(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"K2\" (at 0 0) (layer \"F.SilkS\"))"
+            " (pad \"1\" smd rect (at 5.25 8.73) (size 1.5 0.2) (layers \"F.Cu\") (net 4 \"OBS2\")))\n"
+            "(gr_rect (start 0 0) (end 30 16) (layer \"Edge.Cuts\")))\n";
+        return out;
+    };
+
+    const auto b = make_board();
+    const KiCadPcb pcb = read_kicad_pcb(b.pcb);
+    const KiCadDesignRules rules = parse_kicad_project_rules(
+        R"({"board":{"design_settings":{"rules":{"min_track_width":0.10,"min_clearance":0.12}}}})");
+    NativePlanInputs inputs{pcb, rules, {}, {}};
+
+    auto run_plan = [&](const DiffPairsStageParams& dp, int threads = 1) {
+        RoutingPlanRunnerOptions opt;
+        opt.native = &inputs;
+        opt.threads_override = threads;
+        RoutingPlan plan;
+        plan.stages = {{"pairs", PlanStageKind::DiffPairs, true, true, false, dp},
+                       {"verify", PlanStageKind::Verify, true, true, false, VerifyStageParams{}}};
+        return RoutingPlanRunner(opt).run(b.board, plan);
+    };
+
+    // 1. Unknown layer in narrow_leg_layers is rejected at plan validation.
+    {
+        DiffPairsStageParams dp;
+        dp.narrow_leg_layers = std::vector<std::string>{"In9.Cu"};
+        const auto rep = run_plan(dp);
+        REQUIRE_FALSE(rep.validation_errors.empty());
+        CHECK(rep.validation_errors.front().path == "stages[0].params.narrow_leg_layers[0]");
+    }
+
+    // 2. Passing plan routes narrow breakout on F.Cu + 280 um trunk, passes verify, reports width-layer lengths,
+    //    and is byte-identical across 1 and 4 threads.
+    DiffPairsStageParams dp_ok;
+    DiffPairRuleSpec spec;
+    spec.name = "A";
+    spec.trunk_width_um = 280.0;
+    spec.trunk_gap_um = 150.0;
+    spec.breakout_width_um = 120.0;
+    spec.max_breakout_mm = 2.5;
+    spec.narrow_leg_layers = std::vector<std::string>{"F.Cu"};
+    spec.max_narrow_share = 0.25;
+    dp_ok.pair_rules.push_back(spec);
+
+    const auto rep_ok = run_plan(dp_ok, 1);
+    INFO(rep_ok.stages.at(0).error);
+    REQUIRE(rep_ok.validation_errors.empty());
+    CHECK(rep_ok.stages.at(0).ok);
+    CHECK(rep_ok.verdict == PlanVerdict::CompleteClean);
+    CHECK(rep_ok.final_metrics.drc_violations == 0);
+    REQUIRE(rep_ok.stages.at(0).pairs.size() == 1);
+    CHECK(rep_ok.stages.at(0).pairs[0].ok);
+    CHECK(rep_ok.stages.at(0).pairs[0].length_by_width_layer.size() >= 2);
+    const std::string rep_json = format_plan_report_json(rep_ok, false);
+    CHECK_THAT(rep_json, ContainsSubstring("\"length_by_width_layer\":"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"width_um\": 120"));
+    CHECK_THAT(rep_json, ContainsSubstring("\"width_um\": 280"));
+
+    const auto rep_t4 = run_plan(dp_ok, 4);
+    CHECK(rep_t4.native_pcb_text == rep_ok.native_pcb_text);
+    CHECK(format_plan_report_json(rep_t4, false) == rep_json);
+
+    // 3. Disallowing F.Cu in narrow_leg_layers fails and names the layer limit.
+    {
+        DiffPairsStageParams dp_bad = dp_ok;
+        dp_bad.pair_rules[0].narrow_leg_layers = std::vector<std::string>{"B.Cu"};
+        const auto rep_bad = run_plan(dp_bad);
+        CHECK(rep_bad.stages.at(0).rolled_back);
+        REQUIRE(rep_bad.stages.at(0).pairs.size() == 1);
+        CHECK_FALSE(rep_bad.stages.at(0).pairs[0].ok);
+        CHECK_THAT(rep_bad.stages.at(0).pairs[0].reason, ContainsSubstring("F.Cu"));
+    }
+
+    // 4. Tight max_narrow_share fails and names max_narrow_share.
+    {
+        DiffPairsStageParams dp_bad = dp_ok;
+        dp_bad.pair_rules[0].max_narrow_share = 0.01;
+        const auto rep_bad = run_plan(dp_bad);
+        CHECK(rep_bad.stages.at(0).rolled_back);
+        REQUIRE(rep_bad.stages.at(0).pairs.size() == 1);
+        CHECK_FALSE(rep_bad.stages.at(0).pairs[0].ok);
+        CHECK_THAT(rep_bad.stages.at(0).pairs[0].reason, ContainsSubstring("max_narrow_share"));
+    }
+}

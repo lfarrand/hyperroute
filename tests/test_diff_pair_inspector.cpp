@@ -1467,14 +1467,219 @@ TEST_CASE("The impedance model uses the pair gap only where the legs are coupled
 }
 
 TEST_CASE("Differential pair inspector: the names of the findings are stable", "[item221]") {
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::BreakoutLengthExceeded)) ==
+          "breakout_length_exceeded");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::DelaySkewExceeded)) == "delay_skew_exceeded");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::ImpedanceOutOfBand)) == "impedance_out_of_band");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::LengthSkewExceeded)) == "length_skew_exceeded");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::MissingReturnVia)) == "missing_return_via");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::NarrowLegLayerForbidden)) ==
+          "narrow_leg_layer_forbidden");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::NarrowLegShareExceeded)) ==
+          "narrow_leg_share_exceeded");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::OpenLeg)) == "open_leg");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::PolarityCrossing)) == "polarity_crossing");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::ReferenceCopperGap)) == "reference_copper_gap");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::SplitReferencePlane)) == "split_reference_plane");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::TrunkWidthViolation)) == "trunk_width_violation");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::UncoupledRunExceeded)) == "uncoupled_run_exceeded");
     CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::UnpermittedViaTransition)) == "unpermitted_via_transition");
+}
+
+TEST_CASE("Trunk width, breakout length and narrow leg limits: pass and fail", "[diff_pair_inspector][item368]") {
+    auto has_finding = [](const DiffPairInspectReport& r, const std::string& kind) {
+        for (const auto& f : r.findings) {
+            if (f.kind == kind) return true;
+        }
+        return false;
+    };
+
+    // 1. Clean control: 20 mm pair with 2.0 mm narrow breakout (120 um) right at max_breakout_mm = 2.0 mm
+    //    and 18.0 mm trunk (250 um) on F.Cu.
+    BoardBuilder b;
+    DiffPairIntent intent;
+    intent.name = "USB";
+    intent.net_p = "USB_P";
+    intent.net_n = "USB_N";
+    intent.trunk_limits.trunk_width_um = 250.0;
+    intent.trunk_limits.trunk_gap_um = 150.0;
+    intent.trunk_limits.breakout_width_um = 120.0;
+    intent.trunk_limits.max_breakout_um = 2000.0;
+    intent.trunk_limits.narrow_leg_layers_specified = true;
+    intent.trunk_limits.narrow_leg_layers = {"F.Cu"};
+    intent.trunk_limits.max_narrow_share = 0.15;
+
+    // Property encode/decode round-trip preserves all trunk_limits fields.
+    const KiCadBoardProperty prop = encode_pair_intent_property(intent);
+    std::string decode_err;
+    const auto decoded = decode_pair_intent_property(prop, &decode_err);
+    REQUIRE(decoded.has_value());
+    CHECK(decoded->trunk_limits == intent.trunk_limits);
+
+    b.props.push_back(prop);
+    b.pads = {
+        {"U1", "1", 5.0, 8.0, "F.Cu", "USB_P", std::nullopt, std::nullopt},
+        {"U1", "2", 5.0, 8.4, "F.Cu", "USB_N", std::nullopt, std::nullopt},
+        {"J1", "1", 25.0, 8.0, "F.Cu", "USB_P", std::nullopt, std::nullopt},
+        {"J1", "2", 25.0, 8.4, "F.Cu", "USB_N", std::nullopt, std::nullopt},
+    };
+    b.segs = {
+        {5.0, 8.0, 7.0, 8.0, 0.12, "F.Cu", "USB_P"},
+        {7.0, 8.0, 25.0, 8.0, 0.25, "F.Cu", "USB_P"},
+        {5.0, 8.4, 7.0, 8.4, 0.12, "F.Cu", "USB_N"},
+        {7.0, 8.4, 25.0, 8.4, 0.25, "F.Cu", "USB_N"},
+    };
+    const KiCadPcb pcb_ok = read_kicad_pcb(b.build());
+    const DiffPairInspectReport rep_ok = inspect_diff_pair_by_name(pcb_ok, "USB");
+    REQUIRE(rep_ok.geometry_complete);
+    CHECK(rep_ok.check_trunk_and_breakout.status == CheckStatus::Pass);
+    CHECK(rep_ok.overall_status == CheckStatus::Pass);
+    CHECK(rep_ok.max_breakout_distance_um == Approx(2000.0));
+    CHECK(rep_ok.leg_p_narrow_share == Approx(0.10));
+    CHECK(rep_ok.leg_n_narrow_share == Approx(0.10));
+    REQUIRE(rep_ok.length_by_width_layer.size() == 2);
+    CHECK(rep_ok.length_by_width_layer[0].layer == "F.Cu");
+    CHECK(rep_ok.length_by_width_layer[0].width_um == Approx(120.0));
+    CHECK(rep_ok.length_by_width_layer[0].narrow);
+    CHECK(rep_ok.length_by_width_layer[0].leg_p_length_um == Approx(2000.0));
+    CHECK(rep_ok.length_by_width_layer[0].leg_n_length_um == Approx(2000.0));
+    CHECK(rep_ok.length_by_width_layer[1].width_um == Approx(250.0));
+    CHECK_FALSE(rep_ok.length_by_width_layer[1].narrow);
+    CHECK(rep_ok.length_by_width_layer[1].total_length_um == Approx(36000.0));
+    const std::string ok_json = format_diff_pair_report_json(rep_ok);
+    CHECK_THAT(ok_json, ContainsSubstring("\"trunk_and_breakout\": {\"status\": \"pass\""));
+    CHECK_THAT(ok_json, ContainsSubstring("\"length_by_width_layer\":"));
+    CHECK_THAT(ok_json, ContainsSubstring("\"width_um\": 120"));
+    CHECK_THAT(ok_json, ContainsSubstring("\"width_um\": 250"));
+
+    // 2. Breakout length exceeded (2.1 mm vs 2.0 mm limit) and mid-trunk narrow neckdown.
+    {
+        DiffPairInspectOptions opt;
+        opt.max_breakout_um = 1900.0;
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb_ok, "USB", nullptr, opt);
+        CHECK(rep.check_trunk_and_breakout.status == CheckStatus::Fail);
+        CHECK(rep.overall_status == CheckStatus::Fail);
+        CHECK(has_finding(rep, "breakout_length_exceeded"));
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"breakout_length_exceeded\""));
+    }
+    {
+        BoardBuilder bm = b;
+        bm.segs = {
+            {5.0, 8.0, 14.0, 8.0, 0.25, "F.Cu", "USB_P"},
+            {14.0, 8.0, 15.0, 8.0, 0.12, "F.Cu", "USB_P"},
+            {15.0, 8.0, 25.0, 8.0, 0.25, "F.Cu", "USB_P"},
+            {5.0, 8.4, 25.0, 8.4, 0.25, "F.Cu", "USB_N"},
+        };
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(bm.build()), "USB");
+        CHECK(rep.check_trunk_and_breakout.status == CheckStatus::Fail);
+        CHECK(has_finding(rep, "breakout_length_exceeded"));
+        CHECK(rep.max_breakout_distance_um == Approx(10000.0));
+    }
+
+    // 3. Narrow leg share exceeded (10% > 5%).
+    {
+        DiffPairInspectOptions opt;
+        opt.max_narrow_share = 0.05;
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb_ok, "USB", nullptr, opt);
+        CHECK(rep.check_trunk_and_breakout.status == CheckStatus::Fail);
+        CHECK(has_finding(rep, "narrow_leg_share_exceeded"));
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"narrow_leg_share_exceeded\""));
+    }
+
+    // 4. Narrow leg on a forbidden layer (B.Cu not in narrow_leg_layers = ["F.Cu"]), plus via anchor breakout.
+    {
+        BoardBuilder bv;
+        bv.props.push_back(prop);
+        bv.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "USB_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 8.4, "F.Cu", "USB_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 8.0, "B.Cu", "USB_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "B.Cu", "USB_N", std::nullopt, std::nullopt},
+        };
+        // Via at x=15 mm; 1.5 mm narrow leg approaching via on F.Cu (permitted) and 1.0 mm narrow leg on B.Cu (forbidden).
+        bv.vias = {
+            {15.0, 8.0, 0.5, 0.3, "F.Cu", "B.Cu", "USB_P"},
+            {15.0, 8.4, 0.5, 0.3, "F.Cu", "B.Cu", "USB_N"},
+        };
+        bv.segs = {
+            {5.0, 8.0, 13.5, 8.0, 0.25, "F.Cu", "USB_P"},
+            {13.5, 8.0, 15.0, 8.0, 0.12, "F.Cu", "USB_P"},
+            {15.0, 8.0, 16.0, 8.0, 0.12, "B.Cu", "USB_P"},
+            {16.0, 8.0, 25.0, 8.0, 0.25, "B.Cu", "USB_P"},
+            {5.0, 8.4, 15.0, 8.4, 0.25, "F.Cu", "USB_N"},
+            {15.0, 8.4, 25.0, 8.4, 0.25, "B.Cu", "USB_N"},
+        };
+        const KiCadPcb pcb_via = read_kicad_pcb(bv.build());
+        const DiffPairInspectReport rep_forbid = inspect_diff_pair_by_name(pcb_via, "USB");
+        CHECK(rep_forbid.check_trunk_and_breakout.status == CheckStatus::Fail);
+        CHECK(has_finding(rep_forbid, "narrow_leg_layer_forbidden"));
+        CHECK_THAT(format_diff_pair_report_json(rep_forbid),
+                   ContainsSubstring("\"kind\": \"narrow_leg_layer_forbidden\""));
+
+        // Allowing B.Cu makes both via breakouts (1.5 mm and 1.0 mm <= 2.0 mm, share 12.5% <= 15%) pass!
+        DiffPairInspectOptions opt_both;
+        opt_both.narrow_leg_layers = std::vector<std::string>{"F.Cu", "B.Cu"};
+        const DiffPairInspectReport rep_both = inspect_diff_pair_by_name(pcb_via, "USB", nullptr, opt_both);
+        CHECK(rep_both.check_trunk_and_breakout.status == CheckStatus::Pass);
+        CHECK(rep_both.max_breakout_distance_um == Approx(1500.0));
+        // Separate per-layer, per-width rows for F.Cu and B.Cu.
+        CHECK(rep_both.length_by_width_layer.size() == 4);
+    }
+
+    // 5. Trunk width violation (strict trunk_width_um with no narrow allowance, and width below breakout_width_um).
+    {
+        DiffPairIntent strict_intent;
+        strict_intent.name = "USB";
+        strict_intent.net_p = "USB_P";
+        strict_intent.net_n = "USB_N";
+        strict_intent.trunk_limits.trunk_width_um = 250.0;
+        const DiffPairInspectReport rep = inspect_diff_pair(pcb_ok, strict_intent);
+        CHECK(rep.check_trunk_and_breakout.status == CheckStatus::Fail);
+        CHECK(has_finding(rep, "trunk_width_violation"));
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"trunk_width_violation\""));
+    }
+    {
+        DiffPairInspectOptions opt;
+        opt.breakout_width_um = 150.0;  // board has 120 um segments
+        const DiffPairInspectReport rep = inspect_diff_pair_by_name(pcb_ok, "USB", nullptr, opt);
+        CHECK(rep.check_trunk_and_breakout.status == CheckStatus::Fail);
+        CHECK(has_finding(rep, "trunk_width_violation"));
+    }
+
+    // 6. Single narrow leg length limit (pad-to-via 3.0 mm: max anchor distance is 1.5 mm <= 2.0 mm,
+    //    but contiguous narrow leg length is 3.0 mm > max_leg_length_um = 2.0 mm).
+    {
+        BoardBuilder bl;
+        bl.props.push_back(prop);
+        bl.pads = {
+            {"U1", "1", 5.0, 8.0, "F.Cu", "USB_P", std::nullopt, std::nullopt},
+            {"U1", "2", 5.0, 8.4, "F.Cu", "USB_N", std::nullopt, std::nullopt},
+            {"J1", "1", 25.0, 8.0, "B.Cu", "USB_P", std::nullopt, std::nullopt},
+            {"J1", "2", 25.0, 8.4, "B.Cu", "USB_N", std::nullopt, std::nullopt},
+        };
+        bl.vias = {
+            {8.0, 8.0, 0.5, 0.3, "F.Cu", "B.Cu", "USB_P"},
+            {8.0, 8.4, 0.5, 0.3, "F.Cu", "B.Cu", "USB_N"},
+        };
+        bl.segs = {
+            {5.0, 8.0, 8.0, 8.0, 0.12, "F.Cu", "USB_P"},
+            {8.0, 8.0, 25.0, 8.0, 0.25, "B.Cu", "USB_P"},
+            {5.0, 8.4, 8.0, 8.4, 0.12, "F.Cu", "USB_N"},
+            {8.0, 8.4, 25.0, 8.4, 0.25, "B.Cu", "USB_N"},
+        };
+        const KiCadPcb pcb_leg = read_kicad_pcb(bl.build());
+        DiffPairInspectOptions opt_ok;
+        opt_ok.max_breakout_um = 2000.0;
+        opt_ok.max_narrow_share = 0.25;
+        const DiffPairInspectReport r_ok = inspect_diff_pair_by_name(pcb_leg, "USB", nullptr, opt_ok);
+        CHECK(r_ok.check_trunk_and_breakout.status == CheckStatus::Pass);
+        CHECK(r_ok.max_breakout_distance_um == Approx(1500.0));
+        CHECK(r_ok.max_narrow_leg_length_um == Approx(3000.0));
+
+        DiffPairInspectOptions opt_fail = opt_ok;
+        opt_fail.max_leg_length_um = 2000.0;
+        const DiffPairInspectReport r_fail = inspect_diff_pair_by_name(pcb_leg, "USB", nullptr, opt_fail);
+        CHECK(r_fail.check_trunk_and_breakout.status == CheckStatus::Fail);
+        CHECK(has_finding(r_fail, "breakout_length_exceeded"));
+    }
 }

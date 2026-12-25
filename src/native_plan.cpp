@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "kr/bypass_reserve.hpp"
+#include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_router.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/length_match.hpp"
@@ -349,8 +350,21 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, 
             if (board.net_index(name) < 0 || keep.count(name) || !legs.insert(name).second)
                 throw std::invalid_argument("Missing, protected or repeated pair net " + name);
         }
-        if (spec.width_um > 0) pair.preferred_width_um = spec.width_um;
-        if (spec.gap_um > 0) pair.preferred_gap_um = spec.gap_um;
+        if (spec.trunk_width_um) pair.trunk_limits.trunk_width_um = *spec.trunk_width_um;
+        else if (spec.width_um > 0) pair.preferred_width_um = spec.width_um;
+        if (spec.trunk_gap_um) pair.trunk_limits.trunk_gap_um = *spec.trunk_gap_um;
+        else if (spec.gap_um > 0) pair.preferred_gap_um = spec.gap_um;
+        if (spec.breakout_width_um) pair.trunk_limits.breakout_width_um = *spec.breakout_width_um;
+        if (const auto mb = spec.max_breakout_mm ? spec.max_breakout_mm : p.max_breakout_mm)
+            pair.trunk_limits.max_breakout_um = um(*mb);
+        if (const auto ml = spec.max_leg_length_mm ? spec.max_leg_length_mm : p.max_leg_length_mm)
+            pair.trunk_limits.max_leg_length_um = um(*ml);
+        if (const auto& nl = spec.narrow_leg_layers ? spec.narrow_leg_layers : p.narrow_leg_layers) {
+            pair.trunk_limits.narrow_leg_layers_specified = true;
+            pair.trunk_limits.narrow_leg_layers = *nl;
+        }
+        if (const auto ms = spec.max_narrow_share ? spec.max_narrow_share : p.max_narrow_share)
+            pair.trunk_limits.max_narrow_share = *ms;
         for (std::size_t j = 0; j < spec.path.size(); ++j) {
             const auto pos = path_pad(pcb, pair.net_p, spec.path[j][0]);
             const auto neg = path_pad(pcb, pair.net_n, spec.path[j][1]);
@@ -366,11 +380,13 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, 
         }
         const auto mm = spec.skew_budget_mm ? spec.skew_budget_mm : p.skew_budget_mm;
         const auto ps = spec.skew_budget_ps ? spec.skew_budget_ps : p.skew_budget_ps;
+        const auto uc = spec.uncoupled_length_limit_mm ? spec.uncoupled_length_limit_mm : p.uncoupled_length_limit_mm;
         auto tighten = [](std::optional<double>& limit, double v) {
             limit = limit ? std::min(*limit, v) : v;
         };
         if (mm) tighten(pair.budgets.skew_limit_um, um(*mm));
         if (ps) tighten(pair.budgets.skew_limit_ps, *ps);
+        if (uc) tighten(pair.budgets.uncoupled_length_limit_um, um(*uc));
         pairs.push_back(std::move(pair));
     };
     auto is_skipped = [&](const DiffPairIntent& pair) {
@@ -497,6 +513,35 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
             else if (result.modified)
                 candidate = read_kicad_pcb(result.tuned_pcb_text);
             tuned[i] = result.modified;
+        }
+        // Check trunk/breakout/leg limits on pre-connected or post-tuned pairs and collect width-layer summaries.
+        for (std::size_t i = 0; i < pairs.size(); ++i) {
+            out.pairs[i].length_by_width_layer.clear();
+            if (!out.pairs[i].ok) continue;
+            const auto& pair = pairs[i];
+            const bool need_limit_check =
+                (i >= routed.pairs.size() || tuned[i]) &&
+                (pair.trunk_limits.active() || pair.budgets.uncoupled_length_limit_um);
+            const auto irep = inspect_diff_pair(candidate, pair, &inputs.rules);
+            if (need_limit_check) {
+                if (pair.trunk_limits.active() && irep.check_trunk_and_breakout.status == CheckStatus::Fail) {
+                    reject(i, irep.check_trunk_and_breakout.summary);
+                    continue;
+                }
+                if (pair.budgets.uncoupled_length_limit_um && irep.check_uncoupled_length.status == CheckStatus::Fail) {
+                    reject(i, irep.check_uncoupled_length.summary);
+                    continue;
+                }
+            }
+            const auto& breakdown = !irep.length_by_width_layer.empty()
+                                        ? irep.length_by_width_layer
+                                        : (i < routed.pairs.size() ? routed.pairs[i].metrics.length_by_width_layer
+                                                                   : std::vector<PairWidthLayerLength>{});
+            for (const auto& wl : breakdown) {
+                out.pairs[i].length_by_width_layer.push_back(
+                    {wl.layer, wl.width_um, wl.leg_p_length_um / 1000.0, wl.leg_n_length_um / 1000.0,
+                     wl.total_length_um / 1000.0, wl.narrow});
+            }
         }
         for (std::size_t i = 0; i < pairs.size(); ++i) {
             if (!out.pairs[i].ok) continue;
@@ -970,8 +1015,21 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
         if (s.kind == PlanStageKind::DiffPairs) {
             std::vector<std::string> warnings;
             const auto pairs = available_pairs(pcb, warnings);
-            const auto& rules = std::get<DiffPairsStageParams>(s.params).pair_rules;
+            const auto& dp = std::get<DiffPairsStageParams>(s.params);
+            auto check_layers = [&](const std::optional<std::vector<std::string>>& list, const std::string& lpath) {
+                if (!list) return;
+                for (std::size_t k = 0; k < list->size(); ++k) {
+                    if (std::find(layers.begin(), layers.end(), (*list)[k]) == layers.end()) {
+                        reject(lpath + "[" + std::to_string(k) + "]",
+                               "Unknown copper layer '" + (*list)[k] + "' in narrow_leg_layers.");
+                    }
+                }
+            };
+            check_layers(dp.narrow_leg_layers, path + ".params.narrow_leg_layers");
+            const auto& rules = dp.pair_rules;
             for (std::size_t j = 0; j < rules.size(); ++j) {
+                check_layers(rules[j].narrow_leg_layers,
+                             path + ".params.pair_rules[" + std::to_string(j) + "].narrow_leg_layers");
                 const auto pair = pairs.find(rules[j].name);
                 if (pair == pairs.end()) continue;  // The stage reports an unknown pair.
                 for (std::size_t k = 0; k < rules[j].path.size(); ++k) {

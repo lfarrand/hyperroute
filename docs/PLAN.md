@@ -3106,7 +3106,7 @@ item's work can be done on a cloud machine.
 | 365 | Refill the zones and check them in a routing plan | CI, PC | routing_plan, native_plan, tools/kicad_roundtrip.py, tests | 364 | open |
 | 366 | Tune the length from the driver to each receiver | CI, PC | length_match, routing_plan, tests | 69, 141, 312 | open |
 | 367 | Use return vias and solid reference planes in the search | CI, PC | router_search, router_negotiate, router_repair, diff_pair_router, tests | 140, 341 | open |
-| 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | open |
+| 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | done 2026-12-25 |
 | 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | open |
 | 370 | Route from the board file without a DSN | CI, PC | kicad_pcb, board_input, CLI, tests | 353, 364 | open |
 | 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | open |
@@ -3616,7 +3616,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 367 -->
     - **367** Use return vias and solid reference planes in the search (follows 341).
     <!-- 368 -->
-    - **368** Obey the trunk width, breakout length and leg limits of a pair (follows 363).
     <!-- 369 -->
     - **369** Write checkpoints for a native plan (follows 364).
     <!-- 370 -->
@@ -4095,7 +4094,6 @@ flowchart LR
     %% 367
     i367["367 Use return vias and solid reference planes in the search"]
     %% 368
-    i368["368 Obey the trunk width, breakout length and leg limits of a pair"]
     %% 369
     i369["369 Write checkpoints for a native plan"]
     %% 370
@@ -18544,7 +18542,14 @@ Item 141 checks an order and a delay for each pin pair, but it does not tune.
 
 ### 368. Obey the trunk width, breakout length and leg limits of a pair
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** Differential pair routing, native plans and the pair inspector now obey and check trunk width, breakout length and narrow-leg limits, and report the length for each width and layer.
+
+- `DiffPairTrunkLimits` (`include/kr/kicad_pcb.hpp`), `hyperroute.diff_pair.NAME` board properties, and `diff_pairs` / `pair_rules` in a routing plan accept `trunk_width_um`, `trunk_gap_um`, `breakout_width_um`, `max_breakout_mm`, `max_leg_length_mm`, `narrow_leg_layers`, `max_narrow_share` and `uncoupled_length_limit_mm`. Plans and pairs without these limits keep their previous bytes and routes.
+- Both `Joint` and `LeadAndFollow` prefer full trunk width, keep narrow breakouts short on permitted layers within the breakout limit, check the routed copper against all configured limits, and roll back atomically with the exact limit and measurement when a pair cannot obey a limit.
+- `diff_pair_inspector`, `CoupledPairMetrics` and `StagePair` in the plan report give `length_by_width_layer` (`layer`, `width_um`, `leg_p_length_mm`, `leg_n_length_mm`, `total_length_mm`, `narrow`) and the inspector adds `check_trunk_and_breakout` with findings `trunk_width_violation`, `breakout_length_exceeded`, `narrow_leg_layer_forbidden` and `narrow_leg_share_exceeded`.
+- Tests cover a breakout at and beyond its limit, a narrow leg on a forbidden layer, a narrow share and leg length above their limits, plan schema validation, determinism across threads and a KiCad 10.0.9 DRC clean check on a synthetic neckdown board.
 
 **Why.** The width of a pair sets its impedance. Near its pads, a pair must often be narrower.
 A plan cannot limit where the narrow part is permitted.
