@@ -2464,6 +2464,8 @@ Omit `--report` to send JSON to standard output. The HTML shows both outer faces
 The peaks and areas include inner layers. The maps show simulated temperatures.
 The JSON field `assumptions.validation_comparison` gives the [reference boards](../bench/sweeps/2026-12-20_item155-thermal-validation/README.md)
 and their signed errors in still air. A positive error means that the simulation gives a higher temperature than the reference.
+The model gave a junction temperature 17.72 K below the measurement on the SO-8 1s0p board.
+In the [still-air tests](../bench/sweeps/2026-12-25_item303-still-air/README.md), six of 18 errors exceeded 10% of the measured rise above ambient.
 This comparison does not certify the temperature of a part on your board.
 Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
 For an unknown field, the reader suggests a name if only one field differs by one edit.

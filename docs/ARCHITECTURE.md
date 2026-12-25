@@ -189,6 +189,9 @@ The thermal and placement reports include `assumptions.validation_comparison`.
 This field gives the recorded differences for the reference boards.
 The [regression test](../tests/test_thermal_validation.cpp) compares each signed error with the [recorded value](../bench/sweeps/2026-12-20_item155-thermal-validation/results.json).
 A change of more than 0.25 K at any probe fails the test.
+[Item 303](../bench/sweeps/2026-12-25_item303-still-air/README.md) also compares the absolute error at each measured junction with 10% of its measured rise above ambient.
+The regression test checks which probes exceed this limit. The separate sweep returns code 2 if any measured probe exceeds it.
+Six probes exceed the limit.
 
 ## Package heat flow
 

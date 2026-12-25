@@ -1973,7 +1973,7 @@ item's work can be done on a cloud machine.
 | 300 | Calibrate the inferred net weights on routed results | PC | placer, region_infer, bench sweeps | 299 | open |
 | 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | open |
 | 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
-| 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | open |
+| 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | in progress |
 | 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | open |
 | 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | open |
 | 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
@@ -2310,7 +2310,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 302 -->
     - **302** Apply floorplan part rules as forces in the placer.
     <!-- 303 -->
-    - **303** Find the cause of the low result on the SO-8 1s0p case.
+    - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->
     - **304** Validate forced-air cooling at 1, 2 and 4 m/s.
     <!-- 305 -->
@@ -2916,7 +2916,7 @@ flowchart LR
     %% 302
     i302["302 Apply floorplan part rules as forces in the placer"]
     %% 303
-    i303["303 Find the cause of the low result on the SO-8 1s0p case"]
+    i303["303 Find the cause of the low result on the SO-8 1s0p case (in progress)"]
     %% 304
     i304["304 Validate forced-air cooling at 1, 2 and 4 m/s"]
     %% 305
@@ -15744,7 +15744,13 @@ The placer reads the rules only in the final check. A rule that fails there has 
 
 ### 303. Find the cause of the low result on the SO-8 1s0p case
 
-**Status:** open
+**Status:** in progress
+
+**Results (25 December 2026).** The [still-air tests](../bench/sweeps/2026-12-25_item303-still-air/README.md) show six errors above 10% of the measured rise.
+Both SO-8 predictions are low. Four PQFP-160 predictions in the bottom row are high. The single package at H is within 10%.
+The array model gives the same temperature at C and M. The measurements differ by 11.2 K.
+The evidence does not identify one cause or a board class to refuse. Keep the solver and the fixtures unchanged.
+Check the package heat paths, the actual copper pattern and the local cooling at each row before a correction.
 
 **Why.** The solver gives a junction temperature 17.7 K below the measurement on the SO-8 1s0p board. The PQFP case also has an error above the limit.
 A low result is the unsafe direction.
