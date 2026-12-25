@@ -3139,7 +3139,7 @@ item's work can be done on a cloud machine.
 | 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | done 2026-12-25 |
 | 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | done 2026-12-25 |
 | 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | open |
-| 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | open |
+| 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | done 2026-12-25 |
 | 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | new package_3d module, live_view_3d, scene_export, cli, tests | 378, 401 | open |
 | 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | open |
 | 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | new spice_sim module, cli, audit_report, tools, tests | 400, 403 | open |
@@ -3647,7 +3647,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 400 -->
     - **400** Author and edit KiCad schematics programmatically with board sync (follows 310).
     <!-- 401 -->
-    - **401** Generate parametric IPC-7351 component footprints verified against KiCad DRC (follows 377).
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
     <!-- 403 -->
@@ -4060,7 +4059,6 @@ flowchart LR
     %% 400
     i400["400 Author and edit KiCad schematics programmatically with board sync"]
     %% 401
-    i401["401 Generate parametric IPC-7351 component footprints verified against KiCad DRC"]
     %% 402
     i402["402 Generate parametric STEP and GLB 3D component packages"]
   end
@@ -4382,10 +4380,8 @@ flowchart LR
   %% 399 follows 373
   %% 400 follows 310
   %% 401 follows 377
-  i377 --> i401
   %% 402 follows 378
   %% 402 follows 401
-  i401 --> i402
   %% 403 follows 312
   %% 404 follows 400
   i400 --> i404
@@ -19595,7 +19591,9 @@ These nine open items come from Lee's 11-item capability audit and the [primary-
 
 ### 401. Generate parametric IPC-7351 component footprints verified against KiCad DRC
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.** `include/kr/footprint_gen.hpp` and `src/footprint_gen.cpp` add a deterministic parametric KiCad 10 `.kicad_mod` footprint generator using exact 1 nm integer internal geometry and RFC-4122 UUIDv5 identifiers. It supports IPC-7351B/C density levels (`least`, `nominal`, `most`) across all nine package families: two-terminal chips (`0201` to `2512`), SOT (`SOT-23`, `SOT-23-5`, `SOT-23-6`, `SOT-223`), SOIC, TSSOP, QFP, QFN/DFN with exposed thermal pads and segmented solder-paste windows (`50%` to `75%`, `62%` default), BGA with JEDEC ball names, radial and axial THT, and single/dual-row pin headers. CLI options `--gen-footprint SPEC` and `--ipc-density LEVEL` are wired in `src/cli.cpp`, `README.md`, `src/gui_options.cpp`, and `docs/USER_GUIDE.md`. `tests/test_footprint_gen.cpp` and `tests/python/test_footprint_gen.py` verify all analytical IPC-7351 formulas within 1 µm, byte-identical output across repeated runs, clean KiCad 10.0.9 `.kicad_mod` parsing, zero KiCad 10.0.9 DRC violations across 48 generated footprints (16 presets across all 9 families and 3 densities, with a `courtyards_overlap` negative control), and zero Item 197 semantic silkscreen polarity findings. Default routing did not change.
 
 **Why.** Items 197 and 377 audit polarity markings and outline shapes on existing boards, but HyperRoute cannot generate `.kicad_mod` footprints from package dimensions. Missing or inconsistent footprints force manual library work and cause courtyard, paste or silkscreen errors.
 

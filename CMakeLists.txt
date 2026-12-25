@@ -75,6 +75,7 @@ add_library(kr_core STATIC
   src/connector_edges.cpp
   src/placer.cpp
   src/semantic_silkscreen.cpp
+  src/footprint_gen.cpp
   src/antipad_sliver_audit.cpp
   src/parallel_runs.cpp
   src/tool_access_audit.cpp

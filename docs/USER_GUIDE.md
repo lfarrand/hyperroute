@@ -6,6 +6,36 @@ geometry verifier. KiCad checks the result against the original project rules af
 
 For a first run with three example projects, follow the [first-run tutorial](TUTORIAL.md).
 
+## Generate parametric IPC-7351 footprints
+
+HyperRoute generates deterministic KiCad 10 `.kicad_mod` footprints from package dimensions or built-in presets:
+
+```bash
+hyperroute --gen-footprint QFN-24 --ipc-density nominal --output QFN-24_N.kicad_mod --report QFN-24_N.json
+hyperroute --gen-footprint spec.json --ipc-density most --output custom.kicad_mod --report custom.json
+```
+
+Supported package families cover SMD and through-hole parts:
+
+- Two-terminal chips (`0201`, `0402`, `0603`, `0805`, `1206`, `1210`, `1812`, `2010`, `2512`).
+- Small-outline transistors (`SOT-23`, `SOT-23-5`, `SOT-23-6`, `SOT-223`).
+- Dual-row gull-wing ICs (`SOIC-8`, `SOIC-14`, `SOIC-16`, `TSSOP-8`, `TSSOP-14`, `TSSOP-16`, `TSSOP-20`).
+- Quad flat packs (`LQFP-32`, `LQFP-48`).
+- Quad and dual flat no-lead packages with exposed thermal pads and segmented solder-paste grids (`QFN-24`, `QFN-32`, `DFN-8`).
+- Ball grid arrays with JEDEC ball names (`BGA-64`).
+- Radial and axial through-hole parts (`THT-Radial-5mm`, `THT-Axial-10mm`, `THT-Axial-Diode-10mm`).
+- Single-row and dual-row pin headers (`PinHeader-1x4`, `PinHeader-2x5`).
+
+Select the IPC-7351B/C density level with `--ipc-density`: `least` (Level C), `nominal` (Level B, default), or `most` (Level A). All internal geometry uses exact 1 nm integer coordinates and deterministic UUIDv5 identifiers, so repeated runs produce identical bytes.
+
+The generator computes:
+
+- Land sizes from IPC-7351B/C fillet goals and RMS fabrication, placement, and component tolerances (`Z_max`, `G_min`, `X_max`), NSMD ball reduction (`0.75`, `0.80`, `0.85` of ball diameter) for BGA, and IPC-7251 hole and annular-ring allowances for through-hole pins.
+- Solder-mask expansion capped to keep at least the minimum solder-mask bridge (`0.10 mm` default), solder-paste reduction on SMD pads, and segmented paste grids (`50%` to `75%` paste ratio, `62%` default) on exposed thermal pads.
+- Fabrication outlines (`F.Fab`), IPC courtyard rectangles (`F.CrtYd`) with exact courtyard excess, silkscreen outlines (`F.SilkS`) clipped clear of copper and mask openings, and external pin-1 or polarity marks aligned with the semantic silkscreen audit.
+
+A JSON specification file uses `schema_version: 1`. Set `"preset"` to start from a built-in package and override fields, or set `"family"` with explicit millimetre dimensions (`body_x_mm`, `body_y_mm`, `lead_span_x_mm`, `lead_length_mm`, `lead_width_mm`, `pitch_mm`, `pin_count`, `ep_width_mm`, `ep_length_mm`, `target_paste_ratio`, `ball_diameter_mm`, `lead_diameter_mm`, `lead_spacing_mm`, `polarity`).
+
 ## Check the drill depth and inside corners
 
 Run the [fabrication audit](FABRICATION_AUDIT.md) on the original board.
