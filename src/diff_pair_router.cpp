@@ -4,6 +4,7 @@
 
 #include "board_shapes.hpp"
 #include "edge_blocks.hpp"
+#include "obstacles.hpp"
 
 #include <algorithm>
 #include <array>
@@ -124,6 +125,7 @@ struct KeepoutObstacle {
     std::vector<int> layers;
     bool block_tracks = true;
     bool block_vias = true;
+    bool dsn = false;
 };
 
 struct ZoneObstacle {
@@ -197,8 +199,31 @@ struct NativeBoardContext {
     std::vector<SegObstacle> static_segs;
     std::vector<ViaObstacle> static_vias;
     std::vector<DrillObstacle> static_drills;
-    std::vector<KeepoutObstacle> keepouts;
     std::vector<ZoneObstacle> filled_zones;
+    std::vector<KeepoutObstacle> keepouts;
+    std::map<std::string_view, double> dsn_clearance;
+    double dsn_hole_clearance = 0;
+
+    void add_dsn_keepouts(const Board& board, const RouterOptions& options) {
+        for (const auto& ko : board.keepouts) {
+            if (ko.source == Keepout::Source::RuleArea || ko.kind == Keepout::Kind::Mask || ko.allowed_net >= 0)
+                continue;
+            KeepoutObstacle obstacle;
+            obstacle.dsn = true;
+            obstacle.block_tracks = ko.kind != Keepout::Kind::Via;
+            obstacle.block_vias = ko.kind != Keepout::Kind::Wire;
+            // Board to KiCad coordinates: reflect Y, including every window.
+            obstacle.shape = Transform{{}, 180, true}.apply(ko.shape);
+            obstacle.bbox = obstacle.shape.bbox();
+            // validate_native_plan has checked layer order, including user aliases.
+            for (int i = 0; i < static_cast<int>(board.layers.size()); ++i)
+                if (ko.layer < 0 || ko.layer == i) obstacle.layers.push_back(i);
+            keepouts.push_back(std::move(obstacle));
+        }
+        for (int i = 0; i < static_cast<int>(board.nets.size()); ++i)
+            dsn_clearance.emplace(board.nets[i].name, detail::net_clearance(board, i, options));
+        dsn_hole_clearance = options.hole_clearance_um + options.clearance_margin_um;
+    }
 
     std::vector<DynamicSeg> dyn_segs;
     std::vector<DynamicVia> dyn_vias;
@@ -392,12 +417,12 @@ struct NativeBoardContext {
         // 5. Keepout zones
         for (const auto& ko : keepouts) {
             if (!ko.block_tracks || !layer_list_contains(ko.layers, layer)) continue;
-            const double req = half_w + r.static_margin_um;
+            const double req = half_w + (ko.dsn ? dsn_clearance.at(net) : r.static_margin_um);
             if (sbb.x1 + req < ko.bbox.x0 || sbb.x0 - req > ko.bbox.x1 ||
                 sbb.y1 + req < ko.bbox.y0 || sbb.y0 - req > ko.bbox.y1) {
                 continue;
             }
-            if (segment_closer_than(a, b, ko.shape, req)) return blocked("a rule area", {});
+            if (segment_closer_than(a, b, ko.shape, req)) return blocked(ko.dsn ? "a DSN keepout" : "a rule area", {});
         }
 
         // 6. Fixed fills of foreign nets on the same layer
@@ -520,7 +545,9 @@ struct NativeBoardContext {
         // 5. Keepout zones
         for (const auto& ko : keepouts) {
             if (!ko.block_vias || !spans_any(ko.layers)) continue;
-            const double req = copper_r + r.static_margin_um;
+            double req = copper_r + (ko.dsn ? dsn_clearance.at(net) : r.static_margin_um);
+            if (ko.dsn && ko.block_tracks && drill_r > 0)
+                req = std::max(req, drill_r + dsn_hole_clearance);
             if (pos.x + req < ko.bbox.x0 || pos.x - req > ko.bbox.x1 ||
                 pos.y + req < ko.bbox.y0 || pos.y - req > ko.bbox.y1) {
                 continue;
@@ -3021,6 +3048,8 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
     result.pairs.resize(intents.size());
 
     NativeBoardContext board(pcb);
+    if (options.routing_board && options.routing_options)
+        board.add_dsn_keepouts(*options.routing_board, *options.routing_options);
     result.notes = board.outline_notes;
     std::vector<DiffPairIntent> resolved_intents = intents;
     std::vector<PairRoutingRules> pair_rules(intents.size());

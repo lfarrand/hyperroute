@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 245.
+- Done: 246.
 
-- Not done: 154.
+- Not done: 153.
 
 - In progress: 22.
 
-- Open: 132.
+- Open: 131.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 390 uses the same copper-edge distance for a KiCad rule area
+in pair routing, ordinary routing and verification. Both pair strategies passed all five
+channel widths. The 29 default sessions are byte-identical with zero new KiCad errors.
+See the [functional comparison](bench/sweeps/2026-12-25_item390-rule-areas/README.md).
 
 **25 December 2026.** Item 374 is complete. All 29 default sessions matched `c1cbf41b` byte for byte. The [record](docs/PLAN.md#374-read-the-kicad-custom-rules-as-kicad-10-reads-them) covers all 18 differences. Six groups of synthetic boards passed the KiCad 10.0.9 reference checks. Routing stops on a check-layer comparison, an assertion, a zone connection or `fromTo()`. Check the rule report for partial support.
 
@@ -1760,7 +1765,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
     <!-- 389 -->
     <!-- 390 -->
-    - **390** Use one distance to a rule area in the pair router and in its check.
     <!-- 391 -->
     - **391** Apply hole spacing without a net condition before final verification (follows 358).
     <!-- 392 -->

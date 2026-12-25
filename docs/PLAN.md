@@ -2060,7 +2060,7 @@ item's work can be done on a cloud machine.
 | 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | done 2026-12-24 |
 | 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | done 2026-12-24 |
 | 389 | Give the board fact tool the correct layers, footprints, arcs and pad shapes | CI | tools/board_fact_verify.py, tests | 375 | done 2026-12-24 |
-| 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | open |
+| 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | done 2026-12-25 |
 | 391 | Apply hole spacing without a net condition before final verification | CI, PC | dru_rules, router_grid, router_search, verify, tests | 358 | open |
 | 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | open |
 | 393 | Check that CI runs each Python test file and its live KiCad cases | CI | CMake, CI workflows, tests/python |  | open |
@@ -2581,7 +2581,6 @@ than a wave has items, take them in the order the wave lists them.
 42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
     <!-- 389 -->
     <!-- 390 -->
-    - **390** Use one distance to a rule area in the pair router and in its check.
     <!-- 391 -->
     - **391** Apply hole spacing without a net condition before final verification (follows 358).
     <!-- 392 -->
@@ -3061,7 +3060,6 @@ flowchart LR
     %% 388
     %% 389
     %% 390
-    i390["390 Use one distance to a rule area in the pair router and in its check"]
     %% 391
     i391["391 Apply hole spacing without a net condition before final verification"]
     %% 392
@@ -17950,7 +17948,9 @@ Item 336 covers generic pin-proximity rules for crystals, protection parts, term
 
 ### 390. Use one distance to a rule area in the pair router and in its check
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.** KiCad 10.0.9 flags overlap of the prohibited copper. The router keeps the 10 µm safety margin from a native rule area. A standalone DSN keepout keeps the net clearance too. Both strategies now pass the pair check at all five channel widths. All 29 default sessions match byte for byte with zero new KiCad errors. See the [channel, control and board results](../bench/sweeps/2026-12-25_item390-rule-areas/README.md).
 
 **Why.** The pair router keeps half the track width plus 10 µm to a rule area (`src/diff_pair_router.cpp:396` and `524`). The check of the pair stage uses the full clearance plus 10 µm. So the check refuses a pair that the router made. On a board of 30 × 12 mm, with a pair of 0.15 mm width and gap in a channel between two rule areas, the check refuses both strategies at a half channel width of 0.30, 0.34, 0.38 and 0.40 mm. KiCad 10.0.9 finds no error in the same pair drawn by hand. In 60 positions of rule areas, the pair stage check refuses 12 joint pairs and 24 to 32 lead-and-follow pairs. The fault is also on `main`.
 

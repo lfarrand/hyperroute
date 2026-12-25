@@ -1878,6 +1878,15 @@ the accepted nets from pull-tight. Teardrops use the last accepted board after c
 The runner checks connectivity and clearances before it keeps the candidate PCB text,
 net protection, options and session. The internal check does not refill zones.
 
+With `--pcb-in`, `match_rule_areas` identifies an unnamed DSN polygon that the KiCad
+or HyperRoute exporter wrote for one native rule area. The copper layer, track and
+via restrictions, outline and each window must match in nanometres. An ambiguous
+copy keeps the DSN clearance. For a native rule area the pair router, grid and
+verifier measure from the copper edge and keep the static margin. A via uses its
+own copper diameter. The area adds no hole-to-copper rule. For a separate DSN
+keepout the pair search includes the net clearance and the same hole rule as
+the verifier.
+
 For a route stage with `clearance_scale` above 1, `routing_plan.cpp` copies the board.
 It multiplies each net clearance after the board minimum and caps the increase at 500 µm.
 The router adds its usual safety margins. The stage keeps the original board and options

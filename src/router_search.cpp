@@ -47,7 +47,7 @@ int32_t GridRouter::edge_blocker(Ctx& cx, int n, int d) {
         if (it.layer >= 0 && it.layer != l) return true;
         if (it.kind == StaticItem::Kind::ViaKeepout) return true;
         double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w_def_ / 2
-                      : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w_def_ / 2
+                      : (it.rule_area || it.kind == StaticItem::Kind::MaskKeepout) ? it.clearance + w_def_ / 2
                       : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
                             ? c_def_ + sx_ + w_def_ / 2
                             : std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
@@ -98,7 +98,7 @@ int32_t GridRouter::edge_blocker_ro(detail::QueryScratch& qs, int n, int d, long
         if (it.layer >= 0 && it.layer != l) return true;
         if (it.kind == StaticItem::Kind::ViaKeepout) return true;
         const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w_def_ / 2
-                            : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w_def_ / 2
+                            : (it.rule_area || it.kind == StaticItem::Kind::MaskKeepout) ? it.clearance + w_def_ / 2
                             : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
                                   ? c_def_ + sx_ + w_def_ / 2
                                   : std::max(it.clearance, c_def_ + sx_) + w_def_ / 2;
@@ -154,7 +154,7 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
             it.net == net)
             return true;
         double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
-                      : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2
+                      : (it.rule_area || it.kind == StaticItem::Kind::MaskKeepout) ? it.clearance + w / 2
                       : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
                           ? p.c + sx_ + w / 2
                           : std::max(p.c + sx_, it.clearance) + w / 2;
@@ -337,6 +337,13 @@ int32_t GridRouter::exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, dou
     index_.query(qq, qs, [&](int i) -> bool {
         const StaticItem& it = items_[i];
         const Box& ib = index_.box(i);
+        if (it.rule_area) {
+            if (it.kind == StaticItem::Kind::WireKeepout ||
+                dist_point_shape(pos, it.shape) >= r_via + it.clearance - 1e-6)
+                return true;
+            res = kBlocked;
+            return false;
+        }
         switch (it.kind) {
             case StaticItem::Kind::WireKeepout:
                 return true;  // vias may pass through wire keepouts
@@ -687,7 +694,7 @@ int32_t GridRouter::exact_blocker(Ctx& cx, int layer, Vec2 a, Vec2 b, double w, 
         if (it.layer >= 0 && it.layer != layer) return true;
         if (it.kind == StaticItem::Kind::ViaKeepout) return true;
         const double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2
-                            : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2
+                            : (it.rule_area || it.kind == StaticItem::Kind::MaskKeepout) ? it.clearance + w / 2
                             : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
                                 ? c + sx_ + w / 2
                                 : std::max(c + sx_, it.clearance) + w / 2;

@@ -626,21 +626,47 @@ private:
         }
     }
 
+    // Only the simple, unnamed form written by KiCad and our exporters can be
+    // a copy of a native rule area. Never infer this for an image or a rule override.
+    bool exported_polygon(const SNode& node) const {
+        if (node.size() < 3 || node.items[1].is_list || !node.items[1].atom.empty()) return false;
+        const auto& outer = node.items[2];
+        if (outer.head() != "polygon" || outer.atom_at(2) != "0" || board_.layer_index(outer.atom_at(1)) < 0)
+            return false;
+        for (std::size_t i = 3; i < node.size(); ++i) {
+            const auto& window = node.items[i];
+            if (window.head() != "window" || window.size() != 2) return false;
+            const auto& poly = window.items[1];
+            if (poly.head() != "polygon" || poly.atom_at(1) != outer.atom_at(1) || poly.atom_at(2) != "0")
+                return false;
+        }
+        return true;
+    }
+
     void read_structure_keepouts(const SNode& s) {
+        const auto* parser = root_.find("parser");
+        const auto* host = parser ? parser->find("host_cad") : nullptr;
+        const auto* version = parser ? parser->find("host_version") : nullptr;
+        const bool kicad_export = host && (host->atom_at(1) == "KiCad's Pcbnew" ||
+                                           (host->atom_at(1) == "HyperRoute" && version && version->atom_at(1) == "noswig"));
         for (const char* k : {"keepout", "via_keepout", "wire_keepout"}) {
             Keepout::Kind kind = std::string(k) == "keepout" ? Keepout::Kind::All
                                  : std::string(k) == "via_keepout" ? Keepout::Kind::Via
                                                                      : Keepout::Kind::Wire;
             std::vector<ImageKeepout> tmp;
-            for (const SNode* ko : s.find_all(k)) read_keepout_shapes(*ko, kind, tmp);
-            for (auto& ko : tmp) {
-                // A hole in the board: KiCad writes each cut-out of the outline as a solid keepout
-                // on the layer word "signal" (its rule areas name their copper layer). Pads
-                // are judged against it (Board::pad_place, plan item 36). A keepout with (window ...)
-                // holes is a punctured rule area, not a board cut-out.
-                if (ko.kind == Keepout::Kind::All && ko.layer == "signal" && ko.shape.holes.empty())
-                    board_.cutouts.push_back(ko.shape);
-                add_keepout(ko, ko.shape);
+            for (const SNode* node : s.find_all(k)) {
+                tmp.clear();
+                read_keepout_shapes(*node, kind, tmp);
+                const bool candidate = kicad_export && tmp.size() == 1 && exported_polygon(*node);
+                for (const auto& ko : tmp) {
+                    // KiCad writes board cutouts on "signal". Rule areas name their copper layer.
+                    if (ko.kind == Keepout::Kind::All && ko.layer == "signal" && ko.shape.holes.empty())
+                        board_.cutouts.push_back(ko.shape);
+                    const auto before = board_.keepouts.size();
+                    add_keepout(ko, ko.shape);
+                    if (candidate && board_.keepouts.size() == before + 1)
+                        board_.keepouts.back().source = Keepout::Source::DsnPolygon;
+                }
             }
         }
     }

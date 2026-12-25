@@ -70,6 +70,9 @@ struct Keepout {
     // and reports a solder-mask bridge for every other net that reaches it, so routing may
     // cross it and the verifier keeps one net per aperture.
     bool claimable = false;
+    // Only an exact match to a native rule area changes the distance of a DSN polygon.
+    enum class Source { Other, DsnPolygon, RuleArea };
+    Source source = Source::Other;
 };
 
 struct ViaPadstack {

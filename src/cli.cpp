@@ -6414,6 +6414,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(code, object, issue.message);
         }
     }
+    if (pcb_in_doc) match_rule_areas(board, *pcb_in_doc);
     if (opt.reroute_box && board.net_index(opt.reroute_nets.front()) < 0) {
         const auto& name = opt.reroute_nets.front();
         err << "error: --reroute-box names an unknown net '" << name << "'.\n";

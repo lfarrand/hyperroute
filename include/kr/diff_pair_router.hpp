@@ -32,6 +32,9 @@ enum class DiffPairStrategy {
 
 const char* diff_pair_strategy_name(DiffPairStrategy strategy);
 
+struct Board;
+struct RouterOptions;
+
 struct DiffPairRouteOptions {
     DiffPairStrategy strategy = DiffPairStrategy::Joint;
 
@@ -74,6 +77,10 @@ struct DiffPairRouteOptions {
 
     // Connect each intermediate footprint between the explicit source and load.
     bool route_fly_by = false;
+
+    // A plan can supply extra DSN keepouts. Both inputs live through route_diff_pairs().
+    const Board* routing_board = nullptr;
+    const RouterOptions* routing_options = nullptr;
 };
 
 struct PairedViaRecord {

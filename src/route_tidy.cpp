@@ -753,6 +753,7 @@ public:
                     break;
                 case detail::StaticItem::Kind::Keepout:
                 case detail::StaticItem::Kind::WireKeepout:
+                    if (st.rule_area) need = st.clearance;
                     break;
                 case detail::StaticItem::Kind::MaskKeepout:
                     if (st.net == net_idx && net_idx >= 0) return;

@@ -817,6 +817,7 @@ private:
         LayerSpan span;
         int net = -1;
         double clearance = 0.0;
+        bool rule_area = false;
         bool multilayer = false;
         double drill = 0.0;
         Shape shape;

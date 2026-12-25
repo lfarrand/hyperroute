@@ -616,6 +616,19 @@ the enabled stages applies to both straight distances and routed paths. A supply
 without a matching class keeps the global limits. The audit reports the limit for each finding.
 See the [finding and refusal codes](#finding-and-refusal-codes) for the usual corrections.
 
+### Tracks and vias near a rule area
+
+Supply the matching PCB with `--pcb-in`. The router keeps the copper edge of each
+prohibited track or via at least the safety margin from a rule area (10 µm by
+default). A track-only restriction lets vias through, and a via-only restriction
+lets tracks through.
+
+A standalone DSN keepout also requires the net clearance. The router retains that
+clearance when it cannot identify a unique copy of the rule area in a KiCad or
+HyperRoute export. Check the layer, restrictions, outline and cutouts if a narrow
+channel stays closed. A duplicate, a named DSN keepout or rounding that moves a
+vertex can prevent a match.
+
 ### Track cost on inner layers with pours
 
 Use `--pour-layer-cost` to increase the track cost on inner layers with at least 80% pour cover.

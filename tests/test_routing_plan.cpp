@@ -20,6 +20,7 @@
 #include "route_checks.hpp"
 #include "native_plan.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/place_route_loop.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
 
@@ -3062,6 +3063,141 @@ PlanExecutionReport run_pair_stage(const StagePairBoard& b, const std::vector<st
 }  // namespace
 
 namespace {
+Board area_board(const std::string& extra, bool exported = true) {
+    BoardSpec spec;
+    spec.width = 150;
+    spec.clearance = 150;
+    spec.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000}};
+    spec.nets = {{"A", {"U1-1", "U2-1"}}};
+    spec.extra_structure = extra;
+    auto text = make_dsn(spec);
+    if (exported) text.replace(text.find("\"test\""), 6, "\"KiCad's Pcbnew\"");
+    return read_dsn(text);
+}
+
+std::string rule_area(const std::string& flags, const std::string& window = "") {
+    return "(zone (layer \"F.Cu\") (keepout " + flags + ") "
+           "(polygon (pts (xy 8 -1) (xy 12 -1) (xy 12 -4) (xy 8 -4)))" + window + ")";
+}
+
+KiCadPcb area_pcb(const std::string& zones) {
+    return read_kicad_pcb("(kicad_pcb (version 20260206) (generator test) "
+                          "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal)) " + zones + ")");
+}
+
+const std::string both = "(tracks not_allowed) (vias not_allowed)";
+const std::string outer = "(polygon F.Cu 0 8000 1000 12000 1000 12000 4000 8000 4000)";
+}  // namespace
+
+TEST_CASE("Only a unique DSN copy of a native rule area uses the margin alone", "[plan_contract][item390]") {
+    const std::string copy = "(keepout \"\" " + outer + ")";
+    const auto window = "(window (polygon F.Cu 0 9000 2000 10000 2000 10000 3000 9000 3000))";
+    const auto native_window = "(polygon (pts (xy 9 -2) (xy 10 -2) (xy 10 -3) (xy 9 -3)))";
+    const std::string with_window = "(keepout \"\" " + outer + window + ")";
+    const auto zone = rule_area(both);
+    auto matches = [](const std::string& dsn, const std::string& areas) {
+        Board b = area_board(dsn);
+        REQUIRE_FALSE(b.keepouts.empty());
+        match_rule_areas(b, area_pcb(areas));
+        return std::count_if(b.keepouts.begin(), b.keepouts.end(), [](const Keepout& ko) {
+            return ko.source == Keepout::Source::RuleArea;
+        });
+    };
+    auto raw = area_board(copy, false);
+    match_rule_areas(raw, area_pcb(zone));
+    CHECK(raw.keepouts.at(0).source == Keepout::Source::Other);
+    CHECK(matches(copy, zone) == 1);
+    CHECK(matches(copy + copy, zone) == 0);
+    CHECK(matches(copy, zone + zone) == 0);
+    CHECK(matches(copy + "(via_keepout \"\" " + outer + ")", zone) == 0);
+    CHECK(matches("(keepout named " + outer + ")", zone) == 0);
+    CHECK(matches("(keepout \"\" " + outer + " (rule (clearance 250)))", zone) == 0);
+    CHECK(matches("(wire_keepout \"\" " + outer + ")", zone) == 0);
+    CHECK(matches("(keepout \"\" (polygon B.Cu 0 8000 1000 12000 1000 12000 4000 8000 4000))", zone) == 0);
+    CHECK(matches("(keepout \"\" (polygon F.Cu 0 8000 1000 12000 1000 12000 4000 8000 4000.001))", zone) == 0);
+    CHECK(matches(with_window, zone) == 0);
+    CHECK(matches(copy, rule_area(both, native_window)) == 0);
+    CHECK(matches(with_window, rule_area(both, native_window)) == 1);
+}
+
+TEST_CASE("A rule area applies only to the forbidden copper and keeps the configured margin", "[plan_contract][item390]") {
+    const auto kind = GENERATE(Keepout::Kind::All, Keepout::Kind::Wire, Keepout::Kind::Via);
+    const bool wire = kind != Keepout::Kind::Via, via = kind != Keepout::Kind::Wire;
+    const std::string type = !wire ? "via_keepout" : !via ? "wire_keepout" : "keepout";
+    auto b = area_board("(" + type + " \"\" " + outer + ")");
+    RouterOptions opt;
+    b.via_span_rules.backdrill_allowed = GENERATE(false, true);  // exercise both verifier paths
+    opt.clearance_margin_um = GENERATE(10., 25.);
+    opt.hole_clearance_um = 500;
+    auto clear = [&](bool drill, double gap) {
+        RouteResult r;
+        r.nets.resize(1);
+        if (drill) r.nets[0].vias.push_back({0, {10000, 4300 + gap}});
+        else r.nets[0].wires.push_back({0, 150, {{9000, 4075 + gap}, {11000, 4075 + gap}}});
+        return verify_routes(b, r, opt).empty();
+    };
+    // A standalone DSN still needs net clearance and, for a full keepout, hole clearance.
+    CHECK(clear(false, 100) == !wire);
+    CHECK(clear(true, 100) == !via);
+    CHECK(clear(true, 200) == (kind != Keepout::Kind::All));
+    match_rule_areas(b, area_pcb(rule_area(!wire ? "(tracks allowed) (vias not_allowed)" :
+                                          !via ? "(tracks not_allowed) (vias allowed)" : both)));
+    for (bool drill : {false, true}) {
+        CHECK(clear(drill, opt.clearance_margin_um));
+        CHECK(clear(drill, opt.clearance_margin_um - 1) == !(drill ? via : wire));
+        CHECK(clear(drill, -20) == !(drill ? via : wire));
+    }
+}
+
+TEST_CASE("A through via fits the native slot by its copper diameter", "[plan_contract][item390]") {
+    BoardSpec spec;
+    spec.comps = {{"SMD1", "U1", 3000, 5000}, {"SMD1", "U2", 17000, 5000, "back"}};
+    spec.nets = {{"A", {"U1-1", "U2-1"}}};
+    auto b = read_dsn(make_dsn(spec));
+    const auto pcb = area_pcb(R"(
+        (zone (layer "F.Cu") (keepout (tracks allowed) (vias not_allowed) (pads not_allowed))
+              (polygon (pts (xy 0 0) (xy 9.66 0) (xy 9.66 -10) (xy 0 -10))))
+        (zone (layer "F.Cu") (keepout (tracks allowed) (vias not_allowed))
+              (polygon (pts (xy 10.34 0) (xy 20 0) (xy 20 -10) (xy 10.34 -10))))
+        (zone (layer "F.Cu") (keepout (tracks allowed) (vias allowed) (pads not_allowed))
+              (polygon (pts (xy 8 -1) (xy 12 -1) (xy 12 -9) (xy 8 -9)))))");
+    b.keepouts = build_router_board_from_kicad_pcb(pcb, extract_placement_board(pcb)).keepouts;
+    REQUIRE(b.keepouts.size() == 2);
+    for (const auto& ko : b.keepouts) {
+        REQUIRE(ko.kind == Keepout::Kind::Via);
+        REQUIRE(ko.source == Keepout::Source::RuleArea);
+    }
+    RouterOptions opt;
+    opt.grid_um = 50;
+    const auto result = route_board(b, opt);
+    CHECK(copper_connected(b, result, 0));
+    CHECK(verify_routes(b, result, opt).empty());
+    REQUIRE(result.nets[0].vias.size() == 1);
+    CHECK(std::abs(result.nets[0].vias[0].pos.x - 10000) <= 30);
+    opt.clearance_margin_um = 41;
+    CHECK_FALSE(verify_routes(b, result, opt).empty());
+}
+
+TEST_CASE("An ordinary net can use a narrow channel between native rule areas", "[plan_contract][item390]") {
+    auto b = area_board(R"((keepout "" (polygon F.Cu 0 8000 0 12000 0 12000 4880 8000 4880))
+                           (keepout "" (polygon F.Cu 0 8000 5120 12000 5120 12000 10000 8000 10000)))");
+    const auto pcb = area_pcb(R"(
+        (zone (layer "F.Cu") (keepout (tracks not_allowed) (vias not_allowed))
+              (polygon (pts (xy 8 0) (xy 12 0) (xy 12 -4.88) (xy 8 -4.88))))
+        (zone (layer "F.Cu") (keepout (tracks not_allowed) (vias not_allowed))
+              (polygon (pts (xy 8 -5.12) (xy 12 -5.12) (xy 12 -10) (xy 8 -10)))))");
+    match_rule_areas(b, pcb);
+    RouterOptions opt;
+    opt.grid_um = 50;
+    const auto result = route_board(b, opt);
+    CHECK(copper_connected(b, result, 0));
+    CHECK(verify_routes(b, result, opt).empty());
+    CHECK(result.nets[0].vias.empty());
+    CHECK_FALSE(verify_routes(area_board("(keepout \"\" (polygon F.Cu 0 8000 0 12000 0 12000 4880 8000 4880))"),
+                              result, opt).empty());
+}
+
+namespace {
 struct PathPad {
     std::string ref, pin;
     int leg;  // 0 = P, 1 = N
@@ -3133,6 +3269,31 @@ const std::vector<PathPad> kProtection = {{"U1", "1", 0, 5, 5},  {"U1", "2", 1, 
                                           {"D1", "2", 1, 15, 11.6}, {"J1", "1", 0, 25, 5}, {"J1", "2", 1, 25, 5.6}};
 const PairPath kProtectionPath = {{"U1-1", "U1-2"}, {"D1-1", "D1-2"}, {"J1-1", "J1-2"}};
 }  // namespace
+
+TEST_CASE("The pair search respects additional DSN walls before the pair check", "[plan_contract][item390]") {
+    const auto mode = GENERATE(DiffPairStageMode::Joint, DiffPairStageMode::LeadAndFollow);
+    auto b = path_board({{"U", "1", 0, 5, 6}, {"U", "2", 1, 5, 6.5},
+                         {"J", "1", 0, 25, 6}, {"J", "2", 1, 25, 6.5}});
+    // The central gap is 0.8 mm. Two 0.2 mm tracks and their gap would fit
+    // with the rule-area margin, but not with the full DSN clearance.
+    auto wall = [](double y0, double y1) {
+        Keepout ko;
+        ko.shape = Shape::rect(8000, y0, 22000, y1);
+        return ko;
+    };
+    b.board.keepouts = {wall(-20000, -6650), wall(-5850, 0)};
+    const auto blocked = run_path(b, {}, 1, mode);
+    REQUIRE(blocked.validation_errors.empty());
+    const auto& stage = blocked.stages.at(0);
+    CHECK_FALSE(stage.pairs.at(0).ok);
+    CHECK(stage.violations.empty());  // the search itself had to refuse it
+    for (auto& ko : b.board.keepouts) ko.kind = Keepout::Kind::Via;
+    const auto open = run_path(b, {}, 1, mode);
+    REQUIRE(open.stages.at(0).pairs.at(0).ok);
+    CHECK(open.final_metrics.drc_violations == 0);
+    CHECK(copper_connected(b.board, open.result, 0));
+    CHECK(copper_connected(b.board, open.result, 1));
+}
 
 TEST_CASE("A pair goes through the named pads in order", "[plan_contract][item363]") {
     const auto b = path_board(kProtection);

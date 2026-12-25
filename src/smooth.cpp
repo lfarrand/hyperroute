@@ -285,6 +285,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
                     break;
                 case StaticItem::Kind::Keepout:
                 case StaticItem::Kind::WireKeepout:
+                    if (s.rule_area) need = s.clearance;
                     break;
                 case StaticItem::Kind::MaskKeepout:
                     if (s.net == net && net >= 0) return;
@@ -862,6 +863,7 @@ CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptio
                     break;
                 case StaticItem::Kind::Keepout:
                 case StaticItem::Kind::WireKeepout:
+                    if (s.rule_area) need = s.clearance;
                     break;
                 case StaticItem::Kind::MaskKeepout:
                     if (s.net == net && net >= 0) return;
