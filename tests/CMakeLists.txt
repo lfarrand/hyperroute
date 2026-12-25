@@ -118,6 +118,8 @@ add_executable(kr_tests
   test_via_renegotiate.cpp
   test_region_infer.cpp
   test_decoupling_placement.cpp
+  test_datasheet_layout.cpp
+  test_layout_copper.cpp
   test_placement_intent.cpp
   test_floorplan_check.cpp
   test_tool_access_audit.cpp
@@ -322,6 +324,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_native_roundtrip PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 43 (Step T2 PR 1): part data lookup, provenance, deterministic cache & audit helper (mocked, no network).
   add_test(NAME python_part_data_fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_data_fetch.py)
+  add_test(NAME python_layout_template COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_layout_template.py)
   # Plan item 326: zone cutouts compared with KiCad DRC, zone fill and the DSN of pcbnew.
   add_test(NAME python_zone_cutouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_cutouts.py)
   set_tests_properties(python_zone_cutouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

@@ -126,7 +126,7 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
              [--place-weights inferred|uniform] [--place-decoupling on|off] [--place-seed N]
-             [--place-gap-um N] [--place-grid-um N]
+             [--place-gap-um N] [--place-grid-um N] [--layout-templates templates.json]
              [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
@@ -405,6 +405,9 @@ Options:
                          copper or placement rule of the .kicad_dru file is not applied in full
   --place-weights MODE   net weights for --place: inferred (default) or uniform
   --place-decoupling V   place each decoupling capacitor at one supply pin: off (default) or on
+  --layout-templates FILE  with --place or --floorplan, find the ICs of a layout template file on the board and
+                         place their supporting parts as the datasheet suggests. The report gives the source,
+                         the deviations and the reasons. tools/part_data_fetch.py makes the file from the PDFs.
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --place-gap-um N       minimum gap between two courtyards for --place (0..10000, default 250).
                          A larger courtyard_clearance or physical_clearance rule of the board applies.
@@ -2662,7 +2665,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
-    std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file;
+    std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file, layout_templates_file;
     bool draw_floorplan_signals = true;
     std::string_view preview_conflict;
     std::string check_floorplan_file;
@@ -3691,6 +3694,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             bypass_loops_file = args[++i];
+            continue;
+        }
+        if (a == "--layout-templates") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --layout-templates needs a JSON file path\n";
+                return kExitUsage;
+            }
+            layout_templates_file = args[++i];
             continue;
         }
         if (a == "--place-only") {
@@ -5279,6 +5290,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --bypass-loops requires --place missing|all or --floorplan, without --place-only\n";
         return kExitUsage;
     }
+    if (!layout_templates_file.empty() && (!place_active || reuse)) {
+        err << "error: --layout-templates requires --place missing|all or --floorplan, without --reuse-layout\n";
+        return kExitUsage;
+    }
     const auto print_bypass_trials = [&](const std::vector<BypassTrial>& trials) {
         for (const auto& t : trials)
             err << "bypass loop " << detail::single_line(t.loop) << ": " << bypass_outcome_name(t.outcome)
@@ -5323,6 +5338,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (!floorplan_file.empty()) protected_inputs.emplace_back(floorplan_file);
         if (!bypass_loops_file.empty()) protected_inputs.emplace_back(bypass_loops_file);
+        if (!layout_templates_file.empty()) protected_inputs.emplace_back(layout_templates_file);
         if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
         if (!plan_file.empty()) protected_inputs.emplace_back(plan_file);
         if (!opt.initial_session.empty()) protected_inputs.emplace_back(opt.initial_session);
@@ -5404,6 +5420,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
 
+        std::optional<std::vector<LayoutTemplate>> layout_templates;
+        if (!layout_templates_file.empty()) {
+            std::string text;
+            try {
+                text = read_file(layout_templates_file);
+            } catch (const std::exception& e) {
+                err << "error: --layout-templates '" << layout_templates_file << "': " << e.what() << "\n";
+                return fail("input.read", layout_templates_file, e.what());
+            }
+            std::string message;
+            if (!parse_layout_templates_json(text, layout_templates.emplace(), &message)) {
+                err << "error: --layout-templates '" << detail::single_line(layout_templates_file) << "': " << message << "\n";
+                fail("input.invalid", layout_templates_file, message);
+                return kExitUsage;
+            }
+        }
+
         KiCadPcb pcb_doc;
         KiCadDesignRules design_rules;
         try {
@@ -5468,6 +5501,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.router_options = opt;
         lopt.write_back_pcb = !pcb_out.empty();
         lopt.decoupling_loops = std::move(bypass_loops);
+        lopt.layout_templates = std::move(layout_templates);
 
         lopt.draw_floorplan_signals = draw_floorplan_signals;
         lopt.capture_floorplan_svg = !floorplan_svg.empty();
@@ -5541,6 +5575,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 found && found->rule.empty() && pres.placer.report.no_legal_position.empty()) {
                 err << "place-only: " << found->detail << "\n";
             }
+            if (pres.placer.report.layout) err << layout_placement_messages(*pres.placer.report.layout);
             print_floorplan_rules(pres.placer.report.floorplan_rules);
             return pres.ok ? kExitOk : kExitDrcFailed;
         }
@@ -5589,6 +5624,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
 
         for (const auto& round : lres.rounds) print_bypass_trials(round.bypass_trials);
+        if (!lres.rounds.empty() && lres.rounds.back().layout) {
+            err << layout_placement_messages(*lres.rounds.back().layout);
+        }
+        if (!lres.rounds.empty() && lres.rounds.back().layout_copper) {
+            err << layout_copper_messages(*lres.rounds.back().layout_copper);
+        }
         out << "place-route " << pcb_in_path.stem().string()
             << ": verdict=" << loop_verdict_name(lres.verdict)
             << ", rounds=" << lres.rounds_run << "/" << lres.max_rounds

@@ -1,0 +1,682 @@
+{
+ "detected": [
+  {
+   "file": "src/layout_template.cpp",
+   "before": "case 90: return {-p.y, p.x};",
+   "after": "case 90: return {p.y, -p.x};",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "if (t.frame.scale <= 0.0) continue;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "if (tries[0].error > limit) return {};",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "tries[1].error < 2.0 * tries[0].error + 1e-3 * spread_to",
+   "after": "false",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "if (part.angle_deg && !part.position_mm)",
+   "after": "if (false)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "if (part.position_mm && framed < 2)",
+   "after": "if (false)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "if (!seen_.contains(key))",
+   "after": "if (false)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "(rule.where == \"positions\") == rule.positions_mm.empty()",
+   "after": "false",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "return part.size() >= 5 &&",
+   "after": "return part.size() >= 1 &&",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "!(digit(part.back()) && digit(full[part.size()]))",
+   "after": "true",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (2 * different > named) return first;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (numbers.size() > 1) return",
+   "after": "if (numbers.size() > 0) return",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (is_canonical_ground_net(ic.pins[i].net_name))",
+   "after": "if (false)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (exact.size() == 1) found = exact;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "|| refs_[part->ref] > 1) continue;",
+   "after": ") continue;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (row.terminals.size() == 2 && pads.size() != 2 && row.kind != \"crystal\") return {};",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (is_canonical_ground_net(net) != ground_nodes.contains(t.node)) return false;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "return s->second.contains(net);",
+   "after": "return true;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "used_.contains(p->ref) ||",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (f != facts_.end() && !f->second.fitted) continue;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "c.part->sheet_name != ic.sheet_name",
+   "after": "false",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "ic.locked && c.part->locked ?",
+   "after": "false ?",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "row.kind != \"inductor\", i",
+   "after": "i",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "*row.angle_deg + match.frame->turn_deg",
+   "after": "*row.angle_deg",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "return {name.size(), name};",
+   "after": "return {0, name};",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "target.opposite_side = row.opposite_side;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (rule.drill_mm) {\n        const double drill",
+   "after": "if (false) {\n        const double drill",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (!reaches_plane(at, layer)) continue;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "p.layer != layer &&",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (detail::count_new_violations(before, now) > 0) {",
+   "after": "if (false) {",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (rule.where == \"at_parts\" && per_pad[pad] > 0) continue;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "rule.count ? *rule.count",
+   "after": "false ? 0",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "last - g.ic_layer()",
+   "after": "g.ic_layer()",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (!cause.empty() && used > 1) alone = attempt(additions[i]);",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (best.stopped_early) return",
+   "after": "if (false) return",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "violations, groups); !cause.empty()) return cause;",
+   "after": "violations, groups); false) return cause;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (p.ref == g.ic_.ref || p.side != g.ic_.side) continue;",
+   "after": "if (p.side != g.ic_.side) continue;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (s.layer != t.layer) continue;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "*row.measured_mm < *rule.min_mm",
+   "after": "false",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "n.width = width;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "== target.opposite_side ? PlacerSide::Back : PlacerSide::Front",
+   "after": "== false ? PlacerSide::Back : PlacerSide::Front",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (part.side == PlacerSide::Back) pads.x = -pads.x;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (slot.found || exact_only) return slot;",
+   "after": "if (exact_only) return slot;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (cp.in_layout(a) != cp.in_layout(b)) return cp.in_layout(a);",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "|| cp.in_layout(ci)) continue;\n        movables.push_back(ci);",
+   "after": ") continue;\n        movables.push_back(ci);",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "best = make_layout_space(ci, best);",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (with_layout) plain.layout = {};\n        else plain",
+   "after": "if (false) plain.layout = {};\n        else plain",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (at == 0) at = ++order;",
+   "after": "at = ++order;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "row.constraints.push_back(part.ref + \" is fixed\");",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "for (const auto& pull : term.pulls) cost += pull_distance(board, term, pull);\n    if (target.direction)",
+   "after": "if (target.direction)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (target.direction) cost += turn_cost(direction_error_deg(part, ic, target));",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (v.part_a != part.ref && v.part_b != part.ref) continue;",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "near = near && (!target.limit_um || d <= *target.limit_um + kCoordEps);",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/place_route_loop.cpp",
+   "before": "if (erased) decoupling.skipped.push_back",
+   "after": "if (false) decoupling.skipped.push_back",
+   "occurrence": 1
+  },
+  {
+   "file": "src/placer.cpp",
+   "before": "if (floorplan.layout.enabled) res.report.layout = LayoutPlacementReport{false, reason",
+   "after": "if (false) res.report.layout = LayoutPlacementReport{false, reason",
+   "occurrence": 1
+  },
+  {
+   "file": "src/thermal_placement.cpp",
+   "before": "!layout_refs.contains(part.ref)",
+   "after": "true",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "near.empty() ? any : near",
+   "after": "any",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (w.net == net && !removed)",
+   "after": "if (w.net == net)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/place_route_loop.cpp",
+   "before": "if (round_fp.layout.enabled && !rec.layout) {",
+   "after": "if (false) {",
+   "occurrence": 1
+  },
+  {
+   "file": "src/place_route_loop.cpp",
+   "before": "if (!base_floorplan.layout.matches.empty() && !(rec.layout",
+   "after": "if (placement_legal && !base_floorplan.layout.matches.empty() && !(rec.layout",
+   "occurrence": 1
+  },
+  {
+   "file": "src/place_route_loop.cpp",
+   "before": "if (layout_clearances) {",
+   "after": "if (false) {",
+   "occurrence": 1
+  },
+  {
+   "file": "src/place_route_loop.cpp",
+   "before": "clearance->number_at(1) * 1000.0",
+   "after": "clearance->number_at(1)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/cli.cpp",
+   "before": "lopt.layout_templates = std::move(layout_templates);",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/bypass_reserve.cpp",
+   "before": "if (trial.stopped_early) return \"The trial stopped early\";",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/bypass_reserve.cpp",
+   "before": "if (items[i].locked && now[i]",
+   "after": "if (false && now[i]",
+   "occurrence": 1
+  },
+  {
+   "file": "src/place_route_loop.cpp",
+   "before": "ordinary.connections_routed > last.connections_routed",
+   "after": "false",
+   "occurrence": 1
+  },
+  {
+   "file": "src/place_route_loop.cpp",
+   "before": "ordinary.layout->released = true;",
+   "after": "ordinary.layout->released = false;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "if (!release_reason.empty()) {",
+   "after": "if (false) {",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if len(reader.pages) > MAX_PDF_PAGES:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if len(set(chosen)) != 1:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if len(selected) == 1 else \"\"",
+   "after": "if False else \"\"",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if not sentences and not captions:",
+   "after": "if True:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "return round(float(value) * _UNIT_MM[unit.lower()], 4)",
+   "after": "return 0.9",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if len(pin_at) < 3:",
+   "after": "if True:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if not parts and not copper:",
+   "after": "if True:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if name in row and row[name] is None:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if part.get(name) is None:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "old[\"reviewed\"] or",
+   "after": "False or",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if not any(names_part(t, mpn) for t in texts):",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "port not in (None, 443)",
+   "after": "False",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if reply.status != 200:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if not data.startswith(b\"%PDF-\"):",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/layout_template.py",
+   "before": "if time.monotonic() > deadline:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "if len(urls) != 1:",
+   "after": "if not urls:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "and _same_part_text(row.get(\"mfr_part_number\"), mpn)",
+   "after": "and True",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "if len(matches) > 1:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "elif cached and not refresh:",
+   "after": "elif False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "if args.layout_cache.exists():",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "if report.made:",
+   "after": "if False:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "if not mpn or mpn in seen:",
+   "after": "if not mpn:",
+   "occurrence": 1
+  },
+  {
+   "file": "tools/part_data_fetch.py",
+   "before": "if args.fetch_datasheets is not None and (args.offline",
+   "after": "if args.fetch_datasheets is not None and (False",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "if (*n != std::floor(*n))",
+   "after": "if (false)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "row.number(\"count\", 1, 400)",
+   "after": "row.number(\"count\", 0, 400)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_template.cpp",
+   "before": "row.number(\"count\", 1, 400)",
+   "after": "row.number(\"count\", 1, 401)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "!complete, ground_only(row),",
+   "after": "!complete, false,",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "if (ground_only(row))",
+   "after": "if (false)",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "c.nets != found.front().nets",
+   "after": "false",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_match.cpp",
+   "before": "!split.contains(terminal.node)",
+   "after": "true",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "row.requested_vias = rule.count;",
+   "after": "row.requested_vias = 0;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "static_cast<int>(rule.positions_mm.size())",
+   "after": "0",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "row.vias = 0;",
+   "after": "row.vias = 1;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "row.vias < *row.requested_vias",
+   "after": "row.vias <= *row.requested_vias",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "too few positions fit the requested array",
+   "after": "",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "row.omitted_vias[i].reason = why",
+   "after": "row.omitted_vias[i].reason.clear()",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "return v.reason.empty();",
+   "after": "return false;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (v.reason.empty()) v.reason = row.reason;",
+   "after": "v.reason = row.reason;",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "omit(\"less than the via pitch\");",
+   "after": "omit(\"test\");",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "omit(\"no pour on a different layer\");",
+   "after": "omit(\"test\");",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "the requested count was reached",
+   "after": "test",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "omit(\"routing violation, \" + added.front().what);",
+   "after": "omit(\"routing violation\");",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "if (r.requested_vias) out +=",
+   "after": "if (false) out +=",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "put_text(os, v.reason);",
+   "after": "put_text(os, \"\");",
+   "occurrence": 1
+  },
+  {
+   "file": "src/layout_copper.cpp",
+   "before": "point.str() + detail::single_line(v.reason)",
+   "after": "point.str()",
+   "occurrence": 1
+  }
+ ]
+}

@@ -2058,7 +2058,7 @@ item's work can be done on a cloud machine.
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
 | 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | done 2026-12-24 |
 | 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | done 2026-12-24 |
-| 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | open |
+| 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | done 2026-12-24 |
 | 389 | Give the board fact tool the correct layers, footprints, arcs and pad shapes | CI | tools/board_fact_verify.py, tests | 375 | done 2026-12-24 |
 | 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | open |
 | 391 | Apply hole spacing without a net condition before final verification | CI, PC | dru_rules, router_grid, router_search, verify, tests | 358 | open |
@@ -2583,9 +2583,8 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 386 -->
     <!-- 387 -->
 
-41. **Wave 41.** Phase AZ, datasheet reference layouts.
+41. **Wave 41.** Phase AZ, datasheet reference layouts. No open items.
     <!-- 388 -->
-    - **388** Look up IC datasheet layout examples and replicate the suggested layout (follows 328, 346).
 
 42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
     <!-- 389 -->
@@ -3076,7 +3075,6 @@ flowchart LR
     %% 386
     %% 387
     %% 388
-    i388["388 Look up IC datasheet layout examples and replicate the suggested layout"]
     %% 389
     %% 390
     i390["390 Use one distance to a rule area in the pair router and in its check"]
@@ -17794,7 +17792,20 @@ Lee requested item 388 on 24 December 2026. It goes in wave 41.
 
 ### 388. Look up IC datasheet layout examples and replicate the suggested layout
 
-**Status:** open
+**Status:** done 2026-12-24
+
+**Implementation, 24 December 2026.** `tools/part_data_fetch.py --layout-cache` extracts the pin table,
+example parts and copper guidance with citations. `--layout-templates` matches the pins and nets,
+places supporting parts and checks local copper against a control route. The report gives the
+deviations and the reasons for rejecting a target or a copper trial. A drawing without dimensions
+can give a direction, never a distance.
+
+Three Texas Instruments datasheets supplied the templates for 12 synthetic boards on both sides.
+All 160 connections routed. KiCad 10.0.9 found only new reference-field silkscreen warnings
+(advisory by agreement with Lee). The 29 benchmark outputs were unchanged. On the two modified
+public boards the loop rejected a layout that lost connections and reported a second layout
+with no legal positions. Neither is evidence of successful replication on a public board.
+See the [checks and limits](../bench/sweeps/2026-12-24_item388-datasheet-layout/README.md).
 
 **Why.** IC manufacturers test and validate the suggested PCB layouts in their datasheets (switching regulators, LDOs, amplifiers, gate drivers, oscillators, and high-speed interfaces).
 Generic placement rules in `src/region_infer.cpp` and `src/placer.cpp` do not capture the exact relative part positions, pin-side orientations, copper pour shapes, return paths, thermal via arrays, and keepouts that a manufacturer recommends for a specific IC.

@@ -92,6 +92,9 @@ add_library(kr_core STATIC
   src/region_infer.cpp
   src/decoupling_placement.cpp
   src/floorplan_signals.cpp
+  src/layout_copper.cpp
+  src/layout_match.cpp
+  src/layout_template.cpp
   src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp

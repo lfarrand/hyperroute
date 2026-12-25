@@ -37,6 +37,7 @@
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
+#include "kr/layout_copper.hpp"
 #include "kr/part_data.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placer.hpp"
@@ -198,6 +199,8 @@ struct LoopRoundRecord {
     bool placement_ran = false;
     std::vector<ConnectorPlacement> connectors;
     std::optional<DecouplingReport> decoupling;  // set only if the rule is on
+    std::optional<LayoutPlacementReport> layout;  // set only with datasheet layout templates
+    std::optional<LayoutCopperReport> layout_copper;  // the same, on a legal placement
     bool placement_legal = true;
     int placement_violations = 0;
     double hpwl_mm = 0.0;
@@ -295,6 +298,8 @@ struct PlaceRouteLoopOptions {
     // Place each decoupling capacitor at its supply pin (item 328). This does not need
     // the net weights and the blocks of the region inference.
     bool place_decoupling = false;
+    // Place the parts of each matched IC as its datasheet suggests (item 388). Empty: off.
+    std::optional<std::vector<LayoutTemplate>> layout_templates;
     bool enable_current_inference = true;
     bool enable_auto_planes = false;
     bool replace_existing_copper = true;
@@ -370,6 +375,7 @@ struct PlaceRouteLoopResult {
     PlacementBoard final_placement;
     Board final_router_board;
     RouteResult final_route_result;
+    std::vector<PlannedPlaneZone> layout_zones;  // pours of the datasheet layouts (item 388)
     ThermalDcReport final_thermal_dc;
     std::string final_pcb_text;
     std::vector<std::string> notes;  // "code: message" for each via protection type that final_pcb_text loses.
@@ -469,7 +475,8 @@ std::string write_placed_routed_kicad_pcb(
     const Board& routed_board,
     const RouteResult& route_result,
     bool replace_existing_copper = true,
-    std::vector<std::string>* errors = nullptr);
+    std::vector<std::string>* errors = nullptr,
+    const std::vector<PlannedPlaneZone>& extra_zones = {});  // The zones of the input stay.
 
 // ---------------------------------------------------------------------------
 // Copper weight & real-copper current verification

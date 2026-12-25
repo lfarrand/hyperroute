@@ -963,6 +963,19 @@ double decoupling_cost(const PlacerBoard& board, const DecouplingTerm& term) {
     return term.weight * cost;
 }
 
+// One target of a datasheet layout with the indices of this board, in the board order.
+struct LayoutTerm {
+    struct Pull {
+        int pad = 0;
+        int anchor = 0;
+        std::vector<int> anchor_pads;
+    };
+    int target = 0;  // index in FloorplanSpec::layout.targets
+    int part = 0;
+    int ic = 0;
+    std::vector<Pull> pulls;
+};
+
 struct CanonicalProblem {
     ConnectorRules connectors;
     std::set<std::size_t> fixed_connectors;
@@ -990,6 +1003,17 @@ struct CanonicalProblem {
         const int k = part_decoupling[static_cast<std::size_t>(ci)];
         return k < 0 ? nullptr : &decoupling[static_cast<std::size_t>(k)];
     }
+
+    std::vector<LayoutTerm> layout;
+    std::vector<int> part_layout;   // the index in `layout` for a movable part, or -1; empty without a plan
+    std::vector<int> layout_order;  // the order of the ICs and their parts from 1, or 0; empty without a plan
+
+    const LayoutTerm* layout_of(int ci) const {
+        if (part_layout.empty()) return nullptr;
+        const int k = part_layout[static_cast<std::size_t>(ci)];
+        return k < 0 ? nullptr : &layout[static_cast<std::size_t>(k)];
+    }
+    bool in_layout(int ci) const { return !layout_order.empty() && layout_order[static_cast<std::size_t>(ci)] > 0; }
 };
 
 // Set the angle, the side and the normal position for one board edge.
@@ -1144,6 +1168,48 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
     }
 }
 
+// Resolve the references of the layout plan. Ignore a target if a part or a pad is not on the board.
+void resolve_layout(const PlacerBoard& board, const LayoutPlan& plan, CanonicalProblem& cp) {
+    if (plan.targets.empty()) return;
+    std::map<std::string, int> by_ref;
+    for (std::size_t i = 0; i < board.parts.size(); ++i) by_ref.emplace(board.parts[i].ref, static_cast<int>(i));
+    const auto pad_ok = [&](int part, int pad) {
+        return pad >= 0 && static_cast<std::size_t>(pad) < board.parts[static_cast<std::size_t>(part)].pins.size();
+    };
+    cp.part_layout.assign(board.parts.size(), -1);
+    cp.layout_order.assign(board.parts.size(), 0);
+    int order = 0;
+    for (std::size_t t = 0; t < plan.targets.size(); ++t) {
+        const LayoutTarget& target = plan.targets[t];
+        const auto part = by_ref.find(target.part_ref), ic = by_ref.find(target.ic_ref);
+        if (part == by_ref.end() || ic == by_ref.end() || part == ic) continue;
+        if (target.angle_deg && (!pad_ok(part->second, target.first_pad) || !pad_ok(part->second, target.second_pad))) {
+            continue;
+        }
+        LayoutTerm term;
+        term.target = static_cast<int>(t);
+        term.part = part->second;
+        term.ic = ic->second;
+        for (const LayoutPull& pull : target.pulls) {
+            const auto anchor = by_ref.find(pull.anchor_ref);
+            if (anchor == by_ref.end() || pull.anchor_pads.empty() || !pad_ok(term.part, pull.pad) ||
+                !std::all_of(pull.anchor_pads.begin(), pull.anchor_pads.end(),
+                             [&](int pad) { return pad_ok(anchor->second, pad); })) {
+                continue;
+            }
+            term.pulls.push_back({pull.pad, anchor->second, pull.anchor_pads});
+        }
+        if (!target.exact && term.pulls.empty()) continue;
+        for (const int i : {term.ic, term.part}) {
+            int& at = cp.layout_order[static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(i)])];
+            if (at == 0) at = ++order;
+        }
+        const auto ci = static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(term.part)]);
+        if (cp.movable[ci]) cp.part_layout[ci] = static_cast<int>(cp.layout.size());
+        cp.layout.push_back(std::move(term));
+    }
+}
+
 CanonicalProblem build_canonical_problem(const PlacerBoard& board, const FloorplanSpec& floorplan,
                                          const PlacerOptions& options,
                                          const PlacerBoard* reference_board = nullptr) {
@@ -1194,6 +1260,8 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         if (!cp.movable[ci]) term.weight = 0.0;
         if (term.weight > 0.0) cp.part_decoupling[ci] = static_cast<int>(k);
     }
+
+    resolve_layout(board, floorplan.layout, cp);
 
     // Build canonical sorted net map (explicit nets + pin-referenced nets).
     std::map<std::string, CanonicalNet> net_map;
@@ -2223,6 +2291,175 @@ LegalPoseCandidate find_decoupling_slot(PlacerBoard& board, const FloorplanSpec&
         if (is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, index, counts)) return pose;
     }
     return {};
+}
+
+PlacerSide layout_side(const PlacerPart& ic, const LayoutTarget& target) {
+    return (ic.side == PlacerSide::Front) == target.opposite_side ? PlacerSide::Back : PlacerSide::Front;
+}
+
+// The vector between two points of the footprint, on the board.
+Vec2 world_vector(const PlacerPart& part, Vec2 local) {
+    return transform_local_point(part, local) - part.pos_um;
+}
+
+double vector_angle_deg(Vec2 v) { return std::atan2(v.y, v.x) * 180.0 / kPi; }
+
+double angle_between_deg(double a, double b) { return std::abs(std::remainder(a - b, 360.0)); }
+
+// The angle of the part in the example, for the present side of the part.
+double layout_angle(const PlacerPart& part, const PlacerPart& ic, const LayoutTarget& target) {
+    const double rad = *target.angle_deg * (kPi / 180.0);
+    Vec2 pads = part.pins[static_cast<std::size_t>(target.second_pad)].local_pos_um -
+                part.pins[static_cast<std::size_t>(target.first_pad)].local_pos_um;
+    if (part.side == PlacerSide::Back) pads.x = -pads.x;
+    const double angle = normalize_angle_deg(vector_angle_deg(world_vector(ic, {std::cos(rad), std::sin(rad)})) -
+                                             vector_angle_deg(pads));
+    // Remove the rounding error of the trigonometry. KiCad files have six digits.
+    return normalize_angle_deg(std::round(angle * 1e6) / 1e6);
+}
+
+Vec2 pads_center_um(const PlacerPart& part) {
+    Box box;
+    for (const PlacerPin& pin : part.pins) box.add(pin.local_pos_um);
+    return {0.5 * (box.x0 + box.x1), 0.5 * (box.y0 + box.y1)};
+}
+
+// The position of the footprint that puts the center of its pads on the target.
+Vec2 layout_position(const PlacerPart& part, const PlacerPart& ic, const LayoutTarget& target) {
+    return transform_local_point(ic, target.offset_um) - world_vector(part, pads_center_um(part));
+}
+
+double pull_distance(const PlacerBoard& board, const LayoutTerm& term, const LayoutTerm::Pull& pull) {
+    const PlacerPart& part = board.parts[static_cast<std::size_t>(term.part)];
+    const PlacerPart& anchor = board.parts[static_cast<std::size_t>(pull.anchor)];
+    const Vec2 at = placer_part_pin_world(part, part.pins[static_cast<std::size_t>(pull.pad)]);
+    double best = std::numeric_limits<double>::infinity();
+    for (const int pad : pull.anchor_pads) {
+        best = std::min(best, norm(placer_part_pin_world(anchor, anchor.pins[static_cast<std::size_t>(pad)]) - at));
+    }
+    return best;
+}
+
+double direction_error_deg(const PlacerPart& part, const PlacerPart& ic, const LayoutTarget& target) {
+    const Vec2 to = transform_local_point(part, pads_center_um(part)) - transform_local_point(ic, pads_center_um(ic));
+    return angle_between_deg(vector_angle_deg(to), vector_angle_deg(world_vector(ic, *target.direction)));
+}
+
+// The distance that a pose is from the example, in um. An error in the angle costs up to 1 mm.
+double layout_cost(const PlacerBoard& board, const LayoutTerm& term, const LayoutTarget& target) {
+    const PlacerPart& part = board.parts[static_cast<std::size_t>(term.part)];
+    const PlacerPart& ic = board.parts[static_cast<std::size_t>(term.ic)];
+    const auto turn_cost = [](double error_deg) { return 500.0 * (1.0 - std::cos(error_deg * (kPi / 180.0))); };
+    double cost = 0.0;
+    if (target.exact) {
+        cost = norm(transform_local_point(part, pads_center_um(part)) - transform_local_point(ic, target.offset_um));
+        if (target.angle_deg) return cost + turn_cost(angle_between_deg(part.angle_deg, layout_angle(part, ic, target)));
+        // The source gives no angle. The pads then select it.
+        for (const auto& pull : term.pulls) cost += 1e-3 * pull_distance(board, term, pull);
+        return cost;
+    }
+    for (const auto& pull : term.pulls) cost += pull_distance(board, term, pull);
+    if (target.direction) cost += turn_cost(direction_error_deg(part, ic, target));
+    return cost;
+}
+
+std::vector<double> layout_angles(const PlacerPart& part, const PlacerPart& ic, const LayoutTarget& target) {
+    std::vector<double> out;
+    for (const int angle : effective_allowed_rotations(part)) out.push_back(static_cast<double>(angle));
+    if (!target.exact || !target.angle_deg) return out;
+    const double wanted = layout_angle(part, ic, target);
+    const auto same = [&](double a) { return angle_between_deg(a, wanted) < 1e-6; };
+    // An IC can have an angle that is not a quarter turn. Its parts then turn with it.
+    if (std::none_of(out.begin(), out.end(), same) && part.allowed_rotations_deg.empty()) out.push_back(wanted);
+    std::stable_sort(out.begin(), out.end(), [&](double a, double b) { return same(a) > same(b); });
+    return out;
+}
+
+// Find the legal pose that is nearest to the example. First try the position of the source. The part
+// keeps its pose. With `exact_only`, do not search. Ignore a pose that has a pad more than
+// `max_distance` from its anchor.
+LegalPoseCandidate find_layout_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                    const PlacerOptions& options, const CanonicalProblem& cp,
+                                    const LayoutTerm& term, const std::vector<std::uint8_t>& active_mask,
+                                    PlacementGrid* index, PlacementPairCounts* counts, bool exact_only = false,
+                                    double max_distance = std::numeric_limits<double>::infinity()) {
+    const LayoutTarget& target = floorplan.layout.targets[static_cast<std::size_t>(term.target)];
+    PlacerPart& part = board.parts[static_cast<std::size_t>(term.part)];
+    const PlacerPart& ic = board.parts[static_cast<std::size_t>(term.ic)];
+    const int ci = cp.orig_to_canon[static_cast<std::size_t>(term.part)];
+    const PoseGuard guard(part);
+    const Box bounds = feasible_search_bounds(board, floorplan, cp, ci);
+    if (bounds.empty()) return {};
+    const auto sides = effective_allowed_sides(part, options);
+    if (std::find(sides.begin(), sides.end(), layout_side(ic, target)) != sides.end()) part.side = layout_side(ic, target);
+    const std::vector<double> angles = layout_angles(part, ic, target);
+
+    std::vector<LegalPoseCandidate> poses;
+    const auto consider = [&](Vec2 pos, double angle) {
+        part.pos_um = pos;
+        part.angle_deg = angle;
+        for (const auto& pull : term.pulls) {
+            if (pull_distance(board, term, pull) > max_distance) return;
+        }
+        poses.push_back({true, pos, angle, part.side, layout_cost(board, term, target), 0.0});
+    };
+    const auto first_legal = [&]() -> LegalPoseCandidate {
+        std::sort(poses.begin(), poses.end(), [](const LegalPoseCandidate& a, const LegalPoseCandidate& b) {
+            const auto key = [](const LegalPoseCandidate& c) {
+                return std::tuple(std::round(c.cost * 1e3), c.angle, c.pos.y, c.pos.x);
+            };
+            return key(a) < key(b);
+        });
+        for (const LegalPoseCandidate& pose : poses) {
+            part.pos_um = pose.pos;
+            part.angle_deg = pose.angle;
+            if (is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, index, counts)) return pose;
+        }
+        return {};
+    };
+
+    if (target.exact) {
+        for (const double angle : angles) {
+            part.angle_deg = angle;
+            if (target.angle_deg && angle_between_deg(angle, layout_angle(part, ic, target)) > 1e-6) continue;
+            consider(layout_position(part, ic, target), angle);
+        }
+        const LegalPoseCandidate slot = first_legal();
+        if (slot.found || exact_only) return slot;
+        poses.clear();
+    }
+
+    const double grid = options.placement_grid_um > kCoordEps ? options.placement_grid_um : 1.0;
+    const auto size = [](const Box& b) { return std::max(b.x1 - b.x0, b.y1 - b.y0); };
+    // The search must reach past the IC and past the part.
+    const double reach = size(ic.local_courtyard_um) + size(part.local_courtyard_um) + 2000.0 +
+                         placer_pair_gap_um(board, part, ic, options);
+    const double step = grid * std::max(1.0, std::ceil(reach / (48.0 * grid)));
+    const int rings = static_cast<int>(std::ceil(reach / step));
+    const auto search_round = [&](Vec2 center, double angle) {
+        for (int dy = -rings; dy <= rings; ++dy) {
+            for (int dx = -rings; dx <= rings; ++dx) {
+                const Vec2 pos{center.x + dx * step, center.y + dy * step};
+                if (pos.x < bounds.x0 || pos.x > bounds.x1 || pos.y < bounds.y0 || pos.y > bounds.y1) continue;
+                consider(pos, angle);
+            }
+        }
+    };
+    for (const double angle : angles) {
+        part.angle_deg = angle;
+        if (target.exact) {
+            search_round(layout_position(part, ic, target), angle);
+            continue;
+        }
+        // The first pull is the first terminal of the source. Its nearest anchor pads are the centers.
+        const PlacerPart& anchor = board.parts[static_cast<std::size_t>(term.pulls.front().anchor)];
+        const auto& pads = term.pulls.front().anchor_pads;
+        for (std::size_t k = 0; k < std::min<std::size_t>(pads.size(), 4); ++k) {
+            const Vec2 pin = placer_part_pin_world(anchor, anchor.pins[static_cast<std::size_t>(pads[k])]);
+            search_round({snap_to_grid(pin.x, grid), snap_to_grid(pin.y, grid)}, angle);
+        }
+    }
+    return first_legal();
 }
 
 LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -4740,6 +4977,7 @@ struct LegalizeDetails {
     std::vector<ResolvedChannelArray> arrays;
     std::vector<PlacerUnplacedPart> no_position;
     bool decoupling_released = false;
+    bool layout_released = false;
 };
 
 bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -4884,11 +5122,100 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         const bool fixed_a = edge_a != cp.connectors.end() && !edge_a->second.report.edge.empty();
         const bool fixed_b = edge_b != cp.connectors.end() && !edge_b->second.report.edge.empty();
         if (fixed_a != fixed_b) return fixed_a;
+        if (cp.in_layout(a) != cp.in_layout(b)) return cp.in_layout(a);
+        if (cp.in_layout(a)) {
+            return cp.layout_order[static_cast<std::size_t>(a)] < cp.layout_order[static_cast<std::size_t>(b)];
+        }
         const double aa = order_area(a);
         const double ab = order_area(b);
         if (std::abs(aa - ab) > 1e-6) return aa > ab;
         return order_group(a) < order_group(b);
     });
+
+    // Count the positions of the source that are legal round this pose of the IC.
+    const auto count_layout = [&](int ic, const LegalPoseCandidate& pose) {
+        PlacerPart& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ic)])];
+        const PlacerPart saved_ic = part;
+        part.pos_um = pose.pos;
+        part.angle_deg = pose.angle;
+        part.side = pose.side;
+        activate(ic);
+        std::vector<std::pair<int, PlacerPart>> moved;
+        for (const LayoutTerm& term : cp.layout) {
+            const int id = cp.orig_to_canon[static_cast<std::size_t>(term.part)];
+            if (cp.canon_to_orig[static_cast<std::size_t>(ic)] != term.ic || active_mask[static_cast<std::size_t>(id)]) continue;
+            if (!floorplan.layout.targets[static_cast<std::size_t>(term.target)].exact) continue;
+            const LegalPoseCandidate slot =
+                find_layout_slot(board, floorplan, options, cp, term, active_mask, &index, counts, true);
+            if (!slot.found) continue;
+            PlacerPart& member = board.parts[static_cast<std::size_t>(term.part)];
+            moved.emplace_back(id, member);
+            member.pos_um = slot.pos;
+            member.angle_deg = slot.angle;
+            member.side = slot.side;
+            activate(id);
+        }
+        for (const auto& [id, saved] : moved) {
+            board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(id)])] = saved;
+            active_mask[static_cast<std::size_t>(id)] = std::uint8_t{0};
+        }
+        part = saved_ic;
+        active_mask[static_cast<std::size_t>(ic)] = std::uint8_t{0};
+        return moved.size();
+    };
+    // Move an IC to the nearest pose that has space for all positions of the source.
+    const auto make_layout_space = [&](int ic, const LegalPoseCandidate& nearest) {
+        std::size_t wanted = 0;
+        for (const LayoutTerm& term : cp.layout) {
+            const int id = cp.orig_to_canon[static_cast<std::size_t>(term.part)];
+            wanted += cp.canon_to_orig[static_cast<std::size_t>(ic)] == term.ic &&
+                      !active_mask[static_cast<std::size_t>(id)] &&
+                      floorplan.layout.targets[static_cast<std::size_t>(term.target)].exact;
+        }
+        LegalPoseCandidate best = nearest;
+        std::size_t most = wanted == 0 ? 0 : count_layout(ic, nearest);
+        if (most >= wanted) return best;
+        PlacerPart& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ic)])];
+        const PoseGuard guard(part);
+        part.side = nearest.side;
+        const Box bounds = feasible_search_bounds(board, floorplan, cp, ic);
+        const double grid = options.placement_grid_um > kCoordEps ? options.placement_grid_um : 1.0;
+        const double span = std::max(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
+        std::vector<LegalPoseCandidate> poses;
+        // Small steps near the pose, then steps that reach the complete board.
+        constexpr int kRings = 24;
+        for (const double step : {grid, grid * std::ceil(span / (kRings * grid))}) {
+            for (int dy = -kRings; dy <= kRings; ++dy) {
+                for (int dx = -kRings; dx <= kRings; ++dx) {
+                    const Vec2 pos{nearest.pos.x + dx * step, nearest.pos.y + dy * step};
+                    if (pos.x < bounds.x0 || pos.x > bounds.x1 || pos.y < bounds.y0 || pos.y > bounds.y1) continue;
+                    for (const int angle : effective_allowed_rotations(part)) {
+                        const double turn = angle_between_deg(static_cast<double>(angle), nearest.angle);
+                        poses.push_back({true, pos, static_cast<double>(angle), nearest.side, norm(pos - nearest.pos), turn});
+                    }
+                }
+            }
+        }
+        std::sort(poses.begin(), poses.end(), [](const LegalPoseCandidate& a, const LegalPoseCandidate& b) {
+            const auto key = [](const LegalPoseCandidate& c) {
+                return std::tuple(std::round(c.cost * 1e3), std::round(c.disp * 1e3), c.angle, c.pos.y, c.pos.x);
+            };
+            return key(a) < key(b);
+        });
+        int tries = 0;
+        for (const LegalPoseCandidate& pose : poses) {
+            part.pos_um = pose.pos;
+            part.angle_deg = pose.angle;
+            if (!is_part_pose_legal(board, floorplan, options, cp, ic, active_mask, &index, counts)) continue;
+            const std::size_t count = count_layout(ic, pose);
+            if (count > most) {
+                most = count;
+                best = pose;
+            }
+            if (most >= wanted || ++tries >= 4000) break;
+        }
+        return best;
+    };
 
     bool exact = stage != LegalizeStage::Nearest;
     // A connector keeps the rule that gave it a slot. Later moves must obey that rule.
@@ -4896,6 +5223,11 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         const auto i = static_cast<std::size_t>(id);
         LegalPoseCandidate slot;
         if (stage != LegalizeStage::Repack) {
+            const LayoutTerm* term = cp.layout_of(id);
+            if (term && active_mask[static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(term->ic)])]) {
+                slot = find_layout_slot(board, floorplan, options, cp, *term, active_mask, &index, counts);
+                if (slot.found) return slot;
+            }
             if (cp.pull_of(id)) {
                 slot = find_decoupling_slot(board, floorplan, options, cp, id, active_mask, &index, counts);
                 if (slot.found) return slot;
@@ -4925,7 +5257,10 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
     const bool relocate = options.try_blocker_relocation && stage != LegalizeStage::Repack;
 
     for (int ci : movable_order) {
-        const LegalPoseCandidate best = find_slot(ci);
+        LegalPoseCandidate best = find_slot(ci);
+        if (best.found && cp.in_layout(ci) && !cp.layout_of(ci) && stage != LegalizeStage::Repack) {
+            best = make_layout_space(ci, best);
+        }
 
         if (best.found) {
             PlacerPart& part = board.parts[static_cast<std::size_t>(
@@ -4942,7 +5277,7 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         if (relocate && reloc_used < options.max_blocker_relocations) {
             std::vector<int> placed_movables;
             for (int cj : movable_order) {
-                if (cj == ci || !active_mask[static_cast<std::size_t>(cj)]) continue;
+                if (cj == ci || !active_mask[static_cast<std::size_t>(cj)] || cp.in_layout(cj)) continue;
                 placed_movables.push_back(cj);
             }
             std::sort(placed_movables.begin(), placed_movables.end(), [&](int a, int b) {
@@ -5087,10 +5422,13 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
         details = std::move(trial_details);
         ok = trial_ok;
     }
-    // The decoupling rule must not cost a part its position. Try again without the rule.
-    if (!unplaced.empty() && !floorplan.decoupling.rules.empty()) {
+    // The decoupling rule and the datasheet layout must not cost a part its position. Try again
+    // without the layout, and then without the rule.
+    const bool with_layout = !floorplan.layout.targets.empty();
+    if (!unplaced.empty() && (with_layout || !floorplan.decoupling.rules.empty())) {
         FloorplanSpec plain = floorplan;
-        plain.decoupling = {};
+        if (with_layout) plain.layout = {};
+        else plain.decoupling = {};
         PlacerBoard trial = targets;
         std::vector<std::string> trial_unplaced;
         int trial_relocated = 0;
@@ -5104,7 +5442,8 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
             relocated = trial_relocated;
             if (error) *error = trial_error;
             details = std::move(trial_details);
-            details.decoupling_released = true;
+            if (with_layout) details.layout_released = true;
+            else details.decoupling_released = true;
             ok = trial_ok;
         }
     }
@@ -5206,7 +5545,7 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
         const auto b = indices.find(pair.ref_b);
         if (a == indices.end() || b == indices.end() || a == b) continue;
         const int i = cp.orig_to_canon[a->second], j = cp.orig_to_canon[b->second];
-        if (!cp.movable[i] || !cp.movable[j]) continue;
+        if (!cp.movable[i] || !cp.movable[j] || cp.in_layout(i) || cp.in_layout(j)) continue;
         if (equal_bus_parts(board.parts[a->second], board.parts[b->second]))
             pairs.insert(std::minmax(i, j));
     }
@@ -5302,7 +5641,7 @@ PlacerRefineStats refine_placement_impl(
         if (!cp.movable[static_cast<std::size_t>(ci)]) continue;
         const auto& part =
             board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
-        if (hard_locked_refs.count(part.ref) > 0) continue;
+        if (hard_locked_refs.count(part.ref) > 0 || cp.in_layout(ci)) continue;
         movables.push_back(ci);
     }
     if (movables.empty()) return stats;
@@ -5697,6 +6036,111 @@ DecouplingReport evaluate_decoupling(const PlacerBoard& board, const FloorplanSp
     return rep;
 }
 
+LayoutPlacementReport evaluate_layout(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                      const PlacerOptions& options,
+                                      const std::vector<std::string>& unplaced_parts,
+                                      const PlacerBoard* reference_board) {
+    LayoutPlacementReport rep;
+    rep.matches = floorplan.layout.matches;
+    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
+    const auto unplaced = [&](const std::string& ref) {
+        return std::find(unplaced_parts.begin(), unplaced_parts.end(), ref) != unplaced_parts.end();
+    };
+    for (const LayoutTerm& term : cp.layout) {
+        LayoutPartResult row;
+        row.target = floorplan.layout.targets[static_cast<std::size_t>(term.target)];
+        const LayoutTarget& target = row.target;
+        const PlacerPart& part = board.parts[static_cast<std::size_t>(term.part)];
+        const PlacerPart& ic = board.parts[static_cast<std::size_t>(term.ic)];
+        const auto ci = static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(term.part)]);
+        row.fixed = !cp.movable[ci];
+        row.placed = !unplaced(part.ref) && !unplaced(ic.ref);
+        row.side_met = part.side == layout_side(ic, target);
+        row.measurable = target.exact || target.limit_um.has_value();
+        bool near = true;
+        for (const LayoutTerm::Pull& pull : term.pulls) {
+            const double d = pull_distance(board, term, pull);
+            row.pulls.push_back({part.pins[static_cast<std::size_t>(pull.pad)].net_name,
+                                 board.parts[static_cast<std::size_t>(pull.anchor)].ref, d});
+            near = near && (!target.limit_um || d <= *target.limit_um + kCoordEps);
+        }
+        if (target.exact) {
+            row.deviation_um = norm(transform_local_point(part, pads_center_um(part)) -
+                                    transform_local_point(ic, target.offset_um));
+            if (target.angle_deg) row.turn_error_deg = angle_between_deg(part.angle_deg, layout_angle(part, ic, target));
+        }
+        if (target.direction) row.direction_error_deg = direction_error_deg(part, ic, target);
+        // The file of the board has a resolution of 1 nm. A difference of 1 um is a different position.
+        const bool exact_met = !target.exact || (row.deviation_um < 1.0 && row.turn_error_deg.value_or(0.0) < 0.01);
+        row.met = row.placed && row.side_met && near && exact_met;
+
+        if (!row.placed) {
+            row.constraints.push_back((unplaced(part.ref) ? part.ref : ic.ref) + " has no legal position");
+        } else if (row.met) {
+        } else if (row.fixed) {
+            row.constraints.push_back(part.ref + " is fixed");
+        } else {
+            PlacerBoard work = board;
+            PlacerPart& moved = work.parts[static_cast<std::size_t>(term.part)];
+            if (!row.side_met) {
+                const auto sides = effective_allowed_sides(part, options);
+                if (std::find(sides.begin(), sides.end(), layout_side(ic, target)) == sides.end()) {
+                    row.constraints.push_back(part.ref + " cannot change its side");
+                }
+            }
+            if (!exact_met) {
+                // Put the part on the position of the source, and read what the final check finds.
+                if (row.constraints.empty()) moved.side = layout_side(ic, target);
+                if (target.angle_deg) {
+                    const double wanted = layout_angle(moved, ic, target);
+                    const auto angles = layout_angles(moved, ic, target);
+                    if (std::none_of(angles.begin(), angles.end(), [&](double a) { return angle_between_deg(a, wanted) < 1e-6; })) {
+                        row.constraints.push_back(part.ref + " cannot have the angle of the source");
+                    }
+                    moved.angle_deg = wanted;
+                }
+                moved.pos_um = layout_position(moved, ic, target);
+                const std::size_t before = row.constraints.size();
+                for (const auto& v : verify_placement_legality(work, floorplan, options, reference_board).violations) {
+                    if (v.part_a != part.ref && v.part_b != part.ref) continue;
+                    if (std::find(row.constraints.begin(), row.constraints.end(), v.detail) == row.constraints.end()) {
+                        row.constraints.push_back(v.detail);
+                    }
+                }
+                if (row.constraints.size() == before && before == 0) {
+                    row.constraints.push_back("another part had the position during the search. It is free now");
+                }
+            } else if (!near) {
+                // Search inside the limit. First use all the parts, then only the fixed parts and the IC.
+                std::vector<std::uint8_t> active(board.parts.size(), std::uint8_t{1});
+                LayoutTerm only = term;
+                FloorplanSpec relative = floorplan;
+                relative.layout.targets[static_cast<std::size_t>(term.target)].exact = false;
+                const auto free_slot = [&] {
+                    return !only.pulls.empty() &&
+                           find_layout_slot(work, relative, options, cp, only, active, nullptr, nullptr, false, *target.limit_um).found;
+                };
+                if (free_slot()) {
+                    row.constraints.push_back("the free positions inside the limit are farther from the other pads");
+                } else {
+                    for (std::size_t j = 0; j < active.size(); ++j) active[j] = static_cast<std::uint8_t>(!cp.movable[j]);
+                    active[static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(term.ic)])] = std::uint8_t{1};
+                    if (free_slot()) {
+                        row.constraints.push_back("other movable parts use the space inside the limit");
+                    } else {
+                        work.rules.reset();
+                        row.constraints.push_back(board.rules && free_slot()
+                                                      ? "a gap rule of the board keeps the part outside the limit"
+                                                      : "no legal position is inside the limit");
+                    }
+                }
+            }
+        }
+        rep.parts.push_back(std::move(row));
+    }
+    return rep;
+}
+
 PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorplan,
                          const PlacerOptions& options) {
     PlacerResult res;
@@ -5711,22 +6155,23 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     if (board.rules) spacing.board_rules = board.rules->rules();
 
     std::string err;
-    if (!validate_placer_board(board, options, &err)) {
+    const auto stop = [&](const std::string& reason) {
         res.ok = false;
         res.report.ok = false;
-        res.report.error = err;
+        res.report.error = reason;
+        if (floorplan.layout.enabled) res.report.layout = LayoutPlacementReport{false, reason, floorplan.layout.matches, {}};
         return res;
+    };
+    if (!validate_placer_board(board, options, &err)) {
+        return stop(err);
     }
 
     if (!floorplan.empty()) {
         res.report.feasibility = check_floorplan_feasibility(board, floorplan, options);
         if (!res.report.feasibility.ok) {
-            res.ok = false;
-            res.report.ok = false;
-            res.report.error = res.report.feasibility.diagnostics.empty()
-                                   ? "floorplan feasibility check failed"
-                                   : res.report.feasibility.diagnostics.front().detail;
-            return res;
+            return stop(res.report.feasibility.diagnostics.empty()
+                            ? "floorplan feasibility check failed"
+                            : res.report.feasibility.diagnostics.front().detail);
         }
     }
 
@@ -5750,6 +6195,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
         if (floorplan.decoupling.enabled) {
             res.report.decoupling = evaluate_decoupling(res.board, floorplan, options, {}, &board);
         }
+        if (floorplan.layout.enabled) res.report.layout = evaluate_layout(res.board, floorplan, options, {}, &board);
         res.report.placed_parts = movable_cnt;
         res.report.ok = (options.mode == PlacerMode::Off) ? true : res.report.legality.ok;
         res.ok = res.report.ok;
@@ -5759,10 +6205,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     // Stage 1: Global placement.
     int iters = 0;
     if (!run_global_placement(res.board, floorplan, options, &iters, &err)) {
-        res.ok = false;
-        res.report.ok = false;
-        res.report.error = err;
-        return res;
+        return stop(err);
     }
     res.report.global_iters = iters;
 
@@ -5783,8 +6226,14 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
 
     // Stage 3: Post-legalization refinement (only when all parts legalized cleanly).
     if (all_legalized) {
+        // The parts of a layout stay at their positions, but not if the legalizer released them.
+        FloorplanSpec released;
+        if (details.layout_released) {
+            released = floorplan;
+            released.layout = {};
+        }
         PlacerRefineStats rstats = refine_placement_impl(
-            res.board, floorplan, options, &board,
+            res.board, details.layout_released ? released : floorplan, options, &board,
             resolved_arrays.empty() ? nullptr : &resolved_arrays, &details.connectors);
         res.report.refine_passes = rstats.passes;
         res.report.rotations_improved = rstats.rotations_improved;
@@ -5827,6 +6276,10 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     if (floorplan.decoupling.enabled) {
         res.report.decoupling = evaluate_decoupling(res.board, floorplan, options, unplaced, &board);
         res.report.decoupling->released = details.decoupling_released;
+    }
+    if (floorplan.layout.enabled) {
+        res.report.layout = evaluate_layout(res.board, floorplan, options, unplaced, &board);
+        res.report.layout->released = details.layout_released;
     }
 
     res.report.ok = all_legalized && res.report.legality.ok;
@@ -6090,6 +6543,7 @@ std::string PlacerReport::to_json() const {
     os << "  \"placed_parts\": " << placed_parts << ",\n";
     os << "  \"connectors\": " << connector_placements_json(connectors) << ",\n";
     if (decoupling) os << "  \"decoupling\": " << decoupling->to_json() << ",\n";
+    if (layout) os << "  \"datasheet_layout\": " << layout->to_json() << ",\n";
     os << "  \"unplaced_parts\": [";
     for (std::size_t i = 0; i < unplaced_parts.size(); ++i) {
         if (i > 0) os << ", ";

@@ -87,6 +87,12 @@ RouterOptions reserve_options(const RouterOptions& opt, std::vector<std::string>
 // Return the cause if the router removed some of it.
 std::string adopt_held(const Board& board, const BypassCopper& held, RouteResult& result);
 
+// Give the cause if a trial changes locked copper, adds a violation, or loses a connection of `best`.
+// `violations` and `groups` belong to `best`. `trial_board` can have more planes than `board`.
+std::string trial_fault(const Board& board, const Board& trial_board, const RouterOptions& opt,
+                        const RouteResult& best, const RouteResult& trial,
+                        const std::vector<Violation>& violations, const std::vector<int>& groups);
+
 // Defined in routing_plan.cpp, beside the plan metrics that use the same rules.
 std::vector<Violation> new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after);
 int count_new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after);

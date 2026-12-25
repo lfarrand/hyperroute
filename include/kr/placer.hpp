@@ -25,6 +25,7 @@
 #include "kr/floorplan_signals.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_rule_support.hpp"
+#include "kr/layout_template.hpp"
 #include "kr/placement_intent.hpp"
 #include "kr/placement_rules.hpp"
 
@@ -307,9 +308,10 @@ struct FloorplanSpec {
     std::vector<FloorplanPartRule> part_rules;
     std::vector<FloorplanChannelArray> channel_arrays;
     DecouplingPlan decoupling;  // not a part of the JSON schema
+    LayoutPlan layout;          // from datasheet templates (item 388); not a part of the JSON schema
     PlacementIntent intent{};  // Checked on the placed board. The placer does not use it.
 
-    // The decoupling plan has no user data to validate, so empty() does not read it.
+    // The decoupling plan and the layout plan have no user data to validate, so empty() does not read them.
     bool empty() const {
         return blocks.empty() && keep_away.empty() && adjacency.empty() &&
                connectors.empty() && part_rules.empty() && channel_arrays.empty() && intent.empty();
@@ -577,6 +579,12 @@ DecouplingReport evaluate_decoupling(const PlacerBoard& board, const FloorplanSp
                                      const std::vector<std::string>& unplaced_parts,
                                      const PlacerBoard* reference_board = nullptr);
 
+// Measure each target of `floorplan.layout`, and name what prevents a position of the source.
+LayoutPlacementReport evaluate_layout(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                      const PlacerOptions& options,
+                                      const std::vector<std::string>& unplaced_parts,
+                                      const PlacerBoard* reference_board = nullptr);
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -617,6 +625,7 @@ struct PlacerReport {
     std::optional<FloorplanSignals> input_signals;
     std::vector<ConnectorPlacement> connectors;
     std::optional<DecouplingReport> decoupling;  // set only if the rule is on
+    std::optional<LayoutPlacementReport> layout;  // set only with datasheet layout templates
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;
