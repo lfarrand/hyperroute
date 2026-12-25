@@ -675,6 +675,13 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("inspect_gerber", "--inspect-gerber", "Inspect Gerber / Drill Output", C::FabAssembly, "Gerber & Cross-Format", T::DirPath)
             .hint("gerbers/ or board.gbrjob")
             .desc("Read Gerber and Excellon drill folder or .gbrjob to verify physical copper islands and holes."));
+    add(SpecBuilder("gen_footprint", "--gen-footprint", "Generate IPC-7351 Footprint", C::FabAssembly, "Footprint Generation", T::FilePath)
+            .filter("Footprint Spec JSON (*.json);;All Files (*)")
+            .hint("spec.json or QFN-24")
+            .desc("Generate a KiCad 10 .kicad_mod footprint from a JSON spec file or built-in preset name."));
+    add(SpecBuilder("ipc_density", "--ipc-density", "IPC-7351 Density Level", C::FabAssembly, "Footprint Generation", T::EnumChoice)
+            .choices({"", "least", "nominal", "most"}, "")
+            .desc("Override IPC-7351 density level (least, nominal, or most) for --gen-footprint."));
     add(SpecBuilder("cross_format_report", "--cross-format-report", "Cross-Format Inspection Report", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("cross_format.json")
             .desc("Run headless cross-format inspection, routing, and SES round-trip checks on --input."));
@@ -1533,6 +1540,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool facts_mode = !state.value("board_facts").str_val.empty();
     const bool live_board_mode = !state.value("live_board").str_val.empty();
     const bool gerber_mode = !state.value("inspect_gerber").str_val.empty();
+    const bool gen_footprint_mode = !state.value("gen_footprint").str_val.empty();
     const bool match_mode = !state.value("match_lengths").str_val.empty();
     const bool save_plan_only = !state.value("save_plan").str_val.empty() && input.empty() && pcb_in.empty();
 
@@ -1578,7 +1586,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !live_board_mode &&
-        !gerber_mode && !match_mode && !save_plan_only) {
+        !gerber_mode && !gen_footprint_mode && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {

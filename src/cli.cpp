@@ -38,6 +38,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/footprint_gen.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
@@ -114,6 +115,7 @@ Usage:
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
   hyperroute --inspect-gerber PATH [--report out.json]
+  hyperroute --gen-footprint SPEC [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-permutation moves.json
@@ -578,6 +580,11 @@ Options:
   --inspect-gerber PATH  Read a Gerber and drill folder or job/manifest file (plan item 147).
                          Write physical islands, plated drill contacts, connected groups and
                          attribute conflicts as JSON to stdout or --report.
+  --gen-footprint SPEC   Generate an IPC-7351 KiCad 10 .kicad_mod footprint from a JSON spec file
+                         or built-in preset name (plan item 401). Write the footprint to --output
+                         and optional JSON metrics to --report or stdout.
+  --ipc-density LEVEL    Select the IPC-7351 density level for --gen-footprint: least, nominal or
+                         most (default: nominal or the spec file value).
   --match-lengths FILE   single-ended length matching and bus/group delay matching on a native
                          .kicad_pcb (plan item 69): writes tuned copper with locked meanders to
                          --output (optional) and structured JSON to --length-report or stdout
@@ -3245,6 +3252,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool live_hold = false;
     std::size_t viewer_args = 0;
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
+    std::string gen_footprint_spec;
+    std::optional<IpcDensity> ipc_density_override;
     std::string inspect_channel_spec, channel_conflict;
     std::string match_lengths_file, length_report;
     NativeAction native;
@@ -4834,6 +4843,28 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             inspect_gerber_path = args[++i];
             continue;
         }
+        if (a == "--gen-footprint") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --gen-footprint needs a JSON spec file or preset name\n";
+                return kExitUsage;
+            }
+            gen_footprint_spec = args[++i];
+            continue;
+        }
+        if (a == "--ipc-density") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --ipc-density needs least, nominal or most\n";
+                return kExitUsage;
+            }
+            IpcDensity parsed_density = IpcDensity::Nominal;
+            if (!parse_ipc_density(args[++i], parsed_density)) {
+                err << "error: invalid --ipc-density value '" << args[i]
+                    << "' (expected least, nominal or most)\n";
+                return kExitUsage;
+            }
+            ipc_density_override = parsed_density;
+            continue;
+        }
         if (a == "--match-lengths") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --match-lengths needs a .kicad_pcb path\n";
@@ -5619,6 +5650,122 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
+    if (ipc_density_override && gen_footprint_spec.empty()) {
+        err << "error: --ipc-density requires --gen-footprint\n";
+        return kExitUsage;
+    }
+    if (!gen_footprint_spec.empty()) {
+        if (!input.empty() || !pcb_in.empty() || !pcb_out.empty() || !inspect_gerber_path.empty() ||
+            !inspect_diff_pair_name.empty() || !match_lengths_file.empty() || native.active() ||
+            audit_board_flag || place_mode != PlacementMode::Off || !reuse_file.empty() ||
+            !dc_cases_file.empty() || !cross_format_report.empty() || autoroute || !plan_file.empty()) {
+            err << "error: --gen-footprint cannot be combined with board routing or audit modes\n";
+            return kExitUsage;
+        }
+        if (output.empty()) {
+            err << "error: --gen-footprint requires --output FILE.kicad_mod\n";
+            return kExitUsage;
+        }
+        FootprintSpec fp_spec;
+        bool loaded = false;
+        const bool is_spec_file = fs::exists(fs::path(gen_footprint_spec)) &&
+                                  fs::is_regular_file(fs::path(gen_footprint_spec));
+        if (is_spec_file) {
+            std::ifstream in_spec(fs::path(gen_footprint_spec), std::ios::binary);
+            if (!in_spec) {
+                err << "error: cannot read footprint spec '" << gen_footprint_spec << "'\n";
+                return kExitError;
+            }
+            const std::string spec_text((std::istreambuf_iterator<char>(in_spec)),
+                                        std::istreambuf_iterator<char>());
+            in_spec.close();
+            std::string parse_err;
+            if (!parse_footprint_spec_json(spec_text, fp_spec, parse_err)) {
+                err << "error: invalid footprint spec '" << gen_footprint_spec << "': " << parse_err << "\n";
+                return kExitUsage;
+            }
+            if (ipc_density_override) {
+                fp_spec.density = *ipc_density_override;
+            }
+            loaded = true;
+        } else {
+            const IpcDensity dens = ipc_density_override.value_or(IpcDensity::Nominal);
+            loaded = lookup_footprint_preset(gen_footprint_spec, fp_spec, dens);
+        }
+        if (!loaded) {
+            err << "error: unknown footprint preset or missing spec file '" << gen_footprint_spec << "'\n";
+            return kExitUsage;
+        }
+        if (is_spec_file && same_file(output, gen_footprint_spec)) {
+            err << "error: --output must not overwrite the footprint spec file\n";
+            return kExitUsage;
+        }
+        if (!report.empty() && same_file(output, report)) {
+            err << "error: --output and --report must not name the same file\n";
+            return kExitUsage;
+        }
+        if (is_spec_file && !report.empty() && same_file(report, gen_footprint_spec)) {
+            err << "error: --report must not overwrite the footprint spec file\n";
+            return kExitUsage;
+        }
+
+        GeneratedFootprint generated;
+        try {
+            generated = generate_footprint(fp_spec);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitUsage;
+        }
+
+        auto write_atomic_text = [&](const std::string& dst_path_str, const std::string& text) -> bool {
+            std::error_code ec;
+            fs::path dst_path(dst_path_str);
+            if (dst_path.has_parent_path() && !fs::exists(dst_path.parent_path(), ec)) {
+                fs::create_directories(dst_path.parent_path(), ec);
+            }
+            fs::path tmp;
+            std::FILE* f = nullptr;
+            for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+                tmp = dst_path;
+                tmp += ".kr-tmp-" + random_tag();
+                f = open_exclusive(tmp);
+            }
+            if (!f) {
+                err << "error: cannot create a temporary file next to '" << dst_path_str << "'\n";
+                return false;
+            }
+            bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+            ok = (std::fclose(f) == 0) && ok;
+            if (!ok) {
+                err << "error: write failed for '" << tmp.string() << "'\n";
+                fs::remove(tmp, ec);
+                return false;
+            }
+            fs::rename(tmp, dst_path, ec);
+            if (ec) {
+                err << "error: cannot move '" << tmp.string() << "' to '" << dst_path_str
+                    << "': " << ec.message() << "\n";
+                fs::remove(tmp, ec);
+                return false;
+            }
+            return true;
+        };
+
+        if (!write_atomic_text(output, generated.kicad_mod)) {
+            return kExitError;
+        }
+        const std::string metrics_json = footprint_metrics_json(generated);
+        if (!report.empty()) {
+            if (!write_atomic_text(report, metrics_json)) {
+                return kExitError;
+            }
+            out << "generated footprint " << generated.name << " (" << generated.pads.size()
+                << " pads, wrote " << output << ", report " << report << ")\n";
+        } else {
+            out << metrics_json;
+        }
+        return kExitOk;
+    }
     if (!inspect_gerber_path.empty()) {
         if (!output.empty()) {
             err << "error: --inspect-gerber is read-only and cannot be used with --output "
