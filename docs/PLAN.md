@@ -2997,7 +2997,7 @@ item's work can be done on a cloud machine.
 | 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
 | 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | open |
 | 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | open |
-| 259 | Swap complete channels of a multi-channel part | CI, VM | routing_plan, kicad_pcb, tests | 256 | open |
+| 259 | Swap complete channels of a multi-channel part | CI, VM | routing_plan, kicad_pcb, tests | 256 | done 2026-12-25 |
 | 260 | Write each accepted swap as a change record that KiCad can apply | CI, VM, Lee | ses_writer, kicad_pcb, cross_format, tests | 256 | open |
 | 261 | Swap complete differential pairs inside a declared group | CI, VM | routing_plan, diff_pair_router, tests | 256 | open |
 | 262 | Try a joint selection of pins and escape paths on one small array | VM, PC | router_escape, conflict_sat, routing_plan | 258 | open |
@@ -3456,7 +3456,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 258 -->
     - **258** Select a bus pin assignment by matching and a bounded search (follows 257).
     <!-- 259 -->
-    - **259** Swap complete channels of a multi-channel part (follows 256).
     <!-- 260 -->
     - **260** Write each accepted swap as a change record that KiCad can apply (follows 256).
     <!-- 261 -->
@@ -3890,7 +3889,6 @@ flowchart LR
     %% 258
     i258["258 Select a bus pin assignment by matching and a bounded search"]
     %% 259
-    i259["259 Swap complete channels of a multi-channel part"]
     %% 260
     i260["260 Write each accepted swap as a change record that KiCad can apply"]
     %% 261
@@ -16044,7 +16042,15 @@ The report recommends a matching for the first candidate and then a bounded sear
 
 ### 259. Swap complete channels of a multi-channel part
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** `src/swap_contract.cpp` extends version 1 channel groups with optional `shared_pins`, per-channel `equal` (default `true`) and per-channel `class` fields while keeping all existing contracts valid.
+Each refusal has its own code: `swap.channel_split` for a half-channel move, `swap.shared_pin_moved` for a move touching a declared shared pin, and `swap.channel_unequal` for a swap between channels that the contract does not mark as equal.
+`make_channel_swap_moves()`, `make_channel_permutation_moves()`, `optimize_channel_swaps()` and `apply_verified_swap_to_pcb()` move all terminals of equal channels together, keep shared pins and unequal channels fixed, and apply lossless `.kicad_pcb` pad-net edits verified by `verify_board_against_input()`.
+`--swap-channels` exposes this flow on the CLI with optional `--swap-permutation`, `--output` and `--report`.
+Tests in `tests/test_channel_swap.cpp` use a four-channel buffer with a shared enable pin, shared supply pins and one unequal channel, and confirm all three refusals, exact `.kicad_pcb` round-trip restoration via the recorded inverse, and clean routing with `verify_routes()` and `copper_connected()`.
+Default routing and golden hashes do not change.
+**Limits.** The contract is the only source of channel equality and shared-pin declarations. Schematic back annotation belongs to item 260.
 
 **Why.** A buffer, a resistor array or a level shifter has channels that are equal only as complete units.
 The report gives the risks: a shared enable pin, a shared supply and channels with different properties.

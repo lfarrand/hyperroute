@@ -3,6 +3,7 @@
 #include "kr/swap_contract.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <initializer_list>
 #include <locale>
 #include <optional>
@@ -93,8 +94,15 @@ std::vector<SwapUnit> parse_units(const Json& group, const std::string& path, Sw
             for (const char* role : {"p", "n"})
                 unit.terminals[role] = text(field(value, unit_path, role), unit_path + "." + role);
         } else {
-            object_with_keys(value, unit_path, {"name", "terminals"});
+            object_with_keys(value, unit_path, {"name", "terminals", "equal", "class"});
             unit.name = text(field(value, unit_path, "name"), unit_path + ".name");
+            if (const auto it = value.obj_val.find("equal"); it != value.obj_val.end()) {
+                if (it->second.kind != Json::Kind::Bool)
+                    bad_field(unit_path + ".equal", "expected true or false");
+                unit.equal = it->second.bool_val;
+            }
+            if (const auto it = value.obj_val.find("class"); it != value.obj_val.end())
+                unit.channel_class = text(it->second, unit_path + ".class");
             const std::string terminal_path = unit_path + ".terminals";
             const auto& terminals = field(value, unit_path, "terminals");
             if (terminals.kind != Json::Kind::Object || terminals.obj_val.empty())
@@ -123,7 +131,13 @@ SwapContractGroup parse_group(const Json& value, const std::string& path) {
         object_with_keys(value, path, {"name", "type", "ref", "pins"});
     } else if (type == "channels") {
         group.type = SwapUnitType::Channels;
-        object_with_keys(value, path, {"name", "type", "ref", "channels"});
+        object_with_keys(value, path, {"name", "type", "ref", "channels", "shared_pins"});
+        if (const auto it = value.obj_val.find("shared_pins"); it != value.obj_val.end()) {
+            const std::string sp_path = path + ".shared_pins";
+            const auto& list = array(it->second, sp_path);
+            for (std::size_t i = 0; i < list.size(); ++i)
+                group.shared_pins.push_back(text(list[i], at(sp_path, i)));
+        }
     } else if (type == "pairs") {
         group.type = SwapUnitType::Pairs;
         object_with_keys(value, path, {"name", "type", "ref", "pairs", "allow_polarity_reversal"});
@@ -162,6 +176,7 @@ struct Slot {
     std::size_t group = 0;
     std::size_t unit = 0;
     std::string role;
+    bool is_shared = false;
 };
 
 std::map<SwapPad, Slot> contract_slots(const SwapContract& contract) {
@@ -170,17 +185,21 @@ std::map<SwapPad, Slot> contract_slots(const SwapContract& contract) {
         const auto& group = contract.groups[g];
         for (std::size_t u = 0; u < group.units.size(); ++u)
             for (const auto& [role, pad] : group.units[u].terminals)
-                if (!slots.emplace(SwapPad{group.ref, pad}, Slot{g, u, role}).second)
+                if (!slots.emplace(SwapPad{group.ref, pad}, Slot{g, u, role, false}).second)
                     throw std::invalid_argument("swap contract: pad " + group.ref + ":" + pad +
                                                 " occurs more than once");
+        for (const auto& pad : group.shared_pins)
+            if (!slots.emplace(SwapPad{group.ref, pad}, Slot{g, 0, "", true}).second)
+                throw std::invalid_argument("swap contract: pad " + group.ref + ":" + pad +
+                                            " occurs more than once");
     }
     return slots;
 }
 
 const char* unit_word(SwapUnitType type) { return type == SwapUnitType::Pairs ? "Pair" : "Channel"; }
 
-// Check one unit. Its terminals must all go to one unit and keep their roles.
-// The caller has refused each move that leaves the group.
+// Check one unit. Its terminals must all go to one equal unit and keep their roles.
+// The caller has refused each move that leaves the group or moves a shared pin.
 std::optional<SwapRefusal> check_unit(const SwapContractGroup& group, std::size_t group_index, std::size_t unit_index,
                                       const std::map<SwapPad, Slot>& slots,
                                       const std::map<SwapPad, SwapPad>& destinations) {
@@ -191,7 +210,7 @@ std::optional<SwapRefusal> check_unit(const SwapContractGroup& group, std::size_
         const SwapPad from{group.ref, pad};
         const auto move = destinations.find(from);
         const auto slot = slots.find(move == destinations.end() ? from : move->second);
-        if (slot == slots.end() || slot->second.group != group_index) return std::nullopt;
+        if (slot == slots.end() || slot->second.is_shared || slot->second.group != group_index) return std::nullopt;
         targets.insert(slot->second.unit);
         if (slot->second.role != role) changed += (changed.empty() ? "" : ", ") + role + " to " + slot->second.role;
     }
@@ -204,9 +223,78 @@ std::optional<SwapRefusal> check_unit(const SwapContractGroup& group, std::size_
                            std::string(unit_word(group.type)) + " '" + unit.name +
                                "' does not move as one unit. Its terminals go to: " + names + "."};
     }
+    const std::size_t target = *targets.begin();
+    if (group.type == SwapUnitType::Channels && target != unit_index &&
+        !channels_are_equal(unit, group.units[target])) {
+        return SwapRefusal{SwapRefusalCode::ChannelUnequal, group.name, object,
+                           "Channel '" + unit.name + "' is not equal to channel '" + group.units[target].name + "'."};
+    }
     if (changed.empty() || (pair && group.allow_polarity_reversal)) return std::nullopt;
     return SwapRefusal{pair ? SwapRefusalCode::PolarityReversed : SwapRefusalCode::RoleChanged, group.name, object,
                        std::string(unit_word(group.type)) + " '" + unit.name + "' changes a role: " + changed + "."};
+}
+
+bool pad_has_routed_copper(const KiCadPcb& pcb, const std::string& ref, const std::string& pad_num) {
+    constexpr double kTouchEpsUm = 1e-3;
+    const auto* fp = pcb.find_footprint(ref);
+    if (!fp) return false;
+    for (const auto& pad : fp->pads) {
+        if (pad.pad_number != pad_num) continue;
+        const Shape pad_shape = pad.copper_shape_world();
+        for (const auto& seg : pcb.segments) {
+            if (!pad.on_layer(seg.layer)) continue;
+            const Shape s = Shape::capsule(seg.start_um, seg.end_um, std::max(0.0, seg.width_um * 0.5));
+            if (dist_shape_shape(pad_shape, s) <= kTouchEpsUm) return true;
+        }
+        for (const auto& arc : pcb.arcs) {
+            if (!pad.on_layer(arc.layer)) continue;
+            for (const auto& ch : arc.chords(false)) {
+                const Shape s = Shape::capsule(ch.start_um, ch.end_um, std::max(0.0, ch.width_um * 0.5));
+                if (dist_shape_shape(pad_shape, s) <= kTouchEpsUm) return true;
+            }
+        }
+        for (const auto& via : pcb.vias) {
+            bool overlap = false;
+            for (const auto& cl : pad.copper_layers) {
+                if (via.spans_layer(cl)) {
+                    overlap = true;
+                    break;
+                }
+            }
+            if (!overlap) continue;
+            const Shape v = Shape::circle(via.position_um, std::max(0.0, via.size_um * 0.5));
+            if (dist_shape_shape(pad_shape, v) <= kTouchEpsUm) return true;
+        }
+        for (const auto& zone : pcb.zones) {
+            if (zone.is_keepout) continue;
+            for (const auto& poly : zone.filled_polygons) {
+                if (poly.pts_um.size() < 3 || !pad.on_layer(poly.layer)) continue;
+                if (point_in_polygon(pad.position_um, poly.pts_um) ||
+                    dist_shape_shape(pad_shape, Shape::polygon(poly.pts_um)) <= kTouchEpsUm)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+const SwapContractGroup& find_channel_group(const SwapContract& contract, std::string_view group_name) {
+    for (const auto& group : contract.groups) {
+        if (group.name == group_name) {
+            if (group.type != SwapUnitType::Channels)
+                throw std::invalid_argument("swap contract: group '" + std::string(group_name) +
+                                            "' is not a channel group");
+            return group;
+        }
+    }
+    throw std::invalid_argument("swap contract: channel group '" + std::string(group_name) + "' not found");
+}
+
+const SwapUnit& find_channel_unit(const SwapContractGroup& group, std::string_view channel_name) {
+    for (const auto& unit : group.units)
+        if (unit.name == channel_name) return unit;
+    throw std::invalid_argument("swap contract: channel '" + std::string(channel_name) + "' not found in group '" +
+                                group.name + "'");
 }
 
 std::string json_text(std::string_view s) {
@@ -264,8 +352,14 @@ const char* swap_refusal_code_name(SwapRefusalCode code) {
         case SwapRefusalCode::RoleChanged: return "swap.role_changed";
         case SwapRefusalCode::PolarityReversed: return "swap.polarity_reversed";
         case SwapRefusalCode::InverseFailed: return "swap.inverse_failed";
+        case SwapRefusalCode::SharedPinMoved: return "swap.shared_pin_moved";
+        case SwapRefusalCode::ChannelUnequal: return "swap.channel_unequal";
     }
     return "swap.inverse_failed";
+}
+
+bool channels_are_equal(const SwapUnit& a, const SwapUnit& b) {
+    return a.equal && b.equal && a.channel_class == b.channel_class;
 }
 
 SwapContract parse_swap_contract_json(std::string_view input) {
@@ -354,14 +448,17 @@ SwapRecord verify_swap_permutation(const KiCadPcb& pcb, const SwapContract& cont
             refuse(SwapRefusalCode::NotPermutation, "", pad_text(to), "A net arrives at this pad and its own net stays.");
     if (!record.refusals.empty()) return record;
 
-    // 3. Each move stays in one group. The moves are a permutation, so a check of
-    // `from` finds each pad.
+    // 3. Each move stays in one group and does not touch a shared pin.
+    // The moves are a permutation, so a check of `from` finds each pad.
     for (const auto& [from, to] : destinations) {
         const auto a = slots.find(from);
         const auto b = slots.find(to);
         if (a == slots.end())
             refuse(SwapRefusalCode::OutsideContract, "", pad_text(from), "The contract does not list this pad.");
-        else if (b != slots.end() && a->second.group != b->second.group)
+        else if (a->second.is_shared)
+            refuse(SwapRefusalCode::SharedPinMoved, contract.groups[a->second.group].name, pad_text(from),
+                   "The contract marks this pad as a shared pin that stays fixed.");
+        else if (b != slots.end() && !b->second.is_shared && a->second.group != b->second.group)
             refuse(SwapRefusalCode::CrossesGroups, contract.groups[a->second.group].name,
                    pad_text(from) + " to " + pad_text(to),
                    "The net goes to group '" + contract.groups[b->second.group].name + "'.");
@@ -394,6 +491,135 @@ SwapRecord verify_swap_permutation(const KiCadPcb& pcb, const SwapContract& cont
     record.inverse = std::move(inverse);
     record.accepted = true;
     return record;
+}
+
+std::vector<SwapMove> make_channel_permutation_moves(
+    const SwapContract& contract, std::string_view group_name,
+    const std::vector<std::pair<std::string, std::string>>& channel_moves) {
+    const auto& group = find_channel_group(contract, group_name);
+    std::vector<SwapMove> moves;
+    for (const auto& [from_name, to_name] : channel_moves) {
+        const auto& from_unit = find_channel_unit(group, from_name);
+        const auto& to_unit = find_channel_unit(group, to_name);
+        for (const auto& [role, from_pad] : from_unit.terminals) {
+            const auto it = to_unit.terminals.find(role);
+            if (it == to_unit.terminals.end())
+                throw std::invalid_argument("swap contract: channel '" + to_unit.name + "' lacks role '" + role + "'");
+            moves.push_back({{group.ref, from_pad}, {group.ref, it->second}});
+        }
+    }
+    return moves;
+}
+
+std::vector<SwapMove> make_channel_swap_moves(const SwapContract& contract, std::string_view group_name,
+                                              std::string_view channel_a, std::string_view channel_b) {
+    return make_channel_permutation_moves(
+        contract, group_name, {{std::string(channel_a), std::string(channel_b)},
+                               {std::string(channel_b), std::string(channel_a)}});
+}
+
+SwapRecord optimize_channel_swaps(const KiCadPcb& pcb, const SwapContract& contract, bool allow_routed_pads) {
+    const auto precheck = verify_swap_permutation(pcb, contract, {});
+    if (!precheck.accepted) return precheck;
+
+    std::vector<SwapMove> moves;
+    for (const auto& group : contract.groups) {
+        if (group.type != SwapUnitType::Channels) continue;
+
+        // Partition equal, unrouted channels by their declared class.
+        std::map<std::string, std::vector<std::size_t>> classes;
+        for (std::size_t u = 0; u < group.units.size(); ++u) {
+            const auto& unit = group.units[u];
+            if (!unit.equal) continue;
+            bool blocked = false;
+            if (!allow_routed_pads) {
+                for (const auto& [role, pad_num] : unit.terminals) {
+                    (void)role;
+                    if (pad_has_routed_copper(pcb, group.ref, pad_num)) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+            if (!blocked) classes[unit.channel_class].push_back(u);
+        }
+
+        for (const auto& [cls, indices] : classes) {
+            (void)cls;
+            const std::size_t k = indices.size();
+            if (k < 2) continue;
+
+            std::set<SwapPad> movable_pads;
+            for (const auto u : indices)
+                for (const auto& [role, pad_num] : group.units[u].terminals) {
+                    (void)role;
+                    movable_pads.insert({group.ref, pad_num});
+                }
+
+            // Collect external pad positions for each net connected to the movable channels.
+            std::map<std::string, std::vector<Vec2>> external_anchors;
+            for (const auto& fp : pcb.footprints) {
+                for (const auto& pad : fp.pads) {
+                    if (pad.net_name.empty()) continue;
+                    if (movable_pads.contains({fp.reference, pad.pad_number})) continue;
+                    external_anchors[pad.net_name].push_back(pad.position_um);
+                }
+            }
+
+            std::vector<std::vector<std::int64_t>> cost(k, std::vector<std::int64_t>(k, 0));
+            std::int64_t identity_cost = 0;
+            for (std::size_t i = 0; i < k; ++i) {
+                const auto& src = group.units[indices[i]];
+                for (std::size_t j = 0; j < k; ++j) {
+                    const auto& dst = group.units[indices[j]];
+                    double dist_um = 0.0;
+                    for (const auto& [role, src_pad_num] : src.terminals) {
+                        const auto* src_pad = pcb.find_pad(group.ref, src_pad_num);
+                        const auto* dst_pad = pcb.find_pad(group.ref, dst.terminals.at(role));
+                        if (!src_pad || !dst_pad || src_pad->net_name.empty()) continue;
+                        const auto it = external_anchors.find(src_pad->net_name);
+                        if (it == external_anchors.end()) continue;
+                        for (const auto& anchor : it->second) dist_um += norm(dst_pad->position_um - anchor);
+                    }
+                    cost[i][j] = quantize_cost_um(dist_um);
+                }
+                identity_cost += cost[i][i];
+            }
+
+            const HungarianResult hung = solve_hungarian(cost);
+            if (hung.total_cost >= identity_cost) continue;
+
+            for (std::size_t i = 0; i < k; ++i) {
+                const auto j = static_cast<std::size_t>(hung.assignment[i]);
+                if (i == j) continue;
+                const auto& from_unit = group.units[indices[i]];
+                const auto& to_unit = group.units[indices[j]];
+                for (const auto& [role, from_pad] : from_unit.terminals)
+                    moves.push_back({{group.ref, from_pad}, {group.ref, to_unit.terminals.at(role)}});
+            }
+        }
+    }
+
+    return verify_swap_permutation(pcb, contract, moves);
+}
+
+AppliedSwapResult apply_verified_swap_to_pcb(const KiCadPcb& pcb, const SwapContract& contract,
+                                             const std::vector<SwapMove>& permutation, bool allow_routed_pads) {
+    if (pcb.raw_text.empty())
+        throw std::invalid_argument("apply_verified_swap_to_pcb: board has no raw .kicad_pcb text");
+    AppliedSwapResult out;
+    out.record = verify_swap_permutation(pcb, contract, permutation);
+    if (!out.record.accepted) return out;
+
+    PinSwapPlan plan;
+    plan.final_assignments = out.record.final_assignments;
+    out.swapped_pcb_text = apply_pin_swaps_to_pcb_text(pcb.raw_text, plan, nullptr, allow_routed_pads);
+
+    const KiCadPcb after_pcb = read_kicad_pcb(out.swapped_pcb_text);
+    InputRefereeOptions ref_opt;
+    ref_opt.eco = parse_eco_swap_json(format_swap_record_json(out.record));
+    out.referee_report = verify_board_against_input(pcb, after_pcb, ref_opt);
+    return out;
 }
 
 std::string format_swap_record_json(const SwapRecord& record) {

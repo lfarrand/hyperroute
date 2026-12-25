@@ -123,6 +123,7 @@ add_executable(kr_tests
   test_bus_guidance.cpp
   test_bus_router.cpp
   test_swap_contract.cpp
+  test_channel_swap.cpp
   test_conflict_sat.cpp
   test_unrouted_explain.cpp
   test_rnd_endgame.cpp
