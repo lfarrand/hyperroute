@@ -6,11 +6,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 229.
+- Done: 231.
 
-- Not done: 170.
+- Not done: 168.
 
-- In progress: 20.
+- In progress: 18.
 
 - Open: 150.
 
@@ -55,6 +55,12 @@ No route and no placement changed.
 **24 December 2026.** Item 373 is `done 2026-12-24`. With `--fab-profile`, one finding for a limit that the supplier confirms gives the verdict `drc-failed`. Limits that the supplier does not confirm are only listed. The order of the file does not change a finding with two holes, the Gerber audit reports an isolated track that is too narrow, and the hole distances use the exact shape of pads and slots.
 The review of the item found that a trapezoid pad was turned around. The shape now agrees with KiCad 10.0.9 in each audit that uses it. The width check for Gerber islands now measures the widest place of a pointed island.
 On the [29 boards](bench/sweeps/2026-12-24_item373-fab-verdicts/README.md), 7 boards change to `drc-failed` with `--fab-profile`, and no verdict changes without it. Default routes stay byte-identical.
+
+**24 December 2026.** Items 386 and 387 are `done 2026-12-24`, and item 384 is in progress.
+
+- Item 386: on a large board, the pair router searches again on a fine grid in a window around the pads if the coarse grid gives no path. With the change to the pair tuner and the length matcher, the item is complete.
+- Item 387: a direct route and each type of plan use one rule for `--skip-net` and give the same counts. A direct route now also counts the connections that kept copper makes on a skipped net, and its audit uses these counts. The open connections of a skipped net with a pour count in each job. With the local causes of `--explain-unrouted`, the item is complete.
+- Item 384: each job that has the board file uses the true shape of a track arc. Other faults of the item stay open.
 
 **24 December 2026.** Item 378 is `done 2026-12-24` (approved by Lee on the AMD Radeon RX 9070 XT pass).
 In the [exclusive 3D viewer test](bench/sweeps/2026-12-24_item378-3d-frame-rate/README.md) (`rc=0`, KiCad 10.0.9, 1,920 by 1,080, High performance power plan on AC power), all four boards (`ecc83-pp`, `StickHub`, `pic_programmer` and `synthetic-1024`) met both limits: mean 58.23 to 58.93 fps (limit >= 30 fps), slowest 1% 27.73 to 29.85 fps (no limit) and release to 96 samples 1,630.9 to 1,708.6 ms (limit <= 3,000 ms).
@@ -1688,9 +1694,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 385 -->
     - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
     <!-- 386 -->
-    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (in progress; follows 356, 363).
     <!-- 387 -->
-    - **387** Report each open connection with its correct state and cause (in progress; follows 231, 364).
 
 41. **Wave 41.** Phase AZ, datasheet reference layouts.
     <!-- 388 -->

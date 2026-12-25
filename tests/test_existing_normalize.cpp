@@ -7,6 +7,8 @@
 
 #include <cmath>
 #include <limits>
+#include <numeric>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1501,4 +1503,55 @@ TEST_CASE("drop_dangling keeps trace crossing a copper pour without endpoints or
         CHECK(ec.seg_removed[2] == Removal::Dangling);
         CHECK(ec.seg_removed[3] == Removal::Dangling);
     }
+}
+
+TEST_CASE("The groups of kept copper agree with the distance of each pair of pieces", "[existing][incremental][item384]") {
+    std::mt19937 random(384);
+    const auto pick = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+    int joined = 0, alone = 0;
+    for (int round = 0; round < 60; ++round) {
+        CAPTURE(round);
+        Board b = minimal_board();
+        const int nets = 1 + pick(3);
+        for (int n = 0; n < nets; ++n) add_net(b, "N" + std::to_string(n));
+        // Each fifth round has all points on one line.
+        const int wires = 1 + pick(120);
+        for (int k = 0; k < wires; ++k) {
+            FixedWire wire{pick(nets), pick(2), 50.0 + 50 * pick(4), {}};
+            Vec2 at{100.0 * pick(200), round % 5 == 4 ? 5000.0 : 100.0 * pick(100)};
+            const int step = pick(10) == 0 ? 8000 : 400;  // Some pieces are long.
+            for (int i = 0; i < 2 + pick(5); ++i) {
+                wire.pts.push_back(at);
+                at.x += pick(2 * step + 1) - step + 0.25 * pick(4);
+                if (round % 5 != 4) at.y += pick(2 * step + 1) - step;
+            }
+            b.fixed_wires.push_back(wire);
+        }
+        const auto ec = detail::analyse_existing(b, {}, {});
+        const std::size_t n = ec.segs.size();
+        std::vector<std::size_t> root(n);
+        std::iota(root.begin(), root.end(), std::size_t{0});
+        const auto find = [&](std::size_t i) {
+            while (root[i] != i) i = root[i];
+            return i;
+        };
+        std::vector<int> size(n, 0);
+        bool same = true;
+        for (std::size_t i = 0; i < n; ++i)
+            for (std::size_t j = 0; j < i; ++j) {
+                const auto &s = ec.segs[i], &t = ec.segs[j];
+                if (s.net == t.net && s.layer == t.layer && dist_segment_segment(s.a, s.b, t.a, t.b) <= (s.width + t.width) / 2 + detail::kTouchTol)
+                    root[find(i)] = find(j);
+            }
+        for (std::size_t i = 0; i < n; ++i) ++size[find(i)];
+        for (std::size_t i = 0; i < n; ++i) {
+            const bool single = size[find(i)] == 1;
+            ++(single ? alone : joined);
+            same &= (ec.seg_group[i] < 0) == single;
+            for (std::size_t j = 0; j < i; ++j) same &= single || (ec.seg_group[i] == ec.seg_group[j]) == (find(i) == find(j));
+        }
+        CHECK(same);
+    }
+    CHECK(joined > 1000);
+    CHECK(alone > 100);
 }

@@ -1291,13 +1291,29 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     for (std::size_t e = 0; e < E; ++e)
         if (net_of[e] >= 0 && !removed(e)) by_net[net_of[e]].push_back(e);
     std::vector<std::vector<std::size_t>> adj(E);
-    for (const auto& [net, els] : by_net)
+    QueryScratch scratch;
+    for (const auto& [net, els] : by_net) {
+        // The chords of the arcs can give a net many thousand pieces, so compare only near ones.
+        std::vector<Box> boxes;
+        Box area;
+        for (const std::size_t e : els) {
+            boxes.push_back(box[e]);
+            area.add(box[e]);
+        }
+        // On average, a bucket has not more than one element, and the table has approximately one bucket for each.
+        const double w = area.x1 - area.x0, h = area.y1 - area.y0, n = static_cast<double>(els.size());
+        SpatialIndex index;
+        index.build(boxes, std::max(std::sqrt(w * h / n), (w + h) / n));
         for (std::size_t x = 0; x < els.size(); ++x)
-            for (std::size_t y = x + 1; y < els.size(); ++y)
-                if (touches(els[x], els[y])) {
-                    adj[els[x]].push_back(els[y]);
-                    adj[els[y]].push_back(els[x]);
+            index.query(boxes[x].inflated(kTouchTol), scratch, [&](int y) {
+                const std::size_t other = els[static_cast<std::size_t>(y)];
+                if (other > els[x] && touches(els[x], other)) {
+                    adj[els[x]].push_back(other);
+                    adj[other].push_back(els[x]);
                 }
+            });
+        for (const std::size_t e : els) std::sort(adj[e].begin(), adj[e].end());
+    }
     // Pours the copper reaches: they connect it as a pad would (a via into a ground plane,
     // or a trace that crosses a same-net pour even when neither endpoint lies inside it).
     struct PlaneRegion {

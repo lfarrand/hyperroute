@@ -1247,6 +1247,9 @@ routes the other nets and adds teardrops. Change the example limit to the design
   `skew_limit_um` and `skew_limit_ps`. The property cannot give pads between the two ends.
 - If the router finds no path for a pair, the reason gives the obstacle nearest to the load, its place
   in the frame of the board file, and the grid of the search. It also says if the search used its full budget.
+- A large board gets a coarse grid. If the search on this grid finds no path, the router searches in a window around the pads of
+  the pair, with a margin of 5 mm, then 15 mm, then 45 mm. A smaller window has a finer grid. Each search has the same fixed budget.
+  The reason of a failure gives the size and the grid of the last window.
 - The `diff_pairs` stage keeps each pair that passes its own check. The order of `pair_rules` has
   no effect: if two pairs conflict, the pair with the first name stays. If a pair fails, the
   stage has `ok` false and `partial` true, `error` gives each reason, and the plan is incomplete.
@@ -1283,12 +1286,20 @@ The pair stage uses only the copper layers that `--net-layers` permits for the t
 The search of the pairs has a fixed budget and does not stop at `--time-limit-s`. If this limit ends before the
 stage connects the other pads of a pair, the pair fails and the reason names the limit.
 
-You can use `--skip-net` with native stages. A skipped net can stay open, and the report counts it in
-`nets_skipped`. The job can then be complete, and a note gives the name of each open skipped net.
+You can use `--skip-net` with native stages. The rule for a skipped net is the same in a direct route and in each type of plan:
+
+- A skipped net without a pour can stay open. The report counts it in `nets_skipped`, but not in the open connections.
+- The job can then be complete, with exit code 0. A note gives the name and the number of open connections of each open skipped net.
+- If the skipped net has a pour in the DSN and `--plane-fanout-um` is more than 0, its open connections count. Exit code 2 then shows that the job is incomplete.
+- The kept tracks and the pours of a skipped net can make connections. The report counts these connections, also in `connections_existing`.
+- An audit after the route (`--audit-json`) counts each open connection of the board. If a skipped net is open, the audit verdict is `incomplete` and the exit code is 2.
+  The audit uses the zone fills in the board file, so fill the zones and save the board first.
+
 To connect a plane net to its pour, skip the net: each pad away from the pour gets a
 via (`--plane-fanout-um`), with a short track if necessary, and the net gets no track on the layer of
-the pour. If such a pad stays open, the plan is incomplete. This is also true if tracks divide the pour. HyperRoute
-estimates the fill for this count, so refill the zones and check the open connections in KiCad.
+the pour. If such a pad stays open, the job is incomplete. This is also true if tracks divide the pour. HyperRoute
+estimates the fill for this count. The DSN does not have the clearance, the minimum width or the thermal reliefs of a zone,
+so the number of open connections in KiCad can be different. Refill the zones and check the net in KiCad.
 The estimate ignores a rule area that does not permit copper fill. If such an area cuts the pour, the net can be
 open and the job can be complete. A note names the pour that a rule area covers in part.
 
@@ -1362,8 +1373,11 @@ A gap that is less than 1 µm above the limit can fail the check. Increase the g
 
 KiCad and other tools write chords in the DSN file. HyperRoute cannot see the initial arc in that file.
 The safety margin of 10 µm (`--clearance-margin-um`) includes this error. KiCad permits 5 µm.
-But KiCad 10 writes a track arc as one straight line from its start to its end. A job with native stages
-takes the true arc from the board file. Other jobs use the straight line, so check DRC if the input has track arcs.
+But KiCad 10 writes a track arc as one straight line from its start to its end. The plugin and
+`tools/kicad_roundtrip.py` write the chords of the true arc to the DSN. If you export the DSN in KiCad, give the board file
+with `--pcb-in`, and HyperRoute then takes the true arc from this file. A job with only this DSN file uses the straight line.
+A new track can then cross the true arc, so check DRC in KiCad.
+KiCad replaces each unlocked track when it imports a session, so an unlocked arc becomes a line of chords. A locked arc stays.
 HyperRoute also routes Altium and Allegro boards with chords. The same margin includes that error of 0.5 µm.
 
 ### Shapes of the board edge

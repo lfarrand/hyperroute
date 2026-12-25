@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
+#include "kr/routing_plan.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
@@ -1100,6 +1102,303 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     Run sk = cli({"--input", dsn, "--output", out, "--skip-net", "A", "--report", rep});
     CHECK(sk.code == kExitOk);
     CHECK_THAT(read_file(rep), ContainsSubstring("\"nets_skipped\": 1"));
+}
+
+namespace {
+// The selection changes the net counters. It does not remove kept copper or open pads from the audit.
+void check_skip_selection(const TempDir& d, const std::string& dsn, const std::string& board,
+                          const std::string& plain, const std::string& native, const std::string& net, int kept, bool pour) {
+    const auto report = d.at("selection.json");
+    const auto audit_file = d.at("selection.audit.json");
+    for (const bool by_part : {false, true}) {
+        for (const bool inside : {false, true}) {
+            const auto selected = by_part ? (inside ? "S1," + net + "1" : "S1") : (inside ? "S," + net : "S");
+            CAPTURE(net, kept, pour, by_part, selected);
+            const std::vector<std::string> base = {"--input", dsn, "--output", d.at("selection.ses"), "--report", report,
+                "--skip-net", net, by_part ? "--only-parts" : "--only-nets", selected};
+            auto rejected = base;
+            rejected.insert(rejected.end(), {"--plan", native, "--pcb-in", board, "--pcb-out", d.at("native.kicad_pcb")});
+            const auto invalid = cli(rejected);
+            CHECK(invalid.code == kExitUsage);
+            CHECK_THAT(invalid.err, ContainsSubstring("Native stages cannot use a CLI net selection"));
+
+            for (const bool planned : {false, true}) {
+                for (const bool audit : {false, true}) {
+                    CAPTURE(planned, audit);
+                    auto args = base;
+                    if (planned) args.insert(args.end(), {"--plan", plain});
+                    if (audit) args.insert(args.end(), {"--pcb-in", board, "--pcb-out", d.at("sel.kicad_pcb"), "--audit-json", audit_file});
+                    const auto run = cli(args);
+                    INFO(run.err);
+                    CHECK(run.code == ((pour || audit) && kept < 2 ? kExitPartial : kExitOk));
+                    const auto text = read_file(report);
+                    CHECK_THAT(text, ContainsSubstring(inside ? "\"nets_skipped\": 1," : "\"nets_skipped\": 0,"));
+                    CHECK_THAT(text, ContainsSubstring(inside ? "\"nets_not_selected\": 0," : "\"nets_not_selected\": 1,"));
+                    CHECK_THAT(text, ContainsSubstring("\"connections_existing\": " + std::to_string(kept) + ","));
+                    CHECK_THAT(text, ContainsSubstring("\"connections_routed\": " + std::to_string(kept + 1) + ","));
+                    CHECK_THAT(text, ContainsSubstring("\"connections\": " + std::to_string(pour ? 3 : kept + 1) + ","));
+                    CHECK((text.find("1 nets not selected") != std::string::npos) == !inside);
+                    CHECK((text.find("1 nets skipped as requested") != std::string::npos) == inside);
+                    const auto note = "Skipped net " + net + " has " + std::to_string(2 - kept) + " open connection";
+                    CHECK((text.find(note) != std::string::npos) == (!pour && kept < 2));
+                    if (!audit) continue;
+                    const auto verdict = read_file(audit_file);
+                    CHECK_THAT(verdict, ContainsSubstring(kept < 2 ? "\"verdict\": \"incomplete\"" : "\"verdict\": \"complete-clean\""));
+                    if (kept < 2) CHECK_THAT(verdict, ContainsSubstring("\"unrouted_connections=" + std::to_string(2 - kept) + "\""));
+                    else CHECK_THAT(verdict, !ContainsSubstring("unrouted_connections="));
+                }
+            }
+        }
+    }
+}
+}  // namespace
+
+TEST_CASE("cli: a skipped net has the same counts in a route and in each type of plan", "[cli][item387]") {
+    TempDir d;
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "S1", 2000, 3000}, {"TP1", "S2", 18000, 3000}, {"TP1", "X1", 2000, 7000},
+                  {"TP1", "X2", 10000, 7000}, {"TP1", "X3", 18000, 7000}};
+    spec.nets = {{"S", {"S1-1", "S2-1"}}, {"X", {"X1-1", "X2-1", "X3-1"}}};
+    std::string pcb = "(kicad_pcb (version 20260206) (generator \"pcbnew\") (general (thickness 1.6))\n"
+                      "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n"
+                      "(gr_rect (start 0 -10) (end 20 0) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n";
+    for (const auto& c : spec.comps)
+        pcb += "(footprint \"T:TP\" (layer \"F.Cu\") (at " + std::to_string(c.x / 1000) + " " + std::to_string(-c.y / 1000) +
+               ") (property \"Reference\" \"" + c.ref + "\" (at 0 0) (layer \"F.SilkS\")) (pad \"1\" thru_hole circle (at 0 0) (size 1.6 1.6) " +
+               "(drill 0.8) (layers \"*.Cu\") (net \"" + c.ref.substr(0, 1) + "\")))\n";
+    const int kept = GENERATE(0, 1, 2);
+    CAPTURE(kept);
+    if (kept > 0) {
+        const auto end = kept == 1 ? "10" : "18";
+        spec.wiring = std::string("    (wire (path F.Cu 250 2000 7000 ") + end + "000 7000) (net X))\n";
+        pcb += std::string("(segment (start 2 -7) (end ") + end + " -7) (width 0.25) (layer \"F.Cu\") (net \"X\"))\n";
+    }
+    const auto board = d.file("test.kicad_pcb", pcb + ")\n");
+    const auto dsn = d.file("test.dsn", krtest::make_dsn(spec));
+    const auto plain = d.file("plain.json", R"({"schema_version":1,"stages":[{"stage":"route"},{"stage":"verify"}]})");
+    const auto native = d.file("native.json", R"({"schema_version":1,"stages":[{"stage":"route"},{"stage":"cleanup_hygiene","params":{"teardrops":true}}]})");
+    const auto report = d.at("report.json");
+    const auto job = [&](std::vector<std::string> args, const std::string& skip) {
+        args.insert(args.end(), {"--input", dsn, "--output", d.at("out.ses"), "--report", report});
+        if (!skip.empty()) args.insert(args.end(), {"--skip-net", skip});
+        return cli(args);
+    };
+    const std::vector<std::vector<std::string>> modes = {{}, {"--plan", plain}, {"--plan", native, "--pcb-in", board, "--pcb-out", d.at("new.kicad_pcb")}};
+    const std::string note = kept == 0 ? "Skipped net X has 2 open connections. The connection counts do not include them."
+                                       : "Skipped net X has 1 open connection. The connection counts do not include it.";
+    const std::string count = kept == 0 ? "1/1" : kept == 1 ? "2/2" : "3/3";
+    const std::string nets = kept == 0 ? "1/1" : "2/2";
+    for (const auto& mode : modes) {
+        CAPTURE(mode);
+        const auto run = job(mode, "X");
+        INFO(run.err);
+        CHECK(run.code == kExitOk);
+        CHECK_THAT(run.out, ContainsSubstring("routed " + count + " connections, " + nets + " nets complete"));
+        CHECK_THAT(run.err, !ContainsSubstring("unrouted nets:"));
+        const auto text = read_file(report);
+        CHECK_THAT(text, ContainsSubstring("\"nets_skipped\": 1") && ContainsSubstring("\"unrouted_nets\": []"));
+        if (kept == 2) {
+            CHECK_THAT(run.err, !ContainsSubstring("Skipped net"));
+            CHECK_THAT(text, !ContainsSubstring("Skipped net"));
+        } else {
+            CHECK_THAT(run.err, ContainsSubstring("note: " + note));
+            CHECK(text.find(note) != std::string::npos);
+            CHECK(text.find(note) == text.rfind(note));
+        }
+        CHECK_THAT(text, ContainsSubstring("\"connections_existing\": " + std::to_string(kept) + ","));
+        const auto all = job(mode, "");
+        CHECK_THAT(all.out, ContainsSubstring("routed 3/3 connections, 2/2 nets complete"));
+        CHECK_THAT(all.err, !ContainsSubstring("Skipped net"));
+        CHECK_THAT(read_file(report), ContainsSubstring("\"connections_existing\": " + std::to_string(kept) + ","));
+
+        // The audit counts each open connection of the board, also of the skipped net.
+        auto audited = mode;
+        if (std::find(mode.begin(), mode.end(), "--pcb-in") == mode.end())
+            audited.insert(audited.end(), {"--pcb-in", board, "--pcb-out", d.at("new.kicad_pcb")});
+        audited.insert(audited.end(), {"--audit-json", d.at("audit.json")});
+        const auto check_audit = [&](const Run& result, int open) {
+            INFO(result.err);
+            CHECK(result.code == (open > 0 ? kExitPartial : kExitOk));
+            const auto audit = read_file(d.at("audit.json"));
+            CHECK_THAT(audit, ContainsSubstring(open > 0 ? "\"verdict\": \"incomplete\"" : "\"verdict\": \"complete-clean\""));
+            if (open > 0) CHECK_THAT(audit, ContainsSubstring("\"unrouted_connections=" + std::to_string(open) + "\""));
+            else CHECK_THAT(audit, !ContainsSubstring("unrouted_connections="));
+        };
+        const auto checked = job(audited, "X");
+        check_audit(checked, 2 - kept);
+        CHECK_THAT(checked.out, ContainsSubstring("routed " + count + " connections, " + nets + " nets complete"));
+        check_audit(job(audited, ""), 0);
+    }
+    check_skip_selection(d, dsn, board, plain, native, "X", kept, false);
+    if (kept == 2) {
+        // A plan keeps copper from each accepted route stage, in either order.
+        const std::string s = R"({"id":"signal","stage":"route","params":{"net_patterns":["S"]}})";
+        const std::string x = R"({"id":"other","stage":"route","params":{"net_patterns":["X"]}})";
+        const std::string all = R"({"id":"all","stage":"route"})";
+        const std::string none = R"({"id":"none","stage":"route","params":{"net_patterns":["Z*"]}})";
+        const std::string protect = R"({"id":"guard","stage":"route","params":{"protect_nets":["X"]}})";
+        const std::string disabled = R"({"id":"off","stage":"route","enabled":false})";
+        const auto session = d.at("out.ses");
+        REQUIRE(job({}, "X").code == kExitOk);
+        const auto baseline = read_file(session);
+        const auto check = [&](const std::string& stages, int skipped, int unselected, std::vector<std::string> flags = {}) {
+            CAPTURE(stages, skipped, unselected, flags);
+            const auto plan = d.file("stages.json", R"({"schema_version":1,"stages":[)" + stages + R"(,{"stage":"verify"}]})");
+            flags.insert(flags.end(), {"--plan", plan, "--pcb-in", board, "--pcb-out", d.at("sel.kicad_pcb"),
+                                       "--audit-json", d.at("sel.audit.json"), "--skip-net", "X"});
+            const auto run = job(flags, "X");  // repeated flag
+            INFO(run.err);
+            const bool empty = unselected == 2;
+            REQUIRE(run.code == (empty ? kExitPartial : kExitOk));
+            const auto text = read_file(report);
+            CHECK_THAT(text, ContainsSubstring("\"nets_skipped\": " + std::to_string(skipped) + ","));
+            CHECK_THAT(text, ContainsSubstring("\"nets_not_selected\": " + std::to_string(unselected) + ","));
+            CHECK_THAT(text, ContainsSubstring("\"connections_existing\": 2,"));
+            CHECK_THAT(text, ContainsSubstring(empty ? "\"connections_routed\": 2," : "\"connections_routed\": 3,"));
+            CHECK((text.find("nets skipped as requested") != std::string::npos) == (skipped > 0));
+            CHECK((text.find("nets not selected") != std::string::npos) == (unselected > 0));
+            if (unselected) CHECK_THAT(text, ContainsSubstring(std::to_string(unselected) + " nets not selected"));
+            const auto audit = read_file(d.at("sel.audit.json"));
+            CHECK_THAT(audit, ContainsSubstring(empty ? "\"verdict\": \"incomplete\"" : "\"verdict\": \"complete-clean\""));
+            if (empty) CHECK_THAT(audit, ContainsSubstring("unrouted_connections=1"));
+            else CHECK(read_file(session) == baseline);
+        };
+        for (const auto& pair : {s + "," + all, all + "," + s, s + "," + x, x + "," + s, all + "," + protect})
+            check(pair, 1, 0);
+        for (const auto& pair : {s + "," + none, s + "," + disabled, protect + "," + all}) check(pair, 0, 1);
+        check(none, 0, 2);
+        check(all, 1, 0, {"--only-nets", "S", "--only-parts", "X2"});
+        check(all, 1, 0, {"--only-parts", "X1", "--reroute-nets", "S"});
+    }
+    const auto parsed = read_dsn(krtest::make_dsn(spec));
+    RouterOptions options;
+    options.skip_nets = {"X"};
+    RouteResult result;
+    result.nets.resize(parsed.nets.size());
+    const auto skipped = detail::skipped_net_counts(parsed, options, result);
+    REQUIRE(skipped.size() == 1);
+    CHECK(skipped[0].routed == kept);
+    CHECK(skipped[0].open == 2 - kept);
+    CHECK(skipped[0].note.empty() == (kept == 2));
+    // The counts replace the counts that the net already has.
+    for (int pass = 0; pass < 2; ++pass) {
+        detail::count_skipped_nets(parsed, options, result);
+        CHECK(result.connections == kept);
+        CHECK(result.connections_routed == kept);
+        CHECK(result.connections_existing == kept);
+        CHECK(result.nets_to_route == (kept > 0 ? 1 : 0));
+        CHECK(result.nets_complete == (kept > 0 ? 1 : 0));
+    }
+}
+
+TEST_CASE("cli: a skipped net with a pour has the same counts in a route and in each type of plan", "[cli][item387]") {
+    struct Case {
+        const char* name;
+        const char* image;
+        int pour_end_mm;     // The pour on B.Cu goes from the left edge to this position.
+        bool track;          // A kept track connects the first two pads.
+        int routed, existing;  // of the two connections of net G
+    };
+    // A through-hole pad at the pour has a connection without a via. An SMD pad gets a via.
+    const auto c = GENERATE(Case{"the pour is at all pads", "TP1", 19, false, 2, 2}, Case{"the pour is at two pads", "TP1", 13, false, 1, 1},
+                            Case{"the pour is at one pad", "TP1", 5, false, 0, 0}, Case{"a track and a pour", "TP1", 5, true, 1, 1},
+                            Case{"vias to the pour", "SMD1", 19, false, 2, 0}, Case{"vias for two pads", "SMD1", 13, false, 1, 0});
+    CAPTURE(c.name);
+    const bool smd = std::string_view(c.image) == "SMD1";
+    TempDir d;
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "S1", 2000, 3000}, {"TP1", "S2", 18000, 3000}, {c.image, "G1", 2000, 7000}, {c.image, "G2", 10000, 7000}, {c.image, "G3", 18000, 7000}};
+    spec.nets = {{"S", {"S1-1", "S2-1"}}, {"G", {"G1-1", "G2-1", "G3-1"}}};
+    const auto end = std::to_string(c.pour_end_mm);
+    spec.extra_structure = "    (plane G (polygon B.Cu 0  500 5000 " + end + "000 5000 " + end + "000 9500 500 9500))\n";
+    std::string pcb = "(kicad_pcb (version 20260206) (generator \"pcbnew\") (general (thickness 1.6))\n"
+                      "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n"
+                      "(gr_rect (start 0 -10) (end 20 0) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n";
+    for (const auto& part : spec.comps)
+        pcb += "(footprint \"T:P\" (layer \"F.Cu\") (at " + std::to_string(part.x / 1000) + " " + std::to_string(-part.y / 1000) +
+               ") (property \"Reference\" \"" + part.ref + "\" (at 0 0) (layer \"F.SilkS\")) (pad \"1\" " +
+               (part.image == "SMD1" ? "smd rect (at 0 0) (size 0.8 1) (layers \"F.Cu\")" : "thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\")") +
+               " (net \"" + part.ref.substr(0, 1) + "\")))\n";
+    // The audit uses the fill that KiCad saved. The fill is equal to the outline, because no other net is near it.
+    const auto pts = "(pts (xy 0.5 -5) (xy " + end + " -5) (xy " + end + " -9.5) (xy 0.5 -9.5))";
+    pcb += "(zone (net \"G\") (layer \"B.Cu\") (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.25)\n"
+           "(fill yes (thermal_gap 0.3) (thermal_bridge_width 0.4))\n"
+           "(polygon " + pts + ") (filled_polygon (layer \"B.Cu\") " + pts + "))\n";
+    if (c.track) {
+        spec.wiring = "    (wire (path F.Cu 250 2000 7000 10000 7000) (net G))\n";
+        pcb += "(segment (start 2 -7) (end 10 -7) (width 0.25) (layer \"F.Cu\") (net \"G\"))\n";
+    }
+    const auto board = d.file("test.kicad_pcb", pcb + ")\n");
+    const auto dsn = d.file("test.dsn", krtest::make_dsn(spec));
+    const auto plain = d.file("plain.json", R"({"schema_version":1,"stages":[{"stage":"route"},{"stage":"verify"}]})");
+    const auto native = d.file("native.json", R"({"schema_version":1,"stages":[{"stage":"route"},{"stage":"cleanup_hygiene","params":{"teardrops":true}}]})");
+    if (!smd) check_skip_selection(d, dsn, board, plain, native, "G", c.existing, true);
+    const int open = 2 - c.routed;
+    const std::string count = std::to_string(1 + c.routed) + "/3";
+    for (const auto& mode : std::vector<std::vector<std::string>>{{}, {"--plan", plain}, {"--plan", native}}) {
+        for (const bool audit : {false, true}) {
+            CAPTURE(mode, audit);
+            std::vector<std::string> args = {"--input", dsn, "--output", d.at("out.ses"), "--report", d.at("report.json"), "--skip-net", "G", "--skip-net", "G"};
+            args.insert(args.end(), mode.begin(), mode.end());
+            if (audit || (!mode.empty() && mode[1] == native)) args.insert(args.end(), {"--pcb-in", board, "--pcb-out", d.at("new.kicad_pcb")});
+            if (audit) args.insert(args.end(), {"--audit-json", d.at("audit.json")});
+            const auto run = cli(args);
+            INFO(run.err);
+            CHECK(run.code == (open > 0 ? kExitPartial : kExitOk));
+            CHECK_THAT(run.out, ContainsSubstring("routed " + count + " connections, " + (open > 0 ? "1/2" : "2/2") + " nets complete"));
+            // The open connections count, so no note says that the counts do not include them.
+            CHECK_THAT(run.err, !ContainsSubstring("Skipped net"));
+            CHECK((run.err.find("unrouted nets: G\n") != std::string::npos) == (open > 0));
+            const auto report = read_file(d.at("report.json"));
+            CHECK_THAT(report, ContainsSubstring("\"nets_skipped\": 1,"));
+            CHECK_THAT(report, ContainsSubstring("\"connections_existing\": " + std::to_string(c.existing) + ","));
+            CHECK_THAT(report, ContainsSubstring(open > 0 ? "\"unrouted_nets\": [\"G\"]" : "\"unrouted_nets\": []"));
+            if (open > 0) CHECK_THAT(report, ContainsSubstring("{\"net\": \"G\", \"missing\": " + std::to_string(open)));
+            if (!audit) continue;
+            const auto text = read_file(d.at("audit.json"));
+            CHECK_THAT(text, ContainsSubstring(open > 0 ? "\"verdict\": \"incomplete\"" : "\"verdict\": \"complete-clean\""));
+            if (open > 0) CHECK_THAT(text, ContainsSubstring("\"unrouted_connections=" + std::to_string(open) + "\""));
+            else CHECK_THAT(text, !ContainsSubstring("unrouted_connections="));
+        }
+    }
+    // Without vias to the pour, the open connections do not count, and the note gives them. The pour still connects its pads.
+    const int pads = smd ? 0 : c.existing;
+    const auto off = cli({"--input", dsn, "--output", d.at("out.ses"), "--skip-net", "G", "--plane-fanout-um", "0"});
+    INFO(off.err);
+    CHECK(off.code == kExitOk);
+    const auto made = std::to_string(1 + pads);
+    CHECK_THAT(off.out, ContainsSubstring("routed " + made + "/" + made + " connections"));
+    CHECK((off.err.find("Skipped net G has " + std::to_string(2 - pads) + " open connection") != std::string::npos) == (pads < 2));
+}
+
+TEST_CASE("cli: each job with the board file uses the true shape of a track arc", "[cli][item384]") {
+    TempDir d;
+    krtest::BoardSpec spec;
+    spec.h = 20000;
+    // The DSN has the straight line of the arc, as KiCad writes it. The straight path of net S crosses the true arc.
+    spec.comps = {{"SMD1", "S1", 10000, 7000}, {"SMD1", "S2", 10000, 13000}, {"SMD1", "K1", 5000, 5000}, {"SMD1", "K2", 15000, 5000}};
+    spec.nets = {{"S", {"S1-1", "S2-1"}}, {"K", {"K1-1", "K2-1"}}};
+    spec.wiring = "    (wire (path F.Cu 250 5000 5000 15000 5000) (net K))\n";
+    const auto dsn = d.file("arc.dsn", krtest::make_dsn(spec));
+    const auto board = [&](const std::string& middle) {
+        return d.file("arc.kicad_pcb", "(kicad_pcb (version 20260206) (generator \"pcbnew\") (general (thickness 1.6))\n"
+                                       "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n"
+                                       "(gr_rect (start 0 -20) (end 20 0) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n"
+                                       "(arc (start 5 -5) (mid " + middle + ") (end 15 -5) (width 0.25) (layer \"F.Cu\") (net \"K\"))\n)\n");
+    };
+    const auto ses = d.at("arc.ses");
+    const auto straight = [&] {  // Net S has one straight track on F.Cu from pad to pad.
+        return std::regex_search(read_file(ses), std::regex(R"(\(net S\s+\(wire \(path F\.Cu \d+  \d+ \d+  \d+ \d+\)\)\s+\))"));
+    };
+    REQUIRE(cli({"--input", dsn, "--output", ses, "--threads", "1"}).code == kExitOk);
+    CHECK(straight());
+    const auto run = cli({"--input", dsn, "--output", ses, "--threads", "1", "--pcb-in", board("10 -10")});
+    INFO(run.err);
+    CHECK(run.code == kExitOk);
+    CHECK_FALSE(straight());
+    const auto damaged = cli({"--input", dsn, "--output", ses, "--threads", "1", "--pcb-in", board("20 -5.000001")});
+    CHECK(damaged.code == kExitOk);
+    CHECK_THAT(damaged.err, ContainsSubstring("note: The arc of net K on F.Cu exceeds the board limit"));
 }
 
 TEST_CASE("cli: pads off the board are not counted, and the summary and the report say so", "[cli][off_board]") {
