@@ -5046,3 +5046,54 @@ hyperroute --pcb-in board.kicad_pcb --extract-pex board_pex.spice \
   qualifying internal nodes, and conserves total ground and coupling capacitance.
   The JSON manifest records `r_before`, `r_after`, `c_before`, `c_after`,
   `cc_before`, `cc_after`, `total_c_before_pf`, and `total_c_after_pf`.
+
+## Query a local KiCad project and verify claims
+
+`tools/design_query_mcp.py` inspects a local KiCad project folder (`.kicad_pcb`,
+companion `.kicad_sch`, `.kicad_pro`, `.kicad_dru`, and optional DRC, ERC, audit,
+or review JSON files). It makes zero network calls and writes nothing into the
+project folder.
+
+```bash
+python3 tools/design_query_mcp.py --project my_board/ read_schematic --ref U1
+python3 tools/design_query_mcp.py --project my_board/ read_pcb --net GND
+python3 tools/design_query_mcp.py --project my_board/ query_design --path kicad_pcb zone --depth 2
+python3 tools/design_query_mcp.py --project my_board/ get_checks --audit-json out/my_board.audit.json
+python3 tools/design_query_mcp.py --project my_board/ verify_claims --claims claims.json --strict
+python3 tools/design_query_mcp.py --project my_board/ board_summary_md --raw
+python3 tools/design_query_mcp.py --project my_board/ serve-mcp
+```
+
+Six deterministic read-only operations are available through both the CLI and
+the stdio JSON-RPC 2.0 MCP server (`serve-mcp`):
+
+1. `read_schematic`: exports the live netlist with `kicad-cli sch export netlist`
+   in a private temporary copy so KiCad never modifies the project folder. Returns
+   a bounded overview, one component's pins and connected peers (`--ref`), or one
+   net's pins with functions and types (`--net`). Resolves unambiguous hierarchical
+   leaf net names and returns nearest-name hints on a miss. Reports `unavailable`
+   with the exact reason if schematics, sub-sheets, or `kicad-cli` are missing.
+2. `read_pcb`: reports exact board outline dimensions across multi-polygon outlines
+   and cutouts, physical copper layers, stackup data, focused `--ref` or `--net`
+   copper summaries (pads, vias with drill and layer span, tracks, arcs, routed
+   length), and saved zone fill status with explicit stale-fill and unfilled-layer
+   warnings.
+3. `query_design`: selects S-expression nodes by root path (for example
+   `kicad_pcb zone`) with depth `0` to `5` and a deterministic opaque pagination
+   cursor. Rejects file paths outside the project folder.
+4. `get_checks`: reads stored DRC, ERC, audit, and review JSON files and reports
+   explicit `ran`, `drc_ran`, `erc_ran`, `audit_ran`, `checks_off` (waived rules),
+   and `unchecked_limits`. Never reports an unrun or failed stage as a pass.
+5. `verify_claims`: checks up to 50 asserted claims (`part`, `net`,
+   `schematic_connection`, `pcb_pad`, `pcb_via`, `pcb_layer`, `pcb_pour`, and
+   `finding_id`) and classifies each claim as `confirmed`, `refuted`, or `unknown`
+   with exact object evidence. Pass `--strict` on the CLI to exit with code `2`
+   when any claim is `refuted` or `unknown`.
+6. `board_summary_md`: writes a deterministic Markdown summary with exact outline
+   dimensions, stackup table, layer count, footprint count, zone warnings, and
+   SHA-256 digests of all input files.
+
+Every JSON response echoes exact SHA-256 digests of the input files (`input_files`
+and `input_manifest_sha256`), marks every truncated or unavailable response
+explicitly, and escapes untrusted board text. The stdio MCP wrapper remains
+subject to the Item 409 coding-agent raw-vs-MCP false-claim benchmark.
