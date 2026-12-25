@@ -15,7 +15,9 @@
 //  * Capability profiles carry an explicit effective date and disclaimer and are
 //    never presented as a live vendor price quote.
 
+#include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -89,6 +91,11 @@ struct FabCapabilityProfile {
     std::optional<double> min_via_annular_ring_um;
     std::optional<double> min_copper_to_routed_edge_um;
     std::optional<double> min_copper_to_vcut_edge_um;
+    // Limit names (as in limits_um) that have no confirmed supplier source. Findings for these limits
+    // stay in hard_limit_findings, but do not force drc-failed with --fab-profile (plan item 373).
+    std::set<std::string, std::less<>> unconfirmed_limits;
+    bool limit_confirmed(std::string_view limit) const { return !unconfirmed_limits.contains(limit); }
+    bool finding_confirmed(std::string_view code) const;
     // The ring and drill limits apply to boards with this number of copper layers or more. The sources of the
     // built-in profiles give no ring limit for 1 layer.
     int ring_and_drill_min_layers = 0;
@@ -170,6 +177,7 @@ struct FabErodedConnectivityReport {
     std::vector<FabErodedIsland> eroded_islands;
     std::vector<FabErodedGroup> eroded_groups;
     std::vector<FabSliverFinding> sliver_findings;
+    std::int64_t width_check_squares = 0;  // the work of the width check, not in the JSON report
 
     bool passed() const { return sliver_findings.empty(); }
 };
@@ -238,7 +246,7 @@ struct FabProfileAuditReport {
     std::optional<FabErodedConnectivityReport> eroded_connectivity;
 
     bool hard_limits_passed() const { return hard_limit_findings.empty(); }
-    // Findings for track width, copper spacing, via ring and edge distance (plan item 329).
+    // Confirmed hard-limit findings that change the verdict with --fab-profile (plan item 373).
     int board_limit_failures() const;
     // Limits that the audit did not compare with any object.
     int unchecked_limits() const;

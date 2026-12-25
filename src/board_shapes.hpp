@@ -27,6 +27,10 @@ struct ExactPadGeom {
 };
 std::map<const KiCadPad*, ExactPadGeom> exact_pad_geometry(const KiCadPcb& pcb);
 
+// The copper of a trapezoid pad in the board frame. As in KiCad, the first number of rect_delta makes the left side
+// longer (-X) and the second number makes the bottom side longer (+Y). `pad_node` can be null.
+Shape trapezoid_pad_shape(const KiCadPad& pad, const KiCadSExpr* pad_node);
+
 // A line, or an arc through `mid`.
 struct BoardEdge {
     Vec2 a, b;
@@ -93,6 +97,9 @@ std::vector<EdgeSegment> outline_segments(const OutlineShape& shape, double half
 std::vector<std::string> outline_notes(const std::vector<Box>& skipped);
 // The same message for a complete board, for the terminal.
 std::vector<std::string> outline_warnings(const KiCadPcb& pcb, bool reads_old_arcs = false);
+
+// The smallest distance from the copper of an arc to a solid shape, 0 if they touch.
+double arc_shape_gap(const KiCadArc& arc, const Shape& shape);
 
 inline constexpr const char* kNoRingLimit = "The source of the profile gives no ring limit for a board with 1 copper layer";
 // Compare track width, copper spacing, via ring and edge distance with the profile (plan item 329).

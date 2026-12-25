@@ -24,6 +24,7 @@
 #include <unistd.h>
 #endif
 
+#include "board_shapes.hpp"
 #include "kr/audit_report.hpp"
 #include "kr/cli.hpp"
 #include "kr/copperhead_parity.hpp"
@@ -894,5 +895,689 @@ TEST_CASE("fab_board_limits: pads with the same number are one pad only without 
     if (!pads.number.empty() && pads.finding) {
         const auto tie = run(gap_mm, jumpers + "(net_tie_pad_groups \"1\") ");
         CHECK(findings(tie, "copper_spacing_violation").empty());
+    }
+}
+
+TEST_CASE("fab_board_limits: every confirmed limit changes the verdict with --fab-profile", "[fab_board_limits][item373]") {
+    const auto board4 = [&](const std::string& items) {
+        return R"((kicad_pcb (version 20241229) (generator "test") (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user) (1 "F.Mask" user) (3 "B.Mask" user))
+ (setup (pad_to_mask_clearance 0))
+ (net 0 "") (net 1 "A") (net 2 "B")
+)" + kEdge + "\n" + items + ")\n";
+    };
+    const auto pth = [](const std::string& ref, double x, double y, double size, double drill, int net) {
+        std::ostringstream o;
+        o << "(pad \"1\" thru_hole circle (at 0 0) (size " << size << ' ' << size << ") (drill " << drill
+          << ") (layers \"*.Cu\" \"*.Mask\") (net " << net << " \"" << (net == 1 ? "A" : "B") << "\"))";
+        return footprint(ref, x, y, o.str());
+    };
+    const auto npth = [](const std::string& ref, double x, double y, double drill) {
+        std::ostringstream o;
+        o << "(pad \"\" np_thru_hole circle (at 0 0) (size " << drill << ' ' << drill << ") (drill " << drill
+          << ") (layers \"*.Cu\" \"*.Mask\"))";
+        return footprint(ref, x, y, o.str());
+    };
+    const auto run4 = [&](const std::string& items, const std::vector<std::string>& args) {
+        const TempDir temp;
+        const auto pcb = temp.path / "b4.kicad_pcb", json = temp.path / "b4.json";
+        std::ofstream(pcb, std::ios::binary) << board4(items);
+        std::vector<std::string> all = {"--pcb-in", pcb.string(), "--audit-board", "--audit-json", json.string()};
+        all.insert(all.end(), args.begin(), args.end());
+        std::ostringstream out, err;
+        CliRun r;
+        r.rc = run_cli(all, out, err);
+        r.out = out.str();
+        r.err = err.str();
+        std::ifstream in(json, std::ios::binary);
+        r.json.assign(std::istreambuf_iterator<char>(in), {});
+        return r;
+    };
+
+    struct LimitCase {
+        const char* code;
+        std::string below;
+        std::string at;
+    };
+    const auto tc = GENERATE_COPY(
+        LimitCase{"below_min_track_width", track(5, 5, 9, 5, 0.089, 1), track(5, 5, 9, 5, 0.090, 1)},
+        LimitCase{"copper_spacing_violation", track(5, 5, 9, 5, 0.15, 1) + track(5, 5.239, 9, 5.239, 0.15, 2),
+                  track(5, 5, 9, 5, 0.15, 1) + track(5, 5.240, 9, 5.240, 0.15, 2)},
+        LimitCase{"below_min_via_annular_ring", via(5, 15, 0.498, 0.40, 1), via(5, 15, 0.500, 0.40, 1)},
+        LimitCase{"copper_to_board_edge", track(2, 0.274, 9, 0.274, 0.15, 1), track(2, 0.275, 9, 0.275, 0.15, 1)},
+        LimitCase{"below_min_via_drill", via(5, 15, 0.40, 0.149, 1), via(5, 15, 0.40, 0.150, 1)},
+        LimitCase{"below_min_via_pad", via(5, 15, 0.249, 0.150, 1), via(5, 15, 0.250, 0.150, 1)},
+        LimitCase{"below_min_pth_annular_ring", pth("J1", 10, 10, 1.098, 0.80, 1), pth("J1", 10, 10, 1.100, 0.80, 1)},
+        LimitCase{"pth_to_copper_outer", pth("J1", 10, 10, 1.10, 0.80, 1) + track(10.779, 8, 10.779, 12, 0.20, 2, "F.Cu"),
+                  pth("J1", 10, 10, 1.10, 0.80, 1) + track(10.780, 8, 10.780, 12, 0.20, 2, "F.Cu")},
+        LimitCase{"pth_to_copper_inner", pth("J1", 10, 10, 1.10, 0.80, 1) + track(10.799, 8, 10.799, 12, 0.20, 2, "In1.Cu"),
+                  pth("J1", 10, 10, 1.10, 0.80, 1) + track(10.800, 8, 10.800, 12, 0.20, 2, "In1.Cu")},
+        LimitCase{"npth_to_copper", npth("H1", 10, 10, 1.00) + track(10.799, 8, 10.799, 12, 0.20, 1, "F.Cu"),
+                  npth("H1", 10, 10, 1.00) + track(10.800, 8, 10.800, 12, 0.20, 1, "F.Cu")},
+        LimitCase{"pth_to_hole",
+                  pth("J1", 10, 10, 1.10, 0.80, 1) + pth("J2", 11.249, 10, 1.10, 0.80, 1) + track(10, 10, 11.249, 10, 0.20, 1),
+                  pth("J1", 10, 10, 1.10, 0.80, 1) + pth("J2", 11.250, 10, 1.10, 0.80, 1) + track(10, 10, 11.250, 10, 0.20, 1)},
+        LimitCase{"via_to_via", via(10, 10, 0.50, 0.30, 1) + via(10.499, 10, 0.50, 0.30, 1),
+                  via(10, 10, 0.50, 0.30, 1) + via(10.500, 10, 0.50, 0.30, 1)},
+        LimitCase{"via_to_copper", via(10, 10, 0.30, 0.20, 1) + track(10.399, 8, 10.399, 12, 0.20, 2, "F.Cu"),
+                  via(10, 10, 0.30, 0.20, 1) + track(10.400, 8, 10.400, 12, 0.20, 2, "F.Cu")});
+    CAPTURE(tc.code);
+
+    const auto with_prof_fail = run4(tc.below, {"--fab-profile", "jlcpcb_4l_standard"});
+    CAPTURE(with_prof_fail.out, with_prof_fail.err);
+    CHECK(with_prof_fail.rc == kExitDrcFailed);
+    CHECK_THAT(with_prof_fail.out, ContainsSubstring("verdict=drc-failed"));
+    CHECK(with_prof_fail.count(tc.code) >= 1);
+
+    const auto with_prof_pass = run4(tc.at, {"--fab-profile", "jlcpcb_4l_standard"});
+    CAPTURE(with_prof_pass.out, with_prof_pass.err);
+    CHECK(with_prof_pass.rc == kExitOk);
+    CHECK_THAT(with_prof_pass.out, ContainsSubstring("verdict=complete-clean"));
+    CHECK(with_prof_pass.count(tc.code) == 0);
+
+    // Without --fab-profile, the verdict and exit code stay unchanged.
+    const auto no_prof_fail = run4(tc.below, {});
+    CAPTURE(no_prof_fail.out, no_prof_fail.err);
+    CHECK(no_prof_fail.rc == kExitOk);
+    CHECK_THAT(no_prof_fail.out, ContainsSubstring("verdict=complete-clean"));
+    CHECK(no_prof_fail.count(tc.code) >= 1);
+}
+
+TEST_CASE("fab_board_limits: isolated below_min_via_pad changes verdict when confirmed", "[fab_board_limits][item373]") {
+    auto p = *lookup_fab_capability_profile("jlcpcb_2l_standard");
+    p.min_via_annular_ring_um = std::nullopt;
+    UnifiedAuditOptions opt;
+    opt.board_audit.fab_profile = p;
+    const auto bad = run_unified_board_audit(read_kicad_pcb(board_text(via(10, 10, 0.249, 0.150, 1))), nullptr, opt);
+    CHECK(bad.board_audit.fab_profile.hard_limit_findings.size() == 1);
+    CHECK(bad.board_audit.fab_profile.hard_limit_findings[0].code == "below_min_via_pad");
+    CHECK(bad.board_audit.fab_profile.board_limit_failures() == 1);
+    CHECK(bad.verdict.exit_code == kExitDrcFailed);
+    const auto ok = run_unified_board_audit(read_kicad_pcb(board_text(via(10, 10, 0.250, 0.150, 1))), nullptr, opt);
+    CHECK(ok.board_audit.fab_profile.hard_limit_findings.empty());
+    CHECK(ok.verdict.exit_code == kExitOk);
+}
+
+TEST_CASE("fab_board_limits: unconfirmed profile limits are listed without forcing drc-failed", "[fab_board_limits][item373]") {
+    const auto pth = [](const std::string& ref, double x, double y, double size, double drill, int net) {
+        std::ostringstream o;
+        o << "(pad \"1\" thru_hole circle (at 0 0) (size " << size << ' ' << size << ") (drill " << drill
+          << ") (layers \"*.Cu\" \"*.Mask\") (net " << net << " \"" << (net == 1 ? "A" : "B") << "\"))";
+        return footprint(ref, x, y, o.str());
+    };
+    const auto npth = [](const std::string& ref, double x, double y, double drill) {
+        std::ostringstream o;
+        o << "(pad \"\" np_thru_hole circle (at 0 0) (size " << drill << ' ' << drill << ") (drill " << drill
+          << ") (layers \"*.Cu\" \"*.Mask\"))";
+        return footprint(ref, x, y, o.str());
+    };
+    // Under oshpark_2l, PTH ring and hole clearances are unconfirmed (copied from JLCPCB),
+    // while track width, spacing, via drill, via pad, via ring and routed edge are confirmed.
+    struct UnconfirmedCase {
+        const char* code;
+        std::string items;
+    };
+    const auto uc = GENERATE_COPY(
+        UnconfirmedCase{"below_min_pth_annular_ring", pth("J1", 10, 10, 1.00, 0.80, 1)},
+        UnconfirmedCase{"pth_to_copper_outer", pth("J1", 10, 10, 0.90, 0.80, 1) + track(10.75, 8, 10.75, 12, 0.20, 2)},
+        UnconfirmedCase{"npth_to_copper", npth("H1", 10, 10, 1.00) + track(10.75, 8, 10.75, 12, 0.20, 1)},
+        UnconfirmedCase{"pth_to_hole",
+                        pth("J1", 10, 10, 1.20, 0.80, 1) + pth("J2", 11.20, 10, 1.20, 0.80, 1) + track(10, 10, 11.20, 10, 0.20, 1)},
+        UnconfirmedCase{"via_to_via", via(10, 10, 0.60, 0.30, 1) + via(10.45, 10, 0.60, 0.30, 1)});
+    CAPTURE(uc.code);
+    const auto run = run_audit(uc.items, "", {"--fab-profile", "oshpark_2l"});
+    CAPTURE(run.out, run.err);
+    CHECK(run.count(uc.code) >= 1);
+    CHECK(run.rc == kExitOk);
+    CHECK_THAT(run.out, ContainsSubstring("verdict=complete-clean") && ContainsSubstring("fab_limits=0"));
+    CHECK_THAT(run.json, ContainsSubstring("\"confirmed\":false,\"message\"") && !ContainsSubstring("\"confirmed\":true,\"message\""));
+    CHECK_THAT(run.json, ContainsSubstring("fab_unconfirmed_limit_findings=") && ContainsSubstring("\"confirmed_limit_failures\":0"));
+    CHECK_THAT(run.json, ContainsSubstring("\"unconfirmed_limits\":[\"min_pth_annular_ring\",\"npth_to_copper\","
+                                           "\"pth_to_copper_inner\",\"pth_to_copper_outer\",\"pth_to_hole\","
+                                           "\"via_to_copper\",\"via_to_via\"]"));
+    CHECK_THAT(run.html, ContainsSubstring("<td>no</td>"));
+
+    // Unconfirmed inner-layer hole clearances under oshpark_4l (pth_to_copper_inner and via_to_copper).
+    const std::string board4_osh = R"((kicad_pcb (version 20241229) (generator "test") (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+ (net 0 "") (net 1 "A") (net 2 "B")
+)" + kEdge + "\n" +
+                                   pth("J1", 6, 10, 0.90, 0.80, 1) + track(6.75, 8, 6.75, 12, 0.20, 2, "In1.Cu") +
+                                   via(14, 10, 0.50, 0.26, 1, "(remove_unused_layers yes) (keep_end_layers yes)") +
+                                   track(14.38, 8, 14.38, 12, 0.20, 2, "In1.Cu") + ")\n";
+    UnifiedAuditOptions opt4_osh;
+    opt4_osh.board_audit.fab_profile = *lookup_fab_capability_profile("oshpark_4l");
+    const auto res4_osh = run_unified_board_audit(read_kicad_pcb(board4_osh), nullptr, opt4_osh);
+    CHECK(findings(res4_osh.board_audit.fab_profile, "pth_to_copper_inner").size() == 1);
+    CHECK(findings(res4_osh.board_audit.fab_profile, "via_to_copper").size() == 1);
+    CHECK(res4_osh.board_audit.fab_profile.board_limit_failures() == 0);
+    CHECK(res4_osh.verdict.exit_code == kExitOk);
+
+    // Confirmed OSH Park limits (e.g. via drill < 254 um) DO force drc-failed.
+    const auto confirmed_osh = run_audit(via(10, 10, 0.60, 0.20, 1), "", {"--fab-profile", "oshpark_2l"});
+    CHECK(confirmed_osh.count("below_min_via_drill") == 1);
+    CHECK(confirmed_osh.rc == kExitDrcFailed);
+    CHECK_THAT(confirmed_osh.json, ContainsSubstring("\"confirmed\":true,\"message\"") &&
+                                       ContainsSubstring("\"confirmed_limit_failures\":1"));
+    CHECK_THAT(confirmed_osh.out, ContainsSubstring("verdict=drc-failed"));
+
+    // Under jlcpcb_8l_hdi, track width and spacing (75 um) are unconfirmed, while via drill (150 um) is confirmed.
+    const std::string board8 = R"((kicad_pcb (version 20241229) (generator "test") (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (8 "In3.Cu" signal) (10 "In4.Cu" signal) (12 "In5.Cu" signal) (14 "In6.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+ (net 0 "") (net 1 "A") (net 2 "B")
+)" + kEdge + "\n" + track(5, 5, 9, 5, 0.06, 1) + ")\n";
+    UnifiedAuditOptions opt8;
+    opt8.board_audit.fab_profile = *lookup_fab_capability_profile("jlcpcb_8l_hdi");
+    const auto res8 = run_unified_board_audit(read_kicad_pcb(board8), nullptr, opt8);
+    CHECK(findings(res8.board_audit.fab_profile, "below_min_track_width").size() == 1);
+    CHECK(res8.board_audit.fab_profile.board_limit_failures() == 0);
+    CHECK(res8.verdict.exit_code == kExitOk);
+    const FabCapabilityProfile& hdi = *opt8.board_audit.fab_profile;
+    for (const char* code : {"below_min_track_width", "fragile_sliver_connection", "copper_spacing_violation"})
+        CHECK_FALSE(hdi.finding_confirmed(code));
+    for (const char* code : {"below_min_via_drill", "copper_to_board_edge", "via_to_via"}) CHECK(hdi.finding_confirmed(code));
+}
+
+TEST_CASE("fab_board_limits: via_to_via and pth_to_hole sort their two holes by position", "[fab_board_limits][item373]") {
+    const std::string va = via(10.0, 10.0, 0.50, 0.30, 1);
+    const std::string vb = via(10.45, 10.0, 0.50, 0.30, 2);
+    const auto ra = audit(va + vb);
+    const auto rb = audit(vb + va);
+    const auto fa = findings(ra, "via_to_via"), fb = findings(rb, "via_to_via");
+    REQUIRE(fa.size() == 1);
+    REQUIRE(fb.size() == 1);
+    CHECK(fa[0].subject == "via@10.000,10.000");
+    CHECK(fa[0].other == "via@10.450,10.000");
+    CHECK(fb[0].subject == fa[0].subject);
+    CHECK(fb[0].other == fa[0].other);
+    CHECK(format_fab_profile_audit_json(ra) == format_fab_profile_audit_json(rb));
+
+    const auto pth = [](const std::string& ref, double x, double y) {
+        return footprint(ref, x, y, "(pad \"1\" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.8) (layers \"*.Cu\" \"*.Mask\") (net 1 \"A\"))");
+    };
+    const std::string pa = pth("J1", 10.0, 10.0), pb = pth("J2", 11.2, 10.0);
+    const auto rpa = audit(pa + pb), rpb = audit(pb + pa);
+    const auto fpa = findings(rpa, "pth_to_hole"), fpb = findings(rpb, "pth_to_hole");
+    REQUIRE(fpa.size() == 1);
+    REQUIRE(fpb.size() == 1);
+    CHECK(fpa[0].subject == "J1-1");
+    CHECK(fpa[0].other == "J2-1");
+    CHECK(fpb[0].subject == fpa[0].subject);
+    CHECK(fpb[0].other == fpa[0].other);
+    CHECK(format_fab_profile_audit_json(rpa) == format_fab_profile_audit_json(rpb));
+
+    // A hole with two tracks at the same distance, and one that is nearer.
+    const std::string hole = via(10, 10, 0.3, 0.2, 0);
+    const std::string left = track(9.65, 9, 9.65, 11, 0.2, 2), right = track(10.35, 9, 10.35, 11, 0.2, 1);
+    const std::string above = track(9.9, 9.68, 10.1, 9.68, 0.2, 2);
+    for (const auto& items : {hole + left + right, right + left + hole}) {
+        const auto f = findings(audit(items), "via_to_copper");
+        REQUIRE(f.size() == 1);
+        CHECK(f[0].other == "track:A");
+        CHECK(f[0].measured_um == Approx(150.0).margin(0.01));
+    }
+    for (const auto& items : {hole + right + above, above + right + hole}) {
+        const auto f = findings(audit(items), "via_to_copper");
+        REQUIRE(f.size() == 1);
+        CHECK(f[0].other == "track:B");
+        CHECK(f[0].measured_um == Approx(120.0).margin(0.01));
+    }
+
+    // Gerber via_to_via also sorts its two holes by position regardless of drill file order.
+    const auto gerber_vias = [](bool reverse) {
+        GerberPackage pkg;
+        pkg.job_path = "manifest.json";
+        pkg.job_text = R"({"manifest_version": 1, "unit": "mm", "copper_layers": ["F.Cu", "B.Cu"], "files": [
+            {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+            {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 1},
+            {"path": "v.drl", "role": "drill", "plating": "plated", "span": [0, 1]}]})";
+        const std::string cu = "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,GV373*%\n%TA.AperFunction,ViaPad*%\n"
+                               "%ADD10C,0.5*%\n%LPD*%\nD10*\nX10000000Y10000000D03*\nX10450000Y10000000D03*\nM02*\n";
+        pkg.files["f.gtl"] = "%TF.FileFunction,Copper,L1,Top*%\n" + cu;
+        pkg.files["b.gbl"] = "%TF.FileFunction,Copper,L2,Bot*%\n" + cu;
+        const std::string h1 = "X10.000Y10.000\n", h2 = "X10.450Y10.000\n";
+        pkg.files["v.drl"] = "M48\n;#@! TF.SameCoordinates,GV373\n;#@! TF.FileFunction,Plated,1,2,Via\n"
+                             "FMAT,2\nMETRIC\nT1C0.300\n%\nG90\nG05\nT1\n" +
+                             (reverse ? h2 + h1 : h1 + h2) + "M30\n";
+        return audit_gerber_fab_profile(read_gerber_package(pkg), standard_2layer_fab_profile_2026());
+    };
+    const auto g1 = findings(gerber_vias(false), "via_to_via"), g2 = findings(gerber_vias(true), "via_to_via");
+    REQUIRE(g1.size() == 1);
+    REQUIRE(g2.size() == 1);
+    CHECK(g1[0].subject == "hole#0");
+    CHECK(g1[0].other == "hole#1");
+    CHECK(g2[0].subject == "hole#1");
+    CHECK(g2[0].other == "hole#0");
+}
+
+TEST_CASE("fab_board_limits: Gerber audit reports an isolated thin track", "[fab_board_limits][item373]") {
+    const auto make_isolated = [](double width_mm, bool l_shape = false) {
+        GerberPackage pkg;
+        pkg.job_path = "manifest.json";
+        pkg.job_text = R"({"manifest_version": 1, "unit": "mm", "copper_layers": ["F.Cu"], "files": [
+            {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+            {"path": "p.gm1", "role": "profile"}]})";
+        const std::string head = "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,ISO373*%\n";
+        pkg.files["p.gm1"] = head + "%TF.FileFunction,Profile,NP*%\n%ADD10C,0.1*%\nD10*\nG01*\nX0Y0D02*\nX20000000Y0D01*\n"
+                                    "X20000000Y20000000D01*\nX0Y20000000D01*\nX0Y0D01*\nM02*\n";
+        std::ostringstream f;
+        f << head << "%TF.FileFunction,Copper,L1,Top*%\n%TA.AperFunction,Conductor*%\n%ADD10C," << width_mm
+          << "*%\n%LPD*%\nD10*\nG01*\nX5000000Y5000000D02*\nX12000000Y5000000D01*\n";
+        if (l_shape) f << "X12000000Y10000000D01*\n";
+        f << "M02*\n";
+        pkg.files["f.gtl"] = f.str();
+        return read_gerber_package(pkg);
+    };
+
+    for (const double w_mm : {0.050, 0.004}) {
+        CAPTURE(w_mm);
+        const auto res = make_isolated(w_mm);
+        const auto er = evaluate_gerber_eroded_connectivity(res, 90.0);
+        CHECK_FALSE(er.passed());
+        REQUIRE(er.sliver_findings.size() == 1);
+        CHECK(er.sliver_findings[0].code == "below_min_track_width");
+        CHECK(er.sliver_findings[0].measured_width_um == Approx(w_mm * 1000.0).margin(4.0));
+        CHECK(er.sliver_findings[0].y_um == Approx(5000.0).margin(20.0));
+
+        const auto rep = audit_gerber_fab_profile(res, standard_multilayer_fab_profile_2026());
+        CHECK_FALSE(rep.hard_limits_passed());
+        CHECK(findings(rep, "below_min_track_width").size() == 1);
+    }
+
+    for (const bool l_shape : {false, true}) {
+        CAPTURE(l_shape);
+        const auto er_ok = evaluate_gerber_eroded_connectivity(make_isolated(0.150, l_shape), 90.0);
+        CHECK(er_ok.passed());
+        CHECK(er_ok.sliver_findings.empty());
+    }
+}
+
+TEST_CASE("fab_board_limits: hole-to-copper uses the exact pad shape for rounded, oval, rotated and custom pads",
+          "[fab_board_limits][item373]") {
+    const double s2 = std::sqrt(0.5);
+    const auto prof = *lookup_fab_capability_profile("jlcpcb_2l_standard");  // via_to_copper = 200 um
+    // 1) Roundrect pad: 2x2 mm at (10,10), rratio=0.25 -> corner arc center (10.5,10.5), r=0.5 mm.
+    //    Via drill 0.2 mm (r=0.1), pad 0.3 mm. Along 45 deg from (10.5,10.5):
+    //    d=0.85 mm -> exact gap 250 um (> 200, pass), sharp bbox gap 42.9 um (false fail before fix).
+    //    d=0.75 mm -> exact gap 150 um (< 200, fail).
+    {
+        const std::string pad = footprint("U1", 10, 10, smd("1", "roundrect", 0, 0, 2, 2, 1, "(roundrect_rratio 0.25)"));
+        const auto pass = findings(audit(pad + via(10.5 + 0.85 * s2, 10.5 + 0.85 * s2, 0.3, 0.2, 2), prof), "via_to_copper");
+        CHECK(pass.empty());
+        const auto fail = findings(audit(pad + via(10.5 + 0.75 * s2, 10.5 + 0.75 * s2, 0.3, 0.2, 2), prof), "via_to_copper");
+        REQUIRE(fail.size() == 1);
+        CHECK(fail[0].measured_um == Approx(150.0).margin(1.0));
+    }
+    // 2) Oval pad: 2x1 mm at (10,10), right end arc center (10.5,10), r=0.5 mm.
+    {
+        const std::string pad = footprint("U1", 10, 10, smd("1", "oval", 0, 0, 2, 1, 1));
+        const auto pass = findings(audit(pad + via(10.5 + 0.85 * s2, 10.0 + 0.85 * s2, 0.3, 0.2, 2), prof), "via_to_copper");
+        CHECK(pass.empty());
+        const auto fail = findings(audit(pad + via(10.5 + 0.75 * s2, 10.0 + 0.75 * s2, 0.3, 0.2, 2), prof), "via_to_copper");
+        REQUIRE(fail.size() == 1);
+        CHECK(fail[0].measured_um == Approx(150.0).margin(1.0));
+    }
+    // 3) Rotated roundrect pad (45 deg): local corner arc center (0.5, 0.5) rotates to (+sqrt(0.5), 0) = (10.707107, 10).
+    {
+        const std::string pad =
+            "(footprint \"t:U1\" (layer \"F.Cu\") (at 10 10 45) (property \"Reference\" \"U1\" (at 0 0) (layer \"F.SilkS\")) "
+            "(pad \"1\" smd roundrect (at 0 0 45) (size 2 2) (layers \"F.Cu\") (roundrect_rratio 0.25) (net 1 \"A\")))\n";
+        const auto pass = findings(audit(pad + via(10.0 + s2 + 0.85, 10.0, 0.3, 0.2, 2), prof), "via_to_copper");
+        CHECK(pass.empty());
+        const auto fail = findings(audit(pad + via(10.0 + s2 + 0.75, 10.0, 0.3, 0.2, 2), prof), "via_to_copper");
+        REQUIRE(fail.size() == 1);
+        CHECK(fail[0].measured_um == Approx(150.0).margin(1.0));
+    }
+    // 4) Custom L-shaped pad: anchor 0.4x0.4 at (10,10), polygon arms extending to +2 mm in X and +2 mm in Y.
+    {
+        const std::string lpad =
+            footprint("U1", 10, 10,
+                      "(pad \"1\" smd custom (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net 1 \"A\") "
+                      "(options (clearance outline) (anchor rect)) "
+                      "(primitives (gr_poly (pts (xy -0.2 -0.2) (xy 2.0 -0.2) (xy 2.0 0.2) (xy 0.2 0.2) (xy 0.2 2.0) (xy -0.2 2.0)) "
+                      "(width 0) (fill yes))))");
+        // Via inside bounding box notch at (11.0, 11.0): exact distance to arms is 700 um > 200 -> pass.
+        CHECK(findings(audit(lpad + via(11.0, 11.0, 0.3, 0.2, 2), prof), "via_to_copper").empty());
+        // Via 150 um from protruding arm tip at x=12.0 -> (12.25, 10.0) has wall at 12.15 -> exact gap 150 um -> fail.
+        const auto fail = findings(audit(lpad + via(12.25, 10.0, 0.3, 0.2, 2), prof), "via_to_copper");
+        REQUIRE(fail.size() == 1);
+        CHECK(fail[0].measured_um == Approx(150.0).margin(1.0));
+    }
+    // 5) Via-in-pad overlap also uses exact pad shape (via outside rounded corner of roundrect SMD pad is not VIPPO).
+    {
+        const std::string pad = footprint("U1", 10, 10, smd("1", "roundrect", 0, 0, 2, 2, 1, "(roundrect_rratio 0.25)"));
+        // Corner arc center (10.5, 10.5), r=0.5. Via r=0.25 (pad 0.5, drill 0.3) at d=0.78 along 45 deg:
+        // gap to rounded corner = 30 um > 0 (pass), while sharp bbox corner overlaps by 177 um (false VIPPO before fix).
+        const auto ok = audit(pad + via(10.5 + 0.78 * s2, 10.5 + 0.78 * s2, 0.5, 0.3, 1), prof);
+        CHECK(ok.surcharge_findings.empty());
+        const auto hit = audit(pad + via(10.5 + 0.72 * s2, 10.5 + 0.72 * s2, 0.5, 0.3, 1), prof);
+        REQUIRE(hit.surcharge_findings.size() == 1);
+        CHECK(hit.surcharge_findings[0].code == "filled_capped_via_required");
+    }
+}
+
+TEST_CASE("fab_board_limits: connect pads are checked against the routed edge unless castellated", "[fab_board_limits][item373]") {
+    const auto conn = [](double x, const std::string& extra = "") {
+        std::ostringstream o;
+        o << "(pad \"1\" connect rect (at 0 0) (size 1 1) (layers \"F.Cu\") " << extra << " (net 1 \"A\"))";
+        return footprint("JP1", x, 10, o.str());
+    };
+    const auto prof = *lookup_fab_capability_profile("jlcpcb_2l_standard");
+    // 0.135 mm from left edge x=0 (pad center at x=0.635, half-width 0.5 -> edge at 0.135 mm).
+    const auto near = findings(audit(conn(0.635), prof), "copper_to_board_edge");
+    REQUIRE(near.size() == 1);
+    CHECK(near[0].measured_um == Approx(135.0).margin(0.5));
+    // 0.205 mm from edge -> passes.
+    CHECK(findings(audit(conn(0.705), prof), "copper_to_board_edge").empty());
+    // Castellated connect pad -> exempt and listed in limits_not_checked.
+    const auto cast = audit(conn(0.635, "(property pad_prop_castellated)"), prof);
+    CHECK(findings(cast, "copper_to_board_edge").empty());
+    CHECK(gap(cast, "min_copper_to_routed_edge", "Castellated") != nullptr);
+}
+
+TEST_CASE("fab_board_limits: a slot is measured with its real shape", "[fab_board_limits][item373]") {
+    const auto prof = *lookup_fab_capability_profile("jlcpcb_2l_standard");  // PTH: 280 um to copper, 450 um to a hole
+    const auto slot = [](const std::string& ref, double x, double y, const std::string& at, const std::string& drill) {
+        return footprint(ref, x, y, "(pad \"1\" thru_hole oval (at 0 0" + at + ") (size 4.3 4.3) (drill oval " + drill +
+                                        ") (layers \"*.Cu\") (net 1 \"A\"))");
+    };
+    // The slot is 3.6 mm along x and 1 mm along y, thus its walls are at 10 +- 1.8 and 10 +- 0.5 mm.
+    const std::string along_x = GENERATE_COPY(slot("J1", 10, 10, "", "3.6 1"), slot("J1", 10, 10, " 90", "1 3.6"));
+    CHECK(findings(audit(along_x + track(9, 10.88, 11, 10.88, 0.2, 2), prof), "pth_to_copper_outer").empty());
+    const auto side = findings(audit(along_x + track(9, 10.87, 11, 10.87, 0.2, 2), prof), "pth_to_copper_outer");
+    REQUIRE(side.size() == 1);
+    CHECK(side[0].measured_um == Approx(270.0).margin(0.01));
+    CHECK(findings(audit(along_x + track(12.18, 9, 12.18, 11, 0.2, 2), prof), "pth_to_copper_outer").empty());
+    const auto end = findings(audit(along_x + track(12.17, 9, 12.17, 11, 0.2, 2), prof), "pth_to_copper_outer");
+    REQUIRE(end.size() == 1);
+    CHECK(end[0].measured_um == Approx(270.0).margin(0.01));
+
+    // An arc of copper about the center of the slot: its near side is 0.27 mm from the end of the slot.
+    const auto near_arc = findings(audit(along_x + arc(10, 10, 2.17, -40, 40, 0.2, 2), prof), "pth_to_copper_outer");
+    REQUIRE(near_arc.size() == 1);
+    CHECK(near_arc[0].measured_um == Approx(270.0).margin(0.01));
+    CHECK(findings(audit(along_x + arc(10, 10, 2.18, -40, 40, 0.2, 2), prof), "pth_to_copper_outer").empty());
+
+    // The wall of a round hole of 0.8 mm, 0.45 mm or 0.44 mm from the side and from the end of the slot.
+    const auto round = [](double x, double y) {
+        return footprint("J2", x, y, "(pad \"1\" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.8) (layers \"*.Cu\") (net 1 \"A\"))");
+    };
+    CHECK(findings(audit(along_x + round(10, 11.35), prof), "pth_to_hole").empty());
+    CHECK(findings(audit(along_x + round(12.65, 10), prof), "pth_to_hole").empty());
+    for (const auto& hole : {round(10, 11.34), round(12.64, 10)}) {
+        const auto close = findings(audit(along_x + hole, prof), "pth_to_hole");
+        REQUIRE(close.size() == 1);
+        CHECK(close[0].measured_um == Approx(440.0).margin(0.01));
+    }
+}
+
+// The result of the Gerber check for one island, with a limit of 90 um. `points` are in mm. With `region` false they are
+// the center line of a round track, and one point is a round pad.
+FabErodedConnectivityReport gerber_island(const std::vector<std::pair<double, double>>& points, double width_mm, bool region) {
+    GerberPackage pkg;
+    pkg.job_path = "manifest.json";
+    pkg.job_text = R"({"manifest_version": 1, "unit": "mm", "copper_layers": ["F.Cu"], "files": [
+        {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0}]})";
+    std::ostringstream f;
+    f << "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%ADD10C," << width_mm << "*%\n%LPD*%\nD10*\nG01*\n";
+    if (points.size() == 1) f << "X5000000Y5000000D03*\n";
+    if (region) f << "G36*\n";
+    for (std::size_t i = 0; i < points.size(); ++i)
+        f << 'X' << std::llround(points[i].first * 1e6) << 'Y' << std::llround(points[i].second * 1e6)
+          << (i == 0 ? "D02*\n" : "D01*\n");
+    if (region) f << 'X' << std::llround(points[0].first * 1e6) << 'Y' << std::llround(points[0].second * 1e6) << "D01*\nG37*\n";
+    f << "M02*\n";
+    pkg.files["f.gtl"] = f.str();
+    return evaluate_gerber_eroded_connectivity(read_gerber_package(pkg), 90.0);
+}
+
+// The width that the Gerber check reports for the island, or 90 if it has no finding. The different check for a narrow
+// bridge can give false findings up to 6 um above the limit. `skip_bridges` ignores them.
+double gerber_width(const std::vector<std::pair<double, double>>& points, double width_mm, bool region, bool skip_bridges = false) {
+    auto slivers = gerber_island(points, width_mm, region).sliver_findings;
+    if (skip_bridges) std::erase_if(slivers, [](const FabSliverFinding& f) { return f.code == "fragile_sliver_connection"; });
+    REQUIRE(slivers.size() < 2);
+    if (slivers.empty()) return 90.0;
+    CHECK(slivers[0].code == "below_min_track_width");
+    return slivers[0].measured_width_um;
+}
+
+std::vector<std::pair<double, double>> turned(std::vector<std::pair<double, double>> points, double angle) {
+    for (auto& [x, y] : points)
+        std::tie(x, y) = std::pair{5 + x * std::cos(angle) - y * std::sin(angle), 5 + x * std::sin(angle) + y * std::cos(angle)};
+    return points;
+}
+
+TEST_CASE("fab_board_limits: an isolated Gerber island at the limit passes in each direction", "[fab_board_limits][item373]") {
+    const auto width = [](const std::vector<std::pair<double, double>>& points, double width_mm, bool region) { return gerber_width(points, width_mm, region); };
+    const double angle = GENERATE(0.0, 10.0, 33.0, 45.0, 71.0) * std::numbers::pi / 180.0;
+    CAPTURE(angle);
+    const auto turn = [&](std::vector<std::pair<double, double>> points) { return turned(std::move(points), angle); };
+    const auto straight = turn({{0, 0}, {1.7, 0}});
+    // A bend is wider than its track, and it can stay when the track disappears.
+    const auto bent = turn({{0, 0}, {1.7, 0}, {1.7, 1.3}});
+    CHECK(width(straight, 0.0900, false) == 90.0);
+    CHECK(width(straight, 0.0904, false) == 90.0);
+    CHECK(width(bent, 0.1000, false) == 90.0);
+    for (const auto& points : {straight, bent}) {
+        CHECK(width(points, 0.0895, false) == Approx(89.5).margin(0.02));
+        CHECK(width(points, 0.0750, false) == Approx(75.0).margin(0.02));
+        CHECK(width(points, 0.0020, false) == Approx(2.0).margin(0.02));
+    }
+    CHECK(width(turn({{0, 0}, {0.015, 0}}), 0.0020, false) == Approx(2.0).margin(0.02));  // its sides are shorter than the limit
+    // A closed track has an outline and a hole.
+    CHECK(width(turn({{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0}}), 0.0750, false) == Approx(75.0).margin(0.02));
+    // Draw a mesh in one stroke. The diagonal closes the fifth cell without retracing an edge.
+    const auto mesh = turn({{0, 0.5}, {1, 0.5}, {1, 0}, {0.5, 0}, {0, 0}, {0, 1}, {1, 1}, {1, 0.5}, {0.5, 0}, {0.5, 1}});
+    CHECK(gerber_width(mesh, 0.0800, false, true) == Approx(80.0).margin(0.02));
+    for (const double wide : {0.1782, 0.1800, 0.1818}) CHECK(gerber_width(mesh, wide, false, true) == 90.0);
+    CHECK(width({{5, 5}}, 0.0900, false) == 90.0);
+    CHECK(width({{5, 5}}, 0.0890, false) == Approx(89.0).margin(0.4));
+    // The widest circle in a triangle with sides of 0.3, 0.4 and 0.5 mm has a diameter of 0.2 mm.
+    const auto triangle = [&](double scale) {
+        return turn({{0, 0}, {0.3 * scale, 0}, {0, 0.4 * scale}});
+    };
+    CHECK(width(triangle(0.451), 0.1, true) == 90.0);
+    CHECK(width(triangle(0.400), 0.1, true) == Approx(80.0).margin(0.1));
+}
+
+TEST_CASE("fab_board_limits: the width of a Gerber island is the width of its widest place", "[fab_board_limits][item373]") {
+    using Points = std::vector<std::pair<double, double>>;
+    const double angle = GENERATE(0.0, 17.0, 45.0, 71.0) * std::numbers::pi / 180.0;
+    CAPTURE(angle);
+    const auto region = [&](Points points) { return gerber_width(turned(std::move(points), angle), 0.1, true, true); };
+    // The largest circle in a star goes through its inner corners.
+    for (const int arms : {3, 4, 5}) {
+        const auto star = [&](double diameter) {
+            Points points;
+            for (int i = 0; i < 2 * arms; ++i) {
+                const double r = i % 2 == 0 ? 0.6 : 0.5 * diameter, a = std::numbers::pi * i / arms;
+                points.emplace_back(r * std::cos(a), r * std::sin(a));
+            }
+            return region(points);
+        };
+        CAPTURE(arms);
+        for (const double wide : {0.0901, 0.100, 0.160, 0.1782, 0.1800, 0.1818, 0.200}) CHECK(star(wide) == 90.0);
+        for (const double narrow : {0.0890, 0.080, 0.030}) CHECK(star(narrow) == Approx(1000.0 * narrow).margin(0.1));
+    }
+    // The copper that stays between 3 round clearances with a radius of 0.5 mm. `r` is the largest circle.
+    const auto between = [&](double r) {
+        Points points;
+        for (int k = 0; k < 3; ++k) {
+            const double to_center = 2.0 * std::numbers::pi * k / 3.0;
+            for (int i = -50; i <= 50; ++i) {
+                const double a = to_center + std::numbers::pi - i * 0.01;
+                points.emplace_back((0.5 + r) * std::cos(to_center) + 0.5 * std::cos(a),
+                                    (0.5 + r) * std::sin(to_center) + 0.5 * std::sin(a));
+            }
+        }
+        return region(points);
+    };
+    CHECK(between(0.046) == 90.0);
+    CHECK(between(0.040) == Approx(80.0).margin(0.1));
+    // A strip of 1 mm that is 0.08 mm wide at one end. Only the other end can have the minimum width.
+    CHECK(region({{0, 0}, {1, 0}, {1, 0.1}, {0, 0.08}}) == 90.0);
+    CHECK(region({{0, 0}, {1, 0}, {1, 0.085}, {0, 0.07}}) == Approx(84.5).margin(0.5));
+
+    // The place where narrow tracks cross is wide, but the tracks are not.
+    const auto cross = [&](double w) {
+        const double h = 0.5 * w;
+        return region({{-h, -0.5}, {h, -0.5}, {h, -h}, {0.5, -h}, {0.5, h}, {h, h}, {h, 0.5}, {-h, 0.5}, {-h, h}, {-0.5, h}, {-0.5, -h}, {-h, -h}});
+    };
+    CHECK(cross(0.080) == Approx(80.0).margin(0.02));
+    for (const double wide : {0.0901, 0.1782, 0.1800, 0.1818}) CHECK(cross(wide) == 90.0);
+    // A long straight side is opposite to the junction of a T.
+    const auto tee = [&](double w) {
+        const double h = 0.5 * w;
+        return region({{-1, -h}, {1, -h}, {1, h}, {h, h}, {h, 1}, {-h, 1}, {-h, h}, {-1, h}});
+    };
+    CHECK(tee(0.080) == Approx(80.0).margin(0.02));
+    CHECK(tee(0.0890) == Approx(89.0).margin(0.02));
+    for (const double wide : {0.0901, 0.1782, 0.1800, 0.1818}) CHECK(tee(wide) == 90.0);
+    // Three junctions at 1/4, 1/2 and 3/4 of the long side.
+    CHECK(region({{-1, -0.04}, {1, -0.04}, {1, 0.04}, {0.54, 0.04}, {0.54, 0.3}, {0.46, 0.3}, {0.46, 0.04}, {0.04, 0.04}, {0.04, 0.3},
+                  {-0.04, 0.3}, {-0.04, 0.04}, {-0.46, 0.04}, {-0.46, 0.3}, {-0.54, 0.3}, {-0.54, 0.04}, {-1, 0.04}}) == Approx(80.0).margin(0.02));
+    // A short edge opposite to the junction has large circles only.
+    CHECK(region({{-1, -0.04}, {-0.005, -0.04}, {-0.005, -0.039}, {0.005, -0.039}, {0.005, -0.04}, {1, -0.04}, {1, 0.04}, {0.04, 0.04},
+                  {0.04, 1}, {-0.04, 1}, {-0.04, 0.04}, {-1, 0.04}}) == Approx(80.0).margin(0.2));
+    // An island with a narrow track and a track that is wide enough is not too narrow in each place.
+    CHECK(region({{0, -0.04}, {1, -0.04}, {1, -0.046}, {1.5, -0.046}, {1.5, 0.046}, {1, 0.046}, {1, 0.04}, {0, 0.04}}) == 90.0);
+    // A narrow track is not reported if its island has a place that is 2 times as wide.
+    const auto pad = [&](double size) {
+        const double h = 0.5 * size;
+        return region({{0, -0.03}, {1, -0.03}, {1, -h}, {1 + size, -h}, {1 + size, h}, {1, h}, {1, 0.03}, {0, 0.03}});
+    };
+    CHECK(pad(0.125) == 90.0);
+    CHECK(pad(0.1212) == 90.0);
+    CHECK(pad(0.1188) == Approx(60.0).margin(0.02));
+    CHECK(pad(0.115) == Approx(60.0).margin(0.02));
+    const auto sharp = turned({{0, 0}, {2, 0}, {0.2, 0.5}}, angle);
+    CHECK(gerber_width(sharp, 0.080, false) == Approx(80.0).margin(0.3));
+    CHECK(gerber_width(sharp, 0.090, false) == 90.0);
+    // A track with a radius of 1 mm that consists of short segments, and a long track with rough sides.
+    Points curve, rough;
+    for (int i = 0; i < 30; ++i) curve.emplace_back(std::cos(i / 9.0), std::sin(i / 9.0));
+    CHECK(gerber_width(turned(curve, angle), 0.080, false) == Approx(80.0).margin(0.3));
+    CHECK(gerber_width(turned(curve, angle), 0.090, false) == 90.0);
+    for (int i = 0; i <= 400; ++i) rough.emplace_back(0.01 * i, i % 2 ? 0.004 : 0.0);
+    for (int i = 400; i >= 0; --i) rough.emplace_back(0.01 * i, 0.08);
+    CHECK(region(rough) == Approx(78.0).margin(3.0));
+    // The longer part has a point.
+    CHECK(region({{0, -0.04}, {3, -0.04}, {7, 0}, {3, 0.04}, {0, 0.04}}) == Approx(80.0).margin(0.1));
+}
+
+TEST_CASE("fab_board_limits: the width check of a long Gerber island bounds the number of search squares", "[fab_board_limits][item373]") {
+    // Use a long diagonal so that a bound based on the square size alone subdivides the whole track.
+    constexpr double kAngle = std::numbers::pi / 6.0;
+    // A track below the limit needs a second search for a wide junction or a pad.
+    constexpr std::int64_t kSquaresPerSearch = 150000;
+    const double width = GENERATE(0.0600, 0.0891, 0.0900, 0.0909, 0.1200, 0.1782, 0.1791, 0.1800, 0.1809, 0.1818);
+    CAPTURE(width);
+    const double h = 0.5 * width;
+    const auto check = [&](const std::vector<std::pair<double, double>>& points, bool region) {
+        const auto report = gerber_island(turned(points, kAngle), width, region);
+        CAPTURE(points.size(), region);
+        CHECK(report.width_check_squares < (width < 0.0900 ? 2 : 1) * kSquaresPerSearch);
+        const auto narrow = std::count_if(report.sliver_findings.begin(), report.sliver_findings.end(), [&](const FabSliverFinding& f) {
+            if (f.code != "below_min_track_width") return false;
+            CHECK(f.measured_width_um == Approx(1000.0 * width).margin(0.5));
+            return true;
+        });
+        CHECK(narrow == (width < 0.0896 ? 1 : 0));
+    };
+    check({{0, 0}, {400, 0}}, false);
+    check({{0, 0}, {200, 0}, {200, 200}}, false);
+    check({{0, -h}, {400, -h}, {400, h}, {0, h}}, true);
+    // The part with a point is longer than the part with parallel sides, so the search measures the island.
+    check({{0, -h}, {190, -h}, {400, 0}, {190, h}, {0, h}}, true);
+}
+
+TEST_CASE("fab_board_limits: a trapezoid pad has the shape and the direction of KiCad", "[fab_board_limits][item373]") {
+    auto prof = *lookup_fab_capability_profile("jlcpcb_2l_standard");  // 200 um from an unplated hole to copper
+    const auto board = [](double dx, double dy, double angle, const std::string& layer, double hole_x, double hole_y) {
+        std::ostringstream o;
+        o << "(footprint \"t:P1\" (layer \"" << layer << "\") (at 10 10) (property \"Reference\" \"P1\" (at 0 0) (layer \"F.SilkS\")) "
+          << "(pad \"1\" smd trapezoid (at 0 0 " << angle << ") (size 1.4 2) (rect_delta " << dx << ' ' << dy << ") (layers \""
+          << layer << "\") (net 1 \"A\")))\n";
+        return o.str() + footprint("H1", 10 + hole_x, 10 + hole_y,
+                                   "(pad \"\" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers \"*.Cu\" \"*.Mask\"))");
+    };
+    SECTION("the corners agree with KiCad 10.0.9") {
+        struct Row {
+            double dx, dy, angle;
+            std::string layer;  // "" is a plated hole of 0.5 mm with an offset
+            std::vector<Vec2> corners;  // from the center of the pad position, in um
+        };
+        const auto row = GENERATE(values<Row>({
+            {0.4, 0, 0, "F.Cu", {{-700, -1200}, {700, -800}, {700, 800}, {-700, 1200}}},
+            {0.4, 0, 90, "F.Cu", {{-1200, 700}, {-800, -700}, {800, -700}, {1200, 700}}},
+            {0, 0.4, 0, "F.Cu", {{-500, -1000}, {500, -1000}, {900, 1000}, {-900, 1000}}},
+            {0, 0.4, 90, "F.Cu", {{-1000, 500}, {-1000, -500}, {1000, -900}, {1000, 900}}},
+            {0.4, 0, 90, "B.Cu", {{-1200, 700}, {-800, -700}, {800, -700}, {1200, 700}}},
+            {0, 0.4, 90, "B.Cu", {{-1000, 500}, {-1000, -500}, {1000, -900}, {1000, 900}}},
+            {0.4, 0, 30, "B.Cu", {{-1206.2, -689.2}, {206.2, -1042.8}, {1006.2, 342.8}, {-6.2, 1389.2}}},
+            {0, -0.4, 215, "F.Cu", {{1310.8, 302.9}, {-163.7, 1335.4}, {-983.2, -532.4}, {-164.0, -1105.9}}},
+            {0.3, 0.4, 30, "F.Cu", {{-1008.0, -745.9}, {8.0, -986.1}, {1204.4, 286.1}, {-204.4, 1445.9}}},
+            {0.4, 0, 90, "", {{-1000, 400}, {-600, -1000}, {1000, -1000}, {1400, 400}}},
+            {0, 0.4, 30, "", {{-573.2, -592.8}, {292.8, -1092.8}, {1639.2, 439.2}, {80.4, 1339.2}}}}));
+        CAPTURE(row.dx, row.dy, row.angle, row.layer);
+        std::ostringstream o;
+        o << "(pad \"1\" " << (row.layer.empty() ? "thru_hole" : "smd") << " trapezoid (at 0 0 " << row.angle
+          << ") (size 1.4 2) (rect_delta " << row.dx << ' ' << row.dy << ") "
+          << (row.layer.empty() ? "(drill 0.5 (offset 0.3 0.2)) (layers \"*.Cu\")" : "(layers \"" + row.layer + "\")") << " (net 1 \"A\"))";
+        const KiCadPcb pcb = read_kicad_pcb(board_text(footprint("P1", 10, 10, o.str())));
+        const auto shapes = detail::exact_pad_geometry(pcb).at(&pcb.footprints.at(0).pads.at(0)).shapes;
+        REQUIRE(shapes.size() == 1);
+        REQUIRE(shapes[0].pts.size() == 4);
+        for (std::size_t i = 0; i < 4; ++i) {
+            CAPTURE(i);
+            CHECK(shapes[0].pts[i].x - 10000.0 == Approx(row.corners[i].x).margin(0.06));
+            CHECK(shapes[0].pts[i].y - 10000.0 == Approx(row.corners[i].y).margin(0.06));
+        }
+    }
+    SECTION("the wide end is at +Y for a positive second number") {
+        const auto narrow = run_audit(board(0, 1, 0, "F.Cu", 0.95, -1.67), kLooseProject);
+        CHECK(narrow.count("npth_to_copper") == 0);
+        CHECK(narrow.rc != 3);
+        const auto wide = run_audit(board(0, 1, 0, "F.Cu", 0.95, 1.67), kLooseProject);
+        CHECK(wide.count("npth_to_copper") == 1);
+        CHECK(wide.rc == 3);
+    }
+    SECTION("the distance to a hole agrees with the DRC of KiCad 10.0.9") {
+        struct Row {
+            double dx, dy, angle;
+            std::string layer;
+            double hole_y, kicad_um;
+        };
+        const auto row = GENERATE(values<Row>({
+            {0, 1, 0, "F.Cu", 1.67, 170.0}, {0, 1, 0, "F.Cu", -1.67, 505.7}, {0, 1, 30, "F.Cu", 1.67, 421.3},
+            {0, 1, 30, "F.Cu", -1.67, 791.0}, {0, 1, 215, "B.Cu", 1.67, 412.9}, {0, 1, 215, "B.Cu", -1.67, 64.5},
+            {0, -1, 0, "F.Cu", 1.67, 505.7}, {0, -1, 0, "F.Cu", -1.67, 170.0}, {0, -1, 90, "B.Cu", 1.67, 792.4},
+            {0, -1, 215, "B.Cu", -1.67, 794.8}, {0.5, 0, 0, "F.Cu", 1.67, 450.5}, {0.5, 0, 90, "B.Cu", 1.67, 470.0},
+            {-0.5, 0, 90, "B.Cu", 1.67, 490.4}, {-0.5, 0, 215, "B.Cu", 1.67, 299.3}, {0.3, 0.4, 0, "F.Cu", 1.67, 317.1},
+            {0.3, 0.4, 0, "F.Cu", -1.67, 435.4}, {0.3, 0.4, 30, "F.Cu", -1.67, 654.7}, {0.3, 0.4, 90, "B.Cu", 1.67, 292.9},
+            {0.3, 0.4, 215, "B.Cu", 1.67, 426.0}, {0.3, 0.4, 215, "B.Cu", -1.67, 379.7}}));
+        CAPTURE(row.dx, row.dy, row.angle, row.layer, row.hole_y);
+        prof.npth_to_copper_um = 900.0;
+        const auto hits = findings(audit(board(row.dx, row.dy, row.angle, row.layer, 0.95, row.hole_y), prof), "npth_to_copper");
+        REQUIRE(hits.size() == 1);
+        CHECK(hits[0].measured_um == Approx(row.kicad_um).margin(0.1));
+    }
+    SECTION("copper spacing and the board edge use the same shape") {
+        // The wide end goes to x = 11.2 mm at y = 11 mm, and the narrow end goes to x = 10.2 mm at y = 9 mm.
+        const std::string pad = board(0, 1, 0, "F.Cu", 5, 5);
+        CHECK(findings(audit(pad + track(11.35, 10.95, 11.35, 12, 0.1, 2), prof), "copper_spacing_violation").empty());
+        const auto near = findings(audit(pad + track(11.33, 10.95, 11.33, 12, 0.1, 2), prof), "copper_spacing_violation");
+        REQUIRE(near.size() == 1);
+        CHECK(near[0].measured_um == Approx(80.0).margin(0.1));
+        CHECK(findings(audit(pad + track(11.0, 8, 11.0, 9.05, 0.1, 2), prof), "copper_spacing_violation").empty());
+        const auto edge = [](double right) {
+            return "(gr_rect (start 0 0) (end " + std::to_string(right) + " 20) (stroke (width 0.05) (type solid)) (fill none) (layer \"Edge.Cuts\"))";
+        };
+        const auto pad_only = pad.substr(0, pad.find('\n') + 1);
+        const auto close = findings(audit(pad_only, prof, edge(11.3)), "copper_to_board_edge");
+        REQUIRE(close.size() == 1);
+        CHECK(close[0].measured_um == Approx(100.0).margin(0.1));
+        CHECK(close[0].y_um > 10900.0);
     }
 }

@@ -520,6 +520,32 @@ class TestFabOutputFiveFaults(unittest.TestCase):
             self.assertFalse(rep["geometry_ok"])
             self.assertEqual([o["net"] for o in rep["opens"]], ["SIG_A"])
 
+    def test_isolated_thin_track_rejects_the_package_with_and_without_a_profile(self):
+        # (track width in mm, profile, exit code). The reference profile has a limit of 90 um. The supplier does not
+        # confirm the limit of 75 um of jlcpcb_8l_hdi.
+        for width, profile, rc in ((0.05, None, 2), (0.10, None, 0), (0.05, "jlcpcb_2l_standard", 2),
+                                   (0.05, "jlcpcb_8l_hdi", 2), (0.08, "jlcpcb_8l_hdi", 0)):
+            with self.subTest(width=width, profile=profile), tempfile.TemporaryDirectory() as tmp:
+                gdir, ipc = _write_two_net_fixture(tmp)
+                path = os.path.join(gdir, "f.gtl")
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                track = f"%TD*%\n%ADD20C,{width:.6f}*%\nD20*\nG01*\nX5000000Y16000000D02*\nX15000000Y16000000D01*\nM02*\n"
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text.replace("M02*\n", track))
+                out = os.path.join(tmp, "report.json")
+                args = ["--gerber-dir", gdir, "--ipcd356", ipc, "--hyperroute", self.hr, "--second-checker", "none", "--json", out]
+                self.assertEqual(foc.main(args + (["--fab-profile", profile] if profile else [])), rc)
+                with open(out, encoding="utf-8") as f:
+                    rep = json.load(f)
+                self.assertEqual(rep["geometry_ok"], rc == 0)
+                self.assertEqual(rep["opens"] + rep["shorts"] + rep["eroded_opens"], [])
+                slivers = rep["fragile_sliver_connections"]
+                self.assertEqual([s["code"] for s in slivers], ["below_min_track_width"] if rc else [])
+                for s in slivers:
+                    self.assertEqual(s["layer"], "F.Cu")
+                    self.assertAlmostEqual(s["measured_width_um"], 1000.0 * width, delta=0.5)
+
     def test_cli_usage_and_error_paths(self):
         self.assertEqual(foc.main(["--tol-um", "-1", "--gerber-dir", "x", "--ipcd356", "y"]), 64)
         self.assertEqual(foc.main([]), 64)

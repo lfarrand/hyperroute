@@ -10,6 +10,7 @@
 #include <limits>
 #include <locale>
 #include <map>
+#include <numbers>
 #include <numeric>
 #include <queue>
 #include <set>
@@ -180,6 +181,13 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
         p.min_copper_to_routed_edge_um = row.routed_edge;
         p.min_copper_to_vcut_edge_um = row.vcut_edge;
         p.ring_and_drill_min_layers = 2;
+        if (p.id == "jlcpcb_8l_hdi") {
+            p.unconfirmed_limits = {"min_track_width", "min_copper_spacing"};
+        } else if (p.id.rfind("oshpark", 0) == 0) {
+            p.unconfirmed_limits = {"min_pth_annular_ring", "pth_to_copper_outer", "pth_to_copper_inner",
+                                    "npth_to_copper",       "pth_to_hole",         "via_to_via",
+                                    "via_to_copper"};
+        }
         if (p.id.rfind("2026-", 0) != 0) set_supplier_via_protection(p);
         return p;
     }
@@ -198,12 +206,26 @@ void set_supplier_via_protection(FabCapabilityProfile& profile) {
     }
 }
 
+namespace {
+
+// The name in unconfirmed_limits of the limit that a finding compares.
+std::string_view finding_limit_name(std::string_view code) {
+    if (code == "fragile_sliver_connection") return "min_track_width";
+    if (code == "copper_spacing_violation") return "min_copper_spacing";
+    if (code == "copper_to_board_edge") return "min_copper_to_routed_edge";
+    constexpr std::string_view below = "below_";  // for example below_min_via_drill
+    return code.starts_with(below) ? code.substr(below.size()) : code;
+}
+
+}  // namespace
+
+bool FabCapabilityProfile::finding_confirmed(std::string_view code) const {
+    return limit_confirmed(finding_limit_name(code));
+}
+
 int FabProfileAuditReport::board_limit_failures() const {
-    static const std::set<std::string> codes = {
-        fab_finding_code_name(FabFindingCode::BelowMinTrackWidth), fab_finding_code_name(FabFindingCode::BelowMinViaAnnularRing),
-        fab_finding_code_name(FabFindingCode::CopperSpacingViolation), fab_finding_code_name(FabFindingCode::CopperToBoardEdge)};
     return static_cast<int>(std::count_if(hard_limit_findings.begin(), hard_limit_findings.end(),
-                                          [](const FabLimitFinding& f) { return codes.contains(f.code); }));
+                                          [this](const FabLimitFinding& f) { return profile.finding_confirmed(f.code); }));
 }
 
 int FabProfileAuditReport::unchecked_limits() const {
@@ -477,14 +499,18 @@ struct BoundaryEdgeIndex {
         return inside;
     }
 
-    double unsigned_dist(Vec2 p) const {
+    // `nearest` gets the number of the nearest edge.
+    double unsigned_dist(Vec2 p, std::size_t* nearest = nullptr) const {
         if (edges.empty()) return std::numeric_limits<double>::infinity();
+        double best = std::numeric_limits<double>::infinity();
+        const auto visit_edge = [&](std::size_t ei) {
+            const double d = dist_point_segment(p, edges[ei].a, edges[ei].b);
+            if (d >= best) return;
+            best = d;
+            if (nearest) *nearest = ei;
+        };
         if (!use_grid) {
-            double best = std::numeric_limits<double>::infinity();
-            for (const auto& e : edges) {
-                const double d = dist_point_segment(p, e.a, e.b);
-                if (d < best) best = d;
-            }
+            for (std::size_t ei = 0; ei < edges.size(); ++ei) visit_edge(ei);
             return best;
         }
         ++gen;
@@ -494,7 +520,6 @@ struct BoundaryEdgeIndex {
         }
         const int cx = std::clamp(static_cast<int>(std::floor((p.x - x0) / cell_w)), 0, nx - 1);
         const int cy = std::clamp(static_cast<int>(std::floor((p.y - y0) / cell_h)), 0, ny - 1);
-        double best = std::numeric_limits<double>::infinity();
         const int max_ring = std::max(std::max(cx, nx - 1 - cx), std::max(cy, ny - 1 - cy));
 
         auto cell_box_dist = [&](int gx, int gy) -> double {
@@ -512,9 +537,7 @@ struct BoundaryEdgeIndex {
             for (std::uint32_t ei : grid[static_cast<std::size_t>(gy * nx + gx)]) {
                 if (stamp[ei] == gen) continue;
                 stamp[ei] = gen;
-                const auto& e = edges[ei];
-                const double d = dist_point_segment(p, e.a, e.b);
-                if (d < best) best = d;
+                visit_edge(ei);
             }
         };
 
@@ -553,12 +576,18 @@ struct BoundaryEdgeIndex {
     }
 
     // known_inside: +1 = known strictly inside, -1 = known strictly outside, 0 = unknown.
-    double signed_dist(Vec2 p, int known_inside = 0) const {
-        const double ud = unsigned_dist(p);
+    double signed_dist(Vec2 p, int known_inside = 0, std::size_t* nearest = nullptr) const {
+        const double ud = unsigned_dist(p, nearest);
         if (known_inside > 0) return ud;
         if (known_inside < 0) return -ud;
         const bool inside = fast_point_in_island(p);
         return inside ? ud : -ud;
+    }
+
+    Vec2 closest_point(std::size_t ei, Vec2 p) const {
+        const auto& e = edges[ei];
+        const Vec2 d = e.b - e.a;
+        return e.a + d * std::clamp(dot(p - e.a, d) / dot(d, d), 0.0, 1.0);
     }
 };
 
@@ -1152,6 +1181,125 @@ BottleneckPoint locate_sliver_bottleneck(const GerberCopperIsland& isl, const Er
     return {best_pt, std::max(0.0, 2.0 * best_sd)};
 }
 
+// The Gerber reader changes a circle to a polygon that is at most 0.2 um smaller on each side.
+constexpr double kPolygonWidthErrorUm = 0.4;
+constexpr double kTouchUm = 1e-6;
+
+// The widest circle in an island, with a radius of at most goal_r. The search divides the box of the island into squares
+// and ignores a square that cannot contain the center of a circle that is more than kStopUm larger. Thus it finds the
+// widest place of each shape. With `only_goal` it only looks for a circle with the radius goal_r.
+// For any two boundary segments, a circle inside the copper has radius at most the mean distance from its center to
+// those segments. Distance to a segment is convex, so the maximum mean over a square occurs at a corner. Between the
+// parallel sides of a track the mean is constant. This bound avoids subdividing the full length down to kStopUm.
+BottleneckPoint widest_circle(const BoundaryEdgeIndex& index, double goal_r, bool only_goal, std::int64_t& square_count, BottleneckPoint start = {}) {
+    constexpr double kStopUm = 0.05;
+    struct Square {
+        double bound, half;
+        Vec2 center;
+        bool operator<(const Square& other) const { return bound < other.bound; }
+    };
+    std::priority_queue<Square> squares;
+    double best_r = 0.5 * start.width_um;
+    Vec2 best_pos = start.pos_um;
+    const auto try_center = [&](Vec2 center, std::size_t* nearest = nullptr) {
+        const double r = index.signed_dist(center, 0, nearest);
+        if (r > best_r) std::tie(best_r, best_pos) = std::tie(r, center);
+        return r;
+    };
+    const auto corners = [](double half) {
+        return std::array{Vec2{-half, -half}, Vec2{half, -half}, Vec2{-half, half}, Vec2{half, half}};
+    };
+    const auto add = [&](Vec2 center, double half) {
+        ++square_count;
+        std::size_t near = 0, opposite = 0;
+        const double r = try_center(center, &near);
+        const double bound = r + half * std::numbers::sqrt2;
+        const auto useful = [&](double largest) { return largest > (only_goal ? goal_r : best_r + kStopUm); };
+        if (!useful(bound)) return;
+        if (r > 0.0) {
+            const Vec2 touch = index.closest_point(near, center);
+            // Reflect the nearest point across the center to look for the other side of a track.
+            index.unsigned_dist(center * 2.0 - touch, &opposite);
+            // Between two parallel sides, this is the center of the widest circle.
+            if (only_goal) try_center((touch + index.closest_point(opposite, center)) * 0.5);
+            double smallest = std::numeric_limits<double>::infinity(), largest = 0.0;
+            for (const Vec2 step : corners(half)) {
+                const Vec2 corner = center + step;
+                const auto distance = [&](std::size_t ei) { return norm(index.closest_point(ei, corner) - corner); };
+                const double mean = 0.5 * (distance(near) + distance(opposite));
+                smallest = std::min(smallest, mean);
+                largest = std::max(largest, mean);
+            }
+            // Keep the original sampling order at pointed ends. Pruning there within kStopUm can change the
+            // reported width and position. For a measurement, prune only where the mean stays constant.
+            if ((only_goal || largest - smallest <= kTouchUm) && !useful(largest)) return;
+        }
+        squares.push({bound, half, center});
+    };
+    const Box& box = index.island->bbox_um;
+    add({0.5 * (box.x0 + box.x1), 0.5 * (box.y0 + box.y1)}, 0.5 * std::max(box.x1 - box.x0, box.y1 - box.y0));
+    while (best_r < goal_r && !squares.empty() && squares.top().bound > best_r + kStopUm) {
+        const Square square = squares.top();
+        squares.pop();
+        for (const Vec2 step : corners(0.5 * square.half)) add(square.center + step, 0.5 * square.half);
+    }
+    return {best_pos, 2.0 * std::min(best_r, goal_r)};
+}
+
+// The width of an island, at most min_track_width_um. It is the diameter of the widest circle, but a bend or a junction
+// of two narrow tracks contains a circle that is wider than the tracks, up to 2 times. Thus an island that consists of
+// narrow tracks has the width of the tracks, if no place is 2 times as wide.
+// To measure a track, a circle touches an edge and grows until it touches another edge. This is exact at each angle.
+// The edge is a side of a track if the circle has the same size at almost all its points. In a pointed shape it has not.
+BottleneckPoint island_width(const GerberCopperIsland& isl, double min_track_width_um, std::int64_t& square_count) {
+    constexpr double kSameUm = 0.2;  // for the polygons that replace arcs
+    struct Side {
+        double r, length;
+        Vec2 center;
+    };
+    const double max_r = 0.5 * min_track_width_um;
+    const BoundaryEdgeIndex index(isl);
+    // Most islands have a wide place, and the other steps are not necessary for them.
+    if (const auto wide = widest_circle(index, min_track_width_um, true, square_count); wide.width_um >= 2.0 * min_track_width_um)
+        return {wide.pos_um, min_track_width_um};
+    const auto wider = [](const Side& a, const Side& b) { return a.r > b.r; };
+    std::vector<Side> sides, circles;
+    BottleneckPoint largest;
+    double total_um = 0.0, sides_um = 0.0;
+    for (const auto& edge : index.edges) {
+        const Vec2 d = edge.b - edge.a;
+        const double length = norm(d);
+        // The reader gives a counterclockwise outline and clockwise holes, thus the copper is on the left.
+        const Vec2 normal = Vec2{-d.y, d.x} * (1.0 / length);
+        const int n = std::max(3, static_cast<int>(length / max_r));
+        circles.clear();
+        for (int i = 1; i <= n; ++i) {
+            const Vec2 from = edge.a + d * (static_cast<double>(i) / (n + 1));
+            const auto fits = [&](double r) { return index.signed_dist(from + normal * r) >= r - kTouchUm; };
+            double lo = fits(max_r) ? max_r : 0.0, hi = max_r;
+            while (hi - lo > kTouchUm) (fits(0.5 * (lo + hi)) ? lo : hi) = 0.5 * (lo + hi);
+            circles.push_back({lo, length, from + normal * lo});
+        }
+        std::stable_sort(circles.begin(), circles.end(), wider);
+        if (2.0 * circles[0].r > largest.width_um) largest = {circles[0].center, 2.0 * circles[0].r};
+        const Side& middle = circles[circles.size() / 2];
+        const auto same = std::count_if(circles.begin(), circles.end(), [&](const Side& c) { return std::fabs(c.r - middle.r) <= kSameUm; });
+        total_um += length;
+        if (3 * same <= 2 * n) continue;
+        sides.push_back(middle);
+        sides_um += length;
+    }
+    if (sides_um < 0.5 * total_um) return widest_circle(index, max_r, false, square_count, largest);
+    std::stable_sort(sides.begin(), sides.end(), wider);
+    std::size_t widest = 0;
+    for (double sum_um = sides[0].length; sum_um < std::min(max_r, 0.5 * sides_um);) sum_um += sides[++widest].length;
+    const Side& track = sides[widest];
+    if (track.r >= max_r) return {track.center, min_track_width_um};
+    const auto place = widest_circle(index, std::max(2.0 * track.r, max_r), true, square_count);
+    if (place.width_um >= std::max(4.0 * track.r, min_track_width_um)) return {place.pos_um, min_track_width_um};
+    return {track.center, 2.0 * track.r};
+}
+
 // ---------------------------------------------------------------------------
 // KiCad AST Helpers for Paste Layers and Via Tenting
 // ---------------------------------------------------------------------------
@@ -1224,15 +1372,22 @@ struct PadRing {
     bool exact = true;  // false: the ring can be wider, because the pad has more than one shape
 };
 
-// The smallest copper width round the hole of a pad.
-PadRing pad_ring(const KiCadPad& pad, const PadExtraInfo& extra, const std::vector<Shape>& copper) {
+// The hole of a pad: a circle or a slot.
+Shape pad_hole(const KiCadPad& pad, const PadExtraInfo& extra) {
     const double w = pad.drill_um, h = extra.drill_height_um > 0.0 ? extra.drill_height_um : w;
+    if (w == h) return Shape::circle(pad.position_um, 0.5 * w);
     const double half = 0.5 * std::abs(w - h);
     // KiCad has a Y-down frame, and a positive angle turns the pad counterclockwise on the screen.
     const double angle = pad.rotation_deg * std::acos(-1.0) / 180.0, c = std::cos(angle), s = std::sin(angle);
     const Vec2 axis = w > h ? Vec2{half * c, -half * s} : Vec2{half * s, half * c};
-    const Vec2 a = pad.position_um - axis, b = pad.position_um + axis;
-    const double hole_r = 0.5 * std::min(w, h);
+    return Shape::capsule(pad.position_um - axis, pad.position_um + axis, 0.5 * std::min(w, h));
+}
+
+// The smallest copper width round the hole of a pad.
+PadRing pad_ring(const KiCadPad& pad, const PadExtraInfo& extra, const std::vector<Shape>& copper) {
+    const Shape hole = pad_hole(pad, extra);
+    const Vec2 a = hole.a, b = hole.kind == Shape::Kind::Circle ? hole.a : hole.b;
+    const double hole_r = hole.r;
     if (pad.pad_shape == "roundrect") {
         // The pad is a smaller rectangle that grows by the corner radius on each side.
         const double r = extra.corner_ratio * std::min(pad.size_um.x, pad.size_um.y);
@@ -1517,9 +1672,30 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
     }
     out.eroded_groups = std::move(groups);
 
-    // Detect nominal islands that split into disconnected eroded physical groups.
+    // Find nominal islands that are too narrow, or that split into disconnected eroded physical groups.
     for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
         const auto& eids = nominal_to_eroded_ids[ii];
+        const BottleneckPoint width = island_width(res.islands[ii], out.min_track_width_um, out.width_check_squares);
+        if (width.width_um < out.min_track_width_um - kPolygonWidthErrorUm) {
+            FabSliverFinding sf;
+            sf.code = fab_finding_code_name(FabFindingCode::BelowMinTrackWidth);
+            sf.layer = res.islands[ii].layer_name;
+            sf.layer_index = res.islands[ii].layer_index;
+            sf.x_um = width.pos_um.x;
+            sf.y_um = width.pos_um.y;
+            sf.measured_width_um = width.width_um;
+            sf.min_track_width_um = out.min_track_width_um;
+            sf.nominal_island_id = res.islands[ii].id;
+            sf.nominal_group_id = nominal_island_group[ii];
+            std::ostringstream msg;
+            msg.imbue(std::locale::classic());
+            msg << std::fixed << std::setprecision(1) << "Nominal copper island " << sf.nominal_island_id
+                << " on " << sf.layer << " is too narrow (measured width " << sf.measured_width_um
+                << " um < min_track_width " << sf.min_track_width_um << " um)";
+            sf.message = msg.str();
+            out.sliver_findings.push_back(std::move(sf));
+            continue;
+        }
         if (eids.size() < 2) continue;
 
         // Group local components of this nominal island by their final eroded_group_id.
@@ -1593,6 +1769,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         FabHoleClass kind = FabHoleClass::Pth;
         Vec2 pos_um{};
         double drill_um = 0.0;
+        Shape hole;
         double pad_um = 0.0;
         std::string net_name;
         std::string subject;
@@ -1615,6 +1792,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             bh.kind = (pad.pad_type == "np_thru_hole") ? FabHoleClass::Npth : FabHoleClass::Pth;
             bh.pos_um = pad.position_um;
             bh.drill_um = pad.drill_um;
+            bh.hole = pad_hole(pad, pad_paste[fi][pi]);
             bh.pad_um = std::min(pad.size_um.x, pad.size_um.y);
             bh.net_name = (bh.kind == FabHoleClass::Npth) ? std::string{} : pad.net_name;
             bh.subject = fp.reference + "-" + pad.pad_number;
@@ -1658,6 +1836,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         bh.kind = FabHoleClass::Via;
         bh.pos_um = v.position_um;
         bh.drill_um = v.drill_um;
+        bh.hole = Shape::circle(v.position_um, 0.5 * v.drill_um);
         bh.pad_um = v.size_um;
         bh.net_name = v.net_name;
         std::ostringstream subj;
@@ -1754,9 +1933,12 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                 else if (touches_b && (smd_b || paste_b)) overlap_layer = smd_b ? "B.Cu" : "B.Paste";
                 else continue;
 
-                const Shape pad_shape = pad.copper_shape_world();
-                if (!boxes_within(via_disk.bbox(), pad_shape.bbox(), kZeroGap)) continue;
-                if (dist_shape_shape(via_disk, pad_shape) <= kZeroGap) {
+                const auto& exact_pad = pad_copper.at(&pad);
+                if (!boxes_within(via_disk.bbox(), exact_pad.bbox, kZeroGap)) continue;
+                const bool overlaps = std::any_of(exact_pad.shapes.begin(), exact_pad.shapes.end(), [&](const Shape& sh) {
+                    return boxes_within(via_disk.bbox(), sh.bbox(), kZeroGap) && dist_shape_shape(via_disk, sh) <= kZeroGap;
+                });
+                if (overlaps) {
                     FabSurchargeFinding sf;
                     sf.code = fab_finding_code_name(FabFindingCode::FilledCappedViaRequired);
                     sf.process_option = "epoxy_filled_capped_vippo";
@@ -1802,24 +1984,31 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
     }
 
     // Hole-to-hole clearance checks: pth_to_hole and via_to_via.
+    // The position gives the order of the two holes, thus the order of the file has no effect.
+    auto hole_order_key = [](const BoardHole& h) {
+        return std::tie(h.pos_um.x, h.pos_um.y, h.subject, h.drill_um, h.span_layers);
+    };
     for (std::size_t i = 0; i < holes.size(); ++i) {
         const auto& a = holes[i];
         for (std::size_t j = i + 1; j < holes.size(); ++j) {
             const auto& b = holes[j];
             if (!spans_overlap_layers(a.span_layers, b.span_layers)) continue;
-            const double wall_gap = norm(a.pos_um - b.pos_um) - 0.5 * (a.drill_um + b.drill_um);
+            const double wall_gap = dist_shape_shape(a.hole, b.hole);
+            const bool swap = hole_order_key(b) < hole_order_key(a);
+            const BoardHole& first = swap ? b : a;
+            const BoardHole& second = swap ? a : b;
             if (a.kind == FabHoleClass::Pth || b.kind == FabHoleClass::Pth) {
                 if (wall_gap < profile.pth_to_hole_um - kGeomEpsUm) {
                     FabLimitFinding f;
                     f.code = fab_finding_code_name(FabFindingCode::PthToHole);
                     f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
-                    f.x_um = 0.5 * (a.pos_um.x + b.pos_um.x);
-                    f.y_um = 0.5 * (a.pos_um.y + b.pos_um.y);
+                    f.x_um = 0.5 * (first.pos_um.x + second.pos_um.x);
+                    f.y_um = 0.5 * (first.pos_um.y + second.pos_um.y);
                     f.measured_um = std::max(0.0, wall_gap);
                     f.limit_um = profile.pth_to_hole_um;
                     f.hole_class = "pth";
-                    f.subject = a.subject;
-                    f.other = b.subject;
+                    f.subject = first.subject;
+                    f.other = second.subject;
                     f.message = "Component PTH hole wall-to-hole clearance below profile limit";
                     report.hard_limit_findings.push_back(std::move(f));
                 }
@@ -1827,14 +2016,14 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                 if (wall_gap < profile.via_to_via_um - kGeomEpsUm) {
                     FabLimitFinding f;
                     f.code = fab_finding_code_name(FabFindingCode::ViaToVia);
-                    f.layer = a.span_layers.empty() ? "F.Cu" : a.span_layers.front();
-                    f.x_um = 0.5 * (a.pos_um.x + b.pos_um.x);
-                    f.y_um = 0.5 * (a.pos_um.y + b.pos_um.y);
+                    f.layer = first.span_layers.empty() ? "F.Cu" : first.span_layers.front();
+                    f.x_um = 0.5 * (first.pos_um.x + second.pos_um.x);
+                    f.y_um = 0.5 * (first.pos_um.y + second.pos_um.y);
                     f.measured_um = std::max(0.0, wall_gap);
                     f.limit_um = profile.via_to_via_um;
                     f.hole_class = "via";
-                    f.subject = a.subject;
-                    f.other = b.subject;
+                    f.subject = first.subject;
+                    f.other = second.subject;
                     f.message = "Via hole wall-to-via hole wall clearance below profile limit";
                     report.hard_limit_findings.push_back(std::move(f));
                 }
@@ -1875,12 +2064,14 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
             const auto& pad = fp.pads[pi];
             if (pad.pad_type == "np_thru_hole" || pad.copper_layers.empty()) continue;
-            const Shape s = pad.copper_shape_world();
-            const Box bb = s.bbox();
+            const auto& exact_pad = pad_copper.at(&pad);
             const std::string lbl = fp.reference + "-" + pad.pad_number;
-            for (const auto& ln : pad.copper_layers) {
-                copper_by_layer[ln].push_back({pad.net_name, lbl, s, bb, fi, pi,
-                                               std::numeric_limits<std::size_t>::max()});
+            for (const Shape& s : exact_pad.shapes) {
+                const Box bb = s.bbox();
+                for (const auto& ln : pad.copper_layers) {
+                    copper_by_layer[ln].push_back({pad.net_name, lbl, s, bb, fi, pi,
+                                                   std::numeric_limits<std::size_t>::max()});
+                }
             }
         }
     }
@@ -1910,8 +2101,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
 
     // Hole-to-copper clearances: pth_to_copper_outer, pth_to_copper_inner, npth_to_copper, via_to_copper.
     for (const auto& bh : holes) {
-        const Shape hole_disk = Shape::circle(bh.pos_um, 0.5 * bh.drill_um);
-        const Box hbox = hole_disk.bbox();
+        const Box hbox = bh.hole.bbox();
         for (const auto& ln : bh.span_layers) {
             auto it_layer = copper_by_layer.find(ln);
             if (it_layer == copper_by_layer.end()) continue;
@@ -1930,31 +2120,31 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                 code = fab_finding_code_name(FabFindingCode::ViaToCopper);
             }
 
-            double worst_gap = limit;
-            std::string worst_other;
+            std::vector<std::pair<double, const std::string*>> close;
             for (const auto& elem : it_layer->second) {
                 if (bh.kind == FabHoleClass::Pth && elem.fp_idx == bh.fp_idx && elem.pad_idx == bh.pad_idx) continue;
                 if (bh.kind == FabHoleClass::Via && elem.via_idx == bh.via_idx) continue;
                 if (bh.kind != FabHoleClass::Npth && !bh.net_name.empty() && elem.net_name == bh.net_name) continue;
                 if (!boxes_within(hbox, elem.bbox, limit)) continue;
-                const double gap = elem.arc ? elem.arc->distance_um(bh.pos_um) - 0.5 * (elem.arc->width_um + bh.drill_um)
-                                            : dist_shape_shape(hole_disk, elem.shape);
-                if (gap < worst_gap - kGeomEpsUm) {
-                    worst_gap = gap;
-                    worst_other = elem.label;
-                }
+                const double gap = elem.arc ? detail::arc_shape_gap(*elem.arc, bh.hole) : dist_shape_shape(bh.hole, elem.shape);
+                if (gap < limit - kGeomEpsUm) close.push_back({gap, &elem.label});
             }
-            if (!worst_other.empty()) {
+            if (!close.empty()) {
+                const double worst_gap = std::min_element(close.begin(), close.end())->first;
+                // Of the copper at the same distance, name the first label: the order of the file has no effect.
+                const std::string* worst_other = nullptr;
+                for (const auto& [gap, label] : close)
+                    if (gap <= worst_gap + kGeomEpsUm && (!worst_other || *label < *worst_other)) worst_other = label;
                 FabLimitFinding f;
                 f.code = code;
                 f.layer = ln;
                 f.x_um = bh.pos_um.x;
                 f.y_um = bh.pos_um.y;
-                f.measured_um = std::max(0.0, worst_gap);
+                f.measured_um = worst_gap;
                 f.limit_um = limit;
                 f.hole_class = fab_hole_class_name(bh.kind);
                 f.subject = bh.subject;
-                f.other = worst_other;
+                f.other = *worst_other;
                 f.message = "Hole wall-to-copper clearance below profile limit";
                 report.hard_limit_findings.push_back(std::move(f));
             }
@@ -2224,7 +2414,11 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
         }
     }
 
-    // Hole-to-hole clearance checks on Gerber drill hits.
+    // Hole-to-hole clearance checks on Gerber drill hits. The position gives the order of the two holes.
+    auto gerber_hole_key = [&](std::size_t idx) {
+        const auto& h = res.holes[idx];
+        return std::tie(h.start_um.x, h.start_um.y, hmetas[idx].subject, h.diameter_um);
+    };
     for (std::size_t i = 0; i < res.holes.size(); ++i) {
         const auto& ha = res.holes[i];
         const Shape sa = ha.shape();
@@ -2234,6 +2428,9 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
                 if (ha.span_to < hb.span_from || hb.span_to < ha.span_from) continue;
             }
             const double gap = dist_shape_shape(sa, hb.shape());
+            const bool swap = gerber_hole_key(j) < gerber_hole_key(i);
+            const std::size_t first_idx = swap ? j : i;
+            const std::size_t second_idx = swap ? i : j;
             if (hmetas[i].kind == FabHoleClass::Pth || hmetas[j].kind == FabHoleClass::Pth) {
                 if (gap < profile.pth_to_hole_um - kGeomEpsUm) {
                     FabLimitFinding f;
@@ -2244,8 +2441,8 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
                     f.measured_um = std::max(0.0, gap);
                     f.limit_um = profile.pth_to_hole_um;
                     f.hole_class = "pth";
-                    f.subject = hmetas[i].subject;
-                    f.other = hmetas[j].subject;
+                    f.subject = hmetas[first_idx].subject;
+                    f.other = hmetas[second_idx].subject;
                     f.message = "Component PTH hole wall-to-hole clearance below profile limit";
                     report.hard_limit_findings.push_back(std::move(f));
                 }
@@ -2259,8 +2456,8 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
                     f.measured_um = std::max(0.0, gap);
                     f.limit_um = profile.via_to_via_um;
                     f.hole_class = "via";
-                    f.subject = hmetas[i].subject;
-                    f.other = hmetas[j].subject;
+                    f.subject = hmetas[first_idx].subject;
+                    f.other = hmetas[second_idx].subject;
                     f.message = "Via hole wall-to-via hole wall clearance below profile limit";
                     report.hard_limit_findings.push_back(std::move(f));
                 }
@@ -2426,7 +2623,14 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     write_json_num(o, report.profile.small_via_mid_drill_max_um, 2);
     o << ",\"small_via_mid_pad_min\":";
     write_json_num(o, report.profile.small_via_mid_pad_min_um, 2);
-    o << "}},\"summary\":{\"pth_holes_checked\":" << report.pth_holes_checked
+    o << "},\"unconfirmed_limits\":[";
+    bool first_unconfirmed = true;
+    for (const auto& lim : report.profile.unconfirmed_limits) {
+        if (!first_unconfirmed) o << ',';
+        first_unconfirmed = false;
+        write_json_str(o, lim);
+    }
+    o << "]},\"summary\":{\"pth_holes_checked\":" << report.pth_holes_checked
       << ",\"via_holes_checked\":" << report.via_holes_checked
       << ",\"npth_holes_checked\":" << report.npth_holes_checked
       << ",\"track_widths_checked\":" << report.track_widths_checked
@@ -2434,6 +2638,7 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
       << ",\"board_edges_checked\":" << report.board_edges_checked
       << ",\"all_limits_checked\":" << (report.limits_not_checked.empty() ? "true" : "false")
       << ",\"hard_limit_count\":" << report.hard_limit_findings.size()
+      << ",\"confirmed_limit_failures\":" << report.board_limit_failures()
       << ",\"surcharge_count\":" << report.surcharge_findings.size()
       << ",\"hard_limits_passed\":" << (report.hard_limits_passed() ? "true" : "false")
       << ",\"has_surcharges\":" << (report.has_surcharges() ? "true" : "false")
@@ -2474,6 +2679,7 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
         write_json_str(o, f.subject);
         o << ",\"other\":";
         write_json_str(o, f.other);
+        o << ",\"confirmed\":" << (report.profile.finding_confirmed(f.code) ? "true" : "false");
         o << ",\"message\":";
         write_json_str(o, f.message);
         o << '}';

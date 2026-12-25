@@ -144,21 +144,6 @@ Contours find_contours(const std::vector<BoardEdge>& edges, const std::vector<Bo
     return out;
 }
 
-double arc_shape_gap(const KiCadArc& arc, const Shape& shape) {
-    std::vector<double> crossings;
-    double d = 0.0;
-    if (shape.kind == Shape::Kind::Circle) {
-        d = arc.distance_um(shape.a) - shape.r;
-    } else if (shape.kind == Shape::Kind::Capsule) {
-        d = arc.edge_intersections(shape.a, shape.b, crossings) - shape.r;
-    } else if (!point_in_polygon(arc.start_um, shape.pts)) {
-        d = std::numeric_limits<double>::infinity();
-        for (std::size_t i = 0; i < shape.pts.size(); ++i)
-            d = std::min(d, arc.edge_intersections(shape.pts[i], shape.pts[(i + 1) % shape.pts.size()], crossings));
-    }
-    return std::max(0.0, d - 0.5 * arc.width_um);
-}
-
 double piece_gap(const CopperPiece& a, const CopperPiece& b) {
     if (a.arc && b.arc) return std::max(0.0, a.arc->arc_distance_um(*b.arc) - 0.5 * (a.arc->width_um + b.arc->width_um));
     if (a.arc) return arc_shape_gap(*a.arc, b.shape);
@@ -605,6 +590,8 @@ private:
             const auto it = layers_.find(names[li]);
             if (it == layers_.end()) continue;
             for (const auto& p : it->second) {
+                // The edge cuts castellated pads on purpose. The type `connect` does not show an edge connector:
+                // it means a pad without paste, for example the ring of a mounting hole or a solder jumper.
                 if (objects_[p.object].castellated) continue;
                 index.query(p.box.inflated(limit), [&](int k) {
                     const auto& edge = pieces[static_cast<std::size_t>(k)];
@@ -660,6 +647,21 @@ private:
 };
 
 }  // namespace
+
+double arc_shape_gap(const KiCadArc& arc, const Shape& shape) {
+    std::vector<double> crossings;
+    double d = 0.0;
+    if (shape.kind == Shape::Kind::Circle) {
+        d = arc.distance_um(shape.a) - shape.r;
+    } else if (shape.kind == Shape::Kind::Capsule) {
+        d = arc.edge_intersections(shape.a, shape.b, crossings) - shape.r;
+    } else if (!point_in_polygon(arc.start_um, shape.pts)) {
+        d = std::numeric_limits<double>::infinity();
+        for (std::size_t i = 0; i < shape.pts.size(); ++i)
+            d = std::min(d, arc.edge_intersections(shape.pts[i], shape.pts[(i + 1) % shape.pts.size()], crossings));
+    }
+    return std::max(0.0, d - 0.5 * arc.width_um);
+}
 
 void check_board_copper_limits(const KiCadPcb& pcb, const FabCapabilityProfile& profile, FabProfileAuditReport& report) {
     CopperLimits(pcb, profile, report).run();

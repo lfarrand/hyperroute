@@ -563,6 +563,20 @@ TEST_CASE("Antipad and sliver audit covers pad shapes, wildcard layers, no-stack
         CHECK(slivers.size() >= 6);
     }
 
+    SECTION("The wide end of a trapezoid pad is at +Y, as in KiCad") {
+        // The corners are at x = 11.2 mm for y = 11 mm, and at x = 10.2 mm for y = 9 mm.
+        const auto gaps = [](double y0, double y1) {
+            SlotTestBoard b;
+            b.add_smd_pad("P1", "1", 10.0, 10.0, 1.4, 2.0, "F.Cu", "TRAP_NET", "trapezoid", 0.0, "(rect_delta 0 1)");
+            b.add_seg(11.33, y0, 11.33, y1, 0.20, "F.Cu", "TRAP_NET");
+            return audit_same_net_etch_slivers(read_kicad_pcb(b.build()));
+        };
+        const auto wide = gaps(10.95, 12.0);
+        REQUIRE(wide.size() == 1);
+        CHECK(wide[0].gap_um == Approx(30.0).margin(0.1));
+        CHECK(gaps(8.0, 9.05).empty());
+    }
+
     SECTION("Wildcard zone layers, no-stackup board, explicit reference_nets, and special-char escaping") {
         // Build a minimal 4-layer board without (stackup ...) and with wildcard zone layers.
         std::ostringstream os;

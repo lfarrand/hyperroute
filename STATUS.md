@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 228.
+- Done: 229.
 
-- Not done: 171.
+- Not done: 170.
 
 - In progress: 20.
 
-- Open: 151.
+- Open: 150.
 
 - Blocked: 0.
 
@@ -51,6 +51,10 @@ Lee accepted the five rendered finding pages and keeping `copper_spacing_violati
 One table gives the stages that apply each of the 34 KiCad 10 rule types. Placement and the audit apply `courtyard_clearance`, and `physical_clearance` in part (item 332).
 `--cross-format-report` uses the same table. It now accepts KiCad types such as `length` and `hole_size` with a warning, and refuses five names that KiCad does not have, such as `min_length`.
 No route and no placement changed.
+
+**24 December 2026.** Item 373 is `done 2026-12-24`. With `--fab-profile`, one finding for a limit that the supplier confirms gives the verdict `drc-failed`. Limits that the supplier does not confirm are only listed. The order of the file does not change a finding with two holes, the Gerber audit reports an isolated track that is too narrow, and the hole distances use the exact shape of pads and slots.
+The review of the item found that a trapezoid pad was turned around. The shape now agrees with KiCad 10.0.9 in each audit that uses it. The width check for Gerber islands now measures the widest place of a pointed island.
+On the [29 boards](bench/sweeps/2026-12-24_item373-fab-verdicts/README.md), 7 boards change to `drc-failed` with `--fab-profile`, and no verdict changes without it. Default routes stay byte-identical.
 
 **24 December 2026.** Item 378 is `done 2026-12-24` (approved by Lee on the AMD Radeon RX 9070 XT pass).
 In the [exclusive 3D viewer test](bench/sweeps/2026-12-24_item378-3d-frame-rate/README.md) (`rc=0`, KiCad 10.0.9, 1,920 by 1,080, High performance power plan on AC power), all four boards (`ecc83-pp`, `StickHub`, `pic_programmer` and `synthetic-1024`) met both limits: mean 58.23 to 58.93 fps (limit >= 30 fps), slowest 1% 27.73 to 29.85 fps (no limit) and release to 96 samples 1,630.9 to 1,708.6 ms (limit <= 3,000 ms).
@@ -1608,7 +1612,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
     <!-- 373 -->
-    - **373** Let each confirmed fabrication limit change the verdict, and correct three audit defects (follows 329, 330).
     <!-- 374 -->
     - **374** Read the KiCad custom rules as KiCad 10 reads them (follows 332, 351).
     <!-- 377 -->

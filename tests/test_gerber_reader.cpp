@@ -8,6 +8,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <string>
 
@@ -842,10 +843,12 @@ TEST_CASE("gerber: physical connectivity and --inspect-gerber JSON export (item 
         CHECK(out.str() == json1 + "\n");
 
         // CLI --report with explicit manifest file path.
-        const auto tmp_dir = std::filesystem::temp_directory_path() / "kr_test_inspect_gerber_147";
-        std::error_code ec;
-        std::filesystem::remove_all(tmp_dir, ec);
-        std::filesystem::create_directories(tmp_dir);
+        // Parallel runs of the test program must not use the same folder.
+        std::random_device random;
+        std::filesystem::path tmp_dir;
+        do {
+            tmp_dir = std::filesystem::temp_directory_path() / ("kr_test_inspect_gerber_147_" + std::to_string(random()));
+        } while (!std::filesystem::create_directory(tmp_dir));
         const auto rep_path = tmp_dir / "islands.json";
         std::ostringstream out2, err2;
         const std::string job_file = fixture_dir("gerber_metric") + "/board.gbrjob";
@@ -860,7 +863,7 @@ TEST_CASE("gerber: physical connectivity and --inspect-gerber JSON export (item 
             buf << in.rdbuf();
             CHECK(buf.str() == json1);
         }
-        std::filesystem::remove_all(tmp_dir, ec);
+        std::filesystem::remove_all(tmp_dir);
     }
 
     SECTION("local severed annulus keeps other healthy plated drills connected in physical_groups") {
