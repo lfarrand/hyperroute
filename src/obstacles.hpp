@@ -13,6 +13,7 @@
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
+#include <functional>
 #include <vector>
 
 #include "kr/board.hpp"
@@ -114,7 +115,8 @@ std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
 // Options must already include the safety margin.
 int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
-               const std::vector<uint8_t>* skip_nets = nullptr);
+               const std::vector<uint8_t>* skip_nets = nullptr,
+               const std::function<bool()>& should_stop = {});
 
 // Compute final-copper clean-up audit metrics on surviving routed copper (`opt` without extra
 // margin; the function applies `with_margin(opt)` for the close-run room check).

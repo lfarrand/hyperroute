@@ -1870,7 +1870,11 @@ RouteResult route_with_power_width_fallback(
         }
     }
 
-    if (candidates.empty()) {
+    if (candidates.empty() || wide_res.stopped_early || detail::router_time_expired(opt)) {
+        if (!candidates.empty() && !wide_res.stopped_early && detail::router_time_expired(opt)) {
+            wide_res.stopped_early = true;
+            if (wide_res.time_limit_phase.empty()) wide_res.time_limit_phase = "power width fallback";
+        }
         return wide_res;
     }
 

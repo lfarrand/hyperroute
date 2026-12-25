@@ -3757,6 +3757,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 out.escalated = routed.used_fab_floor_escalation ||
                                 (p.portfolio > 1 && routed.portfolio.winner_index > 0);
                 out.stopped_early = routed.stopped_early;
+                out.time_limit_phase = routed.time_limit_phase;
                 std::ostringstream note;
                 note << "routed " << routed.connections_routed << "/" << routed.connections
                      << " connections (" << routed.expansions << " expansions)";
@@ -3792,6 +3793,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 out.searches = step.searches;
                 out.escalated = (p.portfolio > 1 && step.portfolio.winner_index > 0);
                 out.stopped_early = step.stopped_early;
+                out.time_limit_phase = step.time_limit_phase;
 
                 ctx.result.nets.resize(ctx.board.nets.size());
                 for (std::size_t ni = 0; ni < ctx.board.nets.size(); ++ni) {
@@ -3816,6 +3818,8 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 ctx.result.shove.rollbacks += step.shove.rollbacks;
                 ctx.result.shove.expansions += step.shove.expansions;
                 ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
+                if (ctx.result.time_limit_phase.empty() && !step.time_limit_phase.empty())
+                    ctx.result.time_limit_phase = step.time_limit_phase;
                 sync_result_connectivity_counts(ctx.board, ctx.result);
                 ctx.options = stage_opt;
                 ctx.has_routed = true;
@@ -3846,9 +3850,16 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             }
             int wires_pulled = 0;
             if ((ctx.has_routed || any_routed_copper(ctx.result)) && p.cleanup) {
+                std::function<bool()> pull_stop;
+                if (ctx.options.time_limit_s > 0.0 || ctx.options.cancel) {
+                    pull_stop = [&ctx]() {
+                        return detail::router_time_expired(ctx.options) || (ctx.options.cancel && ctx.options.cancel());
+                    };
+                }
                 Board pull_board = detail::board_as_written(ctx.board, ctx.result);
                 if (protected_nets.empty()) {
-                    wires_pulled = detail::pull_tight(pull_board, ctx.result, detail::with_margin(ctx.options));
+                    wires_pulled = detail::pull_tight(pull_board, ctx.result, detail::with_margin(ctx.options),
+                                                      nullptr, pull_stop);
                 } else {
                     // Promote protected nets' routed copper into pull_board's fixed obstacles so
                     // pull_tight cannot reshape protected nets while still checking exact clearance
@@ -3865,12 +3876,17 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                         pull_res.nets[ni].wires.clear();
                         pull_res.nets[ni].vias.clear();
                     }
-                    wires_pulled = detail::pull_tight(pull_board, pull_res, detail::with_margin(ctx.options));
+                    wires_pulled = detail::pull_tight(pull_board, pull_res, detail::with_margin(ctx.options),
+                                                      nullptr, pull_stop);
                     for (std::size_t ni = 0; ni < ctx.board.nets.size() && ni < pull_res.nets.size(); ++ni) {
                         if (protected_nets.count(ctx.board.nets[ni].name)) continue;
                         ctx.result.nets[ni].wires = std::move(pull_res.nets[ni].wires);
                         ctx.result.nets[ni].vias = std::move(pull_res.nets[ni].vias);
                     }
+                }
+                if (detail::router_time_expired(ctx.options)) {
+                    out.stopped_early = true;
+                    if (out.time_limit_phase.empty()) out.time_limit_phase = stage.id;
                 }
             }
             std::ostringstream note;
@@ -6356,9 +6372,15 @@ std::string plan_regression(const PlanExecutionReport& best, const PlanExecution
 }  // namespace
 
 PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan& plan) const {
-    const auto t_start = std::chrono::steady_clock::now();
-    PlanExecutionReport report = run_stages(board, plan, nullptr);
-    if (!wants_bypass_reserve(plan.decoupling_loops) || !report.validation_errors.empty()) return report;
+    const auto t_start = detail::router_clock_now(options_.base_options);
+    RoutingPlanRunner timed = *this;
+    if (timed.options_.base_options.time_limit_s > 0.0 && !timed.options_.base_options.time_limit_start) {
+        timed.options_.base_options.time_limit_start = t_start;
+    }
+    PlanExecutionReport report = timed.run_stages(board, plan, nullptr);
+    if (!wants_bypass_reserve(plan.decoupling_loops) || !report.validation_errors.empty() ||
+        report.stopped_early || detail::router_time_expired(timed.options_.base_options))
+        return report;
 
     RoutingPlan trial_plan = plan;
     if (board.fixed_wires.empty() && board.fixed_vias.empty()) {
@@ -6366,7 +6388,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         for (auto& stage : trial_plan.stages)
             if (auto* route = std::get_if<RouteStageParams>(&stage.params)) route->incremental = IncrementalMode::Auto;
     }
-    RoutingPlanRunner runner = *this;
+    RoutingPlanRunner runner = timed;
     runner.options_.base_options.live = false;
     runner.options_.base_options.live_view = nullptr;
 
@@ -6391,7 +6413,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
 PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const RoutingPlan& plan,
                                                   const BypassCopper* held) const {
-    const auto t_start = std::chrono::steady_clock::now();
+    const auto t_start = detail::router_clock_now(options_.base_options);
     Board work;
     bool using_work = false;
     if (held) {
@@ -6403,6 +6425,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     report.plan_name = plan.name;
     report.validation_errors = validate_routing_plan(plan);
     RouterOptions active_options = options_.base_options;
+    if (active_options.time_limit_s > 0.0 && !active_options.time_limit_start) {
+        active_options.time_limit_start = t_start;
+    }
     if (active_options.reroute_box)
         push_err(report.validation_errors, "reroute_box", "A box requires direct incremental routing.");
     if (plan.fab_tier) {
@@ -6615,6 +6640,22 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             report.stages.push_back(std::move(srep));
             continue;
         }
+        if (st.kind != PlanStageKind::Verify && detail::router_time_expired(active_options)) {
+            srep.skipped = true;
+            srep.executed = false;
+            srep.stopped_early = true;
+            srep.time_limit_phase = st.id;
+            srep.after = current_metrics;
+            srep.kept = current_metrics;
+            srep.note = "skipped: time limit reached";
+            any_stopped_early = true;
+            active_result.stopped_early = true;
+            if (report.time_limit_phase.empty()) report.time_limit_phase = st.id;
+            if (active_result.time_limit_phase.empty()) active_result.time_limit_phase = st.id;
+            ++report.stages_skipped;
+            report.stages.push_back(std::move(srep));
+            continue;
+        }
 
         if (st.kind == PlanStageKind::Verify) {
             const auto& vp = std::get<VerifyStageParams>(st.params);
@@ -6627,7 +6668,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         std::set<std::string> snapshot_protected = protected_nets;
 
         PlanStageContext ctx{board, active_options, active_result, has_routed, static_cast<int>(i), skipped};
-        const auto st_start = std::chrono::steady_clock::now();
+        const auto st_start = detail::router_clock_now(active_options);
         PlanStageOutcome outcome;
         std::string candidate = report.native_pcb_text;
         bool candidate_via_pass = via_pass;
@@ -6662,7 +6703,8 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                 outcome.error = e.what();
             }
         }
-        const double st_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - st_start).count();
+        const double st_seconds =
+            std::chrono::duration<double>(detail::router_clock_now(active_options) - st_start).count();
         has_routed = ctx.has_routed;
 
         std::vector<Violation> after_violations;
@@ -6673,10 +6715,16 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
 
         const bool stage_stopped_early =
             outcome.stopped_early || (!snapshot_result.stopped_early && active_result.stopped_early);
+        std::string stage_tl_phase = outcome.time_limit_phase;
+        if (stage_tl_phase.empty() && !active_result.time_limit_phase.empty() &&
+            snapshot_result.time_limit_phase.empty()) {
+            stage_tl_phase = active_result.time_limit_phase;
+        }
         srep.executed = true;
         srep.ok = outcome.ok;
         srep.escalated = outcome.escalated;
         srep.stopped_early = stage_stopped_early;
+        srep.time_limit_phase = stage_tl_phase;
         srep.expansions = outcome.expansions;
         srep.searches = outcome.searches;
         srep.seconds = st_seconds;
@@ -6756,6 +6804,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             if (stage_stopped_early) {
                 active_result.stopped_early = true;
                 any_stopped_early = true;
+                if (report.time_limit_phase.empty() && !stage_tl_phase.empty()) report.time_limit_phase = stage_tl_phase;
+                if (active_result.time_limit_phase.empty() && !stage_tl_phase.empty())
+                    active_result.time_limit_phase = stage_tl_phase;
             }
             if (!outcome.ok) {
                 any_stage_failed_unrecovered = true;
@@ -6800,6 +6851,10 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         }
     }
     report.stopped_early = active_result.stopped_early || any_stopped_early;
+    if (report.time_limit_phase.empty() && !active_result.time_limit_phase.empty())
+        report.time_limit_phase = active_result.time_limit_phase;
+    if (active_result.time_limit_phase.empty() && !report.time_limit_phase.empty())
+        active_result.time_limit_phase = report.time_limit_phase;
     report.final_metrics = current_metrics;
     report.result = std::move(active_result);
     report.violations = std::move(current_violations);
@@ -6929,6 +6984,8 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     }
     os << "  \"ok\": " << (report.ok ? "true" : "false") << ",\n";
     os << "  \"stopped_early\": " << (report.stopped_early ? "true" : "false") << ",\n";
+    os << "  \"time_limit_phase\": "
+       << (report.time_limit_phase.empty() ? std::string("null") : json_escape(report.time_limit_phase)) << ",\n";
     os << "  \"total_expansions\": " << report.total_expansions << ",\n";
     os << "  \"total_searches\": " << report.total_searches << ",\n";
     if (include_timing) {
@@ -7006,6 +7063,9 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
         os << "      \"ok\": " << (s.ok ? "true" : "false") << ",\n";
         os << "      \"escalated\": " << (s.escalated ? "true" : "false") << ",\n";
         os << "      \"stopped_early\": " << (s.stopped_early ? "true" : "false") << ",\n";
+        if (!s.time_limit_phase.empty()) {
+            os << "      \"time_limit_phase\": " << json_escape(s.time_limit_phase) << ",\n";
+        }
         os << "      \"rollback_on_regression\": " << (s.rollback_on_regression ? "true" : "false") << ",\n";
         os << "      \"strict_objective\": " << (s.strict_objective ? "true" : "false") << ",\n";
         os << "      \"rolled_back\": " << (s.rolled_back ? "true" : "false") << ",\n";

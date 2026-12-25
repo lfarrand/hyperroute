@@ -431,43 +431,172 @@ bool is_checkpoint_phase(const std::string& name) {
 }  // namespace
 
 bool GridRouter::prepare(RouteResult& res) {
+    prepare_stopped_early_ = false;
     res.nets.resize(b_.nets.size());
+    auto finish_setup_counts = [&]() {
+        plan_nets();
+        for (const auto& msg : policy_.errors) note(res, "policy error: " + msg);
+        for (const auto& msg : policy_.warnings) note(res, "policy warning: " + msg);
+        // Plan item 36: said even when nothing can be routed.
+        res.off_board_pads = off_board_pads_;
+        res.connections_off_board = 0;
+        for (const auto& p : plans_) res.connections_off_board += p.off_board_conns;
+        plan_existing(res);
+        report_existing(res);
+        res.nets_skipped = skipped_;
+        if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
+    };
+    auto abort_prepare = [&]() -> bool {
+        if (!escapes_.empty()) {
+            if (work_.fixed_wires.size() > base_wires_) work_.fixed_wires.resize(base_wires_);
+            if (work_.fixed_vias.size() > base_vias_) work_.fixed_vias.resize(base_vias_);
+            escapes_.clear();
+            escape_fringe_.clear();
+        }
+        prepare_stopped_early_ = true;
+        return false;
+    };
     if (opt_.auto_planes || !opt_.plane_specs.empty() || opt_.power_stage_pours || !opt_.zone_families.empty()) {
         phase("power planes");
+        if (deadline_expired()) {
+            finish_setup_counts();
+            return abort_prepare();
+        }
         apply_power_planes(res);
+        if (deadline_expired()) {
+            finish_setup_counts();
+            return abort_prepare();
+        }
     }
     phase("setup");
-    plan_nets();
-    for (const auto& msg : policy_.errors) note(res, "policy error: " + msg);
-    for (const auto& msg : policy_.warnings) note(res, "policy warning: " + msg);
-    // Plan item 36: said even when nothing can be routed.
-    res.off_board_pads = off_board_pads_;
-    res.connections_off_board = 0;
-    for (const auto& p : plans_) res.connections_off_board += p.off_board_conns;
-    plan_existing(res);
-    report_existing(res);
-    res.nets_skipped = skipped_;
-    if (skipped_ > 0) note(res, std::to_string(skipped_) + " nets skipped as requested (left to copper pours)");
+    finish_setup_counts();
+    if (deadline_expired()) return abort_prepare();
     choose_grid(res);
     if (nl_ == 0 || nx_ == 0) return false;
+    if (deadline_expired()) return abort_prepare();
     if (opt_.escape_planner) phase("escape planning");
     plan_escapes(res);
+    if (deadline_expired()) return abort_prepare();
     phase("static build");
     build_static();
+    if (deadline_expired()) return abort_prepare();
     build_coarse();
+    if (deadline_expired()) return abort_prepare();
     build_heuristic();
+    if (deadline_expired()) return abort_prepare();
     build_dir_steps();
     allocate_edge_cache();
+    if (deadline_expired()) return abort_prepare();
     build_via_classes();
+    if (deadline_expired()) return abort_prepare();
     build_global_graph();
+    if (deadline_expired()) return abort_prepare();
     build_stamp_tables();
     allocate();
+    if (deadline_expired()) return abort_prepare();
     if (pool_) pool_->configure_domains(detail::detect_l3_domains());
     build_terminals(res);
+    if (deadline_expired()) return abort_prepare();
     build_class_tests();
+    if (deadline_expired()) return abort_prepare();
     compute_reach();
     build_corridor_pad_disks();
+    if (deadline_expired()) return abort_prepare();
     return true;
+}
+
+void GridRouter::export_unprepared_result(RouteResult& res) {
+    res.nets.resize(b_.nets.size());
+    res.connections = 0;
+    res.nets_to_route = 0;
+    const bool timed_out = deadline_expired();
+    const std::string reason = timed_out ? "time limit reached" : "cancelled before routing";
+    for (std::size_t ni = 0; ni < b_.nets.size() && ni < plans_.size(); ++ni) {
+        const NetPlan& p = plans_[ni];
+        NetRoute& out = res.nets[ni];
+        out = NetRoute{};
+        out.connections_off_board = p.off_board_conns;
+        if (!p.routable) continue;
+        ++res.nets_to_route;
+        const Net& bn = b_.nets[ni];
+        out.connections = p.fanout ? p.fanout_count : std::max(0, p.on_board - 1);
+        int existing_conns = p.existing;
+        std::vector<uint8_t> fanout_ex = p.fanout_existing;
+        if (inc_ && existing_conns == 0 && existing_.pad_group.size() == b_.pads.size()) {
+            if (p.fanout) {
+                fanout_ex.assign(bn.pads.size(), 0);
+                for (std::size_t k = 0; k < bn.pads.size() && k < p.fanout_pad.size(); ++k) {
+                    if (p.off(k) || !p.fanout_pad[k]) continue;
+                    const int g = existing_.pad_group[static_cast<std::size_t>(bn.pads[k])];
+                    if (g >= 0 && static_cast<std::size_t>(g) < existing_.group_pour.size() &&
+                        existing_.group_pour[static_cast<std::size_t>(g)]) {
+                        fanout_ex[k] = 1;
+                        ++existing_conns;
+                    }
+                }
+            } else {
+                std::map<int, int> group_sizes;
+                for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                    if (p.off(k)) continue;
+                    const int g = existing_.pad_group[static_cast<std::size_t>(bn.pads[k])];
+                    if (g >= 0) ++group_sizes[g];
+                }
+                for (const auto& [g, sz] : group_sizes) {
+                    (void)g;
+                    if (sz > 1) existing_conns += sz - 1;
+                }
+            }
+        }
+        out.connections_existing = existing_conns;
+        out.connections_routed = existing_conns;
+        out.fanout = p.fanout;
+        if (p.fanout) out.fanout_pads = p.fanout_pad;
+        res.connections += out.connections;
+        if (out.connections_routed < out.connections) {
+            std::string pads_list;
+            bool skipped_root = false;
+            std::set<int> root_groups;
+            for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                if (p.off(k)) continue;
+                if (p.fanout && (k >= p.fanout_pad.size() || !p.fanout_pad[k])) continue;
+                if (p.fanout && k < fanout_ex.size() && fanout_ex[k]) continue;
+                if (!p.fanout) {
+                    const int g = (inc_ && existing_.pad_group.size() == b_.pads.size())
+                                      ? existing_.pad_group[static_cast<std::size_t>(bn.pads[k])]
+                                      : -1;
+                    if (!skipped_root) {
+                        skipped_root = true;
+                        if (g >= 0) root_groups.insert(g);
+                        continue;
+                    }
+                    if (g >= 0 && root_groups.count(g)) continue;
+                }
+                const Pad& pad = b_.pads[static_cast<std::size_t>(bn.pads[k])];
+                const std::string pname = pad.ref + "-" + pad.pin;
+                if (!pads_list.empty()) pads_list += " ";
+                pads_list += pname;
+                if (opt_.explain_unrouted) {
+                    UnroutedExplain e;
+                    e.pad = pname;
+                    e.stage = reason;
+                    e.kind = "not checked (time limit)";
+                    e.where = pad.pos;
+                    const WindowBoxUm pad_window{pad.pos.x, pad.pos.y, pad.pos.x, pad.pos.y, true};
+                    e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", pad_window);
+                    out.explain.push_back(std::move(e));
+                }
+            }
+            if (!pads_list.empty()) out.issues.push_back(reason + ": " + pads_list);
+        }
+    }
+    res.nets_complete = 0;
+    res.connections_routed = 0;
+    res.connections_existing = 0;
+    for (const auto& n : res.nets) {
+        res.connections_routed += n.connections_routed;
+        res.connections_existing += n.connections_existing;
+        if (n.connections > 0 && n.complete()) res.nets_complete++;
+    }
 }
 
 SelfCheck GridRouter::probe_long_steps() {
@@ -542,7 +671,9 @@ SelfCheck GridRouter::probe_long_steps() {
 RouteResult GridRouter::run(long long test_budget) {
     // Plan item 209: only the first run of a call records. A replay sets up that one.
     if (opt_.wave_capture && std::exchange(opt_.wave_capture->started, true)) opt_.wave_capture = nullptr;
-    auto t0 = std::chrono::steady_clock::now();
+    const auto t0 = profile_now();
+    t_start_ = t0;
+    init_deadline(t0);
     RouteResult res;
     RunMonitor monitor;
     monitor.owner = this;
@@ -582,9 +713,36 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     ScopedMonitor mon_guard(&monitor);
     if (!prepare(res)) {
+        if (prepare_stopped_early_) {
+            export_unprepared_result(res);
+            phase("verify");
+            progress("verify");
+            res.audit = detail::audit_copper(b_, res, raw_opt_);
+            for (const auto& msg : obstacle_zone_notes_) res.notes.push_back(msg);
+            if (deadline_expired()) {
+                std::string tphase;
+                {
+                    std::lock_guard<std::mutex> lk(time_limit_phase_mu_);
+                    tphase = time_limit_phase_;
+                }
+                note(res, "time limit reached during " + (tphase.empty() ? std::string("setup") : tphase));
+            } else if (cancelled() || live_stop_requested()) {
+                note(res, "cancelled: routing stopped early; the result is what was routed by then");
+            }
+            finish_profile(res);
+            const WorkSnap total = work_now();
+            res.expansions = total.expansions;
+            res.searches = total.searches;
+            stopped_early_.store(true, std::memory_order_relaxed);
+            res.stopped_early = true;
+            res.seconds = std::chrono::duration<double>(profile_now() - t0).count();
+            if (monitor.watchdog) monitor.watchdog->stop();
+            progress("done");
+            return res;
+        }
         if (monitor.watchdog) monitor.watchdog->stop();
         finish_profile(res);
-        res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        res.seconds = std::chrono::duration<double>(profile_now() - t0).count();
         return res;
     }
     monitor.prepared = true;
@@ -630,7 +788,7 @@ RouteResult GridRouter::run(long long test_budget) {
     std::vector<std::size_t> smoothed_wire_counts;
     // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
     // straighten an escape's dog-leg away from a path that ends part-way along its stub.
-    if (opt_.cleanup) {
+    if (opt_.cleanup && !out_of_time() && !live_stop_requested()) {
         phase("smoothing");
         std::vector<uint8_t> skip_smooth;
         if (!net_guide_.empty()) {
@@ -644,7 +802,11 @@ RouteResult GridRouter::run(long long test_budget) {
             }
             if (!any_guided) skip_smooth.clear();
         }
-        smoothed = detail::pull_tight(b_, res, opt_, skip_smooth.empty() ? nullptr : &skip_smooth);
+        std::function<bool()> smooth_stop;
+        if (has_deadline_ || opt_.cancel || opt_.live_view || opt_.live_stop_source) {
+            smooth_stop = [this]() { return out_of_time() || live_stop_requested(); };
+        }
+        smoothed = detail::pull_tight(b_, res, opt_, skip_smooth.empty() ? nullptr : &skip_smooth, smooth_stop);
         if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
         if (opt_.explain_unrouted) {
             smoothed_wire_counts.resize(b_.nets.size(), 0);
@@ -656,7 +818,11 @@ RouteResult GridRouter::run(long long test_budget) {
     if ((opt_.poured_inner_layers != 0 || (opt_.c10_pad_recovery && opt_.cleanup)) &&
         !out_of_time() && !live_stop_requested()) {
         phase("narrow-gap recovery");
-        const int recovered = detail::recover_narrow_gaps(b_, res, opt_);
+        std::function<bool()> rec_stop;
+        if (has_deadline_ || opt_.cancel || opt_.live_view || opt_.live_stop_source) {
+            rec_stop = [this]() { return out_of_time() || live_stop_requested(); };
+        }
+        const int recovered = detail::recover_narrow_gaps(b_, res, opt_, rec_stop);
         if (recovered > 0) note(res, "narrow-gap recovery connected " + std::to_string(recovered) + " open connections");
     }
     if (opt_.explain_unrouted) {
@@ -741,7 +907,7 @@ RouteResult GridRouter::run(long long test_budget) {
                 note(res, "detour retry improved " + b_.nets[ni].name);
         }
     }
-    if (opt_.taut_corridor) {
+    if (opt_.taut_corridor && !out_of_time() && !live_stop_requested()) {
         phase("taut corridor");
         progress("taut corridor");
         RouterOptions taut_opt = raw_opt_;
@@ -766,16 +932,20 @@ RouteResult GridRouter::run(long long test_budget) {
                           " wires on " + std::to_string(taut_stats.nets_shortened) + " nets");
         }
     }
-    if (opt_.route_tidy) {
+    if (opt_.route_tidy && !out_of_time() && !live_stop_requested()) {
         phase("route tidy");
         progress("route tidy");
         RouterOptions tidy_opt = raw_opt_;
         tidy_opt.escalation.mode = verify_opt.escalation.mode;
+        RouteTidyOptions tidy_cfg;
+        if (has_deadline_ || opt_.cancel || opt_.live_view || opt_.live_stop_source) {
+            tidy_cfg.should_stop = [this]() { return out_of_time() || live_stop_requested(); };
+        }
         // The masks refer to the input board. plan_existing already applied them to b_.
         auto removed_wires = std::exchange(res.fixed_wire_removed, {});
         auto removed_vias = std::exchange(res.fixed_via_removed, {});
         auto kept_parts = std::exchange(res.fixed_wire_kept_parts, {});
-        const RouteTidyReport tidy_rep = run_route_tidy(b_, res, tidy_opt);
+        const RouteTidyReport tidy_rep = run_route_tidy(b_, res, tidy_opt, tidy_cfg);
         res.fixed_wire_removed = std::move(removed_wires);
         res.fixed_via_removed = std::move(removed_vias);
         res.fixed_wire_kept_parts = std::move(kept_parts);
@@ -790,7 +960,7 @@ RouteResult GridRouter::run(long long test_budget) {
                           std::to_string(tidy_rep.after.pad_entry.non_straight_entries) + ")");
         }
     }
-    if (!raw_opt_.widen_kept.empty()) {
+    if (!raw_opt_.widen_kept.empty() && !out_of_time() && !live_stop_requested()) {
         phase("widen kept");
         widen_kept_pass(res);
     }
@@ -821,7 +991,7 @@ RouteResult GridRouter::run(long long test_budget) {
     res.searches = total.searches;
     if (live_stop_requested()) stopped_early_.store(true, std::memory_order_relaxed);
     res.stopped_early = stopped_early_.load();
-    res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    res.seconds = std::chrono::duration<double>(profile_now() - t0).count();
     if ((monitor.emit_all_checkpoints || monitor.emit_settled_checkpoints) && !res.power_planes.auto_outer_rollback)
         opt_.on_checkpoint(res, "verify", res.iterations);
     if (monitor.watchdog) monitor.watchdog->stop();
@@ -1255,6 +1425,10 @@ void GridRouter::phase(const std::string& next) {
     phase_open_ = PhaseProfile{};
     phase_is_open_ = !next.empty();
     phase_open_.name = next;
+    {
+        std::lock_guard<std::mutex> lk(time_limit_phase_mu_);
+        current_phase_name_ = next;
+    }
     const bool count_attempts = next == "endgame" || next == "second chance" || next == "repair" ||
                                 next == "cleanup second chance" || next == "post-via recovery" ||
                                 next == "conflict repair" || next == "shove";
@@ -1283,6 +1457,10 @@ void GridRouter::finish_profile(RouteResult& res) {
     phase("");
     res.phases = phases_;
     res.workers = threads_;
+    {
+        std::lock_guard<std::mutex> lk(time_limit_phase_mu_);
+        res.time_limit_phase = time_limit_phase_;
+    }
     {
         const detail::PageStats ps = pages_.stats();
         res.large_pages.requested = ps.requested;
@@ -1567,7 +1745,7 @@ std::vector<std::pair<std::size_t, std::string>> GridRouter::pad_reasons(int net
     const NetPlan& p = plans_[net];
     const NetState& st = states_[net];
     const std::size_t np = p.terms.size();
-    const bool timed_out = has_deadline_ && std::chrono::steady_clock::now() > deadline_;
+    const bool timed_out = deadline_expired();
     std::vector<std::pair<std::size_t, std::string>> out;
     for (std::size_t k = 0; k < np; ++k) {
         if (joined[k] || p.off(k)) continue;  // a pad off the board is not unrouted (plan item 36)
@@ -2311,6 +2489,12 @@ void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& o
         best.escalation_report_json = build_report_json();
         return;
     }
+    if (detail::router_time_expired(opt)) {
+        best.stopped_early = true;
+        if (best.time_limit_phase.empty()) best.time_limit_phase = "fab-tier escalation";
+        best.escalation_report_json = build_report_json();
+        return;
+    }
 
     RouterOptions esc_opt = opt;
     esc_opt.min_clearance_um = min_esc_clr;
@@ -2333,11 +2517,13 @@ void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& o
         const long long prev_srch = best.searches;
         const double prev_sec = best.seconds;
         const bool prev_stop = best.stopped_early;
+        const std::string prev_tl_phase = best.time_limit_phase;
         best = std::move(esc);
         best.expansions += prev_exp;
         best.searches += prev_srch;
         best.seconds += prev_sec;
         best.stopped_early = best.stopped_early || prev_stop;
+        if (best.time_limit_phase.empty()) best.time_limit_phase = prev_tl_phase;
         best.phases = std::move(phases);
 
         std::vector<std::string> used_names;
@@ -2364,6 +2550,7 @@ void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& o
         best.searches += esc.searches;
         best.seconds += esc.seconds;
         best.stopped_early = best.stopped_early || esc.stopped_early;
+        if (best.time_limit_phase.empty()) best.time_limit_phase = esc.time_limit_phase;
         best.phases = std::move(phases);
         best.used_fab_floor_escalation = false;
         best.escalated_nets.clear();
@@ -2458,13 +2645,15 @@ RouteResult route_board_with_gate_loops(const Board& board, const RouterOptions&
 
     RouteResult combined;
     auto exhausted = [&] {
-        return combined.stopped_early || (opt.max_expansions > 0 && combined.expansions >= opt.max_expansions);
+        return combined.stopped_early || detail::router_time_expired(opt) ||
+               (opt.max_expansions > 0 && combined.expansions >= opt.max_expansions);
     };
     auto add_work = [](RouteResult& total, const RouteResult& pass) {
         total.expansions += pass.expansions;
         total.searches += pass.searches;
         total.seconds += pass.seconds;
         total.stopped_early |= pass.stopped_early;
+        if (total.time_limit_phase.empty()) total.time_limit_phase = pass.time_limit_phase;
         total.phases.insert(total.phases.end(), pass.phases.begin(), pass.phases.end());
     };
     if (!phase1_nets.empty()) {
@@ -2547,6 +2736,8 @@ RouteResult route_board_with_gate_loops(const Board& board, const RouterOptions&
     for (const GateLoopNetTarget& tgt : gl_plan.targets) {
         if (exhausted()) {
             combined.stopped_early = true;
+            if (detail::router_time_expired(opt) && combined.time_limit_phase.empty())
+                combined.time_limit_phase = "gate-loop";
             break;
         }
         const auto dni = static_cast<std::size_t>(tgt.drive_net_index);
@@ -2708,6 +2899,7 @@ RouteResult detail::route_board_bus_lane_orders(const Board& board, const Router
     // Attempt 0 is always the unmodified baseline configuration.
     const LiveViewServer* stop_src = opt.live_stop_source ? opt.live_stop_source : opt.live_view;
     auto is_cancelled = [&]() -> bool {
+        if (detail::router_time_expired(opt)) return true;
         if (stop_src && stop_src->stop_requested()) return true;
         if (opt.cancel && opt.cancel()) return true;
         return false;
@@ -2746,6 +2938,8 @@ RouteResult detail::route_board_bus_lane_orders(const Board& board, const Router
     for (std::size_t k = 0; k < sizeof(kOrders) / sizeof(kOrders[0]); ++k) {
         if (is_cancelled()) {
             any_stopped_early = true;
+            if (detail::router_time_expired(opt) && winner.time_limit_phase.empty())
+                winner.time_limit_phase = "bus lane orders";
             break;
         }
         const BusLaneOrder order = kOrders[k];
@@ -2775,6 +2969,8 @@ RouteResult detail::route_board_bus_lane_orders(const Board& board, const Router
         }
         if (cand_stopped) {
             any_stopped_early = true;
+            if (winner.time_limit_phase.empty() && !cand_res.time_limit_phase.empty())
+                winner.time_limit_phase = cand_res.time_limit_phase;
             break;
         }
     }
@@ -2811,7 +3007,11 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
         // Invalidate any checkpoints captured during the rejected 2-layer auto-outer-pour attempt
         // so neither early stop nor fallback completion can restore the unsafe pour.
         if (opt.on_checkpoint) opt.on_checkpoint(RouteResult{}, "invalidate", 0);
-        if (first.stopped_early) {
+        if (first.stopped_early || detail::router_time_expired(opt)) {
+            if (!first.stopped_early) {
+                first.stopped_early = true;
+                if (first.time_limit_phase.empty()) first.time_limit_phase = "power planes";
+            }
             // Fail closed on cancellation/deadline: strip unsafe automatic outer pours without
             // starting another full route pass.
             auto& zones = first.power_planes.zones;
@@ -2838,6 +3038,7 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
         fallback.searches += first.searches;
         fallback.seconds += first.seconds;
         fallback.stopped_early = fallback.stopped_early || first.stopped_early;
+        if (fallback.time_limit_phase.empty()) fallback.time_limit_phase = first.time_limit_phase;
         fallback.power_planes.enabled = true;
         fallback.power_planes.auto_outer_rollback = true;
         for (const auto& msg : first.power_planes.notes) {
@@ -2846,7 +3047,11 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
         }
         return fallback;
     }
-    if (first.contested_mask_apertures.empty() || first.stopped_early) {
+    if (first.contested_mask_apertures.empty() || first.stopped_early || detail::router_time_expired(opt)) {
+        if (!first.contested_mask_apertures.empty() && !first.stopped_early && detail::router_time_expired(opt)) {
+            first.stopped_early = true;
+            if (first.time_limit_phase.empty()) first.time_limit_phase = "mask claims";
+        }
         maybe_apply_disclosed_escalation(board, opt, first);
         if (opt.on_checkpoint && !first.stopped_early) opt.on_checkpoint(first, "final", first.iterations);
         return first;
@@ -2883,6 +3088,7 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
     best.searches += other.searches;
     best.seconds += other.seconds;
     best.stopped_early = best.stopped_early || other.stopped_early;
+    if (best.time_limit_phase.empty()) best.time_limit_phase = other.time_limit_phase;
     best.phases = std::move(phases);
     maybe_apply_disclosed_escalation(board, opt, best);
     if (opt.on_checkpoint && !best.stopped_early) opt.on_checkpoint(best, "final", best.iterations);
@@ -3180,6 +3386,11 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     require_routing_input(board);
+    if (opt.time_limit_s > 0.0 && !opt.time_limit_start) {
+        RouterOptions timed_opt = opt;
+        timed_opt.time_limit_start = detail::router_clock_now(opt);
+        return route_board(board, timed_opt);
+    }
     if (!opt.protected_areas.empty()) {
         Board protected_board = board;
         apply_protected_areas(protected_board, opt.protected_areas);
@@ -3228,6 +3439,9 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
 RouteResult route_board_with_session(Board& board, const RouterOptions& opt, InitialSessionStats* stats_out) {
     require_routing_input(board);
     RouterOptions next = opt;
+    if (next.time_limit_s > 0.0 && !next.time_limit_start) {
+        next.time_limit_start = detail::router_clock_now(next);
+    }
     std::vector<std::string> session_warnings;
     if (!opt.initial_session.empty()) {
         const SesData ses = read_ses_file(opt.initial_session);

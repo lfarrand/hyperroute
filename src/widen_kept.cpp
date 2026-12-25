@@ -1315,6 +1315,7 @@ WidenKeptReport widen_kept_copper(const Board& board,
         }
 
         for (std::size_t ti = 0; ti < resolved.size(); ++ti) {
+            if (widen_opt.should_stop && widen_opt.should_stop()) break;
             const ResolvedTarget& rt = resolved[ti];
             WidenKeptNetReport& nr = pass_data.net_reports[ti];
             nr.net = rt.net;
@@ -1329,6 +1330,7 @@ WidenKeptReport widen_kept_copper(const Board& board,
             nr.segments_examined = static_cast<int>(segs.size());
 
             for (SegmentRef& ref : segs) {
+                if (widen_opt.should_stop && widen_opt.should_stop()) break;
                 if (ref.orig_width_um + kWidthTolUm >= rt.target_um) {
                     continue;
                 }

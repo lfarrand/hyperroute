@@ -1265,8 +1265,15 @@ direction-independent values. Batch membership and clipping don't depend on the 
 so the output is identical for any `--threads` (tested), and so is the work: the report's
 `expansions` and `searches` sum every worker's A* counts, which the CI gate holds as its speed
 measure (`tools/ci_regression.py`), with `tools/determinism.py` checking byte-identical sessions
-across runs and thread counts. A run cut short by the time limit or a cancel is flagged
-`stopped_early`, since it depends on timing. The no-sharing endgame and clean-up stay
+across runs and thread counts. A run cut short by the time limit or a cancel is flagged `stopped_early`, since it depends on
+timing. With `--time-limit-s` (plan item 360), the clock starts at the start of the job
+(`RouterOptions::time_limit_start`) and gives the remaining time to each phase (power planes,
+setup, escape planning, static build, global route, negotiation with 70% of its remaining share,
+endgame, second chance, repair, cleanup, via reduction, smoothing, narrow-gap recovery, route
+tidy, widen kept, multi-pass retries, and routing-plan stages). `RouteResult::time_limit_phase`
+(and `"time_limit_phase"` in `--report` and `--plan-report`) records the phase that reached the
+limit (`null` when unset or not reached). The verifier always runs so the written result stays
+DRC-clean, and runs without `--time-limit-s` do not poll the clock. The no-sharing endgame and clean-up stay
 sequential; the second chance and repair run their attempts ahead on replicas (below). Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 

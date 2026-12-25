@@ -211,9 +211,26 @@ std::vector<Offset> disk_offsets(double r, double g, int nx, int ny) {
 }
 
 void GridRouter::apply_power_planes(RouteResult& res) {
+    const std::size_t orig_planes = work_.planes.size();
+    const std::size_t orig_keepouts = work_.keepouts.size();
+    auto rollback_planes = [&]() {
+        work_.planes.resize(orig_planes);
+        work_.keepouts.resize(orig_keepouts);
+        soft_plane_layer_.clear();
+        plane_plan_ = {};
+        res.power_planes = {};
+    };
     planes_requested_ = true;
     preexisting_plane_count_ = work_.planes.size();
+    if (deadline_expired()) {
+        rollback_planes();
+        return;
+    }
     plane_plan_ = plan_power_planes(work_, raw_opt_);
+    if (deadline_expired()) {
+        rollback_planes();
+        return;
+    }
     for (const auto& msg : plane_plan_.notes) note(res, msg);
     if (plane_plan_.zones.empty()) return;
 
@@ -254,6 +271,10 @@ void GridRouter::apply_power_planes(RouteResult& res) {
     }
 
     for (const auto& pz : plane_plan_.zones) {
+        if (deadline_expired()) {
+            rollback_planes();
+            return;
+        }
         const std::vector<int> pz_layers =
             pz.layers.empty() ? std::vector<int>{pz.layer} : pz.layers;
         for (int pz_li : pz_layers) {
@@ -312,6 +333,10 @@ void GridRouter::apply_power_planes(RouteResult& res) {
                 });
             };
             for (int pi : bn.pads) {
+                if (deadline_expired()) {
+                    rollback_planes();
+                    return;
+                }
                 const Pad& pad = work_.pads[static_cast<std::size_t>(pi)];
                 if (pz.connect_pads_mode == "thru_hole_only" && !is_th_pad(pad)) continue;
                 if (work_.pad_place(pad) != PadPlace::OnBoard) continue;
@@ -2027,6 +2052,7 @@ bool GridRouter::plan_graphic_access() {
     detail::QueryScratch qs;
     std::unique_ptr<detail::StaticChecker> checker;
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        if (deadline_expired()) return escapes_.size() != first;
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         if (!p.routable) continue;
@@ -2034,6 +2060,7 @@ bool GridRouter::plan_graphic_access() {
         const double copper_clearance = p.c + sx_;
         const double reach = narrow / 2 + std::max(copper_clearance, max_item_clearance_);
         for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            if (deadline_expired()) return escapes_.size() != first;
             const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
             if (p.off(k) || pad.copper.size() != 1) continue;
             const auto& cs = pad.copper.front();
@@ -2351,6 +2378,7 @@ bool GridRouter::plan_boxed_pad_access() {
     std::unique_ptr<detail::StaticChecker> checker;
 
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        if (deadline_expired()) return escapes_.size() != first;
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         if (!p.routable) continue;
@@ -2358,6 +2386,7 @@ bool GridRouter::plan_boxed_pad_access() {
         const double vreach = can_via ? via_exact_reach(p.via_dia, p.via_drill, p.c) : 0.0;
 
         for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            if (deadline_expired()) return escapes_.size() != first;
             std::vector<std::pair<int, int>> pocket;
             double w = p.w;
             if (!find_boxed_pad_pocket(qs, net, k, can_via, /*main_via_limit=*/0, vreach, kStubMarginUm, kStubAreaUm2,
@@ -2473,12 +2502,14 @@ bool GridRouter::plan_no_terminal_pad_access() {
     detail::QueryScratch qs;
 
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        if (deadline_expired()) return false;
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         if (!p.routable) continue;
         const bool can_neck = !policy_.is_neckdown_forbidden(net) && opt_.neckdown_um > 0 && p.w > w_def_ + 1e-9 &&
                               b_.nets[ni].min_width <= w_def_ + 1e-9;
         for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            if (deadline_expired()) return false;
             if (p.off(k)) continue;
             if (std::any_of(escapes_.begin(), escapes_.end(),
                             [&](const Escape& e) { return e.net == net && e.k == static_cast<int>(k); }))
@@ -2910,6 +2941,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
     // 2-sided neighbors can steal it, while unconstrained rows stay in spatial order.
     if (pending.size() > 1) {
         for (PadCand& pcand : pending) {
+            if (deadline_expired()) return escapes_.size() != first;
             int mask = 0;
             (void)eval_pad_cand(pcand, /*probe_sides=*/true, mask);
             pcand.avail_sides = std::popcount(static_cast<unsigned>(mask));
@@ -2931,6 +2963,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
     }
 
     for (const PadCand& pcand : pending) {
+        if (deadline_expired()) return escapes_.size() != first;
         int unused_mask = 0;
         Escape best = eval_pad_cand(pcand, /*probe_sides=*/false, unused_mask);
         if (best.pts.empty()) continue;
@@ -2998,14 +3031,19 @@ void GridRouter::build_static() {
         index_.build(boxes, 2000);
     };
     index_static();
+    if (deadline_expired()) return;
     if (plan_graphic_access()) index_static();
+    if (deadline_expired()) return;
     if (plan_boxed_pad_access()) index_static();
+    if (deadline_expired()) return;
     if (plan_no_terminal_pad_access()) index_static();
+    if (deadline_expired()) return;
 
     // Board outline: cells outside are blocked (scanline, even-odd).
     if (!b_.boundaries.empty()) {
         std::vector<double> xs;
         for (int y = 0; y < ny_; ++y) {
+            if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
             double cyv = origin_.y + y * g_;
             xs.clear();
             for (const auto& poly : b_.boundaries)
@@ -3034,7 +3072,9 @@ void GridRouter::build_static() {
         max_dv = std::max(max_dv, v.diameter);
         max_drill = std::max(max_drill, v.drill);
     }
-    for (const auto& it : items_) {
+    for (std::size_t idx_it = 0; idx_it < items_.size(); ++idx_it) {
+        if (has_deadline_ && (idx_it & 63) == 0 && deadline_expired()) return;
+        const auto& it = items_[idx_it];
         double r = 0;
         if (it.rule_area) {
             // Via sites use their own copper diameter in build_via_classes().
@@ -3076,6 +3116,7 @@ void GridRouter::build_static() {
         }
     }
     mark_boxed_via_sites();
+    if (deadline_expired()) return;
     mark_fine_pitch_via_sites();
 }
 
@@ -3093,6 +3134,7 @@ void GridRouter::mark_boxed_via_sites() {
     detail::QueryScratch qs;
 
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        if (deadline_expired()) return;
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         if (!p.routable || p.via < 0) continue;
@@ -3100,6 +3142,7 @@ void GridRouter::mark_boxed_via_sites() {
         std::vector<uint8_t> pad_done(b_.nets[ni].pads.size(), 0);
 
         for (std::size_t k = 0; k < b_.nets[ni].pads.size(); ++k) {
+            if (deadline_expired()) return;
             if (pad_done[k]) continue;
             std::vector<std::pair<int, int>> pocket;
             double w = p.w;
@@ -3189,6 +3232,7 @@ void GridRouter::mark_fine_pitch_via_sites() {
 
     detail::QueryScratch qs;
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        if (deadline_expired()) return;
         const int net = static_cast<int>(ni);
         const NetPlan& p = plans_[ni];
         if (!p.routable || p.via < 0 || !p.via_padded) continue;
@@ -3239,6 +3283,7 @@ void GridRouter::mark_fine_pitch_via_sites() {
     for (const ViaSpec& sp : specs) {
         const DiskSpans& vdisk = disk_of(sp.via_disk);
         for (int y = 0; y < ny_; ++y) {
+            if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
             const std::size_t row = static_cast<std::size_t>(y) * nx_;
             for (int x = 0; x < nx_; ++x) {
                 const std::size_t c = row + static_cast<std::size_t>(x);
@@ -3432,6 +3477,7 @@ void GridRouter::build_via_classes() {
     const bool has_exact_vias = !boxed_via_cells_.empty() || !fine_pitch_via_cells_.empty();
     detail::QueryScratch qs;
     for (auto& p : plans_) {
+        if (deadline_expired()) return;
         if (!p.routable || p.via < 0) continue;
         const double diameter = b_.vias[p.via].diameter;
         const double drill = b_.vias[p.via].drill;
@@ -3454,7 +3500,8 @@ void GridRouter::build_via_classes() {
         // against each aperture, including the web required for an untented via.
         for (const StaticItem* mask : masks)
             stamp_no_via(mask->shape, diameter / 2 + std::max(mask->clearance, mask->mask_via_clearance), &vc, mask->net);
-        for (int y = vc.r; y < ny_ - vc.r; ++y)
+        for (int y = vc.r; y < ny_ - vc.r; ++y) {
+            if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
             for (int x = vc.r; x < nx_ - vc.r; ++x) {
                 const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
                 if (no_via_[c] || vc.sites[c] == ViaClass::Site::MaskBlocked || vc.mask_owners.count(c)) continue;
@@ -3470,6 +3517,7 @@ void GridRouter::build_via_classes() {
                 }
                 if (ok) vc.sites[c] = ViaClass::Site::Free;
             }
+        }
         // Precompute exact static via legality at cells unlocked inside pockets of statically
         // boxed-in SMD pads and breakout halos of multi-layer fine-pitch SMD pads.
         auto populate_exact = [&](const std::vector<std::size_t>& cells) {
@@ -3538,6 +3586,7 @@ void GridRouter::build_terminals(RouteResult& res) {
                                              [](const Keepout& ko) { return !ko.name.empty(); });
     Ctx& cx = ctx_[0];
     for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        if (deadline_expired()) return;
         NetPlan& p = plans_[ni];
         const Net& net = b_.nets[ni];
         // Plan item 36: said for every net the run would have routed, also one left with
@@ -3716,12 +3765,14 @@ void GridRouter::build_coarse() {
     cny_ = (ny_ + cf_ - 1) / cf_;
     cfree_.assign(static_cast<std::size_t>(nl_) * cnx_ * cny_, 0);
     for (int l = 0; l < nl_; ++l)
-        for (int y = 0; y < ny_; ++y)
+        for (int y = 0; y < ny_; ++y) {
+            if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
             for (int x = 0; x < nx_; ++x) {
                 const uint32_t sc = static_cell_[idx(l, x, y)];
                 if (cell_owner(sc) == kCellFree && !(sc & kStaticWireBlock))
                     ++cfree_[(static_cast<std::size_t>(l) * cny_ + y / cf_) * cnx_ + x / cf_];
             }
+        }
 }
 
 void GridRouter::build_global_graph() {
@@ -3929,6 +3980,7 @@ void GridRouter::build_heuristic() {
         const std::size_t lbase = static_cast<std::size_t>(l) * layer_cells_;
         const std::size_t sbase = static_cast<std::size_t>(l) * hsy_ * hsx_;
         for (int y = 0; y < ny_; ++y) {
+            if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
             const int Y = y >> kHeurShift;
             const std::size_t row = lbase + static_cast<std::size_t>(y) * nx_;
             const std::size_t srow = sbase + static_cast<std::size_t>(Y) * hsx_;

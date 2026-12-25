@@ -162,7 +162,7 @@ Options:
   --edge-pad-windows     Permit local track access to edge pads on the same net and layer.
   --stall-iterations N   stop after N passes without progress (default 6, 0 = never)
   --via-cost N           via cost in grid steps (default: automatic)
-  --time-limit-s N       stop negotiating after N seconds (default: unlimited)
+  --time-limit-s N       Limit the job to N seconds across all phases (default: unlimited).
   --skip-net NAME        don't route this net (repeatable), e.g. one a copper pour connects
   --class-width-um C=N   every net of net class C is at least N wide (repeatable; * ? wildcards);
                          a rule the DSN can't carry, e.g. a KiCad custom track_width rule
@@ -2686,6 +2686,7 @@ void warn_small_via_drills(const Board& board, const std::string& pcb_path, std:
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    const auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
         if (a == "--doctor" || a == "--doctor=json") {
@@ -6926,6 +6927,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
     route_opt.protected_areas.clear();
+    if (route_opt.time_limit_s > 0.0 && !route_opt.time_limit_start) {
+        route_opt.time_limit_start = cli_job_start;
+    }
     if (!replay_wave_file.empty()) {
         try {
             const WaveRecord wave = decode_wave(read_file(replay_wave_file));
@@ -7819,7 +7823,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"verifier_violations\": " << detail::violations_json(board, verify_routes(board, res, opt))
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
-          << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
+          << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false")
+          << ",\n  \"time_limit_phase\": "
+          << (res.time_limit_phase.empty() ? std::string("null") : json_str(res.time_limit_phase))
+          << ",\n  \"seconds\": " << res.seconds
           << ",\n  \"workers\": " << res.workers
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << pages

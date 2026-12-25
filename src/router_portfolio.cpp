@@ -218,7 +218,7 @@ int choose_concurrency(const Board& board, int portfolio_size, int total_threads
 }  // namespace
 
 RouteResult detail::route_board_portfolio(const Board& board, const RouterOptions& opt) {
-    const auto t0 = std::chrono::steady_clock::now();
+    const auto t0 = detail::router_clock_now(opt);
     const int n = std::clamp(opt.portfolio, 1, kMaxPortfolioSize);
     if (n <= 1) return detail::route_board_single(board, opt);
 
@@ -245,6 +245,10 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     std::atomic<bool> cancel_latched{false};
     auto portfolio_cancelled = [&]() -> bool {
         if (cancel_latched.load(std::memory_order_relaxed)) return true;
+        if (detail::router_time_expired(opt)) {
+            cancel_latched.store(true, std::memory_order_relaxed);
+            return true;
+        }
         if (stop_src && stop_src->stop_requested()) {
             cancel_latched.store(true, std::memory_order_relaxed);
             return true;
@@ -379,10 +383,13 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     bool have_best = false;
     std::vector<PortfolioAttemptReport> kept_reports;
     kept_reports.reserve(static_cast<std::size_t>(n));
+    std::string first_tl_phase;
     for (int i = 0; i < n; ++i) {
         if (!completed[static_cast<std::size_t>(i)]) continue;
         const auto& rep = reports[static_cast<std::size_t>(i)];
         any_stopped_early = any_stopped_early || rep.stopped_early;
+        if (first_tl_phase.empty() && !results[static_cast<std::size_t>(i)].time_limit_phase.empty())
+            first_tl_phase = results[static_cast<std::size_t>(i)].time_limit_phase;
         const int kept_pos = static_cast<int>(kept_reports.size());
         if (!have_best || portfolio_better(rep, reports[static_cast<std::size_t>(best_idx)])) {
             best_idx = i;
@@ -393,9 +400,13 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
     }
 
     RouteResult winner = std::move(results[static_cast<std::size_t>(best_idx)]);
-    winner.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    winner.seconds = std::chrono::duration<double>(detail::router_clock_now(opt) - t0).count();
     winner.stopped_early =
         any_stopped_early || cancel_latched.load(std::memory_order_relaxed) || (stop_src && stop_src->stop_requested());
+    if (winner.time_limit_phase.empty()) {
+        if (!first_tl_phase.empty()) winner.time_limit_phase = first_tl_phase;
+        else if (detail::router_time_expired(opt)) winner.time_limit_phase = "portfolio";
+    }
     winner.workers = std::min(total_threads, max_concurrent * std::max(1, winner.workers));
     winner.portfolio.size = n;
     winner.portfolio.winner_index = best_kept_pos;

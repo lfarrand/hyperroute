@@ -1465,8 +1465,48 @@ private:
     // Plan item 36: the pads on a net that are off the board, in net then pad order.
     std::vector<OffBoardPad> off_board_pads_;
     std::vector<PadPlace> pad_place_;  // per Board::pads element
-    std::chrono::steady_clock::time_point deadline_;
+    std::chrono::steady_clock::time_point deadline_{};
+    std::chrono::steady_clock::time_point final_deadline_{};
     bool has_deadline_ = false;
+    bool prepare_stopped_early_ = false;
+    mutable std::atomic<bool> final_deadline_hit_{false};
+    mutable std::atomic<bool> soft_deadline_hit_{false};
+    mutable std::mutex time_limit_phase_mu_;
+    std::string current_phase_name_;
+    mutable std::string time_limit_phase_;
+
+    void init_deadline(std::chrono::steady_clock::time_point t0) {
+        if (opt_.time_limit_s > 0.0) {
+            has_deadline_ = true;
+            const auto start = opt_.time_limit_start ? *opt_.time_limit_start : t0;
+            const double clamped_s = std::min(opt_.time_limit_s, 1e9);
+            const auto budget = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(clamped_s));
+            final_deadline_ = start + budget;
+            deadline_ = final_deadline_;
+        }
+    }
+
+    bool deadline_expired() const {
+        if (!has_deadline_) return false;
+        const auto now = profile_now();
+        if (now <= deadline_) return false;
+        stopped_early_.store(true, std::memory_order_relaxed);
+        if (now > final_deadline_) {
+            if (!final_deadline_hit_.exchange(true, std::memory_order_acq_rel)) {
+                std::lock_guard<std::mutex> lk(time_limit_phase_mu_);
+                time_limit_phase_ = current_phase_name_;
+            }
+        } else {
+            if (!soft_deadline_hit_.exchange(true, std::memory_order_acq_rel)) {
+                std::lock_guard<std::mutex> lk(time_limit_phase_mu_);
+                if (time_limit_phase_.empty()) time_limit_phase_ = current_phase_name_;
+            }
+        }
+        return true;
+    }
+
+    void export_unprepared_result(RouteResult& res);
 
     // ------------------------------------------------------------ profile
     // Work outside the A* loop, counted and timed on the routing thread (RouteResult::work).
@@ -2890,7 +2930,7 @@ private:
     int conflicts_in(int net, const int bx[4], const Ctx* cx = nullptr) const;
 
     bool out_of_time() const {
-        const bool out = (has_deadline_ && std::chrono::steady_clock::now() > deadline_) || cancelled() ||
+        const bool out = deadline_expired() || cancelled() ||
                          (spec_cancel_ && spec_cancel_->load(std::memory_order_relaxed));
         if (out) stopped_early_.store(true, std::memory_order_relaxed);
         return out;

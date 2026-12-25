@@ -180,7 +180,11 @@ struct RouterOptions {
     double hist_increment = 0.5;      // negotiation: history cost added per conflict per pass
     bool reroute_all = false;         // negotiation: reroute every net each pass (classic PathFinder)
     double max_cells = 60e6;          // grid size cap (all layers); grid is coarsened to fit
-    double time_limit_s = 0;          // 0 = unlimited (checked between nets)
+    double time_limit_s = 0;          // 0 = unlimited (starts at job start, shared across phases)
+    // Optional job start time for --time-limit-s (plan item 360). When set and time_limit_s > 0,
+    // the deadline is *time_limit_start + time_limit_s so earlier job work (input loading, earlier
+    // plan stages, multi-pass retries) counts toward the limit.
+    std::optional<std::chrono::steady_clock::time_point> time_limit_start;
     // A limit on the run's work in place of its time: once the fine searches have made this
     // many A* expansions the run is cancelled, as if `cancel` below had said stop (0 or less =
     // no limit; asked where the time limit is, so the search under way is finished first). It
@@ -1138,6 +1142,9 @@ struct RouteResult {
     // counts are not comparable with a whole run's. Unless max_expansions was what stopped it,
     // such a run also depends on timing, and is not reproducible.
     bool stopped_early = false;
+    // Plan item 360: name of the phase that reached --time-limit-s (empty when the wall-clock
+    // time limit was not reached).
+    std::string time_limit_phase;
     // How many workers the run's pool had: the threads asked for, capped by the batch size
     // (not with first_pass_at_once, whose pass is not held to its batches), by
     // the number of nets to route and by RouterOptions::max_scratch_mb (plan item 12: on a
@@ -1243,5 +1250,33 @@ RouteResult route_board_with_session(Board& board, const RouterOptions& opt,
 std::vector<Violation> verify_routes(const Board& board, const RouteResult& result, const RouterOptions& opt);
 
 FabRuleCheck check_fab_rules(const Board& board, const RouteResult& result, const RouterOptions& opt);
+
+namespace detail {
+
+inline std::chrono::steady_clock::time_point router_clock_now(const RouterOptions& opt) {
+    return opt.profile_clock ? opt.profile_clock() : std::chrono::steady_clock::now();
+}
+
+inline std::optional<std::chrono::steady_clock::time_point> router_deadline(const RouterOptions& opt) {
+    if (!(opt.time_limit_s > 0.0)) return std::nullopt;
+    const auto start = opt.time_limit_start ? *opt.time_limit_start : router_clock_now(opt);
+    const double clamped_s = opt.time_limit_s > 1e9 ? 1e9 : opt.time_limit_s;
+    const auto budget = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        std::chrono::duration<double>(clamped_s));
+    return start + budget;
+}
+
+inline double router_time_remaining_s(const RouterOptions& opt) {
+    const auto dl = router_deadline(opt);
+    if (!dl) return 0.0;
+    return std::chrono::duration<double>(*dl - router_clock_now(opt)).count();
+}
+
+inline bool router_time_expired(const RouterOptions& opt) {
+    const auto dl = router_deadline(opt);
+    return dl.has_value() && router_clock_now(opt) > *dl;
+}
+
+}  // namespace detail
 
 }  // namespace kr

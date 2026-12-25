@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 267.
+- Done: 268.
 
-- Not done: 147.
+- Not done: 146.
 
 - In progress: 26.
 
-- Open: 121.
+- Open: 120.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 360 is `done 2026-12-25`. `--time-limit-s` now starts at the start of the job and gives the remaining time to each phase (`power planes`, `setup`, `escape planning`, `static build`, `global route`, `negotiate`, `endgame`, `second chance`, `repair`, `cleanup`, via reduction, `smoothing`, `narrow-gap recovery`, `route tidy`, `widen kept`, retries and routing-plan stages). `--report` and `--plan-report` record each phase time and `time_limit_phase` (`null` when not reached), and always verify and write a legal result with the standard exit codes. Default runs without `--time-limit-s` stay byte-identical.
 
 **25 December 2026.** Item 368 is `done 2026-12-25`. Differential pair routing, native routing plans and `--inspect-diff-pair` now accept `trunk_width_um`, `trunk_gap_um`, `breakout_width_um`, `max_breakout_mm`, `max_leg_length_mm`, `narrow_leg_layers`, `max_narrow_share` and `uncoupled_length_limit_mm`, report `length_by_width_layer` for each pair, and refuse or report pairs that break a limit. Default routing does not change.
 
@@ -1813,7 +1815,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->
     <!-- 360 -->
-    - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->
     <!-- 362 -->
 

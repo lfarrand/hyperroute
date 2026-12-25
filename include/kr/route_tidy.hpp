@@ -8,6 +8,7 @@
 // locked/kept copper, teardrop junctions), quantized to Specctra SES resolution, and verified with
 // exact continuous clearance (verify_routes) and physical pad-component connectivity before commit.
 
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -74,6 +75,7 @@ struct RouteTidyOptions {
     bool verify_each_edit = true;
     int max_rounds_per_pass = 4;
     ProtectedIntent intent{};
+    std::function<bool()> should_stop;
 };
 
 struct PadEntryMetrics {

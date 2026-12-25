@@ -2921,14 +2921,18 @@ bool GridRouter::probe_clean_fallback_for_test(RouteResult& res, const std::vect
 
 void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     Ctx& cx = ctx_[0];
-    // Negotiation gets 70% of the time budget; the endgame needs the rest to reroute
-    // conflicting nets instead of just deleting them.
-    std::chrono::steady_clock::time_point final_deadline{};
-    if (opt_.time_limit_s > 0) {
-        has_deadline_ = true;
-        auto now = std::chrono::steady_clock::now();
-        final_deadline = now + std::chrono::milliseconds(static_cast<long long>(opt_.time_limit_s * 1000));
-        deadline_ = now + std::chrono::milliseconds(static_cast<long long>(opt_.time_limit_s * 700));
+    // Negotiation gets 70% of the remaining job time budget; the endgame needs the rest to
+    // reroute conflicting nets instead of just deleting them (plan item 360: the job clock
+    // started in run() / caller so earlier phases already count against final_deadline_).
+    if (has_deadline_) {
+        const auto now = profile_now();
+        if (now < final_deadline_) {
+            const auto rem = final_deadline_ - now;
+            deadline_ = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                  std::chrono::duration<double>(rem) * 0.7);
+        } else {
+            deadline_ = final_deadline_;
+        }
     }
     std::vector<int> order;
     for (std::size_t i = 0; i < plans_.size(); ++i)
@@ -2998,7 +3002,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     for (const auto& w : ctx_) neg_start_exp += w.expansions;
     std::vector<long long> cum_neg_exp;
     std::vector<std::size_t> best_history;
-    for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
+    for (; !live_stopped && !out_of_time() && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
         const bool bus_ordered_pass0 = (opt_.bus_corridors || opt_.bus_serial_pass0) && res.bus_clusters_planned > 0;
         pres_ = (iter == 0) ? (bus_ordered_pass0 ? 0.5f : 0.0f) : pres;
         hard_ = false;
@@ -3309,7 +3313,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     global_on_ = false;
     res.iterations = iter;
 
-    if (has_deadline_) deadline_ = final_deadline;
+    if (has_deadline_) deadline_ = final_deadline_;
     phase("endgame");
     progress("endgame");
     (void)check_live_stop();
@@ -3339,7 +3343,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         }
         return filtered;
     };
-    if (!check_live_stop()) {
+    if (!check_live_stop() && !out_of_time()) {
         phase("second chance");
         second_chance(cx, active_recovery_order(), 0, t);
         (void)check_live_stop();
@@ -3351,21 +3355,21 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     // its way, which are then rerouted around it. Kept only if the board routes more
     // connections in total and stays conflict-free; otherwise everything is restored.
     int repairs = 0;
-    if (opt_.repair_rounds > 0) {
+    if (opt_.repair_rounds > 0 && !check_live_stop() && !out_of_time()) {
         phase("repair");
         progress("repair");
-    }
-    for (int round = 0; round < opt_.repair_rounds; ++round) {
-        if (check_live_stop()) break;
-        const int gained = repair_round(cx, active_recovery_order(), round);
-        repairs += gained;
-        log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
-            std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
-            std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
-            " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
-        live_publish(res, "repair", round + 1);
-        if (gained > 0) maybe_checkpoint("repair", round + 1);
-        if (check_live_stop() || gained == 0) break;
+        for (int round = 0; round < opt_.repair_rounds; ++round) {
+            if (check_live_stop() || out_of_time()) break;
+            const int gained = repair_round(cx, active_recovery_order(), round);
+            repairs += gained;
+            log("repair round " + std::to_string(round + 1) + ": " + std::to_string(gained) + " nets improved, " +
+                std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
+                std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
+                " too many blockers, " + std::to_string(std::chrono::duration<double>(profile_now() - t_start_).count()) + " s");
+            live_publish(res, "repair", round + 1);
+            if (gained > 0) maybe_checkpoint("repair", round + 1);
+            if (check_live_stop() || out_of_time() || gained == 0) break;
+        }
     }
     if (!extra_left() && opt_.repair_rounds > 0) note(res, "rip-up repair stopped at its work budget");
     if (repair_locked_rejects_ > 0 || repair_many_rejects_ > 0)
@@ -3384,7 +3388,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     }
     check_maps();
     if (opt_.cleanup) {
-        if (!check_live_stop()) {
+        if (!check_live_stop() && !out_of_time()) {
             std::vector<int> cleanup_order = order;
             if (res.guide_polylines_applied > 0 && !net_guide_.empty()) {
                 cleanup_order.erase(std::remove_if(cleanup_order.begin(), cleanup_order.end(),
@@ -3396,14 +3400,14 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             }
             phase("cleanup");
             progress("cleanup");
-            if (!check_live_stop()) {
+            if (!check_live_stop() && !out_of_time()) {
                 cleanup(res, cleanup_order);
                 check_maps();
             }
             // Clean-up moves nets (shorter, fewer vias): room a long detour needed may now be
             // free, so incomplete nets get the whole-board detour once more.
             long long remaining_reserve = 0;
-            if (!check_live_stop()) {
+            if (!check_live_stop() && !out_of_time()) {
                 phase("cleanup second chance");
                 const long long before = total_expansions();
                 if (extra_spent() >= extra_budget_) remaining_reserve = starved_cleanup_reserve();
@@ -3412,7 +3416,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 check_maps();
             }
             // Item 16 removes unnecessary vias after the second chance.
-            if (!check_live_stop()) {
+            if (!check_live_stop() && !out_of_time()) {
                 const int removed = reduce_layer_changes(res, cleanup_order);
                 check_maps();
                 // A via can block the last connection to a pad. After via removal, use
@@ -3435,7 +3439,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             live_publish(res, "cleanup");
         }
     }
-    if (opt_.via_renegotiate && !check_live_stop()) {
+    if (opt_.via_renegotiate && !check_live_stop() && !out_of_time()) {
         phase("via renegotiate");
         soft_via_renegotiate(res, order);
         check_maps();

@@ -3098,7 +3098,7 @@ item's work can be done on a cloud machine.
 | 357 | Keep each good pair and name each violation of a pair stage | CI | native_plan, routing_plan, tests | 174 | done 2026-12-23 |
 | 358 | Apply one hole distance for one net and a different distance for two nets in the search | CI, PC | dru_rules, router_grid, router_negotiate, router_search, obstacles, tests | 353 | open |
 | 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | done 2026-12-25 |
-| 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | open |
+| 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | done 2026-12-25 |
 | 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | done 2026-12-24 |
 | 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | done 2026-12-24 |
 | 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | done 2026-12-23 |
@@ -3602,7 +3602,6 @@ than a wave has items, take them in the order the wave lists them.
     - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->
     <!-- 360 -->
-    - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->
     <!-- 362 -->
 
@@ -4082,7 +4081,6 @@ flowchart LR
     i358["358 Apply one hole distance for one net and a different distance for two nets in the search"]
     %% 359
     %% 360
-    i360["360 Include each phase in --time-limit-s"]
     %% 361
     %% 362
     %% 363
@@ -18385,7 +18383,15 @@ Default routing does not change when no protected area is configured.
 
 ### 360. Include each phase in `--time-limit-s`
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** `--time-limit-s` starts at the start of the job and shares the remaining time across every routing, post-route and plan phase.
+
+- `RouterOptions::time_limit_start` carries the job start time from `run_cli()`, `route_board()`, `route_board_with_session()` and `RoutingPlanRunner::run()` into every phase, retry pass and plan stage.
+- Early phases (`power planes`, `setup`, `escape planning`, `static build`), `global route`, `negotiate` (70% of the remaining time when negotiation starts, plus periodic polling inside A*), `endgame`, `second chance`, `repair`, `cleanup`, via reduction, `smoothing`, `narrow-gap recovery`, `route tidy`, `widen kept`, multi-pass retries and routing-plan stages all stop when the limit expires.
+- `RouteResult::time_limit_phase` and `PlanExecutionReport::time_limit_phase` record the phase that reached the limit (`"time_limit_phase"` in `--report` and `--plan-report`, `null` when not reached). Each phase keeps its duration in `phases[].seconds`.
+- The verifier always runs and writes the best legal result with the standard exit codes, preserving existing copper and accurate connection counts even when the limit expires during preparation. Runs without `--time-limit-s` do not poll the clock and stay byte-identical.
+- Unit, plan and CLI tests in `tests/test_time_limit.cpp` verify expiry in pre-negotiation, negotiation, endgame and post-route phases, multi-stage plans, report fields, exit codes and byte-identical unlimited runs.
 
 **Why.** The time limit starts in `negotiate()`. The static map, escape planning and other earlier phases do not count. A job can run much longer than its limit.
 

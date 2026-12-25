@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include "kr/geometry.hpp"
@@ -20,7 +21,8 @@ std::vector<double> pour_cover(const Board& board, const KiCadPcb* pcb = nullptr
 // layer costs are active or C10 pad recovery is on. Finds deterministic, exact-clearance-verified octilinear paths through
 // sub-grid gaps without changing existing routed wires. C10 can also change layers at new vias.
 // Returns the number of newly closed connections.
-int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt);
+int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt,
+                        const std::function<bool()>& should_stop = {});
 
 // Foreign-pour via-piercing cost for one via transition [layer_a, layer_b] at `pos_dsn_um`.
 double pour_via_pierce_cost(const Board& board, int net_idx, Vec2 pos_dsn_um,

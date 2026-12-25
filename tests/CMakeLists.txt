@@ -160,6 +160,7 @@ add_executable(kr_tests
   test_widen_kept.cpp
   test_arc_chord_error.cpp
   test_outline_shapes.cpp
+  test_time_limit.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
