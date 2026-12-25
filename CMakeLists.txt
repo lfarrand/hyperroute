@@ -84,6 +84,7 @@ add_library(kr_core STATIC
   src/commutation_loop.cpp
   src/panel.cpp
   src/board_audit.cpp
+  src/signal_boundary_audit.cpp
   src/outline_shapes.cpp
   src/fab_profile_audit.cpp
   src/fab_profile_conditions.cpp

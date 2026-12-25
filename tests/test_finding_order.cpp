@@ -316,6 +316,29 @@ TEST_CASE("The finding order has the findings of each audit", "[finding-order]")
     far.via_pos_um = {12000, 9000};
     far.nearest_return_via_um = 5000;
     b.si.return_via_findings = {far};
+    kr::SignalEdgeFinding plane_edge;
+    plane_edge.kind = kr::SignalEdgeKind::PlaneEdge;
+    plane_edge.net_name = "CLK";
+    plane_edge.signal_layer = "F.Cu";
+    plane_edge.reference_layer = "In1.Cu";
+    plane_edge.min_distance_h = 1.5;
+    plane_edge.limit_h = 3.0;
+    plane_edge.worst_pos_um = {15000, 10000};
+    plane_edge.worst_edge_pos_um = {15000, 9700};
+    kr::SignalEdgeFinding board_edge = plane_edge;
+    board_edge.kind = kr::SignalEdgeKind::BoardEdge;
+    board_edge.worst_pos_um = {18000, 500};
+    board_edge.worst_edge_pos_um = {18000, 0};
+    b.signal_boundaries.edge_findings = {plane_edge, board_edge};
+    kr::ForeignRegionFinding foreign_reg;
+    foreign_reg.net_name = "DIG";
+    foreign_reg.region_name = "Analog";
+    foreign_reg.region_kind = "analog_rf";
+    foreign_reg.layers = {"F.Cu"};
+    foreign_reg.length_inside_um = 4000;
+    foreign_reg.sample_pos_um = {25000, 15000};
+    foreign_reg.sample_end_um = {27000, 15000};
+    b.signal_boundaries.foreign_region_findings = {foreign_reg};
     kr::GateLoopHazard separation, area;
     separation.loop_name = "A";
     separation.max_separation_mm = 3;
@@ -518,7 +541,7 @@ TEST_CASE("The finding order has the findings of each audit", "[finding-order]")
     const auto order = kr::build_finding_order(r, pcb, 0, 0);
     int total = 0;
     for (const auto g : kr::kFindingGroups) total += order.findings_in(g);
-    CHECK(total == 2 + 2 + 1 + 1 + 1 + 2 + 2 + 1 + 2 + 7 + 4 + 2 + 2 + 1 + 1 + 2 + 3 + 2 + 2 + 2 + 1 + 2 + 2 + 1 + 2 + 2 + 2);
+    CHECK(total == 2 + 2 + 1 + 1 + 1 + 3 + 2 + 2 + 1 + 2 + 7 + 4 + 2 + 2 + 1 + 1 + 2 + 3 + 2 + 2 + 2 + 1 + 2 + 2 + 1 + 2 + 2 + 2);
 
     CHECK(only(order, "MisplacedPin1Marker").position_um->x == 20000);  // The pin, and not the mark.
     CHECK(only(order, "MisplacedPin1Marker").end_um->x == 5000);
@@ -526,6 +549,9 @@ TEST_CASE("The finding order has the findings of each audit", "[finding-order]")
     CHECK(only(order, "si.impedance-deviation").limit_kind == "target");
     CHECK(only(order, "plane_void").object == "net IN on F.Cu");
     CHECK(only(order, "si.return-via-proximity").object == "via at 12, 9 mm");
+    CHECK(only(order, "si.plane-edge-proximity").units == "H");
+    CHECK(only(order, "si.board-edge-proximity").other == "Edge.Cuts");
+    CHECK(only(order, "si.foreign-region-crossing").units == "mm");
     CHECK(only(order, "channel_open_leg").object == "channel USB leg P");
     CHECK(only(order, "channel_esd_pad_disconnected").limit_kind == "maximum");
     CHECK_FALSE(only(order, "orphan_stub").limit);

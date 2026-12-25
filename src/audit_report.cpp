@@ -2238,6 +2238,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"semantic_silkscreen\": "
       << format_semantic_silkscreen_json(res.board_audit.semantic_silkscreen) << ",\n";
 
+    o << "  \"signal_boundaries\": "
+      << format_signal_boundary_audit_json(res.board_audit.signal_boundaries) << ",\n";
+
     // signal_integrity
     o << "  \"signal_integrity\": {\n";
     o << "    \"audited_net_count\": " << res.board_audit.si.audited_net_count << ",\n";
@@ -3171,6 +3174,63 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td>" << html_escape(gl.reason) << "</td></tr>\n";
         }
         o << "</tbody></table>\n";
+    }
+    {
+        const auto& sb = res.board_audit.signal_boundaries;
+        o << "<h3>Fast signals near edges and foreign region crossings (review points)</h3>\n"
+          << "<p class=\"meta\">Plane edge=<code>" << html_escape(sb.plane_edge_status)
+          << "</code> (limit " << html_num(sb.plane_edge_limit_h, 2)
+          << " H), Board edge=<code>" << html_escape(sb.board_edge_status)
+          << "</code> (limit " << html_num(sb.board_edge_limit_h, 2)
+          << " H), Foreign regions=<code>" << html_escape(sb.foreign_region_status)
+          << "</code> &middot; Fast nets checked: " << sb.fast_nets_checked
+          << ", Regions with geometry: " << sb.regions_with_geometry
+          << ", Region nets checked: " << sb.nets_checked_for_regions << ".</p>\n";
+        if (!sb.unavailable_reasons.empty()) {
+            o << "<ul>\n";
+            for (const auto& r : sb.unavailable_reasons) o << "<li>" << html_escape(r) << "</li>\n";
+            o << "</ul>\n";
+        }
+        if (!sb.edge_findings.empty()) {
+            o << "<table><thead><tr><th>Code</th><th>Net</th><th>Signal layer</th><th>Ref layer</th>"
+              << "<th>Length below limit (mm / H)</th><th>Min distance (mm / H / W)</th>"
+              << "<th>Limit (H / mm)</th><th>Source</th></tr></thead><tbody>\n";
+            for (const auto& f : sb.edge_findings) {
+                o << "<tr><td><code>" << html_escape(signal_edge_code_name(f.kind)) << "</code></td>"
+                  << "<td><code>" << html_escape(f.net_name) << "</code></td>"
+                  << "<td><code>" << html_escape(f.signal_layer) << "</code></td>"
+                  << "<td><code>" << html_escape(f.reference_layer) << "</code></td>"
+                  << "<td class=\"num\">" << html_num(f.length_below_limit_um / 1000.0, 3) << " mm / "
+                  << html_num(f.length_below_limit_h, 2) << " H</td>"
+                  << "<td class=\"num\">" << html_num(f.min_distance_um / 1000.0, 3) << " mm / "
+                  << html_num(f.min_distance_h, 2) << " H / " << html_num(f.min_distance_w, 2) << " W</td>"
+                  << "<td class=\"num\">" << html_num(f.limit_h, 2) << " H / "
+                  << html_num(f.limit_um / 1000.0, 3) << " mm</td>"
+                  << "<td>" << html_escape(f.limit_source) << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+        }
+        if (!sb.foreign_region_findings.empty()) {
+            o << "<p class=\"meta\">Each foreign region crossing is a review point and not an error.</p>\n"
+              << "<table><thead><tr><th>Code</th><th>Net</th><th>Net kind</th><th>Foreign region</th>"
+              << "<th>Region kind</th><th>Source</th><th>Layers</th><th>Length inside (mm)</th>"
+              << "<th>Guide source</th></tr></thead><tbody>\n";
+            for (const auto& f : sb.foreign_region_findings) {
+                o << "<tr><td><code>" << html_escape(foreign_region_code_name()) << "</code></td>"
+                  << "<td><code>" << html_escape(f.net_name) << "</code></td>"
+                  << "<td>" << html_escape(f.net_kind) << "</td>"
+                  << "<td><code>" << html_escape(f.region_name) << "</code></td>"
+                  << "<td>" << html_escape(f.region_kind) << "</td>"
+                  << "<td>" << html_escape(f.region_source) << "</td><td>";
+                for (std::size_t li = 0; li < f.layers.size(); ++li) {
+                    if (li) o << ", ";
+                    o << "<code>" << html_escape(f.layers[li]) << "</code>";
+                }
+                o << "</td><td class=\"num\">" << html_num(f.length_inside_um / 1000.0, 3) << "</td>"
+                  << "<td>" << html_escape(f.limit_source) << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+        }
     }
     o << "</div>\n";
 
