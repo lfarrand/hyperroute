@@ -430,9 +430,13 @@ struct HygieneAuditOptions {
     double mounting_hole_clearance_um = 500.0;
     double solder_mask_clearance_um = 100.0;
     double silkscreen_pad_clearance_um = 150.0;
-    double silkscreen_min_text_height_um = 800.0;  // 0.8 mm minimum readable silkscreen text height
+    double silkscreen_min_text_height_um = 800.0;    // 0.8 mm minimum readable silkscreen text height
+    double silkscreen_min_text_thickness_um = 150.0; // 0.15 mm minimum readable silkscreen text stroke width
+    double silkscreen_min_line_width_um = 120.0;     // 0.12 mm minimum readable silkscreen graphic line width
     bool check_silkscreen_text_height = true;
+    bool check_silkscreen_line_width = true;
     bool check_silkscreen_under_body = true;
+    bool check_silkscreen_reading_directions = true;
     std::vector<NetCurrentSpec> net_currents{};
 };
 
@@ -456,10 +460,19 @@ struct PourAudit {
     std::vector<PourCrossSection> cross_sections{};
 };
 
+struct SilkscreenBoardIdReport {
+    std::string title;
+    std::string revision;
+    bool title_readable = false;
+    bool revision_readable = false;
+    std::string summary;  // One line when a board name or revision cannot be read on the board.
+};
+
 struct HygieneAuditReport {
     HygieneCounts counts;
     std::vector<HygieneFinding> findings;
     std::vector<PourAudit> pours{};
+    SilkscreenBoardIdReport board_id;
 };
 
 // Run only the power pour check on a saved board.

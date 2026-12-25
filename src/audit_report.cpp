@@ -2128,6 +2128,13 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
       << "\"solder_mask_hazards\":" << hc.solder_mask_hazards << ","
       << "\"total\":" << hc.total()
       << "},\n";
+    o << "    \"board_id\": {"
+      << "\"title\":" << json_escape(res.board_audit.hygiene.board_id.title) << ","
+      << "\"revision\":" << json_escape(res.board_audit.hygiene.board_id.revision) << ","
+      << "\"title_readable\":" << (res.board_audit.hygiene.board_id.title_readable ? "true" : "false") << ","
+      << "\"revision_readable\":" << (res.board_audit.hygiene.board_id.revision_readable ? "true" : "false") << ","
+      << "\"summary\":" << json_escape(res.board_audit.hygiene.board_id.summary)
+      << "},\n";
     o << "    \"pours\": " << format_pour_audit_json(res.board_audit.hygiene.pours) << ",\n";
     o << "    \"findings\": [";
     for (std::size_t i = 0; i < hy_findings.size(); ++i) {
@@ -3124,6 +3131,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     // 4. Hygiene Hazards & Repairs
     o << "<h2>Hygiene &amp; Manufacturing Audit</h2>\n<div class=\"panel\">\n";
+    if (!res.board_audit.hygiene.board_id.summary.empty()) {
+        o << "<p class=\"meta\">Board identification: "
+          << html_escape(res.board_audit.hygiene.board_id.summary) << "</p>\n";
+    }
     if (res.hygiene_repair) {
         const auto& hr = *res.hygiene_repair;
         o << "<p class=\"meta\">Hygiene repair: "

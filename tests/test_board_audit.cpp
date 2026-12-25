@@ -3104,7 +3104,7 @@ TEST_CASE("Silk text on the height limit and outside the body passes", "[board_a
         const std::string x = fault ? "12" : "20";
         const std::string height = fault ? "0.7" : "0.8";
         bb.graphics.push_back("(gr_text \"X\" (at " + x + " 10) (layer \"F.SilkS\")"
-                              " (effects (font (size 1 " + height + ") (thickness 0.1))))\n");
+                              " (effects (font (size 1 " + height + ") (thickness 0.15))))\n");
         const auto result = run_unified_board_audit(read_kicad_pcb(bb.build()));
         CHECK(result.board_audit.hygiene.counts.silkscreen_hazards == (fault ? 2 : 0));
         const auto html = render_unified_audit_html(result);

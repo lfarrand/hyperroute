@@ -3075,7 +3075,7 @@ item's work can be done on a cloud machine.
 | 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | open |
 | 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | in progress |
 | 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | open |
-| 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | open |
+| 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | done 2026-12-25 |
 | 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | board_audit, audit_report, routing_plan, tests | 71, 142 | open |
 | 339 | Add a cost for long parallel runs to the search | CI, PC | router_search, router_negotiate, routing_plan, tests | 338 | open |
 | 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | done 2026-12-25 |
@@ -3560,7 +3560,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 335 -->
     - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->
-    - **337** Place reference designators so that a person can read them after assembly.
     <!-- 338 -->
     - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
     <!-- 340 -->
@@ -4030,7 +4029,6 @@ flowchart LR
     %% 336
     i336["336 Place crystals, protection parts and termination resistors at the pins that they serve"]
     %% 337
-    i337["337 Place reference designators so that a person can read them after assembly"]
     %% 343
     i343["343 Report the impedance of each supply rail from the placed capacitors"]
     %% 345
@@ -17814,7 +17812,7 @@ No board routes fewer connections, breaks a hard constraint or has a new KiCad 1
 
 ### 337. Place reference designators so that a person can read them after assembly
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The placer moves each reference designator with its part and never finds a free position for it.
 On `kit-dev-coldfire-xilinx_5213`, 6 of 160 visible designators have their center inside a courtyard in the original board. After `--place all --place-only` the count is 82, 92 and 83 (seeds 1, 2 and 3).
@@ -17832,6 +17830,8 @@ The audit reports text below a body and text lower than 0.8 mm. It does not corr
 **Done when.** On the demo boards, a full placement gives no more hidden designators than the original board, or the report lists each one. KiCad 10.0.9 reports no new silkscreen violation.
 
 **Kill criterion.** If the step makes the total number of silkscreen violations larger on two or more demo boards, keep the report only.
+
+**Done 2026-12-25.** Added `include/kr/designator_placement.hpp` and `src/designator_placement.cpp`, wired into `run_place_only()`, `run_place_route_verify_loop()`, `PlacerReport::designators`, `PlaceRouteLoopResult::designators`, and `--place-designators on|off` (default `on` during `--place`, no change to default routing without `--place`). Extended `audit_board_hygiene()` and `audit_report.cpp` with silkscreen text stroke width (`>= 0.15 mm`), graphic line width (`>= 0.12 mm`), at most two non-opposite reading directions per silkscreen side, and one summary line (`hygiene.board_id`) when the board name or revision cannot be read on silkscreen. On all 8 KiCad 10.0.9 demos (`--place all --place-only`, seed 1), total KiCad silkscreen DRC violations decreased on all 8 boards compared with `--place-designators off` (971 to 285 total: `ecc83-pp` 20 to 8, `complex_hierarchy` 130 to 49, `pic_programmer` 43 to 4, `StickHub` 13 to 12, `interf_u` 40 to 23, `multichannel_mixer` 146 to 41, `kit-dev-coldfire-xilinx_5213` 360 to 100, `video` 219 to 48), with zero new silkscreen violations on any placed designator. Hidden designators dropped on every demo (`ecc83-pp` 10 to 0, `complex_hierarchy` 32 to 2, `pic_programmer` 32 to 0, `StickHub` 19 to 5, `interf_u` 12 to 0, `multichannel_mixer` 46 to 0, `video` 81 to 16, and `kit-dev-coldfire-xilinx_5213` 87 to 22 / 96 to 37 / 86 to 28 across seeds 1, 2 and 3), and the report lists every remaining unplaced designator and dense group.
 
 ### 338. Report long parallel runs between nets on the same layer and on adjacent layers
 

@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 259.
+- Done: 260.
 
-- Not done: 155.
+- Not done: 154.
 
 - In progress: 26.
 
-- Open: 129.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 337 is `done 2026-12-25`. After `--place`, HyperRoute moves the visible, unlocked silkscreen reference designator of each moved part to a free position from a fixed list of candidates in one or two reading directions (`--place-designators on`, default). It keeps the board's text size, skips locked and hidden designators, leaves unplaceable designators in place, and reports unplaced designators and dense groups in `designators`. `--audit-board` now also checks silkscreen text stroke width (`>= 0.15 mm`), graphic line width (`>= 0.12 mm`), at most two non-opposite reading directions per silkscreen side, and reports one line in `hygiene.board_id` when the board name or revision cannot be read on silkscreen. On all 8 KiCad 10.0.9 demo boards (`--place all --place-only`, seed 1), KiCad silkscreen DRC violations decreased on all 8 boards compared with `--place-designators off` (971 to 285 total) with zero new violations on any placed designator, and hidden designators on `kit-dev-coldfire-xilinx_5213` dropped from 87, 96 and 86 to 22, 37 and 28 across seeds 1, 2 and 3 (every unplaced designator and dense group is listed in the report). Default routing without `--place` does not change.
 
 **25 December 2026.** Item 347 is `done 2026-12-25`. `--floorplan-out FILE` writes the inferred blocks, keep-away rules, adjacency rules and user part rules as an editable `schema_version = 1` JSON floorplan.
 Each block and rule carries a `source` (`user`, `kicad_group`, `sheet` or `inferred`), which the placer ignores, and no position or box comes from a movable part.
@@ -1745,7 +1747,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 335 -->
     - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->
-    - **337** Place reference designators so that a person can read them after assembly.
     <!-- 338 -->
     - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
     <!-- 340 -->

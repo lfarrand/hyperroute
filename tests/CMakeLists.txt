@@ -127,6 +127,7 @@ add_executable(kr_tests
   test_decoupling_placement.cpp
   test_datasheet_layout.cpp
   test_layout_copper.cpp
+  test_designator_placement.cpp
   test_placement_intent.cpp
   test_floorplan_check.cpp
   test_floorplan_export.cpp

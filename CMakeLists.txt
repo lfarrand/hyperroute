@@ -102,6 +102,7 @@ add_library(kr_core STATIC
   src/layout_copper.cpp
   src/layout_match.cpp
   src/layout_template.cpp
+  src/designator_placement.cpp
   src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
