@@ -1730,6 +1730,43 @@ TEST_CASE("DRU router review regression #2: verify_routes preserves default_clea
     CHECK(caught_ab);
 }
 
+TEST_CASE("DRU: via hole search reaches the rule boundary", "[dru_router][kicad_rules]") {
+    const auto pcb = kr::read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "test")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 0 "") (net 1 "N0") (net 2 "N1"))
+)");
+    auto board = make_rect_board(2, 40, 30, 200, 200, -30);
+    add_net(board, "N0");
+    add_net(board, "N1");
+    auto verify = [&](const std::string& kind, double distance, int limit) {
+        kr::DruEngineConfig config;
+        config.raw_dru_text = "(rule far (constraint " + kind + " (min " + std::to_string(limit) + "mm)))";
+        const auto engine = kr::DruRuleEngine::compile(pcb, {}, config);
+        REQUIRE(engine.ok());
+        kr::RouterOptions options;
+        options.clearance_margin_um = 0;
+        options.dru_engine = &engine;
+        kr::RouteResult routes;
+        routes.nets.resize(2);
+        routes.nets[0].vias.push_back({0, {8000, -10000}});
+        routes.nets[1].vias.push_back({0, {8000 + distance, -10000}});
+        return kr::verify_routes(board, routes, options);
+    };
+    for (const std::string kind : {"hole_to_hole", "hole_clearance"}) {
+        INFO(kind);
+        // 300 um drill and 600 um copper. The second via is outside the old query box.
+        const double boundary = 3000 + (kind == "hole_to_hole" ? 300 : 450);
+        const auto violations = verify(kind, boundary - 1, 3);
+        REQUIRE(violations.size() == 1);
+        CHECK(violations.front().what.find(kind == "hole_to_hole" ? "via holes too close" :
+                                                                    "via hole too close to copper") != std::string::npos);
+        CHECK(verify(kind, boundary, 3).empty());
+        CHECK(verify(kind, boundary + 1, 3).empty());
+        CHECK(verify(kind, boundary - 1, 1).empty());
+    }
+}
+
 TEST_CASE("DRU router review regression #3: verify_routes checks multi-layer spans & both endpoints symmetrically",
           "[dru_router]") {
     const std::string pcb_text = R"PCB(

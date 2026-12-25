@@ -302,6 +302,7 @@ struct NetlessPadObstacle {
     Vec2 position_um;
     Vec2 hole_position_um;    // world drill center (accounts for KiCad (drill ... (offset x y)))
     Shape copper_shape;
+    std::vector<Shape> custom_copper;
     Box copper_bbox_um;
     double drill_um = 0.0;
     Vec2 drill_size_um;       // exact {x, y} drill dimensions (equal for circle, distinct for oval slot)
@@ -579,7 +580,7 @@ public:
                                  std::optional<Vec2> point_um = std::nullopt,
                                  std::optional<std::pair<Vec2, Vec2>> segment_um = std::nullopt,
                                  std::string_view footprint_ref = {},
-                                 std::uint64_t layer_mask = 0) const;
+                                 std::uint64_t layer_mask = 0, std::string_view via_kind = {}) const;
     ResolvedSpokeRule query_min_resolved_spokes(int net_idx, int layer_idx,
                                                 std::string_view footprint_ref = {},
                                                 std::optional<Vec2> pos_um = std::nullopt) const;
@@ -612,6 +613,7 @@ public:
                                                             int layer_idx, int net_idx = -1) const;
     // No hole-to-hole rule asks for more. Holes with a larger gap need no rule lookup.
     double hole_to_hole_bound_um() const;
+    double hole_clearance_bound_um() const;
     HoleClearanceCheck check_hole_to_hole_spacing(Vec2 hole_a, double drill_a_um,
                                                   Vec2 hole_b, double drill_b_um,
                                                   int layer_idx = -1) const;

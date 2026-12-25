@@ -5,6 +5,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +17,7 @@
 
 #include "kr/dru_rules.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/place_route_loop.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -516,7 +518,7 @@ TEST_CASE("Per-layer width, clearance, and via-span / disallow rules", "[dru_rul
     cfg.raw_dru_text = R"DRU(
         (version 1)
         (rule "outer_width"
-            (layer "outer")
+            (layer outer)
             (constraint track_width (min 0.18mm) (opt 0.22mm))
             (constraint clearance (min 0.18mm))
         )
@@ -1035,7 +1037,7 @@ TEST_CASE("Condition AST edge cases, KiCadLayerConstraint, fallback defaults, an
         )
         (rule "or_neq_footprint"
             (priority 3)
-            (condition "(A.Footprint == 'U1' && A.Footprint == B.Footprint && A.Type == B.Type) || (A.NetClass == 'ANALOG' && A.NetName != 'NO_SUCH')")
+            (condition "(A.Reference == 'U1' && A.Reference == B.Reference && A.Type == B.Type) || (A.NetClass == 'ANALOG' && A.NetName != 'NO_SUCH')")
             (constraint clearance (min 0.21mm))
         )
         (rule "has_netclass_and_layer"
@@ -1070,7 +1072,7 @@ TEST_CASE("Condition AST edge cases, KiCadLayerConstraint, fallback defaults, an
     DruRule extra_r;
     extra_r.name = "extra_rule_via_config";
     extra_r.priority = 11;
-    extra_r.condition = "A.Footprint == 'U1' && B.Footprint == 'U1'";
+    extra_r.condition = "A.Reference == 'U1' && B.Reference == 'U1'";
     extra_r.constraints.push_back({"clearance", 310.0, std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::nullopt, {}, "", ""});
     cfg.extra_rules.push_back(extra_r);
 
@@ -2080,7 +2082,7 @@ TEST_CASE("Round-2 review regression: drill offset, footprint override vs HV rul
         (version 1)
         (rule "hv_vs_mh"
             (priority 20)
-            (condition "A.NetClass == 'HV' && B.Footprint == 'MH1'")
+            (condition "A.NetClass == 'HV' && B.Reference == 'MH1'")
             (constraint clearance (min 1.0mm))
         )
         (rule "bga_hole_clr"
@@ -2632,7 +2634,7 @@ TEST_CASE("Round-2 coverage & edge cases: non-convex Kelvin pour, tangent touch,
             )
             (rule "pad_fp_clr"
                 (priority 20)
-                (condition "A.NetName == 'SIG_A' && B.Type == 'Pad' && B.Footprint == 'U1' && A.NetClass == B.NetClass")
+                (condition "A.NetName == 'SIG_A' && B.Type == 'Pad' && B.Reference == 'U1' && A.NetClass == B.NetClass")
                 (constraint clearance (min 0.25mm) (max 0.35mm))
             )
             (rule "bga_via_bounds"
@@ -2652,7 +2654,7 @@ TEST_CASE("Round-2 coverage & edge cases: non-convex Kelvin pour, tangent touch,
         dp_over_c.requested_clearance_um = 500.0;  // exceeds 400 um max!
         CHECK_FALSE(eng.evaluate_escalation(dp_over_c).accepted);
 
-        // SIG_A with empty peer exercises B.Type / B.Footprint / A.NetClass == B.NetClass + via max_um!
+        // SIG_A with empty peer exercises B.Type / B.Reference / A.NetClass == B.NetClass + via max_um!
         EscalationRequest over_vd;
         over_vd.net_name = "SIG_A";
         over_vd.requested_clearance_um = 260.0;
@@ -2761,6 +2763,10 @@ TEST_CASE("The copper of a pad without a net blocks the layers that KiCad gives 
     };
     const std::vector<std::string> each{"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"};
     const Case cases[] = {
+        {"np_thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.4) (layers \"*In.Cu\")", {"In1.Cu", "In2.Cu"}},
+        {"np_thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.4)", each},
+        {"smd custom (at 0 0) (size 0.2 0.2) (layers \"*In.Cu\")"
+         " (primitives (gr_rect (start -0.1 0) (end 0.1 0.7) (width 0) (fill yes)))", {"In1.Cu", "In2.Cu"}},
         {"smd circle (at 0 0) (size 1.4 1.4) (layers \"*In.Cu\")", {"In1.Cu", "In2.Cu"}},
         {"smd circle (at 0 0) (size 1.4 1.4) (layers \"F.Cu\" \"In2.Cu\")", {"F.Cu", "In2.Cu"}},
         {"thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.4) (layers \"*.Mask\")", each},
@@ -2784,6 +2790,18 @@ TEST_CASE("The copper of a pad without a net blocks the layers that KiCad gives 
         const auto eng = DruRuleEngine::compile(pcb, make_test_rules(), cfg);
         REQUIRE(eng.ok());
         CHECK(eng.netless_pad_obstacles().size() == (c.blocked.empty() ? 0u : 1u));
+        if (std::string_view(c.pad).starts_with("np_thru_hole") || std::string_view(c.pad).starts_with("smd custom")) {
+            const auto native = build_router_board_from_kicad_pcb(pcb, extract_placement_board(pcb));
+            REQUIRE(native.pads.size() == 1);
+            CHECK(native.pads.front().net == -1);
+            for (const auto& layer : each) {
+                const bool blocked = std::count(c.blocked.begin(), c.blocked.end(), layer) != 0;
+                const auto& shapes = native.pads.front().copper;
+                CHECK(std::any_of(shapes.begin(), shapes.end(), [&](const auto& copper) {
+                    return copper.layer == eng.layer_index(layer) && dist_point_shape({5000, -5600}, copper.shape) <= 0;
+                }) == blocked);
+            }
+        }
         // The track crosses the copper of the pad, but not its hole.
         const Vec2 a{3000.0, 5600.0}, b{7000.0, 5600.0};
         for (const auto& layer : each) {

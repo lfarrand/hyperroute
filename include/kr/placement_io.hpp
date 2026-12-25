@@ -205,6 +205,9 @@ struct PlacementBoard {
 
 // Extract the rich placement model from a parsed KiCadPcb or raw .kicad_pcb text.
 PlacementBoard extract_placement_board(const KiCadPcb& pcb);
+
+// Copper primitives followed by the pad anchor, in board coordinates.
+std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& pad, const KiCadSExpr* node, bool& bounds_complete);
 PlacementBoard extract_placement_board_from_text(std::string_view pcb_text);
 
 // ---------------------------------------------------------------------------

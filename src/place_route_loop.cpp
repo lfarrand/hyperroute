@@ -21,6 +21,7 @@
 
 #include "kr/decoupling_placement.hpp"
 #include "kr/layout_match.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/thermal_validation.hpp"
 #include "kr/via_spans.hpp"
@@ -1371,8 +1372,8 @@ static Board build_native_board(
 
     for (std::size_t fi : fp_order) {
         const auto& fp = pcb.footprints[fi];
-        const auto nodes = verify_import || layout_clearances
-            ? pcb.root.items.at(fp.top_level_index).find_all("pad") : std::vector<const KiCadSExpr*>{};
+        const auto nodes = fp.top_level_index < pcb.root.items.size()
+                               ? pcb.root.items[fp.top_level_index].find_all("pad") : std::vector<const KiCadSExpr*>{};
         for (std::size_t i = 0; i < fp.pads.size(); ++i) {
             const auto& kpad = fp.pads[i];
             if (kpad.pad_type == "np_thru_hole") {
@@ -1384,24 +1385,44 @@ static Board build_native_board(
                     pc.holes.push_back(Shape::circle(flip_y(kpad.position_um), kpad.drill_um * 0.5));
                     board.pad_clearances.push_back(std::move(pc));
                 }
-                continue;
+                double drill_y = kpad.drill_um;
+                if (i < nodes.size()) {
+                    const auto* drill = nodes[i]->find("drill");
+                    if (drill && drill->size() >= 4 && drill->atom_at(1) == "oval")
+                        drill_y = drill->number_at(3) * 1000.0;
+                }
+                if (kpad.size_um.x <= kpad.drill_um && kpad.size_um.y <= drill_y) continue;
             }
-            if (kpad.copper_layers.empty()) continue;
+            const bool ring_all = kpad.pad_type == "np_thru_hole" && !kpad.has_layer_list;
+            if (!ring_all && kpad.copper_layers.empty()) continue;
 
             Pad pad;
             pad.ref = kpad.footprint_ref.empty() ? fp.reference : kpad.footprint_ref;
             pad.pin = kpad.pad_number;
             pad.pos = flip_y(kpad.position_um);
             const auto nit = net_idx_map.find(kpad.net_name);
-            pad.net = (nit != net_idx_map.end()) ? nit->second : -1;
+            pad.net = (nit != net_idx_map.end() && kpad.pad_type != "np_thru_hole") ? nit->second : -1;
 
             // Pad numbers can repeat. The parser preserves the source order.
             const Shape world_yup = flip_shape_y(verify_import && kpad.pad_shape == "roundrect"
                 ? verifier_pad_shape(kpad, *nodes.at(i)) : kpad.copper_shape_world());
+            if (ring_all) {
+                for (std::size_t layer = 0; layer < board.layers.size(); ++layer)
+                    pad.copper.push_back({static_cast<int>(layer), world_yup});
+            }
+            std::vector<Shape> primitives;
+            if (pad.net < 0 && kpad.pad_shape == "custom" && i < nodes.size() && nodes[i]->find("primitives")) {
+                bool complete = false;
+                primitives = extract_pad_copper_shapes(kpad, nodes[i], complete);
+                if (!complete) throw std::runtime_error("cannot check all copper of custom pad " + pad.ref + "." +
+                                                         pad.pin + " without a net");
+                if (!primitives.empty()) primitives.pop_back();
+            }
             for (const auto& ln : kpad.copper_layers) {
                 const auto lit = layer_idx_map.find(ln);
                 if (lit != layer_idx_map.end()) {
                     pad.copper.push_back({lit->second, world_yup});
+                    for (const auto& shape : primitives) pad.copper.push_back({lit->second, flip_shape_y(shape)});
                 }
             }
             if (pad.copper.empty()) continue;
@@ -2951,6 +2972,20 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         }
 
         RouterOptions route_opt = options.router_options;
+        // Rule areas and pad positions must follow this round's placement, including held-route trials.
+        std::optional<DruRuleEngine> engine;
+        if (rules_ptr && (!options.raw_dru_text.empty() || !rules_ptr->custom_rules.empty())) {
+            DruEngineConfig cfg;
+            cfg.raw_dru_text = options.raw_dru_text;
+            engine.emplace(DruRuleEngine::compile(current_pcb, *rules_ptr, cfg));
+            if (!engine->ok()) {
+                res.verdict = LoopVerdict::InvalidInput;
+                res.recommended_exit_code = 2;
+                res.error = engine->errors().front();
+                return res;
+            }
+            route_opt.dru_engine = &*engine;
+        }
         route_opt.verify = true;
         route_opt.threads = options.threads;
         route_opt.edge_clearance_um = std::max(route_opt.edge_clearance_um, br.edge_clearance_um);

@@ -23,6 +23,8 @@
 #include <vector>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/kicad_rule_support.hpp"
+#include "kr/placement_io.hpp"
 
 namespace kr {
 
@@ -466,8 +468,8 @@ DruAttr parse_attr(std::string_view ident) {
     if (k == "b.type") return DruAttr::BType;
     if (k == "a.layer") return DruAttr::ALayer;
     if (k == "b.layer") return DruAttr::BLayer;
-    if (k == "a.footprint" || k == "a.reference") return DruAttr::AFootprint;
-    if (k == "b.footprint" || k == "b.reference") return DruAttr::BFootprint;
+    if (k == "a.reference") return DruAttr::AFootprint;
+    if (k == "b.reference") return DruAttr::BFootprint;
     return DruAttr::None;
 }
 
@@ -1001,17 +1003,16 @@ std::string load_companion_dru_text(const std::string& pcb_path) {
 }
 
 std::uint64_t dru_layer_mask(std::string_view clause, const std::vector<std::string>& copper_layers) {
-    const std::string p = trim_ascii(clause);
-    const std::string pl = to_lower_ascii(p);
-    const bool all = p.empty() || p == "*" || p == "*.Cu" || p == "all";
-    const bool outer = pl == "outer" || pl == "outer_layers" || pl == "f&b.cu";
-    const bool inner = pl == "inner" || pl == "inner_layers";
+    const std::string p(clause);
+    const bool all = p.empty() || p == "*" || p == "*.Cu";
+    const bool outer = p == "outer";
+    const bool inner = p == "inner";
     const std::size_t count = std::min<std::size_t>(copper_layers.size(), 64);
     std::uint64_t mask = 0;
     for (std::size_t i = 0; i < count; ++i) {
         const bool is_outer = i == 0 || i + 1 == count;
         if (all || (outer && is_outer) || (inner && !is_outer) ||
-            (!outer && !inner && glob_match(p, copper_layers[i])))
+            (!outer && !inner && glob_match(p, copper_layers[i], true)))
             mask |= std::uint64_t{1} << i;
     }
     return mask;
@@ -1040,8 +1041,11 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
                 warnings->push_back("rule '" + rule.name + "': invalid priority '" + pr->items[1].atom + "'");
             }
         }
+        if (const auto* lf = form.find("layer"); lf && (lf->size() == 1 ||
+            (!lf->items[1].is_list && lf->items[1].atom.empty()))) continue;
         if (const auto* lf = form.find("layer"); lf && lf->size() >= 2 && !lf->items[1].is_list) {
             rule.layer_filter = lf->items[1].atom;
+            if (lf->items[1].quoted && (rule.layer_filter == "outer" || rule.layer_filter == "inner")) continue;
         }
         if (const auto* cond = form.find("condition"); cond && cond->size() >= 2 && !cond->items[1].is_list) {
             rule.condition = cond->items[1].atom;
@@ -1053,7 +1057,16 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
             if (con->size() < 2 || con->items[1].is_list) continue;
             DruConstraint c;
             c.kind = to_lower_ascii(con->items[1].atom);
+            // Unknown types have no grammar here. A positional argument must not suppress valid siblings.
+            if (!find_kicad_rule_support(c.kind)) {
+                if (warnings) warnings->push_back("rule '" + rule.name + "': unknown constraint '" + c.kind + "'");
+                continue;
+            }
             bool constraint_invalid = false;
+            if (c.kind == "assertion" || c.kind == "zone_connection") {
+                report_invalid("rule '" + rule.name + "': unsupported KiCad constraint '" + c.kind + "'");
+                continue;
+            }
             if (c.kind == "disallow") {
                 for (std::size_t k = 2; k < con->size(); ++k) {
                     if (!con->items[k].is_list) {
@@ -1066,6 +1079,15 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
                             constraint_invalid = true;
                         }
                     }
+                }
+            } else if (c.kind == "min_resolved_spokes" && con->size() == 3 && !con->items[2].is_list) {
+                double count = 0;
+                if (parse_number(con->items[2].atom, count) && count >= 0 &&
+                    count <= std::numeric_limits<int>::max() && std::floor(count) == count) {
+                    c.min_count = static_cast<int>(count);
+                } else {
+                    report_invalid("rule '" + rule.name + "': invalid spoke count '" + con->items[2].atom + "'");
+                    constraint_invalid = true;
                 }
             } else if (c.kind == "min_resolved_spokes") {
                 for (std::size_t k = 2; k < con->size(); ++k) {
@@ -1253,6 +1275,7 @@ struct DruRuleEngine::Impl {
     // Interned layers (copper layers in stackup order 0..L-1)
     std::vector<std::string> layers;
     std::map<std::string, int> layer_map;
+    std::vector<std::pair<std::string, std::uint64_t>> layer_aliases;
     std::uint64_t all_layers_mask = 0;
 
     // Interned nets (sorted deterministically by net name)
@@ -1297,6 +1320,7 @@ struct DruRuleEngine::Impl {
     std::vector<ObstacleReach> obstacle_reach;
     Box obstacle_area;
     int obstacle_cells = 0;  // cells for each side of the grid
+    double hole_clearance_bound_um = 0.0;
     double hole_to_hole_bound_um = 0.0;
     std::vector<std::vector<int>> obstacle_grid;
 
@@ -1349,6 +1373,16 @@ struct DruRuleEngine::Impl {
     FabFloorSpec active_fab_floor;
 
     std::uint64_t match_layer_mask(std::string_view pattern) const { return dru_layer_mask(pattern, layers); }
+
+    std::uint64_t custom_layer_mask(std::string_view pattern, bool clause) const {
+        if (clause && (pattern.empty() || pattern == "inner" || pattern == "outer")) return match_layer_mask(pattern);
+        std::uint64_t mask = 0;
+        for (std::size_t i = 0; i < layers.size(); ++i)
+            if (glob_match(std::string(pattern), layers[i], true)) mask |= std::uint64_t{1} << i;
+        for (const auto& [name, bit] : layer_aliases)
+            if (glob_match(std::string(pattern), name, true)) mask |= bit;
+        return mask;
+    }
 
     const KiCadNetClass* find_net_class(const std::string& name) const {
         auto it = class_def_map.find(name);
@@ -1610,7 +1644,7 @@ struct DruRuleEngine::Impl {
                     auto node = make_node(CompiledExpr::Op::LayerMaskMatch);
                     node->side = side;
                     node->negate = negate;
-                    node->layer_mask = impl_.match_layer_mask(lit);
+                    node->layer_mask = impl_.custom_layer_mask(lit, false);
                     return node;
                 }
                 case DruAttr::AType:
@@ -1716,6 +1750,12 @@ struct DruRuleEngine::Impl {
                     return make_node(CompiledExpr::Op::ConstUnknown);
                 }
                 DruToken rhs = take();
+                // L is the DRC check layer, not either object's span. Never fold it as literal text.
+                if ((lhs.kind == DruToken::Kind::Ident && lhs.text == "L") ||
+                    (rhs.kind == DruToken::Kind::Ident && rhs.text == "L")) {
+                    report_error("unsupported check layer L; use a layer clause");
+                    return make_node(CompiledExpr::Op::ConstUnknown);
+                }
                 DruAttr la = (lhs.kind == DruToken::Kind::Ident) ? parse_attr(lhs.text) : DruAttr::None;
                 DruAttr ra = (rhs.kind == DruToken::Kind::Ident) ? parse_attr(rhs.text) : DruAttr::None;
                 // Validate attribute-like identifier operands BEFORE attribute-vs-literal shortcuts
@@ -2387,7 +2427,7 @@ struct DruRuleEngine::Impl {
             for (const auto& r : compiled_rules) {
                 const DruConstraint* c_found = nullptr;
                 for (const auto& c : r.raw.constraints) {
-                    if (c.kind == "clearance") {
+                    if (c.kind == "clearance" && c.min_um) {
                         c_found = &c;
                         break;
                     }
@@ -3094,6 +3134,8 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         d.layer_map[lname] = i;
         const std::uint64_t bit = (std::uint64_t{1} << i);
         d.all_layers_mask |= bit;
+        if (const auto* layer = pcb.find_layer(lname); layer && !layer->user_name.empty())
+            d.layer_aliases.emplace_back(layer->user_name, bit);
     }
 
     // 2. Intern nets deterministically (sorted by net name, skipping empty/netless).
@@ -3567,7 +3609,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     for (auto& r : all_dru) {
         if (r.severity == "ignore") continue;
         CompiledRule cr;
-        cr.layer_mask = d.match_layer_mask(r.layer_filter);
+        cr.layer_mask = d.custom_layer_mask(r.layer_filter, true);
         const auto toks = tokenize_condition(r.condition);
         Impl::ExprCompiler compiler(d, toks, r.name, r.condition, cr.uses_area, cr.uses_b, d.errors);
         cr.expr = compiler.compile();
@@ -3624,7 +3666,10 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     const double board_hole_clr = d.base_hole_clearance_table[N * (L + 1) + L].effective_um;
     const double board_min_clr = d.base_clearance_table[N * (L + 1) + L].effective_um;
     for (const auto& fp : pcb.footprints) {
-        for (const auto& pad : fp.pads) {
+        const auto nodes = fp.top_level_index < pcb.root.items.size()
+                               ? pcb.root.items[fp.top_level_index].find_all("pad") : std::vector<const KiCadSExpr*>{};
+        for (std::size_t i = 0; i < fp.pads.size(); ++i) {
+            const auto& pad = fp.pads[i];
             const bool is_netless = (pad.net_id <= 0 && pad.net_name.empty());
             const bool is_npth = (pad.pad_type == "np_thru_hole");
             if (!is_netless && !is_npth) continue;
@@ -3660,13 +3705,22 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             // KiCad gives a plated hole copper on each layer, whatever its layer list says.
             const bool on_each_layer = pad.pad_type == "thru_hole" ||
                                        (!pad.has_layer_list && pad.copper_layers.empty());
-            obs.has_copper = !is_npth && (on_each_layer || !pad.copper_layers.empty()) &&
+            const bool ring = pad.size_um.x > dr.size_um.x || pad.size_um.y > dr.size_um.y;
+            obs.has_copper = (!is_npth || ring) && (on_each_layer || !pad.copper_layers.empty()) &&
                              (pad.size_um.x > 0.0 || pad.size_um.y > 0.0);
             // A paste or mask aperture has no copper and no hole: it is not an obstacle.
             if (!obs.has_copper && obs.drill_um <= 0.0) continue;
             if (obs.has_copper) {
                 obs.copper_shape = pad.copper_shape_world();
                 obs.copper_bbox_um = obs.copper_shape.bbox();
+                if (pad.pad_shape == "custom" && i < nodes.size() && nodes[i]->find("primitives")) {
+                    bool complete = false;
+                    obs.custom_copper = extract_pad_copper_shapes(pad, nodes[i], complete);
+                    if (!complete) d.errors.push_back("cannot check all copper of custom pad " + fp.reference + "." +
+                                                       pad.pad_number + " without a net");
+                    if (!obs.custom_copper.empty()) obs.custom_copper.pop_back();  // anchor already included
+                    for (const auto& shape : obs.custom_copper) obs.copper_bbox_um.add(shape.bbox());
+                }
                 if (!on_each_layer) {
                     for (const auto& cl : pad.copper_layers) obs.layer_mask |= d.match_layer_mask(cl);
                 }
@@ -3963,6 +4017,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     };
     const double clearance_bound = std::max(board_min_clr, bound_um(d.base_clearance_table, "clearance"));
     const double hole_bound = std::max(board_hole_clr, bound_um(d.base_hole_clearance_table, "hole_clearance"));
+    d.hole_clearance_bound_um = hole_bound;
     d.hole_to_hole_bound_um = std::max(d.board_rules.min_hole_to_hole_um.value_or(0.0),
                                        bound_um(d.base_hole_to_hole_table, "hole_to_hole"));
     constexpr double kSlackUm = 1.0;  // more than the rounding of the box tests
@@ -4242,7 +4297,7 @@ ViaRuleResolution DruRuleEngine::query_via_rules(int net_idx, int from_layer_idx
             if (c.kind == "via_diameter" && !dia_set) {
                 apply_scalar_bounds(out.diameter, c, min_dia, true, r.raw.name, r.raw.priority);
                 dia_set = true;
-            } else if (c.kind == "via_drill" && !drill_set) {
+            } else if ((c.kind == "via_drill" || (c.kind == "hole_size" && c.min_um)) && !drill_set) {
                 apply_scalar_bounds(out.drill, c, min_drl, true, r.raw.name, r.raw.priority);
                 drill_set = true;
             } else if (c.kind == "annular_width" && !ann_set) {
@@ -4289,7 +4344,7 @@ DisallowCheck DruRuleEngine::query_disallow(DruItemType item_type, int net_idx, 
                                             std::optional<Vec2> point_um,
                                             std::optional<std::pair<Vec2, Vec2>> segment_um,
                                             std::string_view footprint_ref,
-                                            std::uint64_t layer_mask) const {
+                                            std::uint64_t layer_mask, std::string_view via_kind) const {
     const Impl& d = *impl_;
     DisallowCheck res;
     EvalEnv env;
@@ -4310,6 +4365,8 @@ DisallowCheck DruRuleEngine::query_disallow(DruItemType item_type, int net_idx, 
             if (c.kind != "disallow") continue;
             for (const auto& item : c.disallowed_items) {
                 if (!disallow_item_matches_type(item, item_type, footprint_ref)) continue;
+                if (item_type == DruItemType::Via && !via_kind.empty() && item.ends_with("_via") &&
+                    std::string_view(item).substr(0, item.size() - 4) != via_kind) continue;
                 if (d.rule_matches(r, env, false)) {
                     res.disallowed = true;
                     res.rule_name = r.raw.name;
@@ -4583,7 +4640,8 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
             const double req = std::max(obs.copper_clearance_um, custom_clr);
 
             if (boxes_overlap(segment_bbox(a, b).inflated(hw + req + kEpsUm), obs.copper_bbox_um)) {
-                const double gap = dist_segment_shape(a, b, obs.copper_shape) - hw;
+                double gap = dist_segment_shape(a, b, obs.copper_shape) - hw;
+                for (const auto& shape : obs.custom_copper) gap = std::min(gap, dist_segment_shape(a, b, shape) - hw);
                 if (gap < res.min_gap_um) res.min_gap_um = gap;
                 if (gap < req - kZeroGap) {
                     res.clear = false;
@@ -4617,6 +4675,8 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
     }
     return res;
 }
+
+double DruRuleEngine::hole_clearance_bound_um() const { return impl_->hole_clearance_bound_um; }
 
 double DruRuleEngine::hole_to_hole_bound_um() const { return impl_->hole_to_hole_bound_um; }
 
@@ -5151,7 +5211,7 @@ EscalationDisclosureEntry DruRuleEngine::evaluate_escalation(const EscalationReq
             for (const auto& r : d.compiled_rules) {
                 const DruConstraint* matched_c = nullptr;
                 for (const auto& c : r.raw.constraints) {
-                    if (c.kind == "clearance") {
+                    if (c.kind == "clearance" && c.min_um) {
                         matched_c = &c;
                         break;
                     }
@@ -5189,7 +5249,7 @@ EscalationDisclosureEntry DruRuleEngine::evaluate_escalation(const EscalationReq
                             enforce_board_min_floor(cand, vd_bmin);
                             merge_conservative(base_v.diameter, has_vd, cand);
                             if (!poss.can_be_false) vd_def = true;
-                        } else if (c.kind == "via_drill" && !vdr_def) {
+                        } else if ((c.kind == "via_drill" || (c.kind == "hole_size" && c.min_um)) && !vdr_def) {
                             ResolvedScalarRule cand = base_v.drill;
                             apply_scalar_bounds(cand, c, vdr_bmin, true, r.raw.name, r.raw.priority);
                             enforce_board_min_floor(cand, vdr_bmin);

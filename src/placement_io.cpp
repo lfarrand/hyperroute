@@ -542,6 +542,8 @@ void build_courtyard_from_primitives(const std::vector<std::vector<Vec2>>& open_
     cy.open_polylines_world = std::move(chained.open_polylines);
 }
 
+}  // namespace
+
 std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSExpr* pad_node,
                                              bool& bounds_complete) {
     // The placement reader uses the nominal rectangle for trapezoids and
@@ -613,6 +615,8 @@ std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSE
     }
     return shapes;
 }
+
+namespace {
 
 std::vector<std::string> expand_zone_layers(const KiCadSExpr& zone_node,
                                             const std::vector<std::string>& board_copper) {

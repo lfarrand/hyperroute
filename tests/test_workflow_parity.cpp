@@ -1075,9 +1075,12 @@ TEST_CASE("Item 126: additional branch coverage for thermal, DRU, stitching, pla
         "(rule \"ok_opt\" (constraint min_resolved_spokes (opt 3) (max 4)))\n"
         "(rule \"bad_val\" (constraint min_resolved_spokes (min -1)))\n"
         "(rule \"bad_bound\" (constraint min_resolved_spokes (bogus 2)))\n"
-        "(rule \"bad_shape\" (constraint min_resolved_spokes 2))\n",
+        "(rule \"fraction\" (constraint min_resolved_spokes 2.5))\n"
+        "(rule \"bare\" (constraint min_resolved_spokes 2))\n",
         &dwarn, &derr);
-    CHECK(dru_edge.size() == 4u);
+    REQUIRE(dru_edge.size() == 5u);
+    REQUIRE(dru_edge[4].constraints.size() == 1u);
+    CHECK(dru_edge[4].constraints[0].min_count == 2);
     CHECK(derr.size() == 3u);
     REQUIRE(dru_edge[0].constraints.size() == 1u);
     CHECK(dru_edge[0].constraints[0].opt_count == 3);

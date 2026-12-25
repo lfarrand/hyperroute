@@ -2044,7 +2044,7 @@ item's work can be done on a cloud machine.
 | 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | open |
 | 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | open |
 | 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | done 2026-12-24 |
-| 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | open |
+| 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | done 2026-12-25 |
 | 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | done 2026-12-24 |
 | 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, placer, tests | 328 | done 2026-12-25 |
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
@@ -2501,7 +2501,6 @@ than a wave has items, take them in the order the wave lists them.
     - **352** Place a board where parts share a reference or have none.
     <!-- 373 -->
     <!-- 374 -->
-    - **374** Read the KiCad custom rules as KiCad 10 reads them (follows 332, 351).
     <!-- 377 -->
     - **377** Read round corners, polygon arcs and curves in each outline reader (follows 329).
 
@@ -3045,7 +3044,6 @@ flowchart LR
     %% 376
     %% 373
     %% 374
-    i374["374 Read the KiCad custom rules as KiCad 10 reads them"]
     %% 377
     i377["377 Read round corners, polygon arcs and curves in each outline reader"]
     %% 378
@@ -3303,7 +3301,6 @@ flowchart LR
   %% 384 follows 133
   %% 385 follows 133
   %% 385 follows 374
-  i374 --> i385
   %% 386 follows 356
   %% 386 follows 363
   %% 387 follows 231
@@ -3325,7 +3322,6 @@ flowchart LR
   %% 398 follows 277
   %% 398 follows 351
   %% 398 follows 374
-  i374 --> i398
   %% 399 follows 263
   i263 --> i399
   %% 399 follows 373
@@ -17409,7 +17405,30 @@ Not corrected here: the older check for a narrow bridge (`fragile_sliver_connect
 
 ### 374. Read the KiCad custom rules as KiCad 10 reads them
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Record, 25 December 2026.** Base `c1cbf41b`. Run `python3 tests/python/kicad_rule_reference_374.py` with KiCad 10.0.9. The six groups use only temporary two- and four-layer boards. An independent width rule shows when KiCad has refused the file, even if the process exits successfully. The C++ cases check the native stages separately. All six groups passed, as did the five table checks and all 2,049 C++ cases.
+
+**Default sessions.** [The 29-board record](../bench/sweeps/2026-12-25_item374-custom-rules/identity.tsv) compares `ecb0dcdc` with `c1cbf41b` in Ubuntu WSL on the PC in use. Both builds used GCC 13 Release, four threads, ordinary pages and the same KiCad 10.0.9 DSN and project options for each board. None of the eight demos or 21 KRT boards had a companion rule file. Each row gives the values common to both runs. The exit code, routed count, expansions and SHA-256 of the entire `run.ses` matched on all 29. A dash means no project or no project options. This is a functional comparison on cached exports. It does not repeat the KiCad DRC gate.
+
+**Input limit.** Against the fresh KiCad 10.0.9 exports for item 390, 20 DSN bodies match after the path in the first line. Nine cached files have larger circular keepouts. These are `esp_prog`, `flat_hierarchy`, `glasgow_revC`, `orangecrab_ext_pll`, `rp2350_fpga_eensy_prePlane`, `splitflap_driver`, `tigard`, `ulx3s` and `watchy`. The source boards, project hashes and rule options agree. Use the fresh exports for the combined regression. The comparison above establishes equality on the recorded inputs only.
+
+| Point | Result and limit |
+| --- | --- |
+| 1 | The placement loop compiles the current geometry at each round. The KiCad cross-format router compiles the input rules. A track ban exercises both. |
+| 2 | KiCad reads assertions, zone connections and `fromTo()`. Native routing still stops with a named error because it cannot evaluate them. |
+| 3, 7 | The router and audit distinguish through, blind, buried and micro vias. KiCad rejects just the named kind in a four-by-four test. |
+| 4 | A comparison with the check layer `L` stops routing. The object layer is not equivalent for a via. Use a layer clause where possible. |
+| 5 | KiCad 10.0.9 drops the width rule when `assign_component_class` is present. HyperRoute warns and continues with the other rules unless strict checking is on. |
+| 6 | The reader accepts a bare integer for `min_resolved_spokes`. No stage enforces the count. The job warns. |
+| 8 | An `opt` without `min` no longer sets the copper clearance. The hole rules retain their separate warning. |
+| 9 | Routing checks the `hole_size` minimum on via drills. It reports partial support. `via_drill` remains a reported HyperRoute extension to preserve existing files. |
+| 10 | The broad search includes the maximum for both hole clearance and hole spacing. On 300 µm drills under a 3 mm spacing rule, the old verifier missed the violation at 3299 µm centre distance. The corrected verifier and KiCad accept 3300 and 3301 µm. A 1 mm rule stays clear at 3299 µm. Exact geometry and the net comparisons are unchanged. In the combined tree check that the spacing maximum still covers both tables from item 358. |
+| 11, 12, 13 | The native router warns and keeps valid rules when a layer or type is unknown or a layer clause is empty. KiCad drops the whole file. Item 168 still blocks cross-format routing and session export on an unknown enabled type. |
+| 14 | KiCad continues with a directory in place of the project file. HyperRoute stops and names the path. A missing project is still optional. |
+| 15, 16 | Use `A.Reference` in place of the invalid `A.Footprint`. Both the canonical copper name and the board name work in a layer clause and in `A.Layer`. |
+| 17 | Unassigned tracks, vias and copper graphics still lack full custom clearance checks. The rule report warns and strict mode stops. |
+| 18 | The native obstacle check includes NPTH copper rings and inner-layer custom pad primitives. A missing layer list on a ring means all layers. A bare drill stays a hole. |
 
 **Why.** The agent of item 351 ([PR #445](https://github.com/lfarrand/hyperroute/pull/445)) compared the readers of the `.kicad_dru` file with KiCad 10.0.9. It found these differences and did not correct them. Item 351 only reports them.
 

@@ -354,6 +354,11 @@ pairs. Check a list of moves against it before you use the moves. See
 hyperroute --input bank.kicad_pcb --swap-contract contract.json --swap-permutation moves.json --report record.json
 ```
 
+For native KiCad input, custom routing rules also apply in the placement loop and in
+`--cross-format-report`. Keep the board, project and rule file together. A project file
+that cannot be read stops the job. Check the warnings for rules that are only partly
+applied, including clearance around copper without a net. See docs/USER_GUIDE.md.
+
 ### Check the board before routing
 
 Run `hyperroute --preflight --input board.kicad_pcb --report check.json`.

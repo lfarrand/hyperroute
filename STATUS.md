@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 244.
+- Done: 245.
 
-- Not done: 155.
+- Not done: 154.
 
 - In progress: 22.
 
-- Open: 133.
+- Open: 132.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 374 is complete. All 29 default sessions matched `c1cbf41b` byte for byte. The [record](docs/PLAN.md#374-read-the-kicad-custom-rules-as-kicad-10-reads-them) covers all 18 differences. Six groups of synthetic boards passed the KiCad 10.0.9 reference checks. Routing stops on a check-layer comparison, an assertion, a zone connection or `fromTo()`. Check the rule report for partial support.
 
 **25 December 2026.** Item 312 adds physical stackup delays to the pin audit and carries
 `pin_constraints` through the plugin plan. The report identifies each layer model and gives one
@@ -1678,7 +1680,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **352** Place a board where parts share a reference or have none.
     <!-- 373 -->
     <!-- 374 -->
-    - **374** Read the KiCad custom rules as KiCad 10 reads them (follows 332, 351).
     <!-- 377 -->
     - **377** Read round corners, polygon arcs and curves in each outline reader (follows 329).
 

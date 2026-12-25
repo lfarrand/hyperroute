@@ -356,6 +356,8 @@ std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text)
             const std::string text = child.size() >= 2 && !child.items[1].is_list ? child.items[1].atom : "";
             if (head == "layer") {
                 rule.layer = text;
+                if (child.size() == 1 || (text.empty() && !child.items[1].is_list))
+                    rule.problem = "the layer clause has no name";
             } else if (head == "condition") {
                 rule.condition = text;
             } else if (head == "severity") {

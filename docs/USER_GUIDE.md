@@ -2189,7 +2189,8 @@ Before placement, routing or an audit starts, HyperRoute compares each rule with
 | `clearance` | no | `min`, between tracks and in part for pads | `min`, for tracks, vias and pads, and in part for zones |
 | `track_width` | no | `min`, `opt`, `max` | no |
 | `via_diameter` | no | `min` | no |
-| `disallow` | no | tracks and vias, but not `buried_via` alone | tracks, vias and zones, but in part for a rule that names some via types |
+| `hole_size` | no | `min` for routed via drills only | no |
+| `disallow` | no | tracks and vias by kind | tracks, vias by kind and zones |
 | `hole_clearance` | no | `min`, in full only at the holes of pads without a net | `min`, only with `--add-teardrops` |
 | `hole_to_hole` | no | `min`, in full only at the holes of pads without a net | no |
 | `edge_clearance` | no | no | `min`, only with `--add-teardrops` |
@@ -2202,15 +2203,15 @@ Five rows need more information:
 
 - For `courtyard_clearance` and `physical_clearance`, HyperRoute reads the conditions, the layers and the values that [Set the gap between the parts](#set-the-gap-between-the-parts) gives. If it cannot evaluate a condition or a layer clause for a pair of items, placement keeps the largest gap that is possible, and the audit gives `rule_not_evaluated`. The rule is then not `applied`.
 - KiCad also compares pads, copper, holes and other drawings with a `physical_clearance` rule. Thus each such rule gives a warning, and `--stop-on-ignored-rule` stops the job. The exception is a rule with `severity ignore` that HyperRoute can read: it gives no warning and does not stop the job.
-- For `clearance`, `hole_clearance` and `hole_to_hole`, KiCad uses only `min`. If a rule has `opt` and no `min`, HyperRoute uses `opt` as the limit. The state is then `applied_in_part`.
-- A `disallow` rule for `blind_via` also stops buried vias in routing. A rule that names only `buried_via` has no effect there.
-- The audit does not read the via type. A `disallow` rule for `blind_via`, `buried_via` or `micro_via` also gives findings for through vias. A rule for `through_via` also gives findings for the other types, if the board has them.
+- Only `min` sets a copper clearance. For `hole_clearance` and `hole_to_hole`, HyperRoute still uses `opt` when `min` is absent and reports partial support.
+- A clearance rule gives a warning if the board has a track, via or copper graphic without a net. Check these objects in KiCad.
+- Routing stops on `assertion`, `zone_connection` and `fromTo()`. A thermal spoke count (`min_resolved_spokes`) is read but not enforced. The report names this limit.
+- KiCad 10 refuses a rule file with `assign_component_class`. HyperRoute warns about the assignment and continues with the other rules unless strict checking is on.
 
 The router also reads the types `via_drill` (`min`) and `via_span`. KiCad does not have these types or the type `uncoupled_length`, and it refuses a rule file that contains one of them. A `note:` line names them.
 
-The router in the loop of `--place` and the router of `--cross-format-report` do not read the rule file.
-For `--cross-format-report`, only the terminal gives the warnings.
-This command accepts each rule type of KiCad 10. It refuses `min_length`, `max_length`, `copper_finish`, `solder_mask_clearance` and `paste_margin`, because KiCad does not have these types.
+The router in the `--place` loop compiles the rules after each move. With KiCad input, `--cross-format-report` also applies the rules when routing. Only the terminal gives the warnings for this command.
+The cross-format input check still refuses routing and session export for an unknown enabled constraint (`ses.unsupported_constraint`).
 
 HyperRoute stops with an error if the `.kicad_dru` file exists and cannot be read. An absent file is not an error.
 
@@ -2226,12 +2227,12 @@ A `note:` line gives other information:
 - the `layer` clause of a rule selects no copper layer of the board, for example `inner` on a board with two layers, or `F.SilkS`. This rule is not an ignored rule;
 - a `courtyard_clearance` rule applies to no two courtyards of the board, or it has no `min`. This rule is not an ignored rule;
 - the rule types that KiCad 10 does not have;
-- the `layer` clauses that KiCad 10 refuses, but that HyperRoute uses. Examples are `(layer "all")`, `(layer "f.cu")` and `(layer "outer")`. KiCad accepts `outer` and `inner` only without quotation marks;
 - the rule types that concern silkscreen, text, mask, paste or assertions, with the number of rules. One line gives all these types;
 - the rule types that concern only a stage that the job does not run.
 
 KiCad accepts its own layer names and the names in the layer table of the board. It refuses a rule file with a different name.
-HyperRoute reads only the KiCad names of the copper layers, for example `In1.Cu`. It ignores a rule that uses the board name of a copper layer, for example `GND`, and gives a warning. Use the KiCad name in the rule.
+The copper rule engine matches both names in a `layer` clause and in `A.Layer` and `B.Layer`. For example, `In1.Cu` and its board name `GND` select the same layer.
+Layer clauses are case sensitive. Write `outer` or `inner` without quotes. An empty layer clause, `all`, `outer_layers`, `inner_layers` and `f.cu` do not select copper.
 If no copper layer agrees with a name and KiCad also refuses the name, HyperRoute ignores that rule, gives a warning and applies the other rules.
 A `courtyard_clearance` or `physical_clearance` rule with `severity ignore` permits a gap that an earlier rule refuses. HyperRoute gives a warning if it cannot read such a rule. It gives no line for a rule of a different type with `severity ignore`.
 
@@ -2278,8 +2279,8 @@ KiCad 10.0.9 also accepts each property of a board item in a condition, for exam
 `Component_Class`, `Net_Class`, `Library_Link` and `Locked`. HyperRoute does not evaluate these properties. It stops with the message
 `unrecognized attribute`, because a rule that it ignores could permit copper that KiCad refuses.
 
-KiCad also has the variable `L` for the layer of the check. HyperRoute does not evaluate it: a rule with the condition
-`L == 'F.Cu'` loads, but it never applies. Write `A.Layer == 'F.Cu'` for a track rule.
+HyperRoute stops on a comparison with KiCad’s check layer `L`. For a track on the front, use `(layer F.Cu)`.
+Use `A.Reference` for the footprint reference. KiCad 10 rejects `A.Footprint`.
 
 The pair router obeys the smallest hole of the project (`min_through_hole_diameter`). The main router uses the via of the DSN and does not change its drill.
 If that drill is smaller than the minimum, the job gives a warning with the net class, the drill and the minimum. Correct the net class in KiCad.
