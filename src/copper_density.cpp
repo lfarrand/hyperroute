@@ -344,7 +344,7 @@ CopperDensity audit_copper_density(const KiCadPcb& pcb, const DensityProfile& pr
         layer.fraction = rounded(std::clamp(total / area, 0.0, 1.0));
         r.layers.push_back(std::move(layer));
     }
-    for (auto area : board_um2) r.board_mm2.push_back(area / 1e6);
+    for (auto cell_area : board_um2) r.board_mm2.push_back(cell_area / 1e6);
     for (std::size_t i = 0; i < r.layers.size() / 2; ++i) {
         auto& a = r.layers[i];
         auto& b = r.layers[r.layers.size() - 1 - i];
