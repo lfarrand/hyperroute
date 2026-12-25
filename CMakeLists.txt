@@ -12,6 +12,7 @@ option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 8
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
+option(KR_REPRODUCIBLE_BUILD "Use deterministic compiler and linker flags for reproducible binaries" OFF)
 # Plan item 32: build experiments that must leave every route as it is. None is part of the
 # default build, and none is a recommendation until docs/PERFORMANCE.md says so.
 option(KR_MIMALLOC "Link mimalloc for operator new and delete in the hyperroute program (fetches mimalloc)" OFF)
@@ -184,6 +185,7 @@ add_library(kr_core STATIC
 )
 # Keep the HTML report usable offline. Reconfigure when a page changes.
 file(GLOB symptom_pages CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/troubleshooting/*.md")
+list(SORT symptom_pages)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${symptom_pages})
 set(symptom_rows "")
 foreach(page IN LISTS symptom_pages)
@@ -377,6 +379,84 @@ if(KR_BUILD_GUI)
     target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
   endif()
   install(TARGETS hyperroute-gui RUNTIME DESTINATION bin)
+endif()
+
+if(KR_REPRODUCIBLE_BUILD)
+  # Remove build paths, timestamps, and non-deterministic linker metadata (plan item 316).
+  # Map the source directory and the build directory to fixed virtual prefixes.
+  set(_kr_repro_bins hyperroute)
+  if(TARGET hyperroute-gui)
+    list(APPEND _kr_repro_bins hyperroute-gui)
+  endif()
+  if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}" _kr_src_native)
+    file(TO_NATIVE_PATH "${CMAKE_CURRENT_BINARY_DIR}" _kr_bin_native)
+    # MSVC applies the first matching /pathmap prefix. Put the build path before the source path
+    # so a build directory inside the source tree maps to "build" instead of "src/<build-dir>".
+    set(_kr_repro_msvc_compile
+      /experimental:deterministic
+      "/pathmap:${_kr_bin_native}=build"
+      "/pathmap:${_kr_src_native}=src"
+    )
+    target_compile_options(kr_core PUBLIC ${_kr_repro_msvc_compile})
+    set_property(TARGET kr_core APPEND PROPERTY STATIC_LIBRARY_OPTIONS /Brepro)
+    if(TARGET kr_imgui)
+      target_compile_options(kr_imgui PRIVATE ${_kr_repro_msvc_compile})
+      set_property(TARGET kr_imgui APPEND PROPERTY STATIC_LIBRARY_OPTIONS /Brepro)
+    endif()
+    foreach(_kr_target IN LISTS _kr_repro_bins)
+      target_link_options(${_kr_target} PRIVATE
+        /experimental:deterministic
+        /Brepro
+        /NOCOFFGRPINFO
+        "/PDBALTPATH:$<TARGET_FILE_BASE_NAME:${_kr_target}>.pdb"
+      )
+    endforeach()
+  elseif(MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(_kr_repro_clangcl_compile
+      "/clang:-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=src"
+      "/clang:-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build"
+    )
+    target_compile_options(kr_core PUBLIC ${_kr_repro_clangcl_compile})
+    if(TARGET kr_imgui)
+      target_compile_options(kr_imgui PRIVATE ${_kr_repro_clangcl_compile})
+    endif()
+    foreach(_kr_target IN LISTS _kr_repro_bins)
+      target_link_options(${_kr_target} PRIVATE
+        /Brepro
+        "/PDBALTPATH:$<TARGET_FILE_BASE_NAME:${_kr_target}>.pdb"
+      )
+    endforeach()
+  else()
+    # GCC applies the last matching -ffile-prefix-map prefix and Clang applies the longest match.
+    # Put the source path before the build path so an in-tree build directory maps to "build".
+    set(_kr_repro_posix_compile
+      "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=src"
+      "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build"
+    )
+    target_compile_options(kr_core PUBLIC ${_kr_repro_posix_compile})
+    if(TARGET kr_imgui)
+      target_compile_options(kr_imgui PRIVATE ${_kr_repro_posix_compile})
+    endif()
+    if(APPLE)
+      if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        set(CMAKE_CXX_ARCHIVE_CREATE "\"${CMAKE_COMMAND}\" -E env ZERO_AR_DATE=1 <CMAKE_AR> qc <TARGET> <LINK_FLAGS> <OBJECTS>")
+        set(CMAKE_CXX_ARCHIVE_FINISH "\"${CMAKE_COMMAND}\" -E env ZERO_AR_DATE=1 <CMAKE_RANLIB> <TARGET>")
+      endif()
+      foreach(_kr_target IN LISTS _kr_repro_bins)
+        target_link_options(${_kr_target} PRIVATE
+          -Wl,-no_uuid
+          "-Wl,-oso_prefix,${CMAKE_CURRENT_BINARY_DIR}/"
+        )
+      endforeach()
+    elseif(NOT WIN32)
+      set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_AR> qcD <TARGET> <LINK_FLAGS> <OBJECTS>")
+      set(CMAKE_CXX_ARCHIVE_FINISH "<CMAKE_RANLIB> -D <TARGET>")
+      foreach(_kr_target IN LISTS _kr_repro_bins)
+        target_link_options(${_kr_target} PRIVATE -Wl,--build-id=none)
+      endforeach()
+    endif()
+  endif()
 endif()
 if(KR_NATIVE_GPU)
   add_subdirectory(experiments/native_gpu)

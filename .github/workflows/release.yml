@@ -1,11 +1,14 @@
 name: release
-# Push a tag like v0.2.0 to build every platform and publish a GitHub release with:
+# Push a tag like v0.2.0 to build every platform twice and publish a GitHub release with:
 #   hyperroute-<tag>-<os>.zip               the command-line router
 #   hyperroute-kicad-plugin-<tag>-<os>.zip  both KiCad plugins (SWIG and IPC) with the router inside
 #
-# A dry run builds and checks the same six zips and publishes nothing: start it by hand
-# (Actions > release > Run workflow), and a pull request that edits this file or the tools it
-# calls runs it. Only a pushed tag reaches the publish job. The zips of a dry run are named
+# Each platform builds twice on independent runners with different source and build paths
+# (plan item 316). The verify job compares both sets bit for bit before signing or publishing.
+#
+# A dry run builds, compares, and checks the same six zips and publishes nothing: start it by
+# hand (Actions > release > Run workflow), and a pull request that edits this file or the tools
+# it calls runs it. Only a pushed tag reaches the publish job. The zips of a dry run are named
 # for "v" plus the version in CMakeLists.txt and are kept as workflow artefacts.
 on:
   push:
@@ -15,13 +18,16 @@ on:
     paths:
       - .github/workflows/release.yml
       - tools/check_release_zip.py
+      - tools/check_reproducible.py
       - tools/check_version.py
+      - tools/package_release.py
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: build (${{ matrix.name }}, ${{ matrix.attempt }})
     strategy:
       fail-fast: false
       matrix:
@@ -29,85 +35,155 @@ jobs:
           - os: ubuntu-latest
             name: linux-x86_64
             exe: hyperroute
+            attempt: a
+            src_dir: src-a
+            build_dir: build-a
+          - os: ubuntu-latest
+            name: linux-x86_64
+            exe: hyperroute
+            attempt: b
+            src_dir: src-b/nested
+            build_dir: build-b
           - os: windows-latest
             name: windows-x86_64
             exe: hyperroute.exe
+            attempt: a
+            src_dir: src-a
+            build_dir: build-a
+          - os: windows-latest
+            name: windows-x86_64
+            exe: hyperroute.exe
+            attempt: b
+            src_dir: src-b/nested
+            build_dir: build-b
           - os: macos-latest
             name: macos-arm64
             exe: hyperroute
+            attempt: a
+            src_dir: src-a
+            build_dir: build-a
+          - os: macos-latest
+            name: macos-arm64
+            exe: hyperroute
+            attempt: b
+            src_dir: src-b/nested
+            build_dir: build-b
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          path: ${{ matrix.src_dir }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Check the tag names the version
-        # The version is written once, in CMakeLists.txt: a tag that names another one fails here,
-        # before anything is built or published. A dry run has no tag, so it takes the one the
-        # version implies; the check on the sources still runs.
-        id: tag
+      - name: Setup MSVC
+        if: matrix.os == 'windows-latest'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Ensure Ninja
         shell: bash
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; else TAG="v$(python tools/check_version.py | tr -d '\r\n')"; fi
-          python tools/check_version.py --tag "$TAG" --sources
+          if ! command -v ninja >/dev/null 2>&1; then
+            if [ "${{ runner.os }}" = "Linux" ]; then
+              sudo apt-get update && sudo apt-get install -y ninja-build
+            elif [ "${{ runner.os }}" = "macOS" ]; then
+              brew install ninja
+            else
+              choco install -y ninja
+            fi
+          fi
+          ninja --version
+      - name: Check version tag and commit metadata
+        # The version is written once in CMakeLists.txt. A tag that names another version fails
+        # here before anything is built or published. Record the Git commit ID and commit time
+        # so both attempts build with the same KR_BUILD_COMMIT and SOURCE_DATE_EPOCH.
+        id: meta
+        shell: bash
+        run: |
+          SRC="${{ matrix.src_dir }}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; else TAG="v$(python "$SRC/tools/check_version.py" | tr -d '\r\n')"; fi
+          python "$SRC/tools/check_version.py" --tag "$TAG" --sources
+          EPOCH="$(git -C "$SRC" log -1 --format=%ct)"
+          COMMIT="$(git -C "$SRC" rev-parse HEAD)"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "epoch=$EPOCH" >> "$GITHUB_OUTPUT"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
       - name: Build and test
         shell: bash
+        env:
+          ZERO_AR_DATE: "1"
+          SOURCE_DATE_EPOCH: ${{ steps.meta.outputs.epoch }}
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --config Release --parallel 4
-          ctest --test-dir build -C Release --output-on-failure --parallel 8 -E python
-      - name: Package
+          if [ "${{ matrix.attempt }}" = "b" ]; then
+            sleep 2
+          fi
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cmake -S "${{ matrix.src_dir }}" -B "${{ matrix.build_dir }}" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON \
+              -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}" \
+              -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          else
+            cmake -S "${{ matrix.src_dir }}" -B "${{ matrix.build_dir }}" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON \
+              -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}"
+          fi
+          cmake --build "${{ matrix.build_dir }}" --parallel 4
+          ctest --test-dir "${{ matrix.build_dir }}" --output-on-failure --parallel 8 -E python
+      - name: Package deterministic release archives
         shell: bash
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          BIN=build/${{ matrix.exe }}
-          [ -f "$BIN" ] || BIN=build/Release/${{ matrix.exe }}
-          mkdir -p dist/cli dist/plugin/hyperroute/bin dist/plugin/hyperroute_ipc/bin
-          # Both archives carry the licence text and the project notice (copyright and the
-          # "or any later version" grant), which cover the router executable inside them.
-          cp "$BIN" README.md LICENSE NOTICE dist/cli/
-          cp LICENSE NOTICE dist/plugin/
-          cp kicad_plugin/hyperroute/*.py dist/plugin/hyperroute/
-          cp tools/kicad_roundtrip.py dist/plugin/hyperroute/
-          cp "$BIN" dist/plugin/hyperroute/bin/
-          # The IPC plugin (KiCad 9 and later) goes to another KiCad folder than the SWIG one,
-          # so it carries its own copy of the router and of the shared tools: every module of
-          # tools/ its files import (IPC_SHARED in tools/check_release_zip.py, which fails the
-          # next step when a file here imports one that was not copied).
-          cp kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png kicad_plugin/hyperroute_ipc/plugin.json \
-            kicad_plugin/hyperroute_ipc/requirements.txt dist/plugin/hyperroute_ipc/
-          cp tools/board_fact_verify.py tools/connectivity_diff.py tools/connectivity_score.py \
-            tools/kicad_noswig.py tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
-          cp "$BIN" dist/plugin/hyperroute_ipc/bin/
-          cd dist
-          python -c "import shutil; shutil.make_archive('hyperroute-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('hyperroute-kicad-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"
+          SRC="${{ matrix.src_dir }}"
+          BIN="${{ matrix.build_dir }}/${{ matrix.exe }}"
+          python "$SRC/tools/package_release.py" \
+            --binary "$BIN" \
+            --tag "${{ steps.meta.outputs.tag }}" \
+            --platform "${{ matrix.name }}" \
+            --out-dir dist \
+            --source-date-epoch "${{ steps.meta.outputs.epoch }}" \
+            --root "$SRC"
       - name: Check both zips, and run the binary inside each
-        # Each kind holds different files (the plugin zip has no README); the binary is unpacked
-        # from the zip and must print the version, on the platform it was built for. The IPC
-        # plugin is unpacked too and every module of it imported, with only the zip to answer.
+        # Each archive kind holds different files (the plugin zip has no README). The binary is
+        # unpacked from the zip and must print the version on the platform it was built for.
+        # The IPC plugin is unpacked too and every module is imported from the zip alone.
         shell: bash
-        run: python tools/check_release_zip.py --run dist/*.zip
+        run: python "${{ matrix.src_dir }}/tools/check_release_zip.py" --run dist/*.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.name }}
+          name: build-${{ matrix.attempt }}-${{ matrix.name }}
           path: dist/*.zip
 
   verify:
-    # All six together: two per platform, three platforms.
+    # Check both independent build sets and fail before signing or publishing if any zip differs.
     needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v8
         with:
-          path: dist
+          pattern: build-a-*
+          path: dist-a
           merge-multiple: true
-      - name: Check the set
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: build-b-*
+          path: dist-b
+          merge-multiple: true
+      - name: Check both archive sets
         run: |
-          ls -l dist
-          python3 tools/check_release_zip.py dist/*.zip
-          [ "$(ls dist/*.zip | wc -l)" -eq 6 ] || { echo "FAIL: expected 6 zips"; exit 1; }
+          ls -l dist-a dist-b
+          python3 tools/check_release_zip.py dist-a/*.zip
+          python3 tools/check_release_zip.py dist-b/*.zip
+          [ "$(ls dist-a/*.zip | wc -l)" -eq 6 ] || { echo "FAIL: expected 6 zips in dist-a"; exit 1; }
+          [ "$(ls dist-b/*.zip | wc -l)" -eq 6 ] || { echo "FAIL: expected 6 zips in dist-b"; exit 1; }
+      - name: Verify bit-identical reproducibility across independent builds
+        run: python3 tools/check_reproducible.py dist-a dist-b --json reproducibility-report.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: reproducibility-report
+          path: reproducibility-report.json
+          if-no-files-found: ignore
 
   publish:
     # Only for a pushed tag: a dry run stops after verify.
@@ -119,6 +195,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: build-a-*
           path: dist
           merge-multiple: true
       - name: Create the release

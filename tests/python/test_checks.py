@@ -1043,12 +1043,15 @@ class ReleaseZips(unittest.TestCase):
                 self.assertIsNone(cz.import_ipc_plugin(zf))
 
     def test_the_release_workflow_copies_what_ipc_shared_names(self):
+        import package_release as pr
         with open(os.path.join(cz.ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
-            text = f.read().replace("\\\n", " ")  # a command continued over two lines
-        copies = [line.split() for line in text.splitlines() if line.strip().startswith("cp ")
-                  and line.split()[-1] == "dist/plugin/hyperroute_ipc/" and "tools/" in line]
-        self.assertEqual(len(copies), 1, copies)
-        self.assertEqual(sorted(copies[0][1:-1]), sorted("tools/" + n for n in cz.IPC_SHARED))
+            text = f.read()
+        self.assertIn("tools/package_release.py", text)
+        entries = dict(pr.plugin_entries("dummy_bin", "linux-x86_64", root=cz.ROOT))
+        ipc_tools = sorted(os.path.basename(src) for arc, src in entries.items()
+                           if arc.startswith("hyperroute_ipc/")
+                           and os.path.basename(os.path.dirname(src)) == "tools")
+        self.assertEqual(ipc_tools, sorted(cz.IPC_SHARED))
 
     def test_the_install_steps_name_every_shared_module(self):
         # README.md and the user guide say what to put beside a copy of the IPC plugin made by hand.
