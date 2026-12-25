@@ -11,8 +11,11 @@
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/kicad_pcb.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/router.hpp"
+#include "obstacles.hpp"
+#include "route_checks.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -1198,4 +1201,193 @@ TEST_CASE("DSN: repeated pad tokens deduplicate per physical pad while shared pr
     REQUIRE(b_rep.nets.size() == 2);
     CHECK(b_rep.nets[0].pads == b_base.nets[0].pads);
     CHECK(b_rep.nets[1].pads == b_base.nets[1].pads);
+}
+
+TEST_CASE("Item 235: unplated hole (np_thru_hole) clearance enforced from native board",
+          "[dsn][obstacles][item235]") {
+    // Plain DSN with no HR_PAD_V1 records and no keepout for an oval/round NPTH sitting directly
+    // between two SMD pads of net SIG on y = 5000 um (KiCad y = -5.0 mm).
+    krtest::BoardSpec spec;
+    spec.w = 20000;
+    spec.h = 10000;
+    spec.width = 200;
+    spec.clearance = 150;
+    spec.comps = {{"SMD1", "R1", 4000, 5000}, {"SMD1", "R2", 16000, 5000}};
+    spec.nets = {{"SIG", {"R1-1", "R2-1"}}};
+    const std::string dsn = krtest::make_dsn(spec);
+
+    // Native .kicad_pcb with a round np_thru_hole at (8, -5) drill 1.0 mm and an oval np_thru_hole
+    // at (12, -5) drill 1.6x0.8 mm. (KiCad Y = -DSN Y.)
+    const std::string pcb_text = R"KICAD((kicad_pcb (version 20260206) (generator pcbnew)
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (2 "B.Cu" signal)
+    (25 "Edge.Cuts" user)
+  )
+  (net 0 "")
+  (net 1 "SIG")
+  (gr_rect (start 0 -10) (end 20 0) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:R" (layer "F.Cu") (at 4 -5)
+    (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG") (uuid "23500000-0000-4000-8000-000000000001"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 16 -5)
+    (property "Reference" "R2" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG") (uuid "23500000-0000-4000-8000-000000000002"))
+  )
+  (footprint "Test:Holes" (layer "F.Cu") (at 10 -5)
+    (property "Reference" "H1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "" np_thru_hole circle (at -2 0) (size 1.0 1.0) (drill 1.0) (layers "*.Cu" "*.Mask") (uuid "23500000-0000-4000-8000-000000000010"))
+    (pad "" np_thru_hole oval (at 2 0) (size 1.6 0.8) (drill oval 1.6 0.8) (layers "*.Cu" "*.Mask") (uuid "23500000-0000-4000-8000-000000000011"))
+  )
+))KICAD";
+
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    Board b = read_dsn(dsn);
+    REQUIRE(b.pad_clearances.empty());
+
+    RouterOptions opt;
+    opt.hole_clearance_um = 400;
+    opt.clearance_margin_um = 0;
+    opt.threads = 1;
+    detail::apply_native_pad_clearances(b, pcb, opt.hole_clearance_um, opt.min_clearance_um);
+    REQUIRE(b.pad_clearances.size() == 2);
+    for (const auto& pc : b.pad_clearances) {
+        CHECK(pc.net == -1);
+        CHECK(pc.copper.empty());
+        REQUIRE(pc.holes.size() == 1);
+        CHECK(pc.floor == Approx(400.0));
+    }
+
+    // Track passing 390 um from the round unplated hole rim (center 8000,5000, r=500; wire hw=100 -> y=5990)
+    // must be rejected; 405 um (y=6005) must pass.
+    auto check_track_y = [&](double y) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[0].wires.push_back({0, 200, {{7000, y}, {13000, y}}});
+        return verify_routes(b, r, opt).empty();
+    };
+    CHECK_FALSE(check_track_y(5990));
+    CHECK(check_track_y(6005));
+
+    // Full route must detour around both unplated holes, verify cleanly, and connect SIG.
+    const RouteResult routed = route_board(b, opt);
+    REQUIRE(routed.connections_routed == 1);
+    CHECK(verify_routes(b, routed, opt).empty());
+    CHECK(krtest::copper_connected(b, routed, 0));
+    for (const auto& w : routed.nets[0].wires) {
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+            const Shape seg = Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5);
+            for (const auto& pc : b.pad_clearances) {
+                for (const auto& hole : pc.holes) {
+                    CHECK(dist_shape_shape(seg, hole) >= opt.hole_clearance_um - 1.0);
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Item 235: footprint clearance override enforced from native board with pad precedence",
+          "[dsn][obstacles][item235]") {
+    // Plain DSN (without HR_PAD_V1) with JP1 pad at (10000, 5000) on net A and a foreign track net B
+    // running from (4000, 5000) to (16000, 5000). Default clearance is 150 um; JP1 has a 500 um
+    // footprint clearance override in the native .kicad_pcb.
+    krtest::BoardSpec spec;
+    spec.w = 20000;
+    spec.h = 12000;
+    spec.width = 200;
+    spec.clearance = 150;
+    spec.comps = {
+        {"SMD1", "R1", 4000, 6000},
+        {"SMD1", "R2", 16000, 6000},
+        {"SMD1", "JP1", 10000, 6000},
+        {"SMD1", "R3", 10000, 9500},
+    };
+    spec.nets = {
+        {"A", {"JP1-1", "R3-1"}},
+        {"B", {"R1-1", "R2-1"}},
+    };
+    const std::string dsn = krtest::make_dsn(spec);
+
+    const std::string pcb_text = R"KICAD((kicad_pcb (version 20260206) (generator pcbnew)
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (2 "B.Cu" signal)
+    (25 "Edge.Cuts" user)
+  )
+  (net 0 "")
+  (net 1 "A")
+  (net 2 "B")
+  (gr_rect (start 0 -12) (end 20 0) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:JP" (layer "F.Cu") (at 10 -6)
+    (clearance 0.5)
+    (property "Reference" "JP1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000101"))
+    (pad "2" smd rect (at 0 2) (size 0.8 0.8) (layers "F.Cu") (clearance 0.25) (uuid "23500000-0000-4000-8000-000000000102"))
+    (pad "3" smd rect (at 0 4) (size 0.8 0.8) (layers "F.Cu") (clearance 0.7) (uuid "23500000-0000-4000-8000-000000000103"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 4 -6)
+    (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000104"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 16 -6)
+    (property "Reference" "R2" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000105"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 10 -9.5)
+    (property "Reference" "R3" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000106"))
+  )
+))KICAD";
+
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    const KiCadFootprint* jp1 = pcb.find_footprint("JP1");
+    REQUIRE(jp1 != nullptr);
+    REQUIRE(jp1->clearance_um.has_value());
+    CHECK(*jp1->clearance_um == Approx(500.0));
+    REQUIRE(jp1->pads.size() == 3);
+    CHECK_FALSE(jp1->pads[0].clearance_um.has_value());
+    CHECK(jp1->pads[0].effective_clearance_um(*jp1).value_or(0.0) == Approx(500.0));  // inherits footprint
+    CHECK(jp1->pads[1].effective_clearance_um(*jp1).value_or(0.0) == Approx(250.0));  // pad overrides lower
+    CHECK(jp1->pads[2].effective_clearance_um(*jp1).value_or(0.0) == Approx(700.0));  // pad overrides higher
+
+    Board b = read_dsn(dsn);
+    RouterOptions opt;
+    opt.clearance_margin_um = 0;
+    opt.threads = 1;
+    // Pre-seed a stale hole-only HR_PAD_V1 record for JP1-1 to verify deduplication & upgrade.
+    b.pad_clearances.push_back({"23500000-0000-4000-8000-000000000101", -1, 250.0, {}, {}});
+    detail::apply_native_pad_clearances(b, pcb, opt.hole_clearance_um, opt.min_clearance_um);
+    REQUIRE(b.pad_clearances.size() == 3);
+    CHECK(b.pad_clearances[0].uuid == "23500000-0000-4000-8000-000000000101");
+    CHECK(b.pad_clearances[0].floor == Approx(500.0));
+    CHECK(b.pad_clearances[0].net == b.net_index("A"));
+    CHECK_FALSE(b.pad_clearances[0].copper.empty());
+
+    // Foreign track on net B at y = 5150 (gap = 6000 - 400 - 5150 - 100 = 350 um < 500 um) must fail;
+    // at y = 4990 (gap = 510 um >= 500 um) must pass.
+    auto b_track_ok = [&](double y) {
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        r.nets[static_cast<std::size_t>(b.net_index("B"))].wires.push_back({0, 200, {{8000, y}, {12000, y}}});
+        return verify_routes(b, r, opt).empty();
+    };
+    CHECK_FALSE(b_track_ok(5150));
+    CHECK(b_track_ok(4990));
+
+    // Full route must keep every net-B segment on F.Cu at least 500 um from JP1-1 copper.
+    const RouteResult routed = route_board(b, opt);
+    REQUIRE(routed.connections_routed == 2);
+    CHECK(verify_routes(b, routed, opt).empty());
+    CHECK(krtest::copper_connected(b, routed, b.net_index("A")));
+    CHECK(krtest::copper_connected(b, routed, b.net_index("B")));
+    const Shape& jp1_pad = b.pad_clearances[0].copper.front().shape;
+    for (const auto& w : routed.nets[static_cast<std::size_t>(b.net_index("B"))].wires) {
+        if (w.layer != 0) continue;
+        for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+            CHECK(dist_shape_shape(Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), jp1_pad) >= 500.0 - 1.0);
+        }
+    }
 }

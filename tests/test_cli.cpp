@@ -15,6 +15,7 @@
 #include "doctor.hpp"
 #include "exact_copper_simd.hpp"
 #include "name_hint.hpp"
+#include "obstacles.hpp"
 #include "page_alloc.hpp"
 #include "strict_json.hpp"
 #include "fixtures.hpp"
@@ -4866,4 +4867,103 @@ TEST_CASE("cli: --version and JSON reports give the build commit", "[cli][item36
     CHECK_THAT(format_unified_audit_json(bare_audit), ContainsSubstring("\"commit\": \"deadbeef\""));
     bare_plan.build_commit = "cafebabe";
     CHECK_THAT(format_plan_report_json(bare_plan, false), ContainsSubstring("\"commit\": \"cafebabe\""));
+}
+
+TEST_CASE("cli: --pcb-in enforces footprint clearance override and unplated hole on a plain DSN",
+          "[cli][item235]") {
+    TempDir d;
+    krtest::BoardSpec spec;
+    spec.w = 24000;
+    spec.h = 14000;
+    spec.width = 200;
+    spec.clearance = 150;
+    spec.comps = {
+        {"SMD1", "R1", 4000, 7000},
+        {"SMD1", "R2", 20000, 7000},
+        {"SMD1", "JP1", 10000, 7000},
+        {"SMD1", "R3", 10000, 11000},
+    };
+    spec.nets = {
+        {"A", {"JP1-1", "R3-1"}},
+        {"B", {"R1-1", "R2-1"}},
+    };
+    const auto dsn_path = d.file("plain.dsn", krtest::make_dsn(spec));
+    const auto pcb_path = d.file("plain.kicad_pcb", R"KICAD((kicad_pcb (version 20260206) (generator pcbnew)
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (2 "B.Cu" signal)
+    (25 "Edge.Cuts" user)
+  )
+  (net 0 "")
+  (net 1 "A")
+  (net 2 "B")
+  (gr_rect (start 0 -14) (end 24 0) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:JP" (layer "F.Cu") (at 10 -7)
+    (clearance 0.5)
+    (property "Reference" "JP1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000301"))
+  )
+  (footprint "Test:Hole" (layer "F.Cu") (at 15 -7)
+    (property "Reference" "H1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "" np_thru_hole circle (at 0 0) (size 1.0 1.0) (drill 1.0) (layers "*.Cu" "*.Mask") (uuid "23500000-0000-4000-8000-000000000302"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 4 -7)
+    (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000303"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 20 -7)
+    (property "Reference" "R2" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000304"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 10 -11)
+    (property "Reference" "R3" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000305"))
+  )
+))KICAD");
+    d.file("plain.kicad_pro", R"({
+      "board": {"design_settings": {"rules": {"min_clearance": 0.15, "min_hole_clearance": 0.4}}},
+      "net_settings": {"classes": [{"name": "Default", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6, "via_drill": 0.3}]}
+    })");
+
+    const auto ses_path = d.at("out.ses");
+    const auto rep_path = d.at("report.json");
+    const Run r = cli({"--input", dsn_path, "--pcb-in", pcb_path, "--output", ses_path, "--report", rep_path, "--threads", "1"});
+    INFO(r.err);
+    REQUIRE(r.code == kExitOk);
+    detail::JsonValue rep_val;
+    std::string rep_err;
+    REQUIRE(detail::StrictJsonParser(read_file(rep_path)).parse(rep_val, rep_err));
+    const auto& rep = rep_val.obj_val;
+    CHECK(rep.at("connections_routed").num_val == 2);
+    CHECK(rep.at("verifier_violations").arr_val.empty());
+
+    // Verify the routed copper in out.ses obeys both JP1's 500 um footprint clearance and H1's 400 um hole clearance.
+    Board b = read_dsn(read_file(dsn_path));
+    detail::apply_native_pad_clearances(b, read_kicad_pcb_file(pcb_path), 400.0, 0.0);
+    const SesData ses = read_ses_file(ses_path);
+    RouteResult res;
+    res.nets.resize(b.nets.size());
+    for (const auto& sw : ses.wires) {
+        const int ni = b.net_index(sw.net);
+        const int li = b.layer_index(sw.layer);
+        REQUIRE(ni >= 0);
+        REQUIRE(li >= 0);
+        res.nets[static_cast<std::size_t>(ni)].wires.push_back({li, sw.width_um, sw.pts});
+    }
+    for (const auto& sv : ses.vias) {
+        const int ni = b.net_index(sv.net);
+        REQUIRE(ni >= 0);
+        int vi = -1;
+        for (std::size_t i = 0; i < b.vias.size(); ++i)
+            if (b.vias[i].name == sv.padstack) vi = static_cast<int>(i);
+        REQUIRE(vi >= 0);
+        res.nets[static_cast<std::size_t>(ni)].vias.push_back({vi, sv.pos});
+    }
+    RouterOptions vopt;
+    vopt.hole_clearance_um = 400.0;
+    vopt.clearance_margin_um = 0.0;
+    CHECK(verify_routes(b, res, vopt).empty());
+    CHECK(krtest::copper_connected(b, res, b.net_index("A")));
+    CHECK(krtest::copper_connected(b, res, b.net_index("B")));
 }

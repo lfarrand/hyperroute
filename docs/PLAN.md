@@ -2973,7 +2973,7 @@ item's work can be done on a cloud machine.
 | 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 231 | open |
 | 233 | Test bounded shove with its own budget on the large boards | PC | router_repair, bench/sweeps | 231 | open |
 | 234 | Repeat the pad-access audit on the large boards | PC | tools/gap_report.py, bench/sweeps | 128, 231 | open |
-| 235 | Correct hole clearance and footprint clearance overrides on the DSN path | CI, VM | dsn_reader, obstacles, tests | 133 | open |
+| 235 | Correct hole clearance and footprint clearance overrides on the DSN path | CI, VM | dsn_reader, obstacles, tests | 133 | done 2026-12-25 |
 | 236 | Remove the local blockers at the 13 pads that have a bare-board exit | VM, PC | router_repair, unrouted_explain |  | open |
 | 237 | Bridge power-pour islands and connect the pour nets | VM, PC | power_planes, power_stage_pours, pour_cost | 17 | open |
 | 238 | Add Topola and GridLess to the other-router benchmark on public boards | VM, PC | tools/other_routers.py, OTHER_ROUTERS, bench history |  | open |
@@ -3360,7 +3360,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 234 -->
     - **234** Repeat the pad-access audit on the large boards (follows 231).
     <!-- 235 -->
-    - **235** Correct hole clearance and footprint clearance overrides on the DSN path (follows 133).
     <!-- 236 -->
     - **236** Remove the local blockers at the 13 pads that have a bare-board exit.
     <!-- 237 -->
@@ -3848,7 +3847,6 @@ flowchart LR
     %% 234
     i234["234 Repeat the pad-access audit on the large boards"]
     %% 235
-    i235["235 Correct hole clearance and footprint clearance overrides on the DSN path"]
     %% 236
     i236["236 Remove the local blockers at the 13 pads that have a bare-board exit"]
     %% 237
@@ -15537,7 +15535,7 @@ The plan keeps the move for larger boards with sparse corridors.
 
 ### 235. Correct hole clearance and footprint clearance overrides on the DSN path
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The first external benchmark run has 30 hole clearance errors. A footprint clearance override at JP1 does not reach the router through the DSN.
 The [run of 23 December 2026](../bench/sweeps/2026-12-23_item133-external-suites/README.md) has no hole error on the eight boards. The DSN export now carries the rule. The fault at JP1 remains, and 18 `pcb-corpus` boards also have a footprint clearance.
@@ -15549,6 +15547,8 @@ The [run of 23 December 2026](../bench/sweeps/2026-12-23_item133-external-suites
 **Tests.** Add a fixture with an unplated hole beside a track and a footprint with its own clearance.
 
 **Done when.** The eight external boards have zero new hole clearance errors. The pre-flight check reports each override that a DSN cannot carry.
+
+**Result (2026-12-25).** The native reader (`src/kicad_pcb.cpp`) reads footprint-level and pad-level `(clearance ...)` overrides and oval drill sizes. On the `--pcb-in` path, `apply_native_pad_clearances()` (`src/obstacles.cpp`) merges footprint clearance overrides, pad clearance overrides, unplated holes (`np_thru_hole`), and thin-ring plated holes into `Board::pad_clearances` with KiCad 10.0.9 pad-over-footprint precedence. Both DSN exporters (`tools/kicad_roundtrip.py` and `tools/kicad_noswig.py`) now inherit footprint clearance overrides into `HR_PAD_V1` records. `--preflight` (`src/rule_coverage.cpp`) reports every footprint and pad clearance override that a standard DSN cannot carry under `preflight.dsn-clearance-override`. See [bench/sweeps/2026-12-25_item235-hole-and-footprint-clearance/README.md](../bench/sweeps/2026-12-25_item235-hole-and-footprint-clearance/README.md).
 
 ### 236. Remove the local blockers at the 13 pads that have a bare-board exit
 

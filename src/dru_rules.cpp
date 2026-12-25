@@ -3810,8 +3810,8 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             }
             obs.copper_clearance_um = pad_clr;
             obs.hole_clearance_um = obs.is_mounting_hole
-                                        ? std::max(board_hole_clr, d.fallback_mounting_hole_ring_um)
-                                        : board_hole_clr;
+                                        ? std::max({board_hole_clr, d.fallback_mounting_hole_ring_um, pad_clr})
+                                        : std::max(board_hole_clr, pad_clr);
             d.netless_obstacles.push_back(std::move(obs));
         }
     }

@@ -663,3 +663,73 @@ TEST_CASE("rule_coverage: warnings alone preserve preflight success and bad comp
     CHECK_THAT(faults[0].obj_val.at("object").str_val, ContainsSubstring(".kicad_pro"));
     CHECK_THAT(faults[1].obj_val.at("object").str_val, ContainsSubstring(".kicad_dru"));
 }
+
+TEST_CASE("Item 235: preflight reports footprint and pad clearance overrides that a DSN cannot carry",
+          "[rule_coverage][preflight][cli][item235]") {
+    TempDir d;
+    const std::string pcb_with_overrides = R"KICAD((kicad_pcb (version 20260206) (generator pcbnew)
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (2 "B.Cu" signal)
+    (25 "Edge.Cuts" user)
+    (39 "F.CrtYd" user)
+  )
+  (net 0 "")
+  (net 1 "A")
+  (net 2 "B")
+  (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:JP" (layer "F.Cu") (at 10 10)
+    (clearance 0.25)
+    (property "Reference" "JP1" (at 0 0 0) (layer "F.SilkS"))
+    (fp_rect (start -2 -2) (end 2 2) (stroke (width 0.05)) (fill none) (layer "F.CrtYd"))
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000201"))
+    (pad "2" thru_hole circle (at 2.54 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000202"))
+  )
+  (footprint "Test:U" (layer "F.Cu") (at 25 10)
+    (property "Reference" "U1" (at 0 0 0) (layer "F.SilkS"))
+    (fp_rect (start -2 -2) (end 2 2) (stroke (width 0.05)) (fill none) (layer "F.CrtYd"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "A") (clearance 0.4) (uuid "23500000-0000-4000-8000-000000000203"))
+    (pad "2" smd rect (at 2 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000204"))
+  )
+))KICAD";
+
+    const auto pcb_path = d.file("overrides.kicad_pcb", pcb_with_overrides);
+    const auto pre = run_cli_args({"--preflight", "--input", pcb_path});
+    REQUIRE(pre.code == kExitOk);
+    const auto doc = parse_json(pre.out).obj_val;
+    CHECK(doc.at("ok").bool_val);
+    CHECK(doc.at("faults").arr_val.empty());
+
+    const auto& rc = doc.at("rule_coverage").obj_val;
+    REQUIRE(rc.at("dsn_clearance_override_count").num_val == 2);
+    const auto& ovs = rc.at("dsn_clearance_overrides").arr_val;
+    REQUIRE(ovs.size() == 2);
+    CHECK(ovs[0].obj_val.at("scope").str_val == "footprint");
+    CHECK(ovs[0].obj_val.at("footprint_ref").str_val == "JP1");
+    CHECK(ovs[0].obj_val.at("clearance_um").num_val == 250.0);
+    CHECK(ovs[1].obj_val.at("scope").str_val == "pad");
+    CHECK(ovs[1].obj_val.at("footprint_ref").str_val == "U1");
+    CHECK(ovs[1].obj_val.at("pad_number").str_val == "1");
+    CHECK(ovs[1].obj_val.at("clearance_um").num_val == 400.0);
+
+    const auto& diags = rc.at("diagnostics").arr_val;
+    REQUIRE(diags.size() == 2);
+    CHECK(diags[0].obj_val.at("code").str_val == "preflight.dsn-clearance-override");
+    CHECK(diags[0].obj_val.at("severity").str_val == "warning");
+    CHECK(diags[0].obj_val.at("object").str_val == "JP1");
+    CHECK(diags[1].obj_val.at("code").str_val == "preflight.dsn-clearance-override");
+    CHECK(diags[1].obj_val.at("severity").str_val == "warning");
+    CHECK(diags[1].obj_val.at("object").str_val == "U1.1");
+
+    CHECK_THAT(pre.err, ContainsSubstring("preflight.dsn-clearance-override: JP1:"));
+    CHECK_THAT(pre.err, ContainsSubstring("preflight.dsn-clearance-override: U1.1:"));
+
+    // A board without footprint or pad clearance overrides emits zero override warnings.
+    const auto clean_path = d.file("clean.kicad_pcb", make_pcb_with_nets({"A", "B"}));
+    const auto clean = run_cli_args({"--preflight", "--input", clean_path});
+    REQUIRE(clean.code == kExitOk);
+    const auto clean_doc = parse_json(clean.out).obj_val;
+    CHECK(clean_doc.at("rule_coverage").obj_val.at("dsn_clearance_override_count").num_val == 0);
+    CHECK(clean.err.find("preflight.dsn-clearance-override") == std::string::npos);
+}

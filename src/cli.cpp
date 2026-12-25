@@ -1359,6 +1359,9 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             ok = faults.empty();
             for (const auto& fault : faults)
                 err << fault.code << ": " << fault.object << ": " << fault.message << " " << help_url(fault.code) << "\n";
+            for (const auto& diag : coverage.diagnostics)
+                if (diag.severity == "warning" && diag.code == "preflight.dsn-clearance-override")
+                    err << "warning: " << diag.code << ": " << diag.object << ": " << diag.message << "\n";
         } else if (action.infer) {
             json = infer_circuit_currents(build_infer_circuit_from_kicad_pcb(pcb)).to_json();
         } else if (!action.cache.empty()) {
@@ -6859,6 +6862,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }))
             rule_job.features.push_back(RuleFeature::DiffPairStage);
         if (const auto code = stop_for_custom_rules(*pcb_in_doc, rule_job)) return *code;
+        KiCadDesignRules native_design_rules;
+        try {
+            native_design_rules = load_kicad_design_rules(pcb_in);
+        } catch (const std::exception& e) {
+            err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
+            return fail("preflight.rules", pcb_in, e.what());
+        }
+        double native_hole_clr = opt.hole_clearance_um;
+        if (!hole_clearance_set && native_design_rules.board_rules.min_hole_clearance_um &&
+            *native_design_rules.board_rules.min_hole_clearance_um > 0.0) {
+            native_hole_clr = std::max(native_hole_clr, *native_design_rules.board_rules.min_hole_clearance_um);
+        }
+        detail::apply_native_pad_clearances(board, *pcb_in_doc, native_hole_clr, opt.min_clearance_um);
         const std::string raw_dru = load_companion_dru_text(pcb_in);
         bool has_kelvin_group = false;
         bool has_keepout_zone = false;
@@ -6885,8 +6901,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             dcfg.escalation = opt.escalation;
             try {
-                KiCadDesignRules design_rules = load_kicad_design_rules(pcb_in);
-                compiled_dru = std::make_unique<DruRuleEngine>(DruRuleEngine::compile(*pcb_in_doc, design_rules, dcfg));
+                compiled_dru =
+                    std::make_unique<DruRuleEngine>(DruRuleEngine::compile(*pcb_in_doc, native_design_rules, dcfg));
                 for (const auto& w : compiled_dru->warnings()) err << "warning: dru: " << w << "\n";
                 if (!compiled_dru->ok()) {
                     for (const auto& e : compiled_dru->errors()) err << "error: dru: " << e << "\n";

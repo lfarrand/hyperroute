@@ -7,7 +7,9 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 
+#include "kr/kicad_pcb.hpp"
 #include "kr/via_spans.hpp"
 
 namespace kr::detail {
@@ -297,6 +299,200 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         items.push_back(std::move(it));
     }
     return items;
+}
+
+namespace {
+
+Shape kicad_shape_to_dsn(const Shape& s) {
+    auto flip = [](Vec2 p) -> Vec2 { return {p.x, -p.y}; };
+    switch (s.kind) {
+        case Shape::Kind::Circle:
+            return Shape::circle(flip(s.a), s.r);
+        case Shape::Kind::Capsule:
+            return Shape::capsule(flip(s.a), flip(s.b), s.r);
+        case Shape::Kind::Polygon: {
+            std::vector<Vec2> pts;
+            pts.reserve(s.pts.size());
+            for (Vec2 p : s.pts) pts.push_back(flip(p));
+            Shape out = Shape::polygon(std::move(pts));
+            out.holes.reserve(s.holes.size());
+            for (const Shape& hole : s.holes) out.holes.push_back(kicad_shape_to_dsn(hole));
+            return out;
+        }
+    }
+    return s;
+}
+
+Vec2 kicad_rot_offset(Vec2 p, double deg) {
+    constexpr double kPi = 3.14159265358979323846;
+    const double rad = deg * (kPi / 180.0);
+    const double c = std::cos(rad);
+    const double s = std::sin(rad);
+    return {p.x * c + p.y * s, -p.x * s + p.y * c};
+}
+
+int resolve_board_copper_layer(const Board& board, const KiCadPcb& pcb, const std::string& canonical_name) {
+    int idx = board.layer_index(canonical_name);
+    if (idx >= 0) return idx;
+    if (const KiCadLayer* kl = pcb.find_layer(canonical_name)) {
+        if (!kl->user_name.empty()) {
+            idx = board.layer_index(kl->user_name);
+            if (idx >= 0) return idx;
+        }
+        if (kl->copper_order >= 0 &&
+            static_cast<std::size_t>(kl->copper_order) < board.layers.size() &&
+            pcb.copper_layer_names().size() == board.layers.size()) {
+            return kl->copper_order;
+        }
+    }
+    return -1;
+}
+
+int resolve_board_net_index(const Board& board, const std::string& net_name) {
+    if (net_name.empty()) return -1;
+    int idx = board.net_index(net_name);
+    if (idx >= 0) return idx;
+    if (net_name.find('"') != std::string::npos) {
+        std::string escaped;
+        escaped.reserve(net_name.size() + 4);
+        for (char c : net_name) {
+            if (c == '"') escaped += "''";
+            else escaped.push_back(c);
+        }
+        idx = board.net_index(escaped);
+    }
+    return idx;
+}
+
+}  // namespace
+
+void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_clearance_um,
+                                 double min_clearance_um) {
+    const int nl = static_cast<int>(board.layers.size());
+    if (nl <= 0 || pcb.footprints.empty()) return;
+
+    double copper_floor = board.default_clearance;
+    for (const Net& net : board.nets) {
+        if (net.clearance > 0.0) copper_floor = std::min(copper_floor, net.clearance);
+    }
+    copper_floor = std::max(copper_floor, std::max(0.0, min_clearance_um));
+    const double hole_margin = hole_clearance_um - copper_floor;
+    const std::vector<std::string> board_copper_names = pcb.copper_layer_names();
+
+    std::unordered_map<std::string, std::size_t> existing_by_uuid;
+    existing_by_uuid.reserve(board.pad_clearances.size());
+    for (std::size_t i = 0; i < board.pad_clearances.size(); ++i) {
+        if (!board.pad_clearances[i].uuid.empty()) {
+            existing_by_uuid.emplace(board.pad_clearances[i].uuid, i);
+        }
+    }
+
+    auto upsert = [&](PadClearance&& pc) {
+        if (!pc.uuid.empty()) {
+            auto it = existing_by_uuid.find(pc.uuid);
+            if (it != existing_by_uuid.end()) {
+                PadClearance& dst = board.pad_clearances[it->second];
+                dst.floor = std::max(dst.floor, pc.floor);
+                if (dst.net < 0 && pc.net >= 0) dst.net = pc.net;
+                if (dst.copper.empty() && !pc.copper.empty()) dst.copper = std::move(pc.copper);
+                if (dst.holes.empty() && !pc.holes.empty()) dst.holes = std::move(pc.holes);
+                return;
+            }
+            existing_by_uuid.emplace(pc.uuid, board.pad_clearances.size());
+        }
+        board.pad_clearances.push_back(std::move(pc));
+    };
+
+    for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
+        const KiCadFootprint& fp = pcb.footprints[fi];
+        for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
+            const KiCadPad& pad = fp.pads[pi];
+            const bool is_npth = (pad.pad_type == "np_thru_hole");
+            const double local_clr = pad.effective_clearance_um(fp).value_or(0.0);
+            const std::optional<Shape> hole_kicad = pad.hole_shape_world();
+            const bool has_hole = hole_kicad.has_value();
+
+            std::vector<int> pad_board_layers;
+            if (!is_npth && pad.size_um.x > 0.0 && pad.size_um.y > 0.0) {
+                const std::vector<std::string>& src_layers =
+                    pad.has_layer_list ? pad.copper_layers
+                                       : (pad.pad_type == "thru_hole" ? board_copper_names : pad.copper_layers);
+                for (const std::string& cl : src_layers) {
+                    const int li = resolve_board_copper_layer(board, pcb, cl);
+                    if (li >= 0 &&
+                        std::find(pad_board_layers.begin(), pad_board_layers.end(), li) == pad_board_layers.end()) {
+                        pad_board_layers.push_back(li);
+                    }
+                }
+            }
+
+            auto land_covers_hole = [&]() -> bool {
+                if (is_npth || static_cast<int>(pad_board_layers.size()) < nl) return false;
+                if (pad.pad_shape != "circle" && pad.pad_shape != "rect" && pad.pad_shape != "oval" &&
+                    pad.pad_shape != "roundrect") {
+                    return false;
+                }
+                const double dx = pad.drill_size_um.x > 0.0 ? pad.drill_size_um.x : pad.drill_um;
+                const double dy = pad.drill_size_um.y > 0.0 ? pad.drill_size_um.y : dx;
+                const double ring = std::min(pad.size_um.x - dx, pad.size_um.y - dy) * 0.5 - norm(pad.drill_offset_um);
+                return ring >= hole_margin;
+            };
+
+            const std::string base_uuid =
+                !pad.uuid.empty() ? pad.uuid
+                                  : ("native:" + fp.reference + ":" + std::to_string(fi) + ":" +
+                                     pad.pad_number + ":" + std::to_string(pi));
+            const int net_idx = is_npth ? -1 : resolve_board_net_index(board, pad.net_name);
+
+            if (local_clr > 0.0) {
+                PadClearance pc;
+                pc.uuid = base_uuid;
+                pc.net = net_idx;
+                pc.floor = is_npth ? std::max(local_clr, hole_clearance_um) : local_clr;
+
+                if (!pad_board_layers.empty()) {
+                    std::vector<Shape> kicad_shapes;
+                    if (pad.pad_shape == "roundrect" && pad.roundrect_rratio && *pad.roundrect_rratio > 0.0) {
+                        const Vec2 center = pad.position_um + kicad_rot_offset(pad.drill_offset_um, pad.rotation_deg);
+                        const double radius =
+                            std::min(pad.size_um.x, pad.size_um.y) * std::min(0.5, *pad.roundrect_rratio);
+                        append_rounded_rect_shapes(center, pad.size_um, radius, pad.rotation_deg, kicad_shapes);
+                    } else {
+                        kicad_shapes.push_back(pad.copper_shape_world());
+                    }
+                    std::vector<Shape> dsn_shapes;
+                    dsn_shapes.reserve(kicad_shapes.size());
+                    for (const Shape& s : kicad_shapes) dsn_shapes.push_back(kicad_shape_to_dsn(s));
+                    for (int li : pad_board_layers) {
+                        for (const Shape& ds : dsn_shapes) pc.copper.push_back({li, ds});
+                    }
+                }
+                if (has_hole) {
+                    const Shape dsn_hole = kicad_shape_to_dsn(*hole_kicad);
+                    if (!is_npth && hole_clearance_um > local_clr && !land_covers_hole()) {
+                        PadClearance hpc;
+                        hpc.uuid = base_uuid + ":hole";
+                        hpc.net = net_idx;
+                        hpc.floor = hole_clearance_um;
+                        hpc.holes.push_back(dsn_hole);
+                        upsert(std::move(hpc));
+                    } else {
+                        pc.holes.push_back(dsn_hole);
+                    }
+                }
+                if (!pc.copper.empty() || !pc.holes.empty()) {
+                    upsert(std::move(pc));
+                }
+            } else if (has_hole && hole_clearance_um > 0.0 && !land_covers_hole()) {
+                PadClearance pc;
+                pc.uuid = base_uuid;
+                pc.net = net_idx;
+                pc.floor = hole_clearance_um;
+                pc.holes.push_back(kicad_shape_to_dsn(*hole_kicad));
+                upsert(std::move(pc));
+            }
+        }
+    }
 }
 
 namespace {
