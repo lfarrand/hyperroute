@@ -3058,7 +3058,7 @@ item's work can be done on a cloud machine.
 | 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | in progress |
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | done 2026-12-25 |
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | open |
-| 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | open |
+| 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | done 2026-12-25 |
 | 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | in progress |
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | done 2026-12-25 |
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
@@ -3513,7 +3513,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 319 -->
     - **319** Count paths that a half-cell shift of the grid makes possible (follows 240).
     <!-- 320 -->
-    - **320** Identify copper from a previous job after a board reload (follows 276).
 
 29. **Wave 29.** Phase AP, board comparison.
     <!-- 321 -->
@@ -3913,7 +3912,6 @@ flowchart LR
     i280["280 Offer the results of the portfolio as a set by via count"]
     %% 281
     %% 320
-    i320["320 Identify copper from a previous job after a board reload"]
     %% 321
     i321["321 Show each kind of board change, or name it as not compared (in progress)"]
     %% 322
@@ -4294,7 +4292,6 @@ flowchart LR
   %% 319 follows 240
   i240 --> i319
   %% 320 follows 276
-  i276 --> i320
   %% 322 follows 321
   %% 323 follows 321
   i321 --> i323
@@ -17355,7 +17352,13 @@ Count a connection once across the three shifts. Leave the result for larger boa
 
 ### 320. Identify copper from a previous job after a board reload
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.** `kicad_plugin/hyperroute_ipc/hr_kicad.py` now reads the actual KiCad item UUIDs that `create_items()` returns after Apply, reads current tracks and vias with their lock states, and computes a board identity digest from persisted footprint, pad, and `Edge.Cuts` UUIDs.
+`kicad_plugin/hyperroute_ipc/route_preview.py` writes and reads a read-only provenance record scoped to the board identity and job, reads saved `.kicad_pcb` files or live boards without changing file bytes, and classifies every tracked item into `unchanged`, `changed`, `locked`, `absent`, or `uncertain`.
+On KiCad 10.0.9, `pcbnew.BOARD.m_Uuid` changes on each reload, and `DocumentSpecifier` carries no board UUID; therefore, anchorless boards stay `uncertain` and never fall back to a proximity match.
+Live KiCad 10.0.9 tests (`tests/python/test_reload_provenance.py`, wired into `tests/CMakeLists.txt` and `.github/workflows/ci.yml`) check unedited reload, locked via, edited track width, split track, recreated identical track, Undo, Specctra `.ses` session import, missing record, other-board record, and identical board SHA-256 bytes.
+No route, default output, or copper lock rule changed.
 
 **Why.** Copperweft separates origin from lock state in `copperweft-model/src/provenance.rs`.
 Item 276 shows one job and its Undo. After a save and a hand edit, an unlocked track can belong to either the user or the router.

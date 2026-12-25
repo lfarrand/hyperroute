@@ -323,6 +323,38 @@ The result does not come back through `pcbnew` at all. `tools/session_copper.py`
 session and the DSN as text: the router repeats the DSN's wiring number for number, so the
 difference between the two is exactly what to add and what to remove.
 
+#### Identify copper from a previous job after a board reload
+
+After Apply, `kicad_plugin/hyperroute_ipc/hr_kicad.py` reads the actual KiCad item UUIDs that
+`create_items()` returns. `kicad_plugin/hyperroute_ipc/route_preview.py` builds a read-only
+provenance record scoped to the board identity and job.
+
+When you check a reloaded board (`identify_previous_job_copper_on_file` or
+`identify_previous_job_copper_on_live`), HyperRoute matches each added track or via by board
+identity, KiCad UUID, net, exact integer nanometre geometry, layer span, and dimensions.
+It checks the lock state separately.
+
+The read-only report puts every tracked item into one of five buckets:
+- `unchanged`: exact match on ID, net, geometry, layer span, and dimensions, and unlocked.
+- `changed`: same ID, unlocked, with at least one changed attribute (such as width, endpoints,
+  layer, net, position, diameter, drill, layer span, or via type).
+- `locked`: same ID, currently locked in KiCad.
+- `absent`: ID is not on the board and no overlapping copper sits in its place (for example,
+  after Undo).
+- `uncertain`: protected item whose origin cannot be proved (missing or invalid record, record
+  from another board, board with no persisted anchor UUIDs, missing or duplicate item UUID,
+  recreated copper with a new UUID, or copper imported from a Specctra `.ses` file).
+
+Known KiCad 10.0.9 limits:
+- KiCad 10.0.9 does not persist a board-level UUID in `.kicad_pcb` files (`BOARD.m_Uuid` changes
+  on each reload, and IPC `DocumentSpecifier` holds no board UUID). HyperRoute derives board
+  identity from persisted footprint, pad, and `Edge.Cuts` UUIDs. A board without those anchors
+  stays `uncertain`.
+- Importing a Specctra `.ses` file replaces unlocked tracks and vias with new UUIDs. Shape alone
+  proves nothing after a session import, so those items stay `uncertain`.
+- This report is strictly read-only. It leaves the `.kicad_pcb` bytes unchanged and grants no
+  right to remove or edit copper.
+
 ### The older plugin (SWIG): route the whole board
 
 1. Unzip the plugin zip and copy its `hyperroute` folder, or copy `kicad_plugin/hyperroute`
