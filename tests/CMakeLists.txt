@@ -405,4 +405,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 287: first-run tutorial with three example projects (hashes, opens, --explain-unrouted, live KiCad DRC).
   add_test(NAME python_tutorial COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tutorial.py)
   set_tests_properties(python_tutorial PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 283: repeatable benchmark records and byte-identical session verification.
+  add_test(NAME python_bench_repeat COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bench_repeat.py)
+  set_tests_properties(python_bench_repeat PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

@@ -8,6 +8,7 @@ Usage:
       [--date 2026-11-18] [--settings "..."] [--notes "..."] [--machine "..."] [--kicad 10.0.8] \\
       [--rename kr-v9=hyperroute] [--version freerouting=2.6.0]
   python3 tools/bench_history.py record RESULTS.json --series lee-boards --label ... --commit ...
+  python3 tools/bench_history.py repeat [RECORD.json] --router build/hyperroute [--series pc]
   python3 tools/bench_history.py report            # rewrite docs/BENCHMARK_HISTORY.md
   python3 tools/bench_history.py check             # fail if the page is out of date
 
@@ -48,6 +49,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import bench_repeat  # noqa: E402
 import corpus  # noqa: E402
 import route_quality  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
@@ -102,6 +104,9 @@ def condense(row):
         out["error"] = str(row["error"])[:200]
         if "route_seconds" in row:
             out["seconds"] = round(row["route_seconds"], 2)
+        for field in ("command", "inputs", "kicad_version"):
+            if field in row and row[field] is not None:
+                out[field] = row[field]
         return out
     sc = row.get("score")
     for field in ("gap_counts", "gap_excluded", "gap_congestion", "gap_after_exclusion",
@@ -187,6 +192,9 @@ def condense(row):
     st = row.get("stages")
     if st:
         out["stages"] = {k: round(st[k], 2) for k in STAGE_KEYS if k in st}
+    for field in ("command", "inputs", "kicad_version", "session_sha256", "nets"):
+        if field in row and row[field] is not None:
+            out[field] = row[field]
     return out
 
 
@@ -442,8 +450,9 @@ def record(results_path, label, commit, date=None, settings="", notes="", machin
         if row.get("router_version"):
             router_versions[history_label(row, rename)] = row["router_version"]
     router_versions.update(versions or {})
+    row_kicad = next((row["kicad_version"] for row in rows if row.get("kicad_version")), None)
     entry = {"schema": SCHEMA, "label": label, "commit": commit, "date": date,
-             "machine": machine or machine_description(), "kicad": kicad or kicad_version(),
+             "machine": machine or machine_description(), "kicad": kicad or row_kicad or kicad_version(),
              "settings": settings, "notes": notes, "versions": router_versions,
              "routers": condense_run(rows, rename)}
     if compiler:
@@ -889,12 +898,20 @@ def main(argv=None):
     rec.add_argument("--series", metavar="NAME",
                      help="file the run in bench/history/NAME/, a series apart from the demos (needed for "
                           "results of bench.py --boards)")
+    rep = sub.add_parser("repeat")
+    bench_repeat.add_repeat_arguments(rep)
     for name in ("report", "check"):
         sub.add_parser(name)
     for p in sub.choices.values():
         p.add_argument("--history", default=HISTORY)
         p.add_argument("--page", default=PAGE)
     args = ap.parse_args(argv)
+    if args.cmd == "repeat":
+        try:
+            return bench_repeat.run_repeat_args(args)
+        except (OSError, ValueError) as e:
+            print(f"FAIL: {e}", file=sys.stderr)
+            return 1
     if args.cmd == "record":
         rename = {}
         for pair in args.rename:

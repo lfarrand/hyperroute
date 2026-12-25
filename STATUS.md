@@ -10,13 +10,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 163.
 
-- In progress: 24.
+- In progress: 25.
 
-- Open: 139.
+- Open: 138.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 283 is `in progress`. New benchmark records from `tools/bench.py` and `tools/bench_history.py record` now store each board's portable command, input file SHA-256 hashes (including canonical `.dsn`), KiCad version, `.ses` session SHA-256 hash, and per-net results while staying compatible with older records. `tools/bench_history.py repeat` (`tools/bench_repeat.py`) checks the KiCad version and every input hash, re-routes each board, and compares the `.ses` session byte by byte and the per-net results, naming every mismatched board. The non-required workflow `.github/workflows/repeat-record.yml` runs this check with KiCad 10.0.9 for `pc` and `krt-boards`. Item 283 stays `in progress` until fresh repeatable demo and KRT records are filed and `repeat-record.yml` passes on `main`.
 
 **25 December 2026.** Item 282 is `done 2026-12-25`. `tools/hard_regions.py` and `tools/corpus.py` (`cut-region`, `check-hard-regions`, `report-hard-regions`) publish 36 deterministic hard routing regions in [bench/corpus/hard_regions](bench/corpus/hard_regions/README.md): 12 `two_layer_bus`, 12 `fine_pitch` and 12 `array_escape` from public boards with designer reference copper and full provenance in [regions.json](bench/corpus/hard_regions/regions.json).
 In the [first record](bench/corpus/hard_regions/results.json) at `8df7a18c` with KiCad 10.0.9 (PC in use, functional/count verification only, no speed claims), HyperRoute routed 2,245 of 2,388 connections (**23 complete**, **13 partial**, **0 failed**, **0** new DRC violations, max `13.05 s`, all `< 60 s`).
@@ -1657,7 +1659,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 27. **Wave 27.** Phase AK, evaluation and record.
     <!-- 282 -->
     <!-- 283 -->
-    - **283** Make each benchmark record repeatable from a clean checkout.
+    - **283** Make each benchmark record repeatable from a clean checkout (in progress).
     <!-- 284 -->
     - **284** Seal a second set of hold-out boards (follows 135).
     <!-- 285 -->

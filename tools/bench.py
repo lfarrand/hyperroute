@@ -54,8 +54,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
-    explain_rows, fab_exit, fab_request, file_sha256, round_trip_share, router_kind,
-    run_tree, sanitize_provenance_command, sanitize_provenance_path, split_command, split_label,
+    explain_rows, fab_exit, fab_request, file_sha256, portable_input_path, round_trip_share,
+    router_kind, run_tree, sanitize_provenance_command, sanitize_provenance_path, split_command,
+    split_label,
 )
 import compare_routes  # noqa: E402
 import corpus  # noqa: E402
@@ -564,12 +565,27 @@ def main():
                     cmd.insert(2, "--no-swig")
                 cmd += extra
                 code, out, err = run_tree(cmd, outer)
+                source_portable = portable_input_path(source)
             name = os.path.splitext(os.path.basename(board))[0]
             if code is None:  # the whole-board cap: still recorded, with its version, like any row
                 row = {"board": name, "error": "timeout", "route_seconds": outer}
             else:
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
+            if source != board:
+                board_portable = portable_input_path(board)
+                src_stem = os.path.splitext(source_portable)[0]
+                dst_stem = os.path.splitext(board_portable)[0]
+                if isinstance(row.get("command"), list):
+                    row["command"] = [board_portable if tok == source_portable else tok for tok in row["command"]]
+                if isinstance(row.get("inputs"), dict):
+                    rekeyed = {}
+                    for k, v in row["inputs"].items():
+                        if k.startswith(src_stem + "."):
+                            rekeyed[dst_stem + k[len(src_stem):]] = v
+                        else:
+                            rekeyed[k] = v
+                    row["inputs"] = {k: rekeyed[k] for k in sorted(rekeyed)}
             row["label"] = label
             if row.get("router_kind") == "hyperroute" and "error" not in row:
                 routed = os.path.join(outdir, name + ".routed.kicad_pcb")

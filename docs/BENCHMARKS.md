@@ -462,6 +462,37 @@ include `clearance_min_ratio` and `tight_segment_share` when the router supplies
 Both values are ratios without units. A value of `null` indicates no applicable segment.
 Older rows can omit these keys. See the [clearance rules](USER_GUIDE.md#copper-clearance).
 
+### Repeat a benchmark record (item 283)
+
+New benchmark rows from `tools/kicad_roundtrip.py` and `tools/bench.py` keep five fields
+for clean-checkout repeatability:
+
+- `command`: the portable argument list for each board (`{kicad_demos}`, `{outdir}`, `{router}`,
+  and repository-relative paths, with no local home paths).
+- `inputs`: the sorted SHA-256 digest of each input file (`.kicad_pcb`, `.kicad_pro`,
+  `.kicad_dru`, option files, and the exported `.dsn` with its header directory stripped).
+- `kicad_version`: the KiCad version from the DRC report (for example, `10.0.9`).
+- `session_sha256`: the SHA-256 digest of the output `.ses` file.
+- `nets`: the sorted per-net result (`connections`, `routed`, `open`, and `status`).
+
+Old records in `bench/history/` omit these fields and stay readable.
+
+Run one command to verify a record from a clean checkout:
+
+```bash
+python3 tools/bench_history.py repeat --series pc --router build/hyperroute
+python3 tools/bench_history.py repeat bench/history/krt-boards/0032_...json --router build/hyperroute
+```
+
+Use `--boards BOARD ...` to repeat a subset of boards. The command checks the KiCad version
+and every source input hash before routing. It then runs each recorded board command, checks
+the exported `.dsn` hash, compares the `.ses` session byte by byte, and compares the per-net
+results. It returns exit code 1 and names every board whose input, session, net result, or
+count differs. Use `--allow-legacy` only for count-only checks on records filed before item 283.
+
+The non-required workflow `.github/workflows/repeat-record.yml` runs this check with KiCad 10.0.9
+for the newest `pc` and `krt-boards` records.
+
 **Clearance checks (item 108).** The round trip compares the final verifier findings with new
 KiCad clearance errors. It removes baseline errors by type and item ID, one occurrence at a time.
 It matches the two items by net, position to 1 nm and copper layer. The order of the items can change.
