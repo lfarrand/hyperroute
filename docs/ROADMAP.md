@@ -10,6 +10,12 @@ plan is right: speed and incremental routing now come before the remaining compl
 - Exact verifier; zero new KiCad DRC violations on the demo set.
 - KiCad harness and benchmark runner; about 95% unit-test line coverage.
 
+## Floorplan signals
+
+Item 349 added pin groups and bus counts to the input floorplan.
+The report keeps the groups that do not fit in the picture.
+The placer does not use the angles or crossings to move parts.
+
 ## Connector placement
 
 Item 103 added edge selection from block regions and outward rotation from the

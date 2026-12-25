@@ -393,6 +393,7 @@ Options:
   --reuse-layout FILE    place unlocked parts of --pcb-in from a reference board without routing
   --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
   --floorplan-svg FILE   draw input poses and regions. Without --place, stop before placement.
+  --no-floorplan-signals hide pin groups and buses in --floorplan-svg
   --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing).
                          Exit code 3 also shows that the new board breaks a hard rule of the file.
   --check-floorplan FILE measure each rule of a JSON floorplan on --pcb-in and write no board.
@@ -2662,6 +2663,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
     std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file;
+    bool draw_floorplan_signals = true;
     std::string_view preview_conflict;
     std::string check_floorplan_file;
     std::string_view check_floorplan_conflict;
@@ -2754,7 +2756,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a != "--input" && a != "--plan" && a != "--report" && a != "--inspect-channel")
             channel_conflict = a;
         if (a != "--check-floorplan" && a != "--pcb-in" && a != "--report") check_floorplan_conflict = a;
-        if (a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
+        if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-seed" &&
@@ -2979,6 +2981,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             check_floorplan_file = args[i];
+            continue;
+        }
+        if (a == "--no-floorplan-signals") {
+            draw_floorplan_signals = false;
             continue;
         }
         if (a == "--floorplan-svg") {
@@ -4291,6 +4297,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    if (!draw_floorplan_signals && floorplan_svg.empty()) {
+        err << "error: --no-floorplan-signals requires --floorplan-svg\n";
+        return kExitUsage;
+    }
     const bool preview_only = !floorplan_svg.empty() && !place_set;
     if (!region_options.explicit_gaps.empty() &&
         (!place_weights_inferred || !reuse_file.empty() || preview_only ||
@@ -5459,6 +5469,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.write_back_pcb = !pcb_out.empty();
         lopt.decoupling_loops = std::move(bypass_loops);
 
+        lopt.draw_floorplan_signals = draw_floorplan_signals;
         lopt.capture_floorplan_svg = !floorplan_svg.empty();
         auto write_svg = [&](const std::string& svg) {
             return write_atomic_bytes(floorplan_svg, svg, protected_inputs, "floorplan SVG", err);

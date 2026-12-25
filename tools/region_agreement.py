@@ -91,8 +91,9 @@ def export(exe, board, dest):
         for n in (1, 2):
             svg = Path(tmp) / f"{n}.svg"
             report = Path(tmp) / f"{n}.json"
+            # Compare the same region layer as the frozen item 175 pictures.
             proc = run_hidden([str(exe), "--pcb-in", str(board), "--floorplan-svg", str(svg),
-                               "--report", str(report)], capture_output=True)
+                               "--no-floorplan-signals", "--report", str(report)], capture_output=True)
             if proc.returncode:
                 raise RuntimeError(proc.stderr.decode(errors="replace").strip())
             pairs.append((svg.read_bytes(), report.read_bytes()))

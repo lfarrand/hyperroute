@@ -18,13 +18,14 @@ CTEST_SKIPS = {
     "tests/python/test_waffle_adapters.py": "The adapter cases require Node.js.",
     "tests/python/test_live_scene.py": "CTest supplies KR_ROUTER on POSIX. SIGHUP requires Linux.",
     "tests/python/test_fab_sliver_190.py": "CTest supplies KR_ROUTER.",
+    "tests/python/test_floorplan_signals.py": "CTest supplies KR_ROUTER.",
     "tests/python/test_region_agreement.py": "CTest supplies KR_ROUTER.",
     "tests/python/test_workflow_parity_126.py": "CTest supplies KR_ROUTER.",
 }
 
 
 ROUTER_REQUIRED = {"tests/python/test_" + name + ".py" for name in
-                   ("fab_sliver_190", "live_scene", "region_agreement", "workflow_parity_126")}
+                   ("fab_sliver_190", "floorplan_signals", "live_scene", "region_agreement", "workflow_parity_126")}
 
 
 def configured_files(tests):

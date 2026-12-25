@@ -714,6 +714,30 @@ Black dashes show a hard fence. Hatching marks the back. Short dashes mark a par
 that is not fitted. The drawing uses the courtyard or, if absent, the pad bounds.
 Drills appear as circles. Use KiCad to check the actual hole shape.
 
+Brown dots mark the pin groups. A line connects the two groups of a bus.
+The number on the line is the number of signal nets. The picture shows at most
+12 buses. It starts with the largest buses and skips lines that cross, are too
+close or have no space for a number. The legend gives the number of hidden groups.
+Use `--no-floorplan-signals` with `--floorplan-svg` to hide this layer.
+The switch has no effect on placement or on the report.
+
+Read `input_pin_groups` in the preview, placement or loop report. Each bus has two
+entries with the same `bus_id`. Each entry gives the part, pins, other part and
+nets. Part indices start at zero in the input file. Power and ground are excluded.
+The report includes hidden groups. All positions are those of the input board.
+
+- `package_side` gives the edge of the unturned package as seen from its component
+  side. The estimate uses the extent of the electrical copper pad centres and
+  ignores non-plated holes and non-copper apertures. A corner pin can belong to
+  either edge. If the pins do not select one edge, the side and angle are `null`.
+- `angle_deg` is zero when the edge faces the centre of the other pad field.
+  It is 180 when the edge faces away. It is `null` if the centres coincide.
+- `crossings` counts crossings between straight connections in the bus. A net
+  with several pads on one part uses their mean position.
+- `width_um` is an estimate. It adds the track widths and one gap between
+  adjacent tracks. Each gap uses the largest clearance in the bus. Missing
+  values use the region model defaults. Use the router to check the actual space.
+
 Add `--place missing` or `--place all` to run the placement loop as well.
 The SVG still shows the input positions. The report then describes the loop.
 Add `--place-only` to run placement and legality checks without routing or thermal

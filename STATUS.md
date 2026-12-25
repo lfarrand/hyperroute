@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 235.
+- Done: 236.
 
-- Not done: 164.
+- Not done: 163.
 
 - In progress: 20.
 
-- Open: 144.
+- Open: 143.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 349 is done. The floorplan picture shows pin groups and the net count of each visible bus.
+The report gives all groups at the input positions. Use `--no-floorplan-signals` to hide the layer.
+The simple and dense synthetic boards match the hand labels. The dense picture shows 12 buses and counts eight hidden groups.
 
 **25 December 2026.** Item 335 adds [four options for the gaps between regions](docs/USER_GUIDE.md#set-the-gap-between-regions).
 The report gives the source, target and measured gap for each pair.
@@ -1633,7 +1637,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
     <!-- 349 -->
-    - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.

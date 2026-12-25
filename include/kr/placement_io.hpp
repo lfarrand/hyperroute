@@ -77,6 +77,8 @@ struct PlacementPad {
     double drill_um = 0.0;
     std::optional<int> zone_connect;
     std::vector<std::string> copper_layers;
+    bool has_layer_list = false;            // the file names the layers, so an empty copper_layers means no copper
+    std::string pin_type;
     std::vector<Shape> copper_shapes_world; // world-space copper shape(s)
     bool copper_bounds_complete = true;
 

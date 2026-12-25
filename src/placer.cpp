@@ -6293,6 +6293,7 @@ std::string PlacerReport::to_json() const {
         os << ",\n  \"channel_array_comparison\": " << channel_array_comparison->to_json();
     }
     if (kicad_rules) os << ",\n  \"kicad_rules\": " << kicad_rules->to_json();
+    if (input_signals) os << ",\n  \"input_pin_groups\": " << input_signals->to_json();
     if (!floorplan_rules.rules.empty()) os << ",\n  \"floorplan_rules\": " << floorplan_rules.to_json();
     os << "\n}\n";
     return os.str();

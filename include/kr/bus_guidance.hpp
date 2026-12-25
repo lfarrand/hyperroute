@@ -137,6 +137,7 @@ struct BusPlan {
 
 // Returns true if `net_name` looks like a power, ground, or voltage-reference rail.
 bool is_power_or_ground_net_name(std::string_view net_name);
+bool is_bus_power_pin_type(std::string_view pin_type);
 
 // Cluster signal nets into deterministic endpoint-clustered bus corridors.
 BusPlan cluster_buses(const std::vector<BusNetInput>& nets, const BusClusterOptions& opt = {});

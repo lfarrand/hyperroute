@@ -2019,7 +2019,7 @@ item's work can be done on a cloud machine.
 | 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | done 2026-12-23 |
 | 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | open |
 | 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | open |
-| 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | open |
+| 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | done 2026-12-25 |
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
 | 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | done 2026-12-23 |
 | 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
@@ -2503,7 +2503,6 @@ than a wave has items, take them in the order the wave lists them.
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
     <!-- 349 -->
-    - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
@@ -2958,7 +2957,6 @@ flowchart LR
     %% 348
     i348["348 Use KiCad placement rule areas as block regions"]
     %% 349
-    i349["349 Show pin groups and buses in the floorplan picture and report"]
     %% 350
     i350["350 Try a crossing term and a pin-side term in the placement refiner"]
     %% 352
@@ -3293,7 +3291,6 @@ flowchart LR
   %% 350 follows 300
   i300 --> i350
   %% 350 follows 349
-  i349 --> i350
   %% 354 follows 353
   %% 358 follows 353
   %% 363 follows 356
@@ -16774,9 +16771,18 @@ The evidence for demand is small: 1 of 88 tracked boards has an active area.
 
 ### 349. Show pin groups and buses in the floorplan picture and report
 
-**Status:** open
+**Status:** done 2026-12-25
 
-**Why.** Pin groups and buses are the main content of a placement diagram. The floorplan picture has blocks, but no pins and no lines (`src/floorplan_svg.cpp`).
+**25 December 2026.** The picture and the report use the same groups at the input positions.
+The picture takes the largest buses first. It shows at most 12 and counts both hidden groups for each bus it skips.
+Use `--no-floorplan-signals` to hide the marks, lines and counts. This switch changes no placement rule.
+
+The report matched the hand labels in `tests/python/test_floorplan_signals.py` on two synthetic boards.
+The simple board has one bus of three nets and three crossings. The dense board has 16 buses on 32 parts.
+The picture showed the 12 largest buses and reported eight hidden groups. The report kept all 32 groups.
+The four-edge test uses four turns on each board side. These tests do not measure placement quality.
+
+**Why.** Pin groups and buses are the main content of a placement diagram. The first floorplan picture had blocks but no pins or lines (`src/floorplan_svg.cpp`).
 On 16 boards that people placed, 52% of 317 pin groups are on the side that faces the connected part. Chance gives 25%.
 
 **Do.**
