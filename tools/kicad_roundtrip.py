@@ -3090,8 +3090,23 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         result["provenance"] = build_external_provenance(
             kind, cmd, code, timed_out, elapsed, refill_routed, ok and usable, report_path=report,
         )
+        if result["provenance"].get("outcome") == "time_limit":
+            timed_out = True
+            result["timed_out"] = True
     if not ok or not usable:
-        result["error"] = "timeout" if timed_out else f"router exited with {code}"
+        prov = result.get("provenance") or {}
+        prov_outcome = prov.get("outcome")
+        if timed_out or prov_outcome == "time_limit":
+            result["error"] = "timeout"
+        elif prov_outcome == "build_failure":
+            result["error"] = "build_failure"
+        elif prov_outcome == "crash":
+            sig = prov.get("signal")
+            result["error"] = (
+                f"crash (signal {sig})" if sig else f"crash (exit {prov.get('exit_code', code)})"
+            )
+        else:
+            result["error"] = f"router exited with {code}"
         if tier:
             result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)
         return result

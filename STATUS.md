@@ -6,17 +6,28 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 272.
+- Done: 273.
 
-- Not done: 142.
+- Not done: 141.
 
 - In progress: 26.
 
-- Open: 116.
+- Open: 115.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 238 is `done 2026-12-25`. `tools/other_routers.py`, `tools/benchmark_graph.py`,
+`.github/workflows/benchmark.yml`, and [OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) now include Topola
+(`2d92f8d9`, MIT) and GridLess (`22e9a10a` / `v0.2.0`, MIT). Each adapter separates build failures,
+crashes, and time limits. In the [29-board public check](bench/sweeps/2026-12-25_item238-topola-gridless/README.md)
+under KiCad `10.0.9` (8 demos and 21 public KRT boards; no private boards; 120 s cap; PC in use, no
+speed claims; two runs per board), Topola scored 7/29 (0 clean, 14/7,523 net connections, >=1,530
+new DRC, 16 crashes, 6 time limits; 7/7 scored byte-identical) and GridLess scored 10/29 (6 clean,
+463/7,523 connections, 15 new DRC, 10 crashes, 9 time limits; 9/10 scored byte-identical, with
+`splitflap_driver` emitting the same 1,435 copper items in a different order). Default routing did
+not change.
 
 **25 December 2026.** Items 358 and 365 are `done 2026-12-25`. The router uses separate
 drill spacing for one net and for different nets. The default sessions on all 29 boards
@@ -1648,7 +1659,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 22. **Wave 22.** Phase AF, free-angle studies.
     <!-- 238 -->
-    - **238** Add Topola and GridLess to the other-router benchmark on public boards.
     <!-- 239 -->
     <!-- 240 -->
     - **240** Measure how many open connections a free-angle path can close (follows 227, 239).

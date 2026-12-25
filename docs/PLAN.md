@@ -2976,7 +2976,7 @@ item's work can be done on a cloud machine.
 | 235 | Correct hole clearance and footprint clearance overrides on the DSN path | CI, VM | dsn_reader, obstacles, tests | 133 | done 2026-12-25 |
 | 236 | Remove the local blockers at the 13 pads that have a bare-board exit | VM, PC | router_repair, unrouted_explain |  | open |
 | 237 | Bridge power-pour islands and connect the pour nets | VM, PC | power_planes, power_stage_pours, pour_cost | 17 | open |
-| 238 | Add Topola and GridLess to the other-router benchmark on public boards | VM, PC | tools/other_routers.py, OTHER_ROUTERS, bench history |  | open |
+| 238 | Add Topola and GridLess to the other-router benchmark on public boards | VM, PC | tools/other_routers.py, OTHER_ROUTERS, bench history |  | done 2026-12-25 |
 | 239 | Make the free-angle geometry tests exact and stable in order | CI | exact_geometry, tests | 143 | done 2026-12-22 |
 | 240 | Measure how many open connections a free-angle path can close | CI, PC | tools/gridless_window_replay.py, unrouted_explain, bench sweeps | 227, 239 | open |
 | 241 | Try free-angle repair for one open connection in a bounded window | VM, PC, Lee | router_repair, exact_copper, verify | 240 | open |
@@ -3420,7 +3420,6 @@ than a wave has items, take them in the order the wave lists them.
 
 22. **Wave 22.** Phase AF, free-angle studies.
     <!-- 238 -->
-    - **238** Add Topola and GridLess to the other-router benchmark on public boards.
     <!-- 239 -->
     <!-- 240 -->
     - **240** Measure how many open connections a free-angle path can close (follows 227, 239).
@@ -3852,7 +3851,6 @@ flowchart LR
   %% Lane: free-angle studies
   subgraph free_angle_studies ["Lane: free-angle studies"]
     %% 238
-    i238["238 Add Topola and GridLess to the other-router benchmark on public boards"]
     %% 239
     %% 240
     i240["240 Measure how many open connections a free-angle path can close"]
@@ -16142,7 +16140,25 @@ The report shows one supplier whose service stackup overrides the stackup in the
 
 ### 264. Report test access for each net
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.**
+`tools/other_routers.py`, `tools/kicad_roundtrip.py`, `tools/benchmark_graph.py`, and
+`.github/workflows/benchmark.yml` now include `topola` and `gridless`.
+Each adapter reports a build failure (`build_failure`), a crash (`crash`), and a time limit
+(`time_limit`) as separate outcomes in provenance and error labels, and `check_repeatability`
+compares two runs of each board.
+Both routers built from source outside the clone (`cargo build --release -p topola-cli` at commit
+`2d92f8d9`, MIT; `cargo build --release -p gridless-cli` at commit `22e9a10a` / `v0.2.0`, MIT).
+In the [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md)
+(8 KiCad `10.0.9` demos and 21 public KRT boards; no private boards; 120 s cap; PC in use, no speed
+claims; each board run twice):
+- **Topola:** 7/29 scored, 0/29 clean, 14/7,523 net connections, at least 1,530 new DRC violations,
+  16 DSN-parse crashes, and 6 time limits; 7/7 scored boards were byte-identical across two runs.
+- **GridLess:** 10/29 scored, 6/29 clean, 463/7,523 connections, 15 new DRC violations, 10 crashes,
+  and 9 time limits; 9/10 scored boards were byte-identical across two runs, while
+  `splitflap_driver` wrote the same 1,435 copper items in a different order.
+No result was copied from an author's page. Default HyperRoute routing did not change.
 
 **Why.** No audit tells the designer which nets a test fixture can reach.
 The report states that fixture suppliers publish different pad sizes and distances, so the check needs a named test profile.
