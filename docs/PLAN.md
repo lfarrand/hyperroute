@@ -3151,7 +3151,7 @@ item's work can be done on a cloud machine.
 | 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/review_record.py, tools/review_record.schema.json, tools/kicad_noswig.py, assembly_variant, tests | 198, 199, 277 | open |
 | 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | open |
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | open |
-| 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | open |
+| 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
 | 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | open |
 
 
@@ -3667,7 +3667,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 412 -->
     - **412** Stable semantic review anchors and stale-decision detection across revisions (follows 277, 398).
     <!-- 413 -->
-    - **413** Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing (follows 321, 378).
     <!-- 414 -->
     - **414** User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC (follows 263, 277, 329, 373).
 
@@ -4078,7 +4077,6 @@ flowchart LR
     %% 412
     i412["412 Stable semantic review anchors and stale-decision detection across revisions"]
     %% 413
-    i413["413 Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing"]
     %% 414
     i414["414 User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC"]
   end
@@ -4393,7 +4391,6 @@ flowchart LR
   %% 412 follows 277
   %% 412 follows 398
   %% 413 follows 321
-  i321 --> i413
   %% 413 follows 378
   %% 414 follows 263
   i263 --> i414
@@ -20211,7 +20208,17 @@ BoardRepo's `DrawingChangeRequestCommentAnchor` schema (`view`, `document`, sche
 
 ### 413. Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).**
+- **Part A (`tools/visual_report.py`):** Added `--interactive-diff` (requires `--before`) to write a self-contained, zero-network HTML5 Canvas dimmed-overlay revision diff panel while keeping default reports without `--interactive-diff` static with zero `<script>` tags.
+  The Canvas layer caches unchanged dimmed copper bitmaps per layer and renders removed objects in red and added objects in green with per-layer toggles and a **Before / Overlay / After** switch.
+  The sidebar groups changes under `Parts` (`added`, `removed`, `moved`, `rotated`, `flipped`, `renamed`, `value`, `footprint`, `pad`), `Routing` (`tracks`, `arcs`, `vias`, `zones`, `fills`, `zone_settings`, `pad_nets`), `Board` (`outline`, `stackup`), and `Other` (`setup`, `graphics`, `drc`, top-level records) with bidirectional selection between change rows and highlighted board objects.
+  Verified byte-identical output across all 18 single-change boards of item 321 plus UUID-only and reversed-arc fixtures (`tests/python/test_visual_report.py`), bidirectional selection across all four categories in headless Chrome with zero console errors and zero external requests, and file size and frame time under the 15 MB kill criterion on `video` (`5.88 MB`, `1.04 ms/frame`) and `kit-dev-coldfire-xilinx_5213` (`2.35 MB`, `0.66 ms/frame`).
+- **Part B (`include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `include/kr/live_view.hpp`, `src/scene_export.cpp`, `src/live_view.cpp`, `src/live_view_3d.cpp`, `src/live_scene.cpp`):** Added native `MPN` parsing to `KiCadFootprint` and `LiveBoardDetails` publication for `--live-board`.
+  The local viewer now shows a read-only **Board Details** card (dimensions from the exact outline reader, copper layer count, board thickness, footprint count), a **BOM** tab and collapsible 3D **BOM & Details** drawer (`ICs`, `Passives`, `Connectors`, `Other`; columns `Ref`, `Qty`, `Value`, `Footprint`, `MPN`, `DNP` with collapsed identical rows and expandable ref chips) that highlights and focuses clicked parts in both 2D and 3D views, and a smooth camera transition between the 3D scene and the top-down orthographic 2D layout view.
+  All C++ raw string literals stay below 14,000 bytes (MSVC limit: 16,380 bytes).
+  Browser E2E tests in headless Chrome passed on the synthetic scene (`tests/live_scene.mjs`), `StickHub` (`16.50 x 40.00 mm`, `2` layers, `1.60 mm`, `94` footprints, `32` BOM groups: `ICs 28`, `Passives 51`, `Connectors 9`, `Other 6`), and `pic_programmer` (`160.02 x 99.06 mm`, `2` layers, `1.60 mm`, `63` footprints, `38` BOM groups: `ICs 21`, `Passives 31`, `Connectors 10`, `Other 1`) with KiCad 10.0.9, zero console errors, zero external requests, and unchanged `[golden]` and default routes.
 
 **Why.** `tools/visual_report.py` (extended in item 321) writes static side-by-side crops for a small number of changed nets, and the local browser viewer (`src/live_view.cpp` and `src/live_scene.cpp`, items 85 and 378) offers 2D/3D canvas controls with layer and net dropdowns only.
 BoardRepo's visual comparison view and product walkthrough demonstrate two high-value local inspection flows that are missing from HyperRoute:

@@ -489,6 +489,8 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
 - Click **Save Video** to record an offline 360° turntable video (`HyperRoute.webm` or `.mp4`) with the local browser `MediaRecorder` API and no network access. Click **Stop Video** to finish early.
 - Click **Fly-through** to play a bottom-up assembly sequence that shows the bare substrate, each copper layer with traces and vias from the bottom layer upward, solder mask and silkscreen, and the components descending onto their pads.
 - Click **Fly-through Video** to record and download the full offline fly-through sequence (`HyperRoute-flythrough.webm` or `.mp4`) with no network access.
+- Click **BOM & Details** in the 3D scene (or open the **BOM** tab in the 2D sidebar) to view read-only **Board Details** (exact outline dimensions, copper layer count, board thickness, footprint count) and the grouped BOM (`ICs`, `Passives`, `Connectors`, `Other`; columns `Ref`, `Qty`, `Value`, `Footprint`, `MPN`, `DNP`). Identical parts collapse into expandable reference groups. Click a group or an individual reference to highlight and focus that component in both the 2D and 3D views.
+- Click **2D Layout** in the 3D scene for a smooth camera transition from the 3D view to the top-down orthographic 2D layout view. Click **3D Scene** in the 2D header to return smoothly to the 3D scene.
 
 Use trusted boards and model files. Add the absolute path of the KiCad program folder to `PATH`.
 The viewer gives KiCad a private copy of the board. It keeps embedded models and maps old library names to KiCad 10 STEP files.
@@ -1477,6 +1479,9 @@ See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) 
 Use `tools/visual_report.py --before OLD.kicad_pcb --pcb NEW.kicad_pcb --out diff.html` to compare segments, arcs, vias, zone outlines, saved zone fills and pad nets in integer nanometres.
 Before comparison, the tool joins touching or overlapping collinear straight tracks with equal net, layer, width and saved flags with zero tolerance, and reports track count changes separately.
 The report also compares other board records by kind without UUIDs, and writes `other board data differs` when they do not agree.
+By default, the report stays static with zero `<script>` tags.
+Add `--interactive-diff` to include a self-contained, zero-network HTML5 Canvas dimmed-overlay revision diff panel (unchanged copper dimmed, removed objects in red, added objects in green, per-layer toggles, and a **Before / Overlay / After** switch) paired with a categorized change list (`Parts`, `Routing`, `Board`, `Other`).
+Click a change row to zoom and highlight that object on the board, or click a highlighted object to select and scroll to its row.
 Use the full board diff for a patch or to inspect external project files.
 
 ## Use a layout from an earlier revision

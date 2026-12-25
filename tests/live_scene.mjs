@@ -200,6 +200,24 @@ async function test() {
   checkShadows(await motionFrames(send,evaluate));
   await checkCameraInputs(send,evaluate);
   await ready();
+  // Verify Board Details, grouped BOM cross-probing, and smooth 3D-to-2D handoff (Item 413).
+  await click('#scene-bom-btn');
+  await until(()=>evaluate("!document.querySelector('#scene-inspector').hidden"));
+  const sceneDetails=await evaluate("document.querySelector('#scene-details-grid').textContent");
+  assert.match(sceneDetails,/32\.00 x 20\.00 mm/);
+  assert.match(sceneDetails,/1\.60 mm/);
+  assert.match(sceneDetails,/Footprints3/);
+  await evaluate("document.querySelector('#scene-bom-list .si-row-btn').click()");
+  const pickedFromBom=await evaluate("window.__hrSceneBridge.getSelectedPart()");
+  assert.ok(['U1','C2','R3'].includes(pickedFromBom),'BOM click highlights part in 3D: '+pickedFromBom);
+  await evaluate("window.__hrSceneBridge.transitionTo2D(120)");
+  await until(()=>evaluate("!document.querySelector('#scene-viewer').open"));
+  assert.equal(await evaluate("window.__hrViewerBridge.getViewMode()"),'2d');
+  assert.ok(await evaluate("window.__hrViewerBridge.getSelectedRefs().has('"+pickedFromBom+"')"),'2D keeps selected ref');
+  await click('#tab-bom');
+  await until(()=>evaluate("!document.getElementById('pane-bom').hidden"));
+  assert.match(await evaluate("document.getElementById('bom-scroll').textContent"),/STM32-TEST/);
+  await click('#tab-inspector');
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
     window.noWebGLTest=true;
     const context=HTMLCanvasElement.prototype.getContext;

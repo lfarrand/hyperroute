@@ -44,6 +44,8 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/live_view.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/place_route_loop.hpp"
+#include "kr/placement_io.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
@@ -2443,4 +2445,102 @@ TEST_CASE("live_view: an independent reader finds the same filtered KiCad record
         ++valid;
     }
     CHECK(valid > 100);
+}
+
+TEST_CASE("live_view: board details, native MPN/DNP BOM metadata, and 3D-to-2D handoff UI", "[live_view]") {
+    const std::string pcb_text = R"((kicad_pcb
+        (version 20260206) (generator "pcbnew")
+        (general (thickness 1.6))
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+        (net 0 "") (net 1 "GND") (net 2 "+3V3")
+        (gr_rect (start 0 0) (end 45 25) (layer "Edge.Cuts"))
+        (footprint "Package_SO:SOIC-8" (layer "F.Cu") (at 12 10 0)
+            (property "Reference" "U1")
+            (property "Value" "LM358")
+            (property "MPN" "LM358DR")
+            (pad "1" smd rect (at -2 0) (size 1 0.6) (layers "F.Cu") (net 1 "GND")))
+        (footprint "Resistor_SMD:R_0603" (layer "F.Cu") (at 22 10 0)
+            (attr dnp)
+            (property "Reference" "R1")
+            (property "Value" "10k")
+            (property "Manufacturer_Part_Number" "RC0603FR-0710KL")
+            (pad "1" smd rect (at -0.8 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "+3V3")))
+        (footprint "Connector_PinHeader:PinHeader_1x02" (layer "B.Cu") (at 34 12 0)
+            (property "Reference" "J1")
+            (property "Value" "Conn_01x02")
+            (property "Part Number" "HDR-2P")
+            (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND")))
+    ))";
+
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    REQUIRE(pcb.footprints.size() == 3);
+    CHECK(pcb.footprints[0].mpn == "LM358DR");
+    CHECK_FALSE(pcb.footprints[0].dnp);
+    CHECK(pcb.footprints[1].mpn == "RC0603FR-0710KL");
+    CHECK(pcb.footprints[1].dnp);
+    CHECK(pcb.footprints[2].mpn == "HDR-2P");
+    REQUIRE(pcb.stackup.board_thickness_um.has_value());
+    CHECK(*pcb.stackup.board_thickness_um == 1600.0);
+
+    Board board = build_verifier_board_from_kicad_pcb(pcb, extract_placement_board(pcb), nullptr);
+    LiveViewServer server;
+    REQUIRE(server.start(board, 0));
+
+    // Fallback details before native metadata is attached.
+    const std::string fallback_state = server.state_json();
+    CHECK_THAT(fallback_state, ContainsSubstring("\"width_mm\":45.000"));
+    CHECK_THAT(fallback_state, ContainsSubstring("\"height_mm\":25.000"));
+    CHECK_THAT(fallback_state, ContainsSubstring("\"copper_layers\":2"));
+    CHECK_THAT(fallback_state, ContainsSubstring("\"thickness_mm\":null"));
+    CHECK_THAT(fallback_state, ContainsSubstring("\"footprint_count\":3"));
+
+    // Attach exact native Board Details and BOM parts.
+    LiveBoardDetails details;
+    details.has_thickness = true;
+    details.thickness_mm = 1.6;
+    details.footprint_count = static_cast<int>(pcb.footprints.size());
+    for (const auto& fp : pcb.footprints) {
+        LivePartInfo p;
+        p.ref = fp.reference;
+        p.value = fp.value;
+        p.footprint = fp.library_id;
+        p.mpn = fp.mpn;
+        p.layer = fp.layer;
+        p.dnp = fp.dnp;
+        p.x = fp.position_um.x;
+        p.y = -fp.position_um.y;
+        p.x0 = p.x - 500.0;
+        p.y0 = p.y - 500.0;
+        p.x1 = p.x + 500.0;
+        p.y1 = p.y + 500.0;
+        details.parts.push_back(std::move(p));
+    }
+    server.set_board_details(std::move(details));
+    const std::string st = server.state_json();
+    CHECK_THAT(st, ContainsSubstring("\"thickness_mm\":1.600"));
+    CHECK_THAT(st, ContainsSubstring("\"footprint_count\":3"));
+    CHECK_THAT(st, ContainsSubstring("\"mpn\":\"LM358DR\""));
+    CHECK_THAT(st, ContainsSubstring("\"mpn\":\"RC0603FR-0710KL\""));
+    CHECK_THAT(st, ContainsSubstring("\"dnp\":true"));
+    CHECK_THAT(st, ContainsSubstring("\"footprint\":\"Package_SO:SOIC-8\""));
+
+    // Verify UI HTML contains Board Details, grouped BOM, cross-probing hooks, 3D-to-2D handoff,
+    // zero external URLs, and exactly one </script> tag.
+    const std::string page = LiveViewServer::index_html(server.stop_token(), true);
+    CHECK_THAT(page, ContainsSubstring("id=\"board-details\""));
+    CHECK_THAT(page, ContainsSubstring("id=\"tab-bom\""));
+    CHECK_THAT(page, ContainsSubstring("id=\"pane-bom\""));
+    CHECK_THAT(page, ContainsSubstring("id=\"scene-bom-btn\""));
+    CHECK_THAT(page, ContainsSubstring("id=\"scene-to-2d\""));
+    CHECK_THAT(page, ContainsSubstring("id=\"scene-inspector\""));
+    CHECK_THAT(page, ContainsSubstring("transitionTo2D"));
+    CHECK_THAT(page, ContainsSubstring("focusPart"));
+    CHECK_THAT(page, ContainsSubstring("selectedPart"));
+    CHECK(page.find("http://") == std::string::npos);
+    CHECK(page.find("https://") == std::string::npos);
+    const std::string close_tag = "</script>";
+    const std::size_t first = page.find(close_tag);
+    REQUIRE(first != std::string::npos);
+    CHECK(page.find(close_tag, first + close_tag.size()) == std::string::npos);
+    server.stop();
 }

@@ -22,13 +22,17 @@ import urllib.request
 
 BOARD = """(kicad_pcb
  (version 20260206) (generator "pcbnew")
+ (general (thickness 1.6))
  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
  (setup (stackup (layer "F.Mask" (type "Top Solder Mask") (color "Purple"))))
  (footprint "Top" (layer "F.Cu") (at 8 10) (property "Reference" "U1")
+   (property "Value" "MCU") (property "MPN" "STM32-TEST")
    (model "${KISYS3DMOD}/case.wrl"))
  (footprint "Back" (layer "B.Cu") (at 8 10) (property "Reference" "C2")
+   (property "Value" "100nF") (property "MPN" "C0603-100N")
    (model "${KIPRJMOD}/part.step"))
- (footprint "Empty" (layer "F.Cu") (at 28 5) (property "Reference" "R3"))
+ (footprint "Empty" (layer "F.Cu") (at 28 5) (property "Reference" "R3")
+   (property "Value" "10k"))
  (gr_rect (start 0 0) (end 32 20) (layer "Edge.Cuts"))
  (gr_rect (start 14 7) (end 18 13) (layer "Edge.Cuts"))
  (gr_rect (start 21 5) (end 25 8) (layer "F.SilkS") (fill yes))
@@ -217,6 +221,15 @@ class SceneTest(unittest.TestCase):
             self.assertTrue(state["segments"])
             self.assertTrue(state["vias"])
             self.assertTrue(state["board"]["outline"])
+            self.assertEqual(state["details"]["width_mm"], 32.0)
+            self.assertEqual(state["details"]["height_mm"], 20.0)
+            self.assertEqual(state["details"]["copper_layers"], 2)
+            self.assertEqual(state["details"]["thickness_mm"], 1.6)
+            self.assertEqual(state["details"]["footprint_count"], 3)
+            parts_by_ref = {p["ref"]: p for p in state["parts"]}
+            self.assertEqual(parts_by_ref["U1"]["mpn"], "STM32-TEST")
+            self.assertEqual(parts_by_ref["C2"]["mpn"], "C0603-100N")
+            self.assertFalse(parts_by_ref["R3"]["dnp"])
             self.assertNotIn(b"private", glb)
             length = struct.unpack_from("<I", glb, 12)[0]
             header = json.loads(glb[20:20 + length])
@@ -263,6 +276,12 @@ class SceneTest(unittest.TestCase):
                     self.assertIn("setFlythrough", html)
                     self.assertIn("MediaRecorder", html)
                     self.assertIn("captureStream", html)
+                    self.assertIn('id="board-details"', html)
+                    self.assertIn('id="tab-bom"', html)
+                    self.assertIn('id="scene-bom-btn"', html)
+                    self.assertIn('id="scene-to-2d"', html)
+                    self.assertIn("transitionTo2D", html)
+                    self.assertIn("focusPart", html)
                     self.assertNotIn("http://", html)
                     self.assertNotIn("https://", html)
                     req = urllib.request.Request(url + "api/stop", data=b"",
@@ -273,6 +292,53 @@ class SceneTest(unittest.TestCase):
                 finally:
                     if process.poll() is None:
                         process.terminate()
+
+    def test_live_board_stackup_thickness_and_pad_boxes(self):
+        board_text = """(kicad_pcb
+ (version 20260206) (generator "pcbnew")
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+ (setup (stackup
+   (layer "F.Cu" (type "copper") (thickness 0.035))
+   (layer "dielectric 1" (type "core") (thickness 1.53))
+   (layer "B.Cu" (type "copper") (thickness 0.035))))
+ (net 0 "") (net 1 "GND")
+ (gr_rect (start 0 0) (end 20 15) (layer "Edge.Cuts"))
+ (footprint "R:0603" (layer "F.Cu") (at 10 8)
+   (property "Reference" "R1") (property "Value" "10k") (property "DNP" "yes")
+   (pad "1" smd rect (at -0.8 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "GND"))
+   (pad "2" smd rect (at 0.8 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "GND"))))"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            src = root / "stack.kicad_pcb"
+            src.write_text(board_text)
+            env = dict(os.environ, KR_LIVE_NO_OPEN="1")
+            with subprocess.Popen(
+                [os.environ["KR_ROUTER"], "--live-board", str(src), "--live-port", "0"],
+                env=env, stderr=subprocess.PIPE, text=True,
+            ) as proc:
+                try:
+                    line = proc.stderr.readline()
+                    self.assertTrue(line.startswith("Live viewer: "), line)
+                    url = line.split()[-1]
+                    with urllib.request.urlopen(url, timeout=5) as r:
+                        token = re.search(r'const STOP_TOKEN = "([a-z0-9]+)"', r.read().decode())[1]
+                    with urllib.request.urlopen(url + "api/state", timeout=5) as r:
+                        st = json.load(r)
+                    self.assertEqual(st["details"]["width_mm"], 20.0)
+                    self.assertEqual(st["details"]["height_mm"], 15.0)
+                    self.assertAlmostEqual(st["details"]["thickness_mm"], 1.6, places=3)
+                    self.assertEqual(st["details"]["footprint_count"], 1)
+                    self.assertEqual(len(st["parts"]), 1)
+                    self.assertTrue(st["parts"][0]["dnp"])
+                    self.assertLess(st["parts"][0]["box"][0], st["parts"][0]["box"][2])
+                    req = urllib.request.Request(url + "api/stop", data=b"",
+                                                 headers={"X-HyperRoute-Token": token})
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        self.assertEqual(r.status, 200)
+                    self.assertEqual(proc.wait(timeout=5), 0)
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
 
 
 if __name__ == "__main__":

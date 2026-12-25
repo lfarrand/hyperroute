@@ -676,9 +676,64 @@ int view_board(const fs::path& path, int port, std::ostream& log) {
                 via.size_um, index(board.layers, via.start_layer), index(board.layers, via.end_layer)});
         }
         snapshot.vias = static_cast<int>(snapshot.vias_list.size());
+        LiveBoardDetails details;
+        if (pcb.stackup.board_thickness_um && *pcb.stackup.board_thickness_um > 0.0) {
+            details.has_thickness = true;
+            details.thickness_mm = *pcb.stackup.board_thickness_um / 1000.0;
+        } else if (pcb.stackup.has_stackup) {
+            double total_um = 0.0;
+            bool ok = !pcb.stackup.copper_layers.empty();
+            for (const auto& cl : pcb.stackup.copper_layers) {
+                if (cl.thickness_um && *cl.thickness_um > 0.0) total_um += *cl.thickness_um;
+                else ok = false;
+            }
+            for (const auto& dl : pcb.stackup.dielectrics) {
+                if (dl.thickness_um && *dl.thickness_um > 0.0) total_um += *dl.thickness_um;
+                else ok = false;
+            }
+            if (ok && total_um > 0.0) {
+                details.has_thickness = true;
+                details.thickness_mm = total_um / 1000.0;
+            }
+        }
+        details.footprint_count = static_cast<int>(pcb.footprints.size());
+        details.parts.reserve(pcb.footprints.size());
+        for (const auto& fp : pcb.footprints) {
+            LivePartInfo info;
+            info.ref = fp.reference;
+            info.value = fp.value;
+            info.footprint = fp.library_id;
+            info.mpn = fp.mpn;
+            info.layer = fp.layer;
+            info.dnp = fp.dnp;
+            info.exclude_from_bom = fp.exclude_from_bom;
+            info.x = fp.position_um.x;
+            info.y = -fp.position_um.y;
+            Box pbox;
+            for (const auto& pad : fp.pads) {
+                const Vec2 p_dsn{pad.position_um.x, -pad.position_um.y};
+                const double hx = 0.5 * std::max(pad.size_um.x, 400.0);
+                const double hy = 0.5 * std::max(pad.size_um.y, 400.0);
+                pbox.add(Vec2{p_dsn.x - hx, p_dsn.y - hy});
+                pbox.add(Vec2{p_dsn.x + hx, p_dsn.y + hy});
+            }
+            if (pbox.empty()) {
+                info.x0 = info.x - 600.0;
+                info.y0 = info.y - 600.0;
+                info.x1 = info.x + 600.0;
+                info.y1 = info.y + 600.0;
+            } else {
+                info.x0 = pbox.x0;
+                info.y0 = pbox.y0;
+                info.x1 = pbox.x1;
+                info.y1 = pbox.y1;
+            }
+            details.parts.push_back(std::move(info));
+        }
         LiveViewServer server;
         std::string error;
         if (!server.start(board, port, &error)) throw std::runtime_error(error);
+        server.set_board_details(std::move(details));
         server.prepare_scene();
         server.publish(snapshot);
         log << "Live viewer: " << server.url() << std::endl;

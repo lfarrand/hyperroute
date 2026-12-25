@@ -2413,21 +2413,31 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
                     else if (tok == "exclude_from_bom") fp.exclude_from_bom = true;
                 }
             }
-            // Reference & Value: KiCad 8-10 (property ...) or KiCad 6-7 (fp_text ...)
+            // Reference, Value, MPN, and DNP: KiCad 8-10 (property ...) or KiCad 6-7 (fp_text ...)
+            std::string fallback_mpn;
             for (const auto* pn : item.find_all("property")) {
                 if (pn->size() >= 3 && !pn->items[1].is_list && !pn->items[2].is_list) {
-                    if (pn->items[1].atom == "Reference" && fp.reference.empty()) {
-                        fp.reference = pn->items[2].atom;
-                    } else if (pn->items[1].atom == "Value" && fp.value.empty()) {
-                        fp.value = pn->items[2].atom;
-                    } else if (pn->items[1].atom == "dnp" || pn->items[1].atom == "DNP") {
-                        const std::string& v = pn->items[2].atom;
-                        if (v == "yes" || v == "true" || v == "1" || v == "YES" || v == "TRUE") {
+                    const std::string& pk = pn->items[1].atom;
+                    const std::string& pv = pn->items[2].atom;
+                    if (pk == "Reference" && fp.reference.empty()) {
+                        fp.reference = pv;
+                    } else if (pk == "Value" && fp.value.empty()) {
+                        fp.value = pv;
+                    } else if ((pk == "MPN" || pk == "mpn") && fp.mpn.empty()) {
+                        fp.mpn = pv;
+                    } else if (fallback_mpn.empty() && !pv.empty() &&
+                               (pk == "Manufacturer_Part_Number" || pk == "Manufacturer Part Number" ||
+                                pk == "Mfr_Part_Number" || pk == "Mfr Part Number" ||
+                                pk == "PartNumber" || pk == "Part Number")) {
+                        fallback_mpn = pv;
+                    } else if (pk == "dnp" || pk == "DNP") {
+                        if (pv == "yes" || pv == "true" || pv == "1" || pv == "YES" || pv == "TRUE") {
                             fp.dnp = true;
                         }
                     }
                 }
             }
+            if (fp.mpn.empty() && !fallback_mpn.empty()) fp.mpn = std::move(fallback_mpn);
             for (const auto* ft : item.find_all("fp_text")) {
                 if (ft->size() >= 3 && !ft->items[1].is_list && !ft->items[2].is_list) {
                     if (ft->items[1].atom == "reference" && fp.reference.empty()) {
