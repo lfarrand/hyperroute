@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 248.
+- Done: 249.
 
-- Not done: 151.
+- Not done: 150.
 
 - In progress: 23.
 
-- Open: 128.
+- Open: 127.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 394 is `done 2026-12-25`. `tools/kicad_noswig.py` now matches KiCad 10.0.9 for plated pad copper layers, unplated layer separation, custom pad `gr_arc` strokes and net-assigned `gr_curve` shapes, recorded in [bench/sweeps/2026-12-25_item394-pad-layers-curves/README.md](bench/sweeps/2026-12-25_item394-pad-layers-curves/README.md).
 
 **25 December 2026.** Item 318 is `done 2026-12-25`. `tools/fab_output_check.py` now keeps one identity for each unassigned (`N/C`) electrical pin in the IPC-D-356 netlist.
 A physical copper group that joins two distinct unassigned pins fails with `unassigned_pin_short` and names both pins, their coordinates, the copper layers and the group.
@@ -1792,7 +1794,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 393 -->
     - **393** Check that CI runs each Python test file and its live KiCad cases.
     <!-- 394 -->
-    - **394** Read pad layers and curved copper correctly without SWIG.
     <!-- 395 -->
     - **395** Do not let `--route-tidy` leave dangling tracks (follows 361).
     <!-- 396 -->

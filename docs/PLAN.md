@@ -2064,7 +2064,7 @@ item's work can be done on a cloud machine.
 | 391 | Apply hole spacing without a net condition before final verification | CI, PC | dru_rules, router_grid, router_search, verify, tests | 358 | open |
 | 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | open |
 | 393 | Check that CI runs each Python test file and its live KiCad cases | CI | CMake, CI workflows, tests/python |  | open |
-| 394 | Read pad layers and curved copper correctly without SWIG | CI | tools/kicad_noswig.py, tests |  | open |
+| 394 | Read pad layers and curved copper correctly without SWIG | CI | tools/kicad_noswig.py, tests |  | done 2026-12-25 |
 | 395 | Do not let `--route-tidy` leave dangling tracks | CI, PC | router_cleanup, tests | 361 | open |
 | 396 | Distinguish estimated pour connections from verified connections | CI, PC | native_plan, routing_plan, CLI, tests | 365, 387 | open |
 | 397 | Check programming and recovery access for each fitted variant | CI | assembly_variant, tool_access_audit, board_audit, audit_report, tests | 199, 201, 264, 345 | open |
@@ -2586,7 +2586,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 393 -->
     - **393** Check that CI runs each Python test file and its live KiCad cases.
     <!-- 394 -->
-    - **394** Read pad layers and curved copper correctly without SWIG.
     <!-- 395 -->
     - **395** Do not let `--route-tidy` leave dangling tracks (follows 361).
     <!-- 396 -->
@@ -3063,7 +3062,6 @@ flowchart LR
     %% 393
     i393["393 Check that CI runs each Python test file and its live KiCad cases"]
     %% 394
-    i394["394 Read pad layers and curved copper correctly without SWIG"]
     %% 395
     i395["395 Do not let --route-tidy leave dangling tracks"]
     %% 396
@@ -18046,7 +18044,9 @@ Item 336 covers generic pin-proximity rules for crystals, protection parts, term
 
 ### 394. Read pad layers and curved copper correctly without SWIG
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (25 December 2026).** `tools/kicad_noswig.py` now reads plated pad copper layers, unplated multi-layer separation, custom pad `gr_arc` stroke widths and net-assigned `gr_curve` copper to match KiCad 10.0.9. Verified in `tests/python/test_no_swig_harness.py` and recorded in `bench/sweeps/2026-12-25_item394-pad-layers-curves/README.md`.
 
 **Why.** The comparison for item 389 exposed four differences in pad layers and curved copper that can change connectivity.
 
