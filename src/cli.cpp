@@ -24,6 +24,7 @@
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
+#include "kr/finding_order.hpp"
 #include "kr/gpu_capability.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/bus_router.hpp"
@@ -1106,6 +1107,15 @@ std::string input_revision(std::string_view bytes) {
     return id.str();
 }
 
+std::string help_url(std::string_view code) {
+    return "https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/" +
+           std::string(finding_symptom(code)) + ".md";
+}
+
+void print_help_link(std::ostream& err, std::string_view code) {
+    err << code << ": " << help_url(code) << "\n";
+}
+
 struct InputReport {
     std::string input, revision;
     std::vector<std::string> completed;
@@ -1282,7 +1292,7 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             json = status.json(faults, &coverage);
             ok = faults.empty();
             for (const auto& fault : faults)
-                err << fault.code << ": " << fault.object << ": " << fault.message << "\n";
+                err << fault.code << ": " << fault.object << ": " << fault.message << " " << help_url(fault.code) << "\n";
         } else if (action.infer) {
             json = infer_circuit_currents(build_infer_circuit_from_kicad_pcb(pcb)).to_json();
         } else if (!action.cache.empty()) {
@@ -1309,6 +1319,7 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         err << "error: " << e.what() << "\n";
         const std::string code = parsed ? "operation.failed" : status.revision.empty() ? "input.read" : "input.invalid";
         if (action.preflight && report.empty()) out << status.json({{code, input, e.what()}});
+        print_help_link(err, code);
         return status.fail(report, err, code, parsed && !action.cache.empty() ? action.cache : input, e.what());
     }
     if (report.empty()) {
@@ -1321,8 +1332,10 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         err << "error: The operation failed. See the JSON report. The output board did not change.\n";
         return kExitPartial;
     }
-    if (!output.empty() && !write_atomic_bytes(output, board_text, paths, "board", err))
+    if (!output.empty() && !write_atomic_bytes(output, board_text, paths, "board", err)) {
+        print_help_link(err, "output.write");
         return status.fail(report, err, "output.write", output, "Cannot write the board.");
+    }
     return kExitOk;
 }
 
@@ -1387,6 +1400,7 @@ int run_what_if(WhatIf& request, const std::string& input, const std::string& pc
     InputReport status{input, {}, {}};
     const auto fail = [&](const std::string& code, const std::string& object, const std::string& message) {
         err << "error: " << object << ": " << message << "\n";
+        print_help_link(err, code);
         return status.fail(report, err, code, object, message);
     };
     const char* board_error = "input.read";
@@ -4424,7 +4438,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // must never replace a primary input, a companion, or an earlier output.
     InputReport status{!match_lengths_file.empty() ? match_lengths_file :
                        !input.empty() ? input : !pcb_in.empty() ? pcb_in : plan_file, {}, {}};
-    auto fail = [&](const std::string& code, const std::string& object, const std::string& message) {
+    // A usage error already has a one-line hint. Only record the code in its JSON report.
+    auto report_failure = [&](const std::string& code, const std::string& object, const std::string& message) {
         if (report.empty()) return kExitError;
 #ifdef _WIN32
         if (report.ends_with('.') || report.ends_with(' ')) {
@@ -4446,6 +4461,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (arg.starts_with('@')) paths.emplace_back(arg.substr(1));
         if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
         return status.fail(report, err, code, object, message);
+    };
+    auto fail = [&](const std::string& code, const std::string& object, const std::string& message) {
+        print_help_link(err, code);
+        return report_failure(code, object, message);
     };
     // Item 351: name the custom rules that this job does not apply. Returns false when the job must stop.
     std::optional<KiCadRuleReport> kicad_rules;
@@ -4479,7 +4498,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!error.unknown_key) continue;
             const auto message = error.format();
             err << prefix << message << '\n';
-            fail("input.invalid", plan_file, message);
+            report_failure("input.invalid", plan_file, message);
             return;
         }
         for (const auto& error : errors) err << prefix << error.format() << '\n';
@@ -4853,12 +4872,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (!output.empty()) {
             if (!cf_rep.routed || !cf_rep.facts.ses_eligibility.allowed) {
-                err << "error: " << cf_rep.facts.ses_eligibility.refusal_code << ": "
-                    << cf_rep.facts.ses_eligibility.reason << "\n";
+                const auto& refusal = cf_rep.facts.ses_eligibility;
+                err << "error: " << refusal.refusal_code << ": " << refusal.reason;
+                if (!refusal.refusal_code.empty()) err << " " << help_url(refusal.refusal_code);
+                err << "\n";
                 return kExitError;
             }
             if (!cf_rep.ses_roundtrip.passed) {
                 err << "error: SES round-trip verification failed for '" << input << "'\n";
+                if (!cf_rep.ses_roundtrip.refusal_code.empty()) print_help_link(err, cf_rep.ses_roundtrip.refusal_code);
                 return kExitDrcFailed;
             }
             if (!write_atomic_bytes(fs::path(output), cf_rep.ses_text, cf_protected, "session output", err)) {
@@ -5064,7 +5086,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (!rep.passed) {
             for (const auto& v : rep.violations) {
-                err << v.code << ": " << v.object << ": " << v.detail << "\n";
+                err << v.code << ": " << v.object << ": " << v.detail << " " << help_url(v.code) << "\n";
             }
             err << "error: input board referee refused write-back to '" << pcb_out << "' ("
                 << rep.violations.size() << " violation(s))\n";
@@ -5099,7 +5121,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (!parse_floorplan_json(text, floorplan, &problem)) {
             err << "error: --check-floorplan '" << detail::single_line(check_floorplan_file) << "': " << problem << "\n";
-            fail("input.invalid", check_floorplan_file, problem);
+            report_failure("input.invalid", check_floorplan_file, problem);
             return kExitUsage;
         }
         FloorplanRuleReport result;
@@ -5181,7 +5203,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (!rep.passed) {
             for (const auto& v : rep.violations) {
-                err << v.code << ": " << v.object << ": " << v.detail << "\n";
+                err << v.code << ": " << v.object << ": " << v.detail << " " << help_url(v.code) << "\n";
             }
             return kExitDrcFailed;
         }
@@ -5313,7 +5335,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             std::string fp_err;
             if (!parse_floorplan_json(fp_text, fp_spec, &fp_err)) {
                 err << "error: --floorplan '" << detail::single_line(floorplan_file) << "': " << fp_err << "\n";
-                fail("input.invalid", floorplan_file, fp_err);
+                report_failure("input.invalid", floorplan_file, fp_err);
                 return kExitUsage;
             }
         }
@@ -5331,7 +5353,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!parse_decoupling_loops_json(text, bypass_loops, errors)) {
                 for (const auto& e : errors)
                     err << "error: --bypass-loops '" << detail::single_line(bypass_loops_file) << "': " << e << "\n";
-                fail("input.invalid", bypass_loops_file, errors.front());
+                report_failure("input.invalid", bypass_loops_file, errors.front());
                 return kExitUsage;
             }
         }
@@ -6141,7 +6163,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const auto& issue = check.reasons.front();
             const auto code = refusal_code(issue.fact);
             const auto& object = issue.object.empty() ? input : issue.object;
-            err << "error: " << code << ": " << object << ": " << issue.message << "\n";
+            err << "error: " << object << ": " << issue.message << "\n";
             return fail(code, object, issue.message);
         }
     }
@@ -7064,7 +7086,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     if (!via_in_pad_note.empty()) res.notes.push_back(via_in_pad_note);
-    for (const auto& f : via_protection_findings) res.notes.push_back(f.code + ": " + f.message);
 
     int unrouted = res.connections - res.connections_routed;  // pads off the board are in neither
     out << "routed " << res.connections_routed << "/" << res.connections << " connections";
@@ -7088,6 +7109,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "pin not found: net " << board.nets[static_cast<std::size_t>(p.net)].name << ": pin " << p.pin << "\n";
     }
     for (const auto& n : res.notes) err << "note: " << n << "\n";
+    for (const auto& f : via_protection_findings) {
+        res.notes.push_back(f.code + ": " + f.message);
+        err << "note: " << res.notes.back() << " " << help_url(f.code) << "\n";
+    }
     if (res.large_pages.requested) {
         // Said on every run that asked: a run that got none must not pass for one that did.
         const LargePagesReport& lp = res.large_pages;

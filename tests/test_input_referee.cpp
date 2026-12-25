@@ -671,6 +671,8 @@ TEST_CASE("input referee CLI: standalone downgrade check and write-back blocking
         CHECK(rc_fail == kr::kExitDrcFailed);
         CHECK(out2.str().find(kr::kRefCodePadDrill) != std::string::npos);
         CHECK(err2.str().find(kr::kRefCodePadDrill) != std::string::npos);
+        CHECK(err2.str().find("docs/troubleshooting/changed-nets-after-import.md") != std::string::npos);
+        CHECK(out2.str().find("troubleshooting") == std::string::npos);
         CHECK(read_all(before_path) == make_reference_board());
     }
 

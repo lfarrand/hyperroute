@@ -427,6 +427,7 @@ std::string render_finding_page_svg(const KiCadPcb& pcb, const FindingOrder& ord
     facts.emplace_back("Limit", f.limit ? finding_value(*f.limit, f.units) + " (" + f.limit_kind + ")" : "The check gives no limit.");
     facts.emplace_back("Check", f.check);
     facts.emplace_back("Code", f.code);
+    facts.emplace_back("Help", "docs/troubleshooting/" + std::string(finding_symptom(f.code)) + ".md");
     facts.emplace_back("Severity", f.severity.empty() ? "The check gives no severity." : f.severity);
     if (!f.net.empty()) facts.emplace_back("Net", f.net);
     if (!f.layer.empty()) facts.emplace_back("Layer", f.layer);
