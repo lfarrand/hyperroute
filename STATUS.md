@@ -10,13 +10,18 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 157.
 
-- In progress: 21.
+- In progress: 22.
 
-- Open: 136.
+- Open: 135.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** [Item 303](bench/sweeps/2026-12-25_item303-still-air/README.md) remains in progress.
+Six of 18 junctions exceed the 10% limit for error in the measured temperature rise.
+The SO-8 1s0p result is 17.72 K low. The Stage 3 PQFP-160 result at M is 16.63 K high.
+The solver has no new correction or refusal rule.
 
 **25 December 2026.** Item 342 is `done 2026-12-25`. `PartThermalElectricalRecord` now stores `rated_voltage_v` and `dc_bias_capacitance` with source and qualification, and `--passive-ratings` (with `--part-data`, `--plan` `rail_voltages` / `passive_margins`, and `--passive-{cap,res,ind}-margin`) checks capacitor voltage ratios, resistor power ratios and inductor current ratios in `--audit-json` and `--report-html`. The default margin factor of 2.0 is stated as an assumption with no published source, any voltage from a net name carries an explicit note, unfitted parts report `not_fitted`, and missing data gives `unknown` with `unknown_count`. Verified on `usb_c` and two KiCad 10.0.9 demo boards (`StickHub` and `pic_programmer`, [record](bench/sweeps/2026-12-25_item342-passive-ratings/README.md)). Default routing does not change.
 
@@ -1473,7 +1478,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 302 -->
     - **302** Apply floorplan part rules as forces in the placer.
     <!-- 303 -->
-    - **303** Find the cause of the low result on the SO-8 1s0p case.
+    - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->
     - **304** Validate forced-air cooling at 1, 2 and 4 m/s.
     <!-- 305 -->

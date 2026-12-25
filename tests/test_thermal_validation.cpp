@@ -692,3 +692,38 @@ TEST_CASE("ThermalValidation: parser error paths, escaping, and regression edge 
     CHECK_FALSE(osc_res.converged);
     CHECK((osc_res.oscillating || osc_res.failed));
 }
+
+TEST_CASE("ThermalValidation: check each measured junction against 10% of its rise",
+          "[thermal_validation][item303]") {
+    std::vector<kr::ThermalValidationCaseSpec> specs;
+    std::string error;
+    REQUIRE(kr::load_thermal_validation_suite(fixtures_root(), specs, error));
+    std::map<std::string, std::vector<std::string>> outside;
+    int count = 0;
+    for (const auto& spec : specs) {
+        if (spec.category != "measured_validation") continue;
+        const auto result = kr::run_thermal_validation_case(spec);
+        INFO(spec.id << " " << result.termination_reason);
+        REQUIRE(result.converged);
+        REQUIRE(result.energy_balance_rel_err < 1e-9);
+        auto& misses = outside[spec.id];
+        for (const auto& probe : result.probes) {
+            ++count;
+            REQUIRE(probe.measured_rise_k > 0.0);
+            REQUIRE(std::isfinite(probe.signed_error_c));
+            if (std::abs(probe.signed_error_c) > 0.10 * probe.measured_rise_k) {
+                misses.push_back(probe.ref);
+            }
+        }
+    }
+    // Item 303 is open. Track each miss separately from the 0.25 K drift check.
+    // Review changes in either direction against the measured temperatures.
+    const std::map<std::string, std::vector<std::string>> known_misses{
+        {"eveloy_so8_jesd51_3_1s0p", {"U1"}},
+        {"eveloy_so8_jesd51_7_2s2p", {"U1"}},
+        {"eveloy_stage1_pqfp160_h", {}},
+        {"eveloy_stage3_15pqfp_array", {"L", "M", "N", "O"}},
+    };
+    CHECK(count == 18);
+    CHECK(outside == known_misses);
+}
