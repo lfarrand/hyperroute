@@ -13,6 +13,46 @@ your fabricator. The defaults of 8 and 0.25 mm are assumptions. Read the
 the depth check shows `not_run`. These checks do not change the route or verdict.
 The corner check uses the radius of a rounded rectangle and the arcs of a polygon.
 
+## Check the unused ends of a via
+
+Use the original board with its stackup and filled zones. Run the board audit.
+For example, if the design permits 300 µm on CLK and 400 µm on the Fast class,
+and the fabricator gives a depth tolerance of ±25 µm, use this command.
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-board --via-stub-net-um CLK=300 --via-stub-class-um Fast=400 --backdrill-tolerance-um 25 --audit-json audit.json --report-html audit.html
+```
+
+Read **Longest via stubs** in the HTML report or `via_stubs` in JSON.
+The audit has no default limit. Repeat either limit option for other names.
+Use exact net and class names. Keep the project file beside the board for class assignments.
+If more than one limit applies, the smallest limit controls the check. Zero is a valid limit.
+
+- `longest` gives up to ten unused ends in decreasing order of nominal length.
+  A via can have two entries. For equal lengths, the file order applies, then the top end comes first.
+  The first via has index 0. An end with zero length has no entry.
+- `exceeded` gives all ends that exceed a limit, including ends outside the first ten.
+  The check uses the maximum length at the shallow drill depth. Equality is permitted.
+- `attention` gives all ends with missing data or a risk to a contact.
+  `unknown` lists vias with no known contact, unknown pad copper at an unused end, an invalid span or a drill that removes a contact.
+  `unmatched_classes` lists classes that have no known via assignment.
+  The status is `partial` if any of these three lists has entries. If the stackup or a thickness is missing,
+  the status is `unknown`. The check has no effect on routing or the board verdict.
+
+The audit finds contacts with tracks, arcs, pads, other vias and filled zones on the same net.
+It measures from the first and last contacts to the ends of the barrel. It uses the centre of each
+copper foil. A blind or buried via stops at its specified layers. For a back drill, the nominal stop
+is the centre of the last layer that the drill removes. The tolerance changes the length in both
+directions, within the original barrel. If the deep cut reaches the contact foil, check
+`contact_at_risk`. Without a tolerance, the nominal length stays available, the range is unknown
+and a limit comparison gives `unknown`. Give zero only for an exact nominal depth.
+
+The quarter-wave frequency is an estimate. For each gap, multiply the distance between copper
+centres in µm by the thickness-weighted mean of the square roots of the ply dielectric constants.
+Add these values to get the electrical length L. The nominal frequency in GHz is
+`299792.458 / (4 × L)`. A missing dielectric constant gives a null frequency for that end.
+This model excludes pad capacitance and drill tip geometry.
+
 ## Find an input pin without a connection
 
 An open input can float and change the function of the circuit. The board audit finds such a pin:

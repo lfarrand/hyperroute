@@ -5840,6 +5840,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.schema_version = kBoardAuditReportSchemaVersion;
     report.read_only = true;
     report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
+    report.via_stubs = audit_via_stubs(pcb, rules, options.via_stubs);
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
     {
         const TwoLayerReturnPathMetrics tlrp = audit_two_layer_return_path(pcb, options.si.reference_nets);
@@ -6230,6 +6231,47 @@ std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss) 
     return o.str();
 }
 
+std::string format_via_stubs_json(const ViaStubReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\"status\":" << json_escape(report.status) << ",\"via_count\":" << report.via_count
+      << ",\"stub_count\":" << report.stub_count;
+    auto rows = [&](const std::vector<ViaStub>& stubs) {
+        o << "[";
+        for (std::size_t i = 0; i < stubs.size(); ++i) {
+            const auto& s = stubs[i];
+            o << (i ? "," : "") << "{\"via_index\":" << s.via_index << ",\"net\":" << json_escape(s.net)
+              << ",\"side\":" << json_escape(s.side) << ",\"contact_layer\":" << json_escape(s.contact_layer)
+              << ",\"end_layer\":" << json_escape(s.end_layer) << ",\"length_um\":" << json_num(s.length_um)
+              << ",\"quarter_wave_ghz\":" << json_opt_num(s.quarter_wave_ghz, 1, 8)
+              << ",\"backdrilled\":" << (s.backdrilled ? "true" : "false")
+              << ",\"min_um\":" << json_opt_num(s.min_um) << ",\"max_um\":" << json_opt_num(s.max_um)
+              << ",\"contact_at_risk\":" << (!s.min_um ? "null" : s.contact_at_risk ? "true" : "false")
+              << ",\"limit_um\":" << json_opt_num(s.limit_um)
+              << ",\"comparison\":" << json_escape(s.comparison) << "}";
+        }
+        o << "]";
+    };
+    o << ",\"longest\":";
+    rows(report.longest);
+    o << ",\"exceeded\":";
+    rows(report.exceeded);
+    o << ",\"attention\":";
+    rows(report.attention);
+    o << ",\"unmatched_classes\":[";
+    for (std::size_t i = 0; i < report.unmatched_classes.size(); ++i)
+        o << (i ? "," : "") << json_escape(report.unmatched_classes[i]);
+    o << "]";
+    o << ",\"unknown\":[";
+    for (std::size_t i = 0; i < report.unknown.size(); ++i) {
+        const auto& u = report.unknown[i];
+        o << (i ? "," : "") << "{\"via_index\":" << u.via_index << ",\"net\":" << json_escape(u.net)
+          << ",\"reason\":" << json_escape(u.reason) << "}";
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_board_audit_json(const BoardAuditReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -6237,6 +6279,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"schema_version\": " << report.schema_version << ",\n";
     o << "  \"read_only\": " << (report.read_only ? "true" : "false") << ",\n";
 
+    o << "  \"via_stubs\": " << format_via_stubs_json(report.via_stubs) << ",\n";
     // Stackup impedances.
     o << "  \"stackup_impedances\": [\n";
     for (std::size_t i = 0; i < report.stackup_impedances.size(); ++i) {

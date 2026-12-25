@@ -529,6 +529,9 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--solder-heat-near-mm N` | 2.7 | Set the minimum edge-to-edge distance in mm (`0 <= N <= 1000`) from small SMT parts to heavy thermal-mass or solid-pour pads (`0` disables the check). Starts the read-only board audit. |
 | `--hole-head-clear-mm N` | auto (`3.3` for M3) | Set the screw-head clearance radius in mm (`0 <= N <= 1000`) around mounting holes (`0` disables the check; unset scales automatically for M2, M2.5, M3, and M4 drills). Starts the read-only board audit. |
 | `--converter-input-cap-mm N` | `5` | Set the maximum copper path in mm (`0 <= N <= 1000`) from the input pin of a step-down converter to a ceramic input capacitor (`0` disables the check). The default is a choice of HyperRoute. A finding is a warning and does not change the exit code. Starts the read-only board audit. |
+| `--via-stub-net-um NET=N` | none | Set the maximum via stub length in µm for one net. Repeat for other nets. |
+| `--via-stub-class-um CLASS=N` | none | Set the maximum via stub length in µm for a net class. The smallest applicable limit controls the check. |
+| `--backdrill-tolerance-um N` | unknown | Set the depth tolerance in µm in both directions. The audit compares the longest possible stub with the limit. |
 | `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
 | `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. This is an assumed limit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |

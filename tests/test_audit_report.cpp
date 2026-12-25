@@ -356,6 +356,21 @@ TEST_CASE("Fabrication advice reports measurements and missing depth", "[fab158]
     CHECK_THAT(render_unified_audit_html(skipped), ContainsSubstring("Drill aspect ratio (not_run)"));
 }
 
+TEST_CASE("audit_report: via limits are read-only and use the companion project", "[audit_report][item340]") {
+    TempDir dir("stub340");
+    const auto source = read_text(KR_SOURCE_DIR "/tests/fixtures/native-stackup-vias-zones.kicad_pcb");
+    const auto path = dir.write("input.kicad_pcb", source);
+    dir.write("input.kicad_pro", R"({"net_settings":{"netclass_assignments":{"GND":["Fast"]}}})");
+    const auto output = dir.at("report.json");
+    const auto cli = run_cli_capture({"--pcb-in", path, "--audit-json", output, "--via-stub-class-um", "Fast=175",
+                                      "--via-stub-net-um", "SIG=1300", "--backdrill-tolerance-um", "20"});
+    INFO(cli.err);
+    CHECK_THAT(cli.out, ContainsSubstring("via_stubs=3 (ok, 1 over limit)"));
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit_um\":175,\"comparison\":\"exceeded\""));
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit_um\":1300,\"comparison\":\"within\""));
+    CHECK(read_text(path) == source);
+}
+
 TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
           "[audit_report][degradation]") {
     // The capacitor can move along both rails without a change to the copper.

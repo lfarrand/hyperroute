@@ -414,6 +414,16 @@ class Audits(Run):
         self.assertEqual((rows["future_audit"]["finding_count"], rows["future_audit"]["data"]), (None, [{"row": 1}]))
         self.assertEqual((audit["source"], audit["verdict"]), ("file", "incomplete"))
 
+    def test_via_stubs_count_only_limit_failures(self):
+        end = {"net": "CLK", "length_um": 400, "limit_um": 350}
+        section = {"status": "partial", "longest": [end], "exceeded": [end],
+                   "unknown": [{"net": "D0", "reason": "no copper contact"}]}
+        row, = rr.audit_rows({"via_stubs": section})
+        self.assertEqual(row["finding_count"], 1)
+        self.assertEqual(row["findings"], [dict(end, list="exceeded")])
+        self.assertEqual(row["other_lists"], {"longest": 1, "unknown": 1})
+        self.assertEqual(row["not_checked"], ["status"])
+
     def test_fab_profile_includes_via_protection_findings(self):
         data = copy.deepcopy(AUDIT)
         data["fab_profile"] = {

@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 240.
+- Done: 241.
 
-- Not done: 159.
+- Not done: 158.
 
 - In progress: 21.
 
-- Open: 138.
+- Open: 137.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 340 adds a [via stub report](docs/USER_GUIDE.md#check-the-unused-ends-of-a-via) to the native board audit.
+It shows the ten longest ends and checks each end against the limits that the user supplies. Routing stays the same.
+The [two hand checks](docs/PLAN.md#340-report-the-via-stub-from-the-actual-layer-heights) agreed. Of the 29 public boards, 18 gave a complete result, one gave a partial result and ten had no stackup.
 
 **25 December 2026.** Item 266 checks track entry at small passive parts. The
 [29-board record](bench/sweeps/2026-12-25_item266-passive-entry/README.md) gives 51 findings on the original boards
@@ -1648,7 +1652,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 338 -->
     - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
     <!-- 340 -->
-    - **340** Report the via stub from the actual layer heights (follows 142).
     <!-- 341 -->
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.
     <!-- 342 -->

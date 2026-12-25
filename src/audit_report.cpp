@@ -2272,6 +2272,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "]\n";
     o << "  },\n";
 
+    o << "  \"via_stubs\": " << format_via_stubs_json(res.board_audit.via_stubs) << ",\n";
     // stackup_impedances
     o << "  \"stackup_impedances\": [";
     for (std::size_t i = 0; i < res.board_audit.stackup_impedances.size(); ++i) {
@@ -2609,6 +2610,33 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td>" << html_escape(g.reason) << "</td></tr>\n";
         }
         o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
+
+    const auto& stubs = res.board_audit.via_stubs;
+    o << "<h2>Longest via stubs</h2><div class=\"panel\"><p>" << html_escape(stubs.status)
+      << " &middot; " << stubs.stub_count << " stubs &middot; " << stubs.exceeded.size()
+      << " over limit &middot; " << stubs.attention.size() << " ends need attention &middot; "
+      << stubs.unknown.size() << " vias with unknown contacts or spans</p>";
+    if (stubs.status == "unknown") o << "<p>Missing or incomplete stackup.</p>";
+    for (const auto& name : stubs.unmatched_classes)
+        o << "<p>No via has a known assignment to class " << html_escape(name) << ".</p>";
+    if (!stubs.longest.empty()) {
+        o << "<table><thead><tr><th>Via</th><th>Net</th><th>End</th><th>From / to</th>"
+          << "<th>Nominal (&micro;m)</th><th>Range (&micro;m)</th><th>Quarter wave (GHz)</th>"
+          << "<th>Limit (&micro;m)</th><th>Result</th></tr></thead><tbody>";
+        for (const auto& s : stubs.longest) {
+            o << "<tr><td>" << s.via_index << "</td><td>" << html_escape(s.net) << "</td><td>"
+              << html_escape(s.side) << (s.backdrilled ? " (back drill)" : "") << "</td><td>"
+              << html_escape(s.contact_layer) << " / " << html_escape(s.end_layer) << "</td><td>"
+              << html_num(s.length_um, 3) << "</td><td>";
+            if (s.min_um && s.max_um) o << html_num(*s.min_um, 3) << " to " << html_num(*s.max_um, 3);
+            else o << "unknown";
+            o << "</td><td>" << (s.quarter_wave_ghz ? html_num(*s.quarter_wave_ghz, 4) : "unknown")
+              << "</td><td>" << html_opt_num(s.limit_um, 1, 3) << "</td><td>" << html_escape(s.comparison)
+              << (s.contact_at_risk ? " (contact at risk)" : "") << "</td></tr>";
+        }
+        o << "</tbody></table>";
     }
     o << "</div>\n";
 

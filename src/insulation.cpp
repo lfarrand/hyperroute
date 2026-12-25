@@ -15,6 +15,7 @@
 #include "kr/audit_report.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
+#include "board_shapes.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -245,8 +246,9 @@ bool bare_hole(const KiCadPad& pad, const std::optional<Hole>& hole) {
            hole->size_um.y >= pad.size_um.y;
 }
 
-// Return no shape if this check cannot describe all the copper of the pad.
-std::vector<Shape> pad_copper(const KiCadPad& pad, const KiCadSExpr* node) {
+}  // namespace
+
+std::vector<Shape> detail::checked_pad_copper(const KiCadPad& pad, const KiCadSExpr* node) {
     if (pad.pad_shape != "custom") return detail::exact_pad_shapes(pad, node);
     const auto* primitives = node ? node->find("primitives") : nullptr;
     if (!primitives || pad.drill_offset_um.x != 0 || pad.drill_offset_um.y != 0) return {};
@@ -285,6 +287,7 @@ std::vector<Shape> pad_copper(const KiCadPad& pad, const KiCadSExpr* node) {
     return shapes;
 }
 
+namespace {
 // The bounding box can hide a NaN coordinate, because a comparison with NaN is false.
 bool finite(const Shape& shape) {
     double sum = shape.a.x + shape.a.y + shape.b.x + shape.b.y + shape.r;
@@ -395,7 +398,7 @@ private:
         const auto hole = pad_hole(pad, node);
         if (!placed || !has_placement(node) || (plated && !hole)) return skip(pad, label);
         if (bare_hole(pad, hole)) return;
-        auto shapes = pad_copper(pad, node);
+        auto shapes = detail::checked_pad_copper(pad, node);
         if (plated && !shapes.empty() &&
             (pad.drill_offset_um.x != 0 || pad.drill_offset_um.y != 0 || hole->size_um.x > pad.size_um.x ||
              hole->size_um.y > pad.size_um.y)) {
