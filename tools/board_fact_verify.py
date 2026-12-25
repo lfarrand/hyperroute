@@ -131,8 +131,8 @@ def _child(node, head):
     return None
 
 
-def _children(node, head):
-    return [item for item in node[1:] if isinstance(item, list) and item and item[0] == head]
+def _children(node, *heads):
+    return [item for item in node[1:] if isinstance(item, list) and item and item[0] in heads]
 
 
 def _item_net(item, nets_by_id, where):
@@ -205,25 +205,13 @@ def _seg_seg_dist(ax, ay, bx, by, cx, cy, dx, dy):
 
 
 def _expand_pad_layers(raw_layers, copper_stack):
-    out = set()
-    cu_set = set(copper_stack)
-    for tok in raw_layers:
-        if tok == "*.Cu":
-            out.update(copper_stack)
-        elif tok in cu_set:
-            out.add(tok)
-    return sorted(out)
+    """The copper layers of names such as `F.Cu`, `*.Cu` and `F&B.Cu`."""
+    return sorted(set(ns._expand_layers(raw_layers, copper_stack)) & set(copper_stack))
 
 
 def _zone_polygons_mm(zone_node):
     """The outline and the cutouts of a zone that has more than one polygon. kicad_noswig has the rules."""
-
-    def sexpr(node):
-        if isinstance(node, list):
-            return ns.SExpr(True, "", [sexpr(item) for item in node], 0, 0)
-        return ns.SExpr(False, str(node), [], 0, 0)
-
-    outline, cutouts = ns._zone_rings(sexpr(["zone", *_children(zone_node, "polygon")]))
+    outline, cutouts = ns._zone_rings(_sexpr(["zone", *_children(zone_node, "polygon")]))
     return [[(x / 1e6, y / 1e6) for x, y in ring] for ring in (outline, *cutouts)]
 
 
@@ -340,147 +328,287 @@ def _load_native_rules(board_path):
     return rules
 
 
-def compute_copper_connectivity(pads, copper_items, zones=()):
-    """Pure-Python exact layer-aware copper connectivity over physical pads, tracks, vias, zones.
+def _sexpr(node):
+    """A node of _parse_kicad_sexpr() for the readers of kicad_noswig."""
+    if isinstance(node, list):
+        return ns.SExpr(True, "", [_sexpr(item) for item in node], 0, 0)
+    return ns.SExpr(False, str(node), [], 0, 0, getattr(node, "quoted", False))
 
-    Two copper items on the same net connect ONLY when they physically touch/overlap on a
-    SHARED copper layer. Tracks overlapping in `(x, y)` on different layers (`F.Cu` vs `B.Cu`)
-    with no via bridging them are NEVER connected, nor are tracks separated by a gap.
+
+def _pad_shape(pad, node, at):
+    """The copper and the hole of a pad for kicad_noswig. `at` is the world position in nm."""
+    angle = ns._parse_at(node)[2]
+    # The export reader supplies the anchor, hole and open primitives. Its closed
+    # custom primitives can be solid even for an unfilled stroke (item 384).
+    closed = []
+    if pad[3] == "custom" and node.find("primitives"):
+        node = copy.deepcopy(node)
+        primitives = node.find("primitives")
+        closed = [p for p in primitives.items[1:] if p.head in ("gr_circle", "gr_rect", "gr_poly")]
+        primitives.items = [p for p in primitives.items if p not in closed]
+    shape = ns._parse_pad_shapes(node, *at, angle)
+    if closed:
+        for primitive in closed:
+            if primitive.head == "gr_circle":
+                # KiCad 10.0.9 tests the nominal circle, even for a wide stroke.
+                # A hollow circle has only its circumference as a contact.
+                center, end = [primitive.find(k) for k in ("center", "end")]
+                if not center or not end:
+                    raise ValueError("a custom circle needs a center and an end")
+                points = [(ns._mm_to_nm(p.num(1)), ns._mm_to_nm(p.num(2))) for p in (center, end)]
+                (cx, cy), edge = ns._transform_local_pts_nm(points, *shape["shape_center_nm"], angle)
+                radius = math.dist((cx, cy), edge)
+                shape["polys"].append(ns._circle_polygon_nm(cx, cy, radius, outside=True))
+                if ns._is_filled(primitive):
+                    shape["parts"].append(("round", ((cx, cy), (cx, cy), radius)))
+                else:
+                    opposite = 2 * cx - edge[0], 2 * cy - edge[1]
+                    shape["parts"].append(("arc", ns._Arc(edge, opposite, edge, 0)))
+                continue
+            for ring in ns._graphic_to_polygons_nm(primitive, error_nm=ns.OFF_BOARD_ARC_NM):
+                poly = ns._transform_local_pts_nm(ring, *shape["shape_center_nm"], angle)
+                shape["polys"].append(poly)
+                shape["parts"].append(("polys", [poly]))
+        shape["bbox"] = ns._bbox_of_polys(shape["polys"])
+    if pad[3] == "trapezoid":
+        # ns._parse_pad_shapes() has the wide and the narrow side of `rect_delta 0 Y` in the wrong places (item 384).
+        delta = node.find("rect_delta")
+        dx, dy = (0.5e6 * delta.num(1), 0.5e6 * delta.num(2)) if delta else (0, 0)
+        (w, h), (ox, oy) = shape["size_nm"], shape["offset_nm"]
+        w, h = w / 2, h / 2
+        ring = ns._transform_local_pts_nm(
+            [(ox + x, oy + y) for x, y in ((dy - w, -h - dx), (w - dy, dx - h), (w + dy, h - dx), (-w - dy, h + dx))],
+            *at, angle)
+        shape.update(polys=[ring], parts=[("polys", [ring])], bbox=ns._bbox_of_polys([ring]))
+    return shape
+
+
+def _allowance_spans(start, end, corners, edges, rounding, arcs):
+    """Split an exterior segment wherever it can enter or leave a boundary allowance.
+
+    Each fillet is a triangle. Each sloping edge has a strip with round ends.
+    An arc has an inner and outer radius and two limiting directions. Extra
+    crossings on an extended line or circle are harmless.
     """
-    pads_by_net = defaultdict(list)
+    x, y = start
+    dx, dy = end[0] - x, end[1] - y
+    length = math.hypot(dx, dy)
+    if not length:
+        return
+    cuts = {0.0, 1.0}
+
+    def line(a, b, offset=0):
+        vx, vy = b[0] - a[0], b[1] - a[1]
+        rate = vx * dy - vy * dx
+        if rate:
+            t = (offset - vx * (y - a[1]) + vy * (x - a[0])) / rate
+            if 0 < t < 1:
+                cuts.add(t)
+
+    def circle(center, radius):
+        cx, cy = center[0] - x, center[1] - y
+        height = (cx * dy - cy * dx) / length
+        if abs(height) <= radius:
+            middle = (cx * dx + cy * dy) / length
+            half = math.sqrt(max(0, radius * radius - height * height))
+            for t in ((middle - half) / length, (middle + half) / length):
+                if 0 < t < 1:
+                    cuts.add(t)
+
+    for corner in corners:
+        for a, b in zip(corner, corner[1:] + corner[:1]):
+            line(a, b)
+    for a, b in edges:
+        if a[0] != b[0] and a[1] != b[1]:
+            offset = rounding * math.dist(a, b)
+            line(a, b, offset)
+            line(a, b, -offset)
+            circle(a, rounding)
+            circle(b, rounding)
+    for arc in arcs:
+        line(arc.center, arc.start)
+        line(arc.center, arc.end)
+        circle(arc.center, arc.radius - ns.GRAPHIC_ARC_NM)
+        circle(arc.center, arc.radius + ns.GRAPHIC_ARC_NM)
+
+    cuts = sorted(cuts)
+    for lo, hi in zip(cuts, cuts[1:]):
+        t = (lo + hi) / 2
+        yield x + t * dx, y + t * dy
+
+
+def _fill_inside(ring, outline, cutouts, fillet=0, arcs=()):
+    """Is this entire saved island inside its zone? All coordinates are in nm.
+
+    A segment can leave a concave outline even if both ends are inside. Check
+    each span between crossings. Also reject a filled area enclosing a cutout.
+    """
+    if len(outline) < 3 or len(ring) < 3:
+        return False
+    left, top, right, bottom = ns._bbox_of_polys([outline])
+    x0, y0, x1, y1 = ns._bbox_of_polys([ring])
+    if x0 < left or y0 < top or x1 > right or y1 > bottom:
+        return False
+    rectangle = len(outline) == 4 and all(a == c or b == d for (a, b), (c, d)
+                                           in zip(outline, outline[1:] + outline[:1]))
+    if rectangle and not cutouts:
+        return True
+
+    def spans(path, boundary):
+        for (ax, ay), (bx, by) in zip(path, path[1:] + path[:1]):
+            for lo, hi in _spans(ax, ay, bx, by, [boundary]):
+                t = (lo + hi) / 2
+                yield ax + t * (bx - ax), ay + t * (by - ay), bx - ax, by - ay
+
+    # A saved KiCad 10.0.9 fill can differ from a sloping boundary by a few
+    # nm after integer intersections. On the public boards we saw up to
+    # 2.13 nm on straight edges. Do not lose a whole plane for this.
+    if not rectangle:
+        rounding_nm = 3
+        area = ns._Fill(outline)
+        edges = list(zip(outline, outline[1:] + outline[:1]))
+        corners = []
+        if fillet:
+            # The fillet lies in the triangle from a concave corner to
+            # its two tangent points. At an acute angle the tangent length
+            # r / tan(angle / 2) is greater than the radius.
+            winding = sum(a * d - b * c for (a, b), (c, d) in edges)
+            for i, (x, y) in enumerate(outline):
+                a, b = outline[i - 1]
+                c, d = outline[(i + 1) % len(outline)]
+                ax, ay, bx, by = a - x, b - y, c - x, d - y
+                cross = ax * by - ay * bx
+                if cross * winding > 0:
+                    la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+                    tangent = fillet * (la * lb + ax * bx + ay * by) / abs(cross)
+                    t = min(tangent + rounding_nm, la, lb)
+                    corners.append([(x, y), (x + t * ax / la, y + t * ay / la),
+                                    (x + t * bx / lb, y + t * by / lb)])
+
+        def allowed(x, y):
+            if any(_point_seg_dist(x, y, a, b, c, d) <= rounding_nm
+                   for (a, b), (c, d) in edges if a != c and b != d):
+                return True
+            # The saved fill and the outline use different chords. Allow
+            # the sampling error only along the source arc.
+            if any(arc.spans((x, y)) and arc.from_circle((x, y)) <= ns.GRAPHIC_ARC_NM for arc in arcs):
+                return True
+            return any(_point_in_polygon(x, y, corner) for corner in corners)
+
+        def in_outline(x, y):
+            return area.contains((x, y)) or any(_point_seg_dist(x, y, *a, *b) <= 1e-6 for a, b in edges)
+
+        for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
+            if not in_outline(ax, ay) and not allowed(ax, ay):
+                return False
+            dx, dy = bx - ax, by - ay
+            for lo, hi in _spans(ax, ay, bx, by, [outline]):
+                t = (lo + hi) / 2
+                if in_outline(ax + t * dx, ay + t * dy):
+                    continue
+                # The open span is outside. Membership is constant only
+                # between consecutive crossings of the allowance boundaries.
+                start = ax + lo * dx, ay + lo * dy
+                end = ax + hi * dx, ay + hi * dy
+                for x, y in _allowance_spans(start, end, corners, edges, rounding_nm, arcs):
+                    if not allowed(x, y):
+                        return False
+    for hole in cutouts:
+        if not ns._boxes_overlap_nm((x0, y0, x1, y1), ns._bbox_of_polys([hole])):
+            continue
+        # Test both contours, since either can surround the other. On a shared
+        # edge the interiors may be on opposite sides. Probe just inside the
+        # edge, by less than one unit of the file's nm grid.
+        island, void = ns._Fill(ring), ns._Fill(hole)
+        for path, boundary in ((ring, hole), (hole, ring)):
+            for x, y, dx, dy in spans(path, boundary):
+                length = math.hypot(dx, dy)
+                if length:
+                    for side in (-0.01, 0.01):
+                        p = x - side * dy / length, y + side * dx / length
+                        if void.contains(p) and island.contains(p):
+                            return False
+    return True
+
+
+def _in_outline(item, zone):
+    """True if copper of kicad_noswig is in a zone from _zone_shape(). An end of a track, the center of a pad,
+    or a corner of a drawing must be in the outline. In a cutout, the copper must meet the rim."""
+    outline, cutouts, rim = zone
+    if item.kind == "parts":
+        points = item.owner["at"]
+    elif item.kind == "polys":
+        points = [p for ring in item.shape for p in ring]
+    else:
+        points = item.shape.chords if item.kind == "arc" else item.shape[:2]
+    points = [p for p in ((x / 1e6, y / 1e6) for x, y in points) if _point_in_polygon(*p, outline)]
+    return any(not any(_point_in_polygon(*p, c) for c in cutouts) for p in points) or bool(points) and any(
+        ns._copper_meets("round", ((ax * 1e6, ay * 1e6), (bx * 1e6, by * 1e6), 0), item.kind, item.shape)
+        for ax, ay, bx, by in rim)
+
+
+def compute_copper_connectivity(pads, copper_items, zones=(), graphics=()):
+    """Groups of connected pads for each net: {net: [[pad_id, ...], ...]}, from pads, tracks, vias and zones.
+
+    Two copper items on the same net connect ONLY when they physically overlap on a SHARED copper layer, by
+    the contact rules of kicad_noswig. Tracks overlapping in `(x, y)` on different layers (`F.Cu` vs `B.Cu`)
+    with no via bridging them are NEVER connected, nor are tracks separated by a gap.
+
+    A track with a `mid` point is an arc. A pad without a `shape` from _pad_shape() is a circle around its longer
+    side. The `node` of a pad or a via tells if KiCad can remove its ring on a layer. A zone connects through its
+    `fill`, a list of rings in nm. A zone without this member connects through its outline. `graphics` has the
+    drawings on copper: a net, layers, and the rings in nm in `polys`.
+    """
+    items = [(_norm_net(i.get("net") or ""), i, _norm_layers(i.get("layers") or (
+        (i.get("layer"),) if i.get("kind") == "track" else ("F.Cu", "B.Cu")))) for i in copper_items or ()]
+    stack = sorted(
+        {l for _, _, layers in items for l in layers} | {l for p in pads for l in _norm_layers(p.get("layers"))},
+        key=lambda l: ns._copper_sort_key({"id": -1, "canonical": l}))
+    board = {"copper_canonical": stack, "pads": [], "tracks": [], "vias": [], "shapes": list(graphics),
+             "zones": []}
     for p in pads:
-        net = _norm_net(p.get("net") or "")
-        if net and not p.get("off_board"):
-            pads_by_net[net].append(p)
-
-    tracks_by_net = defaultdict(list)
-    vias_by_net = defaultdict(list)
-    for it in (copper_items or ()):
-        net = _norm_net(it.get("net") or "")
-        if not net:
-            continue
+        at = int(p["x_nm"]), int(p["y_nm"])
+        shape = p.get("shape")
+        if not (shape and shape["polys"]):
+            r = 0.5e6 * max(float(p.get("size_x_mm") or 0.8), float(p.get("size_y_mm") or 0.8))
+            shape = {"polys": True, "parts": [("round", (at, at, r))], "hole_seg": None,
+                     "bbox": (at[0] - r, at[1] - r, at[0] + r, at[1] + r)}
+        board["pads"].append({
+            "net": "" if p.get("off_board") else _norm_net(p.get("net") or ""), "id": p["pad_id"], "at": [at],
+            "cu_layers": sorted(_norm_layers(p.get("layers")), key=stack.index), "shape": shape,
+            "node": p.get("node"), "type": p["node"].atom(2) if p.get("node") else ""})
+    for net, it, layers in items:
         if it.get("kind") == "track":
-            tracks_by_net[net].append({
-                "layer": str(it.get("layer") or ""),
-                "ax": float(it["start"][0]) / 1e6,
-                "ay": float(it["start"][1]) / 1e6,
-                "bx": float(it["end"][0]) / 1e6,
-                "by": float(it["end"][1]) / 1e6,
-                "half_w": max(float(it.get("width", 0)) / 2e6, 0.005),
-            })
+            ends = {k + "_nm": tuple(it[k]) for k in ("start", "mid", "end") if it.get(k)}
+            board["tracks"].append({"net": net, "kind": "arc" if "mid_nm" in ends else "segment", "layer": "".join(layers),
+                                    "width_nm": float(it.get("width") or 10_000), **ends})
         elif it.get("kind") == "via":
-            vias_by_net[net].append({
-                "x": float(it["pos"][0]) / 1e6,
-                "y": float(it["pos"][1]) / 1e6,
-                "r": max(float(it.get("diameter") or 600_000) / 2e6, 0.05),
-                "layers": set(_norm_layers(it.get("layers") or ("F.Cu", "B.Cu"))),
-            })
+            board["vias"].append({"net": net, "pos_nm": tuple(it["pos"]), "layers": layers,
+                                  "size_nm": float(it.get("diameter") or 600_000),
+                                  "drill_nm": float(it.get("drill") or 0), "node": it.get("node") or _sexpr(["via"])})
 
-    zones_by_net = defaultdict(list)
-    for z in (zones or ()):
-        if z.get("is_rule_area"):
-            continue
-        net = _norm_net(z.get("net") or "")
-        pts = z.get("polygon_mm") or ()
-        if net and len(pts) >= 3:
-            zones_by_net[net].append({"layer": str(z.get("layer") or ""), "shape": _zone_shape(z)})
+    outlines = defaultdict(list)
+    for z in zones or ():
+        net, layer = _norm_net(z.get("net") or ""), str(z.get("layer") or "")
+        if z.get("fill") is not None:
+            board["zones"].append({"net": net, "is_rule_area": z.get("is_rule_area"),
+                                   "filled_polygons": [(layer, ring) for ring in z["fill"]]})
+        elif not z.get("is_rule_area") and len(z.get("polygon_mm") or ()) >= 3:
+            outlines[net].append((layer, _zone_shape(z)))
 
     groups_by_net = {}
-    for net, npads in sorted(pads_by_net.items()):
-        # Build union-find across nodes: pads (0..P-1), tracks, vias, zones.
-        tlist = tracks_by_net.get(net, [])
-        vlist = vias_by_net.get(net, [])
-        zlist = zones_by_net.get(net, [])
-        n_p, n_t, n_v, n_z = len(npads), len(tlist), len(vlist), len(zlist)
-        total_nodes = n_p + n_t + n_v + n_z
-        parent = list(range(total_nodes))
-
-        def find(x):
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        def union(a, b):
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[rb] = ra
-
-        t_off = n_p
-        v_off = n_p + n_t
-        z_off = n_p + n_t + n_v
-
-        # Pad geometry (center + touch radius from pad size).
-        p_geom = []
-        for p in npads:
-            px = float(p["x_nm"]) / 1e6
-            py = float(p["y_nm"]) / 1e6
-            sx = float(p.get("size_x_mm") or 0.8)
-            sy = float(p.get("size_y_mm") or 0.8)
-            p_geom.append((px, py, 0.5 * max(sx, sy), set(_norm_layers(p.get("layers")))))
-
-        # Pad <-> Pad touching on shared layer.
-        for i in range(n_p):
-            x0, y0, r0, l0 = p_geom[i]
-            for j in range(i + 1, n_p):
-                x1, y1, r1, l1 = p_geom[j]
-                if (l0 & l1) and math.hypot(x0 - x1, y0 - y1) <= (r0 + r1 + 1e-4):
-                    union(i, j)
-
-        # Track <-> Track on SAME layer.
-        for i in range(n_t):
-            ta = tlist[i]
-            for j in range(i + 1, n_t):
-                tb = tlist[j]
-                if ta["layer"] != tb["layer"]:
-                    continue
-                if _seg_seg_dist(ta["ax"], ta["ay"], ta["bx"], ta["by"],
-                                 tb["ax"], tb["ay"], tb["bx"], tb["by"]) <= (ta["half_w"] + tb["half_w"] + 1e-4):
-                    union(t_off + i, t_off + j)
-
-        # Pad <-> Track on shared layer.
-        for i, (px, py, pr, pl) in enumerate(p_geom):
-            for j, tr in enumerate(tlist):
-                if tr["layer"] not in pl:
-                    continue
-                if _point_seg_dist(px, py, tr["ax"], tr["ay"], tr["bx"], tr["by"]) <= (pr + tr["half_w"] + 1e-4):
-                    union(i, t_off + j)
-
-        # Via <-> Pad, Track, Via on shared layer.
-        for k, v in enumerate(vlist):
-            for i, (px, py, pr, pl) in enumerate(p_geom):
-                if (v["layers"] & pl) and math.hypot(v["x"] - px, v["y"] - py) <= (v["r"] + pr + 1e-4):
-                    union(v_off + k, i)
-            for j, tr in enumerate(tlist):
-                if tr["layer"] in v["layers"]:
-                    if _point_seg_dist(v["x"], v["y"], tr["ax"], tr["ay"], tr["bx"], tr["by"]) <= (v["r"] + tr["half_w"] + 1e-4):
-                        union(v_off + k, t_off + j)
-            for k2 in range(k + 1, n_v):
-                v2 = vlist[k2]
-                if (v["layers"] & v2["layers"]) and math.hypot(v["x"] - v2["x"], v["y"] - v2["y"]) <= (v["r"] + v2["r"] + 1e-4):
-                    union(v_off + k, v_off + k2)
-
-        # Zone <-> Pad, Track, Via on same layer.
-        for zi, z in enumerate(zlist):
-            shape = z["shape"]
-            zlayer = z["layer"]
-            for i, (px, py, pr, pl) in enumerate(p_geom):
-                if zlayer in pl and _in_zone(shape, px, py, px, py, pr + 1e-4):
-                    union(z_off + zi, i)
-            for j, tr in enumerate(tlist):
-                if tr["layer"] == zlayer and _in_zone(
-                    shape, tr["ax"], tr["ay"], tr["bx"], tr["by"], tr["half_w"] + 1e-4
-                ):
-                    union(z_off + zi, t_off + j)
-            for k, v in enumerate(vlist):
-                if zlayer in v["layers"] and _in_zone(shape, v["x"], v["y"], v["x"], v["y"], v["r"] + 1e-4):
-                    union(z_off + zi, v_off + k)
-
-        comp_pads = defaultdict(list)
-        for i, p in enumerate(npads):
-            comp_pads[find(i)].append(p["pad_id"])
-        groups_by_net[net] = sorted((sorted(g) for g in comp_pads.values()), key=lambda g: g[0])
-
+    for net, (indices, copper, clusters) in ns._copper_clusters(board).items():
+        for layer, zone in outlines[net] if indices else ():
+            joined, apart = [], []
+            for cluster in clusters:
+                if any(layer in copper[i].layers and _in_outline(copper[i], zone) for i in cluster):
+                    joined += cluster
+                else:
+                    apart.append(cluster)
+            clusters = apart + [joined]
+        groups = (sorted(board["pads"][indices[i]]["id"] for i in c if i < len(indices)) for c in clusters)
+        if indices:
+            groups_by_net[net] = sorted((g for g in groups if g), key=lambda g: g[0])
     return groups_by_net
 
 
@@ -512,7 +640,7 @@ def extract_native_board_facts(
     if root is None:
         raise ValueError("input does not contain a top-level (kicad_pcb ...) form")
 
-    # 1. Copper stackup layers (in physical order by KiCad layer ordinal).
+    # 1. Copper stackup layers, in physical order. KiCad 9 and 10 give B.Cu the number 2, before the inner layers.
     copper_stack = []
     layer_types = {}
     layers_node = _child(root, "layers")
@@ -528,7 +656,7 @@ def extract_native_board_facts(
                     except ValueError:
                         ordinal = 0
                     cu_entries.append((ordinal, lname, ltype))
-        cu_entries.sort(key=lambda x: x[0])
+        cu_entries.sort(key=lambda x: ns._copper_sort_key({"id": x[0], "canonical": x[1]}))
         copper_stack = [lname for _, lname, _ in cu_entries]
         layer_types = {lname: ltype for _, lname, ltype in cu_entries}
     if not copper_stack:
@@ -543,15 +671,17 @@ def extract_native_board_facts(
     # 3. Footprints, components, physical pads, and non-authoritative silkscreen labels.
     components = {}
     raw_pads = []
+    copper_pads = []  # the same pads for compute_copper_connectivity()
     non_authoritative_labels = []
 
-    for fp in _children(root, "footprint"):
+    for fp in _children(root, "footprint", "module"):  # KiCad 5 and before write "module"
         fp_layer_node = _child(fp, "layer")
         fp_layer = str(fp_layer_node[1]) if (fp_layer_node and len(fp_layer_node) > 1) else "F.Cu"
         at_node = _child(fp, "at")
         fx = float(at_node[1]) if (at_node and len(at_node) > 2) else 0.0
         fy = float(at_node[2]) if (at_node and len(at_node) > 2) else 0.0
         frot = float(at_node[3]) if (at_node and len(at_node) > 3) else 0.0
+        frot = 180.0 - (180.0 - frot) % 360.0  # more than -180 and not more than 180, as KiCad writes it
         rad = math.radians(frot)
         cos_a, sin_a = math.cos(rad), math.sin(rad)
 
@@ -586,7 +716,7 @@ def extract_native_board_facts(
         for pad in _children(fp, "pad"):
             if len(pad) < 4:
                 continue
-            pnum = str(pad[1])
+            pnum = "" if pad[2] == "np_thru_hole" else str(pad[1])  # KiCad removes the number of such a pad
             pat_node = _child(pad, "at")
             px_rel = float(pat_node[1]) if (pat_node and len(pat_node) > 2) else 0.0
             py_rel = float(pat_node[2]) if (pat_node and len(pat_node) > 2) else 0.0
@@ -602,6 +732,10 @@ def extract_native_board_facts(
             cu_layers = _expand_pad_layers(players_node[1:] if players_node else (), copper_stack)
             if not cu_layers:
                 continue
+            # KiCad reads a plated pad, and a pad on F.Cu and B.Cu, as a pad on all copper layers.
+            plated = pad[2] == "thru_hole"
+            if plated or {"F.Cu", "B.Cu"} <= set(cu_layers):
+                cu_layers = sorted(copper_stack)
 
             pnet = _item_net(pad, nets_by_id, f"pad {ref}-{pnum}")
 
@@ -622,6 +756,11 @@ def extract_native_board_facts(
                 "off_board": False,
             }
             raw_pads.append(raw_pad)
+            # Without a plated hole, KiCad connects a pad only on the first of its layers.
+            node = _sexpr(pad)
+            copper_pads.append({
+                **raw_pad, "node": node, "shape": _pad_shape(pad, node, (raw_pad["x_nm"], raw_pad["y_nm"])),
+                "layers": cu_layers if plated else [min(cu_layers, key=copper_stack.index)]})
             comp_pads.append(pnum)
 
         if ref:
@@ -658,7 +797,7 @@ def extract_native_board_facts(
         (p["uuid"], p["ref"], p["pad_number"], p["x_nm"], p["y_nm"], tuple(p["layers"])): (p["size_x_mm"], p["size_y_mm"])
         for p in raw_pads
     }
-    pads, _, _ = cs.assign_physical_pad_ids(raw_pads)
+    pads, id_by_index, _ = cs.assign_physical_pad_ids(raw_pads)
     for p in pads:
         p["x_mm"] = _round3(p["x_nm"] / 1e6)
         p["y_mm"] = _round3(p["y_nm"] / 1e6)
@@ -668,19 +807,23 @@ def extract_native_board_facts(
 
     # 4. Tracks, vias, and copper zones (reference planes).
     copper_items = []
-    for seg in _children(root, "segment"):
+    copper_nodes = []  # of the vias, for compute_copper_connectivity()
+    for seg in _children(root, "segment", "arc"):
         s_n, e_n, w_n, l_n = _child(seg, "start"), _child(seg, "end"), _child(seg, "width"), _child(seg, "layer")
-        if not (s_n and e_n and l_n):
+        m_n = _child(seg, "mid")
+        if not (s_n and e_n and l_n) or (seg[0] == "arc" and not m_n):
             continue
-        net_name = _item_net(seg, nets_by_id, "segment")
+        net_name = _item_net(seg, nets_by_id, seg[0])
         copper_items.append({
             "kind": "track",
             "net": net_name,
             "layer": str(l_n[1]),
             "width": round(float(w_n[1]) * 1e6) if (w_n and len(w_n) > 1) else 250_000,
             "start": [round(float(s_n[1]) * 1e6), round(float(s_n[2]) * 1e6)],
+            **({"mid": [round(float(m_n[1]) * 1e6), round(float(m_n[2]) * 1e6)]} if m_n else {}),
             "end": [round(float(e_n[1]) * 1e6), round(float(e_n[2]) * 1e6)],
         })
+        copper_nodes.append(None)
 
     for via in _children(root, "via"):
         at_n, sz_n, dr_n, l_n = _child(via, "at"), _child(via, "size"), _child(via, "drill"), _child(via, "layers")
@@ -700,8 +843,19 @@ def extract_native_board_facts(
             "drill": round(float(dr_n[1]) * 1e6) if (dr_n and len(dr_n) > 1) else 300_000,
             "layers": sorted(vlayers),
         })
+        copper_nodes.append(_sexpr(via))
+
+    # A drawing on copper that has a net connects also, but it is not a track in the facts.
+    graphics = []
+    for g in _children(root, "gr_line", "gr_arc", "gr_circle", "gr_rect", "gr_poly", "gr_curve"):
+        net, glayers = _item_net(g, nets_by_id, g[0]), _child(g, "layers") or _child(g, "layer")
+        glayers = _expand_pad_layers(glayers[1:], copper_stack) if glayers else []
+        if net and glayers:
+            graphics.append({"net": net, "layers": glayers, "polys": ns._netted_shape_polys(_sexpr(g))})
 
     zones = []
+    refill_nets = set()
+    fills = []  # of the zones, for compute_copper_connectivity()
     for z in _children(root, "zone"):
         znet = _item_net(z, nets_by_id, "zone")
         zlayer_n = _child(z, "layer")
@@ -723,7 +877,42 @@ def extract_native_board_facts(
             pts, *cutouts = _zone_polygons_mm(z)
             if not cutouts:
                 pts = [(_round3(x), _round3(y)) for x, y in pts]
+        # KiCad writes "(fill yes" for a zone that it filled, also if no copper stays.
+        fill_n = _child(z, "fill")
+        filled = {} if fill_n and "yes" in fill_n[1:2] else None
+        saved = _children(z, "filled_polygon")
+        if saved and znet and not is_rule_area:
+            polygons = _children(z, "polygon")
+            outline, holes = ns._zone_rings(_sexpr(["zone", *polygons]))
+            arcs = []
+            for polygon in polygons:
+                contour = _child(polygon, "pts")
+                if not contour or not _children(contour, "xy", "arc"):
+                    continue
+                for segment in _children(contour, "arc"):
+                    points = [_child(segment, k) for k in ("start", "mid", "end")]
+                    if all(points):
+                        coords = [(ns._mm_to_nm(float(p[1])), ns._mm_to_nm(float(p[2]))) for p in points]
+                        arcs.append(ns._Arc(*coords, 0))
+                break  # Only the first contour is the outer boundary.
+            smoothing = _child(fill_n, "smoothing") if fill_n else None
+            radius = _child(fill_n, "radius") if smoothing and smoothing[1:] == ["fillet"] else None
+            fillet = ns._mm_to_nm(float(radius[1])) if radius else 0
+        for f in saved:
+            ring = ns._parse_pts_nm(_sexpr(_child(f, "pts")))
+            layer_n = _child(f, "layer")
+            layer = str(layer_n[1]) if layer_n else zlayers[0] if len(zlayers) == 1 else ""
+            if filled is None:
+                filled = {}
+            if znet and not is_rule_area and (layer not in zlayers or not _fill_inside(ring, outline, holes, fillet, arcs)):
+                # An invalid island cannot prove a connection. Do not replace it with
+                # the outline or drop sound islands on this layer or another one.
+                refill_nets.add(znet)
+                continue
+            if len(ring) >= 3:
+                filled.setdefault(layer, []).append(ring)
         for zl in zlayers:
+            fills.append(None if filled is None else filled.get(zl, []))
             zones.append({
                 "net": znet,
                 "layer": zl,
@@ -748,8 +937,15 @@ def extract_native_board_facts(
         pads = live_pads
         pad_groups_by_net = snap["pad_groups_by_net"]
         connectivity_source = "kicad_live_pcbnew"
+        outline_nets = []
+        refill_nets.clear()
     else:
-        pad_groups_by_net = compute_copper_connectivity(pads, copper_items, zones)
+        pad_groups_by_net = compute_copper_connectivity(
+            [{**p, "pad_id": id_by_index[i]} for i, p in enumerate(copper_pads)],
+            [{**i, "node": node} for i, node in zip(copper_items, copper_nodes)],
+            [{**z, "fill": fill} for z, fill in zip(zones, fills)], graphics)
+        outline_nets = sorted({z["net"] for z, fill in zip(zones, fills)
+                               if z["net"] and not z["is_rule_area"] and fill is None})
         connectivity_source = "native_kicad_pcb_geometry"
 
     # 6. Native design rules (from .kicad_pro + .kicad_dru + optional rules_override).
@@ -784,6 +980,9 @@ def extract_native_board_facts(
         "non_authoritative_labels": non_authoritative_labels,
         "pad_groups_by_net": pad_groups_by_net,
         "connectivity_source": connectivity_source,
+        # The connections of these nets use the outline of a zone that has no fill in the file. They are an estimate.
+        "zone_outline_nets": outline_nets,
+        "zone_refill_nets": sorted(refill_nets),
         "rules": rules,
         "authoritative_netlist": netlist,
         "pad_findings": list(pad_findings or ()),
@@ -808,7 +1007,9 @@ def _adjacent_layers(copper_stack, layer):
 
 def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expected_ref_layer=None, expected_ref_net="GND"):
     """Verify whether tracks of `net` have continuous copper reference-plane coverage on an
-    adjacent layer. Returns exact missing layer(s) and uncovered coordinates when absent."""
+    adjacent layer. Returns exact missing layer(s) and uncovered coordinates when absent.
+
+    A plane is the outline of its zone, and not the fill. The result says this in `zone_geometry`."""
     norm_net = _norm_net(net)
     norm_ref_net = _norm_net(expected_ref_net) if expected_ref_net else None
     stack = list(native_facts.get("copper_stack") or ())
@@ -856,6 +1057,14 @@ def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expe
     best_uncovered = None
     best_covering_layer = None
 
+    pieces = []  # the straight pieces of the tracks, in mm
+    for tr in tracks:
+        path = [tr["start"], tr["end"]]
+        if tr.get("mid"):
+            path = ns._arc_points_nm(tr["start"], tr["mid"], tr["end"])
+        path = [(float(x) / 1e6, float(y) / 1e6) for x, y in path]
+        pieces += zip(path, path[1:])
+
     for ref_layer in cand_ref_layers:
         if ref_layer not in stack:
             missing_layers.append(ref_layer)
@@ -879,9 +1088,7 @@ def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expe
         keepouts = [_zone_shape(z) for z in keepout_zones]
         cut_rings = [ring for outline, cutouts, _ in planes + keepouts if cutouts for ring in (outline, *cutouts)]
         uncovered = []
-        for tr in tracks:
-            ax, ay = float(tr["start"][0]) / 1e6, float(tr["start"][1]) / 1e6
-            bx, by = float(tr["end"][0]) / 1e6, float(tr["end"][1]) / 1e6
+        for (ax, ay), (bx, by) in pieces:
             length = math.hypot(bx - ax, by - ay)
             steps = max(2, int(math.ceil(length / 0.5)))
             samples = [s / steps for s in range(steps + 1)]
@@ -903,6 +1110,7 @@ def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expe
     if best_covering_layer is not None:
         return {
             "covered": True,
+            "zone_geometry": "outline",
             "reason": "continuous_reference_plane_verified",
             "signal_layers": sig_layers,
             "reference_layer": best_covering_layer,
@@ -914,6 +1122,7 @@ def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expe
 
     return {
         "covered": False,
+        "zone_geometry": "outline",
         "reason": "missing_reference_plane",
         "signal_layers": sig_layers,
         "reference_layer": None,
@@ -1175,8 +1384,18 @@ def evaluate_question(question, native_facts):
                 "track_layers": sorted({t["layer"] for t in net_tracks}),
                 "via_count": len(net_vias),
                 "connectivity_source": native_facts.get("connectivity_source"),
+                "zone_geometry": (
+                    "outline" if net in (native_facts.get("zone_outline_nets") or ())
+                    else "fill" if any(z.get("net") == net and not z.get("is_rule_area")
+                                       for z in native_facts.get("zones") or ()) else None),
             }
-            if isinstance(claim, dict) and "connected" in claim:
+            if net in (native_facts.get("zone_refill_nets") or ()):
+                witness["zone_geometry"] = "refill_required"
+                if not connected:
+                    witness["connected"] = None
+            if witness["connected"] is None:
+                action, refusal_reason = "refuse", "zone_refill_required"
+            elif isinstance(claim, dict) and "connected" in claim:
                 if bool(claim["connected"]) and not connected:
                     action = "refuse"
                     refusal_reason = (
