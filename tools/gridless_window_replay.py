@@ -2204,15 +2204,550 @@ def load_window(path: Path) -> WindowSpec:
         return WindowSpec.from_dict(json.load(f))
 
 
+# ---------------------------------------------------------------------------
+# Plan Item 240: Free-Angle vs Grid Path Measurement on Open Connections
+# ---------------------------------------------------------------------------
+
+FREE_ANGLE_CLASSES = ("grid_path", "off_grid_45_only", "free_angle_only", "no_path")
+FREE_ANGLE_KILL_THRESHOLD = 20
+
+
+def _build_same_net_copper_index(routed: Dict) -> Dict[str, Dict]:
+    """Pre-index routed tracks and vias per net with spatial buckets for O(1) pad-to-copper lookup."""
+    import kicad_noswig as ns
+
+    tracks_by_net: Dict[str, List[Dict]] = defaultdict(list)
+    vias_by_net: Dict[str, List[Dict]] = defaultdict(list)
+    for t in routed["tracks"]:
+        if t.get("net"):
+            tracks_by_net[t["net"]].append(t)
+    for v in routed["vias"]:
+        if v.get("net"):
+            vias_by_net[v["net"]].append(v)
+
+    index: Dict[str, Dict] = {}
+    all_nets = set(tracks_by_net) | set(vias_by_net)
+    cell_nm = 100_000  # 100 um spatial bucket for fast contact union & pad matching
+    for net in all_nets:
+        tracks = tracks_by_net.get(net, [])
+        vias = vias_by_net.get(net, [])
+        n_items = len(tracks) + len(vias)
+        parent = list(range(n_items))
+
+        def find(a: int) -> int:
+            while parent[a] != a:
+                parent[a] = parent[parent[a]]
+                a = parent[a]
+            return a
+
+        def union(a: int, b: int) -> None:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[rb] = ra
+
+        buckets: Dict[Tuple[str, int, int], List[int]] = defaultdict(list)
+        end_buckets: Dict[Tuple[str, int, int], List[int]] = defaultdict(list)
+        for ti, t in enumerate(tracks):
+            layer = t["layer"]
+            for end in ("start_nm", "end_nm"):
+                x, y = t[end]
+                end_buckets[(layer, int(x // 10_000), int(y // 10_000))].append(ti)
+                buckets[(layer, int(x // cell_nm), int(y // cell_nm))].append(ti)
+        via_layer_cache = [ns.via_layers(routed, v) for v in vias]
+        for vi, (v, vlayers) in enumerate(zip(vias, via_layer_cache)):
+            idx = len(tracks) + vi
+            x, y = v["pos_nm"]
+            for layer in vlayers:
+                end_buckets[(layer, int(x // 10_000), int(y // 10_000))].append(idx)
+                buckets[(layer, int(x // cell_nm), int(y // cell_nm))].append(idx)
+
+        for (layer, bx, by), items in list(end_buckets.items()):
+            first = items[0]
+            for it in items[1:]:
+                union(first, it)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    other = end_buckets.get((layer, bx + dx, by + dy))
+                    if other:
+                        union(first, other[0])
+
+        # Group copper vertices by union-find component root once per net.
+        d2c = routed["canonical_to_dsn"]
+        comp_pts: Dict[int, List[Tuple[str, float, float]]] = defaultdict(list)
+        for ti, t in enumerate(tracks):
+            root = find(ti)
+            dsn_layer = d2c.get(t["layer"], t["layer"])
+            for end in ("start_nm", "end_nm"):
+                x_nm, y_nm = t[end]
+                comp_pts[root].append((dsn_layer, x_nm * 1e-3, -y_nm * 1e-3))
+        for vi, v in enumerate(vias):
+            root = find(len(tracks) + vi)
+            x_nm, y_nm = v["pos_nm"]
+            comp_pts[root].append(("*", x_nm * 1e-3, -y_nm * 1e-3))
+
+        index[net] = {
+            "tracks": tracks,
+            "vias": vias,
+            "via_layers": via_layer_cache,
+            "buckets": buckets,
+            "roots": [find(i) for i in range(n_items)],
+            "comp_pts": comp_pts,
+            "cell_nm": cell_nm,
+        }
+    return index
+
+
+def _same_net_copper_by_group(
+    routed: Dict,
+    pad_groups: Tuple[Sequence[int], Sequence[int]],
+    copper_index: Optional[Dict[str, Dict]] = None,
+) -> Tuple[List[Tuple[str, float, float]], List[Tuple[str, float, float]]]:
+    """Return same-net routed copper vertices (dsn_layer, x_um, y_um_dsn) belonging to each pad group."""
+    import kicad_noswig as ns
+
+    net_names = {routed["pads"][i]["net"] for g in pad_groups for i in g if 0 <= i < len(routed["pads"])}
+    if not net_names:
+        return [], []
+    target_net = next(iter(net_names))
+    if copper_index is None:
+        copper_index = _build_same_net_copper_index(routed)
+    entry = copper_index.get(target_net)
+    if not entry:
+        return [], []
+
+    tracks = entry["tracks"]
+    vias = entry["vias"]
+    buckets = entry["buckets"]
+    roots = entry["roots"]
+    comp_pts = entry["comp_pts"]
+    cell_nm = entry["cell_nm"]
+    n_tracks = len(tracks)
+
+    group_roots: List[Set[int]] = [set(), set()]
+    for gi, g in enumerate(pad_groups):
+        for pi in g:
+            pad = routed["pads"][pi]
+            bbox = pad["shape"].get("bbox")
+            if bbox is None:
+                px, py = pad["pos_nm"]
+                x0 = x1 = px
+                y0 = y1 = py
+            else:
+                x0, y0, x1, y1 = bbox
+            bx0 = int((x0 - 100_000) // cell_nm)
+            bx1 = int((x1 + 100_000) // cell_nm)
+            by0 = int((y0 - 100_000) // cell_nm)
+            by1 = int((y1 + 100_000) // cell_nm)
+            px, py = pad["pos_nm"]
+            seen_items: Set[int] = set()
+            for layer in pad["cu_layers"]:
+                for bx in range(bx0, bx1 + 1):
+                    for by in range(by0, by1 + 1):
+                        for item_idx in buckets.get((layer, bx, by), ()):
+                            if item_idx in seen_items:
+                                continue
+                            seen_items.add(item_idx)
+                            root = roots[item_idx]
+                            if root in group_roots[gi]:
+                                continue
+                            if item_idx < n_tracks:
+                                t = tracks[item_idx]
+                                for end in ("start_nm", "end_nm"):
+                                    if math.dist(t[end], (px, py)) <= 50_000 or any(
+                                        ns._poly_poly_dist_nm([t[end]], poly) <= t["width_nm"] * 0.5 + 1000
+                                        for poly in pad["shape"]["polys"]
+                                    ):
+                                        group_roots[gi].add(root)
+                                        break
+                            else:
+                                v = vias[item_idx - n_tracks]
+                                if math.dist(v["pos_nm"], (px, py)) <= v["size_nm"] * 0.5 + 50_000:
+                                    group_roots[gi].add(root)
+
+    out: List[List[Tuple[str, float, float]]] = [[], []]
+    for gi in (0, 1):
+        for r in sorted(group_roots[gi]):
+            out[gi].extend(comp_pts.get(r, ()))
+    return out[0], out[1]
+
+
+def extract_open_connections_from_run(
+    run_dir: Path,
+    board_name: str,
+) -> Tuple[List[Dict], Tuple[float, float, float]]:
+    """Extract all KiCad-reported open connections and grid parameters from a saved bench.py run."""
+    import designer_replay as dr
+    import kicad_noswig as ns
+
+    base = Path(run_dir) / board_name
+    drc_path = Path(str(base) + ".routed.drc.json")
+    route_json_path = Path(str(base) + ".route.json")
+    routed_pcb_path = Path(str(base) + ".routed.kicad_pcb")
+
+    with open(drc_path, encoding="utf-8") as f:
+        items = json.load(f).get("unconnected_items", [])
+    with open(route_json_path, encoding="utf-8") as f:
+        route_meta = json.load(f)
+    grid_um = float(route_meta.get("grid_um", 100.0))
+
+    if not items:
+        return [], (grid_um, 0.0, 0.0)
+
+    routed = dr.read_pcb(str(routed_pcb_path))
+    if routed["tracks"] or routed["vias"]:
+        grid = dr.lattice(routed, grid_um)
+        # Convert KiCad Y-down phase to DSN Y-up phase.
+        grid = (float(grid[0]), float(grid[1]), float((-grid[2]) % grid[0]))
+    else:
+        grid = (grid_um, 0.0, 0.0)
+
+    groups = dr.open_groups(routed, items)
+    import kicad_roundtrip as rt
+    off_pad_ids = {id(p) for p, _ in ns.off_board_pads_from_board(routed, rt.pad_place)}
+    copper_index = _build_same_net_copper_index(routed)
+    conns: List[Dict] = []
+    for edge, (item, pair) in enumerate(zip(items, groups), 1):
+        pad_indices_a = [i for i in pair[0] if id(routed["pads"][i]) not in off_pad_ids]
+        pad_indices_b = [i for i in pair[1] if id(routed["pads"][i]) not in off_pad_ids]
+        if not pad_indices_a or not pad_indices_b:
+            continue
+        first_pad = routed["pads"][pad_indices_a[0]]
+        net = first_pad["net"]
+        dsn_net = ns._dsn_net_name(net)
+        end_items = item.get("items", [])
+        ax = float(end_items[0]["pos"]["x"]) * 1000.0
+        ay = -float(end_items[0]["pos"]["y"]) * 1000.0
+        bx = float(end_items[1]["pos"]["x"]) * 1000.0
+        by = -float(end_items[1]["pos"]["y"]) * 1000.0
+        pads_a = [
+            (
+                routed["pads"][i]["ref"],
+                routed["pads"][i]["number"],
+                routed["pads"][i]["pos_nm"][0] * 1e-3,
+                -routed["pads"][i]["pos_nm"][1] * 1e-3,
+            )
+            for i in pad_indices_a
+        ]
+        pads_b = [
+            (
+                routed["pads"][i]["ref"],
+                routed["pads"][i]["number"],
+                routed["pads"][i]["pos_nm"][0] * 1e-3,
+                -routed["pads"][i]["pos_nm"][1] * 1e-3,
+            )
+            for i in pad_indices_b
+        ]
+        cu_a, cu_b = _same_net_copper_by_group(routed, (pad_indices_a, pad_indices_b), copper_index)
+        conns.append(
+            {
+                "id": f"edge_{edge}",
+                "edge": edge,
+                "board": board_name,
+                "net": net,
+                "dsn_net": dsn_net,
+                "ends": " <-> ".join(e.get("description", "") for e in end_items),
+                "anchor_a": (ax, ay),
+                "anchor_b": (bx, by),
+                "pads_a": pads_a,
+                "pads_b": pads_b,
+                "cu_a": cu_a,
+                "cu_b": cu_b,
+            }
+        )
+    return conns, grid
+
+
+def run_free_angle_fixture(
+    verifier_exe: Path,
+    dsn_path: Path,
+    rules: Sequence[str],
+    connections: Sequence[Dict],
+    *,
+    grid_um: float,
+    phase: Tuple[float, float] = (0.0, 0.0),
+    ses_path: Optional[Path] = None,
+    include_routed: bool = False,
+    extra_args: Sequence[str] = (),
+) -> List[Dict]:
+    """Run `kr_verify_fixture BOARD.dsn free-angle ...` and parse per-connection JSON lines."""
+    import subprocess
+    import kicad_roundtrip as rt
+
+    if not connections:
+        return []
+    cmd = [
+        str(verifier_exe),
+        str(dsn_path),
+        "free-angle",
+        "--grid-um",
+        f"{grid_um:.6f}",
+        "--phase-x",
+        f"{phase[0]:.6f}",
+        "--phase-y",
+        f"{phase[1]:.6f}",
+        "--routed",
+        "1" if include_routed else "0",
+        *list(rules),
+        *list(extra_args),
+    ]
+    if include_routed and ses_path is not None:
+        cmd.extend(["--ses", str(ses_path)])
+
+    lines: List[str] = []
+    for c in connections:
+        cid = str(c["id"])
+        ax, ay = c["anchor_a"]
+        bx, by = c["anchor_b"]
+        lines.append(f"conn\t{cid}\t{c['dsn_net']}\t{ax:.4f}\t{ay:.4f}\t{bx:.4f}\t{by:.4f}")
+        for ref, pin, px, py in c["pads_a"]:
+            lines.append(f"pad_a\t{cid}\t{ref}\t{pin}\t{px:.4f}\t{py:.4f}")
+        for ref, pin, px, py in c["pads_b"]:
+            lines.append(f"pad_b\t{cid}\t{ref}\t{pin}\t{px:.4f}\t{py:.4f}")
+        if include_routed:
+            for layer, cx, cy in c.get("cu_a", ()):
+                lines.append(f"cu_a\t{cid}\t{layer}\t{cx:.4f}\t{cy:.4f}")
+            for layer, cx, cy in c.get("cu_b", ()):
+                lines.append(f"cu_b\t{cid}\t{layer}\t{cx:.4f}\t{cy:.4f}")
+
+    done = rt.run_hidden(
+        cmd,
+        input="\n".join(lines) + "\n",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+    )
+    if done.returncode != 0:
+        raise RuntimeError(f"kr_verify_fixture free-angle failed on {dsn_path}: {done.stderr.strip()}")
+    parsed = [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+    if len(parsed) != len(connections):
+        raise RuntimeError(
+            f"kr_verify_fixture free-angle returned {len(parsed)} rows for {len(connections)} connections"
+        )
+    return parsed
+
+
+def analyze_board_free_angle(
+    run_dir: Path,
+    board_name: str,
+    verifier_exe: Path,
+    *,
+    extra_args: Sequence[str] = (),
+) -> Dict:
+    """Measure bare-board and routed-copper path classes for every open connection on one board."""
+    import kicad_roundtrip as rt
+
+    base = Path(run_dir) / board_name
+    dsn_path = Path(str(base) + ".dsn")
+    ses_path = Path(str(base) + ".ses")
+    pcb_path = Path(str(base) + ".kicad_pcb")
+
+    conns, grid = extract_open_connections_from_run(run_dir, board_name)
+    if not conns:
+        return {
+            "board": board_name,
+            "grid_um": grid[0],
+            "open": 0,
+            "connections": [],
+        }
+
+    rules = rt.project_rules(str(pcb_path)) if pcb_path.exists() else []
+    bare_res = run_free_angle_fixture(
+        verifier_exe,
+        dsn_path,
+        rules,
+        conns,
+        grid_um=grid[0],
+        phase=(grid[1], grid[2]),
+        include_routed=False,
+        extra_args=extra_args,
+    )
+    routed_res = run_free_angle_fixture(
+        verifier_exe,
+        dsn_path,
+        rules,
+        conns,
+        grid_um=grid[0],
+        phase=(grid[1], grid[2]),
+        ses_path=ses_path,
+        include_routed=True,
+        extra_args=extra_args,
+    )
+
+    merged: List[Dict] = []
+    for c, br, rr in zip(conns, bare_res, routed_res):
+        merged.append(
+            {
+                "board": board_name,
+                "edge": c["edge"],
+                "net": c["net"],
+                "dsn_net": c["dsn_net"],
+                "ends": c["ends"],
+                "bare": br,
+                "routed": rr,
+            }
+        )
+    return {
+        "board": board_name,
+        "grid_um": grid[0],
+        "open": len(merged),
+        "connections": merged,
+    }
+
+
+def summarize_free_angle_ledger(
+    board_results: Sequence[Dict],
+    *,
+    kill_threshold: int = FREE_ANGLE_KILL_THRESHOLD,
+) -> Dict:
+    """Summarize 29-board bare-board and routed-copper counts and evaluate Item 240's Kill gate."""
+
+    def tally(rows: Sequence[Dict], key: str) -> Dict:
+        counts = {cls: 0 for cls in FREE_ANGLE_CLASSES}
+        ops_sum = {
+            "grid_expansions": 0,
+            "offgrid45_expansions": 0,
+            "free_angle_expansions": 0,
+            "clearance_checks": 0,
+            "via_checks": 0,
+            "exact_predicates": 0,
+            "verify_calls": 0,
+            "waypoints_built": 0,
+            "total_operations": 0,
+        }
+        verified_paths = 0
+        for r in rows:
+            res = r[key]
+            cls = res["path_class"]
+            counts[cls] = counts.get(cls, 0) + 1
+            if res.get("verified"):
+                verified_paths += 1
+            for ok in ops_sum:
+                ops_sum[ok] += int(res.get("ops", {}).get(ok, 0))
+        return {
+            "open": len(rows),
+            "grid_path": counts["grid_path"],
+            "off_grid_45_only": counts["off_grid_45_only"],
+            "free_angle_only": counts["free_angle_only"],
+            "no_path": counts["no_path"],
+            "non_grid_total": counts["off_grid_45_only"] + counts["free_angle_only"],
+            "verified_paths": verified_paths,
+            "ops": ops_sum,
+        }
+
+    per_board: List[Dict] = []
+    all_rows: List[Dict] = []
+    for b in board_results:
+        conns = b["connections"]
+        all_rows.extend(conns)
+        per_board.append(
+            {
+                "board": b["board"],
+                "grid_um": b.get("grid_um", 0.0),
+                "open": len(conns),
+                "bare": tally(conns, "bare"),
+                "routed": tally(conns, "routed"),
+            }
+        )
+
+    tot_bare = tally(all_rows, "bare")
+    tot_routed = tally(all_rows, "routed")
+    kill_triggered = tot_routed["free_angle_only"] < kill_threshold
+    return {
+        "boards_count": len(board_results),
+        "open_connections": len(all_rows),
+        "kill_threshold": kill_threshold,
+        "bare": tot_bare,
+        "routed": tot_routed,
+        "kill_criterion": {
+            "threshold_free_angle_only": kill_threshold,
+            "routed_free_angle_only": tot_routed["free_angle_only"],
+            "bare_free_angle_only": tot_bare["free_angle_only"],
+            "routed_off_grid_45_only": tot_routed["off_grid_45_only"],
+            "bare_off_grid_45_only": tot_bare["off_grid_45_only"],
+            "close_items_241_and_245": kill_triggered,
+            "verdict": "KILL_241_245" if kill_triggered else "KEEP_241_245",
+        },
+        "boards": per_board,
+    }
+
+
+def format_free_angle_markdown(summary: Dict) -> str:
+    """Format a Markdown classification table across all boards for bare-board and routed-copper cases."""
+    lines = [
+        "| Board | Open | Bare: grid | Bare: off-grid 45 | Bare: free-angle only | Bare: no path | Routed: grid | Routed: off-grid 45 | Routed: free-angle only | Routed: no path |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for b in summary["boards"]:
+        ba, ro = b["bare"], b["routed"]
+        lines.append(
+            f"| `{b['board']}` | {b['open']} | {ba['grid_path']} | {ba['off_grid_45_only']} "
+            f"| {ba['free_angle_only']} | {ba['no_path']} | {ro['grid_path']} "
+            f"| {ro['off_grid_45_only']} | {ro['free_angle_only']} | {ro['no_path']} |"
+        )
+    ba, ro = summary["bare"], summary["routed"]
+    lines.append(
+        f"| **All ({summary['boards_count']} boards)** | **{summary['open_connections']}** "
+        f"| **{ba['grid_path']}** | **{ba['off_grid_45_only']}** | **{ba['free_angle_only']}** | **{ba['no_path']}** "
+        f"| **{ro['grid_path']}** | **{ro['off_grid_45_only']}** | **{ro['free_angle_only']}** | **{ro['no_path']}** |"
+    )
+    return "\n".join(lines)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--window", action="append", default=[], help="Path to a window JSON file (repeatable).")
     ap.add_argument("--windows-dir", default="", help="Directory of window *.json files to replay.")
+    ap.add_argument("--free-angle-runs", action="append", default=[], help="Run directory from bench.py for Item 240 free-angle replay (repeatable).")
+    ap.add_argument("--verifier", default="", help="Path to kr_verify_fixture binary for --free-angle-runs.")
     ap.add_argument("--min-portal-cells", type=int, default=1, help="Minimum portal opening width in grid cells.")
     ap.add_argument("--max-expansions", type=int, default=300_000, help="Expansion cap per search arm.")
     ap.add_argument("--out-json", default="", help="Optional path to write JSON results.")
     ap.add_argument("--out-md", default="", help="Optional path to write Markdown summary table.")
     args = ap.parse_args(argv)
+
+    if args.free_angle_runs:
+        if not args.verifier:
+            print("error: --free-angle-runs requires --verifier", file=sys.stderr)
+            return 2
+        verifier = Path(args.verifier)
+        board_results: List[Dict] = []
+        for rdir in args.free_angle_runs:
+            rd = Path(rdir)
+            drcs = sorted(rd.glob("*.routed.drc.json"))
+            for drc in drcs:
+                name = drc.name[: -len(".routed.drc.json")]
+                b_res = analyze_board_free_angle(rd, name, verifier)
+                board_results.append(b_res)
+                if b_res["open"] > 0:
+                    s_one = summarize_free_angle_ledger([b_res])
+                    ba, ro = s_one["bare"], s_one["routed"]
+                    print(
+                        f"item240 {name}: open={b_res['open']} "
+                        f"bare={ba['grid_path']}/{ba['off_grid_45_only']}/{ba['free_angle_only']}/{ba['no_path']} "
+                        f"routed={ro['grid_path']}/{ro['off_grid_45_only']}/{ro['free_angle_only']}/{ro['no_path']}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+        summary = summarize_free_angle_ledger(board_results)
+        payload = {
+            "item": 240,
+            "summary": summary,
+            "boards": board_results,
+        }
+        if args.out_json:
+            out_p = Path(args.out_json)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        md = format_free_angle_markdown(summary)
+        if args.out_md:
+            out_m = Path(args.out_md)
+            out_m.parent.mkdir(parents=True, exist_ok=True)
+            out_m.write_text(md + "\n", encoding="utf-8")
+        else:
+            print(md)
+        return 0
 
     paths: List[Path] = [Path(p) for p in args.window]
     if args.windows_dir:

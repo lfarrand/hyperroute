@@ -2,6 +2,7 @@ add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
   test_exact_geometry.cpp
+  test_free_angle_window.cpp
   test_clearance_oracle.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
@@ -320,8 +321,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
   # Plan item 181: sequential marginal-yield stop-rule replay on synthetic tiled video (no KiCad required).
   add_test(NAME python_tiled_yield COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_yield.py)
-  # Step R2: gridless window replay (line exploration vs expansion rectangles, verification, batch stats).
+  # Step R2 + Item 240: gridless window replay and free-angle open-connection classification.
   add_test(NAME python_gridless_window_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_window_replay.py)
+  set_tests_properties(python_gridless_window_replay PROPERTIES ENVIRONMENT "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>")
   # Step R1: conflict-graph replay over earlier negotiation paths (no KiCad required).
   add_test(NAME python_conflict_graph_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_graph_replay.py)
   # Step R3: four offline cheap screens on saved runs (no KiCad required).

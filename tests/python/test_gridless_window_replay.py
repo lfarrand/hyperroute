@@ -376,5 +376,337 @@ class VerdictsAndCLITests(unittest.TestCase):
             self.assertEqual(go_verdict["step_r7_gpu_trigger"]["verdict"], "GO")
 
 
+def _write_synthetic_dsn(
+    path: Path,
+    *,
+    pad_a: tuple,
+    pad_b: tuple,
+    keepout_polys: list,
+    width_um: float = 200.0,
+    clearance_um: float = 150.0,
+) -> None:
+    """Write a minimal single-layer Specctra DSN file in um."""
+    def pt(x: float, y: float) -> str:
+        return f"{x:.2f} {y:.2f}"
+
+    ko_lines = []
+    for poly in keepout_polys:
+        coords = " ".join(pt(x, y) for x, y in poly)
+        ko_lines.append(f'    (keepout "" (polygon F.Cu 0 {coords}))')
+    ko_block = "\n".join(ko_lines)
+    text = f"""(pcb item240_syn.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal) (property (index 0)))
+    (boundary (path pcb 0 0 0 20000 0 20000 20000 0 20000 0 0))
+{ko_block}
+    (rule (width {width_um:.2f}) (clearance {clearance_um:.2f}))
+  )
+  (placement
+    (component pad_img
+      (place J1 {pt(*pad_a)} front 0)
+      (place J2 {pt(*pad_b)} front 0)
+    )
+  )
+  (library
+    (image pad_img
+      (pin RoundPad 1 0 0)
+    )
+    (padstack RoundPad
+      (shape (circle F.Cu 400))
+      (attach off)
+    )
+  )
+  (network
+    (net SIG (pins J1-1 J2-1))
+    (net OBS)
+    (class kicad_default SIG OBS
+      (rule (width {width_um:.2f}) (clearance {clearance_um:.2f}))
+    )
+  )
+  (wiring)
+)
+"""
+    path.write_text(text, encoding="utf-8")
+
+
+def _write_blocking_ses(path: Path, x_um: float = 8000.0) -> None:
+    """Write a minimal Specctra SES file with a foreign vertical track blocking x_um."""
+    x = int(round(x_um * 10))
+    text = f"""(session item240_syn.ses
+  (base_design item240_syn.dsn)
+  (routes
+    (resolution um 10)
+    (parser (string_quote "))
+    (library_out)
+    (network_out
+      (net OBS
+        (wire (path F.Cu 3000 {x} 5000 {x} 195000))
+      )
+    )
+  )
+)
+"""
+    path.write_text(text, encoding="utf-8")
+
+
+class Item240FreeAngleTests(unittest.TestCase):
+    def _verifier(self) -> Path:
+        exe = os.environ.get("KR_VERIFY_FIXTURE", "")
+        if not exe or not os.path.exists(exe):
+            self.skipTest("KR_VERIFY_FIXTURE not set")
+        return Path(exe)
+
+    def test_item240_fixture_grid_offgrid45_free_angle_only_and_no_path(self):
+        verifier = self._verifier()
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+
+            # 1. Grid path fixture (open board)
+            dsn_grid = td_path / "grid.dsn"
+            _write_synthetic_dsn(dsn_grid, pad_a=(4000, 10000), pad_b=(12000, 10000), keepout_polys=[])
+            conn_open = [
+                {
+                    "id": "c_grid",
+                    "dsn_net": "SIG",
+                    "anchor_a": (4000.0, 10000.0),
+                    "anchor_b": (12000.0, 10000.0),
+                    "pads_a": [("J1", "1", 4000.0, 10000.0)],
+                    "pads_b": [("J2", "1", 12000.0, 10000.0)],
+                }
+            ]
+            res_grid = r2.run_free_angle_fixture(verifier, dsn_grid, [], conn_open, grid_um=200.0)
+            res_grid_2 = r2.run_free_angle_fixture(verifier, dsn_grid, [], conn_open, grid_um=200.0)
+            self.assertEqual(res_grid[0]["path_class"], "grid_path")
+            self.assertTrue(res_grid[0]["verified"])
+            self.assertGreater(res_grid[0]["ops"]["total_operations"], 0)
+            # Deterministic output and exact counted operations across runs
+            self.assertEqual(res_grid, res_grid_2)
+
+            # 1b. Routed foreign copper blocks the same bare-board grid path
+            ses_blk = td_path / "blk.ses"
+            _write_blocking_ses(ses_blk, x_um=8000.0)
+            res_routed_blk = r2.run_free_angle_fixture(
+                verifier, dsn_grid, [], conn_open, grid_um=200.0, ses_path=ses_blk, include_routed=True
+            )
+            self.assertEqual(res_routed_blk[0]["path_class"], "no_path")
+            self.assertFalse(res_routed_blk[0]["verified"])
+            self.assertGreater(res_routed_blk[0]["ops"]["exact_predicates"], 0)
+
+            # 2. No path fixture (solid wall)
+            dsn_no = td_path / "no_path.dsn"
+            _write_synthetic_dsn(
+                dsn_no,
+                pad_a=(4000, 10000),
+                pad_b=(12000, 10000),
+                keepout_polys=[[(7500, 0), (8500, 0), (8500, 20000), (7500, 20000)]],
+            )
+            res_no = r2.run_free_angle_fixture(verifier, dsn_no, [], conn_open, grid_um=200.0)
+            self.assertEqual(res_no[0]["path_class"], "no_path")
+            self.assertFalse(res_no[0]["verified"])
+            self.assertGreater(res_no[0]["ops"]["grid_expansions"], 0)
+
+            # 3. Off-grid 45-degree only fixture (20 um horizontal corridor centered at y=9900 on 200 um grid)
+            dsn_o45 = td_path / "offgrid45.dsn"
+            _write_synthetic_dsn(
+                dsn_o45,
+                pad_a=(4000, 9900),
+                pad_b=(12000, 9900),
+                keepout_polys=[
+                    [(6000, 0), (10000, 0), (10000, 9630), (6000, 9630)],
+                    [(6000, 10170), (10000, 10170), (10000, 20000), (6000, 20000)],
+                ],
+            )
+            conn_o45 = [
+                {
+                    "id": "c_o45",
+                    "dsn_net": "SIG",
+                    "anchor_a": (4000.0, 9900.0),
+                    "anchor_b": (12000.0, 9900.0),
+                    "pads_a": [("J1", "1", 4000.0, 9900.0)],
+                    "pads_b": [("J2", "1", 12000.0, 9900.0)],
+                }
+            ]
+            res_o45 = r2.run_free_angle_fixture(verifier, dsn_o45, [], conn_o45, grid_um=200.0)
+            self.assertEqual(res_o45[0]["path_class"], "off_grid_45_only")
+            self.assertTrue(res_o45[0]["verified"])
+            self.assertFalse(res_o45[0]["has_non_45_segment"])
+
+            # 4. Free-angle only fixture (narrow 26.57-degree slanted corridor where grid and 45-deg fail)
+            import math
+            inv_s5 = 1.0 / math.sqrt(5.0)
+            nx, ny = -inv_s5, 2.0 * inv_s5
+            half_gap = 285.0
+            u0 = (6000.0 + nx * half_gap, 9000.0 + ny * half_gap)
+            u1 = (10000.0 + nx * half_gap, 11000.0 + ny * half_gap)
+            l0 = (6000.0 - nx * half_gap, 9000.0 - ny * half_gap)
+            l1 = (10000.0 - nx * half_gap, 11000.0 - ny * half_gap)
+            dsn_fa = td_path / "free_angle.dsn"
+            _write_synthetic_dsn(
+                dsn_fa,
+                pad_a=(4800, 8400),
+                pad_b=(11200, 11600),
+                keepout_polys=[
+                    [u0, u1, (u1[0], 19500.0), (u0[0], 19500.0)],
+                    [(l0[0], 500.0), (l1[0], 500.0), l1, l0],
+                ],
+            )
+            conn_fa = [
+                {
+                    "id": "c_fa",
+                    "dsn_net": "SIG",
+                    "anchor_a": (4800.0, 8400.0),
+                    "anchor_b": (11200.0, 11600.0),
+                    "pads_a": [("J1", "1", 4800.0, 8400.0)],
+                    "pads_b": [("J2", "1", 11200.0, 11600.0)],
+                }
+            ]
+            res_fa = r2.run_free_angle_fixture(verifier, dsn_fa, [], conn_fa, grid_um=200.0)
+            self.assertEqual(res_fa[0]["path_class"], "free_angle_only")
+            self.assertTrue(res_fa[0]["verified"])
+            self.assertTrue(res_fa[0]["has_non_45_segment"])
+            self.assertGreater(res_fa[0]["ops"]["free_angle_expansions"], 0)
+            self.assertEqual(r2.run_free_angle_fixture(verifier, dsn_fa, [], [], grid_um=200.0), [])
+
+    def test_item240_summary_kill_criterion_and_markdown(self):
+        def mk_conn(edge: int, bare_cls: str, routed_cls: str):
+            return {
+                "board": "syn_board",
+                "edge": edge,
+                "net": "SIG",
+                "dsn_net": "SIG",
+                "ends": "J1-1 <-> J2-1",
+                "bare": {
+                    "path_class": bare_cls,
+                    "verified": bare_cls != "no_path",
+                    "ops": {"grid_expansions": 10, "offgrid45_expansions": 5, "free_angle_expansions": 3,
+                            "clearance_checks": 20, "via_checks": 2, "exact_predicates": 4,
+                            "verify_calls": 1, "waypoints_built": 12, "total_operations": 45},
+                },
+                "routed": {
+                    "path_class": routed_cls,
+                    "verified": routed_cls != "no_path",
+                    "ops": {"grid_expansions": 12, "offgrid45_expansions": 6, "free_angle_expansions": 4,
+                            "clearance_checks": 25, "via_checks": 3, "exact_predicates": 9,
+                            "verify_calls": 1, "waypoints_built": 14, "total_operations": 60},
+                },
+            }
+
+        boards = [
+            {"board": "b_zero", "grid_um": 100.0, "open": 0, "connections": []},
+            {
+                "board": "b_mixed",
+                "grid_um": 100.0,
+                "open": 4,
+                "connections": [
+                    mk_conn(1, "grid_path", "grid_path"),
+                    mk_conn(2, "grid_path", "off_grid_45_only"),
+                    mk_conn(3, "free_angle_only", "free_angle_only"),
+                    mk_conn(4, "no_path", "no_path"),
+                ],
+            },
+        ]
+        summary = r2.summarize_free_angle_ledger(boards, kill_threshold=20)
+        self.assertEqual(summary["open_connections"], 4)
+        self.assertEqual(summary["routed"]["grid_path"], 1)
+        self.assertEqual(summary["routed"]["off_grid_45_only"], 1)
+        self.assertEqual(summary["routed"]["free_angle_only"], 1)
+        self.assertEqual(summary["routed"]["no_path"], 1)
+        self.assertTrue(summary["kill_criterion"]["close_items_241_and_245"])
+        self.assertEqual(summary["kill_criterion"]["verdict"], "KILL_241_245")
+
+        keep = r2.summarize_free_angle_ledger(boards, kill_threshold=1)
+        self.assertFalse(keep["kill_criterion"]["close_items_241_and_245"])
+        self.assertEqual(keep["kill_criterion"]["verdict"], "KEEP_241_245")
+
+        md = r2.format_free_angle_markdown(summary)
+        self.assertIn("`b_mixed`", md)
+        self.assertIn("**All (2 boards)**", md)
+
+        # CLI requires --verifier when --free-angle-runs is set
+        self.assertEqual(r2.main(["--free-angle-runs", "nonexistent"]), 2)
+
+    def test_item240_run_directory_cli_with_zero_and_open_board(self):
+        verifier = self._verifier()
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            run_dir = td_path / "runs"
+            run_dir.mkdir()
+            # Minimal zero-open board
+            (run_dir / "clean_board.routed.drc.json").write_text(
+                json.dumps({"unconnected_items": []}), encoding="utf-8"
+            )
+            (run_dir / "clean_board.route.json").write_text(
+                json.dumps({"grid_um": 100.0}), encoding="utf-8"
+            )
+            # Minimal 1-open board with synthetic routed PCB, DSN, SES
+            _write_synthetic_dsn(
+                run_dir / "open_board.dsn", pad_a=(4000, 10000), pad_b=(12000, 10000), keepout_polys=[]
+            )
+            _write_blocking_ses(run_dir / "open_board.ses", x_um=8000.0)
+            (run_dir / "open_board.route.json").write_text(json.dumps({"grid_um": 200.0}), encoding="utf-8")
+            pcb_text = """(kicad_pcb (version 20241229) (generator "pcbnew")
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+  )
+  (net 0 "")
+  (net 1 "SIG")
+  (net 2 "OBS")
+  (footprint "Test:Pad" (layer "F.Cu") (at 4 -10)
+    (property "Reference" "J1")
+    (pad "1" smd circle (at 0 0) (size 0.4 0.4) (layers "F.Cu") (net 1 "SIG") (uuid "pad-a-uuid"))
+  )
+  (footprint "Test:Pad" (layer "F.Cu") (at 12 -10)
+    (property "Reference" "J2")
+    (pad "1" smd circle (at 0 0) (size 0.4 0.4) (layers "F.Cu") (net 1 "SIG") (uuid "pad-b-uuid"))
+  )
+  (segment (start 4 -10) (end 4.4 -10) (width 0.2) (layer "F.Cu") (net 1) (uuid "seg-a-uuid"))
+  (via (at 4.4 -10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1) (uuid "via-a-uuid"))
+  (segment (start 12 -10) (end 11.6 -10) (width 0.2) (layer "F.Cu") (net 1) (uuid "seg-b-uuid"))
+)
+"""
+            (run_dir / "open_board.routed.kicad_pcb").write_text(pcb_text, encoding="utf-8")
+            drc = {
+                "unconnected_items": [
+                    {
+                        "items": [
+                            {"uuid": "pad-a-uuid", "description": "Pad 1 [SIG] of J1 on F.Cu", "pos": {"x": 4.0, "y": -10.0}},
+                            {"uuid": "pad-b-uuid", "description": "Pad 1 [SIG] of J2 on F.Cu", "pos": {"x": 12.0, "y": -10.0}},
+                        ]
+                    }
+                ]
+            }
+            (run_dir / "open_board.routed.drc.json").write_text(json.dumps(drc), encoding="utf-8")
+
+            out_json = td_path / "item240.json"
+            out_md = td_path / "item240.md"
+            rc = r2.main(
+                [
+                    "--free-angle-runs",
+                    str(run_dir),
+                    "--verifier",
+                    str(verifier),
+                    "--out-json",
+                    str(out_json),
+                    "--out-md",
+                    str(out_md),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            payload = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(payload["summary"]["boards_count"], 2)
+            self.assertEqual(payload["summary"]["open_connections"], 1)
+            self.assertEqual(payload["summary"]["bare"]["grid_path"], 1)
+            self.assertEqual(payload["summary"]["routed"]["no_path"], 1)
+            self.assertIn("open_board", out_md.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
