@@ -1172,6 +1172,14 @@ Use `--place-designators off` to keep the original designator offsets. A run wit
 
 `--audit-board` also checks silkscreen text stroke width (`>= 0.15 mm`), graphic line width (`>= 0.12 mm`), at most two non-opposite reading directions per silkscreen side, and reports one line in `hygiene.board_id` (and in the HTML and console reports) when the board name or revision cannot be read on silkscreen.
 
+### Shared and empty references during placement
+
+- The placer identifies each part by its footprint UUID and keeps the reference designator as a label. If a board has a missing UUID or two footprints share a UUID, the placer builds a deterministic key from the reference and the file order. The placement report lists this fallback in `identity_notes`, and standard error prints each note.
+- A part with a shared or empty reference and no connected pad (such as `G***`, `REF**`, `POLY` or a logo) stays fixed as a static obstacle, unless a floorplan rule selects that part by its UUID.
+- A floorplan rule, a heat value or a current rule that names a shared reference applies to no part. The report lists the rule and the conflicting UUIDs in `ambiguous_rules`, and `--check-floorplan` marks the rule as `not_checked` with those UUIDs.
+- To select one footprint when parts share a reference, put the footprint UUID in place of the reference in `--floorplan` (`blocks[].refs`, `connectors[].ref`, `part_rules[].ref`, `part_rules[].attach_to_part`, `channel_arrays` or `intent`).
+- When placement stops (`ok=false`), the terminal summary line prints the stop reason directly in `reason=...`.
+
 ### Check each floorplan rule on a placed board
 
 ```bash
@@ -3366,7 +3374,7 @@ The circuit does not need a change. The finding is about appearance, assembly, p
 | `courtyard_gap`, `edge_gap`, `rule_not_evaluated`, `referee.courtyard_deleted`, `referee.courtyard_shrunk`, `preflight.courtyard` | The space around a part is less than the rule or is not known. The parts do not touch. |
 | `unmodeled_package_delay` | This is information about the data that the check used. |
 | `rule_coverage.unused-net-class`, `preflight.editor-lock` | The rule or the file has no effect on the copper. |
-| `placement.part_rule_violation`, `placement.utilization_refuse`, `placement.utilization_warn`, `preflight.utilisation`, `floorplan`, `hard_fence_violation`, `overfull_hard_fence`, `contradictory_hard_fences`, `member_too_large_for_fence`, `fixed_part_fence_conflict`, `fence_outside_outline`, `unresolved_ref`, `unresolved_group`, `unresolved_glob`, `unresolved_sheet`, `no_board_outline`, `invalid_channel_array` | The placer cannot obey an instruction of the floorplan. The circuit does not need the instruction. |
+| `placement.part_rule_violation`, `placement.utilization_refuse`, `placement.utilization_warn`, `preflight.utilisation`, `floorplan`, `hard_fence_violation`, `overfull_hard_fence`, `contradictory_hard_fences`, `member_too_large_for_fence`, `fixed_part_fence_conflict`, `fence_outside_outline`, `unresolved_ref`, `ambiguous_ref`, `unresolved_group`, `unresolved_glob`, `unresolved_sheet`, `no_board_outline`, `invalid_channel_array` | The placer cannot obey an instruction of the floorplan. The circuit does not need the instruction. |
 | `clearance_board_edge`, `clearance_foreign_pad`, `clearance_foreign_track`, `clearance_foreign_via`, `clearance_foreign_zone`, `clearance_graphic_copper`, `clearance_hole`, `clearance_keepout`, `too_short`, `filter_ratio`, `invalid_geometry`, `existing_teardrop`, `disabled` | The program did not add a teardrop. The connection is complete without it. |
 | `board-probe.location`, `diff_pair`, `net_class`, `net_name`, `npth_pad`, `pth_pad`, `pad`, `via`, `power`, `sense` | This is a name for an object or for a selector. It is not a fault. |
 
@@ -3600,6 +3608,7 @@ or `status` field is an explanation and has no row.
 | [`clearance_violation`](troubleshooting/more-drc-errors.md) | Pads on different nets are too close. | Gap between pad edges against the larger net clearance. | Increase the distance between the pads. |
 | [`missing_copper`](troubleshooting/open-connection.md) | A movable connector has no copper pads. | Copper pad count for the specified edge rule. | Correct the footprint or set the connector edge to `none`. |
 | [`unresolved_ref`](troubleshooting/rule-not-supported.md) | A floorplan reference matches no part. | Exact reference lookup. | Correct the reference designator. |
+| [`ambiguous_ref`](troubleshooting/rule-not-supported.md) | A floorplan reference matches more than one part and is not applied. | Count of parts with that reference and list of conflicting UUIDs. | Select the part by its footprint UUID in the floorplan file. |
 | [`unresolved_glob`](troubleshooting/rule-not-supported.md) | A reference pattern matches no part. | Number of matching references. | Correct the pattern. |
 | [`unresolved_sheet`](troubleshooting/rule-not-supported.md) | A sheet selector matches no part. | Number of parts on the named sheet. | Check the sheet name and membership. |
 | [`unresolved_group`](troubleshooting/rule-not-supported.md) | A group selector matches no part. | Number of parts in the named group. | Check the group name and membership. |

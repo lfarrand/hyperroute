@@ -297,12 +297,13 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board,
 // ---------------------------------------------------------------------------
 
 struct PlacementMove {
-    std::string ref;        // optional if uuid is set; if both set, both must match
-    std::string uuid;       // optional if ref is uniquely matched
+    std::string ref;        // optional if uuid or footprint_index is set; if both set, both must match
+    std::string uuid;       // optional if ref or footprint_index is uniquely matched
     double new_x_um = 0.0;
     double new_y_um = 0.0;
     double new_angle_deg = 0.0;
     PlacementSide new_side = PlacementSide::Front;
+    std::optional<std::size_t> footprint_index{};  // optional 0-based index in pcb.footprints for missing/duplicate UUIDs
 };
 
 struct PlacementWriteResult {

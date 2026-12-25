@@ -58,6 +58,7 @@ struct ThermalPartSpec {
     std::optional<double> theta_ja_c_per_w;
     bool power_specified = false;  // Keep a zero-watt probe when a load was specified.
     PackageThermalData package{};
+    std::string uuid{};  // Optional footprint UUID (or fallback key) when resolved from a board.
 };
 
 struct ThermalPlacementCopperModel {
@@ -187,6 +188,7 @@ struct FullSolveCorrection {
 
     // Parallel vectors indexed in canonical ascending refdes order (0..N-1).
     std::vector<std::string> canonical_refs;
+    std::vector<std::string> canonical_keys{};
     std::vector<double> kernel_rise_c;
     std::vector<double> full_rise_c;
     std::vector<PackageThermalResult> packages;
@@ -223,6 +225,7 @@ struct ThermalPartEval {
     double margin_c = 0.0;
     double margin_violation_c = 0.0;  // max(0, predicted_temp_c - (limit_c - margin_c))
     double limit_violation_c = 0.0;   // max(0, predicted_temp_c - limit_c)
+    std::string uuid{};
 };
 
 struct ThermalSuperpositionResult {

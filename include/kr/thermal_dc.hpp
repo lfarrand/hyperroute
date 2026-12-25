@@ -220,6 +220,7 @@ struct PartHeatSource {
     Box footprint_um;
     double power_w = 0.0;
     PackageThermalData package{};
+    std::string uuid{};
 };
 
 struct NetPadCurrent {
@@ -614,6 +615,7 @@ struct PartThermalSummary {
     double avg_rise_c = 0.0;
     double max_rise_c = 0.0;
     PackageThermalResult package{};
+    std::string uuid{};
 };
 
 struct NetThermalDcSummary {

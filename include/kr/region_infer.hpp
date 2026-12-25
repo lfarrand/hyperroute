@@ -114,6 +114,8 @@ struct InferPart {
     // Native footprints can have several copper shapes per terminal. A simple netlist
     // supplies just the pad count and assumes one shape per terminal.
     std::optional<bool> two_copper_terminals = std::nullopt;
+    // Footprint UUID (empty when absent in the input board).
+    std::string uuid{};
 };
 
 struct InferNet {

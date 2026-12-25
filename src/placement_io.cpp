@@ -1352,7 +1352,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
     }
 
     // 3. Footprints -> PlacementPart (with pads, courtyards, text fields, sheet path)
-    std::map<std::string, std::size_t> uuid_to_part_index;
+    std::map<std::string, std::vector<std::size_t>> uuid_to_part_indices;
     for (const auto& fp : pcb.footprints) {
         if (fp.top_level_index == 0 || fp.top_level_index >= pcb.root.size()) continue;
         const auto& fp_node = pcb.root.items[fp.top_level_index];
@@ -1526,7 +1526,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
         build_courtyard_from_primitives(b_cy_open, b_cy_closed, part.back_courtyard);
 
         const std::size_t p_idx = board.parts.size();
-        if (!part.uuid.empty()) uuid_to_part_index[part.uuid] = p_idx;
+        if (!part.uuid.empty()) uuid_to_part_indices[part.uuid].push_back(p_idx);
         board.parts.push_back(std::move(part));
     }
 
@@ -1580,12 +1580,14 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
                 if (members->items[k].is_list) continue;
                 const std::string& muuid = members->items[k].atom;
                 grp.member_uuids.push_back(muuid);
-                auto it = uuid_to_part_index.find(muuid);
-                if (it != uuid_to_part_index.end()) {
-                    auto& part = board.parts[it->second];
-                    grp.member_refs.push_back(part.reference);
-                    if (!grp.uuid.empty()) part.group_ids.push_back(grp.uuid);
-                    part.group_names.push_back(grp.name);
+                auto it = uuid_to_part_indices.find(muuid);
+                if (it != uuid_to_part_indices.end()) {
+                    for (std::size_t p_idx : it->second) {
+                        auto& part = board.parts[p_idx];
+                        grp.member_refs.push_back(part.reference);
+                        if (!grp.uuid.empty()) part.group_ids.push_back(grp.uuid);
+                        part.group_names.push_back(grp.name);
+                    }
                 }
             }
         }
@@ -2184,11 +2186,11 @@ PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text
     }
 
     // Build deterministic lookup indices over footprints
-    std::map<std::string, std::size_t> by_uuid;
+    std::map<std::string, std::vector<std::size_t>> by_uuid;
     std::map<std::string, std::vector<std::size_t>> by_ref;
     for (std::size_t i = 0; i < pcb.footprints.size(); ++i) {
         const auto& fp = pcb.footprints[i];
-        if (!fp.uuid.empty()) by_uuid[fp.uuid] = i;
+        if (!fp.uuid.empty()) by_uuid[fp.uuid].push_back(i);
         if (!fp.reference.empty()) by_ref[fp.reference].push_back(i);
     }
 
@@ -2209,24 +2211,46 @@ PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text
             result.errors.push_back("non-finite coordinate or angle for '" + label + "'");
             continue;
         }
-        if (m.ref.empty() && m.uuid.empty()) {
+        if (m.ref.empty() && m.uuid.empty() && !m.footprint_index.has_value()) {
             result.errors.push_back("move#" + std::to_string(mi) + " specifies neither ref nor uuid");
             continue;
         }
 
         std::optional<std::size_t> target_idx;
-        if (!m.uuid.empty()) {
+        if (m.footprint_index.has_value()) {
+            const std::size_t idx = *m.footprint_index;
+            if (idx >= pcb.footprints.size()) {
+                result.errors.push_back("footprint_index " + std::to_string(idx) + " out of range");
+                continue;
+            }
+            if (!m.uuid.empty() && pcb.footprints[idx].uuid != m.uuid) {
+                result.errors.push_back("move uuid '" + m.uuid + "' does not match footprint at index " +
+                                        std::to_string(idx));
+                continue;
+            }
+            if (!m.ref.empty() && pcb.footprints[idx].reference != m.ref) {
+                result.errors.push_back("move ref '" + m.ref + "' does not match footprint '" +
+                                        pcb.footprints[idx].reference + "' at index " + std::to_string(idx));
+                continue;
+            }
+            target_idx = idx;
+        } else if (!m.uuid.empty()) {
             auto it = by_uuid.find(m.uuid);
-            if (it == by_uuid.end()) {
+            if (it == by_uuid.end() || it->second.empty()) {
                 result.errors.push_back("unknown footprint uuid '" + m.uuid + "'");
                 continue;
             }
-            if (!m.ref.empty() && pcb.footprints[it->second].reference != m.ref) {
-                result.errors.push_back("move ref '" + m.ref + "' does not match footprint '" +
-                                        pcb.footprints[it->second].reference + "' for uuid '" + m.uuid + "'");
+            if (it->second.size() > 1) {
+                result.errors.push_back("ambiguous footprint uuid '" + m.uuid +
+                                        "' matches multiple footprints; specify footprint_index");
                 continue;
             }
-            target_idx = it->second;
+            if (!m.ref.empty() && pcb.footprints[it->second[0]].reference != m.ref) {
+                result.errors.push_back("move ref '" + m.ref + "' does not match footprint '" +
+                                        pcb.footprints[it->second[0]].reference + "' for uuid '" + m.uuid + "'");
+                continue;
+            }
+            target_idx = it->second[0];
         } else {
             auto it = by_ref.find(m.ref);
             if (it == by_ref.end() || it->second.empty()) {

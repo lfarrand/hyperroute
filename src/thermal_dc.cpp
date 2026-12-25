@@ -3592,6 +3592,7 @@ std::vector<PartThermalSummary> summarize_parts(
     for (const auto& hs : board.heat_sources) {
         PartThermalSummary ps;
         ps.ref = hs.ref;
+        ps.uuid = hs.uuid;
         ps.layer = hs.layer;
         ps.power_w = hs.power_w;
         ps.package = thermal.packages[parts.size()];

@@ -875,20 +875,19 @@ struct DecouplingDistance {
 };
 
 // Skip a rule if the board does not have its parts or pads.
-std::vector<DecouplingTerm> resolve_decoupling(const PlacerBoard& board, const FloorplanSpec& floorplan) {
+std::vector<DecouplingTerm> resolve_decoupling(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                               const PlacerIdentityTable& ids) {
     std::vector<DecouplingTerm> terms;
     if (floorplan.decoupling.rules.empty()) return terms;
-    std::map<std::string, int> index;
-    for (std::size_t i = 0; i < board.parts.size(); ++i) index.emplace(board.parts[i].ref, static_cast<int>(i));
     for (std::size_t r = 0; r < floorplan.decoupling.rules.size(); ++r) {
         const DecouplingRule& rule = floorplan.decoupling.rules[r];
-        const auto cap = index.find(rule.cap_ref);
-        const auto ic = index.find(rule.ic_ref);
-        if (cap == index.end() || ic == index.end()) continue;
+        const PartMatch cap = resolve_part_selector(ids, rule.cap_ref);
+        const PartMatch ic = resolve_part_selector(ids, rule.ic_ref);
+        if (cap.kind != PartMatchKind::Unique || ic.kind != PartMatchKind::Unique) continue;
         DecouplingTerm term;
         term.rule = static_cast<int>(r);
-        term.cap = cap->second;
-        term.ic = ic->second;
+        term.cap = static_cast<int>(cap.index);
+        term.ic = static_cast<int>(ic.index);
         term.weight = rule.weight;
         term.limit_um = rule.limit_um;
         term.escape_um = rule.escape_um;
@@ -978,13 +977,15 @@ struct LayoutTerm {
 };
 
 struct CanonicalProblem {
+    PlacerIdentityTable ids;
     ConnectorRules connectors;
     std::set<std::size_t> fixed_connectors;
     FloorplanSpec connector_constraints;
-    std::map<std::string, std::size_t> constraint_parts;
+    std::map<std::size_t, std::size_t> constraint_parts;  // orig part index -> canon index
     std::vector<int> canon_to_orig;
     std::vector<int> orig_to_canon;
     std::vector<std::uint8_t> movable;
+    std::vector<std::uint8_t> static_unconnected;
     std::vector<CanonicalNet> nets;
     std::vector<std::vector<int>> part_nets;
     std::vector<CanonicalBlock> blocks;
@@ -1063,11 +1064,15 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
                         const std::map<std::string, const PlacerPart*>& originals) {
     const Box& outline = cp.outline_bbox;
     for (std::size_t i = 0; i < cp.movable.size(); ++i) {
-        const auto& current = board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])];
-        const auto it = originals.find(current.ref);
+        const auto orig_idx = static_cast<std::size_t>(cp.canon_to_orig[i]);
+        const auto& current = board.parts[orig_idx];
+        const auto it = originals.find(cp.ids.parts[orig_idx].key);
         const auto& part = it == originals.end() ? current : *it->second;
         const auto intent = std::find_if(fp.connectors.begin(), fp.connectors.end(),
-            [&](const auto& c) { return c.ref == part.ref; });
+            [&](const auto& c) {
+                const PartMatch m = resolve_part_selector(cp.ids, c.ref);
+                return m.kind == PartMatchKind::Unique && m.index == orig_idx;
+            });
         const bool stated = intent != fp.connectors.end();
         if (stated && intent->edge == "none") continue;
 
@@ -1093,7 +1098,7 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
 
         ConnectorRule rule{};
         auto& d = rule.report;
-        d.ref = part.ref;
+        d.ref = cp.ids.parts[orig_idx].display;
         rule.side = part.side;
         const bool vertical = header && !has("horizontal") && !has("rightangle") && !has("angled");
         if (vertical && !stated) {
@@ -1106,7 +1111,9 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
 
         const auto mechanical = std::find_if(fp.part_rules.begin(), fp.part_rules.end(),
             [&](const auto& r) {
-                return r.ref == part.ref && !r.board_edge.empty() && r.board_edge != "any";
+                if (r.board_edge.empty() || r.board_edge == "any") return false;
+                const PartMatch m = resolve_part_selector(cp.ids, r.ref);
+                return m.kind == PartMatchKind::Unique && m.index == orig_idx;
             });
         // A board rule that keeps the courtyard away from the edge is stronger than an assumed edge.
         if (!stated && mechanical == fp.part_rules.end() && placer_edge_rule_um(board, part) > 0.0) continue;
@@ -1156,15 +1163,24 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
 
     if (fp.part_rules.empty() || cp.connectors.empty()) return;
     for (std::size_t i = 0; i < cp.canon_to_orig.size(); ++i) {
-        cp.constraint_parts.emplace(board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])].ref, i);
+        cp.constraint_parts.emplace(static_cast<std::size_t>(cp.canon_to_orig[i]), i);
     }
-    const auto at_edge = [&](const std::string& ref) {
-        const auto idx = cp.constraint_parts.find(ref);
+    const auto at_edge = [&](const std::string& selector) {
+        if (selector.empty()) return false;
+        const PartMatch m = resolve_part_selector(cp.ids, selector);
+        if (m.kind != PartMatchKind::Unique) return false;
+        const auto idx = cp.constraint_parts.find(m.index);
         if (idx == cp.constraint_parts.end()) return false;
         const auto it = cp.connectors.find(idx->second);
         return it != cp.connectors.end() && !it->second.report.edge.empty();
     };
     for (const auto& r : fp.part_rules) {
+        const PartMatch rm = resolve_part_selector(cp.ids, r.ref);
+        if (rm.kind == PartMatchKind::Ambiguous) continue;
+        if (!r.attach_to_part.empty() &&
+            resolve_part_selector(cp.ids, r.attach_to_part).kind == PartMatchKind::Ambiguous) {
+            continue;
+        }
         if (at_edge(r.ref) || at_edge(r.attach_to_part)) cp.connector_constraints.part_rules.push_back(r);
     }
 }
@@ -1211,16 +1227,41 @@ void resolve_layout(const PlacerBoard& board, const LayoutPlan& plan, CanonicalP
     }
 }
 
+bool floorplan_block_selects_part(const FloorplanBlock& blk, std::size_t orig_idx,
+                                  const PlacerBoard& board, const PlacerIdentityTable& ids) {
+    for (const auto& r : blk.refs) {
+        const PartMatch m = resolve_part_selector(ids, r);
+        if (m.kind == PartMatchKind::Unique && m.index == orig_idx) return true;
+    }
+    const auto& part = board.parts[orig_idx];
+    const auto matches = [](const std::vector<std::string>& globs, const std::string& text) {
+        return std::any_of(globs.begin(), globs.end(),
+                           [&](const std::string& g) { return glob_match(g, text, false); });
+    };
+    if (!part.ref.empty() && matches(blk.ref_globs, part.ref)) return true;
+    if (!part.sheet_name.empty() && matches(blk.sheet_names, part.sheet_name)) return true;
+    return std::any_of(part.group_names.begin(), part.group_names.end(),
+                       [&](const std::string& name) { return matches(blk.group_names, name); });
+}
+
 CanonicalProblem build_canonical_problem(const PlacerBoard& board, const FloorplanSpec& floorplan,
                                          const PlacerOptions& options,
                                          const PlacerBoard* reference_board = nullptr) {
     CanonicalProblem cp;
+    cp.ids = resolve_placer_identities(board);
     const int n = static_cast<int>(board.parts.size());
     cp.canon_to_orig.resize(static_cast<std::size_t>(n));
     std::iota(cp.canon_to_orig.begin(), cp.canon_to_orig.end(), 0);
     std::sort(cp.canon_to_orig.begin(), cp.canon_to_orig.end(), [&](int a, int b) {
-        return board.parts[static_cast<std::size_t>(a)].ref <
-               board.parts[static_cast<std::size_t>(b)].ref;
+        const auto sa = static_cast<std::size_t>(a);
+        const auto sb = static_cast<std::size_t>(b);
+        if (board.parts[sa].ref != board.parts[sb].ref) {
+            return board.parts[sa].ref < board.parts[sb].ref;
+        }
+        if (cp.ids.parts[sa].key != cp.ids.parts[sb].key) {
+            return cp.ids.parts[sa].key < cp.ids.parts[sb].key;
+        }
+        return a < b;
     });
     cp.orig_to_canon.assign(static_cast<std::size_t>(n), -1);
     for (int ci = 0; ci < n; ++ci) {
@@ -1230,17 +1271,28 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
 
     std::map<std::string, const PlacerPart*> ref_parts;
     if (reference_board != nullptr) {
-        for (const auto& rp : reference_board->parts) ref_parts[rp.ref] = &rp;
+        const PlacerIdentityTable ref_ids = resolve_placer_identities(*reference_board);
+        for (std::size_t i = 0; i < reference_board->parts.size(); ++i) {
+            ref_parts[ref_ids.parts[i].key] = &reference_board->parts[i];
+        }
     }
 
     cp.movable.assign(static_cast<std::size_t>(n), std::uint8_t{0});
+    cp.static_unconnected.assign(static_cast<std::size_t>(n), std::uint8_t{0});
     for (int ci = 0; ci < n; ++ci) {
-        const auto& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+        const auto orig_idx = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        const auto& part = board.parts[orig_idx];
+        const bool static_unc = is_static_unconnected_part(board, cp.ids, orig_idx, &floorplan);
+        cp.static_unconnected[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(static_unc);
+        if (static_unc) {
+            cp.movable[static_cast<std::size_t>(ci)] = std::uint8_t{0};
+            continue;
+        }
         if (options.mode == PlacerMode::All) {
             cp.movable[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(!part.locked);
         } else if (options.mode == PlacerMode::Missing) {
             if (reference_board != nullptr) {
-                const auto it = ref_parts.find(part.ref);
+                const auto it = ref_parts.find(cp.ids.parts[orig_idx].key);
                 if (it != ref_parts.end()) {
                     const PlacerPart& rp = *it->second;
                     cp.movable[static_cast<std::size_t>(ci)] = static_cast<std::uint8_t>(
@@ -1253,7 +1305,7 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         }
     }
 
-    cp.decoupling = resolve_decoupling(board, floorplan);
+    cp.decoupling = resolve_decoupling(board, floorplan, cp.ids);
     if (!cp.decoupling.empty()) cp.part_decoupling.assign(static_cast<std::size_t>(n), -1);
     for (std::size_t k = 0; k < cp.decoupling.size(); ++k) {
         DecouplingTerm& term = cp.decoupling[k];
@@ -1325,8 +1377,8 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         cb.spec_idx = si;
         cb.is_member.assign(static_cast<std::size_t>(n), std::uint8_t{0});
         for (int ci = 0; ci < n; ++ci) {
-            const auto& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
-            if (floorplan_block_selects(blk, part.ref, part.sheet_name, part.group_names)) {
+            const auto orig_idx = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+            if (floorplan_block_selects_part(blk, orig_idx, board, cp.ids)) {
                 cb.members.push_back(ci);
                 cb.is_member[static_cast<std::size_t>(ci)] = std::uint8_t{1};
                 cp.part_blocks[static_cast<std::size_t>(ci)].push_back(bi_idx);
@@ -1480,16 +1532,12 @@ double evaluate_full_objective(
 
     // Opt-in soft channel-array slot penalty (plan item 195).
     if (resolved_arrays && !resolved_arrays->empty()) {
-        std::map<std::string, int> ref_to_orig;
-        for (int orig_i = 0; orig_i < static_cast<int>(board.parts.size()); ++orig_i) {
-            ref_to_orig[board.parts[static_cast<std::size_t>(orig_i)].ref] = orig_i;
-        }
         for (const auto& arr : *resolved_arrays) {
             if (arr.mode != ChannelArrayMode::Soft || arr.soft_weight <= 0.0) continue;
             for (const auto& slot : arr.slots) {
-                const auto it = ref_to_orig.find(slot.ref);
-                if (it == ref_to_orig.end()) continue;
-                const auto& part = board.parts[static_cast<std::size_t>(it->second)];
+                const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                if (m.kind != PartMatchKind::Unique) continue;
+                const auto& part = board.parts[m.index];
                 const Vec2 target = arr.resolved_origin_um + slot.local_slot_offset_um;
                 obj += 0.5 * arr.soft_weight * norm(part.pos_um - target);
                 const double adiff =
@@ -1816,17 +1864,27 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     // An attachment applies as soon as both parts have a pose. Check either
     // endpoint again on each later move, including blocker relocation.
     if (!cp.connector_constraints.part_rules.empty()) {
+        const auto orig_ci = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
         FloorplanSpec applicable;
         for (const auto& r : cp.connector_constraints.part_rules) {
-            if (r.ref != part.ref && r.attach_to_part != part.ref) continue;
-            const auto other = cp.constraint_parts.find(r.ref == part.ref ? r.attach_to_part : r.ref);
-            if (other != cp.constraint_parts.end() && !active_mask[other->second]) {
-                if (r.ref != part.ref) continue;
-                applicable.part_rules.push_back(r);
-                applicable.part_rules.back().attach_to_part.clear();
-            } else {
-                applicable.part_rules.push_back(r);
+            const PartMatch m_ref = resolve_part_selector(cp.ids, r.ref);
+            const PartMatch m_att = r.attach_to_part.empty()
+                                        ? PartMatch{}
+                                        : resolve_part_selector(cp.ids, r.attach_to_part);
+            const bool is_ref = (m_ref.kind == PartMatchKind::Unique && m_ref.index == orig_ci);
+            const bool is_att = (m_att.kind == PartMatchKind::Unique && m_att.index == orig_ci);
+            if (!is_ref && !is_att) continue;
+            const PartMatch& other_m = is_ref ? m_att : m_ref;
+            if (other_m.kind == PartMatchKind::Unique) {
+                const auto other = cp.constraint_parts.find(other_m.index);
+                if (other != cp.constraint_parts.end() && !active_mask[other->second]) {
+                    if (!is_ref) continue;
+                    applicable.part_rules.push_back(r);
+                    applicable.part_rules.back().attach_to_part.clear();
+                    continue;
+                }
             }
+            applicable.part_rules.push_back(r);
         }
         if (!applicable.part_rules.empty() && !evaluate_part_floorplan_rules(board, applicable).ok) return false;
     }
@@ -1845,7 +1903,7 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     // 5. Hard fences (member must stay inside; non-member must stay outside exclusive fence).
     for (const auto& cb : cp.blocks) {
         const auto& blk = floorplan.blocks[static_cast<std::size_t>(cb.spec_idx)];
-        if (!blk.hard_fence_um) continue;
+        if (!blk.hard_fence_um || cb.members.empty()) continue;
         const Box fb = blk.hard_fence_um->to_box();
         if (cb.is_member[static_cast<std::size_t>(ci)]) {
             if (!box_inside_box(cw, fb)) return false;
@@ -2111,7 +2169,7 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
             std::vector<Obstacle> obstacles;
             for (const auto& cb : cp.blocks) {
                 const auto& blk = floorplan.blocks[static_cast<std::size_t>(cb.spec_idx)];
-                if (!blk.hard_fence_um) continue;
+                if (!blk.hard_fence_um || cb.members.empty()) continue;
                 const Box fence = blk.hard_fence_um->to_box();
                 if (cb.is_member[static_cast<std::size_t>(ci)]) {
                     domain.x0 = std::max(domain.x0, fence.x0 - cw.x0);
@@ -2776,6 +2834,220 @@ bool PlacerBoard::has_valid_outline() const {
         if (!is_finite_vec(p)) return false;
     }
     return std::abs(polygon_signed_area(outline_um)) > kCoordEps;
+}
+
+std::string format_uuid_list(const std::vector<std::string>& uuids) {
+    std::string out;
+    for (std::size_t i = 0; i < uuids.size(); ++i) {
+        if (i > 0) out += ", ";
+        out += uuids[i];
+    }
+    return out;
+}
+
+bool placer_part_has_connected_pad(const PlacerPart& part) {
+    for (const auto& pin : part.pins) {
+        if (!pin.net_name.empty()) return true;
+    }
+    return false;
+}
+
+PlacerIdentityTable resolve_placer_identities(const PlacerBoard& board) {
+    PlacerIdentityTable table;
+    const std::size_t n = board.parts.size();
+    table.parts.resize(n);
+
+    std::map<std::string, std::size_t> uuid_counts;
+    std::map<std::string, std::size_t> ref_counts;
+    bool any_shared_or_empty_ref = false;
+    for (const auto& p : board.parts) {
+        if (!p.uuid.empty()) ++uuid_counts[p.uuid];
+        if (p.ref.empty()) {
+            any_shared_or_empty_ref = true;
+        } else {
+            if (++ref_counts[p.ref] > 1) any_shared_or_empty_ref = true;
+        }
+    }
+    const bool expect_uuids = board.from_kicad_pcb || !uuid_counts.empty() || any_shared_or_empty_ref;
+
+    std::vector<std::size_t> file_order(n);
+    std::iota(file_order.begin(), file_order.end(), std::size_t{0});
+    std::sort(file_order.begin(), file_order.end(), [&](std::size_t a, std::size_t b) {
+        const std::size_t oa = board.parts[a].source_order.value_or(a);
+        const std::size_t ob = board.parts[b].source_order.value_or(b);
+        if (oa != ob) return oa < ob;
+        return a < b;
+    });
+
+    std::map<std::string, std::size_t> ref_occ;
+    for (std::size_t idx : file_order) {
+        const auto& p = board.parts[idx];
+        auto& id = table.parts[idx];
+        id.shared_or_empty_ref = p.ref.empty() || ref_counts[p.ref] > 1;
+        const bool unique_uuid = !p.uuid.empty() && uuid_counts[p.uuid] == 1;
+        const std::size_t occ = ++ref_occ[p.ref];
+
+        if (unique_uuid) {
+            id.key = p.uuid;
+            id.used_fallback = false;
+        } else if (!expect_uuids) {
+            id.key = "ref:" + p.ref;
+            id.used_fallback = false;
+        } else {
+            id.used_fallback = true;
+            id.fallback_reason = p.uuid.empty() ? "missing_uuid" : "duplicate_uuid";
+            const std::string label = p.ref.empty() ? "<empty>" : p.ref;
+            std::string base = "fallback:" + label + "#" + std::to_string(occ);
+            while (uuid_counts.count(base) > 0 || table.key_to_idx.count(base) > 0) {
+                base += "_";
+            }
+            id.key = std::move(base);
+            const std::size_t order_1based = p.source_order.value_or(idx) + 1;
+            if (p.uuid.empty()) {
+                table.identity_notes.push_back(
+                    "Part '" + label + "' (file order " + std::to_string(order_1based) +
+                    ") has no UUID; using fallback key '" + id.key +
+                    "' from reference and file order.");
+            } else {
+                table.identity_notes.push_back(
+                    "Part '" + label + "' (file order " + std::to_string(order_1based) +
+                    ") shares duplicate UUID '" + p.uuid + "'; using fallback key '" + id.key +
+                    "' from reference and file order.");
+            }
+        }
+
+        if (!id.shared_or_empty_ref) {
+            id.display = p.ref;
+        } else if (!p.ref.empty()) {
+            id.display = p.ref + " [" + id.key + "]";
+        } else {
+            id.display = id.key;
+        }
+
+        table.key_to_idx[id.key] = idx;
+        if (!p.ref.empty()) table.ref_to_indices[p.ref].push_back(idx);
+        if (!p.uuid.empty()) table.uuid_to_indices[p.uuid].push_back(idx);
+    }
+
+    auto sort_by_key = [&](std::vector<std::size_t>& indices) {
+        std::sort(indices.begin(), indices.end(), [&](std::size_t a, std::size_t b) {
+            if (table.parts[a].key != table.parts[b].key) {
+                return table.parts[a].key < table.parts[b].key;
+            }
+            return a < b;
+        });
+    };
+    for (auto& [r, vec] : table.ref_to_indices) sort_by_key(vec);
+    for (auto& [u, vec] : table.uuid_to_indices) sort_by_key(vec);
+    return table;
+}
+
+PartMatch resolve_part_selector(const PlacerIdentityTable& table, std::string_view selector) {
+    PartMatch out;
+    if (selector.empty()) return out;
+
+    const std::string key(selector);
+    if (const auto uit = table.uuid_to_indices.find(key); uit != table.uuid_to_indices.end()) {
+        if (uit->second.size() == 1) {
+            out.kind = PartMatchKind::Unique;
+            out.index = uit->second[0];
+            out.matches = uit->second;
+            out.match_uuids = {table.parts[out.index].key};
+            return out;
+        }
+        if (uit->second.size() > 1) {
+            out.kind = PartMatchKind::Ambiguous;
+            out.matches = uit->second;
+            for (std::size_t idx : uit->second) out.match_uuids.push_back(table.parts[idx].key);
+            return out;
+        }
+    }
+
+    if (const auto kit = table.key_to_idx.find(key); kit != table.key_to_idx.end()) {
+        out.kind = PartMatchKind::Unique;
+        out.index = kit->second;
+        out.matches = {kit->second};
+        out.match_uuids = {table.parts[kit->second].key};
+        return out;
+    }
+
+    if (const auto rit = table.ref_to_indices.find(key); rit != table.ref_to_indices.end()) {
+        if (rit->second.size() == 1) {
+            out.kind = PartMatchKind::Unique;
+            out.index = rit->second[0];
+            out.matches = rit->second;
+            out.match_uuids = {table.parts[out.index].key};
+            return out;
+        }
+        if (rit->second.size() > 1) {
+            out.kind = PartMatchKind::Ambiguous;
+            out.matches = rit->second;
+            for (std::size_t idx : rit->second) out.match_uuids.push_back(table.parts[idx].key);
+            return out;
+        }
+    }
+
+    return out;
+}
+
+bool is_part_explicitly_requested_by_floorplan(const PlacerBoard& /*board*/,
+                                               const PlacerIdentityTable& ids,
+                                               std::size_t part_idx,
+                                               const FloorplanSpec& floorplan) {
+    auto matches_this = [&](const std::string& sel) {
+        const PartMatch m = resolve_part_selector(ids, sel);
+        return m.kind == PartMatchKind::Unique && m.index == part_idx;
+    };
+    for (const auto& blk : floorplan.blocks) {
+        for (const auto& r : blk.refs) {
+            if (matches_this(r)) return true;
+        }
+    }
+    for (const auto& c : floorplan.connectors) {
+        if (matches_this(c.ref)) return true;
+    }
+    for (const auto& pr : floorplan.part_rules) {
+        if (matches_this(pr.ref)) return true;
+    }
+    for (const auto& ca : floorplan.channel_arrays) {
+        for (const auto& sl : ca.slices) {
+            for (const auto& r : sl.refs) {
+                if (matches_this(r)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool is_static_unconnected_part(const PlacerBoard& board,
+                                const PlacerIdentityTable& ids,
+                                std::size_t part_idx,
+                                const FloorplanSpec* floorplan) {
+    if (part_idx >= board.parts.size() || part_idx >= ids.parts.size()) return false;
+    if (!ids.parts[part_idx].shared_or_empty_ref) return false;
+    if (placer_part_has_connected_pad(board.parts[part_idx])) return false;
+    if (floorplan != nullptr &&
+        is_part_explicitly_requested_by_floorplan(board, ids, part_idx, *floorplan)) {
+        return false;
+    }
+    return true;
+}
+
+std::vector<std::uint8_t> classify_movable_mask(const PlacerBoard& board, PlacerMode mode,
+                                                const FloorplanSpec* floorplan) {
+    const std::size_t n = board.parts.size();
+    std::vector<std::uint8_t> mask(n, std::uint8_t{0});
+    if (mode == PlacerMode::Off) return mask;
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto& part = board.parts[i];
+        if (part.locked) continue;
+        if (is_static_unconnected_part(board, ids, i, floorplan)) continue;
+        if (mode == PlacerMode::All || !is_part_on_board(board, part)) {
+            mask[i] = std::uint8_t{1};
+        }
+    }
+    return mask;
 }
 
 // --- Floorplan JSON parser & validators ---
@@ -3928,40 +4200,75 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         res.diagnostics.push_back({std::move(code), std::move(block_name), std::move(detail), fatal});
     };
 
-    std::map<std::string, int> ref_to_idx;
-    for (int i = 0; i < static_cast<int>(board.parts.size()); ++i) {
-        ref_to_idx[board.parts[static_cast<std::size_t>(i)].ref] = i;
-    }
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
 
     for (const auto& c : spec.connectors) {
-        if (!ref_to_idx.contains(c.ref)) {
+        const PartMatch m = resolve_part_selector(ids, c.ref);
+        if (m.kind == PartMatchKind::NotFound) {
             add_diag("unresolved_ref", "", "unknown connector '" + c.ref + "'");
+        } else if (m.kind == PartMatchKind::Ambiguous) {
+            add_diag("ambiguous_ref", "",
+                     "connector rule for shared reference '" + c.ref +
+                         "' is ambiguous and applied to no part; conflicting UUIDs: " +
+                         format_uuid_list(m.match_uuids),
+                     /*fatal=*/false);
         } else if (c.edge != "none") {
-            const auto& p = board.parts[static_cast<std::size_t>(ref_to_idx.at(c.ref))];
+            const auto& p = board.parts[m.index];
             if (!p.locked && p.pins.empty() && (options.mode == PlacerMode::All ||
                 (options.mode == PlacerMode::Missing && !is_part_on_board(board, p)))) {
                 add_diag("missing_copper", "", "connector '" + c.ref + "' has no copper pads");
             }
         }
     }
-    std::vector<std::set<std::string>> block_member_sets(spec.blocks.size());
 
-    // 1. Resolve part selectors and flag unresolved refs/globs/sheets/groups.
+    for (std::size_t i = 0; i < spec.part_rules.size(); ++i) {
+        const auto& pr = spec.part_rules[i];
+        const PartMatch rm = resolve_part_selector(ids, pr.ref);
+        if (rm.kind == PartMatchKind::Ambiguous) {
+            add_diag("ambiguous_ref", "",
+                     "part_rules[" + std::to_string(i) + "] for shared reference '" + pr.ref +
+                         "' is ambiguous and applied to no part; conflicting UUIDs: " +
+                         format_uuid_list(rm.match_uuids),
+                     /*fatal=*/false);
+        }
+        if (!pr.attach_to_part.empty()) {
+            const PartMatch am = resolve_part_selector(ids, pr.attach_to_part);
+            if (am.kind == PartMatchKind::Ambiguous) {
+                add_diag("ambiguous_ref", "",
+                         "part_rules[" + std::to_string(i) + "] attach_to_part '" + pr.attach_to_part +
+                             "' is ambiguous and applied to no part; conflicting UUIDs: " +
+                             format_uuid_list(am.match_uuids),
+                         /*fatal=*/false);
+            }
+        }
+    }
+
+    std::vector<std::set<std::size_t>> block_member_indices(spec.blocks.size());
+
+    // 1. Resolve part selectors and flag unresolved/ambiguous refs, globs, sheets, and groups.
     for (std::size_t bi = 0; bi < spec.blocks.size(); ++bi) {
         const auto& blk = spec.blocks[bi];
         for (const auto& r : blk.refs) {
-            if (ref_to_idx.find(r) == ref_to_idx.end()) {
+            const PartMatch m = resolve_part_selector(ids, r);
+            if (m.kind == PartMatchKind::NotFound) {
                 add_diag("unresolved_ref", blk.name,
                          "block '" + blk.name + "' references unknown part '" + r + "'");
+            } else if (m.kind == PartMatchKind::Ambiguous) {
+                add_diag("ambiguous_ref", blk.name,
+                         "block '" + blk.name + "' references shared reference '" + r +
+                             "' (ambiguous; applied to no part; conflicting UUIDs: " +
+                             format_uuid_list(m.match_uuids) + ")",
+                         /*fatal=*/false);
             } else {
-                block_member_sets[bi].insert(r);
+                block_member_indices[bi].insert(m.index);
             }
         }
         for (const auto& g : blk.ref_globs) {
             int hits = 0;
-            for (const auto& p : board.parts) {
-                if (glob_match(g, p.ref, false)) {
-                    block_member_sets[bi].insert(p.ref);
+            for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+                const auto& p = board.parts[pi];
+                if (!p.ref.empty() && glob_match(g, p.ref, false)) {
+                    block_member_indices[bi].insert(pi);
                     ++hits;
                 }
             }
@@ -3972,9 +4279,10 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         }
         for (const auto& sh : blk.sheet_names) {
             int hits = 0;
-            for (const auto& p : board.parts) {
+            for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+                const auto& p = board.parts[pi];
                 if (!p.sheet_name.empty() && glob_match(sh, p.sheet_name, false)) {
-                    block_member_sets[bi].insert(p.ref);
+                    block_member_indices[bi].insert(pi);
                     ++hits;
                 }
             }
@@ -3985,10 +4293,11 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         }
         for (const auto& gn : blk.group_names) {
             int hits = 0;
-            for (const auto& p : board.parts) {
+            for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+                const auto& p = board.parts[pi];
                 for (const auto& pg : p.group_names) {
                     if (glob_match(gn, pg, false)) {
-                        block_member_sets[bi].insert(p.ref);
+                        block_member_indices[bi].insert(pi);
                         ++hits;
                         break;
                     }
@@ -3999,8 +4308,10 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
                          "block '" + blk.name + "' group_name '" + gn + "' matched no parts");
             }
         }
-        res.resolved_block_members[bi].assign(block_member_sets[bi].begin(),
-                                              block_member_sets[bi].end());
+        for (std::size_t pi : block_member_indices[bi]) {
+            res.resolved_block_members[bi].push_back(ids.parts[pi].display);
+        }
+        std::sort(res.resolved_block_members[bi].begin(), res.resolved_block_members[bi].end());
     }
 
     const Box ob = board.outline_bbox();
@@ -4008,7 +4319,7 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
     // 2. Hard-fence capacity, single-part fit, and fixed-part conflicts.
     for (std::size_t bi = 0; bi < spec.blocks.size(); ++bi) {
         const auto& blk = spec.blocks[bi];
-        if (!blk.hard_fence_um) continue;
+        if (!blk.hard_fence_um || block_member_indices[bi].empty()) continue;
         const Box fb = blk.hard_fence_um->to_box();
         if (!boxes_strictly_overlap(fb, ob)) {
             add_diag("fence_outside_outline", blk.name,
@@ -4022,8 +4333,8 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         double front_area = 0.0;
         double back_area = 0.0;
         double flex_area = 0.0;
-        for (const auto& ref : res.resolved_block_members[bi]) {
-            const auto& part = board.parts[static_cast<std::size_t>(ref_to_idx[ref])];
+        for (std::size_t pi : block_member_indices[bi]) {
+            const auto& part = board.parts[pi];
             const double pw = part.local_courtyard_um.x1 - part.local_courtyard_um.x0;
             const double ph = part.local_courtyard_um.y1 - part.local_courtyard_um.y0;
             bool fits_any_rot = false;
@@ -4037,7 +4348,7 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             }
             if (!fits_any_rot) {
                 add_diag("member_too_large_for_fence", blk.name,
-                         "part '" + part.ref + "' courtyard exceeds hard fence of block '" +
+                         "part '" + ids.parts[pi].display + "' courtyard exceeds hard fence of block '" +
                              blk.name + "' in all permitted rotations");
             }
             const double eff_area = pw * ph;
@@ -4063,20 +4374,22 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         }
 
         // Fixed/locked part conflicts with hard fences.
-        for (const auto& part : board.parts) {
+        for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+            const auto& part = board.parts[pi];
             const bool is_fixed =
-                part.locked || (options.mode == PlacerMode::Off) ||
+                part.locked || is_static_unconnected_part(board, ids, pi, &spec) ||
+                (options.mode == PlacerMode::Off) ||
                 (options.mode == PlacerMode::Missing && is_part_on_board(board, part));
             if (!is_fixed) continue;
-            const bool is_mem = block_member_sets[bi].count(part.ref) > 0;
+            const bool is_mem = block_member_indices[bi].count(pi) > 0;
             const Box pcw = placer_part_courtyard_world(part);
             if (is_mem && !box_inside_box(pcw, fb)) {
                 add_diag("fixed_part_fence_conflict", blk.name,
-                         "fixed/locked member '" + part.ref +
+                         "fixed/locked member '" + ids.parts[pi].display +
                              "' lies outside hard fence of block '" + blk.name + "'");
             } else if (!is_mem && blk.hard_fence_exclusive && boxes_strictly_overlap(pcw, fb)) {
                 add_diag("fixed_part_fence_conflict", blk.name,
-                         "fixed/locked non-member '" + part.ref +
+                         "fixed/locked non-member '" + ids.parts[pi].display +
                              "' intrudes into exclusive hard fence of block '" + blk.name + "'");
             }
         }
@@ -4084,27 +4397,27 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
 
     // 3. Mutually contradictory hard fences.
     for (std::size_t i = 0; i < spec.blocks.size(); ++i) {
-        if (!spec.blocks[i].hard_fence_um) continue;
+        if (!spec.blocks[i].hard_fence_um || block_member_indices[i].empty()) continue;
         const Box fi = spec.blocks[i].hard_fence_um->to_box();
         for (std::size_t j = i + 1; j < spec.blocks.size(); ++j) {
-            if (!spec.blocks[j].hard_fence_um) continue;
+            if (!spec.blocks[j].hard_fence_um || block_member_indices[j].empty()) continue;
             const Box fj = spec.blocks[j].hard_fence_um->to_box();
             const bool fences_overlap = boxes_strictly_overlap(fi, fj);
 
             // Shared member in disjoint fences is impossible.
-            std::vector<std::string> shared;
-            std::set_intersection(block_member_sets[i].begin(), block_member_sets[i].end(),
-                                  block_member_sets[j].begin(), block_member_sets[j].end(),
+            std::vector<std::size_t> shared;
+            std::set_intersection(block_member_indices[i].begin(), block_member_indices[i].end(),
+                                  block_member_indices[j].begin(), block_member_indices[j].end(),
                                   std::back_inserter(shared));
             if (!shared.empty() && !fences_overlap) {
                 add_diag("contradictory_hard_fences", spec.blocks[i].name,
-                         "part '" + shared.front() + "' belongs to disjoint hard fences '" +
+                         "part '" + ids.parts[shared.front()].display + "' belongs to disjoint hard fences '" +
                              spec.blocks[i].name + "' and '" + spec.blocks[j].name + "'");
             }
             // Overlapping exclusive fences with non-identical membership contradict exclusivity.
             if (fences_overlap &&
                 (spec.blocks[i].hard_fence_exclusive || spec.blocks[j].hard_fence_exclusive) &&
-                block_member_sets[i] != block_member_sets[j]) {
+                block_member_indices[i] != block_member_indices[j]) {
                 // Check whether either block has a member that cannot fit in the non-overlapping
                 // remainder or simply reject overlapping exclusive fences cleanly.
                 add_diag("contradictory_hard_fences", spec.blocks[i].name,
@@ -4156,6 +4469,20 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
 
     // 6. Channel-array resolution feasibility (plan item 195).
     if (!spec.channel_arrays.empty()) {
+        for (const auto& ca : spec.channel_arrays) {
+            for (const auto& sl : ca.slices) {
+                for (const auto& r : sl.refs) {
+                    const PartMatch m = resolve_part_selector(ids, r);
+                    if (m.kind == PartMatchKind::Ambiguous) {
+                        add_diag("ambiguous_ref", ca.name,
+                                 "channel_array '" + ca.name + "' references shared reference '" + r +
+                                     "' (ambiguous; applied to no part; conflicting UUIDs: " +
+                                     format_uuid_list(m.match_uuids) + ")",
+                                 /*fatal=*/false);
+                    }
+                }
+            }
+        }
         std::vector<ResolvedChannelArray> resolved;
         std::string ca_err;
         if (!resolve_channel_arrays(board, spec, options, resolved, &ca_err)) {
@@ -4230,32 +4557,30 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
         }
     }
 
-    std::set<std::string> refs;
-    for (const auto& part : board.parts) {
-        if (part.ref.empty()) return fail("part has empty refdes");
-        if (!refs.insert(part.ref).second) {
-            return fail("duplicate part refdes '" + part.ref + "'");
-        }
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+        const auto& part = board.parts[pi];
+        const std::string& label = ids.parts[pi].display;
         if (!is_finite_vec(part.pos_um) || !std::isfinite(part.angle_deg)) {
-            return fail("part '" + part.ref + "' has non-finite pose");
+            return fail("part '" + label + "' has non-finite pose");
         }
         if (!is_finite_box(part.local_body_um) || !is_finite_box(part.local_copper_um)) {
-            return fail("part '" + part.ref + "' has non-finite body or copper bounds");
+            return fail("part '" + label + "' has non-finite body or copper bounds");
         }
         if (!is_finite_box(part.local_courtyard_um) ||
             part.local_courtyard_um.x1 < part.local_courtyard_um.x0 ||
             part.local_courtyard_um.y1 < part.local_courtyard_um.y0) {
-            return fail("part '" + part.ref + "' has invalid local_courtyard_um");
+            return fail("part '" + label + "' has invalid local_courtyard_um");
         }
         for (const auto& lko : part.local_keepouts_um) {
             if (!is_finite_box(lko) || lko.x1 < lko.x0 || lko.y1 < lko.y0) {
-                return fail("part '" + part.ref + "' has invalid local_keepouts_um");
+                return fail("part '" + label + "' has invalid local_keepouts_um");
             }
         }
         for (const auto& pin : part.pins) {
             if (!is_finite_vec(pin.local_pos_um) || !std::isfinite(pin.pad_radius_um) ||
                 pin.pad_radius_um < 0.0) {
-                return fail("part '" + part.ref + "' pin '" + pin.name + "' has invalid geometry");
+                return fail("part '" + label + "' pin '" + pin.name + "' has invalid geometry");
             }
         }
     }
@@ -4309,11 +4634,10 @@ bool is_part_on_board(const PlacerBoard& board, const PlacerPart& part) {
 std::vector<std::string> classify_movable_parts(const PlacerBoard& board, PlacerMode mode) {
     std::vector<std::string> refs;
     if (mode == PlacerMode::Off) return refs;
-    for (const auto& part : board.parts) {
-        if (part.locked) continue;
-        if (mode == PlacerMode::All || !is_part_on_board(board, part)) {
-            refs.push_back(part.ref);
-        }
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    const std::vector<std::uint8_t> mask = classify_movable_mask(board, mode);
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        if (mask[i]) refs.push_back(ids.parts[i].display);
     }
     std::sort(refs.begin(), refs.end());
     return refs;
@@ -4321,18 +4645,22 @@ std::vector<std::string> classify_movable_parts(const PlacerBoard& board, Placer
 
 void withhold_movable_coordinates(PlacerBoard& board, PlacerMode mode) {
     if (mode == PlacerMode::Off || board.parts.empty()) return;
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    const std::vector<std::uint8_t> mask = classify_movable_mask(board, mode);
     std::vector<int> movable_indices;
     for (int i = 0; i < static_cast<int>(board.parts.size()); ++i) {
-        const auto& part = board.parts[static_cast<std::size_t>(i)];
-        if (part.locked) continue;
-        if (mode == PlacerMode::All || !is_part_on_board(board, part)) {
+        if (mask[static_cast<std::size_t>(i)]) {
             movable_indices.push_back(i);
         }
     }
     if (movable_indices.empty()) return;
     std::sort(movable_indices.begin(), movable_indices.end(), [&](int a, int b) {
-        return board.parts[static_cast<std::size_t>(a)].ref <
-               board.parts[static_cast<std::size_t>(b)].ref;
+        const auto sa = static_cast<std::size_t>(a);
+        const auto sb = static_cast<std::size_t>(b);
+        if (board.parts[sa].ref != board.parts[sb].ref) {
+            return board.parts[sa].ref < board.parts[sb].ref;
+        }
+        return ids.parts[sa].key < ids.parts[sb].key;
     });
 
     const Box ob = board.outline_bbox();
@@ -4360,7 +4688,8 @@ void withhold_movable_coordinates(PlacerBoard& board, PlacerMode mode) {
 
 double compute_decoupling_cost(const PlacerBoard& board, const FloorplanSpec& floorplan) {
     double cost = 0.0;
-    for (const DecouplingTerm& term : resolve_decoupling(board, floorplan)) cost += decoupling_cost(board, term);
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    for (const DecouplingTerm& term : resolve_decoupling(board, floorplan, ids)) cost += decoupling_cost(board, term);
     return cost;
 }
 
@@ -4426,16 +4755,20 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
 
     // 1. Check locked / fixed parts did not move against reference_board.
     if (reference_board != nullptr) {
+        const PlacerIdentityTable ref_ids = resolve_placer_identities(*reference_board);
         std::map<std::string, const PlacerPart*> ref_parts;
-        for (const auto& rp : reference_board->parts) ref_parts[rp.ref] = &rp;
+        for (std::size_t i = 0; i < reference_board->parts.size(); ++i) {
+            ref_parts[ref_ids.parts[i].key] = &reference_board->parts[i];
+        }
         for (int ci = 0; ci < n; ++ci) {
-            const auto& part =
-                board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
-            const auto it = ref_parts.find(part.ref);
+            const auto orig_idx = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+            const auto& part = board.parts[orig_idx];
+            const auto it = ref_parts.find(cp.ids.parts[orig_idx].key);
             if (it == ref_parts.end()) continue;
             const PlacerPart& rp = *it->second;
             const bool must_stay_fixed =
-                rp.locked || (options.mode == PlacerMode::Off) ||
+                rp.locked || cp.static_unconnected[static_cast<std::size_t>(ci)] != 0 ||
+                (options.mode == PlacerMode::Off) ||
                 (options.mode == PlacerMode::Missing && is_part_on_board(*reference_board, rp));
             if (must_stay_fixed) {
                 const bool moved =
@@ -4445,8 +4778,9 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                               normalize_angle_deg(rp.angle_deg)) > 1e-9) ||
                     (part.side != rp.side);
                 if (moved) {
-                    add_v(PlacerViolationKind::LockedPartMoved, part.ref, "",
-                          "fixed/locked part '" + part.ref + "' moved from reference pose");
+                    const std::string& label = cp.ids.parts[orig_idx].display;
+                    add_v(PlacerViolationKind::LockedPartMoved, label, "",
+                          "fixed/locked part '" + label + "' moved from reference pose");
                 }
             }
         }
@@ -4463,8 +4797,9 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
 
     // 2. Per-part checks: outline, cutouts, board keepouts, hard fences.
     for (int ci = 0; ci < n; ++ci) {
-        const auto& part =
-            board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        const auto& part = board.parts[orig_i];
+        const std::string& label = cp.ids.parts[orig_i].display;
         const Box& cw = world_cw[static_cast<std::size_t>(ci)];
 
         const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
@@ -4479,15 +4814,15 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 const Vec2 wp = placer_part_pin_world(part, pin);
                 if (!pad_oob && !pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) {
                     pad_oob = true;
-                    add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
-                          "pad '" + pin.name + "' of '" + part.ref + "' lies outside board outline");
+                    add_v(PlacerViolationKind::OutOfBounds, label, "",
+                          "pad '" + pin.name + "' of '" + label + "' lies outside board outline");
                 }
                 if (!pad_cut) {
                     for (const auto& cut : board.cutouts_um) {
                         if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) {
                             pad_cut = true;
-                            add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
-                                  "pad '" + pin.name + "' of '" + part.ref + "' collides with board cutout");
+                            add_v(PlacerViolationKind::CutoutCollision, label, "",
+                                  "pad '" + pin.name + "' of '" + label + "' collides with board cutout");
                             break;
                         }
                     }
@@ -4504,7 +4839,7 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
             std::any_of(connector->second.fallbacks.begin(), connector->second.fallbacks.end(),
                         [&](const ConnectorRule& rule) { return connector_pose_ok(board, part, rule, cw); });
         if (!connector_ok) {
-            add_v(PlacerViolationKind::ClearanceViolation, part.ref, "",
+            add_v(PlacerViolationKind::ClearanceViolation, label, "",
                   part.copper_bounds_complete
                       ? "connector violates the required edge, angle or copper clearance"
                       : "unsupported pad geometry prevents the connector clearance check");
@@ -4512,23 +4847,23 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         if (!pad_oob && (edge_rule > 0.0 || (!at_edge && !fixed_connector && !part.allow_body_overhang &&
             (part.pins.empty() || options.require_courtyard_in_outline)))) {
             if (!box_inside_polygon(cw, board.outline_um, edge_margin)) {
-                add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
+                add_v(PlacerViolationKind::OutOfBounds, label, "",
                       box_inside_polygon(cw, board.outline_um, 0.0)
-                          ? "gap between the courtyard of '" + part.ref + "' and the board edge is less than " +
+                          ? "gap between the courtyard of '" + label + "' and the board edge is less than " +
                                 gap_text(edge_margin)
-                          : "courtyard of '" + part.ref + "' extends outside board outline");
+                          : "courtyard of '" + label + "' extends outside board outline");
             }
         }
         if (!pad_cut) {
             for (const auto& cut : board.cutouts_um) {
                 if (box_intersects_polygon(cw, cut)) {
-                    add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
-                          "courtyard of '" + part.ref + "' intersects board cutout");
+                    add_v(PlacerViolationKind::CutoutCollision, label, "",
+                          "courtyard of '" + label + "' intersects board cutout");
                     break;
                 }
                 if (box_near_polygon(cw, cut, edge_rule)) {
-                    add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
-                          "gap between the courtyard of '" + part.ref + "' and a board cutout is less than " +
+                    add_v(PlacerViolationKind::CutoutCollision, label, "",
+                          "gap between the courtyard of '" + label + "' and a board cutout is less than " +
                               gap_text(edge_rule));
                     break;
                 }
@@ -4537,22 +4872,22 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         for (const auto& ko : board.keepouts) {
             if (!keepout_applies_to_part(ko, part)) continue;
             if (part_hits_keepout(part, cw, ko)) {
-                add_v(PlacerViolationKind::KeepoutCollision, part.ref, ko.name,
-                      "part '" + part.ref + "' collides with keepout '" + ko.name + "'");
+                add_v(PlacerViolationKind::KeepoutCollision, label, ko.name,
+                      "part '" + label + "' collides with keepout '" + ko.name + "'");
             }
         }
         for (const auto& cb : cp.blocks) {
             const auto& blk = floorplan.blocks[static_cast<std::size_t>(cb.spec_idx)];
-            if (!blk.hard_fence_um) continue;
+            if (!blk.hard_fence_um || cb.members.empty()) continue;
             const Box fb = blk.hard_fence_um->to_box();
             if (cb.is_member[static_cast<std::size_t>(ci)]) {
                 if (!box_inside_box(cw, fb)) {
-                    add_v(PlacerViolationKind::HardFenceViolation, part.ref, blk.name,
-                          "member '" + part.ref + "' lies outside hard fence '" + blk.name + "'");
+                    add_v(PlacerViolationKind::HardFenceViolation, label, blk.name,
+                          "member '" + label + "' lies outside hard fence '" + blk.name + "'");
                 }
             } else if (blk.hard_fence_exclusive && boxes_strictly_overlap(cw, fb)) {
-                add_v(PlacerViolationKind::HardFenceViolation, part.ref, blk.name,
-                      "non-member '" + part.ref + "' intrudes into exclusive hard fence '" +
+                add_v(PlacerViolationKind::HardFenceViolation, label, blk.name,
+                      "non-member '" + label + "' intrudes into exclusive hard fence '" +
                           blk.name + "'");
             }
         }
@@ -4566,12 +4901,14 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
     }
 
     for (int ci = 0; ci < n; ++ci) {
-        const auto& pa =
-            board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        const auto& pa = board.parts[orig_i];
+        const std::string& label_a = cp.ids.parts[orig_i].display;
         const Box& ba = world_cw[static_cast<std::size_t>(ci)];
         for (int cj = ci + 1; cj < n; ++cj) {
-            const auto& pb =
-                board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(cj)])];
+            const auto orig_j = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(cj)]);
+            const auto& pb = board.parts[orig_j];
+            const std::string& label_b = cp.ids.parts[orig_j].display;
             const Box& bb = world_cw[static_cast<std::size_t>(cj)];
 
             if (pa.side != pb.side && options.check_opposite_side_pth_overlap) {
@@ -4597,13 +4934,19 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                         return false;
                     };
                     if (pth_overlaps_opposite(pa, bb) || pth_overlaps_opposite(pb, ba)) {
-                        add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref,
-                              "opposite-side PTH pad of '" + pa.ref + "' / '" + pb.ref +
+                        add_v(PlacerViolationKind::CourtyardOverlap, label_a, label_b,
+                              "opposite-side PTH pad of '" + label_a + "' / '" + label_b +
                                   "' violates opposite-side overlap margin");
                     }
                 }
             } else if (parts_share_side(pa, pb)) {
-                const double req_margin = placer_pair_gap_um(board, pa, pb, options);
+                double req_margin = placer_pair_gap_um(board, pa, pb, options);
+                const bool both_fixed_with_static =
+                    !cp.movable[static_cast<std::size_t>(ci)] &&
+                    !cp.movable[static_cast<std::size_t>(cj)] &&
+                    (cp.static_unconnected[static_cast<std::size_t>(ci)] ||
+                     cp.static_unconnected[static_cast<std::size_t>(cj)]);
+                if (both_fixed_with_static) req_margin = 0.0;
                 if (boxes_violate_margin(ba, bb, req_margin)) {
                     const bool overlap = boxes_strictly_overlap(ba, bb);
                     if (overlap) {
@@ -4611,11 +4954,11 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                             (std::min(ba.x1, bb.x1) - std::max(ba.x0, bb.x0)) *
                             (std::min(ba.y1, bb.y1) - std::max(ba.y0, bb.y0));
                     }
-                    const std::string who = "courtyards of '" + pa.ref + "' and '" + pb.ref + "'";
+                    const std::string who = "courtyards of '" + label_a + "' and '" + label_b + "'";
                     if (overlap) {
-                        add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref, who + " overlap");
+                        add_v(PlacerViolationKind::CourtyardOverlap, label_a, label_b, who + " overlap");
                     } else {
-                        add_v(PlacerViolationKind::CourtyardGap, pa.ref, pb.ref,
+                        add_v(PlacerViolationKind::CourtyardGap, label_a, label_b,
                               "gap between the " + who + " is " + gap_text(box_box_distance(ba, bb)) +
                                   ", less than " + gap_text(req_margin) + " (" +
                                   pair_gap_source(board, pa, pb, options) + ")");
@@ -4623,8 +4966,9 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 }
 
                 // Footprint-owned keepout checks (both directions).
-                auto check_lko = [&](const PlacerPart& owner, const std::vector<Box>& owner_kos,
-                                     const PlacerPart& intruder, const Box& intruder_cw) {
+                auto check_lko = [&](const std::string& owner_label, const std::vector<Box>& owner_kos,
+                                     const PlacerPart& intruder, const std::string& intruder_label,
+                                     const Box& intruder_cw) {
                     for (const Box& lko : owner_kos) {
                         bool hit = boxes_strictly_overlap(intruder_cw, lko);
                         if (!hit) {
@@ -4638,16 +4982,16 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                             }
                         }
                         if (hit) {
-                            add_v(PlacerViolationKind::KeepoutCollision, intruder.ref, owner.ref,
-                                  "part '" + intruder.ref +
-                                      "' intrudes into footprint keepout owned by '" + owner.ref +
+                            add_v(PlacerViolationKind::KeepoutCollision, intruder_label, owner_label,
+                                  "part '" + intruder_label +
+                                      "' intrudes into footprint keepout owned by '" + owner_label +
                                       "'");
                             break;
                         }
                     }
                 };
-                check_lko(pa, world_lko[static_cast<std::size_t>(ci)], pb, bb);
-                check_lko(pb, world_lko[static_cast<std::size_t>(cj)], pa, ba);
+                check_lko(label_a, world_lko[static_cast<std::size_t>(ci)], pb, label_b, bb);
+                check_lko(label_b, world_lko[static_cast<std::size_t>(cj)], pa, label_a, ba);
 
                 // Inter-net pad clearance checks.
                 if (!net_clr.empty()) {
@@ -4666,7 +5010,7 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                             const Vec2 w2 = placer_part_pin_world(pb, p2);
                             const double gap = norm(w1 - w2) - p1.pad_radius_um - p2.pad_radius_um;
                             if (gap < req - kCoordEps) {
-                                add_v(PlacerViolationKind::ClearanceViolation, pa.ref, pb.ref,
+                                add_v(PlacerViolationKind::ClearanceViolation, label_a, label_b,
                                       "pads of nets '" + p1.net_name + "' and '" + p2.net_name +
                                           "' violate inter-net clearance floor");
                                 clr_reported = true;
@@ -4692,7 +5036,7 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                     (ma[static_cast<std::size_t>(ci)] && mb[static_cast<std::size_t>(cj)]) ||
                     (mb[static_cast<std::size_t>(ci)] && ma[static_cast<std::size_t>(cj)]);
                 if (pair_matches && box_box_distance(ba, bb) < ka.min_distance_um - kCoordEps) {
-                    add_v(PlacerViolationKind::HardFenceViolation, pa.ref, pb.ref,
+                    add_v(PlacerViolationKind::HardFenceViolation, label_a, label_b,
                           "hard keep_away between '" + ka.block_a + "' and '" + ka.block_b +
                               "' violated");
                 }
@@ -4729,15 +5073,13 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     if (movable_count == 0) return true;
 
     std::vector<ResolvedChannelArray> resolved_arrays;
-    std::map<std::string, int> ref_to_canon;
+    std::map<std::size_t, int> orig_to_canon_map;
     if (!floorplan.channel_arrays.empty()) {
         if (!resolve_channel_arrays(board, floorplan, options, resolved_arrays, error)) {
             return false;
         }
         for (int ci = 0; ci < n; ++ci) {
-            ref_to_canon[board.parts[static_cast<std::size_t>(
-                cp.canon_to_orig[static_cast<std::size_t>(ci)])]
-                             .ref] = ci;
+            orig_to_canon_map[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])] = ci;
         }
     }
 
@@ -4834,8 +5176,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         if (arr.mode == ChannelArrayMode::Free) continue;
         if (!arr.requested_origin_um) continue;
         for (const auto& slot : arr.slots) {
-            const auto it = ref_to_canon.find(slot.ref);
-            if (it == ref_to_canon.end() || !cp.movable[static_cast<std::size_t>(it->second)]) {
+            const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+            if (m.kind != PartMatchKind::Unique) continue;
+            const auto it = orig_to_canon_map.find(m.index);
+            if (it == orig_to_canon_map.end() || !cp.movable[static_cast<std::size_t>(it->second)]) {
                 continue;
             }
             PlacerPart& p = board.parts[static_cast<std::size_t>(
@@ -4993,7 +5337,7 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
 
             // Repel non-member movable parts from exclusive hard fences.
-            if (blk.hard_fence_um && blk.hard_fence_exclusive) {
+            if (blk.hard_fence_um && blk.hard_fence_exclusive && !cb.members.empty()) {
                 const Box fb = blk.hard_fence_um->to_box();
                 for (int ci = 0; ci < n; ++ci) {
                     if (!cp.movable[static_cast<std::size_t>(ci)] ||
@@ -5090,8 +5434,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             if (arr.mode == ChannelArrayMode::Soft && arr.soft_weight > 0.0) {
                 const double kw = arr.soft_weight / (0.10 * cp.board_span);
                 for (const auto& slot : arr.slots) {
-                    const auto it = ref_to_canon.find(slot.ref);
-                    if (it == ref_to_canon.end() ||
+                    const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                    if (m.kind != PartMatchKind::Unique) continue;
+                    const auto it = orig_to_canon_map.find(m.index);
+                    if (it == orig_to_canon_map.end() ||
                         !cp.movable[static_cast<std::size_t>(it->second)]) {
                         continue;
                     }
@@ -5110,8 +5456,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                     double sx = 0.0, sy = 0.0;
                     int cnt = 0;
                     for (const auto& slot : arr.slots) {
-                        const auto it = ref_to_canon.find(slot.ref);
-                        if (it == ref_to_canon.end()) continue;
+                        const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                        if (m.kind != PartMatchKind::Unique) continue;
+                        const auto it = orig_to_canon_map.find(m.index);
+                        if (it == orig_to_canon_map.end()) continue;
                         const auto& p = board.parts[static_cast<std::size_t>(
                             cp.canon_to_orig[static_cast<std::size_t>(it->second)])];
                         sx += p.pos_um.x - slot.local_slot_offset_um.x;
@@ -5125,8 +5473,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 }
                 const double kw = 2.5 / (0.10 * cp.board_span);
                 for (const auto& slot : arr.slots) {
-                    const auto it = ref_to_canon.find(slot.ref);
-                    if (it == ref_to_canon.end() ||
+                    const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                    if (m.kind != PartMatchKind::Unique) continue;
+                    const auto it = orig_to_canon_map.find(m.index);
+                    if (it == orig_to_canon_map.end() ||
                         !cp.movable[static_cast<std::size_t>(it->second)]) {
                         continue;
                     }
@@ -5377,12 +5727,15 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
     CanonicalProblem cp = build_canonical_problem(board, floorplan, options, &staged_reference);
     const int n = static_cast<int>(board.parts.size());
 
-    // Save target poses from global placement, and index staged fallback poses.
+    // Save target poses from global placement, and index staged fallback poses by unique key.
     std::vector<Vec2> target_pos(static_cast<std::size_t>(n));
     std::vector<double> target_ang(static_cast<std::size_t>(n));
     std::vector<PlacerSide> target_side(static_cast<std::size_t>(n));
+    const PlacerIdentityTable staged_ids = resolve_placer_identities(staged_reference);
     std::map<std::string, PlacerPart> staged_map;
-    for (const auto& sp : staged_reference.parts) staged_map[sp.ref] = sp;
+    for (std::size_t i = 0; i < staged_reference.parts.size(); ++i) {
+        staged_map[staged_ids.parts[i].key] = staged_reference.parts[i];
+    }
 
     std::vector<std::uint8_t> active_mask(static_cast<std::size_t>(n), std::uint8_t{0});
     PlacementGrid index(cp);
@@ -5394,32 +5747,27 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
 
     std::vector<ResolvedChannelArray> resolved_arrays;
     std::vector<std::uint8_t> hard_array_member(static_cast<std::size_t>(n), std::uint8_t{0});
-    std::map<std::string, int> ref_to_canon;
     if (!floorplan.channel_arrays.empty()) {
         if (!resolve_channel_arrays(board, floorplan, options, resolved_arrays, error)) {
             return false;
         }
-        for (int ci = 0; ci < n; ++ci) {
-            ref_to_canon[board.parts[static_cast<std::size_t>(
-                cp.canon_to_orig[static_cast<std::size_t>(ci)])]
-                             .ref] = ci;
-        }
         for (const auto& arr : resolved_arrays) {
             if (arr.mode != ChannelArrayMode::Hard) continue;
             for (const auto& slot : arr.slots) {
-                const auto it = ref_to_canon.find(slot.ref);
-                if (it != ref_to_canon.end()) {
-                    hard_array_member[static_cast<std::size_t>(it->second)] = std::uint8_t{1};
+                const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                if (m.kind == PartMatchKind::Unique) {
+                    const int ci = cp.orig_to_canon[m.index];
+                    hard_array_member[static_cast<std::size_t>(ci)] = std::uint8_t{1};
                 }
             }
         }
     }
 
     std::vector<int> movable_order;
-    std::vector<std::string> active_refs;
+    std::vector<std::string> active_keys;
     for (int ci = 0; ci < n; ++ci) {
-        const auto& part =
-            board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        const auto& part = board.parts[orig_i];
         target_pos[static_cast<std::size_t>(ci)] = part.pos_um;
         target_ang[static_cast<std::size_t>(ci)] = part.angle_deg;
         target_side[static_cast<std::size_t>(ci)] = part.side;
@@ -5429,39 +5777,39 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
         } else {
             activate(ci);
-            active_refs.push_back(part.ref);
+            active_keys.push_back(cp.ids.parts[orig_i].key);
         }
     }
 
-    std::vector<std::string> unplaced;
+    std::vector<int> unplaced_canon;
 
     // Legalize Hard channel arrays first as pitch- and rotation-locked macros so all
     // remaining movable parts legalize cleanly around them.
     for (auto& arr : resolved_arrays) {
         if (arr.mode != ChannelArrayMode::Hard) continue;
         std::string ca_err;
-        if (legalize_hard_channel_array(board, floorplan, options, arr, active_refs, &ca_err)) {
+        if (legalize_hard_channel_array(board, floorplan, options, arr, active_keys, &ca_err)) {
             for (const auto& slot : arr.slots) {
-                const auto it = ref_to_canon.find(slot.ref);
-                if (it != ref_to_canon.end()) {
-                    activate(it->second);
-                    active_refs.push_back(slot.ref);
+                const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                if (m.kind == PartMatchKind::Unique) {
+                    activate(cp.orig_to_canon[m.index]);
+                    active_keys.push_back(cp.ids.parts[m.index].key);
                 }
             }
         } else {
             if (error && error->empty()) *error = ca_err;
             for (const auto& slot : arr.slots) {
-                const auto it = ref_to_canon.find(slot.ref);
-                if (it != ref_to_canon.end()) {
-                    auto& part = board.parts[static_cast<std::size_t>(
-                        cp.canon_to_orig[static_cast<std::size_t>(it->second)])];
-                    const auto sit = staged_map.find(part.ref);
+                const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                if (m.kind == PartMatchKind::Unique) {
+                    const int ci = cp.orig_to_canon[m.index];
+                    auto& part = board.parts[m.index];
+                    const auto sit = staged_map.find(cp.ids.parts[m.index].key);
                     if (sit != staged_map.end()) {
                         part.pos_um = sit->second.pos_um;
                         part.angle_deg = sit->second.angle_deg;
                         part.side = sit->second.side;
                     }
-                    unplaced.push_back(part.ref);
+                    unplaced_canon.push_back(ci);
                 }
             }
         }
@@ -5726,19 +6074,29 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         }
 
         if (!placed_via_reloc) {
-            // Restore staged input pose for unplaceable part and record its ref.
-            PlacerPart& part = board.parts[static_cast<std::size_t>(
-                cp.canon_to_orig[static_cast<std::size_t>(ci)])];
-            const auto it = staged_map.find(part.ref);
+            // Restore staged input pose for unplaceable part and record its canonical index.
+            const auto orig_i = static_cast<std::size_t>(
+                cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+            PlacerPart& part = board.parts[orig_i];
+            const auto it = staged_map.find(cp.ids.parts[orig_i].key);
             if (it != staged_map.end()) {
                 part.pos_um = it->second.pos_um;
                 part.angle_deg = it->second.angle_deg;
                 part.side = it->second.side;
             }
-            unplaced.push_back(part.ref);
+            unplaced_canon.push_back(ci);
         }
     }
 
+    std::sort(unplaced_canon.begin(), unplaced_canon.end());
+    unplaced_canon.erase(std::unique(unplaced_canon.begin(), unplaced_canon.end()),
+                         unplaced_canon.end());
+    std::vector<std::string> unplaced;
+    unplaced.reserve(unplaced_canon.size());
+    for (int ci : unplaced_canon) {
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)]);
+        unplaced.push_back(cp.ids.parts[orig_i].display);
+    }
     std::sort(unplaced.begin(), unplaced.end());
     if (unplaced_parts) *unplaced_parts = unplaced;
     if (blockers_relocated) *blockers_relocated = reloc_used;
@@ -5750,12 +6108,12 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
     for (std::size_t j = 0; j < active_mask.size(); ++j) {
         active_mask[j] = static_cast<std::uint8_t>(!cp.movable[j]);
     }
-    for (int ci = 0; ci < n; ++ci) {
+    for (int ci : unplaced_canon) {
         const auto i = static_cast<std::size_t>(ci);
-        const auto& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])];
-        if (!std::binary_search(unplaced.begin(), unplaced.end(), part.ref)) continue;
+        const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[i]);
+        const std::string& label = cp.ids.parts[orig_i].display;
         if (hard_array_member[i]) {
-            details.no_position.push_back({part.ref, "the fixed channel array has no legal position"});
+            details.no_position.push_back({label, "the fixed channel array has no legal position"});
             continue;
         }
         const auto it = cp.connectors.find(i);
@@ -5764,9 +6122,9 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
             where = it->second.fallbacks.size() == 1 ? "the " + it->second.report.edge + " edge" : "a board edge";
         }
         details.no_position.push_back(
-            {part.ref, find_slot(ci).found
-                           ? "fits on " + where + " alone, but not with the other movable parts"
-                           : "no legal position on " + where + " with only the fixed parts"});
+            {label, find_slot(ci).found
+                        ? "fits on " + where + " alone, but not with the other movable parts"
+                        : "no legal position on " + where + " with only the fixed parts"});
     }
     return unplaced.empty();
 }
@@ -5856,9 +6214,10 @@ BusPlan placement_buses(const PlacerBoard& board, const CanonicalProblem& cp) {
         input.net_id = static_cast<int>(inputs.size());
         input.net_name = net.name;
         for (const auto& pr : net.pins) {
-            const auto& part = board.parts[cp.canon_to_orig[pr.part_idx]];
-            const auto& pin = part.pins[pr.pin_idx];
-            input.pads.push_back({part.ref, pin.name, placer_part_pin_world(part, pin)});
+            const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(pr.part_idx)]);
+            const auto& part = board.parts[orig_i];
+            const auto& pin = part.pins[static_cast<std::size_t>(pr.pin_idx)];
+            input.pads.push_back({cp.ids.parts[orig_i].key, pin.name, placer_part_pin_world(part, pin)});
         }
         inputs.push_back(std::move(input));
     }
@@ -5915,27 +6274,34 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
 
     // Keep the original clusters and pad identities. A move must not score a gain
     // because a net left a cluster. Use the original pose to avoid cumulative drift.
-    std::map<std::string, int> indices;
+    std::map<std::string, int> key_to_orig;
     std::vector<Vec2> origins(board.parts.size());
     for (int i : cp.canon_to_orig) {
-        indices.emplace(board.parts[i].ref, i);
-        origins[i] = board.parts[i].pos_um;
+        key_to_orig.emplace(cp.ids.parts[static_cast<std::size_t>(i)].key, i);
+        origins[static_cast<std::size_t>(i)] = board.parts[static_cast<std::size_t>(i)].pos_um;
     }
     std::set<std::pair<int, int>> pairs;
     for (const auto& pair : *options.bus_swap_pairs) {
-        const auto a = indices.find(pair.ref_a);
-        const auto b = indices.find(pair.ref_b);
-        if (a == indices.end() || b == indices.end() || a == b) continue;
-        const int i = cp.orig_to_canon[a->second], j = cp.orig_to_canon[b->second];
-        if (!cp.movable[i] || !cp.movable[j] || cp.in_layout(i) || cp.in_layout(j)) continue;
-        if (equal_bus_parts(board.parts[a->second], board.parts[b->second]))
+        const PartMatch ma = resolve_part_selector(cp.ids, pair.ref_a);
+        const PartMatch mb = resolve_part_selector(cp.ids, pair.ref_b);
+        if (ma.kind == PartMatchKind::Ambiguous || mb.kind == PartMatchKind::Ambiguous) {
+            // An ambiguous part reference stops all bus swaps.
+            return stats;
+        }
+        if (ma.kind != PartMatchKind::Unique || mb.kind != PartMatchKind::Unique ||
+            ma.index == mb.index) continue;
+        const int i = cp.orig_to_canon[ma.index], j = cp.orig_to_canon[mb.index];
+        if (!cp.movable[static_cast<std::size_t>(i)] || !cp.movable[static_cast<std::size_t>(j)] ||
+            cp.in_layout(i) || cp.in_layout(j)) continue;
+        if (equal_bus_parts(board.parts[ma.index], board.parts[mb.index]))
             pairs.insert(std::minmax(i, j));
     }
 
     if (pairs.empty()) return stats;
     auto update_pad = [&](BusEndpointPad& pad, const BusEndpointPad& original) {
-        const int i = indices.at(original.ref);
-        pad.pos_um = original.pos_um + (board.parts[i].pos_um - origins[i]);
+        const int i = key_to_orig.at(original.ref);
+        pad.pos_um = original.pos_um + (board.parts[static_cast<std::size_t>(i)].pos_um -
+                                        origins[static_cast<std::size_t>(i)]);
     };
     // Reuse the member storage across trials. Do not copy lane waypoints per pair.
     auto trial = plan.clusters;
@@ -5946,8 +6312,12 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
         ++stats.passes;
         bool improved = false;
         for (auto [i, j] : pairs) {
-            auto& a = board.parts[cp.canon_to_orig[i]];
-            auto& b = board.parts[cp.canon_to_orig[j]];
+            const auto orig_i = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(i)]);
+            const auto orig_j = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(j)]);
+            auto& a = board.parts[orig_i];
+            auto& b = board.parts[orig_j];
+            const std::string& key_a = cp.ids.parts[orig_i].key;
+            const std::string& key_b = cp.ids.parts[orig_j].key;
             std::swap(a.pos_um, b.pos_um);
             std::int64_t next = 0;
             bool shared_bus = false;
@@ -5957,8 +6327,8 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
                 for (std::size_t n = 0; n < members.size(); ++n) {
                     auto& m = members[n];
                     const auto& original = plan.clusters[k].members[n];
-                    has_a |= m.start_pad.ref == a.ref || m.end_pad.ref == a.ref;
-                    has_b |= m.start_pad.ref == b.ref || m.end_pad.ref == b.ref;
+                    has_a |= m.start_pad.ref == key_a || m.end_pad.ref == key_a;
+                    has_b |= m.start_pad.ref == key_b || m.end_pad.ref == key_b;
                     update_pad(m.start_pad, original.start_pad);
                     update_pad(m.end_pad, original.end_pad);
                 }
@@ -5971,7 +6341,9 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
                 std::swap(a.pos_um, b.pos_um);
                 continue;
             }
-            stats.bus_swap_eco.push_back({a.ref, b.ref, b.pos_um, a.pos_um, total, next});
+            stats.bus_swap_eco.push_back(
+                {cp.ids.parts[orig_i].display, cp.ids.parts[orig_j].display,
+                 b.pos_um, a.pos_um, total, next});
             for (std::size_t k = 0; k < rows.size(); ++k) rows[k].after = counts[k];
             total = next;
             ++stats.swaps_improved;
@@ -6010,20 +6382,23 @@ PlacerRefineStats refine_placement_impl(
             active_arrays = &local_resolved;
         }
     }
-    std::set<std::string> hard_locked_refs;
+    std::vector<std::uint8_t> hard_locked(static_cast<std::size_t>(n), std::uint8_t{0});
     if (active_arrays) {
         for (const auto& arr : *active_arrays) {
             if (arr.mode != ChannelArrayMode::Hard) continue;
-            for (const auto& slot : arr.slots) hard_locked_refs.insert(slot.ref);
+            for (const auto& slot : arr.slots) {
+                const PartMatch m = resolve_part_selector(cp.ids, slot.ref);
+                if (m.kind == PartMatchKind::Unique) {
+                    hard_locked[static_cast<std::size_t>(cp.orig_to_canon[m.index])] = std::uint8_t{1};
+                }
+            }
         }
     }
 
     std::vector<int> movables;
     for (int ci = 0; ci < n; ++ci) {
         if (!cp.movable[static_cast<std::size_t>(ci)]) continue;
-        const auto& part =
-            board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
-        if (hard_locked_refs.count(part.ref) > 0 || cp.in_layout(ci)) continue;
+        if (hard_locked[static_cast<std::size_t>(ci)] || cp.in_layout(ci)) continue;
         movables.push_back(ci);
     }
     if (movables.empty()) return stats;
@@ -6550,14 +6925,29 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
 
     if (!floorplan.empty()) {
         res.report.feasibility = check_floorplan_feasibility(board, floorplan, options);
+        for (const auto& d : res.report.feasibility.diagnostics) {
+            if (d.code == "ambiguous_ref") {
+                res.report.ambiguous_rules.push_back(d.detail);
+            }
+        }
         if (!res.report.feasibility.ok) {
-            return stop(res.report.feasibility.diagnostics.empty()
-                            ? "floorplan feasibility check failed"
-                            : res.report.feasibility.diagnostics.front().detail);
+            std::string fatal_detail;
+            for (const auto& d : res.report.feasibility.diagnostics) {
+                if (d.fatal) {
+                    fatal_detail = d.detail;
+                    break;
+                }
+            }
+            return stop(!fatal_detail.empty()
+                            ? fatal_detail
+                            : (res.report.feasibility.diagnostics.empty()
+                                   ? "floorplan feasibility check failed"
+                                   : res.report.feasibility.diagnostics.front().detail));
         }
     }
 
     const CanonicalProblem cp = build_canonical_problem(board, floorplan, options);
+    res.report.identity_notes = cp.ids.identity_notes;
     for (const auto& entry : cp.connectors) res.report.connectors.push_back(entry.second.report);
     res.report.initial_weighted_hpwl_um = compute_weighted_hpwl_canon(board, cp);
     res.report.initial_objective = evaluate_full_objective(board, floorplan, cp);
@@ -7132,6 +7522,22 @@ std::string PlacerReport::to_json() const {
     if (kicad_rules) os << ",\n  \"kicad_rules\": " << kicad_rules->to_json();
     if (input_signals) os << ",\n  \"input_pin_groups\": " << input_signals->to_json();
     if (!floorplan_rules.rules.empty()) os << ",\n  \"floorplan_rules\": " << floorplan_rules.to_json();
+    if (!identity_notes.empty()) {
+        os << ",\n  \"identity_notes\": [";
+        for (std::size_t i = 0; i < identity_notes.size(); ++i) {
+            if (i > 0) os << ", ";
+            os << json_escape(identity_notes[i]);
+        }
+        os << "]";
+    }
+    if (!ambiguous_rules.empty()) {
+        os << ",\n  \"ambiguous_rules\": [";
+        for (std::size_t i = 0; i < ambiguous_rules.size(); ++i) {
+            if (i > 0) os << ", ";
+            os << json_escape(ambiguous_rules[i]);
+        }
+        os << "]";
+    }
     os << "\n}\n";
     return os.str();
 }

@@ -18,6 +18,12 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**25 December 2026.** Item 352 is `done 2026-12-25`. The placer, closed loop and placement write-back now identify each part by its footprint UUID and keep the reference as a label.
+If a board has no UUID or two equal UUIDs, a deterministic key from reference and file order is recorded in `identity_notes`.
+Unconnected parts with shared or empty references stay fixed as static obstacles unless selected by UUID in `--floorplan`.
+Ambiguous floorplan, heat and current rules for a shared reference apply to no part and list the conflicting UUIDs in `ambiguous_rules`. Floorplan files accept UUIDs directly, and the terminal summary line prints `reason=...` on every stop (`ok=false`).
+In the [verification record](bench/sweeps/2026-12-25_item352-shared-empty-refs/README.md), zero of the eight named boards stopped for shared or empty references, every written board loaded cleanly in KiCad 10.0.9, `watchy` stayed byte-identical across reversed footprint order at one thread and four threads, and all eight unique-reference KiCad 10.0.9 demos (16 / 16 runs) stayed byte-identical to `8df7a18c`.
+
 **25 December 2026.** Item 229 is `done 2026-12-25`. `--explain-unrouted` now names an inclusion-minimal set of blocking static objects or rules for each bare-board proof (`bare_board_obstacles` in `scoped_core`), with seven classes: `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` and `layer_limit`.
 `tools/gap_report.py` summarizes bare-board obstacle counts and compares them with item 227's designer-copper ledger.
 On the [29 benchmark boards](bench/sweeps/2026-12-25_item229-bare-board-obstacles/README.md) with KiCad `10.0.9` (PC in use, zero speed claims), all 29 boards match the default baselines (`6,729/7,523`, `0` new DRC, exact routing expansions), and all `261/261` bare-board proofs name their blockers (`250` `same_part_pad`, `18` `other_part_pad`, `0` in the other five classes; `261/261` matched in item 227, where `151` of `168` designer paths use a narrower track, smaller via or smaller clearance than the default rules). No route changes.

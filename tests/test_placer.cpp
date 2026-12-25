@@ -282,14 +282,15 @@ TEST_CASE("Placer enum names, geometry transforms, and input validation", "[plac
     bad_b.nets.push_back({"N1", 1.0, -10.0});
     CHECK_FALSE(validate_placer_board(bad_b, opts, &err));
 
+    // Item 352: empty and duplicate refdes are permitted (identified by UUID or fallback key).
     bad_b = b;
     bad_b.parts.push_back(make_two_pin_part("", 1000.0, 1000.0, "A", "B"));
-    CHECK_FALSE(validate_placer_board(bad_b, opts, &err));
+    CHECK(validate_placer_board(bad_b, opts, &err));
 
     bad_b = b;
     bad_b.parts.push_back(make_two_pin_part("R1", 1000.0, 1000.0, "A", "B"));
     bad_b.parts.push_back(make_two_pin_part("R1", 1000.0, 1000.0, "A", "B"));
-    CHECK_FALSE(validate_placer_board(bad_b, opts, &err));
+    CHECK(validate_placer_board(bad_b, opts, &err));
 
     bad_b = b;
     auto p_nan = make_two_pin_part("R1", 1000.0, 1000.0, "A", "B");
@@ -2825,4 +2826,196 @@ TEST_CASE("The placer report gives the overlap area and the unplaced parts", "[p
     CHECK_THAT(text, ContainsSubstring("\"courtyard_overlap_area_um2\": 0"));
     CHECK_THAT(text, ContainsSubstring("\"no_legal_position\": [{\"ref\": \"U1\", \"reason\": "
                                        "\"no legal position on the board with only the fixed parts\"}]"));
+}
+
+TEST_CASE("Item 352: shared refs, empty ref, graphics without pads, locked duplicate, and UUID rules",
+          "[placer][item352]") {
+    auto make_board_with_dups = []() {
+        PlacerBoard b;
+        b.from_kicad_pcb = true;
+        b.outline_um = rect_outline(0.0, 0.0, 40000.0, 30000.0);
+
+        // Two anchor parts on opposite sides.
+        auto u1 = make_two_pin_part("U1", 3000.0, 3000.0, "NET_A", "GND", {6000.0, 15000.0});
+        u1.uuid = "u-u1";
+        u1.locked = true;
+        auto u2 = make_two_pin_part("U2", 3000.0, 3000.0, "NET_B", "GND", {34000.0, 15000.0});
+        u2.uuid = "u-u2";
+        u2.locked = true;
+
+        // Two parts sharing reference "TP4" on different nets.
+        auto tp4_a = make_two_pin_part("TP4", 2000.0, 2000.0, "NET_A", "GND", {50000.0, 5000.0});
+        tp4_a.uuid = "u-tp4-a";
+        auto tp4_b = make_two_pin_part("TP4", 2000.0, 2000.0, "NET_B", "GND", {50000.0, 10000.0});
+        tp4_b.uuid = "u-tp4-b";
+
+        // Two parts sharing reference "TP5": one locked on-board, one unlocked off-board.
+        auto tp5_lock = make_two_pin_part("TP5", 2000.0, 2000.0, "NET_A", "GND", {20000.0, 24000.0});
+        tp5_lock.uuid = "u-tp5-locked";
+        tp5_lock.locked = true;
+        auto tp5_free = make_two_pin_part("TP5", 2000.0, 2000.0, "NET_B", "GND", {50000.0, 15000.0});
+        tp5_free.uuid = "u-tp5-free";
+
+        // Empty reference part with connected pads (movable).
+        auto empty_conn = make_two_pin_part("", 2000.0, 2000.0, "NET_A", "NET_B", {50000.0, 20000.0});
+        empty_conn.uuid = "u-empty-conn";
+
+        // Two padless graphics sharing "G***" inside board (must NOT move; kept as obstacles).
+        PlacerPart g1;
+        g1.ref = "G***";
+        g1.uuid = "u-logo-1";
+        g1.local_courtyard_um = {-1500.0, -1500.0, 1500.0, 1500.0};
+        g1.pos_um = {20000.0, 15000.0};
+        PlacerPart g2;
+        g2.ref = "G***";
+        g2.uuid = "u-logo-2";
+        g2.local_courtyard_um = {-1500.0, -1500.0, 1500.0, 1500.0};
+        g2.pos_um = {20000.0, 8000.0};
+
+        // Empty-reference padless graphic (must NOT move).
+        PlacerPart g_empty;
+        g_empty.ref = "";
+        g_empty.uuid = "u-empty-graphic";
+        g_empty.local_courtyard_um = {-1000.0, -1000.0, 1000.0, 1000.0};
+        g_empty.pos_um = {12000.0, 6000.0};
+
+        b.parts = {u1, u2, tp4_a, tp4_b, tp5_lock, tp5_free, empty_conn, g1, g2, g_empty};
+        return b;
+    };
+
+    PlacerOptions opts;
+    opts.mode = PlacerMode::All;
+    opts.seed = 7;
+
+    SECTION("Places shared/empty connected parts, keeps locked duplicate and padless graphics fixed") {
+        const PlacerBoard b = make_board_with_dups();
+        const PlacerResult res = place_board(b, {}, opts);
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        CHECK(res.report.legality.ok);
+        CHECK(res.report.movable_parts == 4);  // tp4_a, tp4_b, tp5_free, empty_conn
+        CHECK(res.report.placed_parts == 4);
+        CHECK(res.report.identity_notes.empty());
+
+        auto find_by_uuid = [&](const std::string& u) -> const PlacerPart& {
+            for (const auto& p : res.board.parts) {
+                if (p.uuid == u) return p;
+            }
+            FAIL("missing uuid " << u);
+            return res.board.parts[0];
+        };
+
+        // Locked duplicate and padless graphics did not move.
+        CHECK(find_by_uuid("u-tp5-locked").pos_um.x == Approx(20000.0));
+        CHECK(find_by_uuid("u-tp5-locked").pos_um.y == Approx(24000.0));
+        CHECK(find_by_uuid("u-logo-1").pos_um.x == Approx(20000.0));
+        CHECK(find_by_uuid("u-logo-1").pos_um.y == Approx(15000.0));
+        CHECK(find_by_uuid("u-logo-2").pos_um.x == Approx(20000.0));
+        CHECK(find_by_uuid("u-logo-2").pos_um.y == Approx(8000.0));
+        CHECK(find_by_uuid("u-empty-graphic").pos_um.x == Approx(12000.0));
+        CHECK(find_by_uuid("u-empty-graphic").pos_um.y == Approx(6000.0));
+
+        // Movable parts placed on board and clear of graphics obstacles.
+        CHECK(is_part_on_board(res.board, find_by_uuid("u-tp4-a")));
+        CHECK(is_part_on_board(res.board, find_by_uuid("u-tp4-b")));
+        CHECK(is_part_on_board(res.board, find_by_uuid("u-tp5-free")));
+        CHECK(is_part_on_board(res.board, find_by_uuid("u-empty-conn")));
+        CHECK(find_by_uuid("u-tp4-a").pos_um.x < find_by_uuid("u-tp4-b").pos_um.x);
+
+        // Input order permutation gives identical positions per UUID and identical JSON.
+        PlacerBoard rev = b;
+        std::reverse(rev.parts.begin(), rev.parts.end());
+        const PlacerResult res_rev = place_board(rev, {}, opts);
+        REQUIRE(res_rev.ok);
+        CHECK(res.report.to_json() == res_rev.report.to_json());
+        for (const auto& p : res.board.parts) {
+            bool found = false;
+            for (const auto& q : res_rev.board.parts) {
+                if (q.uuid == p.uuid) {
+                    found = true;
+                    CHECK(p.pos_um.x == q.pos_um.x);
+                    CHECK(p.pos_um.y == q.pos_um.y);
+                    CHECK(p.angle_deg == q.angle_deg);
+                    CHECK(p.side == q.side);
+                }
+            }
+            CHECK(found);
+        }
+    }
+
+    SECTION("Floorplan rule naming shared reference is ambiguous and ignored with conflicting UUIDs") {
+        const PlacerBoard b = make_board_with_dups();
+        FloorplanSpec fp;
+        FloorplanBlock blk;
+        blk.name = "bad_shared";
+        blk.refs = {"TP4"};
+        blk.hard_fence_um = FloorplanBox{2000.0, 2000.0, 14000.0, 12000.0};
+        fp.blocks.push_back(blk);
+
+        const PlacerResult res = place_board(b, fp, opts);
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        REQUIRE_FALSE(res.report.ambiguous_rules.empty());
+        CHECK_THAT(res.report.ambiguous_rules.front(), ContainsSubstring("TP4"));
+        CHECK_THAT(res.report.ambiguous_rules.front(), ContainsSubstring("u-tp4-a"));
+        CHECK_THAT(res.report.ambiguous_rules.front(), ContainsSubstring("u-tp4-b"));
+        CHECK_THAT(res.report.to_json(), ContainsSubstring("\"ambiguous_rules\""));
+        // Applied to no part: block resolved 0 members.
+        REQUIRE(res.report.blocks.size() == 1);
+        CHECK(res.report.blocks[0].member_count == 0);
+    }
+
+    SECTION("Floorplan rule naming explicit UUID targets only that duplicate") {
+        const PlacerBoard b = make_board_with_dups();
+        FloorplanSpec fp;
+        FloorplanBlock blk;
+        blk.name = "tp4_b_fence";
+        blk.refs = {"u-tp4-b"};
+        blk.hard_fence_um = FloorplanBox{26000.0, 2000.0, 38000.0, 11000.0};
+        fp.blocks.push_back(blk);
+
+        const PlacerResult res = place_board(b, fp, opts);
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        CHECK(res.report.ambiguous_rules.empty());
+        REQUIRE(res.report.blocks.size() == 1);
+        CHECK(res.report.blocks[0].member_count == 1);
+        CHECK(res.report.blocks[0].hard_fence_satisfied);
+
+        for (const auto& p : res.board.parts) {
+            if (p.uuid == "u-tp4-b") {
+                CHECK(p.pos_um.x >= 26000.0);
+                CHECK(p.pos_um.x <= 38000.0);
+                CHECK(p.pos_um.y >= 2000.0);
+                CHECK(p.pos_um.y <= 11000.0);
+            }
+        }
+    }
+
+    SECTION("Missing UUID and two equal UUIDs fall back to reference and file order and state this") {
+        PlacerBoard b;
+        b.from_kicad_pcb = true;
+        b.outline_um = rect_outline(0.0, 0.0, 30000.0, 20000.0);
+
+        auto r1 = make_two_pin_part("R1", 2000.0, 2000.0, "N1", "GND", {40000.0, 5000.0});
+        r1.uuid = "";  // missing UUID
+        r1.source_order = 0;
+        auto r2a = make_two_pin_part("R2", 2000.0, 2000.0, "N1", "GND", {40000.0, 10000.0});
+        r2a.uuid = "dup-uuid-99";
+        r2a.source_order = 1;
+        auto r2b = make_two_pin_part("R2", 2000.0, 2000.0, "N2", "GND", {40000.0, 15000.0});
+        r2b.uuid = "dup-uuid-99";  // equal UUID
+        r2b.source_order = 2;
+
+        b.parts = {r1, r2a, r2b};
+        const PlacerResult res = place_board(b, {}, opts);
+        const std::string j = res.report.to_json();
+        INFO(j);
+        REQUIRE(res.ok);
+        CHECK(res.report.placed_parts == 3);
+        REQUIRE(res.report.identity_notes.size() == 3);
+        CHECK_THAT(j, ContainsSubstring("\"identity_notes\""));
+        CHECK_THAT(j, ContainsSubstring("has no UUID"));
+        CHECK_THAT(j, ContainsSubstring("shares duplicate UUID 'dup-uuid-99'"));
+    }
 }

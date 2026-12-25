@@ -18186,7 +18186,15 @@ Nine KiCad 10 rule types occur in no source file, for example `via_count`, `hole
 
 ### 352. Place a board where parts share a reference or have none
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** The placer, the closed loop and placement I/O identify each part by its footprint UUID and keep the reference as a label.
+If a board has a missing UUID or two equal UUIDs, the placer builds a deterministic key from the reference and file order and records it in `identity_notes`; write-back targets that footprint by exact `footprint_index`.
+Unconnected parts that share a reference or have an empty reference stay fixed as static obstacles unless selected by UUID in `--floorplan`.
+A floorplan rule, heat value or current rule that names a shared reference applies to no part and lists the conflicting UUIDs in `ambiguous_rules` (and `ambiguous_ref` / `not_checked` in `--check-floorplan`). Floorplan files accept footprint UUIDs directly.
+When placement stops (`ok=false`), the terminal summary line prints the stop reason directly in `reason=...`.
+In the [real-board record](../bench/sweeps/2026-12-25_item352-shared-empty-refs/README.md), zero of the eight named boards stopped for shared or empty references in `--place missing` or `--place all`, every written board loaded cleanly in KiCad 10.0.9 with unchanged footprint UUIDs, pads and nets, `watchy` was byte-identical across reversed footprint order at one thread and four threads, and all eight unique-reference KiCad 10.0.9 demos (16 / 16 runs) were byte-identical to `main` (`8df7a18c`).
+`One-Air-Max --place all` did not stop for empty references but hit a pre-existing legalizer runtime (> 900 s) around locked `BAT1` (reproduced on `8df7a18c` with empty references renamed).
 
 **Why.** `--place` stops when two parts have the same reference, or when a part has no reference (`src/placer.cpp:3227` to `:3229`).
 On 23 December 2026, `--place all` and `--place missing` placed 0 parts on `watchy`, `orangecrab_ext_pll`, `ulx3s`, `glasgow_revC`, `microwave`, `esp_prog` and `One-Air-Max`. `--place all` also stopped on `tinytapeout-demo`.

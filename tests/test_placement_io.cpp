@@ -1044,3 +1044,52 @@ TEST_CASE("Operating power selects one source per fitted reference", "[operating
     in.case_w = -1.0;
     CHECK_THROWS_AS(resolve_operating_power("R1", in), std::invalid_argument);
 }
+
+TEST_CASE("placement_io: write-back handles missing and duplicate UUIDs via footprint_index",
+          "[placement_io][item352]") {
+    const std::string pcb_txt =
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (39 \"F.CrtYd\" user) (44 \"Edge.Cuts\" user))\n"
+        "\t(net 0 \"\") (net 1 \"A\")\n"
+        "\t(gr_rect (start 0 0) (end 40 30) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n"
+        "\t(footprint \"R\" (layer \"F.Cu\") (uuid \"dup-id\") (at 5 5)\n"
+        "\t\t(property \"Reference\" \"R1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"A\"))\n"
+        "\t)\n"
+        "\t(footprint \"R\" (layer \"F.Cu\") (uuid \"dup-id\") (at 10 5)\n"
+        "\t\t(property \"Reference\" \"R1\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"A\"))\n"
+        "\t)\n"
+        "\t(footprint \"R\" (layer \"F.Cu\") (at 15 5)\n"
+        "\t\t(property \"Reference\" \"\")\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"A\"))\n"
+        "\t)\n"
+        ")\n";
+
+    // Without footprint_index, ambiguous duplicate UUID is rejected.
+    PlacementMove bad;
+    bad.ref = "R1";
+    bad.uuid = "dup-id";
+    bad.new_x_um = 20000.0;
+    bad.new_y_um = 10000.0;
+    const auto fail_res = apply_placement_moves_to_pcb_text(pcb_txt, {bad});
+    CHECK_FALSE(fail_res.ok);
+    REQUIRE_FALSE(fail_res.errors.empty());
+    CHECK(fail_res.errors[0].find("ambiguous footprint uuid") != std::string::npos);
+
+    // With footprint_index, each duplicate UUID and empty-ref/no-UUID footprint moves independently.
+    PlacementMove m0{"R1", "dup-id", 20000.0, 10000.0, 90.0, PlacementSide::Front, std::size_t{0}};
+    PlacementMove m1{"R1", "dup-id", 25000.0, 12000.0, 180.0, PlacementSide::Front, std::size_t{1}};
+    PlacementMove m2{"", "", 30000.0, 14000.0, 0.0, PlacementSide::Front, std::size_t{2}};
+    const auto ok_res = apply_placement_moves_to_pcb_text(pcb_txt, {m0, m1, m2});
+    REQUIRE(ok_res.ok);
+    CHECK(ok_res.applied_moves == 3);
+    const PlacementBoard after = extract_placement_board_from_text(ok_res.pcb_text);
+    REQUIRE(after.parts.size() == 3);
+    CHECK(after.parts[0].x_um == Approx(20000.0));
+    CHECK(after.parts[0].y_um == Approx(10000.0));
+    CHECK(after.parts[1].x_um == Approx(25000.0));
+    CHECK(after.parts[1].y_um == Approx(12000.0));
+    CHECK(after.parts[2].x_um == Approx(30000.0));
+    CHECK(after.parts[2].y_um == Approx(14000.0));
+}

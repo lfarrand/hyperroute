@@ -318,19 +318,152 @@ ResolvedBoardDesignRules resolve_board_design_rules(
     return out;
 }
 
+struct PlacementIdentityTable {
+    std::vector<std::string> keys;
+    std::vector<std::string> labels;
+    std::map<std::string, std::size_t> key_to_idx;
+    std::map<std::string, std::vector<std::size_t>> ref_to_indices;
+    std::map<std::string, std::vector<std::size_t>> uuid_to_indices;
+    std::vector<std::string> identity_notes;
+
+    PartMatch resolve(std::string_view selector) const {
+        PartMatch out;
+        if (selector.empty()) return out;
+        const std::string key(selector);
+        if (const auto uit = uuid_to_indices.find(key); uit != uuid_to_indices.end()) {
+            if (uit->second.size() == 1) {
+                out.kind = PartMatchKind::Unique;
+                out.index = uit->second[0];
+                out.matches = uit->second;
+                out.match_uuids = {keys[out.index]};
+                return out;
+            }
+            if (uit->second.size() > 1) {
+                out.kind = PartMatchKind::Ambiguous;
+                out.matches = uit->second;
+                for (std::size_t idx : uit->second) out.match_uuids.push_back(keys[idx]);
+                return out;
+            }
+        }
+        if (const auto kit = key_to_idx.find(key); kit != key_to_idx.end()) {
+            out.kind = PartMatchKind::Unique;
+            out.index = kit->second;
+            out.matches = {kit->second};
+            out.match_uuids = {keys[kit->second]};
+            return out;
+        }
+        if (const auto rit = ref_to_indices.find(key); rit != ref_to_indices.end()) {
+            if (rit->second.size() == 1) {
+                out.kind = PartMatchKind::Unique;
+                out.index = rit->second[0];
+                out.matches = rit->second;
+                out.match_uuids = {keys[out.index]};
+                return out;
+            }
+            if (rit->second.size() > 1) {
+                out.kind = PartMatchKind::Ambiguous;
+                out.matches = rit->second;
+                for (std::size_t idx : rit->second) out.match_uuids.push_back(keys[idx]);
+                return out;
+            }
+        }
+        return out;
+    }
+};
+
+PlacementIdentityTable build_placement_identities(const PlacementBoard& placement) {
+    PlacementIdentityTable table;
+    const std::size_t n = placement.parts.size();
+    table.keys.resize(n);
+    table.labels.resize(n);
+
+    std::map<std::string, std::size_t> uuid_counts;
+    std::map<std::string, std::size_t> ref_counts;
+    for (const auto& p : placement.parts) {
+        if (!p.uuid.empty()) ++uuid_counts[p.uuid];
+        if (!p.reference.empty()) ++ref_counts[p.reference];
+    }
+
+    std::map<std::string, std::size_t> ref_occ;
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto& p = placement.parts[i];
+        const bool unique_uuid = !p.uuid.empty() && uuid_counts[p.uuid] == 1;
+        const std::size_t occ = ++ref_occ[p.reference];
+        if (unique_uuid) {
+            table.keys[i] = p.uuid;
+        } else {
+            const std::string label = p.reference.empty() ? "<empty>" : p.reference;
+            std::string base = "fallback:" + label + "#" + std::to_string(occ);
+            while (uuid_counts.count(base) > 0 || table.key_to_idx.count(base) > 0) base += "_";
+            table.keys[i] = std::move(base);
+            if (p.uuid.empty()) {
+                table.identity_notes.push_back(
+                    "Part '" + label + "' (file order " + std::to_string(i + 1) +
+                    ") has no UUID; using fallback key '" + table.keys[i] +
+                    "' from reference and file order.");
+            } else {
+                table.identity_notes.push_back(
+                    "Part '" + label + "' (file order " + std::to_string(i + 1) +
+                    ") shares duplicate UUID '" + p.uuid + "'; using fallback key '" + table.keys[i] +
+                    "' from reference and file order.");
+            }
+        }
+        const bool shared_or_empty = p.reference.empty() || ref_counts[p.reference] > 1;
+        if (!shared_or_empty) {
+            table.labels[i] = p.reference;
+        } else if (!p.reference.empty()) {
+            table.labels[i] = p.reference + " [" + table.keys[i] + "]";
+        } else {
+            table.labels[i] = table.keys[i];
+        }
+        table.key_to_idx[table.keys[i]] = i;
+        if (!p.reference.empty()) table.ref_to_indices[p.reference].push_back(i);
+        if (!p.uuid.empty()) table.uuid_to_indices[p.uuid].push_back(i);
+    }
+
+    auto sort_by_key = [&](std::vector<std::size_t>& indices) {
+        std::sort(indices.begin(), indices.end(), [&](std::size_t a, std::size_t b) {
+            if (table.keys[a] != table.keys[b]) return table.keys[a] < table.keys[b];
+            return a < b;
+        });
+    };
+    for (auto& [r, vec] : table.ref_to_indices) sort_by_key(vec);
+    for (auto& [u, vec] : table.uuid_to_indices) sort_by_key(vec);
+    return table;
+}
+
+std::string extract_pin_spec_part(std::string_view pin_spec) {
+    const std::size_t sep = pin_spec.find_first_of(".:-");
+    if (sep == std::string_view::npos) return std::string(pin_spec);
+    return std::string(pin_spec.substr(0, sep));
+}
+
+void append_unique_note(std::vector<std::string>& dst, const std::string& msg) {
+    if (msg.empty()) return;
+    if (std::find(dst.begin(), dst.end(), msg) == dst.end()) dst.push_back(msg);
+}
+
 // Convert user FloorplanSpec into Item 47 InferFloorplanHint so region inference
 // respects user-declared functional blocks.
 InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp, const PlacementBoard& placement) {
     InferFloorplanHint hint;
+    const PlacementIdentityTable ids = build_placement_identities(placement);
     for (const auto& blk : fp.blocks) {
         InferFloorplanBlockHint bh;
         bh.block_name = blk.name;
         bh.domain_label = blk.domain;
-        bh.member_refs = blk.refs;
+        for (const auto& r : blk.refs) {
+            const PartMatch m = ids.resolve(r);
+            if (m.kind == PartMatchKind::Unique && !placement.parts[m.index].reference.empty()) {
+                bh.member_refs.push_back(placement.parts[m.index].reference);
+            }
+        }
         // A block that uses a glob, a sheet or a group has the same members as in the placer.
+        FloorplanBlock no_refs = blk;
+        no_refs.refs.clear();
         for (const auto& part : placement.parts) {
             if (!part.reference.empty() &&
-                floorplan_block_selects(blk, part.reference, part.sheetname, part.group_names)) {
+                floorplan_block_selects(no_refs, part.reference, part.sheetname, part.group_names)) {
                 bh.member_refs.push_back(part.reference);
             }
         }
@@ -351,6 +484,7 @@ InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp, const Placem
 FloorplanSpec merge_region_rules_into_floorplan(
     const FloorplanSpec& user_fp,
     const RegionInferReport& region_report,
+    const PlacementIdentityTable& ids,
     const PlacementBoard* placement = nullptr) {
     FloorplanSpec merged = user_fp;
     std::set<std::string> existing_block_names;
@@ -370,15 +504,22 @@ FloorplanSpec merge_region_rules_into_floorplan(
 
     std::map<std::string, std::string> region_to_block;
     for (const auto& reg : region_report.regions) {
-        if (reg.member_refs.size() < 2) continue;
+        std::vector<std::string> unique_refs;
+        unique_refs.reserve(reg.member_refs.size());
+        for (const auto& r : reg.member_refs) {
+            if (ids.resolve(r).kind == PartMatchKind::Unique) {
+                unique_refs.push_back(r);
+            }
+        }
+        if (unique_refs.size() < 2) continue;
         std::string bname = reg.name;
         if (existing_block_names.count(bname)) {
             region_to_block[reg.name] = bname;
             continue;
         }
         std::vector<std::string> uncovered;
-        uncovered.reserve(reg.member_refs.size());
-        for (const auto& r : reg.member_refs) {
+        uncovered.reserve(unique_refs.size());
+        for (const auto& r : unique_refs) {
             if (!covered_refs.count(r)) uncovered.push_back(r);
         }
         if (uncovered.size() < 2) continue;
@@ -649,12 +790,63 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     PlaceRouteLoopAssumptions& assumptions) {
     assumptions.operating_power.clear();
     auto& provenance_summary = assumptions.part_data_provenance;
+    const PlacementIdentityTable ids = build_placement_identities(placement);
+
+    // Key loads and specs by unique part key (UUID or fallback) so parts sharing a reference
+    // never overwrite each other.
     std::map<std::string, PowerInputs> loads;
-    for (const auto& part : placement.parts) {
-        if (!part.reference.empty()) loads[part.reference].footprint = part.operating_power;
+    std::map<std::string, std::string> key_to_ref;
+    for (std::size_t i = 0; i < placement.parts.size(); ++i) {
+        const auto& part = placement.parts[i];
+        const std::string& key = ids.keys[i];
+        key_to_ref[key] = part.reference;
+        if (!part.reference.empty() || !part.operating_power.fields.empty() || part.operating_power.dnp) {
+            loads[key].footprint = part.operating_power;
+        }
     }
-    std::map<std::string, ThermalPartSpec> by_ref;
+    std::map<std::string, ThermalPartSpec> by_key;
     std::set<std::string> prov_sources;
+
+    auto resolve_thermal_target = [&](const std::string& selector, const std::string& explicit_uuid,
+                                      const char* source_label, std::string& out_key,
+                                      std::string& out_ref) -> bool {
+        if (!explicit_uuid.empty()) {
+            const PartMatch m = ids.resolve(explicit_uuid);
+            if (m.kind == PartMatchKind::Unique) {
+                out_key = ids.keys[m.index];
+                out_ref = placement.parts[m.index].reference;
+                return true;
+            }
+            if (m.kind == PartMatchKind::Ambiguous) {
+                append_unique_note(
+                    assumptions.ambiguous_rules,
+                    std::string(source_label) + " for shared UUID '" + explicit_uuid +
+                        "' is ambiguous and applied to no part; conflicting UUIDs: " +
+                        format_uuid_list(m.match_uuids));
+                return false;
+            }
+        }
+        const PartMatch m = ids.resolve(selector);
+        if (m.kind == PartMatchKind::Ambiguous) {
+            append_unique_note(
+                assumptions.ambiguous_rules,
+                std::string(source_label) + " for shared reference '" + selector +
+                    "' is ambiguous and applied to no part; conflicting UUIDs: " +
+                    format_uuid_list(m.match_uuids));
+            return false;
+        }
+        if (m.kind == PartMatchKind::Unique) {
+            out_key = ids.keys[m.index];
+            out_ref = placement.parts[m.index].reference;
+            return true;
+        }
+        // Not found on board: preserve legacy pass-through keyed by selector when non-empty.
+        if (selector.empty()) return false;
+        out_key = "unresolved:" + selector;
+        out_ref = selector;
+        key_to_ref[out_key] = selector;
+        return true;
+    };
 
     // 1. Optional offline PartDataCache ratings (Item 43).
     if (cache != nullptr && !cache->empty()) {
@@ -663,10 +855,13 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
             const PartThermalElectricalRecord* rec = cache->peek(q);
             if (!rec || rec->not_found) continue;
             for (const auto& ref : q.references) {
-                ThermalPartSpec& sp = by_ref[ref];
-                sp.ref = ref;
+                std::string key, rlabel;
+                if (!resolve_thermal_target(ref, "", "Thermal part-data rating", key, rlabel)) continue;
+                ThermalPartSpec& sp = by_key[key];
+                sp.ref = rlabel;
+                sp.uuid = key;
                 if (rec->max_power_w.is_usable_as_max_bound() && *rec->max_power_w.value > 0.0) {
-                    loads[ref].rating_w = *rec->max_power_w.value;
+                    loads[key].rating_w = *rec->max_power_w.value;
                 }
                 if (rec->theta_jb_c_per_w.has_value() && *rec->theta_jb_c_per_w.value > 0)
                     sp.package.theta_jb_c_per_w = rec->theta_jb_c_per_w.value;
@@ -694,10 +889,14 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     if (infer_report != nullptr) {
         for (const auto& pp : infer_report->part_powers) {
             if (pp.confidence == InferConfidenceKind::UserOverride) {
-                loads[pp.part_ref].caller_w = pp.power_max_w;
+                std::string key, rlabel;
+                if (!resolve_thermal_target(pp.part_ref, "", "Heat override", key, rlabel)) continue;
+                loads[key].caller_w = pp.power_max_w;
                 prov_sources.insert("explicit_override");
             } else if (pp.power_max_w && *pp.power_max_w > 0.0 && std::isfinite(*pp.power_max_w)) {
-                loads[pp.part_ref].inferred_max_w = pp.power_max_w;
+                const PartMatch m = ids.resolve(pp.part_ref);
+                if (m.kind != PartMatchKind::Unique) continue;
+                loads[ids.keys[m.index]].inferred_max_w = pp.power_max_w;
                 prov_sources.insert("current_infer");
             }
         }
@@ -705,10 +904,13 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
 
     // 3. Explicit caller overrides.
     for (const auto& ex : explicit_specs) {
-        if (ex.ref.empty()) continue;
-        ThermalPartSpec& sp = by_ref[ex.ref];
-        sp.ref = ex.ref;
-        loads[ex.ref].caller_w = ex.power_w;
+        if (ex.ref.empty() && ex.uuid.empty()) continue;
+        std::string key, rlabel;
+        if (!resolve_thermal_target(ex.ref, ex.uuid, "Thermal specification", key, rlabel)) continue;
+        ThermalPartSpec& sp = by_key[key];
+        sp.ref = rlabel;
+        sp.uuid = key;
+        loads[key].caller_w = ex.power_w;
         if (ex.ambient_temp_c) sp.ambient_temp_c = ex.ambient_temp_c;
         if (ex.temp_limit_c) sp.temp_limit_c = ex.temp_limit_c;
         sp.margin_c = ex.margin_c;
@@ -721,30 +923,42 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
         prov_sources.insert("explicit_override");
     }
 
-    for (const auto& fp : pcb.footprints) {
-        const auto it = by_ref.find(fp.reference);
-        if (it == by_ref.end()) continue;
+    for (std::size_t i = 0; i < placement.parts.size(); ++i) {
+        const auto it = by_key.find(ids.keys[i]);
+        if (it == by_key.end()) continue;
         auto& package = it->second.package;
         if (!package.theta_jb_c_per_w || !package.exposed_pins.empty()) continue;
         // A pin list cannot distinguish two pads with the same number.
         // In that case use the individual flags on the physical pads.
         std::set<std::string> numbers;
-        for (const auto& pad : fp.pads) {
+        for (const auto& pad : placement.parts[i].pads) {
             if (!numbers.insert(pad.pad_number).second) {
                 package.exposed_pins.clear();
                 break;
             }
-            if (is_exposed_thermal_pad(pad)) package.exposed_pins.push_back(pad.pad_number);
+            if (pad.exposed) package.exposed_pins.push_back(pad.pad_number);
         }
     }
 
-    for (auto& [ref, inputs] : loads) {
-        auto power = resolve_operating_power(ref, std::move(inputs));
+    // Order operating_power by (ref, key) for deterministic output matching unique-ref main.
+    std::vector<std::string> load_keys;
+    load_keys.reserve(loads.size());
+    for (const auto& [k, _] : loads) load_keys.push_back(k);
+    std::sort(load_keys.begin(), load_keys.end(), [&](const std::string& a, const std::string& b) {
+        const std::string& ra = key_to_ref[a];
+        const std::string& rb = key_to_ref[b];
+        if (ra != rb) return ra < rb;
+        return a < b;
+    });
+    for (const std::string& key : load_keys) {
+        const std::string& ref = key_to_ref[key];
+        auto power = resolve_operating_power(ref, std::move(loads[key]));
         if (power.inputs.footprint.dnp) {
-            by_ref.erase(ref);
+            by_key.erase(key);
         } else if (power.watts) {
-            auto& sp = by_ref[ref];
+            auto& sp = by_key[key];
             sp.ref = ref;
+            sp.uuid = key;
             sp.power_w = *power.watts;
             sp.power_specified = true;
             if (power.source == "footprint") prov_sources.insert("footprint");
@@ -752,13 +966,18 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
         assumptions.operating_power.push_back(std::move(power));
     }
 
-    // Ensure every spec has a sane ambient temperature.
+    // Ensure every spec has a sane ambient temperature, sorted by (ref, uuid).
     std::vector<ThermalPartSpec> out;
-    out.reserve(by_ref.size());
-    for (auto& [ref, sp] : by_ref) {
+    out.reserve(by_key.size());
+    for (auto& [key, sp] : by_key) {
         if (!sp.ambient_temp_c) sp.ambient_temp_c = ambient_c;
+        if (sp.uuid.rfind("unresolved:", 0) == 0) sp.uuid.clear();
         out.push_back(std::move(sp));
     }
+    std::sort(out.begin(), out.end(), [](const ThermalPartSpec& a, const ThermalPartSpec& b) {
+        if (a.ref != b.ref) return a.ref < b.ref;
+        return a.uuid < b.uuid;
+    });
 
     if (prov_sources.empty()) {
         provenance_summary = "none";
@@ -1004,6 +1223,7 @@ PlacerBoard build_placer_board_from_placement(
     const RegionInferReport* regions) {
     PlacerBoard out;
     out.name = pcb.generator.empty() ? "board" : pcb.generator;
+    out.from_kicad_pcb = true;
 
     // Choose the largest outer outline polygon (Y-down -> Y-up).
     if (!placement.outlines.empty()) {
@@ -1059,10 +1279,10 @@ PlacerBoard build_placer_board_from_placement(
     }
 
     const auto layer_names = pcb.copper_layer_names();
-    // Parts (sorted deterministically by reference).
+    // Parts (sorted deterministically by reference, then UUID, preserving file order on ties).
     std::vector<std::size_t> part_order(placement.parts.size());
     for (std::size_t i = 0; i < part_order.size(); ++i) part_order[i] = i;
-    std::sort(part_order.begin(), part_order.end(), [&](std::size_t a, std::size_t b) {
+    std::stable_sort(part_order.begin(), part_order.end(), [&](std::size_t a, std::size_t b) {
         if (placement.parts[a].reference != placement.parts[b].reference) {
             return placement.parts[a].reference < placement.parts[b].reference;
         }
@@ -1077,6 +1297,8 @@ PlacerBoard build_placer_board_from_placement(
         const auto& src = placement.parts[idx];
         PlacerPart dst;
         dst.ref = src.reference;
+        dst.uuid = src.uuid;
+        dst.source_order = idx;
         dst.footprint = src.footprint;
         dst.value = src.value;
         const auto local_box = [&](const Box& b) {
@@ -1177,17 +1399,40 @@ PlacerBoard build_placer_board_from_placement(
 std::vector<PlacementMove> extract_placement_moves(
     const PlacementBoard& initial_placement,
     const PlacerBoard& placed_board) {
-    std::map<std::string, const PlacementPart*> init_by_ref;
+    const PlacementIdentityTable init_ids = build_placement_identities(initial_placement);
+    const PlacerIdentityTable placed_ids = resolve_placer_identities(placed_board);
+
+    std::map<std::string, std::size_t> uuid_counts;
     for (const auto& p : initial_placement.parts) {
-        if (!p.reference.empty()) init_by_ref[p.reference] = &p;
+        if (!p.uuid.empty()) ++uuid_counts[p.uuid];
     }
 
     std::vector<PlacementMove> moves;
     moves.reserve(placed_board.parts.size());
-    for (const auto& pp : placed_board.parts) {
-        const auto it = init_by_ref.find(pp.ref);
-        if (it == init_by_ref.end()) continue;
-        const PlacementPart& orig = *it->second;
+    for (std::size_t pi = 0; pi < placed_board.parts.size(); ++pi) {
+        const auto& pp = placed_board.parts[pi];
+        std::optional<std::size_t> orig_idx;
+        if (pp.source_order.has_value() && *pp.source_order < initial_placement.parts.size()) {
+            const auto& cand = initial_placement.parts[*pp.source_order];
+            if (cand.reference == pp.ref && cand.uuid == pp.uuid) {
+                orig_idx = *pp.source_order;
+            }
+        }
+        if (!orig_idx) {
+            const PartMatch m = init_ids.resolve(placed_ids.parts[pi].key);
+            if (m.kind == PartMatchKind::Unique) orig_idx = m.index;
+        }
+        if (!orig_idx && !pp.uuid.empty()) {
+            const PartMatch m = init_ids.resolve(pp.uuid);
+            if (m.kind == PartMatchKind::Unique) orig_idx = m.index;
+        }
+        if (!orig_idx && !pp.ref.empty()) {
+            const PartMatch m = init_ids.resolve(pp.ref);
+            if (m.kind == PartMatchKind::Unique) orig_idx = m.index;
+        }
+        if (!orig_idx) continue;
+
+        const PlacementPart& orig = initial_placement.parts[*orig_idx];
         if (orig.locked) continue;
         const double new_x = pp.pos_um.x;
         const double new_y = -pp.pos_um.y;
@@ -1203,6 +1448,9 @@ std::vector<PlacementMove> extract_placement_moves(
         PlacementMove m;
         m.ref = orig.reference;
         m.uuid = orig.uuid;
+        if (orig.uuid.empty() || uuid_counts[orig.uuid] > 1) {
+            m.footprint_index = *orig_idx;
+        }
         m.new_x_um = new_x;
         m.new_y_um = new_y;
         // The placer mirrors local X. The KiCad writer mirrors local Y.
@@ -1213,7 +1461,8 @@ std::vector<PlacementMove> extract_placement_moves(
     }
     std::sort(moves.begin(), moves.end(), [](const PlacementMove& a, const PlacementMove& b) {
         if (a.ref != b.ref) return a.ref < b.ref;
-        return a.uuid < b.uuid;
+        if (a.uuid != b.uuid) return a.uuid < b.uuid;
+        return a.footprint_index.value_or(0) < b.footprint_index.value_or(0);
     });
     return moves;
 }
@@ -1405,7 +1654,7 @@ static Board build_native_board(
     // 5. Pads (canonical footprint order by reference, then canonical pad order within footprint).
     std::vector<std::size_t> fp_order(pcb.footprints.size());
     for (std::size_t i = 0; i < fp_order.size(); ++i) fp_order[i] = i;
-    std::sort(fp_order.begin(), fp_order.end(), [&](std::size_t a, std::size_t b) {
+    std::stable_sort(fp_order.begin(), fp_order.end(), [&](std::size_t a, std::size_t b) {
         const auto& fa = pcb.footprints[a];
         const auto& fb = pcb.footprints[b];
         return std::tie(fa.reference, fa.uuid, fa.position_um.x, fa.position_um.y) <
@@ -1535,9 +1784,18 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     // 1. Pads from Board (in consistent Board Y-up coordinates), preserving drill diameters
     // from PlacementBoard so plated through-hole pads conduct between copper layers.
-    // The native board keeps the footprint order of copper pads, including repeated pins.
+    // Match build_native_board's exact canonical (reference, uuid, file_order) sequence.
+    std::vector<std::size_t> part_order(placement.parts.size());
+    for (std::size_t i = 0; i < part_order.size(); ++i) part_order[i] = i;
+    std::stable_sort(part_order.begin(), part_order.end(), [&](std::size_t a, std::size_t b) {
+        if (placement.parts[a].reference != placement.parts[b].reference) {
+            return placement.parts[a].reference < placement.parts[b].reference;
+        }
+        return placement.parts[a].uuid < placement.parts[b].uuid;
+    });
     std::map<std::pair<std::string, std::string>, std::vector<const PlacementPad*>> physical;
-    for (const auto& pp : placement.parts) {
+    for (auto rit = part_order.rbegin(); rit != part_order.rend(); ++rit) {
+        const auto& pp = placement.parts[*rit];
         for (auto it = pp.pads.rbegin(); it != pp.pads.rend(); ++it) {
             if (it->has_copper()) physical[{pp.reference, it->pad_number}].push_back(&*it);
         }
@@ -1665,10 +1923,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
     // 4. Include specified loads (also zero) and parts with an explicit temp_limit_c
     // so solve_coupled_thermal_dc evaluates exact real-copper temperatures for both heaters
     // and temperature-sensitive neighbors like capacitors).
-    std::map<std::string, const PlacementPart*> part_by_ref;
-    for (const auto& p : placement.parts) {
-        if (!p.reference.empty()) part_by_ref[p.reference] = &p;
-    }
+    const PlacementIdentityTable ids = build_placement_identities(placement);
 
     std::vector<const ThermalPartSpec*> sorted_specs;
     for (const auto& sp : part_specs) {
@@ -1677,15 +1932,21 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         }
     }
     std::sort(sorted_specs.begin(), sorted_specs.end(),
-              [](const ThermalPartSpec* a, const ThermalPartSpec* b) { return a->ref < b->ref; });
+              [](const ThermalPartSpec* a, const ThermalPartSpec* b) {
+                  if (a->ref != b->ref) return a->ref < b->ref;
+                  return a->uuid < b->uuid;
+              });
 
     const int bottom_layer = std::max(0, static_cast<int>(board.layers.size()) - 1);
     for (const ThermalPartSpec* sp : sorted_specs) {
-        const auto it = part_by_ref.find(sp->ref);
-        if (it == part_by_ref.end()) continue;
-        const PlacementPart& pp = *it->second;
+        PartMatch m;
+        if (!sp->uuid.empty()) m = ids.resolve(sp->uuid);
+        else m = ids.resolve(sp->ref);
+        if (m.kind != PartMatchKind::Unique) continue;
+        const PlacementPart& pp = placement.parts[m.index];
         PartHeatSource hs;
-        hs.ref = sp->ref;
+        hs.ref = pp.reference;
+        hs.uuid = ids.keys[m.index];
         hs.layer = (pp.side == PlacementSide::Back) ? bottom_layer : 0;
         hs.power_w = std::max(0.0, sp->power_w);
         hs.package = sp->package;
@@ -2462,15 +2723,61 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
                                     bool need_regions = false) {
     // 2. Circuit current & power inference (Item 44) + PartDataCache (Item 43).
     PreparedPlacement data;
+    const PlacementIdentityTable ids = build_placement_identities(placement);
+    assumptions.identity_notes = ids.identity_notes;
+
+    auto filter_current_ref = [&](const std::string& ref, const std::string& context) -> bool {
+        if (ref.empty()) return true;
+        const PartMatch m = ids.resolve(ref);
+        if (m.kind == PartMatchKind::Ambiguous) {
+            append_unique_note(
+                assumptions.ambiguous_rules,
+                context + " names shared reference '" + ref +
+                    "' (ambiguous; applied to no part; conflicting UUIDs: " +
+                    format_uuid_list(m.match_uuids) + ")");
+            return false;
+        }
+        return true;
+    };
+
+    CurrentInferOptions safe_infer_opt = options.current_infer_options;
+    {
+        std::vector<InferCurrentOverride> kept_cur;
+        kept_cur.reserve(safe_infer_opt.current_overrides.size());
+        for (const auto& ov : safe_infer_opt.current_overrides) {
+            const bool ok_from = filter_current_ref(ov.from_ref, "Current override for net '" + ov.net_name + "'");
+            const bool ok_to = filter_current_ref(ov.to_ref, "Current override for net '" + ov.net_name + "'");
+            if (ok_from && ok_to) kept_cur.push_back(ov);
+        }
+        safe_infer_opt.current_overrides = std::move(kept_cur);
+
+        std::vector<InferPowerOverride> kept_pwr;
+        kept_pwr.reserve(safe_infer_opt.power_overrides.size());
+        for (const auto& ov : safe_infer_opt.power_overrides) {
+            if (filter_current_ref(ov.part_ref, "Heat override")) kept_pwr.push_back(ov);
+        }
+        safe_infer_opt.power_overrides = std::move(kept_pwr);
+    }
+
+    std::vector<NetCurrentSpec> safe_net_currents;
+    safe_net_currents.reserve(options.net_currents.size());
+    for (const auto& nc : options.net_currents) {
+        const std::string fp = nc.from_pin.empty() ? std::string() : extract_pin_spec_part(nc.from_pin);
+        const std::string tp = nc.to_pin.empty() ? std::string() : extract_pin_spec_part(nc.to_pin);
+        const bool ok_from = filter_current_ref(fp, "Current rule for net '" + nc.net + "'");
+        const bool ok_to = filter_current_ref(tp, "Current rule for net '" + nc.net + "'");
+        if (ok_from && ok_to) safe_net_currents.push_back(nc);
+    }
+
     auto& infer_report = data.currents;
     if (options.enable_current_inference) {
         InferCircuitBoard icb = build_infer_circuit_from_kicad_pcb(pcb);
-        infer_report = infer_circuit_currents(icb, options.current_infer_options);
+        infer_report = infer_circuit_currents(icb, safe_infer_opt);
     }
 
     data.net_specs = merge_net_currents(
         infer_report ? &(*infer_report) : nullptr,
-        options.net_currents,
+        safe_net_currents,
         options.current_sizing_config.delta_t_c,
         options.thermal_materials.ambient_c);
 
@@ -2489,10 +2796,12 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
         (draw || need_regions || options.placement_mode != PlacementMode::Off)) {
         InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
         ib.floorplan = to_infer_floorplan_hint(options.floorplan, placement);
-        // Enrich InferBoard with resolved part powers and net currents.
+        // Enrich InferBoard with resolved part powers (unique references only) and net currents.
         std::map<std::string, double> pwr_map;
         for (const auto& power : assumptions.operating_power) {
-            if (power.watts) pwr_map[power.ref] = *power.watts;
+            if (power.watts && ids.resolve(power.ref).kind == PartMatchKind::Unique) {
+                pwr_map[power.ref] = *power.watts;
+            }
         }
         for (auto& part : ib.parts) {
             if (const auto it = pwr_map.find(part.refdes); it != pwr_map.end()) {
@@ -2905,11 +3214,12 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         }
     }
 
+    const PlacementIdentityTable init_ids = build_placement_identities(initial_placement);
     FloorplanSpec base_floorplan = options.floorplan;
     if (data.regions) {
         res.region_count = static_cast<int>(data.regions->regions.size());
         res.region_other_parts = data.regions->other_parts;
-        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *data.regions, &initial_placement);
+        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *data.regions, init_ids, &initial_placement);
     }
 
     PlacerBoard initial_placer_board = build_placer_board_from_placement(
@@ -2919,13 +3229,22 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     base_placer_opt.copper_to_edge_um = std::max({base_placer_opt.copper_to_edge_um,
         br.edge_clearance_um, options.router_options.edge_clearance_um});
     if (options.placement_mode == PlacementMode::Missing) {
-        const std::set<std::string> movable_set(cls.movable_refs.begin(), cls.movable_refs.end());
-        for (auto& pp : initial_placer_board.parts) {
-            if (movable_set.find(pp.ref) == movable_set.end()) {
+        const PlacerIdentityTable placer_ids = resolve_placer_identities(initial_placer_board);
+        bool any_movable = false;
+        for (std::size_t pi = 0; pi < initial_placer_board.parts.size(); ++pi) {
+            auto& pp = initial_placer_board.parts[pi];
+            const bool cls_movable =
+                pp.source_order.has_value() && *pp.source_order < cls.parts.size() &&
+                cls.parts[*pp.source_order].movable;
+            const bool static_unc =
+                is_static_unconnected_part(initial_placer_board, placer_ids, pi, &options.floorplan);
+            if (!cls_movable || static_unc) {
                 pp.locked = true;
+            } else {
+                any_movable = true;
             }
         }
-        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Missing : PlacerMode::All;
+        base_placer_opt.mode = any_movable ? PlacerMode::All : PlacerMode::Missing;
     } else {
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
@@ -2946,10 +3265,24 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
         const FloorplanFeasibilityResult feas =
             check_floorplan_feasibility(initial_placer_board, options.floorplan, base_placer_opt);
+        for (const auto& d : feas.diagnostics) {
+            if (d.code == "ambiguous_ref") {
+                append_unique_note(assumptions.ambiguous_rules, d.detail);
+            }
+        }
         if (!feas.ok) {
             res.invalid_input = true;
-            res.error = feas.diagnostics.empty() ? "floorplan feasibility check failed"
-                                                 : feas.diagnostics.front().detail;
+            std::string fatal_detail;
+            for (const auto& d : feas.diagnostics) {
+                if (d.fatal) {
+                    fatal_detail = d.detail;
+                    break;
+                }
+            }
+            res.error = !fatal_detail.empty()
+                            ? fatal_detail
+                            : (feas.diagnostics.empty() ? "floorplan feasibility check failed"
+                                                        : feas.diagnostics.front().detail);
             return res;
         }
     }
@@ -2960,6 +3293,12 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
                            res.placer.board, res.placer.report);
     }
     res.placer.report.input_signals = std::move(data.signals);
+    for (const auto& note : assumptions.identity_notes) {
+        append_unique_note(res.placer.report.identity_notes, note);
+    }
+    for (const auto& amb : assumptions.ambiguous_rules) {
+        append_unique_note(res.placer.report.ambiguous_rules, amb);
+    }
     const std::vector<PlacementMove> moves =
         extract_placement_moves(initial_placement, res.placer.board);
     const PlacementWriteResult pwr = apply_placement_moves_to_pcb_text(pcb.raw_text, moves);
@@ -3121,11 +3460,12 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     const auto& effective_currents = data.net_specs;
     const auto& base_part_specs = data.part_specs;
     const auto& region_report = data.regions;
+    const PlacementIdentityTable init_ids = build_placement_identities(initial_placement);
     FloorplanSpec base_floorplan = options.floorplan;
     if (region_report) {
         res.region_count = static_cast<int>(region_report->regions.size());
         res.region_other_parts = region_report->other_parts;
-        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *region_report, &initial_placement);
+        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *region_report, init_ids, &initial_placement);
     }
 
     // Validate caller floorplan feasibility up front when placement is active.
@@ -3139,13 +3479,22 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     // and run the placer with PlacerMode::All so the exact initial movable set remains active
     // across global placement, legalization, refinement, and multi-round thermal re-placement.
     if (options.placement_mode == PlacementMode::Missing) {
-        const std::set<std::string> movable_set(cls.movable_refs.begin(), cls.movable_refs.end());
-        for (auto& pp : initial_placer_board.parts) {
-            if (movable_set.find(pp.ref) == movable_set.end()) {
+        const PlacerIdentityTable placer_ids = resolve_placer_identities(initial_placer_board);
+        bool any_movable = false;
+        for (std::size_t pi = 0; pi < initial_placer_board.parts.size(); ++pi) {
+            auto& pp = initial_placer_board.parts[pi];
+            const bool cls_movable =
+                pp.source_order.has_value() && *pp.source_order < cls.parts.size() &&
+                cls.parts[*pp.source_order].movable;
+            const bool static_unc =
+                is_static_unconnected_part(initial_placer_board, placer_ids, pi, &options.floorplan);
+            if (!cls_movable || static_unc) {
                 pp.locked = true;
+            } else {
+                any_movable = true;
             }
         }
-        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Missing : PlacerMode::All;
+        base_placer_opt.mode = any_movable ? PlacerMode::All : PlacerMode::Missing;
     } else {
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
@@ -3167,11 +3516,25 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
         const FloorplanFeasibilityResult feas =
             check_floorplan_feasibility(initial_placer_board, options.floorplan, base_placer_opt);
+        for (const auto& d : feas.diagnostics) {
+            if (d.code == "ambiguous_ref") {
+                append_unique_note(res.assumptions.ambiguous_rules, d.detail);
+            }
+        }
         if (!feas.ok) {
             res.verdict = LoopVerdict::InvalidInput;
             res.recommended_exit_code = 2;
-            res.error = feas.diagnostics.empty() ? "floorplan feasibility check failed"
-                                                 : feas.diagnostics.front().detail;
+            std::string fatal_detail;
+            for (const auto& d : feas.diagnostics) {
+                if (d.fatal) {
+                    fatal_detail = d.detail;
+                    break;
+                }
+            }
+            res.error = !fatal_detail.empty()
+                            ? fatal_detail
+                            : (feas.diagnostics.empty() ? "floorplan feasibility check failed"
+                                                        : feas.diagnostics.front().detail);
             for (const auto& d : feas.diagnostics) {
                 res.unmet_requirements.push_back(
                     {unmet_requirement_kind_name(UnmetRequirementKind::Floorplan), d.block_name,
@@ -3214,7 +3577,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     PlacementBoard current_placement = initial_placement;
     PlacerBoard current_placer_board = initial_placer_board;
     std::vector<PlacementMove> current_moves;
-    std::map<std::string, double> predicted_rise_by_ref;
+    std::map<std::string, double> predicted_rise_by_key;
     bool need_place = (options.placement_mode != PlacementMode::Off);
     const PlacementLegalityReport initial_legality = check_placement_legality(initial_placement, rules_ptr);
     bool placement_legal = initial_legality.legal;
@@ -3233,13 +3596,13 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             FloorplanSpec round_fp = working_floorplan;
             std::set<std::string> existing_bnames;
             for (const auto& b : round_fp.blocks) existing_bnames.insert(b.name);
-            auto ensure_part_block = [&](const std::string& ref) -> std::string {
-                const std::string bn = "__kr_th_" + ref;
+            auto ensure_part_block = [&](const std::string& part_key) -> std::string {
+                const std::string bn = "__kr_th_" + part_key;
                 if (!existing_bnames.count(bn)) {
                     FloorplanBlock blk;
                     blk.name = bn;
                     blk.domain = "thermal";
-                    blk.refs.push_back(ref);
+                    blk.refs.push_back(part_key);
                     blk.cohesion_weight = 0.0;
                     round_fp.blocks.push_back(std::move(blk));
                     existing_bnames.insert(bn);
@@ -3315,9 +3678,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                      "kicad: " + kv.detail, 1.0, 0.0, 1.0, "count"});
             }
 
-            predicted_rise_by_ref.clear();
+            predicted_rise_by_key.clear();
             for (const auto& pe : tpr.report.parts) {
-                predicted_rise_by_ref[pe.ref] = pe.predicted_rise_c;
+                const std::string& pk = !pe.uuid.empty() ? pe.uuid : pe.ref;
+                predicted_rise_by_key[pk] = pe.predicted_rise_c;
             }
         } else {
             const PlacementLegalityReport kleg = check_placement_legality(current_placement, rules_ptr);
@@ -3490,32 +3854,40 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
         // Compare real-copper part temperatures vs placement predictions and derating limits.
         std::map<std::string, const PartThermalSummary*> solved_part_map;
-        for (const auto& ps : tdc_report.parts) solved_part_map[ps.ref] = &ps;
+        for (const auto& ps : tdc_report.parts) {
+            const std::string& pk = !ps.uuid.empty() ? ps.uuid : ps.ref;
+            solved_part_map[pk] = &ps;
+        }
 
         std::vector<const ThermalPartSpec*> sorted_base_specs;
         for (const auto& sp : base_part_specs) sorted_base_specs.push_back(&sp);
         std::sort(sorted_base_specs.begin(), sorted_base_specs.end(),
-                  [](const ThermalPartSpec* a, const ThermalPartSpec* b) { return a->ref < b->ref; });
+                  [](const ThermalPartSpec* a, const ThermalPartSpec* b) {
+                      if (a->ref != b->ref) return a->ref < b->ref;
+                      return a->uuid < b->uuid;
+                  });
 
         bool any_part_thermal_fail = !tdc_report.ok;
-        std::vector<std::string> failing_part_refs;
+        std::vector<std::string> failing_part_keys;
         std::map<std::string, double> failing_part_overshoot_c;
         std::map<std::string, double> failing_part_residual_c;
 
         for (const ThermalPartSpec* sp : sorted_base_specs) {
+            const std::string& pk = !sp->uuid.empty() ? sp->uuid : sp->ref;
             PlaceRouteLoopPartThermalCheck ptc;
             ptc.ref = sp->ref;
+            ptc.uuid = sp->uuid;
             ptc.power_w = sp->power_w;
             ptc.temp_limit_c = sp->temp_limit_c;
             ptc.simulated = true;
 
             const double amb = sp->ambient_temp_c.value_or(options.thermal_materials.ambient_c);
-            const auto pit = predicted_rise_by_ref.find(sp->ref);
-            ptc.predicted_rise_c = (pit != predicted_rise_by_ref.end()) ? pit->second : 0.0;
+            const auto pit = predicted_rise_by_key.find(pk);
+            ptc.predicted_rise_c = (pit != predicted_rise_by_key.end()) ? pit->second : 0.0;
             ptc.predicted_temp_c = amb + ptc.predicted_rise_c;
 
             if (tdc_report.ok) {
-                if (const auto sit = solved_part_map.find(sp->ref); sit != solved_part_map.end()) {
+                if (const auto sit = solved_part_map.find(pk); sit != solved_part_map.end()) {
                     ptc.package = sit->second->package;
                     ptc.solved_temp_c = sit->second->max_temp_c;
                     ptc.solved_rise_c = sit->second->max_rise_c;
@@ -3528,7 +3900,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 ptc.solved_rise_c = std::numeric_limits<double>::quiet_NaN();
                 if (sp->temp_limit_c.has_value()) {
                     ptc.passed = false;
-                    failing_part_refs.push_back(sp->ref);
+                    failing_part_keys.push_back(pk);
                 }
             }
             // Compare a junction prediction with the junction. The existing
@@ -3552,9 +3924,9 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 if (ptc.solved_temp_c > *sp->temp_limit_c + 1e-4) {
                     ptc.passed = false;
                     any_part_thermal_fail = true;
-                    failing_part_refs.push_back(sp->ref);
-                    failing_part_overshoot_c[sp->ref] = ptc.overshoot_c;
-                    failing_part_residual_c[sp->ref] = ptc.residual_c;
+                    failing_part_keys.push_back(pk);
+                    failing_part_overshoot_c[pk] = ptc.overshoot_c;
+                    failing_part_residual_c[pk] = ptc.residual_c;
                 }
             }
             rec.part_thermals.push_back(std::move(ptc));
@@ -3719,47 +4091,54 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                     std::min(50.0, std::max(1.0, working_thermal_opt.spreading_weight * 1.8));
 
                 // Strengthen per-part effective margin by real-copper overshoot/residual.
+                const PlacerIdentityTable cur_ids = resolve_placer_identities(current_placer_board);
                 std::map<std::string, Vec2> part_pos_yup;
-                for (const auto& pp : current_placer_board.parts) part_pos_yup[pp.ref] = pp.pos_um;
+                std::map<std::string, std::string> key_to_display;
+                for (std::size_t pi = 0; pi < current_placer_board.parts.size(); ++pi) {
+                    part_pos_yup[cur_ids.parts[pi].key] = current_placer_board.parts[pi].pos_um;
+                    key_to_display[cur_ids.parts[pi].key] = cur_ids.parts[pi].display;
+                }
                 const Box ob = initial_placer_board.outline_bbox();
                 const double board_span =
                     ob.empty() ? 20000.0 : std::hypot(ob.x1 - ob.x0, ob.y1 - ob.y0);
 
-                std::vector<std::string> heat_source_refs;
+                std::vector<std::string> heat_source_keys;
                 for (const auto& sp : base_part_specs) {
-                    if (sp.power_w > 0.0) heat_source_refs.push_back(sp.ref);
+                    if (sp.power_w > 0.0) heat_source_keys.push_back(!sp.uuid.empty() ? sp.uuid : sp.ref);
                 }
 
-                for (const std::string& fref : failing_part_refs) {
-                    rec.thermally_penalized_parts.push_back(fref);
-                    const double over = failing_part_overshoot_c[fref];
-                    const double resid = std::max(0.0, failing_part_residual_c[fref]);
+                for (const std::string& fkey : failing_part_keys) {
+                    const auto dit = key_to_display.find(fkey);
+                    rec.thermally_penalized_parts.push_back(dit != key_to_display.end() ? dit->second : fkey);
+                    const double over = failing_part_overshoot_c[fkey];
+                    const double resid = std::max(0.0, failing_part_residual_c[fkey]);
                     for (auto& wsp : working_part_specs) {
-                        if (wsp.ref == fref) {
+                        const std::string& wkey = !wsp.uuid.empty() ? wsp.uuid : wsp.ref;
+                        if (wkey == fkey) {
                             wsp.margin_c += std::max(over, resid) + 2.0;
                             break;
                         }
                     }
 
                     // Add/increase soft hotspot repulsion between failing part and nearest active heater.
-                    const auto fit = part_pos_yup.find(fref);
+                    const auto fit = part_pos_yup.find(fkey);
                     if (fit == part_pos_yup.end()) continue;
                     std::string nearest_heater;
                     double best_dist = std::numeric_limits<double>::infinity();
-                    for (const std::string& href : heat_source_refs) {
-                        if (href == fref) continue;
-                        const auto hit = part_pos_yup.find(href);
+                    for (const std::string& hkey : heat_source_keys) {
+                        if (hkey == fkey) continue;
+                        const auto hit = part_pos_yup.find(hkey);
                         if (hit == part_pos_yup.end()) continue;
                         const double d = norm(hit->second - fit->second);
                         if (d < best_dist) {
                             best_dist = d;
-                            nearest_heater = href;
+                            nearest_heater = hkey;
                         }
                     }
                     if (!nearest_heater.empty()) {
                         const std::pair<std::string, std::string> key =
-                            (fref < nearest_heater) ? std::make_pair(fref, nearest_heater)
-                                                    : std::make_pair(nearest_heater, fref);
+                            (fkey < nearest_heater) ? std::make_pair(fkey, nearest_heater)
+                                                    : std::make_pair(nearest_heater, fkey);
                         const double step = std::max(3000.0, 0.25 * board_span);
                         const double target_dist =
                             std::min(board_span * 0.85,
@@ -4151,6 +4530,18 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         os << ",\"notes\":[";
         for (std::size_t i = 0; i < result.notes.size(); ++i)
             os << (i ? "," : "") << "\"" << json_escape(result.notes[i]) << "\"";
+        os << "]";
+    }
+    if (!result.assumptions.identity_notes.empty()) {
+        os << ",\"identity_notes\":[";
+        for (std::size_t i = 0; i < result.assumptions.identity_notes.size(); ++i)
+            os << (i ? "," : "") << "\"" << json_escape(result.assumptions.identity_notes[i]) << "\"";
+        os << "]";
+    }
+    if (!result.assumptions.ambiguous_rules.empty()) {
+        os << ",\"ambiguous_rules\":[";
+        for (std::size_t i = 0; i < result.assumptions.ambiguous_rules.size(); ++i)
+            os << (i ? "," : "") << "\"" << json_escape(result.assumptions.ambiguous_rules[i]) << "\"";
         os << "]";
     }
 

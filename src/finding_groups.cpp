@@ -329,6 +329,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"fixed_part_fence_conflict", G::QualityOrCost, "no-route"},
     {"fence_outside_outline", G::QualityOrCost, "no-route"},
     {"unresolved_ref", G::QualityOrCost, "rule-not-supported"},
+    {"ambiguous_ref", G::QualityOrCost, "rule-not-supported"},
     {"unresolved_group", G::QualityOrCost, "rule-not-supported"},
     {"unresolved_glob", G::QualityOrCost, "rule-not-supported"},
     {"unresolved_sheet", G::QualityOrCost, "rule-not-supported"},

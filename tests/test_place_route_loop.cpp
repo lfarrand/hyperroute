@@ -2593,3 +2593,193 @@ TEST_CASE("PlaceRouteLoop: the names of the unmet requirements are stable", "[it
     CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::ThermalDcSolver)) == "thermal_dc_solver");
     CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::UnroutedConnection)) == "unrouted_connection");
 }
+
+TEST_CASE("PlaceRouteLoop: Item 352 shared/empty refs, graphics, locked dup, missing/equal UUIDs, ambiguous rules, and 1t==4t order invariance",
+          "[place_route_loop][item352]") {
+    auto build_fp = [](const std::string& ref, const std::string& uuid, double x, double y,
+                       const std::string& net1, const std::string& net2, bool locked,
+                       bool with_pads, bool omit_uuid = false) {
+        std::ostringstream os;
+        os.imbue(std::locale::classic());
+        os << "\t(footprint \"Test:FP\"\n"
+           << "\t\t(layer \"F.Cu\")\n";
+        if (locked) os << "\t\t(locked yes)\n";
+        if (!omit_uuid) os << "\t\t(uuid \"" << uuid << "\")\n";
+        os << "\t\t(at " << x << " " << y << ")\n"
+           << "\t\t(property \"Reference\" \"" << ref << "\" (at 0 -1.5 0) (layer \"F.SilkS\"))\n"
+           << "\t\t(property \"Value\" \"V\" (at 0 1.5 0) (layer \"F.Fab\"))\n"
+           << "\t\t(fp_rect (start -1.0 -1.0) (end 1.0 1.0) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n";
+        if (with_pads) {
+            auto pad_net = [&](const std::string& n) -> std::string {
+                if (n == "NET_A") return "(net 1 \"NET_A\")";
+                if (n == "NET_B") return "(net 2 \"NET_B\")";
+                if (n == "GND") return "(net 3 \"GND\")";
+                return "(net 0 \"\")";
+            };
+            os << "\t\t(pad \"1\" smd rect (at -0.5 0) (size 0.6 0.6) (layers \"F.Cu\" \"F.Mask\") "
+               << pad_net(net1) << ")\n"
+               << "\t\t(pad \"2\" smd rect (at 0.5 0) (size 0.6 0.6) (layers \"F.Cu\" \"F.Mask\") "
+               << pad_net(net2) << ")\n";
+        }
+        os << "\t)\n";
+        return os.str();
+    };
+
+    auto wrap_pcb = [](const std::vector<std::string>& fps) {
+        std::string s =
+            "(kicad_pcb (version 20241229) (generator \"pcbnew\")\n"
+            "\t(layers\n"
+            "\t\t(0 \"F.Cu\" signal)\n"
+            "\t\t(2 \"B.Cu\" signal)\n"
+            "\t\t(37 \"F.SilkS\" user)\n"
+            "\t\t(39 \"F.CrtYd\" user)\n"
+            "\t\t(44 \"Edge.Cuts\" user)\n"
+            "\t\t(49 \"F.Fab\" user)\n"
+            "\t)\n"
+            "\t(net 0 \"\")\n"
+            "\t(net 1 \"NET_A\")\n"
+            "\t(net 2 \"NET_B\")\n"
+            "\t(net 3 \"GND\")\n"
+            "\t(gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type solid)) (fill none) (layer \"Edge.Cuts\"))\n";
+        for (const auto& f : fps) s += f;
+        s += ")\n";
+        return s;
+    };
+
+    const std::string u1 = build_fp("U1", "10000000-0000-0000-0000-000000000001", 6.0, 15.0, "NET_A", "GND", true, true);
+    const std::string u2 = build_fp("U2", "10000000-0000-0000-0000-000000000002", 34.0, 15.0, "NET_B", "GND", true, true);
+    const std::string tp4_a = build_fp("TP4", "10000000-0000-0000-0000-000000000003", 50.0, 5.0, "NET_A", "GND", false, true);
+    const std::string tp4_b = build_fp("TP4", "10000000-0000-0000-0000-000000000004", 50.0, 10.0, "NET_B", "GND", false, true);
+    const std::string tp5_lock = build_fp("TP5", "10000000-0000-0000-0000-000000000005", 20.0, 6.0, "NET_A", "GND", true, true);
+    const std::string tp5_free = build_fp("TP5", "10000000-0000-0000-0000-000000000006", 50.0, 15.0, "NET_B", "GND", false, true);
+    const std::string empty_conn = build_fp("", "10000000-0000-0000-0000-000000000007", 50.0, 20.0, "NET_A", "NET_B", false, true);
+    const std::string logo1 = build_fp("G***", "10000000-0000-0000-0000-000000000008", 20.0, 15.0, "", "", false, false);
+    const std::string logo2 = build_fp("G***", "10000000-0000-0000-0000-000000000009", 20.0, 22.0, "", "", false, false);
+
+    SECTION("Input-order invariance at 1 thread and 4 threads, plus lossless write-back of nets/pads/UUIDs") {
+        const std::vector<std::string> order_a = {u1, u2, tp4_a, tp4_b, tp5_lock, tp5_free, empty_conn, logo1, logo2};
+        std::vector<std::string> order_b = order_a;
+        std::reverse(order_b.begin(), order_b.end());
+
+        const std::string pcb_a = wrap_pcb(order_a);
+        const std::string pcb_b = wrap_pcb(order_b);
+
+        for (PlacementMode mode : {PlacementMode::Missing, PlacementMode::All}) {
+            PlaceRouteLoopOptions opt1;
+            opt1.placement_mode = mode;
+            opt1.max_rounds = 1;
+            opt1.threads = 1;
+            opt1.enable_region_inference = false;
+            opt1.thermal_dc_options.cell_size_um = 1000.0;
+
+            PlaceRouteLoopOptions opt4 = opt1;
+            opt4.threads = 4;
+
+            const auto res_a1 = run_place_route_verify_loop_from_text(pcb_a, opt1);
+            const auto res_a4 = run_place_route_verify_loop_from_text(pcb_a, opt4);
+            const auto res_b1 = run_place_route_verify_loop_from_text(pcb_b, opt1);
+            const auto res_b4 = run_place_route_verify_loop_from_text(pcb_b, opt4);
+
+            INFO(format_place_route_loop_json(res_a1));
+            REQUIRE(res_a1.verdict == LoopVerdict::Converged);
+            REQUIRE(res_a4.verdict == LoopVerdict::Converged);
+            REQUIRE(res_b1.verdict == LoopVerdict::Converged);
+            REQUIRE(res_b4.verdict == LoopVerdict::Converged);
+
+            CHECK(format_place_route_loop_json(res_a1) == format_place_route_loop_json(res_a4));
+            CHECK(format_place_route_loop_json(res_a1) == format_place_route_loop_json(res_b1));
+            CHECK(format_place_route_loop_json(res_a1) == format_place_route_loop_json(res_b4));
+
+            auto pose_by_uuid = [](const std::string& text) {
+                const PlacementBoard pb = extract_placement_board_from_text(text);
+                std::map<std::string, std::tuple<double, double, double, std::string, std::string>> m;
+                for (const auto& p : pb.parts) {
+                    std::string nets;
+                    for (const auto& pad : p.pads) nets += pad.pad_number + ":" + pad.net_name + ";";
+                    m[p.uuid] = {p.x_um, p.y_um, p.angle_deg, p.reference, nets};
+                }
+                return m;
+            };
+            const auto map_a1 = pose_by_uuid(res_a1.final_pcb_text);
+            const auto map_a4 = pose_by_uuid(res_a4.final_pcb_text);
+            const auto map_b1 = pose_by_uuid(res_b1.final_pcb_text);
+            const auto map_b4 = pose_by_uuid(res_b4.final_pcb_text);
+            CHECK(map_a1 == map_a4);
+            CHECK(map_a1 == map_b1);
+            CHECK(map_a1 == map_b4);
+
+            // Padless graphics and locked duplicate never moved; TP4 duplicates kept their distinct nets.
+            CHECK(std::get<0>(map_a1.at("10000000-0000-0000-0000-000000000008")) == Approx(20000.0));
+            CHECK(std::get<1>(map_a1.at("10000000-0000-0000-0000-000000000008")) == Approx(15000.0));
+            CHECK(std::get<0>(map_a1.at("10000000-0000-0000-0000-000000000009")) == Approx(20000.0));
+            CHECK(std::get<1>(map_a1.at("10000000-0000-0000-0000-000000000009")) == Approx(22000.0));
+            CHECK(std::get<0>(map_a1.at("10000000-0000-0000-0000-000000000005")) == Approx(20000.0));
+            CHECK(std::get<1>(map_a1.at("10000000-0000-0000-0000-000000000005")) == Approx(6000.0));
+            CHECK(std::get<4>(map_a1.at("10000000-0000-0000-0000-000000000003")) == "1:NET_A;2:GND;");
+            CHECK(std::get<4>(map_a1.at("10000000-0000-0000-0000-000000000004")) == "1:NET_B;2:GND;");
+        }
+    }
+
+    SECTION("Ambiguous heat value, current rule, and floorplan rule apply to no part and list conflicting UUIDs") {
+        const std::string pcb_txt = wrap_pcb({u1, u2, tp4_a, tp4_b});
+        PlaceRouteLoopOptions opt;
+        opt.placement_mode = PlacementMode::All;
+        opt.max_rounds = 1;
+        opt.enable_region_inference = false;
+        opt.thermal_dc_options.cell_size_um = 1000.0;
+
+        ThermalPartSpec amb_heat;
+        amb_heat.ref = "TP4";
+        amb_heat.power_w = 2.0;
+        opt.part_thermal_specs.push_back(amb_heat);
+
+        NetCurrentSpec amb_cur;
+        amb_cur.net = "NET_A";
+        amb_cur.from_pin = "TP4.1";
+        amb_cur.to_pin = "U1.1";
+        amb_cur.current_a = 1.5;
+        opt.net_currents.push_back(amb_cur);
+
+        FloorplanBlock amb_blk;
+        amb_blk.name = "shared_blk";
+        amb_blk.refs = {"TP4"};
+        opt.floorplan.blocks.push_back(amb_blk);
+
+        const auto res = run_place_route_verify_loop_from_text(pcb_txt, opt);
+        const std::string json = format_place_route_loop_json(res);
+        INFO(json);
+        REQUIRE(res.verdict == LoopVerdict::Converged);
+        // Ambiguous thermal spec was applied to neither TP4 (total part power == 0).
+        REQUIRE_FALSE(res.rounds.empty());
+        CHECK(res.rounds.back().total_part_power_w == Approx(0.0));
+        // Ambiguous current spec was applied to neither TP4.
+        CHECK(res.rounds.back().copper_checks.checked_count == 0);
+        // All three ambiguities reported with conflicting UUIDs.
+        CHECK_THAT(json, ContainsSubstring("\"ambiguous_rules\""));
+        CHECK_THAT(json, ContainsSubstring("10000000-0000-0000-0000-000000000003"));
+        CHECK_THAT(json, ContainsSubstring("10000000-0000-0000-0000-000000000004"));
+    }
+
+    SECTION("Missing UUID and two equal UUIDs write back cleanly and report fallback identity") {
+        const std::string no_uuid = build_fp("R1", "", 50.0, 5.0, "NET_A", "GND", false, true, /*omit_uuid=*/true);
+        const std::string eq_a = build_fp("R2", "22222222-2222-2222-2222-222222222222", 50.0, 10.0, "NET_A", "GND", false, true);
+        const std::string eq_b = build_fp("R2", "22222222-2222-2222-2222-222222222222", 50.0, 15.0, "NET_B", "GND", false, true);
+        const std::string pcb_txt = wrap_pcb({u1, u2, no_uuid, eq_a, eq_b});
+
+        PlaceRouteLoopOptions opt;
+        opt.placement_mode = PlacementMode::Missing;
+        opt.enable_region_inference = false;
+        const auto pres = run_place_only(read_kicad_pcb(pcb_txt), opt);
+        INFO(pres.placer.report.to_json());
+        REQUIRE(pres.ok);
+        CHECK(pres.placer.report.placed_parts == 3);
+        REQUIRE(pres.placer.report.identity_notes.size() == 3);
+        CHECK_THAT(pres.placer.report.to_json(), ContainsSubstring("has no UUID"));
+        CHECK_THAT(pres.placer.report.to_json(), ContainsSubstring("shares duplicate UUID"));
+        const PlacementBoard out_pb = extract_placement_board_from_text(pres.placed_pcb_text);
+        REQUIRE(out_pb.parts.size() == 5);
+        for (const auto& p : out_pb.parts) {
+            CHECK(out_pb.inside_outline({p.x_um, p.y_um}));
+        }
+    }
+}

@@ -6204,9 +6204,14 @@ PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent
 
     Footprints parts;
     for (const auto& fp : pcb.footprints) {
-        if (fp.reference.empty()) continue;
-        auto [it, unique] = parts.emplace(fp.reference, &fp);
-        if (!unique || !valid_position(fp.position_um)) it->second = nullptr;
+        if (!fp.reference.empty()) {
+            auto [it, unique] = parts.emplace(fp.reference, &fp);
+            if (!unique || !valid_position(fp.position_um)) it->second = nullptr;
+        }
+        if (!fp.uuid.empty()) {
+            auto [it, unique] = parts.emplace(fp.uuid, &fp);
+            if (!unique || !valid_position(fp.position_um)) it->second = nullptr;
+        }
     }
     auto positions = [&](const std::vector<std::string>& refs) {
         Points points;

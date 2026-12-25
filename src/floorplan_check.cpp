@@ -108,8 +108,8 @@ public:
     Checker(const KiCadPcb& pcb, const FloorplanSpec& spec, const KiCadDesignRules* rules,
             const PlacerOptions& options)
         : pcb_(pcb), spec_(spec), options_(options),
-          board_(build_placer_board_from_placement(extract_placement_board(pcb), pcb, rules)) {
-        for (std::size_t i = 0; i < board_.parts.size(); ++i) by_ref_[board_.parts[i].ref].push_back(i);
+          board_(build_placer_board_from_placement(extract_placement_board(pcb), pcb, rules)),
+          ids_(resolve_placer_identities(board_)) {
         if (rules && rules->board_rules.min_copper_edge_clearance_um) {
             options_.copper_to_edge_um =
                 std::max(options_.copper_to_edge_um, *rules->board_rules.min_copper_edge_clearance_um);
@@ -137,17 +137,18 @@ private:
     const FloorplanSpec& spec_;
     PlacerOptions options_;
     PlacerBoard board_;
-    std::map<std::string, std::vector<std::size_t>> by_ref_;
+    PlacerIdentityTable ids_;
     std::map<std::string, Members> members_;
     FloorplanRuleReport report_;
 
-    // Empty if exactly one part has this reference.
+    // Empty if exactly one part matches this reference or UUID.
     std::string ref_problem(const std::string& ref) const {
-        const auto it = by_ref_.find(ref);
-        if (it == by_ref_.end()) return "the board has no part " + quoted(ref);
-        if (it->second.size() > 1) {
+        const PartMatch m = resolve_part_selector(ids_, ref);
+        if (m.kind == PartMatchKind::NotFound) return "the board has no part " + quoted(ref);
+        if (m.kind == PartMatchKind::Ambiguous) {
             return "the reference " + quoted(ref) + " is ambiguous: " +
-                   std::to_string(it->second.size()) + " parts have it";
+                   std::to_string(m.matches.size()) + " parts have it (UUIDs: " +
+                   format_uuid_list(m.match_uuids) + ")";
         }
         return {};
     }
@@ -158,7 +159,21 @@ private:
         return {};
     }
 
-    const PlacerPart& part(const std::string& ref) const { return board_.parts[by_ref_.at(ref).front()]; }
+    const PlacerPart& part(const std::string& ref) const {
+        const PartMatch m = resolve_part_selector(ids_, ref);
+        return board_.parts[m.index];
+    }
+
+    bool block_selects_index(const FloorplanBlock& block, std::size_t idx) const {
+        for (const auto& r : block.refs) {
+            const PartMatch m = resolve_part_selector(ids_, r);
+            if (m.kind == PartMatchKind::Unique && m.index == idx) return true;
+        }
+        const auto& p = board_.parts[idx];
+        FloorplanBlock no_refs = block;
+        no_refs.refs.clear();
+        return floorplan_block_selects(no_refs, p.ref, p.sheet_name, p.group_names);
+    }
 
     FloorplanRuleResult& add(std::string rule, std::string check, std::string subject, bool hard) {
         FloorplanRuleResult row;
@@ -197,8 +212,7 @@ private:
             Members& found = members_[block.name];
             found.problem = selector_problem(block);
             for (std::size_t i = 0; i < board_.parts.size(); ++i) {
-                const auto& p = board_.parts[i];
-                if (floorplan_block_selects(block, p.ref, p.sheet_name, p.group_names)) found.parts.push_back(i);
+                if (block_selects_index(block, i)) found.parts.push_back(i);
             }
 
             auto& row = add(path, "members", block.name, true);

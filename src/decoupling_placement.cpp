@@ -59,8 +59,18 @@ double pad_distance(const PlacerPart& a, const std::string& net_a, const PlacerP
 class Assignment {
 public:
     Assignment(const PlacerBoard& board, const DecouplingFacts& facts, double escape_um)
-        : escape_um_(escape_um), unfitted_(facts.unfitted_parts.begin(), facts.unfitted_parts.end()) {
-        for (const PlacerPart& part : board.parts) parts_.emplace(part.ref, &part);
+        : escape_um_(escape_um),
+          ids_(resolve_placer_identities(board)),
+          unfitted_(facts.unfitted_parts.begin(), facts.unfitted_parts.end()) {
+        for (std::size_t i = 0; i < board.parts.size(); ++i) {
+            const auto& part = board.parts[i];
+            if (!ids_.parts[i].shared_or_empty_ref) {
+                parts_.emplace(part.ref, &part);
+            }
+            if (!part.uuid.empty() && ids_.uuid_to_indices.at(part.uuid).size() == 1) {
+                parts_.emplace(part.uuid, &part);
+            }
+        }
         for (const SupplyPinFact& fact : facts.supply_pins) {
             if (const auto it = parts_.find(fact.ic_ref); it != parts_.end()) pins_.push_back({fact, it->second});
         }
@@ -334,6 +344,7 @@ private:
     }
 
     double escape_um_;
+    PlacerIdentityTable ids_;
     std::set<std::string> unfitted_;
     std::set<std::string> ground_nets_;
     std::map<std::string, const PlacerPart*> parts_;
