@@ -141,6 +141,7 @@ add_library(kr_core STATIC
   src/power_stage_pours.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
+  src/native_checkpoint.cpp
   src/pin_audit.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp

@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 286.
+- Done: 287.
 
-- Not done: 128.
+- Not done: 127.
 
 - In progress: 29.
 
-- Open: 99.
+- Open: 98.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 369 is `done 2026-12-25`. Native plans (`--plan` or `--autoroute` with `--pcb-in` and `--pcb-out`) now support `--checkpoint` and `--resume FILE`.
+After each completed stage, HyperRoute writes the updated `.kicad_pcb` board and `<pcb-out>.checkpoint.json` atomically.
+On `--resume FILE`, HyperRoute verifies the SHA-256 digests of all inputs, companion `.kicad_pro` and `.kicad_dru` files, the plan JSON, the checkpoint board, and all relevant options before it resumes, and refuses any change.
+A resumed native plan produces the same `.kicad_pcb`, `.ses`, and canonical plan report bytes as an uninterrupted run. Default non-checkpointed routing and golden hashes do not change.
 
 **25 December 2026.** Item 327 is `done 2026-12-25`. `tools/kicad_noswig.py` and `src/kicad_pcb.cpp` now use KiCad 10.0.9 via-tenting defaults across `.kicad_pcb` versions 4 through 20260206 (both faces tented by default, document-order precedence between `(tenting ...)` and `(pcbplotparams (viasonmask ...))`, and per-via overrides). SWIG and SWIG-free `prepare` DSN mask keepouts now match on all 29 benchmark boards (4 KRT boards fixed: `esp_prog`, `orangecrab_ext_pll`, `ulx3s`, `watchy`). On the 29-board `--no-swig` run (PC in use; functional check only, no speed claim), HyperRoute connects 2,796 of 2,835 on the 8 demos (40 off-board not counted) and 3,941 of 4,688 on the 21 KRT boards, with 0 new KiCad 10.0.9 DRC violations.
 
@@ -1909,7 +1914,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **367** Use return vias and solid reference planes in the search (follows 341).
     <!-- 368 -->
     <!-- 369 -->
-    - **369** Write checkpoints for a native plan (follows 364).
     <!-- 370 -->
     - **370** Route from the board file without a DSN (follows 353, 364).
 

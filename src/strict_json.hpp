@@ -26,6 +26,8 @@ struct JsonValue {
     Kind kind = Kind::Null;
     bool bool_val = false;
     double num_val = 0.0;
+    bool is_int = false;
+    long long int_val = 0;
     std::string str_val;
     std::vector<JsonValue> arr_val;
     std::map<std::string, JsonValue> obj_val;
@@ -288,7 +290,9 @@ private:
         } else {
             while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') ++pos_;
         }
+        bool has_frac_or_exp = false;
         if (pos_ < text_.size() && text_[pos_] == '.') {
+            has_frac_or_exp = true;
             ++pos_;
             if (pos_ >= text_.size() || text_[pos_] < '0' || text_[pos_] > '9') {
                 error = "expected fractional digits in JSON number at byte " + std::to_string(start);
@@ -297,6 +301,7 @@ private:
             while (pos_ < text_.size() && text_[pos_] >= '0' && text_[pos_] <= '9') ++pos_;
         }
         if (pos_ < text_.size() && (text_[pos_] == 'e' || text_[pos_] == 'E')) {
+            has_frac_or_exp = true;
             ++pos_;
             if (pos_ < text_.size() && (text_[pos_] == '+' || text_[pos_] == '-')) ++pos_;
             if (pos_ >= text_.size() || text_[pos_] < '0' || text_[pos_] > '9') {
@@ -315,6 +320,16 @@ private:
         }
         out.kind = JsonValue::Kind::Number;
         out.num_val = (val == 0.0) ? 0.0 : val;
+        out.is_int = false;
+        out.int_val = 0;
+        if (!has_frac_or_exp) {
+            long long iv = 0;
+            const auto ires = std::from_chars(token.data(), token.data() + token.size(), iv);
+            if (ires.ec == std::errc{} && ires.ptr == token.data() + token.size()) {
+                out.is_int = true;
+                out.int_val = iv;
+            }
+        }
         return true;
     }
 };

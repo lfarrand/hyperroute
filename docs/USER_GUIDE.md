@@ -1864,9 +1864,13 @@ The estimate ignores a rule area that does not permit copper fill. If such an ar
 open and the job can be complete. A note names the pour that a rule area covers in part.
 
 Do not combine native board stages with
-generated planes, other CLI net filters, current sizing, a starting session, checkpoints,
+generated planes, other CLI net filters, current sizing, a starting session,
 normalization, fab escalation or separate board repairs. Use route stage patterns
 to select nets. Do not combine explicit net protection with teardrops.
+
+Use `--checkpoint` with `--plan` or `--autoroute` and `--pcb-in`/`--pcb-out` to save a native plan checkpoint after each completed stage. HyperRoute writes the updated board atomically to `--pcb-out` and writes the version 1 state file atomically to `<pcb-out>.checkpoint.json`. The state file records the next stage index, the per-stage summary, the runner state, the canonical options and the SHA-256 digests of the checkpoint board and all inputs (`.dsn`, `.kicad_pcb`, `.kicad_pro`, `.kicad_dru`, plan JSON and companion inputs). If a stop occurs before or during a stage, the last completed stage checkpoint stays valid on disk.
+
+Use `--resume FILE` with the same inputs and options to continue from the next uncompleted stage. Only non-routing flags such as `--threads`, `--checkpoint`, `--verbose`, `--cancel-file` and output report paths can differ. If any input file, companion file, checkpoint board or relevant option changed, HyperRoute stops with an error that names the change and does not modify output files. A resumed job produces the same board and session bytes as a job that did not stop.
 
 The native board and session change together at each accepted stage. Native plans
 always roll back a failed or regressive stage, even if `rollback_on_regression`

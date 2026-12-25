@@ -20,6 +20,7 @@
 #include <utility>
 
 #include "existing.hpp"
+#include "native_checkpoint.hpp"
 #include "native_plan.hpp"
 #include "kr/board_input.hpp"
 #include "kr/cli.hpp"
@@ -6417,6 +6418,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
     RoutingPlanRunner runner = timed;
     runner.options_.base_options.live = false;
     runner.options_.base_options.live_view = nullptr;
+    runner.options_.checkpoint = nullptr;
 
     PlanExecutionReport trial;
     BypassHooks hooks;
@@ -6492,7 +6494,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             push_err(report.validation_errors, "decoupling_loops",
                      "reserve_before_routing cannot run with a native stage.");
         // A checkpoint of the control could replace a kept trial.
-        if (active_options.checkpoint || active_options.on_checkpoint)
+        if (active_options.checkpoint || active_options.on_checkpoint || options_.checkpoint != nullptr)
             push_err(report.validation_errors, "decoupling_loops",
                      "reserve_before_routing cannot run with a checkpoint.");
     }
@@ -6620,6 +6622,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         return report;
     }
 
+    const NativePlanCheckpointConfig* ckpt_cfg = options_.checkpoint;
     if (native) report.native_pcb_text = native->pcb.raw_text;
     bool via_pass = false;
     RouteResult active_result;
@@ -6633,7 +6636,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             if (protected_nets.count(board.nets[i].name)) selected[i] = 0;
     }
     std::vector<Violation> current_violations;
-    StageMetrics current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations, skipped);
+    StageMetrics current_metrics;
 
     bool any_rolled_back = false;
     bool any_escalated = false;
@@ -6655,10 +6658,47 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     };
     std::optional<RefillSnapshot> last_pass;
     int refill_opens = -1;  // open connections after the last refill; negative without a refill
+    bool cancelled = false;
     double required_min_routed_ratio = 1.0;
+    std::size_t start_stage = 0;
 
-    for (std::size_t i = 0; i < plan.stages.size(); ++i) {
+    if (ckpt_cfg && ckpt_cfg->resume_state) {
+        const NativeCheckpointRunnerState& rs = *ckpt_cfg->resume_state;
+        start_stage = static_cast<std::size_t>(std::max(0, rs.next_stage_index));
+        has_routed = rs.has_routed;
+        via_pass = rs.via_pass;
+        protected_nets = rs.protected_nets;
+        any_rolled_back = rs.any_rolled_back;
+        any_escalated = rs.any_escalated;
+        any_stopped_early = rs.any_stopped_early;
+        any_verify_failed = rs.any_verify_failed;
+        any_stage_failed_unrecovered = rs.any_stage_failed_unrecovered;
+        aborted_early = rs.aborted_early;
+        halted_fast = rs.halted_fast;
+        required_min_routed_ratio = rs.required_min_routed_ratio;
+        report.total_expansions = rs.total_expansions;
+        report.total_searches = rs.total_searches;
+        report.stages_executed = rs.stages_executed;
+        report.stages_skipped = rs.stages_skipped;
+        report.stages_rolled_back = rs.stages_rolled_back;
+        report.stages = rs.stages;
+        apply_checkpoint_options_state(rs.active_options_state, active_options);
+        active_result = rs.result;
+        if (native || !rs.native_pcb_text.empty()) report.native_pcb_text = rs.native_pcb_text;
+        current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations, skipped);
+        if (!report.stages.empty()) current_metrics = report.stages.back().kept;
+    } else {
+        current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations, skipped);
+    }
+
+    for (std::size_t i = start_stage; i < plan.stages.size(); ++i) {
         const PlanStage& st = plan.stages[i];
+        if (ckpt_cfg && !halted_fast && st.enabled && active_options.cancel && active_options.cancel()) {
+            aborted_early = true;
+            any_stopped_early = true;
+            cancelled = true;
+            halted_fast = true;
+        }
         StageExecutionReport srep;
         srep.index = static_cast<int>(i);
         srep.id = st.id;
@@ -6674,7 +6714,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             srep.executed = false;
             srep.after = current_metrics;
             srep.kept = current_metrics;
-            srep.note = (st.enabled && halted_fast) ? "skipped due to fail_fast" : "disabled";
+            srep.note = !st.enabled ? "disabled" : (cancelled ? "stopped early by cancel" : "skipped due to fail_fast");
             ++report.stages_skipped;
             report.stages.push_back(std::move(srep));
             continue;
@@ -6829,7 +6869,20 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             }
         }
 
-        if (builtin_refill_verify && !outcome.ok) {
+        const bool interrupted_mid_stage = stage_stopped_early && ckpt_cfg && ckpt_cfg->write_checkpoints;
+        if (interrupted_mid_stage) {
+            active_result = std::move(snapshot_result);
+            active_options = std::move(snapshot_options);
+            has_routed = snapshot_has_routed;
+            protected_nets = std::move(snapshot_protected);
+            srep.rolled_back = true;
+            srep.rollback_reason = "stage stopped early before checkpoint";
+            srep.kept = srep.before;
+            any_stopped_early = true;
+            aborted_early = true;
+            cancelled = true;
+            halted_fast = true;
+        } else if (builtin_refill_verify && !outcome.ok) {
             any_stage_failed_unrecovered = true;
             if (last_pass) {
                 report.native_pcb_text = last_pass->pcb;
@@ -6916,6 +6969,41 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         report.total_searches += srep.searches;
         ++report.stages_executed;
         report.stages.push_back(std::move(srep));
+
+        if (!interrupted_mid_stage && ckpt_cfg && ckpt_cfg->write_checkpoints) {
+            NativeCheckpointRunnerState snap;
+            snap.next_stage_index = static_cast<int>(i + 1);
+            snap.total_stages = static_cast<int>(plan.stages.size());
+            snap.plan_name = plan.name;
+            snap.has_routed = has_routed;
+            snap.via_pass = via_pass;
+            snap.protected_nets = protected_nets;
+            snap.any_rolled_back = any_rolled_back;
+            snap.any_escalated = any_escalated;
+            snap.any_stopped_early = any_stopped_early;
+            snap.any_verify_failed = any_verify_failed;
+            snap.any_stage_failed_unrecovered = any_stage_failed_unrecovered;
+            snap.aborted_early = aborted_early;
+            snap.halted_fast = halted_fast;
+            snap.required_min_routed_ratio = required_min_routed_ratio;
+            snap.total_expansions = report.total_expansions;
+            snap.total_searches = report.total_searches;
+            snap.stages_executed = report.stages_executed;
+            snap.stages_skipped = report.stages_skipped;
+            snap.stages_rolled_back = report.stages_rolled_back;
+            snap.stages = report.stages;
+            snap.active_options_state = capture_checkpoint_options_state(active_options);
+            snap.result = active_result;
+            snap.native_pcb_text = ckpt_cfg->render_pcb
+                                       ? ckpt_cfg->render_pcb(board, active_result, report.native_pcb_text)
+                                       : report.native_pcb_text;
+            std::string ckpt_err;
+            if (!write_native_plan_checkpoint(*ckpt_cfg, snap, ckpt_err)) {
+                throw std::runtime_error(ckpt_err);
+            }
+            ++ckpt_cfg->checkpoints_written;
+            if (ckpt_cfg->on_stage_checkpointed) ckpt_cfg->on_stage_checkpointed(static_cast<int>(i));
+        }
     }
 
     if (held) {
