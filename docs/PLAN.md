@@ -2010,7 +2010,7 @@ item's work can be done on a cloud machine.
 | 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | open |
 | 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | board_audit, audit_report, routing_plan, tests | 71, 142 | open |
 | 339 | Add a cost for long parallel runs to the search | CI, PC | router_search, router_negotiate, routing_plan, tests | 338 | open |
-| 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | open |
+| 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | done 2026-12-25 |
 | 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | open |
 | 342 | Check the voltage and power rating of each passive part with a stated margin | CI | part_data, pin_voltage_limits, assembly_variant, audit_report, tests | 43, 204 | open |
 | 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
@@ -2491,7 +2491,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 338 -->
     - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
     <!-- 340 -->
-    - **340** Report the via stub from the actual layer heights (follows 142).
     <!-- 341 -->
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.
     <!-- 342 -->
@@ -2991,7 +2990,6 @@ flowchart LR
     %% 339
     i339["339 Add a cost for long parallel runs to the search"]
     %% 340
-    i340["340 Report the via stub from the actual layer heights"]
     %% 341
     i341["341 Report fast signals near a plane edge and signals that cross a foreign region"]
     %% 342
@@ -16607,7 +16605,26 @@ Clearance classes can keep two nets apart, but they do this for the full length 
 
 ### 340. Report the via stub from the actual layer heights
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**25 December 2026.** The [native board audit](USER_GUIDE.md#check-the-unused-ends-of-a-via) measures from copper centre to copper centre.
+For a blind or buried via, it uses only the layers in the barrel span.
+It checks all ends and lists the ten longest by nominal length. A back drill uses the centre of the last removed layer as the depth datum.
+The DSN validator and routing are unchanged. The quarter-wave model is an estimate. It excludes pad capacitance and the shape of the drill tip.
+
+**Check on the original copper.** The read-only audit found 419 unused ends on the eight KiCad 10.0.9 demos and the 21 KRT boards.
+For each board, the list agreed with a separate sort of all positive lengths. A test limit of zero on each net gave the complete list.
+The run without limits gave no limit findings. The boards with measured ends were `coldfire` (124), `video` (228),
+`fb_t2q_human` (12) and `rp2350_fpga_eensy_prePlane` (55). Fourteen other boards had no measured ends and a complete result.
+Ten boards had no stackup. On `haasoscope_pro_max_test`, all four vias lacked a known copper contact.
+These results do not qualify a drill process or a signal path.
+
+**Hand checks.** Via numbers start at zero. Both lengths agreed with the report.
+
+- On the KiCad `coldfire` demo, via 16 on `+3.3V` at (205.613, 120.777) mm connects In2.Cu and B.Cu.
+  The upper end has two gaps of 480 µm and two foil equivalents of 35 µm. The length is 1030 µm. The report gives 34.30182524 GHz.
+- On `rp2350_fpga_eensy_prePlane`, via 25 on `/RP2354A/QSPI_PSRAM_~{CS}` at (144.3, 103.1) mm connects F.Cu and In1.Cu.
+  The lower end has gaps of 535, 100, 535 and 100 µm and four foil equivalents of 35 µm. The length is 1410 µm. The report gives 25.05736170 GHz.
 
 **Why.** A via stub causes a reflection in a fast signal. TI and Sierra Circuits both ask for a back drill, a blind via or a layer change that leaves no stub.
 The ledger of item 142 found that `src/via_spans.cpp:293` uses a mean dielectric thickness, and that the limit gives no warning when the thickness is missing.

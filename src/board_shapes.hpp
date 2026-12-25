@@ -19,6 +19,10 @@
 
 namespace kr::detail {
 
+// Solid copper for standard pads and supported custom primitives. An empty
+// result means that the caller cannot establish a contact from this pad.
+std::vector<Shape> checked_pad_copper(const KiCadPad& pad, const KiCadSExpr* node);
+
 struct ExactPadGeom {
     const KiCadPad* pad = nullptr;
     std::vector<Shape> shapes;

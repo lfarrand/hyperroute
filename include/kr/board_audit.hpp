@@ -48,6 +48,7 @@
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/rule_coverage.hpp"
+#include "kr/via_stubs.hpp"
 #include "kr/semantic_silkscreen.hpp"
 #include "kr/sense_tap.hpp"
 #include "kr/vmin_signoff.hpp"
@@ -693,6 +694,7 @@ struct BoardAuditOptions {
     std::string raw_dru_text{};
     std::optional<PanelProfile> panel_profile;
     PassiveEntryProfile passive_entry{};
+    ViaStubOptions via_stubs{};
 };
 
 // Courtyard and board edge gaps compared with the custom rules (plan item 332).
@@ -741,6 +743,7 @@ struct BoardAuditReport {
     std::optional<RuleCoverageReport> rule_coverage{};
     std::optional<PanelAuditReport> panel;
     PassiveEntryReport passive_entry;
+    ViaStubReport via_stubs{};
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

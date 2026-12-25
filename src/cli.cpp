@@ -238,6 +238,9 @@ Options:
   --converter-input-cap-mm N
                          maximum copper path in mm from the input pin of a step-down converter to a
                          ceramic input capacitor (default 5, 0 = no check, implies --audit-board)
+  --via-stub-net-um NET=N    maximum via stub for this net in um (repeatable)
+  --via-stub-class-um CLASS=N maximum via stub for this net class in um (repeatable)
+  --backdrill-tolerance-um N  symmetric depth tolerance for back drills in um
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
@@ -893,6 +896,9 @@ void print_audit_summary(std::ostream& out,
     if (const int n = ures.board_audit.open_pins.pins_without_type) out << ", " << n << " pins without a type";
     out << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
+    const auto& stubs = ures.board_audit.via_stubs;
+    out << ", via_stubs=" << stubs.stub_count << " (" << stubs.status << ", " << stubs.exceeded.size()
+        << " over limit)";
     const auto& fab = ures.board_audit.fab_profile;
     out << ", fab_profile=" << fab.profile.id << "@" << fab.profile.version;
     out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
@@ -2703,6 +2709,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool add_teardrops = false;
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
+    ViaStubOptions via_stubs;
     double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
@@ -3338,6 +3345,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--repair-hygiene") {
             repair_hygiene = true;
+            continue;
+        }
+        if (a == "--backdrill-tolerance-um") {
+            if (!need(v, 0.0, kMaxLength)) return kExitUsage;
+            via_stubs.depth_tolerance_um = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--via-stub-net-um" || a == "--via-stub-class-um") {
+            const std::string spec = i + 1 < args.size() ? args[++i] : "";
+            const auto eq = spec.rfind('=');
+            auto& limits = a == "--via-stub-net-um" ? via_stubs.net_limits_um : via_stubs.class_limits_um;
+            if (eq == std::string::npos || eq == 0 || !to_double(spec.substr(eq + 1), v) ||
+                v < 0 || v > kMaxLength || !limits.emplace(spec.substr(0, eq), v).second) {
+                err << "error: " << a << " needs a unique NAME=N with N in [0, 1000000] um\n";
+                return kExitUsage;
+            }
+            audit_board_flag = true;
             continue;
         }
         if (a == "--return-via-mm") {
@@ -5969,6 +5994,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+        uopt.board_audit.via_stubs = via_stubs;
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
         uopt.board_audit.fab_profile = fab_profile;
@@ -7120,6 +7146,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
+                uopt.board_audit.via_stubs = via_stubs;
                 uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
                 uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
                 uopt.board_audit.fab_profile = fab_profile;
