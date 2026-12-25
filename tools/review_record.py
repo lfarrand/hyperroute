@@ -65,6 +65,8 @@ AUDITS = {
     "hygiene": ("Copper hygiene", ("findings",)),
     "inside_corners": ("Inside corners of the outline", ("findings",)),
     "open_pins": ("Pins without a connection", ("findings",)),
+    "panel": ("Panel features", ("conflicts",)),
+    "passive_entry": ("Small passive parts", ("findings",)),
     "pick_and_place": ("Pick-and-place coordinates", ("findings",)),
     "placement_rules": ("Gaps between parts and to the board edge", ("findings",)),
     "semantic_silkscreen": ("Pin-1 and polarity marks", ("findings",)),

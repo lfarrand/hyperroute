@@ -909,11 +909,11 @@ std::vector<UnreadCustomRule> find_unread_kicad_rules(std::string_view dru_text,
         std::vector<std::string> types, reasons;
         if (!error.empty()) reasons.push_back("the condition cannot be read (" + error + ")");
         for (const auto& [type, problem] : constraints) {
-            if (error.empty() && problem.empty()) continue;
+            const auto* row = find_kicad_rule_support(type);
+            if (error.empty() && problem.empty() && row) continue;
             if (!problem.empty()) reasons.push_back(problem);
             if (contains(types, type)) continue;
             types.push_back(type);
-            const auto* row = find_kicad_rule_support(type);
             if (!row) {
                 reasons.push_back("unknown constraint type '" + type + "'");
             } else {
