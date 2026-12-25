@@ -12,7 +12,9 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/board.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/router.hpp"
 
 namespace kr {
 
@@ -128,5 +130,48 @@ RuleCoverageReport analyze_rule_coverage(const KiCadPcb& pcb,
 
 // Format `report` as deterministic JSON with sorted object keys.
 std::string format_rule_coverage_json(const RuleCoverageReport& report);
+
+// One net class parameter that sits below the project's board minimum (plan item 385).
+struct NetClassMinimumConflict {
+    std::string net_class;
+    std::string parameter;       // "track width", "clearance", "via size", "via drill"
+    std::string board_rule_key;  // "min_track_width", "min_clearance", "min_via_diameter", "min_through_hole_diameter"
+    double class_value_um = 0.0;
+    double board_min_um = 0.0;
+    double in_use_um = 0.0;
+    std::string message;
+};
+
+// Check each net class against the four board minimums (track width, clearance, via size, via drill).
+// Read only: keeps the router's value in use unchanged and reports both values and the value in use.
+std::vector<NetClassMinimumConflict> find_net_class_below_minimum(const Board& board,
+                                                                  const KiCadDesignRules& rules,
+                                                                  const RouterOptions& opt);
+std::vector<NetClassMinimumConflict> find_net_class_below_minimum(const KiCadDesignRules& rules);
+
+// Status of one `.kicad_dru` constraint on the Specctra DSN path (plan item 385).
+struct DsnCustomRuleStatus {
+    std::string rule_name;
+    std::string constraint_type;
+    bool dsn_can_carry = false;
+    bool reached_router = false;
+    std::string reason;
+};
+
+struct DsnCustomRuleReport {
+    std::size_t rules_total = 0;
+    std::vector<DsnCustomRuleStatus> rules;
+    std::vector<std::string> unreached_rule_names;
+    std::vector<std::string> messages;
+    std::string file_error;
+
+    bool empty() const { return rules_total == 0 && messages.empty() && file_error.empty(); }
+};
+
+// Inspect `.kicad_dru` custom rules on the DSN path using Item 374's DRU reader.
+// Reports each rule that did not reach the router on the DSN path, naming each rule.
+DsnCustomRuleReport analyze_dsn_custom_rules(std::string_view dru_text, const Board& board,
+                                             const RouterOptions& opt,
+                                             const std::vector<RuleFloor>& floors = {});
 
 }  // namespace kr

@@ -153,11 +153,13 @@ void GridRouter::add_existing_terms(Ctx& cx, int net) {
         for (std::size_t s = 0; s < existing_.segs.size(); ++s) {
             if (existing_.seg_group[s] != g) continue;
             const detail::ExistingSeg& e = existing_.segs[s];
+            const double half_w = e.width * 0.5;
+            const double limit = half_w > kZeroGap ? half_w - kZeroGap : half_w;
             Box bb;
             bb.add(e.a);
             bb.add(e.b);
-            cells(e.layer, bb.inflated(e.width / 2),
-                  [&](Vec2 c) { return dist_point_segment(c, e.a, e.b) <= e.width / 2 + 1e-6; });
+            cells(e.layer, bb.inflated(half_w),
+                  [&](Vec2 c) { return dist_point_segment(c, e.a, e.b) < limit; });
         }
         for (std::size_t v = 0; v < existing_vias_.size(); ++v) {
             if (existing_.via_group[v] != g) continue;
@@ -172,10 +174,12 @@ void GridRouter::add_existing_terms(Ctx& cx, int net) {
                     : ((!has_explicit && ps.top >= 0 && ps.bot > ps.top) ? normalize_span(ps.top, ps.bot)
                                                                          : effective_via_span(b_, ps));
             if (!vspan.valid(nl_)) continue;
+            const double half_d = ps.diameter * 0.5;
+            const double limit = half_d > kZeroGap ? half_d - kZeroGap : half_d;
             Box bb;
             bb.add(fv.pos);
             for (int l = vspan.from; l <= vspan.to; ++l)
-                cells(l, bb.inflated(ps.diameter / 2), [&](Vec2 c) { return norm(c - fv.pos) <= ps.diameter / 2 + 1e-6; });
+                cells(l, bb.inflated(half_d), [&](Vec2 c) { return norm(c - fv.pos) < limit; });
         }
     }
     p.existing = routed_count(net, {});

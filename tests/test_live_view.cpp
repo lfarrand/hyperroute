@@ -1327,8 +1327,8 @@ TEST_CASE("live_view: final and intermediate snapshots draw retained incremental
     CHECK(airlines == "\"airlines\":[[0,16000,5000,9000,5000]]");
     server.stop();
 
-    // Sub-micron rounding gap (0.4 um <= kTouchTol = 0.5 um, > 1e-6) between two retained segments
-    // counts as connected in final airlines (matching analyse_existing()).
+    // Overlapping retained segments (1 um overlap) count as existing connectivity;
+    // a 0.4 um gap or edge-touch does not (matching KiCad 10.0.9 and analyse_existing()).
     {
         krtest::BoardSpec gs;
         gs.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 9000, 5000}, {"TP1", "T3", 16000, 5000}};
@@ -1337,9 +1337,9 @@ TEST_CASE("live_view: final and intermediate snapshots draw retained incremental
             "    (keepout \"\" (circle F.Cu 2400 16000 5000))\n"
             "    (keepout \"\" (circle B.Cu 2400 16000 5000))\n";
         Board gb = read_dsn(krtest::make_dsn(gs));
-        // Width 250 (r=125): right edge 5874.8 + 125 = 5999.8, left edge 6125.2 - 125 = 6000.2 -> 0.4 um gap.
-        gb.fixed_wires.push_back({0, 0, 250.0, {{3000.0, 5000.0}, {5874.8, 5000.0}}});
-        gb.fixed_wires.push_back({0, 0, 250.0, {{6125.2, 5000.0}, {9000.0, 5000.0}}});
+        // Width 250 (r=125): overlap by 1 um at x = 6000.
+        gb.fixed_wires.push_back({0, 0, 250.0, {{3000.0, 5000.0}, {5875.5, 5000.0}}});
+        gb.fixed_wires.push_back({0, 0, 250.0, {{6124.5, 5000.0}, {9000.0, 5000.0}}});
 
         LiveViewServer gsrv;
         REQUIRE(gsrv.start(gb, 0));

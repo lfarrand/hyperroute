@@ -359,9 +359,9 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
             seg_ids[ni][wi].push_back(idx.add({net, w.layer, Shape::capsule(w.pts[k], w.pts[k + 1], hw), 0, true}));
     };
 
-    auto touches = [&](const std::vector<Shape>& segs, const LayerShape* cs, double tol) {
+    auto connects = [&](const std::vector<Shape>& segs, const LayerShape* cs) {
         for (const auto& s : segs)
-            if (dist_shape_shape(s, cs->shape) <= tol) return true;
+            if (shapes_connect(s, cs->shape)) return true;
         return false;
     };
 
@@ -438,11 +438,11 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
                                 ok = false;
                                 break;
                             }
-                        // Keep contact with every same-net pad or fixed copper the old run touched.
+                        // Keep contact with every same-net pad or fixed copper the old run connected to.
                         for (std::size_t p = 0; ok && p < pads.size(); ++p) {
                             const LayerShape* cs = pads[p];
                             if (cs->layer != -1 && cs->layer != w.layer) continue;
-                            if (touches(old_segs, cs, kZeroGap) && !touches(segs, cs, 0.0)) ok = false;
+                            if (connects(old_segs, cs) && !connects(segs, cs)) ok = false;
                         }
                         if (!ok) continue;
                         out.insert(out.end(), cand.begin(), cand.end());
@@ -562,7 +562,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
                                     bool pads_ok = true;
                                     for (const LayerShape* cs : pads) {
                                         if (cs->layer != -1 && cs->layer != w.layer) continue;
-                                        if (touches(old_segs, cs, kZeroGap) && !touches(new_segs, cs, 0.0)) {
+                                        if (connects(old_segs, cs) && !connects(new_segs, cs)) {
                                             pads_ok = false;
                                             break;
                                         }
@@ -748,7 +748,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
                     for (std::size_t p = 0; ok && p < pads.size(); ++p) {
                         const LayerShape* cs = pads[p];
                         if (cs->layer != -1 && cs->layer != w.layer) continue;
-                        if (touches(old_segs, cs, kZeroGap) && !touches(new_segs, cs, 0.0)) ok = false;
+                        if (connects(old_segs, cs) && !connects(new_segs, cs)) ok = false;
                     }
                     if (!ok) continue;
                     w.pts[k] = p1n;

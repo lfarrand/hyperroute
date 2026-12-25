@@ -96,15 +96,20 @@ TEST_CASE("existing copper joins pads through tracks, vias, T-junctions and over
     CHECK(ec.via_group[0] == g("S1"));
 }
 
-TEST_CASE("existing copper touches within the DSN's rounding, not beyond", "[incremental]") {
+TEST_CASE("existing copper connects on overlap and stays open when edges only touch", "[incremental]") {
     BoardSpec s;
-    s.comps = {{"TP1", "T1", 2000, 5000}, {"TP1", "T2", 12000, 5000}, {"TP1", "T3", 2000, 2000}, {"TP1", "T4", 12000, 2000}};
-    s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {"T3-1", "T4-1"}}};
-    // A: two tracks whose ends are 0.3 um apart (rounding); B: 2 um apart (a gap).
+    s.comps = {{"TP1", "T1", 2000, 5000}, {"TP1", "T2", 12000, 5000}, {"TP1", "T3", 2000, 2000},
+               {"TP1", "T4", 12000, 2000}, {"TP1", "T5", 2000, 8000}, {"TP1", "T6", 12000, 8000}};
+    s.nets = {{"A", {"T1-1", "T2-1"}}, {"B", {"T3-1", "T4-1"}}, {"C", {"T5-1", "T6-1"}}};
+    // A: two 250 um tracks overlapping by 1 um (connected in KiCad);
+    // B: edges only touch at 250 um centre distance (open in KiCad);
+    // C: 0.3 um gap past the edge (open in KiCad).
     s.wiring = "    (wire (path F.Cu 250 2000 5000 7000 5000) (net A))\n"
-               "    (wire (path F.Cu 250 7250.3 5000 12000 5000) (net A))\n"
+               "    (wire (path F.Cu 250 7249 5000 12000 5000) (net A))\n"
                "    (wire (path F.Cu 250 2000 2000 7000 2000) (net B))\n"
-               "    (wire (path F.Cu 250 7252 2000 12000 2000) (net B))\n";
+               "    (wire (path F.Cu 250 7250 2000 12000 2000) (net B))\n"
+               "    (wire (path F.Cu 250 2000 8000 7000 8000) (net C))\n"
+               "    (wire (path F.Cu 250 7250.3 8000 12000 8000) (net C))\n";
     Board b = read_dsn(make_dsn(s));
     const auto ec = detail::analyse_existing(b, {}, {});
     auto g = [&](const char* ref) { return ec.pad_group[static_cast<std::size_t>(pad_of(b, ref))]; };
@@ -113,6 +118,9 @@ TEST_CASE("existing copper touches within the DSN's rounding, not beyond", "[inc
     CHECK(g("T3") >= 0);
     CHECK(g("T4") >= 0);
     CHECK(g("T4") != g("T3"));
+    CHECK(g("T5") >= 0);
+    CHECK(g("T6") >= 0);
+    CHECK(g("T6") != g("T5"));
 }
 
 namespace {

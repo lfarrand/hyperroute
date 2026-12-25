@@ -80,7 +80,7 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
         for (std::size_t j = i + 1; j < items.size(); ++j) {
             const auto &a = items[i], &c = items[j];
             if (!kr::spans_overlap(a.span, c.span)) continue;
-            if (kr::dist_shape_shape(a.shape, c.shape) <= 1e-6) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
+            if (kr::shapes_connect(a.shape, c.shape)) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
         }
     int root = -1;
     for (std::size_t i = 0; i < items.size(); ++i) {

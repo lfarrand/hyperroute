@@ -60,23 +60,27 @@ double via_r(const Board& b, const FixedVia& v) {
 }
 
 bool touch_seg_seg(const ExistingSeg& s, const ExistingSeg& t) {
-    return s.layer == t.layer && dist_segment_segment(s.a, s.b, t.a, t.b) <= (s.width + t.width) / 2 + kTouchTol;
+    return s.layer == t.layer &&
+           shapes_connect(Shape::capsule(s.a, s.b, s.width * 0.5), Shape::capsule(t.a, t.b, t.width * 0.5));
 }
 
 bool touch_seg_pad(const ExistingSeg& s, const Pad& p) {
+    const Shape seg = Shape::capsule(s.a, s.b, s.width * 0.5);
     for (const auto& c : p.copper)
-        if (pad_on_layer(c, s.layer) && dist_segment_shape(s.a, s.b, c.shape) <= s.width / 2 + kTouchTol) return true;
+        if (pad_on_layer(c, s.layer) && shapes_connect(seg, c.shape)) return true;
     return false;
 }
 
 bool touch_seg_via(const Board& b, const ExistingSeg& s, const FixedVia& v) {
-    return via_spans(b, v, s.layer) && dist_point_segment(v.pos, s.a, s.b) <= s.width / 2 + via_r(b, v) + kTouchTol;
+    return via_spans(b, v, s.layer) &&
+           shapes_connect(Shape::capsule(s.a, s.b, s.width * 0.5), Shape::circle(v.pos, via_r(b, v)));
 }
 
 bool touch_via_pad(const Board& b, const FixedVia& v, const Pad& p) {
+    const Shape via = Shape::circle(v.pos, via_r(b, v));
     for (const auto& c : p.copper) {
-        bool spans = c.layer == -1 || via_spans(b, v, c.layer);
-        if (spans && dist_point_shape(v.pos, c.shape) <= via_r(b, v) + kTouchTol) return true;
+        const bool spans = c.layer == -1 || via_spans(b, v, c.layer);
+        if (spans && shapes_connect(via, c.shape)) return true;
     }
     return false;
 }
@@ -86,14 +90,14 @@ bool touch_via_via(const Board& b, const FixedVia& v, const FixedVia& w) {
         (!valid_via_padstack(b, w) && w.layer_from < 0 && w.layer_to < 0))
         return false;
     const bool share = spans_overlap(fixed_via_span(b, v), fixed_via_span(b, w));
-    return share && norm(v.pos - w.pos) <= via_r(b, v) + via_r(b, w) + kTouchTol;
+    return share && shapes_connect(Shape::circle(v.pos, via_r(b, v)), Shape::circle(w.pos, via_r(b, w)));
 }
 
 bool touch_pad_pad(const Pad& p, const Pad& q) {
     for (const auto& c : p.copper)
         for (const auto& d : q.copper) {
             const bool share = c.layer == -1 || d.layer == -1 || c.layer == d.layer;
-            if (share && dist_shape_shape(c.shape, d.shape) <= kTouchTol) return true;
+            if (share && shapes_connect(c.shape, d.shape)) return true;
         }
     return false;
 }
@@ -1340,28 +1344,26 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
         for (std::size_t s = 0; s < S; ++s) {
             const ExistingSeg& g = ec.segs[s];
             if (g.net < 0 || !finite_pt(g.a) || !finite_pt(g.b)) continue;
-            const double reach = std::max(0.0, g.width) * 0.5 + kTouchTol;
-            Box sbb;
-            sbb.add(g.a);
-            sbb.add(g.b);
-            sbb = sbb.inflated(reach);
+            const Shape seg = Shape::capsule(g.a, g.b, std::max(0.0, g.width) * 0.5);
+            const Box sbb = seg.bbox().inflated(kZeroGap);
             int count = 0;
             for (const PlaneRegion& pr : plane_regions) {
                 if (pr.net != g.net || pr.layer != g.layer) continue;
                 if (sbb.x1 < pr.bb.x0 || pr.bb.x1 < sbb.x0 || sbb.y1 < pr.bb.y0 || pr.bb.y1 < sbb.y0) continue;
-                if (dist_segment_shape(g.a, g.b, pr.shape) <= reach) ++count;
+                if (shapes_connect(seg, pr.shape)) ++count;
             }
             pours[P + s] = count;
         }
         for (std::size_t v = 0; v < V; ++v) {
             const FixedVia& fv = b.fixed_vias[v];
             if (fv.net < 0 || !finite_pt(fv.pos)) continue;
-            const double vr = via_r(b, fv) + kTouchTol;
+            const double vr = via_r(b, fv);
+            const Shape via = Shape::circle(fv.pos, vr);
             for (const PlaneRegion& pr : plane_regions) {
                 if (pr.net != fv.net || !via_spans(b, fv, pr.layer)) continue;
-                if (fv.pos.x + vr < pr.bb.x0 || pr.bb.x1 < fv.pos.x - vr ||
-                    fv.pos.y + vr < pr.bb.y0 || pr.bb.y1 < fv.pos.y - vr) continue;
-                if (dist_point_shape(fv.pos, pr.shape) <= vr) ++pours[P + S + v];
+                if (fv.pos.x + vr + kZeroGap < pr.bb.x0 || pr.bb.x1 < fv.pos.x - vr - kZeroGap ||
+                    fv.pos.y + vr + kZeroGap < pr.bb.y0 || pr.bb.y1 < fv.pos.y - vr - kZeroGap) continue;
+                if (shapes_connect(via, pr.shape)) ++pours[P + S + v];
             }
         }
     }
@@ -1373,20 +1375,20 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     auto prunable = [&](std::size_t e) {
         return e >= P && !removed(e) && !locked_elem(e) && flagged(prune, net_of[e]) && mutable_net(net_of[e]);
     };
-    // Does element o touch the end of piece s at point p?
+    // Does element o connect to the end cap of piece s at point p?
     auto at_end = [&](const ExistingSeg& s, Vec2 p, std::size_t o) {
-        const double r = s.width / 2 + kTouchTol;
+        const Shape cap = Shape::circle(p, s.width * 0.5);
         if (o < P) {
             for (const auto& c : b.pads[o].copper)
-                if (pad_on_layer(c, s.layer) && dist_point_shape(p, c.shape) <= r) return true;
+                if (pad_on_layer(c, s.layer) && shapes_connect(cap, c.shape)) return true;
             return false;
         }
         if (o < P + S) {
             const ExistingSeg& t = ec.segs[o - P];
-            return t.layer == s.layer && dist_point_segment(p, t.a, t.b) <= r + t.width / 2;
+            return t.layer == s.layer && shapes_connect(cap, Shape::capsule(t.a, t.b, t.width * 0.5));
         }
         const FixedVia& v = b.fixed_vias[o - P - S];
-        return via_spans(b, v, s.layer) && norm(p - v.pos) <= r + via_r(b, v);
+        return via_spans(b, v, s.layer) && shapes_connect(cap, Shape::circle(v.pos, via_r(b, v)));
     };
     auto loose = [&](std::size_t e) {
         std::vector<std::size_t> live;

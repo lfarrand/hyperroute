@@ -8,10 +8,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <fstream>
+#include <limits>
+#include <locale>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 #include "kr/sexpr.hpp"
@@ -682,39 +684,56 @@ private:
         return pts;
     }
 
+    static double polygon_area2(const std::vector<Vec2>& pts) {
+        if (pts.size() < 3) return 0.0;
+        double sum = 0.0;
+        for (std::size_t i = 0; i < pts.size(); ++i) {
+            const Vec2& a = pts[i];
+            const Vec2& b = pts[(i + 1) % pts.size()];
+            sum += a.x * b.y - b.x * a.y;
+        }
+        return sum;
+    }
+
+    static std::string format_window_location(int line, const std::vector<Vec2>& pts) {
+        std::ostringstream ss;
+        ss.imbue(std::locale::classic());
+        if (!pts.empty()) {
+            ss << "at (" << (pts.front().x / 1000.0) << ", " << (pts.front().y / 1000.0) << ") mm";
+            if (pts.size() >= 2 && (pts.back().x != pts.front().x || pts.back().y != pts.front().y)) {
+                ss << "..(" << (pts.back().x / 1000.0) << ", " << (pts.back().y / 1000.0) << ") mm";
+            }
+            ss << " (line " << line << ")";
+        } else {
+            ss << "at line " << line;
+        }
+        return ss.str();
+    }
+
     void read_planes(const SNode& s) {
         for (const SNode* pl : s.find_all("plane")) {
             if (pl->size() < 3 || pl->items[1].is_list) {
                 loss(InputFact::Geometry, "plane", "Incomplete plane");
                 continue;
             }
-            int net = board_.net_index(pl->items[1].atom);
+            const std::string& net_name = pl->items[1].atom;
+            int net = board_.net_index(net_name);
             if (net < 0) {
-                loss(InputFact::Nets, pl->items[1].atom, "Unknown plane net");
-                board_.warnings.push_back("plane for unknown net '" + pl->items[1].atom + "' ignored");
+                loss(InputFact::Nets, net_name, "Unknown plane net");
+                board_.warnings.push_back("plane for unknown net '" + net_name + "' ignored");
                 continue;
             }
             Plane plane;
             plane.net = net;
             std::string layer;
+            // Read the outer polygon first so windows listed before or after it validate against its layer.
             for (const auto& item : pl->items) {
-                if (!item.is_list) continue;
-                if (item.head() == "window") {
-                    std::string wl;
-                    for (const auto& w : item.items)
-                        if (w.is_list) {
-                            auto hole = plane_polygon(w, wl);
-                            if (hole.empty() || (!layer.empty() && wl != layer))
-                                loss(InputFact::Geometry, pl->items[1].atom, "Invalid plane window");
-                            if (!hole.empty()) plane.windows.push_back(std::move(hole));
-                        }
-                } else if (plane.outline.empty()) {
-                    plane.outline = plane_polygon(item, layer);
-                }
+                if (!item.is_list || item.head() == "window") continue;
+                if (plane.outline.empty()) plane.outline = plane_polygon(item, layer);
             }
             if (plane.outline.empty()) {
-                loss(InputFact::Geometry, pl->items[1].atom, "Missing plane outline");
-                board_.warnings.push_back("plane for net '" + pl->items[1].atom + "' has no polygon outline; ignored");
+                loss(InputFact::Geometry, net_name, "Missing plane outline");
+                board_.warnings.push_back("plane for net '" + net_name + "' has no polygon outline; ignored");
                 continue;
             }
             plane.layer = board_.layer_index(layer);
@@ -722,6 +741,67 @@ private:
                 loss(InputFact::Layers, layer, "Unknown plane layer");
                 board_.warnings.push_back("plane on unknown layer '" + layer + "' ignored");
                 continue;
+            }
+            for (const auto& item : pl->items) {
+                if (!item.is_list || item.head() != "window") continue;
+                bool has_shape = false;
+                for (const auto& w : item.items) {
+                    if (!w.is_list) continue;
+                    has_shape = true;
+                    if (w.head() == "polygon") {
+                        const std::string wl = w.atom_at(1);
+                        auto raw = coords(w, 3);
+                        std::vector<Vec2> pts;
+                        pts.reserve(raw.size());
+                        for (const Vec2& p : raw) {
+                            if (pts.empty() || p.x != pts.back().x || p.y != pts.back().y) pts.push_back(p);
+                        }
+                        if (pts.size() >= 2 && pts.front().x == pts.back().x && pts.front().y == pts.back().y)
+                            pts.pop_back();
+                        const std::string loc = format_window_location(w.line, pts);
+                        if (wl != layer) {
+                            loss(InputFact::Geometry, net_name,
+                                 "Invalid plane window on layer '" + wl + "' (expected '" + layer + "') " + loc);
+                            continue;
+                        }
+                        if (pts.empty()) {
+                            loss(InputFact::Geometry, net_name, "Invalid plane window (empty polygon) " + loc);
+                            continue;
+                        }
+                        // A zero-area cutout (e.g. a 2-point degenerate hole exported by KiCad) removes
+                        // no copper when KiCad fills the zone, so ignoring only this window keeps the plane safe.
+                        if (pts.size() < 3 || std::fabs(polygon_area2(pts)) <= 1e-6) {
+                            board_.warnings.push_back("plane '" + net_name + "' on " + layer +
+                                                      ": ignored zero-area plane window (" +
+                                                      std::to_string(pts.size()) + " points) " + loc);
+                            continue;
+                        }
+                        plane.windows.push_back(std::move(pts));
+                    } else if (w.head() == "rect") {
+                        const std::string wl = w.atom_at(1);
+                        const double x0 = num(w, 2), y0 = num(w, 3), x1 = num(w, 4), y1 = num(w, 5);
+                        const std::string loc = format_window_location(w.line, {{x0, y0}, {x1, y1}});
+                        if (wl != layer) {
+                            loss(InputFact::Geometry, net_name,
+                                 "Invalid plane window on layer '" + wl + "' (expected '" + layer + "') " + loc);
+                            continue;
+                        }
+                        if (x0 == x1 || y0 == y1) {
+                            board_.warnings.push_back("plane '" + net_name + "' on " + layer +
+                                                      ": ignored zero-area plane window (rect) " + loc);
+                            continue;
+                        }
+                        plane.windows.push_back(Shape::rect(x0, y0, x1, y1).pts);
+                    } else {
+                        loss(InputFact::Geometry, net_name,
+                             "Invalid plane window (unsupported shape '" + w.head() + "') at line " +
+                                 std::to_string(w.line));
+                    }
+                }
+                if (!has_shape) {
+                    loss(InputFact::Geometry, net_name,
+                         "Invalid plane window (empty window) at line " + std::to_string(item.line));
+                }
             }
             board_.planes.push_back(std::move(plane));
         }

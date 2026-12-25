@@ -14,6 +14,7 @@
 
 #include "kr/board.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/kicad_rule_support.hpp"
 
 namespace kr {
 
@@ -628,6 +629,371 @@ std::string format_rule_coverage_json(const RuleCoverageReport& report) {
     write_string_array_json(o, report.unused_net_classes);
     o << "}";
     return o.str();
+}
+
+namespace {
+
+std::string format_mm_value(double um) {
+    std::ostringstream ss;
+    ss.imbue(std::locale::classic());
+    ss << (um / 1000.0);
+    return ss.str();
+}
+
+std::string normalize_class_label(const std::string& raw) {
+    return (raw.empty() || raw == "kicad_default") ? std::string("Default") : raw;
+}
+
+std::string trim_ws(std::string_view s) {
+    const std::size_t first = s.find_first_not_of(" \t\r\n");
+    if (first == std::string_view::npos) return {};
+    const std::size_t last = s.find_last_not_of(" \t\r\n");
+    return std::string(s.substr(first, last - first + 1));
+}
+
+bool single_simple_selector(std::string_view condition, DruConditionNetSelector& out) {
+    const std::string trimmed = trim_ws(condition);
+    if (trimmed.empty()) return false;
+    if (trimmed.find("&&") != std::string::npos || trimmed.find("||") != std::string::npos ||
+        trimmed.find('!') != std::string::npos)
+        return false;
+    const auto selectors = extract_dru_condition_net_selectors(trimmed);
+    if (selectors.size() != 1) return false;
+    const auto& sel = selectors.front();
+    if (sel.negated) return false;
+    if (sel.kind != DruConditionNetSelector::Kind::NetName &&
+        sel.kind != DruConditionNetSelector::Kind::NetClass)
+        return false;
+    if (sel.side != "A") return false;
+    // Require the whole condition (outside optional outer parentheses) to be just this selector.
+    std::string inner = trimmed;
+    while (inner.size() >= 2 && inner.front() == '(' && inner.back() == ')') {
+        inner = trim_ws(std::string_view(inner).substr(1, inner.size() - 2));
+    }
+    if (inner != trim_ws(sel.expression)) return false;
+    out = sel;
+    return true;
+}
+
+std::string format_min_conflict_message(const NetClassMinimumConflict& c) {
+    std::string msg = "net class '" + c.net_class + "': the " + c.parameter + " of " +
+                      format_mm_value(c.class_value_um) + " mm is smaller than the ";
+    if (c.board_rule_key == "min_through_hole_diameter") {
+        msg += "minimum hole of the project, ";
+    } else {
+        msg += "board minimum of the project, ";
+    }
+    msg += format_mm_value(c.board_min_um) + " mm (" + c.board_rule_key + "); router uses " +
+           format_mm_value(c.in_use_um) + " mm";
+    if (c.board_rule_key == "min_through_hole_diameter" && c.in_use_um + 1e-3 < c.board_min_um) {
+        msg += "; KiCad reports each such via";
+    }
+    return msg;
+}
+
+}  // namespace
+
+std::vector<NetClassMinimumConflict> find_net_class_below_minimum(const Board& board,
+                                                                  const KiCadDesignRules& rules,
+                                                                  const RouterOptions& opt) {
+    constexpr double kEpsUm = 1e-3;  // 1 nm: avoids false hits from IEEE-754 decimal rounding
+    const double min_w = rules.board_rules.min_track_width_um.value_or(0.0);
+    const double min_c = rules.board_rules.min_clearance_um.value_or(0.0);
+    const double min_vd = rules.board_rules.min_via_diameter_um.value_or(0.0);
+    const double min_vdr = rules.board_rules.min_via_drill_um.value_or(0.0);
+
+    // Track the smallest active value on the board per normalized class name.
+    struct BoardClassVals {
+        double width = 0.0;
+        double clearance = 0.0;
+        double via_dia = 0.0;
+        double via_drill = 0.0;
+        bool has_width = false;
+        bool has_clearance = false;
+        bool has_via_dia = false;
+        bool has_via_drill = false;
+    };
+    std::map<std::string, BoardClassVals> board_vals;
+    auto update_min = [](double& dst, bool& has, double val) {
+        if (!(val > 0.0)) return;
+        if (!has || val < dst) {
+            dst = val;
+            has = true;
+        }
+    };
+    for (const Net& net : board.nets) {
+        const std::string cname = normalize_class_label(net.class_name);
+        BoardClassVals& bv = board_vals[cname];
+        const double w_use = net.width > 0.0 ? net.width : board.default_width;
+        const double c_raw = net.clearance > 0.0 ? net.clearance : board.default_clearance;
+        const double c_use = std::max(c_raw, opt.min_clearance_um);
+        update_min(bv.width, bv.has_width, w_use);
+        update_min(bv.clearance, bv.has_clearance, c_use);
+        if (net.via >= 0 && static_cast<std::size_t>(net.via) < board.vias.size()) {
+            const ViaPadstack& vp = board.vias[static_cast<std::size_t>(net.via)];
+            update_min(bv.via_dia, bv.has_via_dia, vp.diameter);
+            update_min(bv.via_drill, bv.has_via_drill, vp.drill);
+        }
+    }
+
+    // Order deterministically by (class_name, parameter_rank).
+    std::map<std::pair<std::string, int>, NetClassMinimumConflict> found;
+    auto record = [&](const std::string& cname, int rank, const char* param, const char* key,
+                      double class_um, double board_min_um, double in_use_um) {
+        if (!(board_min_um > 0.0) || !(class_um > 0.0) || !(class_um + kEpsUm < board_min_um)) return;
+        const std::pair<std::string, int> id{cname, rank};
+        if (found.count(id)) return;
+        NetClassMinimumConflict c;
+        c.net_class = cname;
+        c.parameter = param;
+        c.board_rule_key = key;
+        c.class_value_um = class_um;
+        c.board_min_um = board_min_um;
+        c.in_use_um = in_use_um > 0.0 ? in_use_um : class_um;
+        c.message = format_min_conflict_message(c);
+        found.emplace(id, std::move(c));
+    };
+
+    // 1. Check declared project net classes first, reporting the router's actual value in use.
+    for (const KiCadNetClass& nc : rules.net_classes) {
+        const std::string cname = normalize_class_label(nc.name);
+        const auto it = board_vals.find(cname);
+        const BoardClassVals* bv = (it != board_vals.end()) ? &it->second : nullptr;
+        if (nc.track_width_um) {
+            const double in_use = (bv && bv->has_width) ? bv->width : *nc.track_width_um;
+            record(cname, 0, "track width", "min_track_width", *nc.track_width_um, min_w, in_use);
+        }
+        if (nc.clearance_um) {
+            const double in_use =
+                (bv && bv->has_clearance) ? bv->clearance : std::max(*nc.clearance_um, opt.min_clearance_um);
+            record(cname, 1, "clearance", "min_clearance", *nc.clearance_um, min_c, in_use);
+        }
+        if (nc.via_diameter_um) {
+            const double in_use = (bv && bv->has_via_dia) ? bv->via_dia : *nc.via_diameter_um;
+            record(cname, 2, "via size", "min_via_diameter", *nc.via_diameter_um, min_vd, in_use);
+        }
+        if (nc.via_drill_um) {
+            const double in_use = (bv && bv->has_via_drill) ? bv->via_drill : *nc.via_drill_um;
+            record(cname, 3, "via drill", "min_through_hole_diameter", *nc.via_drill_um, min_vdr, in_use);
+        }
+    }
+
+    // 2. Also check active board net classes (covers DSNs whose project omits net_settings.classes).
+    for (const auto& [cname, bv] : board_vals) {
+        if (bv.has_width) record(cname, 0, "track width", "min_track_width", bv.width, min_w, bv.width);
+        if (bv.has_clearance) {
+            // Check raw DSN clearance against the board minimum, reporting opt-adjusted clearance in use.
+            double raw_c = bv.clearance;
+            bool has_raw = false;
+            for (const Net& net : board.nets) {
+                if (normalize_class_label(net.class_name) != cname) continue;
+                const double c_raw = net.clearance > 0.0 ? net.clearance : board.default_clearance;
+                update_min(raw_c, has_raw, c_raw);
+            }
+            if (has_raw) record(cname, 1, "clearance", "min_clearance", raw_c, min_c, bv.clearance);
+        }
+        if (bv.has_via_dia) record(cname, 2, "via size", "min_via_diameter", bv.via_dia, min_vd, bv.via_dia);
+        if (bv.has_via_drill) record(cname, 3, "via drill", "min_through_hole_diameter", bv.via_drill, min_vdr, bv.via_drill);
+    }
+
+    std::vector<NetClassMinimumConflict> out;
+    out.reserve(found.size());
+    for (auto& [id, c] : found) {
+        (void)id;
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+std::vector<NetClassMinimumConflict> find_net_class_below_minimum(const KiCadDesignRules& rules) {
+    Board empty_board;
+    RouterOptions default_opt;
+    return find_net_class_below_minimum(empty_board, rules, default_opt);
+}
+
+DsnCustomRuleReport analyze_dsn_custom_rules(std::string_view dru_text, const Board& board,
+                                             const RouterOptions& opt,
+                                             const std::vector<RuleFloor>& floors) {
+    DsnCustomRuleReport report;
+    if (trim_ws(dru_text).empty()) return report;
+
+    std::vector<std::string> parse_warnings;
+    std::vector<std::string> parse_errors;
+    std::vector<DruRule> parsed;
+    try {
+        parsed = parse_dru_rules(dru_text, &parse_warnings, &parse_errors);
+    } catch (const std::exception& e) {
+        report.file_error = e.what();
+        report.messages.push_back("custom rules (.kicad_dru) did not reach the router on the DSN path: " +
+                                  report.file_error);
+        return report;
+    }
+
+    auto push_unreached_name = [&](const std::string& rname) {
+        if (rname.empty()) return;
+        if (std::find(report.unreached_rule_names.begin(), report.unreached_rule_names.end(), rname) ==
+            report.unreached_rule_names.end()) {
+            report.unreached_rule_names.push_back(rname);
+        }
+    };
+
+    // Forward reader diagnostics from Item 374's parser (e.g. assertion, zone_connection, unknown types).
+    auto extract_rule_name = [](const std::string& diag) -> std::string {
+        const std::string prefix = "rule '";
+        if (!diag.starts_with(prefix)) return {};
+        const std::size_t end = diag.find('\'', prefix.size());
+        return end == std::string::npos ? std::string{} : diag.substr(prefix.size(), end - prefix.size());
+    };
+    for (const std::string& pe : parse_errors) {
+        const std::string rname = extract_rule_name(pe);
+        if (!rname.empty()) {
+            push_unreached_name(rname);
+            ++report.rules_total;
+        }
+        report.messages.push_back("custom rule did not reach the router on the DSN path (" + pe +
+                                  "); pass --pcb-in to apply KiCad custom rules");
+    }
+    for (const std::string& pw : parse_warnings) {
+        if (pw.find("unknown constraint") == std::string::npos) continue;
+        const std::string rname = extract_rule_name(pw);
+        if (!rname.empty()) {
+            push_unreached_name(rname);
+            ++report.rules_total;
+        }
+        report.messages.push_back("custom rule did not reach the router on the DSN path (" + pw + ")");
+    }
+
+    constexpr double kEpsUm = 1e-3;
+    auto all_board_nets_meet_clearance = [&](double need_um) {
+        if (opt.min_clearance_um + kEpsUm >= need_um) return true;
+        if (board.nets.empty()) return board.default_clearance + kEpsUm >= need_um;
+        for (const Net& net : board.nets) {
+            const double c_raw = net.clearance > 0.0 ? net.clearance : board.default_clearance;
+            if (std::max(c_raw, opt.min_clearance_um) + kEpsUm < need_um) return false;
+        }
+        return true;
+    };
+    auto all_board_nets_meet_width = [&](double need_um) {
+        if (board.nets.empty()) return board.default_width + kEpsUm >= need_um;
+        for (const Net& net : board.nets) {
+            const double w_use = net.width > 0.0 ? net.width : board.default_width;
+            if (w_use + kEpsUm < need_um) return false;
+        }
+        return true;
+    };
+    auto selector_meets_floor = [&](const DruConditionNetSelector& sel, bool is_width, double need_um) {
+        const bool is_cls = (sel.kind == DruConditionNetSelector::Kind::NetClass);
+        for (const RuleFloor& f : floors) {
+            const bool f_cls = (f.target == RuleFloor::Target::Class);
+            if (f_cls != is_cls || f.pattern != sel.pattern) continue;
+            const double val = is_width ? f.width : f.clearance;
+            if (val + kEpsUm >= need_um) return true;
+        }
+        bool matched_any = false;
+        for (const Net& net : board.nets) {
+            const bool hit = is_cls ? class_matches(sel.pattern, net.class_name) : glob_match(sel.pattern, net.name);
+            if (!hit) continue;
+            matched_any = true;
+            if (is_width) {
+                const double w_use = net.width > 0.0 ? net.width : board.default_width;
+                if (w_use + kEpsUm < need_um) return false;
+            } else {
+                const double c_raw = net.clearance > 0.0 ? net.clearance : board.default_clearance;
+                if (std::max(c_raw, opt.min_clearance_um) + kEpsUm < need_um) return false;
+            }
+        }
+        return matched_any;
+    };
+
+    for (const DruRule& rule : parsed) {
+        if (rule.severity == "ignore") continue;
+        if (rule.constraints.empty()) continue;
+        ++report.rules_total;
+        const std::string cond = trim_ws(rule.condition);
+        DruConditionNetSelector simple_sel;
+        const bool has_simple_sel = single_simple_selector(cond, simple_sel);
+        const bool has_layer = !rule.layer_filter.empty();
+
+        for (const DruConstraint& c : rule.constraints) {
+            DsnCustomRuleStatus st;
+            st.rule_name = rule.name;
+            st.constraint_type = c.kind;
+
+            const bool has_min = c.min_um.has_value() && *c.min_um > 0.0;
+            const bool has_max = c.max_um.has_value();
+
+            if (has_layer) {
+                st.dsn_can_carry = false;
+                st.reached_router = false;
+                st.reason = "layer clause '" + rule.layer_filter + "' cannot be carried on the DSN path";
+            } else if (cond.empty() && has_min && !has_max) {
+                if (c.kind == "clearance") {
+                    st.dsn_can_carry = true;
+                    st.reached_router = all_board_nets_meet_clearance(*c.min_um);
+                    if (!st.reached_router)
+                        st.reason = "the DSN and --min-clearance-um do not meet the " + format_mm_value(*c.min_um) +
+                                    " mm minimum";
+                } else if (c.kind == "edge_clearance") {
+                    st.dsn_can_carry = true;
+                    st.reached_router = opt.edge_clearance_um + kEpsUm >= *c.min_um;
+                    if (!st.reached_router)
+                        st.reason = "--edge-clearance-um does not meet the " + format_mm_value(*c.min_um) +
+                                    " mm minimum";
+                } else if (c.kind == "hole_clearance") {
+                    st.dsn_can_carry = true;
+                    st.reached_router = opt.hole_clearance_um + kEpsUm >= *c.min_um;
+                    if (!st.reached_router)
+                        st.reason = "--hole-clearance-um does not meet the " + format_mm_value(*c.min_um) +
+                                    " mm minimum";
+                } else if (c.kind == "hole_to_hole") {
+                    st.dsn_can_carry = true;
+                    st.reached_router = opt.hole_to_hole_um + kEpsUm >= *c.min_um;
+                    if (!st.reached_router)
+                        st.reason = "--hole-to-hole-um does not meet the " + format_mm_value(*c.min_um) +
+                                    " mm minimum";
+                } else if (c.kind == "track_width") {
+                    st.dsn_can_carry = true;
+                    st.reached_router = all_board_nets_meet_width(*c.min_um);
+                    if (!st.reached_router)
+                        st.reason = "the DSN widths do not meet the " + format_mm_value(*c.min_um) + " mm minimum";
+                } else {
+                    st.dsn_can_carry = false;
+                    st.reached_router = false;
+                    st.reason = "the DSN path cannot carry " + c.kind;
+                }
+            } else if (has_simple_sel && has_min && !has_max &&
+                       (c.kind == "clearance" || c.kind == "track_width")) {
+                st.dsn_can_carry = true;
+                st.reached_router = selector_meets_floor(simple_sel, c.kind == "track_width", *c.min_um);
+                if (!st.reached_router) {
+                    st.reason = "the DSN and CLI floor options do not meet the " + format_mm_value(*c.min_um) +
+                                " mm minimum for '" + simple_sel.pattern + "'";
+                }
+            } else {
+                st.dsn_can_carry = false;
+                st.reached_router = false;
+                if (!cond.empty()) {
+                    st.reason = "the DSN path cannot carry " + c.kind + " with condition '" + cond + "'";
+                } else if (has_max) {
+                    st.reason = "the DSN path cannot carry a max bound on " + c.kind;
+                } else {
+                    st.reason = "the DSN path cannot carry " + c.kind;
+                }
+            }
+
+            if (!st.reached_router) {
+                push_unreached_name(rule.name);
+                const std::string hint = st.dsn_can_carry
+                                             ? "; pass the matching floor option or --pcb-in"
+                                             : "; pass --pcb-in to apply KiCad custom rules";
+                report.messages.push_back("custom rule '" + rule.name + "' (" + c.kind +
+                                          ") did not reach the router on the DSN path: " + st.reason + hint);
+            }
+            report.rules.push_back(std::move(st));
+        }
+    }
+
+    return report;
 }
 
 }  // namespace kr

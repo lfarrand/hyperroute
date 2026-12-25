@@ -5301,13 +5301,12 @@ static void protect_sense_branch(const Board& board, const detail::ExistingCoppe
     auto follow = [&](int layer, const Shape& shape, bool from_pad) {
         index.query(shape.bbox().inflated(detail::kTouchTol), [&](int i) {
             auto& next = pieces[i];
-            if (next.seen || !next.span.contains(layer) ||
-                dist_shape_shape(shape, next.shape) > detail::kTouchTol) return;
+            if (next.seen || !next.span.contains(layer) || !shapes_connect(shape, next.shape)) return;
             // An endpoint on the tap joins both branches. Do not follow it
             // onto the load side. Interior crossings elsewhere stay protected.
             if (!from_pad) {
                 for (Vec2 end : {shape.a, shape.b})
-                    if (at_tap(layer, end) && dist_point_shape(end, next.shape) <= shape.r + detail::kTouchTol)
+                    if (at_tap(layer, end) && shapes_connect(Shape::circle(end, shape.r), next.shape))
                         return;
             }
             next.seen = true;

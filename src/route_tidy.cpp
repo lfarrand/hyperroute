@@ -445,7 +445,7 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
             if (!spans_overlap(items[i].span, items[j].span)) continue;
             const Box bj = items[j].shape.bbox();
             if (bi.x1 < bj.x0 || bi.x0 > bj.x1 || bi.y1 < bj.y0 || bi.y0 > bj.y1) continue;
-            if (dist_shape_shape(items[i].shape, items[j].shape) <= 1e-6) {
+            if (shapes_connect(items[i].shape, items[j].shape)) {
                 unite(static_cast<int>(i), static_cast<int>(j));
                 if (i < first_plane && j >= first_plane) sig.plane_touched[j - first_plane] = true;
             }
@@ -1403,7 +1403,7 @@ void run_via_pair_removal_step(TransactionCtx& ctx, RouteResult& result) {
                             const Shape sa = Shape::capsule(cw.pts[a], cw.pts[a + 1], cw.width * 0.5);
                             for (std::size_t b = 0; b + 1 < nw.pts.size() && !adjacent; ++b) {
                                 const Shape sb = Shape::capsule(nw.pts[b], nw.pts[b + 1], nw.width * 0.5);
-                                if (dist_shape_shape(sa, sb) <= 1e-6) adjacent = true;
+                                if (shapes_connect(sa, sb)) adjacent = true;
                             }
                         }
                         if (adjacent) {

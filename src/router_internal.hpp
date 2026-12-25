@@ -3557,6 +3557,8 @@ private:
 
     // ------------------------------------------------------------- export
     void export_result(RouteResult& res);
+    // Re-check final routed copper with KiCad's contact rule so open connections are never counted routed.
+    void reconcile_copper_connectivity(RouteResult& res) const;
     // A state with only a part of the net's copper needs trim = false, because its path can end on copper that is not in it.
     void export_copper(std::size_t ni, const NetState& st, NetRoute& out, bool trim = true) const;
     // Copy the net's connections to `out` without their free ends. False (and no copy) when the

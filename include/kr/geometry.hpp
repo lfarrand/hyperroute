@@ -110,6 +110,10 @@ double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s);
 // Exact equivalent of dist_segment_shape(a, b, s) < limit, avoiding sqrt and stopping early.
 bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit);
 double dist_shape_shape(const Shape& s, const Shape& t);
+// True when two copper shapes on a shared layer connect by the rule of KiCad 10.0.9.
+// A circle or capsule with positive radius must overlap the other shape past its edge.
+// Two polygon shapes connect when their edges touch or overlap.
+bool shapes_connect(const Shape& s, const Shape& t);
 // Include the boundary at zero distance. A positive gap excludes the point, even below kZeroGap.
 bool point_in_shape(Vec2 p, const Shape& s);
 
