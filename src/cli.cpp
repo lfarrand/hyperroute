@@ -441,6 +441,8 @@ Options:
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --route-tidy           straighten pad entries after routing and check clearance and connectivity
                          with a protected-intent guard (default off)
+  --taut-corridor        shorten single-ended routes with a taut path in a rule-aware corridor
+                         and check clearance and connectivity (plan item 242, default off)
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
@@ -3868,6 +3870,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--route-tidy") {
             opt.route_tidy = true;
+            continue;
+        }
+        if (a == "--taut-corridor") {
+            opt.taut_corridor = true;
             continue;
         }
         if (a == "--via-renegotiate") {
@@ -7532,6 +7538,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         if (!res.route_tidy_report_json.empty())
             r << ",\n  \"route_tidy\": " << res.route_tidy_report_json;
+        if (!res.taut_corridor_report_json.empty())
+            r << ",\n  \"taut_corridor\": " << res.taut_corridor_report_json;
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
         if (opt.shove) {

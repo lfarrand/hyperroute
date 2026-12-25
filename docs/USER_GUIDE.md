@@ -1715,6 +1715,28 @@ A tool cannot read each shape. For example, an old file can have an arc without 
 The placer can read an old arc that has a center and an angle, so `--place`, `--reuse-layout` and `--preflight` do not count it.
 Correct the shape in KiCad before you use the result, because part of the board edge is missing.
 
+## Shorten routes with a taut path
+
+Pass `--taut-corridor` to shorten single-ended routes after exact verification. The option is off by default.
+
+```bash
+hyperroute --input board.dsn --output board.ses --taut-corridor --report route.json
+```
+
+For each eligible wire, HyperRoute computes a shorter taut path inside the free corridor between neighboring copper, pads, vias, keepouts and the board edge, reduced by the net's width, class clearance, DRU rules and safety margin.
+Each vertex is rounded to session resolution before verification.
+HyperRoute accepts a net's shortened copper only if physical connectivity (`route_tidy_connectivity_preserved`) and the exact clearance verifier (`verify_routes`) pass with zero violations. A rejected net restores its previous copper byte for byte.
+
+HyperRoute leaves these nets and junctions unchanged:
+
+- Length-matched and tuned nets (`tuned_nets`, `tuned_net_names`, tuned spans)
+- Differential pair nets (DRU pairs and `_P`/`_N` or `+`/`-` pairs)
+- Nets with a protected intent (`--protect-nets`, Kelvin, sense-tap, quiet-zone, soft keep-away, bus-guided, locked copper and teardrop junctions)
+
+The JSON report writes a `taut_corridor` object with `nets_considered`, `nets_skipped_protected`, `nets_shortened`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `wires_shortened`, `length_before_um`, `length_after_um`, `length_delta_um`, `length_reduction_pct`, `segments_before`, `segments_after`, `bends_before`, `bends_after`, `vias_before` and `vias_after`.
+
+Because `--taut-corridor` emits free-angle straight segments, check round-trip behavior in your target editor and run KiCad DRC after import. On the 15 complete benchmark boards with KiCad 10.0.9, `--taut-corridor` reduced total track length by 3.44% (`20,526.900 mm` to `19,821.709 mm`), segments by 22.27% (`5,842` to `4,541`) and bends by 41.19% (`3,360` to `1,976`), with identical connections (`1,701 / 1,701`) and zero new DRC violations.
+
 ## Kelvin sense-tap and quiet-zone contracts
 
 Add `sense_taps` and `decoupling_loops` to a version 1 pipeline plan (`--plan`) when a feedback or

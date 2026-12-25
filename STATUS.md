@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 255.
+- Done: 256.
 
-- Not done: 159.
+- Not done: 158.
 
 - In progress: 26.
 
-- Open: 133.
+- Open: 132.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 242 is `done 2026-12-25`. Opt-in `--taut-corridor` shortens single-ended routes inside a rule-aware free corridor after exact verification, using `kr::exact` homotopy and candidate ordering (item 239) and the protected-intent and connectivity guards (item 139).
+On all 15 complete benchmark boards with KiCad 10.0.9 ([sweep record](bench/sweeps/2026-12-25_item242-taut-corridor/README.md), PC in use, zero wall-clock speed claims), total track length decreased by 3.44% (`20,526.900 mm` to `19,821.709 mm`, passing the 2% Kill bar), segments decreased from 5,842 to 4,541 (-22.27%), bends decreased from 3,360 to 1,976 (-41.19%), vias stayed at 631, and KiCad counted the same 1,701 of 1,701 connections with 0 new DRC violations.
+Length-matched nets, differential pairs and protected nets stay unchanged, and a rejected net restores its copper byte for byte. Default routing does not change.
 
 **25 December 2026.** Item 309 is `done 2026-12-25`. `tools/determinism.py` now permutes declaration order on native KiCad `.kicad_pcb`, Altium `.PcbDoc`, and Allegro `.brd` inputs and enforces exact session equality with `--require-identical`.
 Before the fix (`8df7a18c`), three declaration orders produced 3 distinct `.ses` files across all six native multi-format runs (with up to 10.209 mm track spread in Altium and 3.930 mm in Allegro on `native_order_cross`, and 2 `.ses` files on stripped `pic_programmer`).
@@ -1600,7 +1604,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 241 -->
     - **241** Try free-angle repair for one open connection in a bounded window (follows 240).
     <!-- 242 -->
-    - **242** Shorten complete routes with a taut path in a rule-aware corridor (follows 139, 239).
     <!-- 243 -->
     - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->

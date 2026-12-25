@@ -157,4 +157,33 @@ RouteTidyReport run_route_tidy(const Board& board,
 
 std::string route_tidy_report_json(const RouteTidyReport& report);
 
+// Plan item 242: rule-aware taut-path shortening inside each routed connection's free corridor.
+struct TautCorridorStats {
+    int nets_considered = 0;
+    int nets_skipped_protected = 0;
+    int nets_shortened = 0;
+    int nets_rejected_verifier = 0;
+    int nets_rejected_connectivity = 0;
+    int wires_shortened = 0;
+    double length_before_um = 0.0;
+    double length_after_um = 0.0;
+    int segments_before = 0;
+    int segments_after = 0;
+    int bends_before = 0;
+    int bends_after = 0;
+    int vias_before = 0;
+    int vias_after = 0;
+};
+
+using TautVerifierFn = std::function<std::vector<Violation>(const Board&, const RouteResult&, const RouterOptions&)>;
+
+TautCorridorStats taut_corridor_shorten(const Board& board,
+                                        RouteResult& result,
+                                        const RouterOptions& router_opt,
+                                        const ProtectedIntent& user_intent = {},
+                                        const KiCadPcb* pcb = nullptr,
+                                        const TautVerifierFn& verifier_override = {});
+
+std::string taut_corridor_report_json(const TautCorridorStats& stats);
+
 }  // namespace kr
