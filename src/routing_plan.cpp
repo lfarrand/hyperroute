@@ -1546,6 +1546,110 @@ void validate_ground_joins(const std::optional<GroundJoinSpec>& opt, std::vector
     }
 }
 
+void parse_copper_overlap(const JsonValue& v, CopperOverlapSpec& out,
+                          std::vector<PlanValidationError>& errors) {
+    if (v.kind != JsonValue::Kind::Object) {
+        push_err(errors, "copper_overlap", "expected copper_overlap object", &v);
+        return;
+    }
+    out = CopperOverlapSpec{};
+    for (std::size_t oi = 0; oi < v.obj_keys.size(); ++oi) {
+        const std::string& k = v.obj_keys[oi];
+        const JsonValue& val = v.obj_vals[oi];
+        const std::string kp = join_path("copper_overlap", k);
+        if (k == "nets") {
+            if (val.kind != JsonValue::Kind::Object) {
+                push_err(errors, kp, "expected object mapping net names to roles", &val);
+                continue;
+            }
+            for (std::size_t ni = 0; ni < val.obj_keys.size(); ++ni) {
+                const std::string& net = val.obj_keys[ni];
+                const JsonValue& rv = val.obj_vals[ni];
+                const std::string np = join_path(kp, net);
+                std::string role_str;
+                if (!read_string(rv, np, role_str, errors)) continue;
+                const auto role = parse_copper_overlap_role(role_str);
+                if (!role) {
+                    push_err(errors, np,
+                             "unknown role '" + role_str + "' (expected switching, quiet, or driven_shield)", &rv);
+                    continue;
+                }
+                out.nets[net] = *role;
+            }
+        } else if (k == "pairs") {
+            if (val.kind != JsonValue::Kind::Array) {
+                push_err(errors, kp, "expected array of net pair limits", &val);
+                continue;
+            }
+            for (std::size_t pi = 0; pi < val.arr_val.size(); ++pi) {
+                const JsonValue& item = val.arr_val[pi];
+                const std::string pp = index_path(kp, pi);
+                if (item.kind != JsonValue::Kind::Object) {
+                    push_err(errors, pp, "expected net pair object", &item);
+                    continue;
+                }
+                CopperOverlapPairSpec pair;
+                bool has_between = false;
+                bool has_limit = false;
+                for (std::size_t fi = 0; fi < item.obj_keys.size(); ++fi) {
+                    const std::string& fk = item.obj_keys[fi];
+                    const JsonValue& fv = item.obj_vals[fi];
+                    const std::string fp = join_path(pp, fk);
+                    if (fk == "between") {
+                        has_between = true;
+                        if (fv.kind != JsonValue::Kind::Array || fv.arr_val.size() != 2) {
+                            push_err(errors, fp, "expected array of two net names", &fv);
+                        } else {
+                            read_string(fv.arr_val[0], index_path(fp, 0), pair.net_a, errors);
+                            read_string(fv.arr_val[1], index_path(fp, 1), pair.net_b, errors);
+                            if (pair.net_b < pair.net_a) std::swap(pair.net_a, pair.net_b);
+                        }
+                    } else if (fk == "max_capacitance_pf") {
+                        has_limit = true;
+                        read_double(fv, fp, pair.max_capacitance_pf, errors);
+                    } else {
+                        push_unknown_key(errors, fp, fv, "copper_overlap pair key", fk,
+                                         {"between", "max_capacitance_pf"});
+                    }
+                }
+                if (!has_between) push_err(errors, join_path(pp, "between"), "missing required field 'between'", &item);
+                if (!has_limit)
+                    push_err(errors, join_path(pp, "max_capacitance_pf"),
+                             "missing required field 'max_capacitance_pf'", &item);
+                out.pairs.push_back(std::move(pair));
+            }
+        } else {
+            push_unknown_key(errors, kp, val, "copper_overlap key", k, {"nets", "pairs"});
+        }
+    }
+}
+
+void validate_copper_overlap(const CopperOverlapSpec& spec,
+                             std::vector<PlanValidationError>& errors) {
+    for (const auto& [net, role] : spec.nets) {
+        (void)role;
+        if (net.empty()) push_err(errors, "copper_overlap.nets", "net name must not be empty");
+    }
+    std::set<std::pair<std::string, std::string>> seen;
+    for (std::size_t i = 0; i < spec.pairs.size(); ++i) {
+        const auto& p = spec.pairs[i];
+        const std::string pp = index_path("copper_overlap.pairs", i);
+        if (p.net_a.empty() || p.net_b.empty())
+            push_err(errors, join_path(pp, "between"), "pair nets must not be empty");
+        else if (p.net_a == p.net_b)
+            push_err(errors, join_path(pp, "between"), "pair requires two different nets");
+        else {
+            const auto key = p.net_a < p.net_b ? std::make_pair(p.net_a, p.net_b)
+                                               : std::make_pair(p.net_b, p.net_a);
+            if (!seen.insert(key).second)
+                push_err(errors, join_path(pp, "between"),
+                         "duplicate capacitance limit for '" + key.first + "' / '" + key.second + "'");
+        }
+        if (!std::isfinite(p.max_capacitance_pf) || p.max_capacitance_pf <= 0.0)
+            push_err(errors, join_path(pp, "max_capacitance_pf"), "max_capacitance_pf must be positive");
+    }
+}
+
 void validate_protection_checks(const std::vector<ProtectionCheckSpec>& checks,
                                 std::vector<PlanValidationError>& errors) {
     const auto need = [&](const std::string& text, const std::string& path, std::string_view key) {
@@ -3746,6 +3850,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_protection_checks(plan.protection_checks, errors);
     validate_passive_plan_fields(plan, errors);
     validate_ground_joins(plan.ground_joins, errors);
+    validate_copper_overlap(plan.copper_overlap, errors);
     validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -4587,6 +4692,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_passive_margins(v, res.plan, res.errors);
         } else if (k == "ground_joins") {
             parse_ground_joins(v, res.plan.ground_joins, res.errors);
+        } else if (k == "copper_overlap") {
+            parse_copper_overlap(v, res.plan.copper_overlap, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
@@ -4603,7 +4710,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
                               "no_neckdown_classes", "gate_loops", "protection_checks", "ground_joins",
-                              "rail_voltages", "passive_margins", "fail_fast", "stages"});
+                              "copper_overlap", "rail_voltages", "passive_margins", "fail_fast", "stages"});
         }
     }
 
@@ -5029,6 +5136,25 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         }
         os << "},\n";
     }
+    if (!plan.copper_overlap.empty()) {
+        os << "  \"copper_overlap\": {\n";
+        os << "    \"nets\": {";
+        bool first_net = true;
+        for (const auto& [net, role] : plan.copper_overlap.nets) {
+            if (!first_net) os << ", ";
+            first_net = false;
+            os << json_escape(net) << ": " << json_escape(copper_overlap_role_name(role));
+        }
+        os << "},\n";
+        os << "    \"pairs\": [";
+        for (std::size_t pi = 0; pi < plan.copper_overlap.pairs.size(); ++pi) {
+            const auto& p = plan.copper_overlap.pairs[pi];
+            if (pi > 0) os << ",";
+            os << "\n      {\"between\": [" << json_escape(p.net_a) << ", " << json_escape(p.net_b)
+               << "], \"max_capacitance_pf\": " << json_double(p.max_capacitance_pf) << "}";
+        }
+        os << (plan.copper_overlap.pairs.empty() ? "]" : "\n    ]") << "\n  },\n";
+    }
     if (!plan.gate_loops.empty()) {
         os << "  \"gate_loops\": [\n";
         for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
@@ -5277,6 +5403,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent protection_checks");
     if (plan.ground_joins)
         throw std::invalid_argument("the plugin plan cannot represent ground_joins");
+    if (!plan.copper_overlap.empty())
+        throw std::invalid_argument("the plugin plan cannot represent copper_overlap");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
     AutoPlanesStageParams ap;

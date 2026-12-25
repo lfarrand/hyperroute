@@ -537,6 +537,19 @@ private:
                         at(f, c.witness_path.front().pos_um);
                 }
             }
+        for (const auto& pair : board_.copper_overlap.pairs) {
+            if (!pair.finding) continue;
+            std::string text;
+            for (const auto& r : pair.reasons) text += (text.empty() ? "" : " ") + r;
+            auto& f = add(copper_overlap_finding_kind_name(*pair.finding), "copper_overlap",
+                          pair.result == CopperOverlapStatus::Fail ? "error" : "warning", text);
+            f.net = pair.net_a;
+            f.other = pair.net_b;
+            f.object = pair.net_a + " to " + pair.net_b;
+            at(f, pair.overlap_center_um);
+            if (*pair.finding == CopperOverlapFindingKind::CapacitanceExceeded && pair.estimated_capacitance_pf)
+                judge(f, *pair.estimated_capacitance_pf, pair.max_capacitance_pf, "pF");
+        }
         for (const auto& check : board_.protection_checks)
             for (const auto& state : check.states)
                 for (const auto* list : {&state.connections, &state.isolation})

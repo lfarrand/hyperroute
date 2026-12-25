@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 262.
+- Done: 263.
 
-- Not done: 152.
+- Not done: 151.
 
 - In progress: 26.
 
-- Open: 126.
+- Open: 125.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 252 is `done 2026-12-25`. Opt-in `--copper-overlap FILE` and the `"copper_overlap"` routing plan object let the user mark nets as `switching`, `quiet` or `driven_shield` and set a parallel-plate capacitance limit (pF) for each net pair.
+The audit estimates capacitance from unshielded cross-layer overlap area (tracks, arcs, pads, vias and filled zones), physical stackup dielectric thickness and `epsilon_r`, and explicitly marks every figure as a parallel-plate estimate in JSON and HTML reports.
+Missing stackup data (`copper-overlap.stackup-missing`) or unmeasured copper (`copper-overlap.not-measured`) gives `unknown`, and pairs above their limit report `copper-overlap.capacitance-exceeded`.
+Marked switching and paired nets are exempt from reference-plane coverage demands, so added ground copper never improves the audit score. Default routing and reports do not change.
 
 **25 December 2026.** Item 247 is `done 2026-12-25`. `--insulation-domains` now checks surface creepage (`insulation.creepage-low`) separately from straight air clearance (`insulation.clearance-low`), using `min_slot_width_mm` from the user record so slots and unplated holes below that width give no creepage credit.
 The surface solver (`src/insulation_surface.cpp`) routes around qualifying slots, cutouts, unplated holes and board edges (with board thickness for opposite outer faces), reports uncovered geometries explicitly without passing them, and draws every failing path on the item 170 board picture in `--report-html`.
@@ -1643,7 +1648,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 251 -->
     - **251** Include conductive hardware and package bodies in the insulation checks (follows 247).
     <!-- 252 -->
-    - **252** Limit copper overlap at switching nodes and across isolation barriers.
     <!-- 253 -->
     - **253** Propose isolation slots and check each one (follows 247).
     <!-- 254 -->

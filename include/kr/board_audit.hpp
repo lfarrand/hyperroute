@@ -17,12 +17,14 @@
 
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "kr/antipad_sliver_audit.hpp"
+#include "kr/copper_overlap.hpp"
 #include "kr/open_pin_audit.hpp"
 #include "kr/panel.hpp"
 #include "kr/tool_access_audit.hpp"
@@ -311,6 +313,9 @@ struct SiAuditOptions {
     double return_cap_max_impedance_ohm = 10.0;
     // Plan item 193: gate-drive and switching-return loop audit contracts.
     std::vector<GateLoopSpec> gate_loops;
+    // Plan item 252: nets exempt from ground/power reference-plane coverage demands
+    // (switching nodes and nets in capacitance-limited overlap pairs).
+    std::set<std::string> skip_reference_plane_nets;
 };
 
 struct ConnectorStitchMetric {
@@ -552,7 +557,8 @@ struct GateDecisionRecord {
 // Compute a deterministic scalar objective (lower is better) from copper metrics and audit counts.
 double compute_board_objective(const KiCadPcb& pcb,
                                const SiAuditReport* si = nullptr,
-                               const HygieneAuditReport* hygiene = nullptr);
+                               const HygieneAuditReport* hygiene = nullptr,
+                               const CopperOverlapReport* overlap = nullptr);
 
 class ImprovementGate {
 public:
@@ -619,6 +625,8 @@ struct BoardVerdictInput {
     int fab_limits_failed = 0;   // Findings against the limits of the selected fabrication profile.
     int insulation_failed = 0;   // Domain pairs with a failed requirement.
     int insulation_unknown = 0;  // Domain pairs without a result.
+    int copper_overlap_failed = 0;   // Net pairs exceeding their parallel-plate capacitance limit.
+    int copper_overlap_unknown = 0;  // Net pairs with an unknown overlap capacitance estimate.
     int gap_rules_unknown = 0;   // Gap rules of the board without a result.
     int unread_custom_rules = 0;  // Custom rules refused by the audit's rule reader (plan item 383).
     bool fab_profile_condition_mismatch = false;  // A selected limit cannot apply to this board.
@@ -696,6 +704,7 @@ struct BoardAuditOptions {
     bool density_fills_stale = false;
     NetBoundsMap net_bounds{};
     InsulationSpec insulation{};
+    CopperOverlapSpec copper_overlap{};
     PlacementIntent placement_intent{};
     AssemblyPlacementAuditOptions assembly_placement{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
@@ -749,6 +758,7 @@ struct BoardAuditReport {
     CopperDensity copper_density;
     NetBoundsReport net_bounds;
     InsulationReport insulation{};
+    CopperOverlapReport copper_overlap{};
     std::vector<DiffChannelAuditReport> diff_channels;
     std::vector<ProtectionCheckReport> protection_checks;
     GroundJoinAuditReport ground_joins;
