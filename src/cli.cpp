@@ -245,7 +245,7 @@ Options:
                          clearances, track width, copper spacing, via ring, copper-to-edge distance,
                          surcharges, width-eroded Gerber connectivity, critical/advisory
                          DRC splits, and report provenance (2026-standard-multilayer,
-                         2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.).
+                         2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_2l_2oz, etc.).
                          Default for a board: the standard profile for its copper layer count.
                          A routing run then puts no via in a pad unless the profile offers filled
                          and capped vias (IPC-4761 type VII) and new vias of the board have that type
@@ -894,6 +894,7 @@ void print_audit_summary(std::ostream& out,
     out << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
     const auto& fab = ures.board_audit.fab_profile;
+    out << ", fab_profile=" << fab.profile.id << "@" << fab.profile.version;
     out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
     out << ", " << detail::single_line(density_summary(ures.board_audit.copper_density));
     if (!ures.board_audit.net_bounds.empty()) {
@@ -4696,7 +4697,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: " << e.what() << "\n";
             return fail("input.geometry", inspect_gerber_path, e.what());
         }
-        const std::string json = gerber_inspect_json(gres, fab_profile.value_or(standard_multilayer_fab_profile_2026()));
+        if (fab_profile) {
+            const auto mismatch = detail::gerber_profile_layer_mismatch(gres, *fab_profile);
+            if (!mismatch.empty()) {
+                err << "error: " << mismatch << "\n";
+                return fail("dru.fab_profile_layer_mismatch", inspect_gerber_path, mismatch);
+            }
+        }
+        const std::string json = fab_profile ? gerber_inspect_json(gres, *fab_profile) : gerber_inspect_json(gres);
         if (!report.empty()) {
             std::error_code ec;
             fs::path rep_path(report);

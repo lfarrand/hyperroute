@@ -5346,14 +5346,15 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         }
     } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked ||
                input.insulation_unknown > 0 || input.gap_rules_unknown > 0 ||
-               input.unread_custom_rules > 0) {
+               input.unread_custom_rules > 0 || input.fab_profile_condition_mismatch) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
         out.exit_code_policy = "incomplete routing or checks exit 1";
         out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
                       std::to_string(input.connections_not_attempted) + " not attempted)";
         if (effective_unrouted == 0 && input.connections_not_attempted <= 0) {
-            if (input.insulation_unknown > 0) out.summary = "Insulation requirements have unknown results";
+            if (input.fab_profile_condition_mismatch) out.summary = "Selected fabrication profile does not match the board";
+            else if (input.insulation_unknown > 0) out.summary = "Insulation requirements have unknown results";
             else if (input.unread_custom_rules > 0) out.summary = "Custom rules could not be read";
             else out.summary = "Gap rules of the board have no result";
         }
@@ -5388,6 +5389,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
                       "/" + std::to_string(input.total_connections) + " connections)";
     }
 
+    if (input.fab_profile_condition_mismatch)
+        out.reasons.push_back("fab_profile_condition_mismatch");
     if (input.fab_limits_failed > 0)
         out.reasons.push_back("fab_limits_failed=" + std::to_string(input.fab_limits_failed));
     if (input.insulation_failed > 0)
@@ -5870,6 +5873,10 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         BoardVerdictInput input = *options.verdict_input;
         input.insulation_failed = report.insulation.count(InsulationResult::Fail);
         input.insulation_unknown = report.insulation.count(InsulationResult::Unknown);
+        if (options.fab_profile) {
+            input.fab_profile_condition_mismatch = report.fab_profile.condition_mismatch();
+            input.fab_limits_failed += report.fab_profile.board_limit_failures();
+        }
         report.verdict = classify_board_verdict(input);
     }
     report.finding_witnesses =

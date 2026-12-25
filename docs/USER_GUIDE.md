@@ -1215,12 +1215,15 @@ The profile offers type VII (filled and capped), and the board setup gives new v
 |---|---|---|---|
 | `jlcpcb_*` | None, I (tented), IV (plugged and covered) and VII (filled and capped) | JLCPCB help page, 10 November 2026. It gives no layer limit. | Yes |
 | `2026-standard-*` | The same types as `jlcpcb_*` | The same page. These profiles do not name a supplier. | Yes |
-| `oshpark_2l` | None and I (tented) | No source was found for the OSH Park 2-layer page. | **No** |
-| `oshpark_4l` | None and I (tented) | An old copy of the OSH Park 4-layer page, without a date. | **No** |
+| `oshpark_2l` | None and I (tented) | The undated 2-layer page confirms tenting only. | **No** |
+| `oshpark_4l` | None and I (tented) | The undated 4-layer page confirms tenting only. | **No** |
 
 If a list is not confirmed, the audit does not give a clean pass. It reports `via_protection_not_confirmed` for each via type on the board that the list contains.
 The JSON report gives the status in `profile.via_protection`, and the HTML report shows "Not confirmed".
-Plan item 263 adds dated sources for these lists.
+See [JLCPCB via covering](https://jlcpcb.com/help/article/pcb-via-covering) and the OSH Park pages below, read on 25 December 2026.
+Both OSH Park services exclude filled and plated vias. Neither confirms the full list of IPC types.
+JLCPCB gives additional conditions for holes over 0.5 mm, mask openings and ink plugging close to pads.
+The list checks the process type only.
 
 All the lists are references. Confirm the via process with the supplier before you order.
 
@@ -1269,8 +1272,8 @@ For two different nets, it reports a short also when the gap is above the limit.
 
 The Gerber audit does not check the via ring and the edge distances.
 For a board with 1 copper layer, the sources give no ring limit. The board audit then makes no ring finding, and it lists `min_via_annular_ring` and `min_pth_annular_ring`.
-It also lists `min_via_drill` as partial if the board has holes, because JLCPCB needs a drill of 0.3 mm or more for 1 layer.
-The Gerber audit uses the ring limit of its profile for each layer count.
+With vias it skips and lists `min_via_drill` and `min_via_pad`. JLCPCB specifies unplated holes only on one layer.
+The Gerber audit uses the component ring limit of the applicable profile.
 
 ### Know the limits of the fabrication profiles
 
@@ -1278,9 +1281,12 @@ Without `--fab-profile`, the audit of a board selects the profile from the numbe
 Boards with 2, 4 and 6 layers use the `jlcpcb_*` profile for that count. A board with 1 layer or no layer list counts as 2 layers.
 All other counts use `2026-standard-multilayer`.
 The audit uses `jlcpcb_8l_hdi` only if you give its name, because its track and spacing limits are less strict.
-A Gerber check uses `2026-standard-multilayer`. The report gives the name and the limits of the profile that the audit used.
+Without a profile, a Gerber check keeps `2026-standard-multilayer` as its reference, even on two layers.
+With `--fab-profile`, a conflicting Gerber layer count gives `dru.fab_profile_layer_mismatch` (exit 1).
+The direct audit retains the requested name and reports a profile gap. It skips the limits and erosion and sets
+`hard_limits_passed` to false. An absent copper thickness still uses the profile assumption.
 
-The `jlcpcb_*` and `2026-standard-*` limits are from the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities), read on 23 December 2026.
+Except for the explicit 2 oz and HDI rows below, the `jlcpcb_*` and `2026-standard-*` limits are from the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities), read on 23 December 2026.
 The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper. All values are minimums in mm.
 
 | Limit | 1 or 2 layers | 3 or more layers | Condition on the page |
@@ -1304,7 +1310,45 @@ These values are **not confirmed**:
 - For a 1-layer board, the page gives the track limit in this table, but it gives no ring limit. It also gives a minimum drill of 0.3 mm, which the profiles do not have.
 - `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill, via pad, via ring and the distance to a routed edge. The other limits are not OSH Park values.
 
-The profiles do not change with copper weight, mask color or board thickness. The board audit [compares the copper](#board-copper-against-the-fabrication-profile) with the track and spacing limits.
+#### Version and conditions of the process
+
+Version `2026-12-25.1` is the HyperRoute profile revision. It is separate from the date of the numeric table
+(`effective_date`) and the date each page was read. The board and Gerber JSON give `profile.sources` by
+limit name, with the page, read date, conditions and confirmation status. The HTML report lists the same sources.
+The profile name and version also appear in the board summary and the routing plan report.
+
+Use `--fab-profile jlcpcb_2l_2oz` for two layers with 2 oz copper. The [capability page](https://jlcpcb.com/capabilities/pcb-capabilities),
+read on 25 December 2026, gives 0.16 mm for both track and spacing and 0.254 mm for the component hole ring.
+We use the layer-specific metric figures. The page also says 6.5 mil (0.1651 mm) and gives 0.15 mm on **multilayer** 2 oz boards.
+The other values follow the same rows as the standard two-layer profile. The audit does not switch profiles automatically.
+
+The board audit compares stated thicknesses with nominal values of 35 µm per oz. It accepts 17.5 or 35 µm on inner
+layers of the standard multilayer service. OSH Park also lists 35.6 µm on two layers and 43.2 µm plated outer
+copper with 17.5 µm inner copper on four layers. Missing thicknesses use the profile assumption
+(`copper_assumed`), including Gerber checks. A nominal match does not qualify an ordered stackup or finish.
+No mask color, margin or supplier stackup is selected from the board.
+
+A conflicting thickness skips track width, spacing and component ring. See `limits_not_checked` for the layer and thickness.
+An explicit profile gives `fab_profile_condition_mismatch` and `incomplete` (exit 2) if a required condition fails.
+Applicable failures such as a routed-edge violation still give `drc-failed` (exit 3). A reference profile alone does not change the verdict.
+A wrong layer count still gives the command-line error `dru.fab_profile_layer_mismatch`.
+
+**Supplier checks on 25 December 2026.** The [two-layer](https://docs.oshpark.com/services/two-layer/) and
+[four-layer](https://docs.oshpark.com/services/four-layer/) pages give the minimum drill and ring.
+The via pad is their sum with the ring counted twice. The four-layer page gives 0.254 mm from plated drills
+to internal copper. The inherited 0.30 mm and 0.20 mm checks have different scopes and remain unconfirmed.
+The [OSH Park drill rules](https://docs.oshpark.com/submitting-orders/drill-specs) give rings of 5 and 4 mil,
+which do not support the inherited 0.15 mm component ring. Its [KiCad settings](https://docs.oshpark.com/design-tools/kicad/kicad-design-rules)
+list generic 5 mil copper-to-hole and hole-to-hole clearances. They do not distinguish the hole classes and inner layers above.
+Neither service page supports the inherited surcharge estimates. The HDI and price conflicts above remain open.
+JLCPCB lists a minimum SMD pad of 0.25 × 0.25 mm under “SMD pad to pad clearance (different nets)”
+on the [capability page](https://jlcpcb.com/capabilities/pcb-capabilities), read on 25 December 2026.
+That entry does not define a general width check for the rotated surface pad of item 142.
+
+The [Würth Elektronik BASIC rules](https://www.we-online.com/files/pdf1/basic-design-rules-0423-cbt-en.pdf)
+(version 2.0, April 2023, outer conductor spacing) use **starting foil**. Standard spacing is 120, 180, 275
+and 390 µm for ½, 1, 2 and 3 oz. The 2 oz row gives 105 µm nominal final thickness and 225 µm advanced spacing.
+These are different processes. The audit does not substitute them for JLCPCB limits.
 
 ### Check manual copper and remove copper in a box
 

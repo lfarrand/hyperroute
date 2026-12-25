@@ -4248,13 +4248,8 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
     return out;
 }
 
-std::string gerber_inspect_json(const GerberReadResult& res) {
-    return gerber_inspect_json(res, standard_multilayer_fab_profile_2026());
-}
-
-std::string gerber_inspect_json(const GerberReadResult& res, const FabCapabilityProfile& profile) {
+static std::string format_gerber_inspection(const GerberReadResult& res, const FabProfileAuditReport& fab_profile) {
     const GerberPhysicalConnectivity phys = build_gerber_physical_connectivity(res);
-    const FabProfileAuditReport fab_profile = audit_gerber_fab_profile(res, profile);
 
     std::vector<int> island_to_group(res.islands.size(), -1);
     for (const auto& g : phys.physical_groups) {
@@ -4416,6 +4411,14 @@ std::string gerber_inspect_json(const GerberReadResult& res, const FabCapability
     os << ",\"fab_profile_audit\":" << format_fab_profile_audit_json(fab_profile);
     os << '}';
     return os.str();
+}
+
+std::string gerber_inspect_json(const GerberReadResult& res) {
+    return format_gerber_inspection(res, audit_gerber_fab_profile(res));
+}
+
+std::string gerber_inspect_json(const GerberReadResult& res, const FabCapabilityProfile& profile) {
+    return format_gerber_inspection(res, audit_gerber_fab_profile(res, profile));
 }
 
 }  // namespace kr

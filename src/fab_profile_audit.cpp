@@ -20,6 +20,7 @@
 
 #include "board_shapes.hpp"
 #include "kr/board_audit.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -81,6 +82,7 @@ struct FabLimits {
     double via_drill, via_pad, pth_ring;
     double surcharge_drill, surcharge_mid_drill, surcharge_mid_pad;
     std::optional<double> via_ring, routed_edge, vcut_edge;  // empty: the supplier gives no value
+    int outer_copper_oz = 1;
 };
 
 // The only table with the limits of the built-in profiles (um).
@@ -118,6 +120,10 @@ constexpr FabLimits kFabLimits[] = {
     {"jlcpcb_2l_standard", "2026-12-23",
      "JLCPCB capability page, 2 layers, 1 oz copper (dated reference, not a live vendor quote)",
      100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450, 50, 200, 400},
+    // JLCPCB, 2-layer 2 oz row, read 2026-12-25. Use the metric values (6.5 mil is not exactly 0.16 mm).
+    {"jlcpcb_2l_2oz", "2026-12-25",
+     "JLCPCB capability page, 2 layers, 2 oz copper",
+     160, 160, 280, 300, 200, 450, 200, 200, 150, 250, 254, 200, 250, 450, 50, 200, 400, 2},
     {"jlcpcb_4l_standard", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
      90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
@@ -162,6 +168,7 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
         FabCapabilityProfile p;
         p.id = row.id;
         p.effective_date = row.date;
+        p.outer_copper_oz = row.outer_copper_oz;
         p.description = row.description;
         p.min_track_width_um = row.track;
         p.min_copper_spacing_um = row.spacing;
@@ -189,6 +196,7 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
                                     "via_to_copper"};
         }
         if (p.id.rfind("2026-", 0) != 0) set_supplier_via_protection(p);
+        detail::describe_fab_profile(p);
         return p;
     }
     return std::nullopt;
@@ -202,7 +210,7 @@ void set_supplier_via_protection(FabCapabilityProfile& profile) {
     if (profile.id.rfind("oshpark", 0) == 0) {
         // The 4-layer page says that OSH Park tents vias and does not plug or fill them.
         profile.via_protection_types = {ViaProtectionType::None, ViaProtectionType::I};
-        if (profile.id == "oshpark_4l") profile.via_protection_source = "OSH Park 4-layer page, old copy without a date";
+        profile.via_protection_source = "OSH Park service page without a date, read 2026-12-25. Tenting only confirmed";
     }
 }
 
@@ -1754,9 +1762,15 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
 // 2. Native KiCad Board Hole-Class and Surcharge Audit
 // ---------------------------------------------------------------------------
 
+FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb) {
+    return audit_board_fab_profile(pcb, default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
+}
+
 FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapabilityProfile& profile) {
     FabProfileAuditReport report;
     report.profile = profile;
+    detail::check_fab_conditions(pcb, report);
+    if (report.layer_mismatch) return report;
     report.via_protection_checked = true;
 
     const auto pad_paste = extract_pad_paste_info(pcb);
@@ -1801,7 +1815,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             bh.pad_idx = pi;
             if (bh.kind == FabHoleClass::Pth) {
                 ++report.pth_holes_checked;
-                if (layer_limits && bh.pad_um > 0.0) {
+                if (layer_limits && !report.copper_mismatch && bh.pad_um > 0.0) {
                     const PadRing ring = pad_ring(pad, pad_paste[fi][pi], pad_copper.at(&pad).shapes);
                     const double annular = ring.width_um;
                     if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm && !ring.exact) {
@@ -1849,7 +1863,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
 
         const std::string primary_layer = bh.span_layers.empty() ? "F.Cu" : bh.span_layers.front();
         // Hard capability floor checks for via drill and pad.
-        if (v.drill_um < profile.min_via_drill_um - kGeomEpsUm) {
+        if (layer_limits && v.drill_um < profile.min_via_drill_um - kGeomEpsUm) {
             FabLimitFinding f;
             f.code = fab_finding_code_name(FabFindingCode::BelowMinViaDrill);
             f.layer = primary_layer;
@@ -1862,7 +1876,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             f.message = "Via drill diameter below profile hard limit";
             report.hard_limit_findings.push_back(std::move(f));
         }
-        if (v.size_um > 0.0 && v.size_um < profile.min_via_pad_um - kGeomEpsUm) {
+        if (layer_limits && v.size_um > 0.0 && v.size_um < profile.min_via_pad_um - kGeomEpsUm) {
             FabLimitFinding f;
             f.code = fab_finding_code_name(FabFindingCode::BelowMinViaPad);
             f.layer = primary_layer;
@@ -1877,7 +1891,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         }
 
         // Process surcharge: small via drill/pad class (reported separately from hard limits).
-        if (check_small_via_surcharge(v.drill_um, v.size_um, profile)) {
+        if (layer_limits && check_small_via_surcharge(v.drill_um, v.size_um, profile)) {
             FabSurchargeFinding sf;
             sf.code = fab_finding_code_name(FabFindingCode::SmallViaSurcharge);
             sf.process_option = "small_via_drill";
@@ -2153,11 +2167,13 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
 
     if (!layer_limits) {
         report.limits_not_checked.push_back({"min_pth_annular_ring", false, report.pth_holes_checked, detail::kNoRingLimit});
-        if (!holes.empty()) {
-            report.limits_not_checked.push_back(
-                {"min_via_drill", true, static_cast<int>(holes.size()),
-                 "The drill limit of the profile is for 2 or more copper layers. A board with 1 layer can need a larger drill"});
+        if (report.via_holes_checked > 0) {
+            report.drill_mismatch = true;
+            for (const char* key : {"min_via_drill", "min_via_pad"})
+                report.limits_not_checked.push_back(
+                    {key, false, report.via_holes_checked, "The via limits are for 2 or more copper layers"});
         }
+        if (report.pth_holes_checked > 0) report.drill_mismatch = true;
     }
     if (unknown_rings > 0) {
         report.limits_not_checked.push_back({"min_pth_annular_ring", true, unknown_rings,
@@ -2246,7 +2262,7 @@ GerberHoleMeta classify_gerber_hole(const GerberReadResult& res, std::size_t hol
 
 }  // namespace
 
-FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, const FabCapabilityProfile& profile) {
+static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, const FabCapabilityProfile& profile) {
     FabProfileAuditReport report;
     report.profile = profile;
 
@@ -2563,6 +2579,20 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
     return report;
 }
 
+FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res) {
+    return check_gerber_limits(res, standard_multilayer_fab_profile_2026());
+}
+
+FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, const FabCapabilityProfile& profile) {
+    const auto mismatch = detail::gerber_profile_layer_mismatch(res, profile);
+    if (mismatch.empty()) return check_gerber_limits(res, profile);
+    FabProfileAuditReport report;
+    report.profile = profile;
+    report.layer_mismatch = true;
+    report.limits_not_checked.push_back({"profile", false, 0, mismatch});
+    return report;
+}
+
 // ---------------------------------------------------------------------------
 // 4. Deterministic JSON Serializer
 // ---------------------------------------------------------------------------
@@ -2573,6 +2603,27 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
 
     o << "{\"profile\":{\"id\":";
     write_json_str(o, report.profile.id);
+    o << ",\"version\":";
+    write_json_str(o, report.profile.version);
+    o << ",\"copper_layers\":";
+    write_json_str(o, report.profile.layer_scope);
+    o << ",\"outer_copper_oz\":" << report.profile.outer_copper_oz;
+    o << ",\"copper_assumed\":" << (report.copper_assumed ? "true" : "false");
+    o << ",\"condition_mismatch\":" << (report.condition_mismatch() ? "true" : "false");
+    o << ",\"sources\":{";
+    for (std::size_t i = 0; i < report.profile.sources.size(); ++i) {
+        const auto& source = report.profile.sources[i];
+        if (i) o << ',';
+        write_json_str(o, source.limit);
+        o << ":{\"page\":";
+        write_json_str(o, source.page);
+        o << ",\"read_on\":";
+        write_json_str(o, source.read_on);
+        o << ",\"conditions\":";
+        write_json_str(o, source.conditions);
+        o << ",\"confirmed\":" << (source.confirmed ? "true" : "false") << "}";
+    }
+    o << '}';
     o << ",\"effective_date\":";
     write_json_str(o, report.profile.effective_date);
     o << ",\"description\":";

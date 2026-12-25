@@ -6067,7 +6067,11 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << "  \"provenance\": {"
        << "\"benchmark_version\": " << json_escape(report.benchmark_version) << ", "
        << "\"fab_profile\": " << json_escape(report.fab_profile) << ", "
-       << "\"budget\": " << json_escape(report.budget) << ", "
+       << "\"fab_profile_version\": ";
+    if (auto profile = lookup_fab_capability_profile(report.fab_profile); profile && !report.fab_profile.empty())
+        os << json_escape(profile->version);
+    else os << "null";
+    os << ", \"budget\": " << json_escape(report.budget) << ", "
        << "\"commit\": " << json_escape(report.build_commit.empty() ? std::string(KR_BUILD_COMMIT) : report.build_commit) << ", "
        << "\"checker_versions\": {";
     {

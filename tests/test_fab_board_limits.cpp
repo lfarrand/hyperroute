@@ -15,6 +15,7 @@
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -189,11 +190,14 @@ struct TempDir {
 };
 
 CliRun run_audit(const std::string& items, const std::string& project,
-                 const std::vector<std::string>& args = {"--fab-profile", "jlcpcb_2l_standard"}) {
+                 const std::vector<std::string>& args = {"--fab-profile", "jlcpcb_2l_standard"},
+                 const std::string& stackup = "") {
     const TempDir temp;
     const auto& dir = temp.path;
     const auto pcb = dir / "limits.kicad_pcb", json = dir / "limits.json", html = dir / "limits.html";
-    std::ofstream(pcb, std::ios::binary) << board_text(items);
+    std::string text = board_text(items);
+    text.insert(text.find("(setup ") + 7, stackup);
+    std::ofstream(pcb, std::ios::binary) << text;
     if (!project.empty()) std::ofstream(dir / "limits.kicad_pro", std::ios::binary) << project;
     std::vector<std::string> all = {"--pcb-in", pcb.string(), "--audit-board", "--audit-json", json.string(),
                                     "--report-html", html.string()};
@@ -616,7 +620,15 @@ TEST_CASE("fab_board_limits: a board with 1 layer or 3 layers uses the limits fo
     }
     const auto* drill = gap(rings, "min_via_drill", "for 2 or more copper layers");
     REQUIRE((drill != nullptr) == !has_limit);
-    if (drill) CHECK((drill->partial && drill->count == 2));
+    if (drill) {
+        CHECK_FALSE(drill->partial);
+        CHECK(drill->count == 1);
+        CHECK(gap(rings, "min_via_pad", "for 2 or more copper layers"));
+        CHECK(rings.drill_mismatch);
+        const auto tiny = run(via(5, 5, 0.2, 0.1, 1));
+        CHECK(tiny.hard_limit_findings.empty());
+        CHECK_FALSE(tiny.has_surcharges());
+    }
     CHECK_FALSE(gap(run(copper(200, 200)), "min_via_drill", ""));
 
     UnifiedAuditOptions opt;
@@ -1580,4 +1592,183 @@ TEST_CASE("fab_board_limits: a trapezoid pad has the shape and the direction of 
         CHECK(close[0].measured_um == Approx(100.0).margin(0.1));
         CHECK(close[0].y_um > 10900.0);
     }
+}
+
+TEST_CASE("fab_board_limits: a selected profile refuses a different copper weight", "[fab_board_limits][item263]") {
+    const std::string stack = R"((stackup (layer "F.Cu" (type "copper") (thickness 0.035))
+                                          (layer "B.Cu" (type "copper") (thickness 0.070))))";
+    const std::string items = track(5, 5, 9, 5, 0.05, 1) + track(5, 5.1, 9, 5.1, 0.05, 2) +
+        footprint("J1", 14, 14, R"((pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 1) (layers "*.Cu" "*.Mask")))");
+    auto text = board_text(items);
+    text.insert(text.find("(setup ") + 7, stack);
+    UnifiedAuditOptions opt;
+    opt.board_audit.fab_profile = standard_2layer_fab_profile_2026();
+    const auto result = run_unified_board_audit(read_kicad_pcb(text), nullptr, opt);
+    const auto& fab = result.board_audit.fab_profile;
+    CHECK_FALSE(fab.hard_limits_passed());
+    CHECK(fab.hard_limit_findings.empty());
+    CHECK(fab.track_widths_checked == 0);
+    CHECK(fab.spacing_objects_checked == 0);
+    for (const char* key : {"min_track_width", "min_copper_spacing", "min_pth_annular_ring"}) {
+        const auto* g = gap(fab, key, "B.Cu");
+        REQUIRE(g);
+        CHECK_FALSE(g->partial);
+    }
+    CHECK(result.verdict.verdict == BoardVerdict::Incomplete);
+    CHECK(result.verdict.exit_code == 2);
+    CHECK_FALSE(fab.copper_assumed);
+    auto direct = opt.board_audit;
+    direct.verdict_input.emplace();
+    const auto board = audit_board(read_kicad_pcb(text), nullptr, direct);
+    REQUIRE(board.verdict);
+    CHECK(board.verdict->verdict == BoardVerdict::Incomplete);
+    CHECK_THAT(result.verdict.summary, ContainsSubstring("profile"));
+    const std::vector<std::string> args = {"--fab-profile", "jlcpcb_2l_standard"};
+    const auto mismatch = run_audit(items, "", args, stack);
+    INFO(mismatch.err);
+    CHECK(mismatch.rc == 2);
+    CHECK_THAT(mismatch.json, ContainsSubstring("fab_profile.min_track_width"));
+    CHECK_THAT(mismatch.json, ContainsSubstring("fab_profile_condition_mismatch"));
+    CHECK_THAT(mismatch.html, ContainsSubstring("B.Cu") && ContainsSubstring("2026-12-25.1"));
+    CHECK_THAT(mismatch.out, ContainsSubstring("jlcpcb_2l_standard@2026-12-25.1"));
+    CHECK(run_audit(items, "", {}, stack).rc == 0);
+    const auto mixed = run_audit(items + track(2, 0.16, 9, 0.16, 0.2, 1), "", args, stack);
+    CHECK(mixed.rc == 3);
+    CHECK(mixed.count("copper_to_board_edge") == 1);
+    CHECK(mixed.count("below_min_track_width") == 0);
+    CHECK_THAT(mixed.json, ContainsSubstring("fab_profile_condition_mismatch"));
+}
+
+TEST_CASE("fab_board_limits: two-layer copper weight boundaries", "[fab_board_limits][item263]") {
+    const auto [id, thickness, limit, ring] = GENERATE(std::tuple{"jlcpcb_2l_standard", 35, 100, 180},
+                                                       std::tuple{"jlcpcb_2l_2oz", 70, 160, 254});
+    const std::string copper = std::to_string(thickness / 1000.0);
+    const std::string stack = "(stackup (layer \"F.Cu\" (type \"copper\") (thickness " + copper +
+                              ")) (layer \"B.Cu\" (type \"copper\") (thickness " + copper + ")))";
+    const auto delta = GENERATE(-1, 0, 1);
+    CAPTURE(id, delta);
+    const auto width = (limit + delta) / 1000.0;
+    const auto size = std::to_string(1.0 + (ring + delta) / 500.0);
+    const auto pin = footprint("J1", 14, 14, "(pad \"1\" thru_hole circle (at 0 0) (size " + size + " " + size +
+                               ") (drill 1) (layers \"*.Cu\" \"*.Mask\"))");
+    const auto r = run_audit(track(5, 5, 9, 5, width, 1) + track(5, 5 + 2 * width, 9, 5 + 2 * width, width, 2) + pin,
+                             "", {"--fab-profile", id}, stack);
+    INFO(r.err);
+    CHECK(r.rc == (delta < 0 ? 3 : 0));
+    CHECK(r.count("below_min_track_width") == (delta < 0 ? 2 : 0));
+    CHECK(r.count("copper_spacing_violation") == (delta < 0 ? 1 : 0));
+    CHECK(r.count("below_min_pth_annular_ring") == (delta < 0 ? 1 : 0));
+    CHECK_THAT(r.json, !ContainsSubstring("fab_profile_condition_mismatch"));
+}
+
+TEST_CASE("fab_board_limits: service copper and missing weight are distinguishable", "[fab_board_limits][item263]") {
+    auto pcb = read_kicad_pcb(board_text(track(5, 5, 9, 5, 0.15, 1)));
+    auto selected = *lookup_fab_capability_profile("oshpark_2l");
+    CHECK(audit_board_fab_profile(pcb, selected).copper_assumed);
+    for (const char* name : {"F.Cu", "B.Cu"}) {
+        auto& cu = pcb.stackup.copper_layers.emplace_back();
+        cu.canonical_name = name;
+        cu.thickness_um = 35.6;
+    }
+    const auto service = audit_board_fab_profile(pcb, selected);
+    CHECK_FALSE(service.condition_mismatch());
+    CHECK_FALSE(service.copper_assumed);
+    CHECK(service.track_widths_checked == 1);
+    selected = *lookup_fab_capability_profile("jlcpcb_2l_2oz");
+    for (const auto thickness : {35.0, 52.5, 69.9, 70.1, 105.0}) {
+        pcb.stackup.copper_layers.front().thickness_um = thickness;
+        pcb.stackup.copper_layers.back().thickness_um = 70.0;
+        const auto wrong = audit_board_fab_profile(pcb, selected);
+        CHECK(wrong.copper_mismatch);
+        CHECK(wrong.track_widths_checked == 0);
+    }
+}
+
+TEST_CASE("fab_board_limits: Gerber inspection refuses a conflicting explicit profile before erosion",
+          "[fab_board_limits][item263][cli]") {
+    const auto layers = GENERATE(2, 4);
+    const auto width = GENERATE("0.190", "0.155");
+    CAPTURE(layers, width);
+    const TempDir tmp;
+    const auto manifest = tmp.path / "full.json";
+    const std::string header = "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,SLIV190*%\n";
+    std::ofstream(tmp.path / "prof.gm1") << header << "%TF.FileFunction,Profile,NP*%\n%ADD10C,0.1*%\nD10*\nG01*\n"
+        "X0Y0D02*\nX20000000Y0D01*\nX20000000Y20000000D01*\nX0Y20000000D01*\nX0Y0D01*\nM02*\n";
+    std::ofstream(tmp.path / "board-PTH.drl") << "M48\n;#@! TF.SameCoordinates,SLIV190\n;#@! TF.FileFunction,Plated,1,"
+        << layers << ",PTH\nFMAT,2\nMETRIC\nT1C0.800\n%\nG90\nG05\nT1\nX5.000Y5.000\nX15.000Y5.000\nM30\n";
+    std::ofstream job(manifest);
+    job << R"({"manifest_version":1,"unit":"mm","copper_layers":["F.Cu",)"
+        << (layers == 4 ? R"("In1.Cu","In2.Cu",)" : "")
+        << R"("B.Cu"],"files":[{"path":"prof.gm1","role":"profile"},)"
+        << R"({"path":"board-PTH.drl","role":"drill","plating":"plated","span":[0,)" << layers - 1 << "]}";
+    for (int i = 0; i < layers; ++i) {
+        const auto file = std::string("t") + std::to_string(i) + ".gbr";
+        const std::string name = i == 0 ? "F.Cu" : i == layers - 1 ? "B.Cu" : "In" + std::to_string(i) + ".Cu";
+        job << R"(,{"path":")" << file << R"(","role":"copper","layer":")" << name << R"(","copper_index":)" << i << "}";
+        std::ofstream(tmp.path / file) << header << "%TF.FileFunction,Copper,L" << i + 1 << ","
+            << (i == 0 ? "Top" : i == layers - 1 ? "Bot" : "Inr") << "*%\n"
+            "%TA.AperFunction,ComponentPad*%\n%ADD10C,1.600000*%\n%TA.AperFunction,Conductor*%\n%ADD11C,"
+            << width << "*%\n%LPD*%\n%TO.N,SIG_A*%\nD10*\nX5000000Y5000000D03*\nX15000000Y5000000D03*\n"
+            "D11*\nG01*\nX5000000Y5000000D02*\nX15000000Y5000000D01*\nM02*\n";
+    }
+    job << "]}";
+    job.close();
+    const auto gerber = read_gerber_directory(tmp.path.string(), "full.json");
+    REQUIRE(gerber.job.copper_layer_count == layers);
+    const auto registration = build_gerber_physical_connectivity(gerber);
+    REQUIRE(registration.file_registration_ok);
+    REQUIRE(registration.drill_registration_ok);
+    const auto profile = *lookup_fab_capability_profile("jlcpcb_2l_2oz");
+    const auto direct = audit_gerber_fab_profile(gerber, profile);
+    CHECK(direct.profile.id == profile.id);
+    CHECK(direct.copper_assumed);
+    const auto reference = audit_gerber_fab_profile(gerber);
+    CHECK(reference.profile.id == "2026-standard-multilayer");
+    REQUIRE(reference.eroded_connectivity);
+    CHECK(reference.eroded_connectivity->min_track_width_um == 90);
+    CHECK(reference.hard_limits_passed());
+    std::ostringstream out, err;
+    const std::vector<std::string> inspect = {"--inspect-gerber", manifest.string()};
+    REQUIRE(run_cli(inspect, out, err) == kExitOk);
+    CHECK_THAT(out.str(), ContainsSubstring(R"("id":"2026-standard-multilayer")"));
+    out.str("");
+    auto args = inspect;
+    args.insert(args.end(), {"--fab-profile", profile.id});
+    const int rc = run_cli(args, out, err);
+    if (layers == 4) {
+        CHECK(rc == kExitError);
+        CHECK(out.str().empty());
+        CHECK_THAT(err.str(), ContainsSubstring("requires 2 copper layers, but board has 4"));
+        CHECK(direct.layer_mismatch);
+        CHECK_FALSE(direct.hard_limits_passed());
+        CHECK_FALSE(direct.eroded_connectivity);
+        CHECK(direct.hard_limit_findings.empty());
+        CHECK(direct.surcharge_findings.empty());
+        CHECK(direct.pth_holes_checked == 0);
+        REQUIRE(gap(direct, "profile", "board has 4"));
+        const auto json = gerber_inspect_json(gerber, profile);
+        CHECK_THAT(json, ContainsSubstring(R"("condition_mismatch":true)") && ContainsSubstring(R"("hard_limits_passed":false)"));
+        CHECK_THAT(json, ContainsSubstring(R"("eroded_connectivity":null)"));
+        args.insert(args.end(), {"--report", (tmp.path / "error.json").string()});
+        CHECK(run_cli(args, out, err) == kExitError);
+        std::ifstream input(tmp.path / "error.json");
+        const std::string failure((std::istreambuf_iterator<char>(input)), {});
+        CHECK_THAT(failure, ContainsSubstring("dru.fab_profile_layer_mismatch") && !ContainsSubstring("fab_profile_audit"));
+    } else {
+        CHECK(rc == kExitOk);
+        CHECK_FALSE(direct.condition_mismatch());
+        REQUIRE(direct.eroded_connectivity);
+        CHECK(direct.eroded_connectivity->min_track_width_um == 160);
+        const bool narrow = std::string_view(width) == "0.155";
+        CHECK(direct.hard_limits_passed() == !narrow);
+        CHECK(findings(direct, "fragile_sliver_connection").size() == (narrow ? 2u : 0u));
+        CHECK_THAT(out.str(), ContainsSubstring(R"("id":"jlcpcb_2l_2oz")") && ContainsSubstring(R"("copper_assumed":true)"));
+    }
+}
+
+TEST_CASE("fab_board_limits: a named heavy copper process uses its assumption without thickness", "[fab_board_limits][item263]") {
+    const auto result = run_audit(track(3, 5, 9, 5, 0.155, 1), "", {"--fab-profile", "jlcpcb_2l_2oz"});
+    CHECK(result.rc == kExitDrcFailed);
+    CHECK(result.count("below_min_track_width") == 1);
+    CHECK_THAT(result.json, ContainsSubstring(R"("copper_assumed":true)") && ContainsSubstring(R"("condition_mismatch":false)"));
 }

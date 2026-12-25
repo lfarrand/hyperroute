@@ -60,10 +60,22 @@ enum class FabFindingCode {
 
 const char* fab_finding_code_name(FabFindingCode code);
 
+struct FabLimitSource {
+    std::string limit;  // key in limits_um, or via_protection
+    std::string page;
+    std::string read_on;
+    std::string conditions;
+    bool confirmed = false;  // false for borrowed, conflicting or unverified values
+};
+
 // The values of the built-in profiles are in one table (kFabLimits in src/fab_profile_audit.cpp).
 // Get a profile from lookup_fab_capability_profile(): a new object has no limit.
 struct FabCapabilityProfile {
     std::string id;
+    std::string version;
+    int outer_copper_oz = 0;  // nominal, zero for an unrestricted caller profile
+    std::string layer_scope;
+    std::vector<FabLimitSource> sources;
     std::string effective_date;  // the date of the values
     std::string description;
     std::string price_disclaimer =
@@ -245,7 +257,13 @@ struct FabProfileAuditReport {
     std::vector<FabViaProtectionFinding> via_protection_findings;
     std::optional<FabErodedConnectivityReport> eroded_connectivity;
 
-    bool hard_limits_passed() const { return hard_limit_findings.empty(); }
+    // The audit skips only the values whose conditions disagree with the board.
+    bool layer_mismatch = false;
+    bool copper_mismatch = false;
+    bool drill_mismatch = false;
+    bool copper_assumed = true;  // no complete stackup in a board or a Gerber package
+    bool condition_mismatch() const { return layer_mismatch || copper_mismatch || drill_mismatch; }
+    bool hard_limits_passed() const { return !condition_mismatch() && hard_limit_findings.empty(); }
     // Confirmed hard-limit findings that change the verdict with --fab-profile (plan item 373).
     int board_limit_failures() const;
     // Limits that the audit did not compare with any object.
@@ -262,20 +280,23 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(
 // Evaluate hole-class fabrication clearances, hard drill/annular limits, and
 // process-option / surcharge requirements on a native KiCad board. Compare track width,
 // copper spacing, via ring and edge distance with the exact copper shapes.
-FabProfileAuditReport audit_board_fab_profile(
-    const KiCadPcb& pcb,
-    const FabCapabilityProfile& profile = standard_multilayer_fab_profile_2026());
+FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb);
+FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapabilityProfile& profile);
 
 // Evaluate width-eroded connectivity, hole-class clearances, copper spacing,
 // hard drill limits, and process-option / surcharge flags on a Gerber/drill package.
-FabProfileAuditReport audit_gerber_fab_profile(
-    const GerberReadResult& res,
-    const FabCapabilityProfile& profile = standard_multilayer_fab_profile_2026());
+// An omitted profile retains the reference limits. An explicit one must match the job.
+FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res);
+FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, const FabCapabilityProfile& profile);
 
 // Deterministic, locale-independent JSON serialization of FabProfileAuditReport.
 std::string format_fab_profile_audit_json(const FabProfileAuditReport& report);
 
 namespace detail {
+
+void describe_fab_profile(FabCapabilityProfile& profile);
+void check_fab_conditions(const KiCadPcb& pcb, FabProfileAuditReport& report);
+std::string gerber_profile_layer_mismatch(const GerberReadResult& res, const FabCapabilityProfile& profile);
 
 // Distance from each point to the nearest edge of the island, from the edge index of the
 // eroded connectivity check.

@@ -268,7 +268,7 @@ TEST_CASE("The profile audit names vias of a type that the profile does not offe
         for (const auto& f : report.via_protection_findings) out.push_back(f.code + " " + f.type + " " + f.overlap_target);
         return out;
     };
-    const auto standard = standard_multilayer_fab_profile_2026();
+    const auto standard = standard_2layer_fab_profile_2026();
     auto tent_only = standard;
     tent_only.via_protection_types = {ViaProtectionType::None, ViaProtectionType::I};
     using V = std::vector<std::string>;
@@ -338,12 +338,12 @@ TEST_CASE("A profile without a dated source does not give a clean pass", "[via_p
         INFO(type);
         const auto [json, html] = audit("oshpark_2l", via("5", fields) + via("9", fields));
         CHECK_THAT(json, ContainsSubstring("\"via_protection\":{\"types\":[\"none\",\"I\"],\"confirmed\":false,"
-                                           "\"source\":\"no source found\"}"));
+                                           "\"source\":\"OSH Park service page without a date, read 2026-12-25. Tenting only confirmed\"}"));
         CHECK_THAT(json, ContainsSubstring("\"via_protection_checked\":true,\"via_protection_count\":1}"));
         CHECK_THAT(json, ContainsSubstring(std::string("\"code\":\"via_protection_not_confirmed\",\"type\":\"") + type +
                                            "\",\"x_um\":5000"));
         CHECK_THAT(json, ContainsSubstring("\"subject\":\"2 vias\""));
-        CHECK_THAT(html, ContainsSubstring("<strong>Not confirmed</strong>: no source found"));
+        CHECK_THAT(html, ContainsSubstring("<strong>Not confirmed</strong>: OSH Park service page"));
         CHECK_THAT(html, ContainsSubstring("<code>via_protection_not_confirmed</code>"));
         CHECK_THAT(html, !ContainsSubstring("No hole-class hard limits"));
 
