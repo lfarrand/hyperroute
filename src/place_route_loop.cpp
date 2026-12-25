@@ -1245,6 +1245,7 @@ PlacerBoard build_placer_board_from_placement(
             }
         }
         out.outline_um = flip_poly_y(placement.outlines[best_idx]);
+        out.outline_arcs_um = extract_outer_outline_arcs(pcb, out.outline_um, true);
     }
 
     // Interior cutouts.

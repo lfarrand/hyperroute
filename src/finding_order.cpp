@@ -539,6 +539,13 @@ private:
         }
         if (board_.rule_coverage)
             for (const auto& d : board_.rule_coverage->diagnostics) add(d.code, "rule_coverage", d.severity, d.message).object = d.object;
+        for (const auto& c : board_.connector_mating.findings) {
+            auto& f = add(connector_mating_code_name(c.issue), "connector_mating", "warning", c.reason);
+            f.layer = c.layer;
+            names_.set(f, c.reference, {});
+            at(f, c.position_um, c.blocker_um);
+            judge(f, c.available_opening_um, c.required_opening_um, "um");
+        }
     }
 
     // The checks that compare the board with a declaration of the user.

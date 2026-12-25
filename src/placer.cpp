@@ -829,6 +829,10 @@ struct ConnectorRule {
     double normal_position = 0.0;
     // The normal position follows the real outline, not the board bounds.
     bool follows_outline = false;
+    // The pose follows a curved (arc/circle) outline edge using its exact outward normal.
+    bool follows_arc = false;
+    // Optional cardinal sector (0=right, 1=top, 2=left, 3=bottom) when an edge was stated.
+    std::optional<int> arc_edge_sector;
     // Rules to try, in order, when no slot obeys this rule.
     std::vector<ConnectorRule> fallbacks;
 };
@@ -1119,6 +1123,7 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
         if (!stated && mechanical == fp.part_rules.end() && placer_edge_rule_um(board, part) > 0.0) continue;
         // The first entry is the selected edge. An automatic selection adds the others.
         std::vector<std::size_t> edges;
+        Vec2 region_center = cp.outline_centroid;
         if (stated) {
             const auto e = std::find(kEdges.begin(), kEdges.end(), intent->edge);
             if (e == kEdges.end()) continue;  // Invalid specs fail validation.
@@ -1141,6 +1146,7 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
                 d.reason = (block.hard_fence_um ? "hard_fence:" : "target_box:") + block.name;
                 break;
             }
+            region_center = center;
             const std::array<double, 4> distances{
                 outline.x1 - center.x, outline.y1 - center.y, center.x - outline.x0, center.y - outline.y0};
             edges = {0, 1, 2, 3};
@@ -1157,6 +1163,45 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
             next.follows_outline = true;
             if (edge != edges.front()) next.report.reason = "alternate_edge";
             rule.fallbacks.push_back(std::move(next));
+        }
+        if (outline_has_curved_edges(board.outline_um, board.outline_arcs_um)) {
+            ConnectorRule arc_rule = unaimed;
+            arc_rule.follows_arc = true;
+            arc_rule.report.edge = (stated || mechanical != fp.part_rules.end())
+                                       ? std::string(kEdges[edges.front()])
+                                       : "curved";
+            arc_rule.report.gap_um = options.copper_to_edge_um + 250.0;
+            if (stated || mechanical != fp.part_rules.end()) {
+                arc_rule.arc_edge_sector = static_cast<int>(edges.front());
+            }
+            const Box copper = connector_copper(part);
+            const Box& fab = part.local_body_um;
+            const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
+            const int face = mating_face(body, copper);
+            if (angle && angle->has_value()) {
+                arc_rule.report.angle_deg = **angle;
+                arc_rule.report.rotation_reason = "explicit";
+            } else if (vertical || face < 0) {
+                arc_rule.report.angle_deg = part.angle_deg;
+                arc_rule.report.rotation_reason = vertical ? "vertical_header" : "no_unique_face";
+            } else {
+                arc_rule.report.rotation_reason = "outward";
+            }
+            bool prefer_arc = false;
+            if (!board.outline_arcs_um.empty() && !stated && mechanical == fp.part_rules.end()) {
+                const OutlineEdgeContact contact =
+                    nearest_outline_point_and_normal(region_center, board.outline_um, board.outline_arcs_um);
+                if (contact.valid && contact.on_arc) prefer_arc = true;
+            }
+            if (prefer_arc) {
+                // On a board with explicit arc/circle edges, align directly to the arc outward normal.
+                auto fallbacks = std::move(rule.fallbacks);
+                rule = arc_rule;
+                rule.fallbacks.push_back(arc_rule);
+                rule.fallbacks.insert(rule.fallbacks.end(), fallbacks.begin(), fallbacks.end());
+            } else {
+                rule.fallbacks.push_back(std::move(arc_rule));
+            }
         }
         cp.connectors.emplace(i, std::move(rule));
     }
@@ -1730,10 +1775,231 @@ void for_each_edge(const std::vector<Vec2>& poly, Visit visit) {
     for (std::size_t i = 0; i < poly.size(); ++i) visit(poly[i], poly[(i + 1) % poly.size()]);
 }
 
+// Oriented 4 corners of a local box in board coordinates.
+std::vector<Vec2> oriented_box_corners(const PlacerPart& part, const Box& local_box) {
+    return {
+        transform_local_point(part, {local_box.x0, local_box.y0}),
+        transform_local_point(part, {local_box.x1, local_box.y0}),
+        transform_local_point(part, {local_box.x1, local_box.y1}),
+        transform_local_point(part, {local_box.x0, local_box.y1}),
+    };
+}
+
+double angular_diff_deg_local(double a, double b) {
+    const double d = std::abs(normalize_angle_deg(a) - normalize_angle_deg(b));
+    return std::min(d, 360.0 - d);
+}
+
+bool oriented_poly_inside_polygon(const std::vector<Vec2>& inner_poly,
+                                  const std::vector<Vec2>& outer_poly, double margin) {
+    if (inner_poly.size() < 3 || outer_poly.size() < 3) return false;
+    Vec2 center{0.0, 0.0};
+    for (const Vec2& p : inner_poly) center = center + p;
+    center = center * (1.0 / static_cast<double>(inner_poly.size()));
+    if (!point_in_polygon(center, outer_poly)) return false;
+
+    for (const Vec2& c : inner_poly) {
+        if (margin > kCoordEps) {
+            if (!point_in_polygon(c, outer_poly)) return false;
+            if (dist_point_polyline_closed(c, outer_poly) < margin - kCoordEps) return false;
+        } else {
+            if (!point_inside_or_on_polygon(c, outer_poly)) return false;
+        }
+    }
+
+    std::vector<Vec2> shrunk;
+    shrunk.reserve(inner_poly.size());
+    for (const Vec2& c : inner_poly) {
+        const Vec2 dc = c - center;
+        const double l = norm(dc);
+        const double inset = std::min(1e-3, 0.05 * l);
+        shrunk.push_back(l > 1e-9 ? c - dc * (inset / l) : c);
+    }
+    for (const Vec2& c : shrunk) {
+        if (!point_in_polygon(c, outer_poly)) return false;
+    }
+
+    const std::size_t m = inner_poly.size();
+    const std::size_t n = outer_poly.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec2& p0 = outer_poly[i];
+        const Vec2& p1 = outer_poly[(i + 1) % n];
+        if (point_in_polygon(p0, shrunk)) return false;
+        for (std::size_t e = 0; e < m; ++e) {
+            if (segments_intersect(shrunk[e], shrunk[(e + 1) % m], p0, p1)) return false;
+            if (margin > kCoordEps) {
+                if (dist_segment_segment(inner_poly[e], inner_poly[(e + 1) % m], p0, p1) <
+                    margin - kCoordEps) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+bool oriented_copper_bounds_inside(const PlacerBoard& board, const PlacerPart& part, double gap) {
+    if (!part.copper_bounds_complete) return false;
+    const double a = normalize_angle_deg(part.angle_deg);
+    if (std::abs(std::fmod(a, 90.0)) < 1e-6 || std::abs(std::fmod(a, 90.0) - 90.0) < 1e-6) {
+        return copper_bounds_inside(board, part, gap);
+    }
+    const auto copper_poly = oriented_box_corners(part, connector_copper(part));
+    if (!oriented_poly_inside_polygon(copper_poly, board.outline_um, gap)) return false;
+    for (const auto& cut : board.cutouts_um) {
+        if (dist_shape_shape(Shape::polygon(copper_poly), Shape::polygon(cut)) < gap - kCoordEps) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Vec2 cardinal_edge_dir(std::string_view edge) {
+    if (edge == "top") return {0.0, 1.0};
+    if (edge == "left") return {-1.0, 0.0};
+    if (edge == "bottom") return {0.0, -1.0};
+    return {1.0, 0.0};
+}
+
+Vec2 connector_world_mating_dir(const PlacerPart& part, int face) {
+    const std::array<Vec2, 4> local_dirs = {{{1.0, 0.0}, {0.0, 1.0}, {-1.0, 0.0}, {0.0, -1.0}}};
+    Vec2 d = local_dirs[static_cast<std::size_t>(face)];
+    if (part.side == PlacerSide::Back) d.x = -d.x;
+    return rotate_exact_or_trig(d, part.angle_deg);
+}
+
+bool connector_mating_corridor_ok(const PlacerBoard& board, const PlacerPart& part,
+                                  const PlacerOptions& options, Vec2 mating_dir) {
+    const Box copper = connector_copper(part);
+    const Box& fab = part.local_body_um;
+    const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
+    const auto body_corners = oriented_box_corners(part, body);
+    const auto copper_corners = oriented_box_corners(part, copper);
+    return check_connector_mating_corridor(
+               board.outline_um, board.cutouts_um, body_corners, copper_corners,
+               mating_dir, options.connector_plug_clearance_um)
+        .free_path;
+}
+
+bool closest_arc_pose_for_normal(const PlacerPart& part, const PlacerOptions& options,
+                                 const ConnectorRule& rule, int face, double outward_deg,
+                                 PlacerSide& out_side, double& out_angle) {
+    if (rule.report.rotation_reason == "explicit") {
+        out_side = rule.side;
+        out_angle = normalize_angle_deg(rule.report.angle_deg);
+        return connector_rotation_allowed(part, out_angle);
+    }
+    if (face < 0 || rule.report.rotation_reason == "vertical_header" ||
+        rule.report.rotation_reason == "no_unique_face") {
+        out_side = rule.side;
+        out_angle = normalize_angle_deg(rule.report.angle_deg);
+        return true;
+    }
+    if (part.allowed_rotations_deg.empty()) {
+        out_side = part.side;
+        const int face_dir = out_side == PlacerSide::Back ? (6 - face) % 4 : face;
+        out_angle = normalize_angle_deg(outward_deg - 90.0 * static_cast<double>(face_dir));
+        return true;
+    }
+    bool found = false;
+    double best_err = std::numeric_limits<double>::infinity();
+    for (PlacerSide side : effective_allowed_sides(part, options)) {
+        const int face_dir = side == PlacerSide::Back ? (6 - face) % 4 : face;
+        for (int rot : effective_allowed_rotations(part)) {
+            if (!connector_rotation_allowed(part, rot)) continue;
+            const double achieved = normalize_angle_deg(90.0 * static_cast<double>(face_dir) + rot);
+            const double err = angular_diff_deg_local(achieved, outward_deg);
+            if (err < 90.0 - 1e-6 &&
+                (!found || err + 1e-6 < best_err ||
+                 (std::abs(err - best_err) <= 1e-6 &&
+                  std::tuple(static_cast<int>(side), rot) <
+                      std::tuple(static_cast<int>(out_side), static_cast<int>(std::llround(out_angle)))))) {
+                found = true;
+                best_err = err;
+                out_side = side;
+                out_angle = static_cast<double>(rot);
+            }
+        }
+    }
+    return found;
+}
+
+bool arc_non_mating_body_inside(const PlacerBoard& board, const PlacerPart& part, int face) {
+    const Box copper = connector_copper(part);
+    Box local_keep = part.local_courtyard_um;
+    if (!part.local_body_um.empty()) {
+        const auto body_poly = oriented_box_corners(part, part.local_body_um);
+        for (const auto& cut : board.cutouts_um) {
+            if (dist_shape_shape(Shape::polygon(body_poly), Shape::polygon(cut)) < kCoordEps) {
+                return false;
+            }
+        }
+        local_keep.add(part.local_body_um);
+    }
+    // Only the mating face past the copper may overhang the curved edge.
+    if (face == 0) local_keep.x1 = std::min(local_keep.x1, copper.x1);
+    else if (face == 1) local_keep.y1 = std::min(local_keep.y1, copper.y1);
+    else if (face == 2) local_keep.x0 = std::max(local_keep.x0, copper.x0);
+    else if (face == 3) local_keep.y0 = std::max(local_keep.y0, copper.y0);
+    else local_keep = copper;
+    if (local_keep.x1 <= local_keep.x0 + kCoordEps || local_keep.y1 <= local_keep.y0 + kCoordEps) {
+        return true;
+    }
+    return oriented_poly_inside_polygon(oriented_box_corners(part, local_keep), board.outline_um, 0.0);
+}
+
+bool arc_connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
+                           const ConnectorRule& rule, const PlacerOptions& options) {
+    const auto& d = rule.report;
+    if (!part.copper_bounds_complete) return false;
+    const Box copper = connector_copper(part);
+    const Box& fab = part.local_body_um;
+    const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
+    const int face = mating_face(body, copper);
+
+    const Vec2 local_cu_center{0.5 * (copper.x0 + copper.x1), 0.5 * (copper.y0 + copper.y1)};
+    const Vec2 cu_center_world = transform_local_point(part, local_cu_center);
+    const OutlineEdgeContact contact =
+        nearest_outline_point_and_normal(cu_center_world, board.outline_um, board.outline_arcs_um);
+    if (!contact.valid) return false;
+
+    if (rule.arc_edge_sector) {
+        const Vec2 sector_dir = cardinal_edge_dir(kEdges[static_cast<std::size_t>(*rule.arc_edge_sector)]);
+        if (dot(contact.outward_normal, sector_dir) <= 0.5) return false;
+    }
+
+    PlacerSide expected_side = part.side;
+    double expected_angle = part.angle_deg;
+    if (!closest_arc_pose_for_normal(part, options, rule, face, contact.outward_angle_deg,
+                                     expected_side, expected_angle)) {
+        return false;
+    }
+    if (part.side != expected_side) return false;
+    if (angular_diff_deg_local(part.angle_deg, expected_angle) > 1.5) return false;
+
+    if (!oriented_copper_bounds_inside(board, part, d.gap_um)) return false;
+    if (!arc_non_mating_body_inside(board, part, face)) return false;
+
+    // Ensure the connector sits against the curved edge (moving 3 um outward breaks fit).
+    PlacerPart nudged = part;
+    nudged.pos_um = part.pos_um + contact.outward_normal * 3.0;
+    if (oriented_copper_bounds_inside(board, nudged, d.gap_um) &&
+        arc_non_mating_body_inside(board, nudged, face)) {
+        return false;
+    }
+
+    const Vec2 mating_dir =
+        (face >= 0 && d.rotation_reason == "outward")
+            ? connector_world_mating_dir(part, face)
+            : contact.outward_normal;
+    return connector_mating_corridor_ok(board, part, options, mating_dir);
+}
+
 // Find where the copper stops when the part moves out of the board at `tangent`.
 // `pads` gives the copper bounds for a part at the origin. A strip of board that is too
-// narrow for the copper blocks the edge: the part must not go behind the strip.
+// narrow for the copper, or a recess opening narrower than body + plug clearance, blocks the edge.
 std::optional<double> outline_contact(const PlacerBoard& board, const ConnectorRule& rule,
+                                      const PlacerPart& part, const PlacerOptions& options,
                                       const Box& pads, double tangent) {
     const bool outward = rule.report.edge == "right" || rule.report.edge == "top";
     const Box box = rule.horizontal ? swap_xy(pads) : pads;
@@ -1767,7 +2033,15 @@ std::optional<double> outline_contact(const PlacerBoard& board, const ConnectorR
         });
         if (crossings == 0) continue;  // outside the board
         if (crossings > 1) return std::nullopt;
-        return settle_in_span(span, outward ? span.hi : span.lo);
+        const double pos_val = settle_in_span(span, outward ? span.hi : span.lo);
+        PlacerPart trial = part;
+        trial.pos_um = rule.horizontal ? Vec2{tangent, pos_val} : Vec2{pos_val, tangent};
+        trial.angle_deg = rule.report.angle_deg;
+        trial.side = rule.side;
+        if (!connector_mating_corridor_ok(board, trial, options, cardinal_edge_dir(rule.report.edge))) {
+            return std::nullopt;
+        }
+        return pos_val;
     }
     return std::nullopt;
 }
@@ -1776,7 +2050,10 @@ std::optional<double> outline_contact(const PlacerBoard& board, const ConnectorR
 // Only the selected edge can intersect the courtyard. Keep copper inside the
 // real outline, including where the bounding box spans a recess.
 bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
-                       const ConnectorRule& rule, Box courtyard) {
+                       const ConnectorRule& rule, const PlacerOptions& options, Box courtyard) {
+    if (rule.follows_arc) {
+        return arc_connector_pose_ok(board, part, rule, options);
+    }
     const auto& d = rule.report;
     if (part.side != rule.side || normalize_angle_deg(part.angle_deg) != normalize_angle_deg(d.angle_deg) ||
         !connector_rotation_allowed(part, part.angle_deg)) return false;
@@ -1788,7 +2065,7 @@ bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
         PlacerPart origin = part;
         origin.pos_um = {0.0, 0.0};
         const Box pads = transform_local_box(origin, connector_copper(part));
-        const auto contact = outline_contact(board, rule, pads,
+        const auto contact = outline_contact(board, rule, part, options, pads,
                                              rule.horizontal ? part.pos_um.x : part.pos_um.y);
         if (!contact) return false;
         expected = *contact;
@@ -1853,7 +2130,7 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     const double edge_rule = at_edge ? 0.0 : placer_edge_rule_um(board, part);
     const double edge_margin = std::max(
         cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0, edge_rule);
-    if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, cw)) {
+    if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, options, cw)) {
         return false;
     }
     if (edge_rule > 0.0 ||
@@ -2100,7 +2377,7 @@ LegalPoseCandidate find_edge_slot(PlacerBoard& board, const FloorplanSpec& floor
     sort_unique(tangents);
 
     for (double t : tangents) {
-        const auto normal = outline_contact(board, rule, pads, t);
+        const auto normal = outline_contact(board, rule, part, options, pads, t);
         if (!normal) continue;
         part.pos_um = rule.horizontal ? Vec2{t, *normal} : Vec2{*normal, t};
         if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &index, counts)) continue;
@@ -2111,6 +2388,152 @@ LegalPoseCandidate find_edge_slot(PlacerBoard& board, const FloorplanSpec& floor
         cand.side = part.side;
         cand.disp = norm(cand.pos - target);
         cand.cost = order == SlotOrder::Pack ? t
+                                             : cand.disp + 0.35 * compute_incident_hpwl(board, cp, ci);
+        if (candidate_better(cand, best)) best = cand;
+        if (order == SlotOrder::Pack) break;
+    }
+    return best;
+}
+
+// Slide a connector along curved outline edges, aligning its mating face with the exact outward
+// unit normal (or closest permitted angle) and seating its oriented copper at the required gap.
+LegalPoseCandidate find_arc_edge_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                      const PlacerOptions& options, const CanonicalProblem& cp,
+                                      int ci, Vec2 target, const std::vector<std::uint8_t>& active_mask,
+                                      PlacementGrid& index, PlacementPairCounts* counts,
+                                      SlotOrder order) {
+    PlacerPart& part =
+        board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+    const ConnectorRule& rule = cp.connectors.at(static_cast<std::size_t>(ci));
+    LegalPoseCandidate best;
+    if (!part.copper_bounds_complete) return best;
+    const PoseGuard guard(part);
+
+    const Box copper = connector_copper(part);
+    const Box& fab = part.local_body_um;
+    const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
+    const int face = mating_face(body, copper);
+
+    std::vector<Vec2> boundary_samples;
+    if (const auto c_target =
+            nearest_outline_point_and_normal(target, board.outline_um, board.outline_arcs_um);
+        c_target.valid) {
+        boundary_samples.push_back(c_target.point_um);
+    }
+    for (const auto& r : cp.connector_constraints.part_rules) {
+        if (r.ref != part.ref || !r.fixed_point_um) continue;
+        if (const auto c_fp = nearest_outline_point_and_normal(
+                *r.fixed_point_um, board.outline_um, board.outline_arcs_um);
+            c_fp.valid) {
+            boundary_samples.push_back(c_fp.point_um);
+        }
+    }
+    if (!board.outline_arcs_um.empty()) {
+        for (const OutlineArcEdge& arc : board.outline_arcs_um) {
+            if (arc.is_full_circle && arc.radius_um > 1e-3) {
+                for (int k = 0; k < 72; ++k) {
+                    const double a = (2.0 * kPi * k) / 72.0;
+                    boundary_samples.push_back(
+                        {arc.center.x + arc.radius_um * std::cos(a),
+                         arc.center.y + arc.radius_um * std::sin(a)});
+                }
+            } else if (arc.radius_um > 1e-3) {
+                const double ang_a = std::atan2(arc.a.y - arc.center.y, arc.a.x - arc.center.x);
+                const double ang_m = std::atan2(arc.mid.y - arc.center.y, arc.mid.x - arc.center.x);
+                const double ang_b = std::atan2(arc.b.y - arc.center.y, arc.b.x - arc.center.x);
+                auto norm_pos = [](double d) {
+                    while (d < 0.0) d += 2.0 * kPi;
+                    while (d >= 2.0 * kPi) d -= 2.0 * kPi;
+                    return d;
+                };
+                const double ccw_am = norm_pos(ang_m - ang_a);
+                const double ccw_ab = norm_pos(ang_b - ang_a);
+                const double sweep = (ccw_am <= ccw_ab) ? ccw_ab : (ccw_ab - 2.0 * kPi);
+                const int steps = std::clamp(
+                    static_cast<int>(std::ceil(std::abs(sweep) / (5.0 * kPi / 180.0))), 8, 72);
+                for (int k = 0; k <= steps; ++k) {
+                    const double a = ang_a + sweep * (static_cast<double>(k) / steps);
+                    boundary_samples.push_back(
+                        {arc.center.x + arc.radius_um * std::cos(a),
+                         arc.center.y + arc.radius_um * std::sin(a)});
+                }
+            }
+        }
+    } else {
+        const std::size_t n = board.outline_um.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            boundary_samples.push_back(board.outline_um[i]);
+            boundary_samples.push_back((board.outline_um[i] + board.outline_um[(i + 1) % n]) * 0.5);
+        }
+    }
+
+    const double max_part_ext =
+        std::hypot(std::max(std::abs(body.x0), std::abs(body.x1)),
+                   std::max(std::abs(body.y0), std::abs(body.y1))) +
+        rule.report.gap_um + 500.0;
+    const double max_search_inset = std::min(cp.board_span * 0.5, max_part_ext + 4000.0);
+
+    for (const Vec2& q : boundary_samples) {
+        const OutlineEdgeContact contact =
+            nearest_outline_point_and_normal(q, board.outline_um, board.outline_arcs_um);
+        if (!contact.valid) continue;
+        if (rule.arc_edge_sector) {
+            const Vec2 sector_dir = cardinal_edge_dir(kEdges[static_cast<std::size_t>(*rule.arc_edge_sector)]);
+            if (dot(contact.outward_normal, sector_dir) <= 0.5) continue;
+        }
+
+        PlacerSide side = part.side;
+        double angle = part.angle_deg;
+        if (!closest_arc_pose_for_normal(part, options, rule, face, contact.outward_angle_deg,
+                                         side, angle)) {
+            continue;
+        }
+        part.side = side;
+        part.angle_deg = angle;
+
+        // Compute tightest inset along -outward_normal where copper and non-mating body fit.
+        part.pos_um = {0.0, 0.0};
+        double max_cu_proj = -std::numeric_limits<double>::infinity();
+        for (const Vec2& c : oriented_box_corners(part, copper)) {
+            max_cu_proj = std::max(max_cu_proj, dot(c, contact.outward_normal));
+        }
+        double lo = max_cu_proj + rule.report.gap_um - 10.0;
+        double hi = max_search_inset;
+        auto fits_at = [&](double inset) {
+            part.pos_um = contact.point_um - contact.outward_normal * inset;
+            return oriented_copper_bounds_inside(board, part, rule.report.gap_um) &&
+                   arc_non_mating_body_inside(board, part, face);
+        };
+        if (!fits_at(hi)) {
+            // Try a couple of intermediate depths for concave/narrow shapes before giving up.
+            bool found_hi = false;
+            for (double frac : {0.25, 0.5, 0.75}) {
+                const double mid = lo + frac * (hi - lo);
+                if (fits_at(mid)) {
+                    hi = mid;
+                    found_hi = true;
+                    break;
+                }
+            }
+            if (!found_hi) continue;
+        }
+        if (fits_at(lo)) continue;
+        for (int iter = 0; iter < 24; ++iter) {
+            const double mid = 0.5 * (lo + hi);
+            if (fits_at(mid)) hi = mid;
+            else lo = mid;
+        }
+        part.pos_um = contact.point_um - contact.outward_normal * (hi + 0.25);
+        if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &index, counts)) {
+            continue;
+        }
+        LegalPoseCandidate cand;
+        cand.found = true;
+        cand.pos = part.pos_um;
+        cand.angle = part.angle_deg;
+        cand.side = part.side;
+        cand.disp = norm(cand.pos - target);
+        cand.cost = order == SlotOrder::Pack ? contact.outward_angle_deg
                                              : cand.disp + 0.35 * compute_incident_hpwl(board, cp, ci);
         if (candidate_better(cand, best)) best = cand;
         if (order == SlotOrder::Pack) break;
@@ -2570,6 +2993,10 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
     const double min_dim = std::max(grid, std::min(cw_w, cw_h));
 
     const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
+    if (connector != cp.connectors.end() && connector->second.follows_arc) {
+        return find_arc_edge_slot(board, floorplan, options, cp, ci, target_pos, active_mask, index,
+                                  counts, SlotOrder::Nearest);
+    }
     if (connector != cp.connectors.end() && connector->second.follows_outline) {
         return find_edge_slot(board, floorplan, options, cp, ci, target_pos, active_mask, index,
                               counts, SlotOrder::Nearest);
@@ -4513,6 +4940,9 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
     if (!std::isfinite(options.copper_to_edge_um) || options.copper_to_edge_um < 0.0) {
         return fail("copper_to_edge_um must be finite and >= 0");
     }
+    if (!std::isfinite(options.connector_plug_clearance_um) || options.connector_plug_clearance_um < 0.0) {
+        return fail("connector_plug_clearance_um must be finite and >= 0");
+    }
     if (!std::isfinite(options.outline_margin_um) || options.outline_margin_um < 0.0) {
         return fail("outline_margin_um must be finite and >= 0");
     }
@@ -4835,9 +5265,9 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         const double edge_margin = std::max(
             cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0, edge_rule);
         const bool connector_ok = connector == cp.connectors.end() ||
-            connector_pose_ok(board, part, connector->second, cw) ||
+            connector_pose_ok(board, part, connector->second, options, cw) ||
             std::any_of(connector->second.fallbacks.begin(), connector->second.fallbacks.end(),
-                        [&](const ConnectorRule& rule) { return connector_pose_ok(board, part, rule, cw); });
+                        [&](const ConnectorRule& rule) { return connector_pose_ok(board, part, rule, options, cw); });
         if (!connector_ok) {
             add_v(PlacerViolationKind::ClearanceViolation, label, "",
                   part.copper_bounds_complete
@@ -5964,6 +6394,13 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
             slot = find_best_legal_slot(board, floorplan, options, cp, id, target_pos[i], target_ang[i],
                                         target_side[i], active_mask, index, counts);
+            if (slot.found) {
+                if (const auto it = cp.connectors.find(i);
+                    it != cp.connectors.end() && it->second.follows_arc) {
+                    it->second.report.angle_deg = slot.angle;
+                    it->second.side = slot.side;
+                }
+            }
         }
         if (slot.found || !exact) return slot;
         const auto order = stage == LegalizeStage::Repack ? SlotOrder::Pack : SlotOrder::Nearest;
@@ -5975,9 +6412,18 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         const ConnectorRule selected = it->second;
         for (const ConnectorRule& rule : selected.fallbacks) {
             it->second = rule;
-            slot = find_edge_slot(board, floorplan, options, cp, id, target_pos[i], active_mask, index,
-                                  counts, order);
-            if (slot.found) return slot;
+            slot = rule.follows_arc
+                       ? find_arc_edge_slot(board, floorplan, options, cp, id, target_pos[i], active_mask,
+                                            index, counts, order)
+                       : find_edge_slot(board, floorplan, options, cp, id, target_pos[i], active_mask,
+                                        index, counts, order);
+            if (slot.found) {
+                if (rule.follows_arc) {
+                    it->second.report.angle_deg = slot.angle;
+                    it->second.side = slot.side;
+                }
+                return slot;
+            }
         }
         it->second = selected;
         return slot;

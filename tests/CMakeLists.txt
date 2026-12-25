@@ -117,6 +117,7 @@ add_executable(kr_tests
   test_optional_modes_182.cpp
   test_pin_constraints.cpp
   test_channel_arrays.cpp
+  test_connector_edges.cpp
   test_placer.cpp
   test_rnd_tree.cpp
   test_teardrops.cpp

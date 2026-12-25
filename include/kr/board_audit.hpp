@@ -26,6 +26,7 @@
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/copper_overlap.hpp"
 #include "kr/parallel_runs.hpp"
+#include "kr/connector_edges.hpp"
 #include "kr/open_pin_audit.hpp"
 #include "kr/panel.hpp"
 #include "kr/tool_access_audit.hpp"
@@ -711,6 +712,7 @@ struct BoardAuditOptions {
     CopperOverlapSpec copper_overlap{};
     PlacementIntent placement_intent{};
     AssemblyPlacementAuditOptions assembly_placement{};
+    ConnectorMatingAuditOptions connector_mating{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
     // Without a value, audit_board() selects the profile from the copper layer count. The report names the
@@ -771,6 +773,7 @@ struct BoardAuditReport {
     PlacementAudit placement_intent;
     PlacementRulesAudit placement_rules{};
     AssemblyPlacementAuditReport assembly_placement;
+    ConnectorMatingReport connector_mating;
     InsideCornerReport inside_corners;
     OpenPinReport open_pins;
     FindingWitnessBundle finding_witnesses;

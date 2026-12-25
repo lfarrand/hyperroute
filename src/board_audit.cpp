@@ -6433,6 +6433,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.passive_entry = audit_passive_entries(pcb, options.passive_entry);
+    report.connector_mating = audit_connector_mating_access(pcb, options.connector_mating);
     if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.open_pins = audit_open_pins(pcb);
@@ -7125,6 +7126,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"passive_entry\": " << format_passive_entry_json(report.passive_entry) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
+    if (!report.connector_mating.findings.empty())
+        o << "  \"connector_mating\": " << format_connector_mating_json(report.connector_mating) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(report.commutation_loops, 2) << ",\n";
     if (report.panel)

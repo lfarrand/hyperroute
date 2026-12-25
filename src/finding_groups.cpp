@@ -179,6 +179,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"referee.locked_part_moved", G::Unreliable, "changed-nets-after-import"},
     {"placement_legality", G::Unreliable, "more-drc-errors"},
     {"missing_copper", G::Unreliable, "open-connection"},
+    {"connector.mating_face_blocked", G::Unreliable, "more-drc-errors"},
     {"referee.assembly_side_violation", G::Unreliable, "more-drc-errors"},
     {"via_diameter_too_small", G::Unreliable, "more-drc-errors"},
     {"via_drill_too_small", G::Unreliable, "more-drc-errors"},

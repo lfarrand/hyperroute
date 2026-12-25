@@ -1787,6 +1787,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     }
     if (const auto n = res.board_audit.open_pins.findings.size())
         res.verdict.reasons.push_back("open_input_pins=" + std::to_string(n));
+    if (const auto n = res.board_audit.connector_mating.findings.size())
+        res.verdict.reasons.push_back("blocked_connector_mating_faces=" + std::to_string(n));
     if (res.board_audit.semantic_silkscreen.counts.total() > 0) {
         res.verdict.reasons.push_back("semantic_silkscreen_findings=" +
                                       std::to_string(res.board_audit.semantic_silkscreen.counts.total()));
@@ -2024,6 +2026,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(res.board_audit.commutation_loops, 2) << ",\n";
+    if (!res.board_audit.connector_mating.findings.empty()) {
+        o << "  \"connector_mating\": " << format_connector_mating_json(res.board_audit.connector_mating) << ",\n";
+    }
 
     // decoupling_review
     o << "  \"decoupling_review\": {\n";
@@ -3355,6 +3360,24 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    if (!res.board_audit.connector_mating.findings.empty()) {
+        const auto& cm = res.board_audit.connector_mating;
+        o << "<h2>Connector mating access</h2>\n<div class=\"panel\">\n<p class=\"meta\">Connectors checked: "
+          << cm.connectors_checked << " &middot; Blocked: " << cm.findings.size() << "</p>\n"
+          << "<table><thead><tr><th>Code</th><th>Connector</th><th>Layer</th><th>Position (mm)</th>"
+          << "<th>Available / Required (mm)</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& f : cm.findings) {
+            o << "<tr><td><code>" << connector_mating_code_name(f.issue) << "</code></td><td>"
+              << html_escape(f.reference) << "</td><td><code>" << html_escape(f.layer)
+              << "</code></td><td class=\"num\">(" << html_num(f.position_um.x / 1000.0, 3) << ", "
+              << html_num(f.position_um.y / 1000.0, 3) << ")</td><td class=\"num\">"
+              << html_num(f.available_opening_um / 1000.0, 3) << " / "
+              << html_num(f.required_opening_um / 1000.0, 3) << "</td><td>"
+              << html_escape(f.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
+    }
 
     // Pins without a connection (plan item 379)
     const auto& open_pins = res.board_audit.open_pins;
