@@ -168,6 +168,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"via_in_pad_not_permitted", G::Unreliable, "blocked-pad-entry"},
     {"via_protection_dropped", G::Unreliable, "blocked-pad-entry"},
     {"solder-heat-near", G::Unreliable, "more-drc-errors"},
+    {"capacitor-stress", G::Unreliable, "more-drc-errors"},
     {"courtyard_overlap", G::Unreliable, "more-drc-errors"},
     {"referee.courtyard_overlap", G::Unreliable, "more-drc-errors"},
     {"cutout_collision", G::Unreliable, "more-drc-errors"},

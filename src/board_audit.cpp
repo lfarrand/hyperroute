@@ -6431,7 +6431,9 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         if (!report.assembly_variant) throw std::invalid_argument("Tool access requires an assembly list");
         report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
     }
-    report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
+    report.assembly_placement = audit_assembly_placement(
+        pcb, options.assembly_placement,
+        options.panel_profile ? &(*options.panel_profile) : nullptr);
     report.passive_entry = audit_passive_entries(pcb, options.passive_entry);
     report.connector_mating = audit_connector_mating_access(pcb, options.connector_mating);
     if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);

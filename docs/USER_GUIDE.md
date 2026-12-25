@@ -3237,11 +3237,13 @@ The hashes find accidental changes. The manifest has no signature, so it cannot 
 Use the C++ interface in `include/kr/panel.hpp`. Get the dimensions from the panel supplier.
 Use micrometres and the same origin as the KiCad board. Y increases down the page.
 
-1. Set `PanelProfile::separation` to `PanelVScore` or `PanelTabs`.
-   For each V-score, give the two ends of a horizontal or vertical line.
+1. Set `PanelProfile::separation` to `PanelVScore`, `PanelTabs` or `PanelCuttingDisc`.
+   For each V-score or cutting disc line, give the two ends of a horizontal or vertical line.
    For each tab, give the rectangle that the tab occupies.
    Use the minimum X and Y first. Set `copper_gap_um` and `part_gap_um` for the selected method.
-   A gap extends all four sides of the rectangle or line. Both gaps must be positive for V-score.
+   A gap extends all four sides of the rectangle or line. Both gaps must be positive for V-score or a cutting disc.
+   The ceramic capacitor flex audit (item 334) reads the same break lines and separation method.
+   It does not apply the direction rule to `PanelCuttingDisc`, because Murata states that the direction rule is not valid for a cutting disc.
 2. Give the rectangles for the rails and adjacent boards. For each panel fiducial, give its centre
    and half the width of the square that must stay clear. Include all supplier margins.
    These locations are for the panel maker. A mark already on the board counts as copper.
@@ -3260,6 +3262,17 @@ For an open outline, the audit checks the rectangle around all strokes and close
 This rectangle can include empty space. Check the drawing before you move the part.
 The audit checks the saved fill and uses an outer bound for curved tracks.
 It does not change the board verdict. Without a profile, the report has no panel section.
+
+## Check ceramic capacitors for flex stress
+
+The read-only assembly placement audit checks each fitted two-pad SMD chip capacitor against the nearest break line, screw hole and connector (`capacitor-stress`, item 334).
+**This check reports a stress risk, not a failure rate.**
+
+- **Break lines and separation method.** When you supply a `PanelProfile` (item 268), the audit uses its V-score lines (`PanelVScore`), breakaway tabs (`PanelTabs`) or cutting disc lines (`PanelCuttingDisc`). Without a panel profile, the audit treats the outer board edge (`Edge.Cuts`) as a possible break line and emits a `note` only. It never fails a board verdict.
+- **Direction rule and cutting disc.** Bending pulls across the two solder joints when the capacitor axis is perpendicular to the break line (`90 deg`). By default, the audit reports perpendicular parts (`>= 45 deg` from parallel) within `5.0 mm` (Knowles stress zone; perpendicular-only default selected by the 29-board Kill criterion). For `PanelCuttingDisc`, the audit does not apply the direction rule, because Murata states that it is not valid for a cutting disc.
+- **Stress-relief slots and curved edges.** Interior cutouts on `Edge.Cuts` are not break lines. If a slot lies between a capacitor and a break line or edge, the audit measures only to the unblocked part of the line. Curved edges (`gr_arc`, `gr_circle`, `gr_curve`) use the local edge direction at the nearest point.
+- **Exclusions.** Resistors, inductors, through-hole parts, polarized or electrolytic capacitors and DNP parts are excluded.
+- **Sorting and options.** Findings sort near and perpendicular parts first. Configure the limits with `--cap-stress-mm N` (`0` disables the check), `--cap-stress-angle-deg N` (`0` includes all angles, default `45`) and `--cap-stress-min-size-mm N` (minimum body length in mm, default `0` for all sizes). Each finding records the edge and centre distances, angle, package size, limit and source.
 
 ## Check vertical tool access
 
@@ -3452,6 +3465,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
 | `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
+| `capacitor-stress` | Bending at a break line, a screw hole or a connector can crack a ceramic capacitor. This is a stress risk, not a failure rate. |
 | `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `keepout_collision`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `connector.mating_face_blocked`, `referee.assembly_side_violation` | The part possibly does not fit on the board or in its product. |
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
@@ -3851,6 +3865,7 @@ or `status` field is an explanation and has no row.
 | [`solder-heat-near`](troubleshooting/more-drc-errors.md) | A small surface mount part is too close to a pad with a large thermal mass. | Distance between the pad edges against the limit. | Move the small part away from the large pad. |
 | [`hole-covered`](troubleshooting/more-drc-errors.md) | A module covers a mounting hole. This is an assembly note and not a failure. | Module courtyard or body against the hole and its margin. | Install the screw before the module, or move the module. |
 | [`hole-head-clear`](troubleshooting/more-drc-errors.md) | Copper or a via is in the area of a screw head. | Distance from the hole centre to the edge of the copper against the screw head clearance. | Move the copper or the via, or use a smaller screw head. |
+| [`capacitor-stress`](troubleshooting/more-drc-errors.md) | A two-pad chip capacitor is near a break line, a screw hole or a connector. This is a stress risk, not a failure rate. | Edge and centre distance, angle from parallel, package size, limit and source. | Move the capacitor away from the stress feature, turn it parallel to the line (not valid for a cutting disc), or add a stress-relief slot. |
 | [`floorplan`](troubleshooting/no-route.md) | The parts of a floorplan block cannot obey its constraints, or the last placement breaks a hard rule. | Result of the floorplan check before the first round and of the rule check after the last round. | Correct the block or the rule that the report names, or move the part. |
 | [`placement_legality`](troubleshooting/more-drc-errors.md) | The placement violates a rule. | Placement checks of the placer and of the KiCad board. | Correct the part or the constraint that the detail gives. |
 | [`unrouted_connection`](troubleshooting/open-connection.md) | One or more connections are open after the last round. | Number of open connections. | Examine the open connections, then change the placement or permit more rounds. |

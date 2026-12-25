@@ -2838,15 +2838,21 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         const auto& ap = res.board_audit.assembly_placement;
         o << "<h2>Assembly placement audit</h2>\n<div class=\"panel\">\n"
           << "<p class=\"meta\">Read-only checks (do not mutate board files or change the verdict; "
-          << "<code>hole-covered</code> is an assembly-sequence note, never a refusal). "
+          << "<code>hole-covered</code> is an assembly-sequence note, never a refusal; "
+          << "<code>capacitor-stress</code> reports a stress risk, not a failure rate). "
           << "Thresholds: <code>solder_heat_near_mm=" << html_num(ap.options.solder_heat_near_mm, 3)
           << "</code>, <code>hole_head_clear_mm="
           << (ap.options.hole_head_clear_mm ? html_num(*ap.options.hole_head_clear_mm, 3)
                                             : ("auto (M3=" + html_num(ap.options.default_m3_head_clear_mm, 3) + ")"))
           << "</code>, <code>hole_covered_margin_mm=" << html_num(ap.options.hole_covered_margin_mm, 3)
+          << "</code>, <code>cap_stress_mm=" << html_num(ap.options.cap_stress_mm, 3)
+          << "</code>, <code>cap_stress_angle_deg=" << html_num(ap.options.cap_stress_angle_deg, 1)
+          << "</code>, <code>cap_stress_min_size_mm=" << html_num(ap.options.cap_stress_min_size_mm, 3)
           << "</code> &middot; Counts: solder-heat-near=<strong>" << ap.counts.solder_heat_near
           << "</strong>, hole-covered=<strong>" << ap.counts.hole_covered
-          << "</strong>, hole-head-clear=<strong>" << ap.counts.hole_head_clear << "</strong>.</p>\n";
+          << "</strong>, hole-head-clear=<strong>" << ap.counts.hole_head_clear
+          << "</strong>, capacitor-stress=<strong>" << ap.counts.capacitor_stress
+          << "</strong> (chip capacitors checked: " << ap.chip_capacitors_checked << ").</p>\n";
         if (ap.findings.empty()) {
             o << "<p>No assembly placement findings.</p>\n";
         } else {

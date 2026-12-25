@@ -256,6 +256,15 @@ Options:
                          (default 2.7, implies --audit-board)
   --hole-head-clear-mm N screw-head clearance radius in mm around mounting holes
                          (default auto-scaled by metric drill with M3=3.3, implies --audit-board)
+  --cap-stress-mm N      maximum edge distance in mm from a two-pad chip capacitor to a break
+                         line, screw hole or connector (default 5, 0 = off, implies --audit-board)
+  --cap-stress-angle-deg N
+                         minimum angle in degrees from parallel for capacitor stress findings
+                         (default 45, 0..90; 0 = all angles; ignored for a cutting disc;
+                         implies --audit-board)
+  --cap-stress-min-size-mm N
+                         smallest chip capacitor body length in mm to check (default 0 = all sizes;
+                         implies --audit-board)
   --converter-input-cap-mm N
                          maximum copper path in mm from the input pin of a step-down converter to a
                          ceramic input capacitor (default 5, 0 = no check, implies --audit-board)
@@ -2892,6 +2901,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<double> board_edge_h;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
+    std::optional<double> cap_stress_mm;
+    std::optional<double> cap_stress_angle_deg;
+    std::optional<double> cap_stress_min_size_mm;
     std::optional<double> converter_input_cap_mm;
     bool passive_ratings_flag = false;
     std::optional<double> passive_cap_margin;
@@ -3655,6 +3667,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--hole-head-clear-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             hole_head_clear_mm = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--cap-stress-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            cap_stress_mm = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--cap-stress-angle-deg") {
+            if (!need(v, 0.0, 90.0)) return kExitUsage;
+            cap_stress_angle_deg = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--cap-stress-min-size-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            cap_stress_min_size_mm = v;
             audit_board_flag = true;
             continue;
         }
@@ -6572,6 +6602,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
+        if (cap_stress_mm) uopt.board_audit.assembly_placement.cap_stress_mm = *cap_stress_mm;
+        if (cap_stress_angle_deg) uopt.board_audit.assembly_placement.cap_stress_angle_deg = *cap_stress_angle_deg;
+        if (cap_stress_min_size_mm) uopt.board_audit.assembly_placement.cap_stress_min_size_mm = *cap_stress_min_size_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.density_profile = density_profile;
         uopt.board_audit.net_bounds = std::move(net_bounds);
@@ -7864,6 +7897,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 }
                 if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
+                if (cap_stress_mm) uopt.board_audit.assembly_placement.cap_stress_mm = *cap_stress_mm;
+                if (cap_stress_angle_deg) uopt.board_audit.assembly_placement.cap_stress_angle_deg = *cap_stress_angle_deg;
+                if (cap_stress_min_size_mm) uopt.board_audit.assembly_placement.cap_stress_min_size_mm = *cap_stress_min_size_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.density_fills_stale = true;
                 uopt.board_audit.net_bounds = std::move(net_bounds);

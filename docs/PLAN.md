@@ -3072,7 +3072,7 @@ item's work can be done on a cloud machine.
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | done 2026-12-23 |
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
-| 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | open |
+| 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | done 2026-12-25 |
 | 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | in progress |
 | 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | open |
 | 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | done 2026-12-25 |
@@ -3546,7 +3546,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 330 -->
     <!-- 332 -->
     <!-- 334 -->
-    - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
     <!-- 335 -->
     - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->
@@ -4040,7 +4039,6 @@ flowchart LR
     %% 333
     i333["333 Check the gap between package types against a named assembler profile"]
     %% 334
-    i334["334 Report ceramic capacitors that a board break or a screw can crack"]
     %% 338
     %% 339
     i339["339 Add a cost for long parallel runs to the search"]
@@ -17787,7 +17785,12 @@ Suppliers disagree by a factor of about seven for two 0402 parts, so a table mus
 
 ### 334. Report ceramic capacitors that a board break or a screw can crack
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**25 December 2026.** `audit_assembly_placement` now checks each fitted two-pad SMD chip capacitor (`capacitor-stress`) against the nearest break line, screw hole and connector, and `PanelProfile` adds `PanelCuttingDisc` for cutting-disc separation.
+Without a panel profile, outer board edges (`Edge.Cuts`) emit `note` findings only and never fail the board verdict. For `PanelCuttingDisc`, the direction rule is not applied (Murata). Interior board cutouts (`Edge.Cuts` slots) shield direct paths between a capacitor and a break line or edge.
+CLI options `--cap-stress-mm`, `--cap-stress-angle-deg` and `--cap-stress-min-size-mm` configure the distance, angle and smallest body size. Findings sort near and perpendicular first, list distance, angle, limit and source, and state that this is a stress risk, not a failure rate.
+On the [29 benchmark boards under KiCad 10.0.9](../bench/sweeps/2026-12-25_item334-capacitor-stress/README.md) (570 checked two-pad chip capacitors, PC in use, no speed claims), the 5.0 mm all-angles check flagged 274/570 capacitors (48.07%), exceeding the 25% Kill criterion. The default is therefore restricted to perpendicular parts only (`--cap-stress-angle-deg 45`), which flags 173/570 capacitors (30.35%: 63 board-edge notes, 8 screw-hole warnings, 138 connector warnings; 209 findings total). Default routing does not change.
 
 **Why.** Murata, KEMET and TDK say that the position and the direction of a ceramic capacitor near a break line change the stress in it. A crack can cause a short circuit.
 Two of the designer comments give the same advice for board edges and screws. HyperRoute has no such check.

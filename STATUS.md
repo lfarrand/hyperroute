@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 279.
+- Done: 280.
 
-- Not done: 135.
+- Not done: 134.
 
 - In progress: 29.
 
-- Open: 106.
+- Open: 105.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 334 is `done 2026-12-25`. The [ceramic capacitor flex-stress audit](docs/USER_GUIDE.md#check-ceramic-capacitors-for-flex-stress) (`capacitor-stress` in `assembly_placement_audit`) checks fitted two-pad chip capacitors against panel break lines (`PanelVScore`, `PanelTabs`, `PanelCuttingDisc`), screw holes and connectors, with configurable `--cap-stress-mm`, `--cap-stress-angle-deg` and `--cap-stress-min-size-mm`. Without a panel profile, outer board edges emit notes only and never fail the board verdict. The direction rule is not applied for `PanelCuttingDisc`, interior slots shield direct paths, findings sort near and perpendicular first, and every finding states that this is a stress risk, not a failure rate. On the [29 benchmark boards under KiCad 10.0.9](bench/sweeps/2026-12-25_item334-capacitor-stress/README.md) (570 checked chip capacitors, PC in use, no speed claims), 5.0 mm with all angles flagged 274/570 (48.07% > 25%), so the Kill criterion restricted the default to perpendicular parts only (`--cap-stress-angle-deg 45`), flagging 173/570 (30.35%). Default routing does not change.
 
 **25 December 2026.** Item 398 is `done 2026-12-25`. `tools/review_record.py` now compares a separate
 hash-identified baseline project and candidate across board minima, net classes, assignments, patterns,
@@ -1827,7 +1829,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 330 -->
     <!-- 332 -->
     <!-- 334 -->
-    - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
     <!-- 335 -->
     - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->

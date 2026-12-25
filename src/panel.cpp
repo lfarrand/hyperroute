@@ -47,6 +47,9 @@ std::vector<PanelKeepout> panel_keepouts(const PanelProfile& profile) {
     if (const auto* score = std::get_if<PanelVScore>(&profile.separation)) {
         for (std::size_t i = 0; i < score->lines_um.size(); ++i)
             add(label("v_score", i), score->lines_um[i], score->copper_gap_um, score->part_gap_um, true);
+    } else if (const auto* disc = std::get_if<PanelCuttingDisc>(&profile.separation)) {
+        for (std::size_t i = 0; i < disc->lines_um.size(); ++i)
+            add(label("cutting_disc", i), disc->lines_um[i], disc->copper_gap_um, disc->part_gap_um, true);
     } else {
         const auto& tabs = std::get<PanelTabs>(profile.separation);
         for (std::size_t i = 0; i < tabs.tabs_um.size(); ++i)
