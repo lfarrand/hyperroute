@@ -293,7 +293,7 @@ HyperRoute prints this exact explanation on standard error:
 ```text
 unrouted nets: B2
 unrouted connections, explained:
-  B2 J1-5 at (132.000, -115.000) mm: static; lost: boxed in: no path even ignoring other nets' routing; scope: no path on the bare board (obstacle-only search proved zero legal path)
+  B2 J1-5 at (132.000, -115.000) mm: static; lost: boxed in: no path even ignoring other nets' routing; scope: no path on the bare board (obstacle-only search proved zero legal path); obstacles: U1-B3 (same_part_pad)
 ```
 
 Read each part of the explanation:
