@@ -3286,6 +3286,11 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
     }
 
     if (const auto* ns = root.get("net_settings")) {
+        // Before version 3 KiCad replaces the pattern list with members in class order.
+        const auto* meta = ns->get("meta");
+        const auto* version = meta ? meta->get("version") : nullptr;
+        double schema = 0;
+        const bool legacy = version && version->as_double(schema) && (schema == 0 || schema == 1 || schema == 2);
         if (const auto* classes = ns->get("classes"); classes && classes->type == JsonVal::Type::Array) {
             for (const auto& c : classes->arr) {
                 KiCadNetClass nc;
@@ -3293,6 +3298,15 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
                 double p = 2147483647.0;
                 if (const auto* pr = c.get("priority"); pr && pr->as_double(p)) {
                     nc.priority = static_cast<int>(std::llround(p));
+                }
+                if (legacy && !nc.name.empty() && nc.name != "Default") {
+                    nc.priority = static_cast<int>(rules.net_classes.size());
+                    if (const auto* nets = c.get("nets"); nets && nets->type == JsonVal::Type::Array) {
+                        for (const auto& net : nets->arr) {
+                            if (net.type == JsonVal::Type::String && !net.sval.empty())
+                                rules.netclass_patterns.push_back({net.sval, nc.name});
+                        }
+                    }
                 }
                 read_opt_mm(&c, "clearance", nc.clearance_um);
                 read_opt_mm(&c, "track_width", nc.track_width_um);
@@ -3307,7 +3321,7 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
                 if (!nc.name.empty()) rules.net_classes.push_back(std::move(nc));
             }
         }
-        if (const auto* pats = ns->get("netclass_patterns"); pats && pats->type == JsonVal::Type::Array) {
+        if (const auto* pats = ns->get("netclass_patterns"); !legacy && pats && pats->type == JsonVal::Type::Array) {
             for (const auto& p : pats->arr) {
                 KiCadNetClassPattern pat;
                 if (const auto* s = p.get("pattern")) s->as_string(pat.pattern);

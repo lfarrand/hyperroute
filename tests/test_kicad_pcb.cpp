@@ -2325,3 +2325,19 @@ TEST_CASE("Hostile KiCad input stops at a limit", "[kicad_pcb][item355]") {
                                         std::to_string(dense.size()) + " bytes"));
     CHECK_THROWS_WITH(parse_kicad_sexpr(std::string(20'000'000, '(')), ContainsSubstring("nesting too deep"));
 }
+
+TEST_CASE("KiCad 6 migrates class members in file order before direct assignments", "[item384][kicad_pcb]") {
+    const auto rules = parse_kicad_project_rules(R"({
+        "net_settings":{"meta":{"version":2},"classes":[
+            {"name":"Default"},{"name":"Wide","nets":["SIG","BUS*"],"priority":9},
+            {"name":"Other","priority":0}],
+            "netclass_assignments":{"SIG":["Other"]},
+            "netclass_patterns":[{"pattern":"S*","netclass":"Other"}]}})");
+    CHECK(rules.net_classes_for_net("SIG") == std::vector<std::string>{"Wide", "Other"});
+    CHECK(rules.net_classes_for_net("BUS2") == std::vector<std::string>{"Wide"});
+    CHECK(rules.net_classes_for_net("S2") == std::vector<std::string>{"Default"});
+    const auto modern = parse_kicad_project_rules(R"({"net_settings":{"meta":{"version":3},
+        "classes":[{"name":"Wide","nets":["SIG"]},{"name":"Other"}],
+        "netclass_patterns":[{"pattern":"S*","netclass":"Other"}]}})");
+    CHECK(modern.net_classes_for_net("SIG") == std::vector<std::string>{"Other"});
+}

@@ -684,3 +684,41 @@ TEST_CASE("The audit measures a full circle that is one arc", "[outline_shapes]"
         CHECK(norm(*circle[i].mid - *arc[i].mid) < 1e-6);
     }
 }
+
+TEST_CASE("Edge.Cuts joins a gap up to ten micrometres and locates a larger gap", "[item384][outline_shapes]") {
+    for (const double gap : {0.01, 0.010001, 0.04}) {
+        const auto pcb = read_kicad_pcb(board(
+            "(gr_line (start 10 10) (end 40 10) (layer \"Edge.Cuts\"))"
+            "(gr_line (start " + std::to_string(40 + gap) + " 10) (end 40 30) (layer \"Edge.Cuts\"))"
+            "(gr_line (start 40 30) (end 10 30) (layer \"Edge.Cuts\"))"
+            "(gr_line (start 10 30) (end 10 10) (layer \"Edge.Cuts\"))"));
+        const auto cuts = detail::read_edge_cuts(pcb);
+        REQUIRE(cuts.outline.size() == 4);
+        CHECK_THAT(cuts.outline[1].x, WithinAbs(gap == 0.01 ? 40000 : 40000 + gap * 1000, 1e-6));
+        CHECK(cuts.notes == detail::outline_warnings(pcb));
+        if (gap == 0.01) {
+            CHECK(cuts.notes.empty());
+        } else {
+            REQUIRE(cuts.notes.size() == 1);
+            CHECK(cuts.notes.front().find("(40, 10) mm") != std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("An open outer edge does not turn a cutout into the board", "[item384][outline_shapes]") {
+    const auto pcb = read_kicad_pcb(board(
+        R"((gr_line (start 10 10) (end 40 10) (width 0.05) (layer "Edge.Cuts"))
+           (gr_line (start 40.04 10) (end 40 30) (width 0.05) (layer "Edge.Cuts"))
+           (gr_line (start 40 30) (end 10 30) (width 0.05) (layer "Edge.Cuts"))
+           (gr_line (start 10 30) (end 10 10) (width 0.05) (layer "Edge.Cuts"))
+           (gr_rect (start 23 15) (end 25 17) (layer "Edge.Cuts")))"));
+    const auto cuts = detail::read_edge_cuts(pcb);
+    REQUIRE(cuts.notes.size() == 1);
+    REQUIRE(cuts.segments.size() == 8);
+    Box bounds;
+    for (auto p : cuts.outline) bounds.add(p);
+    CHECK_THAT(bounds.x0, WithinAbs(9975, 1e-6));
+    CHECK_THAT(bounds.x1, WithinAbs(40065, 1e-6));
+    CHECK_THAT(bounds.y0, WithinAbs(9975, 1e-6));
+    CHECK_THAT(bounds.y1, WithinAbs(30025, 1e-6));
+}

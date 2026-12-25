@@ -246,7 +246,13 @@ found:
    This option does not enable the route preview or the older action plugin.
    The exporter uses separate DSN names for repeated component references.
    For example, the second `TP4` becomes `TP4@1` if that name is available.
+   For a footprint with pads and no reference, the exporter gives the footprint a free
+   name such as `REF@1`. The warning gives the footprint number and the DSN name.
    The board keeps its original references.
+
+   If the reader reports an open edge, check the position in the message.
+   KiCad 10.0.9 joins ends up to 0.01 mm apart. A larger gap in the outer edge can
+   make the DSN use a rectangle around the board. Repair the outline before you route it.
 
 The [KiCad 11 comparison](../bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) used a separate installation.
 The candidate saves version `20261031`. The readers refuse that version.

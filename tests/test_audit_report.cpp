@@ -2096,3 +2096,18 @@ TEST_CASE("audit_report: an engine error that is not from a rule still fails the
         CHECK(res.unread_custom_rules.size() == (refused ? 1u : 0u));
     }
 }
+
+TEST_CASE("A positive vertical rect_delta widens the bottom of the pad", "[item384][audit_report]") {
+    for (const auto* y : {"9.6", "10.4"}) for (const auto* x : {"8.8", "11.2"}) {
+        CAPTURE(x, y);
+        const auto end = std::string(x) == "8.8" ? "0" : "20";
+        const std::string text = std::string(R"((kicad_pcb (version 20240108) (layers (0 "F.Cu" signal))
+            (net 1 "N")
+            (footprint "X" (layer "F.Cu") (at 10 10) (property "Reference" "U1")
+                (pad "1" smd trapezoid (at 0 0) (size 2 1) (rect_delta 0 0.8) (layers "F.Cu") (net 1 "N")))
+            (footprint "X" (layer "F.Cu") (at )") + end + R"( 10) (property "Reference" "U2")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "N")))
+            (segment (start )" + x + " " + y + ") (end " + end + R"( 10) (width 0.1) (layer "F.Cu") (net 1))))";
+        CHECK(grade_kicad_pcb(read_kicad_pcb(text)).unrouted_connections == (std::string(y) == "9.6" ? 1 : 0));
+    }
+}

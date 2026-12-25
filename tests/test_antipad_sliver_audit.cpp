@@ -625,3 +625,19 @@ TEST_CASE("Antipad and sliver audit covers pad shapes, wildcard layers, no-stack
         CHECK_THAT(h, ContainsSubstring("&lt;&amp;&gt;&#39;"));
     }
 }
+
+TEST_CASE("The sliver audit finds the wide end of a trapezoid", "[antipad_sliver_audit][item384]") {
+    SlotTestBoard b;
+    b.add_smd_pad("P1", "1", 10.0, 10.0, 2.0, 1.0, "F.Cu", "SIG", "trapezoid", 0.0, "(rect_delta 0 0.8)");
+    // Only the lower edge reaches both tracks, 1.2 mm to each side of the centre.
+    for (double y : {9.375, 10.625}) {
+        b.add_seg(11.2, y, 12.0, y, 0.2, "F.Cu", "SIG");
+        b.add_seg(8.0, y, 8.8, y, 0.2, "F.Cu", "SIG");
+    }
+    const auto slivers = audit_same_net_etch_slivers(read_kicad_pcb(b.build()));
+    REQUIRE(slivers.size() == 2);
+    for (const auto& sliver : slivers) {
+        CHECK(sliver.pos_um.y == Approx(10512.5).margin(1.0));
+        CHECK(sliver.gap_um == Approx(25.0).margin(0.5));
+    }
+}

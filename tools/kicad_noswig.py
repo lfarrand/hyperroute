@@ -198,6 +198,28 @@ def _deterministic_uuid(seed):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "hyperroute/noswig/" + seed))
 
 
+def dsn_references(references):
+    """Reserve real names first, including names with a suffix. Keep the board unchanged."""
+    reserved = set(references)
+    occurrences = defaultdict(int)
+    for index, ref in enumerate(references, 1):
+        if ref is None:  # A graphic alone needs no DSN name.
+            yield None
+            continue
+        suffix = occurrences[ref] if ref else max(1, occurrences[ref])
+        base = ref or "REF"
+        name = ref
+        if suffix:
+            while f"{base}@{suffix}" in reserved:
+                suffix += 1
+            name = f"{base}@{suffix}"
+            reserved.add(name)
+        occurrences[ref] = suffix + 1
+        if not ref:
+            print(f"warning: footprint {index} has no reference. Its DSN name is {name}.", file=sys.stderr)
+        yield name
+
+
 def _dsn_token(name):
     """Specctra token matching KiCad's quoting rules (safe for dsn_reader.cpp & session_copper.py)."""
     if not name:
@@ -1122,9 +1144,10 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
 
     polys = []
     parts = []  # see _pad_parts()
+    circle_strokes = []
     dsn_shapes = []  # list of ("circle", d_um, dx_um, dy_um) | ("rect", x0, y0, x1, y1) | ("path", w, x0, y0, x1, y1) | ("polygon", [(x, y)...])
 
-    def add_primitive_shape(kind, local_w, local_h, local_cx=0, local_cy=0):
+    def add_primitive_shape(kind, local_w, local_h, local_cx=0, local_cy=0, stroke=0):
         # All local coords are in pad-local frame (Y-down), shifted by (off_x, off_y)
         cx_l = off_x + local_cx
         cy_l = off_y + local_cy
@@ -1133,7 +1156,11 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
         if kind != "trapezoid" and not (kind == "roundrect" and chamfers):
             parts.extend(_pad_parts(kind, local_w, local_h, rratio, (wcx, wcy), pad_rot))
         if kind == "circle":
-            poly = _circle_polygon_nm(wcx, wcy, local_w / 2.0, max_err_nm, outside=True)
+            # KiCad 10.0.9 checks contact at the circle radius. Its export includes
+            # half the stroke beyond it. Keep other nets clear of that extra copper.
+            if stroke > 0:
+                circle_strokes.append((wcx, wcy, local_w + stroke))
+            poly = _circle_polygon_nm(wcx, wcy, (local_w + stroke) / 2.0, max_err_nm, outside=True)
             if poly:
                 polys.append(poly)
             dsn_shapes.append(("circle", local_w / 1000.0, rx_c / 1000.0, -ry_c / 1000.0))
@@ -1179,12 +1206,27 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
             dx = _mm_to_nm(delta.num(1)) / 2.0 if delta is not None else 0.0
             dy = _mm_to_nm(delta.num(2)) / 2.0 if delta is not None else 0.0
             hw, hh = local_w / 2.0, local_h / 2.0
-            local = [(-hw - dy, -hh - dx), (hw + dy, -hh + dx), (hw - dy, hh - dx), (-hw + dy, hh + dx)]
+            local = [(-hw + dy, -hh - dx), (hw - dy, -hh + dx), (hw + dy, hh - dx), (-hw - dy, hh + dx)]
             wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in local], pad_x, pad_y, pad_rot)
             polys.append(wpts)
             parts.append(("polys", [wpts]))
             rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
             dsn_shapes.append(("polygon", rel_um))
+
+    def add_custom_polygon(pr, points):
+        polys.append(points)
+        parts.append(("polys", [points]))
+        rel_um = [((x - pad_x) / 1000.0, -(y - pad_y) / 1000.0) for x, y in points]
+        dsn_shapes.append(("polygon", rel_um))
+        # The stroke straddles the boundary. Keep the rounded corners, including on concave pads.
+        width = _stroke_width_nm(pr)
+        if width > 0 and _is_filled(pr):
+            for i, a in enumerate(points):
+                j = (i + 1) % len(points)
+                b = points[j]
+                parts.append(("round", (a, b, width / 2.0)))
+                polys.append(_capsule_polygon_nm(a, b, width / 2.0, max_err_nm))
+                dsn_shapes.append(("path", width / 1000.0, *rel_um[i], *rel_um[j]))
 
     if shape_kind == "custom":
         opts = pad_node.find("options")
@@ -1204,10 +1246,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                     lpts = _parse_pts_nm(pr.find("pts"))
                     if len(lpts) >= 3:
                         wpts = _transform_local_pts_nm([(x + off_x, y + off_y) for x, y in lpts], pad_x, pad_y, pad_rot)
-                        polys.append(wpts)
-                        parts.append(("polys", [wpts]))
-                        rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
-                        dsn_shapes.append(("polygon", rel_um))
+                        add_custom_polygon(pr, wpts)
                 elif pr.head == "gr_line":
                     s, e = pr.find("start"), pr.find("end")
                     w = _stroke_width_nm(pr)
@@ -1242,7 +1281,8 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                         cx, cy = _mm_to_nm(c.num(1)), _mm_to_nm(c.num(2))
                         ex, ey = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
                         rad = math.hypot(ex - cx, ey - cy)
-                        add_primitive_shape("circle", 2.0 * rad, 2.0 * rad, cx, cy)
+                        stroke = _stroke_width_nm(pr) if _is_filled(pr) else 0
+                        add_primitive_shape("circle", 2.0 * rad, 2.0 * rad, cx, cy, stroke)
                 elif pr.head == "gr_rect":
                     s, e = pr.find("start"), pr.find("end")
                     if s and e:
@@ -1251,10 +1291,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                         local = [(x0 + off_x, y0 + off_y), (x1 + off_x, y0 + off_y),
                                  (x1 + off_x, y1 + off_y), (x0 + off_x, y1 + off_y)]
                         wpts = _transform_local_pts_nm(local, pad_x, pad_y, pad_rot)
-                        polys.append(wpts)
-                        parts.append(("polys", [wpts]))
-                        rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
-                        dsn_shapes.append(("polygon", rel_um))
+                        add_custom_polygon(pr, wpts)
     else:
         if w_nm > 0 and h_nm > 0:
             add_primitive_shape(shape_kind if shape_kind in ("circle", "rect", "oval", "roundrect", "trapezoid") else "rect",
@@ -1289,6 +1326,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
         "parts": parts,
         "bbox": _bbox_of_polys(polys),
         "dsn_shapes": dsn_shapes,
+        "circle_strokes": circle_strokes,
     }
 
 
@@ -1453,7 +1491,7 @@ def _netted_shape_polys(node):
     return (polys if _is_filled(node) else []) + stroke
 
 
-def _chain_edge_cuts(closed_rings, open_polylines, tol_nm=_CHAIN_TOL_NM):
+def _chain_edge_cuts(closed_rings, open_polylines, tol_nm=_CHAIN_TOL_NM, *, gaps=None, bounds=None):
     """Chain open Edge.Cuts segments/arcs into closed rings and classify (outers, holes)."""
     rings = [list(r) for r in closed_rings if len(r) >= 3]
     remaining = [list(p) for p in open_polylines if len(p) >= 2]
@@ -1503,6 +1541,17 @@ def _chain_edge_cuts(closed_rings, open_polylines, tol_nm=_CHAIN_TOL_NM):
                 chain = chain[:-1]
             if len(chain) >= 3:
                 rings.append(chain)
+        elif gaps is not None:
+            gaps.append((chain[0], chain[-1]))
+
+    # KiCad exports the bounding rectangle for a malformed outline. Do not turn
+    # an interior cutout into the board when the open chain is the outer edge.
+    if gaps and bounds:
+        box = _bbox_of_polys(rings)
+        if not box or any(not (box[0] <= x <= box[2] and box[1] <= y <= box[3])
+                          for chain in open_polylines for x, y in chain):
+            x0, y0, x1, y1 = bounds
+            rings.append([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
 
     # Deduplicate closing vertex if present
     clean = []
@@ -1538,6 +1587,7 @@ def _collect_edge_cuts(root):
     """
     closed = []
     opens = []
+    bounds = []
     skipped = []
 
     def take_node(node, fx=0, fy=0, frot=0.0, is_fp=False):
@@ -1577,6 +1627,9 @@ def _collect_edge_cuts(root):
         if kind == "open":
             if len(points) > 2 or points[0] != points[-1]:  # a line without length has no effect
                 opens.append(points)
+                half = _stroke_width_nm(node) // 2
+                x0, y0, x1, y1 = _bbox_of_polys([points])
+                bounds.append([(x0 - half, y0 - half), (x1 + half, y1 + half)])
         elif len(points) >= 3:
             closed.append(points)
         else:
@@ -1593,7 +1646,9 @@ def _collect_edge_cuts(root):
         else:
             take_node(child)
 
-    return (*_chain_edge_cuts(closed, opens), skipped)
+    gaps = []
+    outer, holes = _chain_edge_cuts(closed, opens, gaps=gaps, bounds=_bbox_of_polys(bounds + closed))
+    return outer, holes, skipped, gaps
 
 
 def _footprint_reference(fp_node):
@@ -1768,15 +1823,23 @@ def _parse_net_classes(pro, board_nets):
         rules = {key + "_um": float(c.get(key, mm)) * 1000.0 for key, mm in default_mm.items()}
         return dict(rules, name=name, priority=c.get("priority", 2147483647))
 
-    for c in raw_classes:
+    # KiCad migrates net settings through version 2 by replacing the pattern list
+    # with the classes' member lists. Direct assignments still apply.
+    legacy = (ns.get("meta") or {}).get("version") in (0, 1, 2)
+    patterns = [] if legacy else ns.get("netclass_patterns") or []
+    for index, c in enumerate(raw_classes):
         name = c.get("name")
         if not name:
             continue
         classes_by_name[name] = class_rules(name, c)
+        if legacy and name != "Default":
+            classes_by_name[name]["priority"] = index
+            classes_by_name[name]["legacy"] = True
+            patterns.extend({"netclass": name, "pattern": net} for net in c.get("nets") or []
+                            if isinstance(net, str))
     default_cls = classes_by_name.setdefault("Default", class_rules("Default", {}))
 
     assignments = ns.get("netclass_assignments") or {}
-    patterns = ns.get("netclass_patterns") or []
 
     def match_pattern(net_name, pat):
         if not pat:
@@ -1807,6 +1870,8 @@ def _parse_net_classes(pro, board_nets):
             if cname in classes_by_name and match_pattern(net_name, pat) and cname not in matched:
                 matched.append(cname)
         non_default = [c for c in matched if c != "Default"]
+        if legacy:
+            non_default.sort(key=lambda name: classes_by_name[name]["priority"])
         net_to_classes[net_name] = non_default if non_default else ["Default"]
 
     return default_cls, net_to_classes, classes_by_name
@@ -2115,7 +2180,7 @@ def parse_board(text, board_path=None):
             "filled_polygons": filled,
         })
 
-    outers, holes, outline_skipped = _collect_edge_cuts(root)
+    outers, holes, outline_skipped, outline_gaps = _collect_edge_cuts(root)
     default_cls, net_to_classes, classes_by_name = _parse_net_classes(pro, sorted(n for n in seen_nets if n))
     min_class_clr_nm = min((int(round(c["clearance_um"] * 1000.0)) for c in classes_by_name.values()), default=0)
     copper_floor_nm = max(min_clearance_nm, min_class_clr_nm)
@@ -2142,6 +2207,7 @@ def parse_board(text, board_path=None):
         "outers": outers,
         "holes": holes,
         "outline_skipped": outline_skipped,
+        "outline_gaps": outline_gaps,
         "pro": pro,
         "default_class": default_cls,
         "net_to_classes": net_to_classes,
@@ -2590,6 +2656,9 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
                     hole_clearance_um=0.0):
     """Export a clean-room Specctra `.dsn` string directly from `.kicad_pcb` text."""
     board = parse_board(board_text, board_path=board_path)
+    for a, b in board["outline_gaps"]:
+        print(f"warning: open Edge.Cuts at ({a[0]/1e6:g}, {a[1]/1e6:g}) mm "
+              f"and ({b[0]/1e6:g}, {b[1]/1e6:g}) mm. Check the board outline.", file=sys.stderr)
     if board["outline_skipped"]:
         print(f"warning: outline_shape_skipped: {outline_warning(board['outline_skipped'])}", file=sys.stderr)
     cu_layers = board["copper_layers"]
@@ -2635,6 +2704,16 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
 
     # Structure section
     lines.append('  (structure')
+
+    # The pin stops at the contact radius. The full disk blocks only other nets.
+    for pad in board["pads"]:
+        for x, y, diameter in pad["shape"]["circle_strokes"]:
+            for clayer in pad["cu_layers"]:
+                layer = canon_to_dsn[clayer]
+                name = _graphic_keepout_id(dict(kind="copper", ref=pad["ref"], source_layer_name=layer,
+                                               allowed_net=pad["net"]))
+                lines.append(f"    (keepout {_dsn_token(name)} (circle {_dsn_token(layer)} "
+                             f"{_nm_to_um_str(diameter)} {_nm_to_um_str(x)} {_nm_to_um_str(-y)}))")
 
     # Graphic keepouts (copper & mask)
     for entry in _extract_graphic_keepouts(board, keep_pours=keep_pours, keep_tracks=keep_tracks):
@@ -2752,20 +2831,12 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
         return ps_name
 
     # DSN placement and network records must use the same unique reference.
-    # Reserve actual names first, including any that already end in @N.
-    reserved = {fp["ref"] for fp in board["footprints"]}
-    occurrences = defaultdict(int)
-    for idx, fp in enumerate(board["footprints"]):
-        ref = fp["ref"]
-        if not ref:
+    names = dsn_references([fp["ref"] if fp["ref"] or fp["pads"] or fp["rule_areas"] else None
+                            for fp in board["footprints"]])
+    for idx, (fp, ref) in enumerate(zip(board["footprints"], names)):
+        if ref is None:
             continue
-        suffix = occurrences[ref]
-        if suffix:
-            while f"{ref}@{suffix}" in reserved:
-                suffix += 1
-            fp = dict(fp, ref=f"{ref}@{suffix}")
-        occurrences[ref] = suffix + 1
-        ref = fp["ref"]
+        fp = dict(fp, ref=ref)
         fx, fy = fp["pos_nm"]
         img_name = f"Img_{idx}_{ref}"
         pins = []
@@ -2856,6 +2927,8 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
     for key in sorted(class_groups.keys(), key=lambda k: (0 if k == ("Default",) else 1, k)):
         cdicts = [board["classes_by_name"].get(c, default_cls) for c in key]
         dsn_cname = "kicad_default" if key == ("Default",) else ",".join(key)
+        if cdicts[0].get("legacy"):
+            cdicts = cdicts[:1]  # The first member class supplies the sizes in KiCad 6 projects.
         width_um = max(c["track_width_um"] for c in cdicts)
         clr_um = max(c["clearance_um"] for c in cdicts)
         via_name = class_vias.get(key[0], default_via)

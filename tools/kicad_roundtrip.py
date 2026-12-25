@@ -590,8 +590,22 @@ def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
     graphics = graphic_keepout_dsn_lines(pcbnew, board)
     track_arcs_to_chords(pcbnew, board)
-    if not pcbnew.ExportSpecctraDSN(board, dsn):
-        raise SystemExit("ExportSpecctraDSN failed")
+    # KiCad already disambiguates repeated references. Supply names for empty ones so the
+    # user can identify them, and restore them even if the exporter fails.
+    footprints = list(board.GetFootprints())
+    refs = [fp.GetReference() or ("" if fp.GetPadCount() else None) for fp in footprints]
+    renamed = []
+    try:
+        if "" in refs:
+            for fp, ref, name in zip(footprints, refs, _noswig().dsn_references(refs)):
+                if ref == "":
+                    renamed.append(fp)
+                    fp.SetReference(name)
+        if not pcbnew.ExportSpecctraDSN(board, dsn):
+            raise SystemExit("ExportSpecctraDSN failed")
+    finally:
+        for fp in renamed:
+            fp.SetReference("")
     extra = partial + graphics
     ds = board.GetDesignSettings()
     with open(dsn, encoding="utf-8") as f:
