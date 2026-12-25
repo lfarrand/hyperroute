@@ -10,13 +10,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 164.
 
-- In progress: 23.
+- In progress: 24.
 
-- Open: 141.
+- Open: 140.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 287 is `in progress`. [docs/TUTORIAL.md](docs/TUTORIAL.md) adds the first-run tutorial with three self-contained KiCad 10 example projects under `examples/tutorial/` (simple board, two-layer bus with custom rules, and array escape with one open connection and `--explain-unrouted`). `tests/python/test_tutorial.py` runs in CTest and CI `kicad-roundtrip` to check the `.ses` hashes, open counts, `--explain-unrouted` text and live KiCad 10.0.9 DRC. The item stays `in progress` until a first-time user completes the walkthrough and any unclear steps are corrected.
 
 **25 December 2026.** Wave 45 (Phase BD) adds six open items (409 to 414) from [primary-source research on BoardRepo](docs/research/boardrepo-2026-12-25/NOTES.md).
 Item 409 adds a read-only local MCP server, bounded design queries and claim checks.
@@ -1661,7 +1663,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 286 -->
     - **286** Show by test that the engine and the plugin use no network (in progress).
     <!-- 287 -->
-    - **287** Write a first-run tutorial with three example projects.
+    - **287** Write a first-run tutorial with three example projects (in progress).
     <!-- 288 -->
     <!-- 289 -->
     - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (follows 133).

@@ -4,6 +4,8 @@ HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: K
 router writes a session (SES), KiCad imports it. HyperRoute checks the copper with its internal
 geometry verifier. KiCad checks the result against the original project rules after import.
 
+For a first run with three example projects, follow the [first-run tutorial](TUTORIAL.md).
+
 ## Check the drill depth and inside corners
 
 Run the [fabrication audit](FABRICATION_AUDIT.md) on the original board.

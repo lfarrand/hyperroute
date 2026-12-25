@@ -1,0 +1,9 @@
+(version 1)
+
+(rule "clock_clearance"
+  (constraint clearance (min 0.35mm))
+  (condition "A.NetName == 'CLK'"))
+
+(rule "clock_width"
+  (constraint track_width (min 0.30mm))
+  (condition "A.NetName == 'CLK'"))

@@ -3025,7 +3025,7 @@ item's work can be done on a cloud machine.
 | 284 | Seal a second set of hold-out boards | VM, Lee | tools/heldout_corpus.py, heldout corpus | 135 | open |
 | 285 | Measure review time on machine routes against the designer's routes | Lee | docs, bench sweeps | 277 | open |
 | 286 | Show by test that the engine and the plugin use no network | CI | CI, tools, docs |  | in progress |
-| 287 | Write a first-run tutorial with three example projects | CI | docs, examples, tests |  | open |
+| 287 | Write a first-run tutorial with three example projects | CI | docs, examples, tests |  | in progress |
 | 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | done 2026-12-25 |
 | 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | open |
 | 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps |  | open |
@@ -3522,7 +3522,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 286 -->
     - **286** Show by test that the engine and the plugin use no network (in progress).
     <!-- 287 -->
-    - **287** Write a first-run tutorial with three example projects.
+    - **287** Write a first-run tutorial with three example projects (in progress).
     <!-- 288 -->
     <!-- 289 -->
     - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (follows 133).
@@ -3991,7 +3991,7 @@ flowchart LR
     %% 286
     i286["286 Show by test that the engine and the plugin use no network (in progress)"]
     %% 287
-    i287["287 Write a first-run tutorial with three example projects"]
+    i287["287 Write a first-run tutorial with three example projects (in progress)"]
     %% 288
     %% 289
     i289["289 Compare with Freerouting 2.6.0 on the PCBench boards under one referee"]
@@ -16642,7 +16642,7 @@ to its summary. Keep this item in progress until the job passes on `main`.
 
 ### 287. Write a first-run tutorial with three example projects
 
-**Status:** open
+**Status:** in progress
 
 **Why.** The user guide is a reference. A new user has no short path from installation to a checked result.
 The report proposes three examples that show real limits: a simple board, a two-layer bus and an array escape.
@@ -16655,6 +16655,8 @@ The report proposes three examples that show real limits: a simple board, a two-
 **Tests.** CI routes the three examples and compares the hashes with the tutorial text.
 
 **Done when.** A person who has not used HyperRoute completes the tutorial and reports each unclear step. The steps are corrected.
+
+**Progress (2026-12-25).** `docs/TUTORIAL.md`, the three self-contained KiCad 10 example projects under `examples/tutorial/` (`01_simple_board`, `02_two_layer_bus`, `03_array_escape`), and `tests/python/test_tutorial.py` (registered in `tests/CMakeLists.txt` and `.github/workflows/ci.yml`) are complete. The test checks preflight, routed `.ses` SHA-256 hashes, expected open connection counts, verbatim `--explain-unrouted` output, selective net and region steps, and live KiCad 10.0.9 DRC (0 new violations). Waiting for a human first-time user walkthrough and correction of any unclear steps.
 
 ### 288. Add a troubleshooting page for each symptom
 

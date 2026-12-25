@@ -38,8 +38,10 @@ The run summary lists individual board results, timeouts and failures.
 See the [user guide](docs/USER_GUIDE.md) for installation and project rules.
 For troubleshooting, select a code in the first table of findings in the HTML report.
 The report includes the advice. To start with a symptom, see Troubleshooting in `docs/USER_GUIDE.md`.
-The CLI archive includes this README and the binary. The examples that use `tools/`
-or `bench/` need the source checkout. For development, read `AGENTS.md`, `STATUS.md`
+For a first run with three example projects, read `docs/TUTORIAL.md` and use the files in
+`examples/tutorial/` from the source checkout.
+The CLI archive includes this README and the binary. The examples that use `tools/`,
+`bench/` or `examples/` need the source checkout. For development, read `AGENTS.md`, `STATUS.md`
 and `docs/PLAN.md`.
 
 ## Offline operation
@@ -891,7 +893,8 @@ See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how 
 | `bench/corpus/copperhead/` | 18 synthetic Copperhead microboards for verifier and routing tests. The folder contains the Apache 2.0 license, the copyright notice and a SHA-256 manifest. The two benchmark suites exclude these boards. |
 | `bench/history/` | One condensed JSON record per benchmarked version, rendered into docs/BENCHMARK_HISTORY.md. Cloud VM records stop at 0015; since 2026-11-21 PC benchmark records live in their own series `pc/` (`--series pc`). Other subfolders hold separate corpora numbered on their own (`synthetic-hv/`, `rule-corpus/`: synthetic boards) |
 | `kicad_plugin/` | The two KiCad plugins: `hyperroute_ipc` on KiCad's IPC API (route, route selected nets, re-route selected parts, explain unrouted) and `hyperroute`, the older SWIG action plugin (one-click route) |
-| `docs/` | User guide, architecture, roadmap, the plan (`docs/PLAN.md`), the literature survey (`docs/LITERATURE.md`), benchmark results and history, comparison with other routers |
+| `examples/tutorial/` | Three self-contained KiCad 10 example projects for the first-run tutorial (`docs/TUTORIAL.md`): a simple board, a two-layer bus with custom rules, and an array escape with one open connection |
+| `docs/` | First-run tutorial (`docs/TUTORIAL.md`), user guide, architecture, roadmap, the plan (`docs/PLAN.md`), the literature survey (`docs/LITERATURE.md`), benchmark results and history, comparison with other routers |
 | `docs/research/` | Archived Grok handover, Specctra notes and a generated literature report (reference only, not built) |
 
 ## Licence
