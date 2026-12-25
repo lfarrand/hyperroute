@@ -1,0 +1,4516 @@
+{
+  "commit": "6bd19235e006f51c1bff3105d4d5e0fe771ade0e",
+  "base_commit": "6bd19235e006f51c1bff3105d4d5e0fe771ade0e",
+  "kicad_version": "10.0.9",
+  "environment": "WSL2 Ubuntu, PC in use, functional/count check only, no wall-clock speed claims",
+  "boards": [
+    {
+      "suite": "demos",
+      "board": "ecc83-pp",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 33,
+        "pins_b": 33,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 800.0,
+              "clearance": 400.0,
+              "typed": {
+                "smd_smd": 100.0
+              }
+            },
+            "b": {
+              "width": 800.0,
+              "clearance": 400.0,
+              "typed": {}
+            }
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 33,
+        "pins_b": 33,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 20,
+        "connections": 20,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 51955,
+        "vias": 0,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      "after": {
+        "routed": 20,
+        "connections": 20,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 51955,
+        "vias": 0,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "interf_u",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 379,
+        "pins_b": 379,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 24,
+        "keepouts_b": 6,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 400.0,
+              "clearance": 254.0,
+              "typed": {
+                "smd_smd": 63.5
+              }
+            },
+            "b": {
+              "width": 400.0,
+              "clearance": 254.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 12,
+                "count_b": 3,
+                "union_bbox_diff_um": 3067.676,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 12,
+                "count_b": 3,
+                "union_bbox_diff_um": 3066.737,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 379,
+        "pins_b": 379,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 24,
+        "keepouts_b": 6,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 12,
+                "count_b": 3,
+                "union_bbox_diff_um": 3067.676,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 12,
+                "count_b": 3,
+                "union_bbox_diff_um": 3066.737,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 198,
+        "connections": 200,
+        "unconnected": 2,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 32833900,
+        "vias": 86,
+        "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6"
+      },
+      "after": {
+        "routed": 198,
+        "connections": 200,
+        "unconnected": 2,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 32833900,
+        "vias": 86,
+        "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "pic_programmer",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 240,
+        "pins_b": 240,
+        "custom_union_pads": 2,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 5.9751,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 163,
+        "keepouts_b": 33,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 500.0,
+              "clearance": 250.0,
+              "typed": {
+                "smd_smd": 62.5
+              }
+            },
+            "b": {
+              "width": 500.0,
+              "clearance": 250.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 42,
+            "samples": [
+              {
+                "pin": "C1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5962
+              },
+              {
+                "pin": "C1-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5962
+              },
+              {
+                "pin": "C2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5962
+              },
+              {
+                "pin": "C2-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5962
+              },
+              {
+                "pin": "U6-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5988
+              },
+              {
+                "pin": "U6-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5988
+              },
+              {
+                "pin": "U1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5988
+              },
+              {
+                "pin": "U1-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5988
+              },
+              {
+                "pin": "U4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5988
+              },
+              {
+                "pin": "U4-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5988
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_layer",
+                  null,
+                  null
+                ],
+                "count_a": 123,
+                "count_b": 17,
+                "union_bbox_diff_um": 3875.183,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_layer",
+                  null,
+                  null
+                ],
+                "count_a": 26,
+                "count_b": 2,
+                "union_bbox_diff_um": 4794.875,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 240,
+        "pins_b": 240,
+        "custom_union_pads": 2,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0049,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 163,
+        "keepouts_b": 33,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_layer",
+                  null,
+                  null
+                ],
+                "count_a": 123,
+                "count_b": 17,
+                "union_bbox_diff_um": 3875.183,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_layer",
+                  null,
+                  null
+                ],
+                "count_a": 26,
+                "count_b": 2,
+                "union_bbox_diff_um": 4794.875,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 125,
+        "connections": 125,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 3856387,
+        "vias": 1,
+        "ses_sha256": "2b6b527e4a32e78d0aeafe7b853ce68f2eacf7ebeb097aba249b7c60cc36ae67"
+      },
+      "after": {
+        "routed": 125,
+        "connections": 125,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 3856387,
+        "vias": 1,
+        "ses_sha256": "2b6b527e4a32e78d0aeafe7b853ce68f2eacf7ebeb097aba249b7c60cc36ae67"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "StickHub",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 274,
+        "pins_b": 274,
+        "custom_union_pads": 2,
+        "max_pin_pos_um": 0.0007,
+        "max_pad_edge_um": 4.8899,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 28,
+        "keepouts_b": 28,
+        "max_keepout_diff_um": 74.25,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 150.0,
+              "clearance": 150.0,
+              "typed": {
+                "smd_smd": 37.5
+              }
+            },
+            "b": {
+              "width": 150.0,
+              "clearance": 150.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 271,
+            "samples": [
+              {
+                "pin": "D4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D8-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D8-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D9-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D9-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D6-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D6-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D11-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "D11-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 1,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|LOGO1|B.Mask",
+                  null,
+                  null
+                ],
+                "count": 2,
+                "diff_um": 74.25,
+                "reason": "geometry_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 274,
+        "pins_b": 274,
+        "custom_union_pads": 2,
+        "max_pin_pos_um": 0.0007,
+        "max_pad_edge_um": 0.004,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 28,
+        "keepouts_b": 28,
+        "max_keepout_diff_um": 74.25,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 1,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|LOGO1|B.Mask",
+                  null,
+                  null
+                ],
+                "count": 2,
+                "diff_um": 74.25,
+                "reason": "geometry_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 222,
+        "connections": 226,
+        "unconnected": 4,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 9001217,
+        "vias": 51,
+        "ses_sha256": "d56d877cba36a3809f6330d192e870c45e70b2de23e09f5840249479d6a23782"
+      },
+      "after": {
+        "routed": 222,
+        "connections": 226,
+        "unconnected": 4,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 8838830,
+        "vias": 50,
+        "ses_sha256": "44763836f431bcd512a681edd805e314766d51cc7b04de2d0c828914f20b5e14"
+      },
+      "session_changed": true,
+      "routed_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "multichannel_mixer-unrouted",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 327,
+        "pins_b": 327,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 5.0954,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 70,
+            "samples": [
+              {
+                "pin": "J5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.9862
+              },
+              {
+                "pin": "J5-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.9862
+              },
+              {
+                "pin": "J5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.9862
+              },
+              {
+                "pin": "J5-2",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.9862
+              },
+              {
+                "pin": "J5-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.9862
+              },
+              {
+                "pin": "J5-3",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.9862
+              },
+              {
+                "pin": "RV5-MP",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 5.0954
+              },
+              {
+                "pin": "RV5-MP",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 5.0954
+              },
+              {
+                "pin": "RV5-MP@1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 5.0954
+              },
+              {
+                "pin": "RV5-MP@1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 5.0954
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 327,
+        "pins_b": 327,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0051,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 160,
+        "connections": 160,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 4348776,
+        "vias": 37,
+        "ses_sha256": "e2385bb7ab1810f665df4f422c95e37c79aee99d79b7571aa1acb38b414f7f8d"
+      },
+      "after": {
+        "routed": 160,
+        "connections": 160,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 4342918,
+        "vias": 38,
+        "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37"
+      },
+      "session_changed": true,
+      "routed_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "complex_hierarchy",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 165,
+        "pins_b": 165,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 5.0615,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 42,
+        "keepouts_b": 2,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 400.0,
+              "clearance": 300.0,
+              "typed": {
+                "smd_smd": 75.0
+              }
+            },
+            "b": {
+              "width": 400.0,
+              "clearance": 300.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 82,
+            "samples": [
+              {
+                "pin": "C104-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C104-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C105-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C105-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C101-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5962
+              },
+              {
+                "pin": "C101-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5962
+              },
+              {
+                "pin": "C103-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C103-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "Q201-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 5.0615
+              },
+              {
+                "pin": "Q201-2",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 5.0615
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 21,
+                "count_b": 1,
+                "union_bbox_diff_um": 5961.835,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 21,
+                "count_b": 1,
+                "union_bbox_diff_um": 5961.835,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 165,
+        "pins_b": 165,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0059,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 42,
+        "keepouts_b": 2,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 21,
+                "count_b": 1,
+                "union_bbox_diff_um": 5961.835,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 21,
+                "count_b": 1,
+                "union_bbox_diff_um": 5961.835,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 112,
+        "connections": 112,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1029568,
+        "vias": 1,
+        "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      "after": {
+        "routed": 112,
+        "connections": 112,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1029503,
+        "vias": 1,
+        "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 821,
+        "pins_b": 821,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 4.5988,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 41,
+        "keepouts_b": 5,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 150.0,
+              "typed": {
+                "smd_smd": 37.5
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 150.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 545,
+            "samples": [
+              {
+                "pin": "C107-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C107-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C113-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C113-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C102-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C102-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C103-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C103-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C203-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C203-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|Top_layer",
+                  null,
+                  null
+                ],
+                "count_a": 28,
+                "count_b": 4,
+                "union_bbox_diff_um": 4394.28,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|board|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 13,
+                "count_b": 1,
+                "union_bbox_diff_um": 4394.279,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 821,
+        "pins_b": 821,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0064,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 41,
+        "keepouts_b": 5,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|Top_layer",
+                  null,
+                  null
+                ],
+                "count_a": 28,
+                "count_b": 4,
+                "union_bbox_diff_um": 4394.28,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|board|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 13,
+                "count_b": 1,
+                "union_bbox_diff_um": 4394.279,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 534,
+        "connections": 534,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 233424206,
+        "vias": 359,
+        "ses_sha256": "d953f99bf3543eec6026738adb282036b7b2813361c916ace479cc2bc02d8201"
+      },
+      "after": {
+        "routed": 534,
+        "connections": 534,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 251333353,
+        "vias": 358,
+        "ses_sha256": "665c255477b1d284d48a942758a101ea17346cea251d53841c6607e8e9171cea"
+      },
+      "session_changed": true,
+      "routed_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "video",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 2118,
+        "pins_b": 2118,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 4.5988,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 5,
+        "keepouts_b": 1,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 1071,
+            "samples": [
+              {
+                "pin": "C1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C47-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C47-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C58-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C58-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C60-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C60-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "R1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "R1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 1,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|board|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 5,
+                "count_b": 1,
+                "union_bbox_diff_um": 854.97,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 2118,
+        "pins_b": 2118,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0049,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 5,
+        "keepouts_b": 1,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 1,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|board|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 5,
+                "count_b": 1,
+                "union_bbox_diff_um": 854.97,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 1425,
+        "connections": 1458,
+        "unconnected": 33,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 980980254,
+        "vias": 967,
+        "ses_sha256": "527b47970351d53e02b47bd5075e11561463b0fdc0f8f85031316eb0cb3062fb"
+      },
+      "after": {
+        "routed": 1434,
+        "connections": 1458,
+        "unconnected": 24,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1003212996,
+        "vias": 927,
+        "ses_sha256": "4024c19201b064073a83d26a1b5118e659d054664e07fd8c53c13f3d3568102c"
+      },
+      "session_changed": true,
+      "routed_delta": 9
+    },
+    {
+      "suite": "krt",
+      "board": "cap_chain",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 8,
+        "pins_b": 8,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 2.5753,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 4,
+            "samples": [
+              {
+                "pin": "C1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 8,
+        "pins_b": 8,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0014,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 4,
+        "connections": 4,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 3252,
+        "vias": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      "after": {
+        "routed": 4,
+        "connections": 4,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 3252,
+        "vias": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "esp_prog",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 75,
+        "pins_b": 75,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 6,
+        "keepouts_b": 22,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "keepouts",
+            "count": 3,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|U2|F.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 9,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|U2|F.Mask|net=4e65742d2843312d5061643129",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 9,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|U2|F.Mask|net=4e65742d2843312d5061643129",
+                  50.8,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 0,
+                "reason": "missing_group"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 75,
+        "pins_b": 75,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 6,
+        "keepouts_b": 22,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|U2|F.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 9,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|U2|F.Mask|net=4e65742d2843312d5061643129",
+                  50.8,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 9,
+                "union_bbox_diff_um": 1.472,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 45,
+        "connections": 46,
+        "unconnected": 1,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 882569,
+        "vias": 14,
+        "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      "after": {
+        "routed": 45,
+        "connections": 46,
+        "unconnected": 1,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 882569,
+        "vias": 14,
+        "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_fresh",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 2.5753,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 100.0,
+              "clearance": 0.0,
+              "typed": {
+                "smd_smd": 0.0
+              }
+            },
+            "b": {
+              "width": 100.0,
+              "clearance": 0.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 36,
+            "samples": [
+              {
+                "pin": "C2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "R5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0014,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 118,
+        "connections": 139,
+        "unconnected": 21,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 145356349,
+        "vias": 121,
+        "ses_sha256": "bc66315dd532ae0cde3bb20ee2d1c2594e60f72a7d341c6b54ebf4fd9c8a8e20"
+      },
+      "after": {
+        "routed": 115,
+        "connections": 139,
+        "unconnected": 24,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 155665937,
+        "vias": 124,
+        "ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac"
+      },
+      "session_changed": true,
+      "routed_delta": -3
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_human",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 2.5753,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 254.0,
+              "clearance": 0.0,
+              "typed": {
+                "smd_smd": 0.0
+              }
+            },
+            "b": {
+              "width": 254.0,
+              "clearance": 0.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 36,
+            "samples": [
+              {
+                "pin": "C2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "R5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "C12-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C12-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C3-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C3-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0014,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 119,
+        "connections": 139,
+        "unconnected": 20,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 126324135,
+        "vias": 107,
+        "ses_sha256": "de2bae7fb5b0dd4837d3927829fc21404fb65090af294f53dc95fc55e21fdc49"
+      },
+      "after": {
+        "routed": 118,
+        "connections": 139,
+        "unconnected": 21,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 127439869,
+        "vias": 115,
+        "ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25"
+      },
+      "session_changed": true,
+      "routed_delta": -1
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 2.5753,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 100.0,
+              "clearance": 0.0,
+              "typed": {
+                "smd_smd": 0.0
+              }
+            },
+            "b": {
+              "width": 100.0,
+              "clearance": 0.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 36,
+            "samples": [
+              {
+                "pin": "C2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "R5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0014,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 118,
+        "connections": 139,
+        "unconnected": 21,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 145356349,
+        "vias": 121,
+        "ses_sha256": "a0d5c8627d87c406e72de4460cc771f69fcf5be2eba94df09fe652267bd5d214"
+      },
+      "after": {
+        "routed": 115,
+        "connections": 139,
+        "unconnected": 24,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 155665937,
+        "vias": 124,
+        "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c"
+      },
+      "session_changed": true,
+      "routed_delta": -3
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs2",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 2.5753,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 100.0,
+              "clearance": 100.0,
+              "typed": {
+                "smd_smd": 25.0
+              }
+            },
+            "b": {
+              "width": 100.0,
+              "clearance": 100.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 36,
+            "samples": [
+              {
+                "pin": "C2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "C4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.5753
+              },
+              {
+                "pin": "R5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 479,
+        "pins_b": 479,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0014,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 120,
+        "connections": 139,
+        "unconnected": 19,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 137739409,
+        "vias": 105,
+        "ses_sha256": "431dfdee3cf8181b88922279da74d3177fbd1f5517f9a270005afa9822859db8"
+      },
+      "after": {
+        "routed": 118,
+        "connections": 139,
+        "unconnected": 21,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 117590150,
+        "vias": 103,
+        "ses_sha256": "fca99a0493f5fddaff2610e2e88647fee7fafc41613d2c771f2db7ff1c2d9e43"
+      },
+      "session_changed": true,
+      "routed_delta": -2
+    },
+    {
+      "suite": "krt",
+      "board": "flat_hierarchy",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 241,
+        "pins_b": 241,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 2.3901,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 161,
+        "keepouts_b": 31,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 6,
+            "samples": [
+              {
+                "pin": "Q1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.3901
+              },
+              {
+                "pin": "Q1-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 2.3901
+              },
+              {
+                "pin": "Q3-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.3901
+              },
+              {
+                "pin": "Q3-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 2.3901
+              },
+              {
+                "pin": "Q2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.3901
+              },
+              {
+                "pin": "Q2-1",
+                "layer": 1,
+                "kind": "polygon",
+                "diff_um": 2.3901
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 123,
+                "count_b": 17,
+                "union_bbox_diff_um": 3875.183,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 26,
+                "count_b": 2,
+                "union_bbox_diff_um": 4794.875,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 241,
+        "pins_b": 241,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0006,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 161,
+        "keepouts_b": 31,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 123,
+                "count_b": 17,
+                "union_bbox_diff_um": 3875.183,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 26,
+                "count_b": 2,
+                "union_bbox_diff_um": 4794.875,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 127,
+        "connections": 127,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 5159937,
+        "vias": 2,
+        "ses_sha256": "9ebe27abbbadd206a53a3d9260a43f76340acf9b6662a26930d2aa3a07d66617"
+      },
+      "after": {
+        "routed": 127,
+        "connections": 127,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 5159937,
+        "vias": 2,
+        "ses_sha256": "9ebe27abbbadd206a53a3d9260a43f76340acf9b6662a26930d2aa3a07d66617"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "glasgow_revC",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 1137,
+        "pins_b": 1137,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0071,
+        "max_pad_edge_um": 5.2769,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 55,
+        "keepouts_b": 480,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 799,
+            "samples": [
+              {
+                "pin": "C30-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "C30-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "R33-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "R33-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "R14-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "R14-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "R15-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "R15-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "C59-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              },
+              {
+                "pin": "C59-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7125
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 1,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|U1|F.Mask|net=474e44",
+                  0.0,
+                  null
+                ],
+                "count_a": 37,
+                "count_b": 462,
+                "union_bbox_diff_um": 0.0,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 1137,
+        "pins_b": 1137,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0071,
+        "max_pad_edge_um": 0.0071,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 55,
+        "keepouts_b": 55,
+        "max_keepout_diff_um": 5.382,
+        "diffs": []
+      },
+      "before": {
+        "routed": 739,
+        "connections": 811,
+        "unconnected": 72,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 209555176,
+        "vias": 277,
+        "ses_sha256": "841a5fec1758dba0b0781e40dbb04d771b56aa41d4b100872afcd20316c137a4"
+      },
+      "after": {
+        "routed": 738,
+        "connections": 811,
+        "unconnected": 73,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 219306475,
+        "vias": 274,
+        "ses_sha256": "6ca59958c62d67366f309dc47b7dba11ca33c48e73a9c8a2c46b6233cc439d04"
+      },
+      "session_changed": true,
+      "routed_delta": -1,
+      "pcbnew": {
+        "routed": 739,
+        "connections": 811,
+        "unconnected": 72,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 229017623,
+        "vias": 266,
+        "ses_sha256": "62361849c0e412489e333f373e5cbb0e0bd72ae7ef996c02fe8a4ff8f6afaf39"
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "haasoscope_pro_max_test",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 1070,
+        "pins_b": 1070,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 2.4819,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 84,
+            "samples": [
+              {
+                "pin": "R3-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R3-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "U2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              },
+              {
+                "pin": "U2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 0.8726
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 1070,
+        "pins_b": 1070,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.001,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 336,
+        "connections": 544,
+        "unconnected": 208,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 2043978323,
+        "vias": 173,
+        "ses_sha256": "c1414f9870a7ad7416a106afd3b3bed2850259147910a03e6fb5322e0e28b3bf"
+      },
+      "after": {
+        "routed": 336,
+        "connections": 544,
+        "unconnected": 208,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 2043978323,
+        "vias": 173,
+        "ses_sha256": "fbd9323e009e3a0591e79858c4e69dce3fa22ff7af5ef5e4747190166c1135fd"
+      },
+      "session_changed": true,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "lvds_converter_dualclk",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 76,
+        "pins_b": 76,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 4.5969,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 16,
+            "samples": [
+              {
+                "pin": "C2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C4-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C4-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C3-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C3-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "C5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5969
+              },
+              {
+                "pin": "R2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5965
+              },
+              {
+                "pin": "R2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.5965
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 76,
+        "pins_b": 76,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0002,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 54,
+        "connections": 54,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1547856,
+        "vias": 17,
+        "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798"
+      },
+      "after": {
+        "routed": 54,
+        "connections": 54,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1547820,
+        "vias": 17,
+        "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "orangecrab_ext_pll",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 922,
+        "pins_b": 922,
+        "custom_union_pads": 28,
+        "max_pin_pos_um": 0.001,
+        "max_pad_edge_um": 5.0967,
+        "max_custom_bbox_um": 2.69,
+        "keepouts_a": 20,
+        "keepouts_b": 1366,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 293,
+            "samples": [
+              {
+                "pin": "U5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-4",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-5",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-6",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-7",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-8",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-9",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U5-10",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 3,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|G***|F.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 4,
+                "count_b": 688,
+                "union_bbox_diff_um": 4.824,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|G***|F.Mask|claim",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 666,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|G***|F.Mask|claim",
+                  30.0,
+                  null
+                ],
+                "count_a": 4,
+                "count_b": 0,
+                "reason": "missing_group"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 922,
+        "pins_b": 922,
+        "custom_union_pads": 28,
+        "max_pin_pos_um": 0.001,
+        "max_pad_edge_um": 0.0049,
+        "max_custom_bbox_um": 2.69,
+        "keepouts_a": 20,
+        "keepouts_b": 1366,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|G***|F.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 4,
+                "count_b": 688,
+                "union_bbox_diff_um": 4.824,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|G***|F.Mask|claim",
+                  30.0,
+                  null
+                ],
+                "count_a": 4,
+                "count_b": 666,
+                "union_bbox_diff_um": 4.824,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 541,
+        "connections": 735,
+        "unconnected": 194,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 340398142,
+        "vias": 130,
+        "ses_sha256": "ac62bb65bd5548138a3291795d3056b3dba1ccb17b762d9484a9ba5d26671cbc"
+      },
+      "after": {
+        "routed": 555,
+        "connections": 735,
+        "unconnected": 180,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 360586298,
+        "vias": 142,
+        "ses_sha256": "048d1a6b7b1a5bb3658875edbe19dc7f986a8295f9f4b6c19eb721f634d754c3"
+      },
+      "session_changed": true,
+      "routed_delta": 14
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_csi_underpad_diff",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 53,
+        "pins_b": 53,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 1.2237,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 48,
+            "samples": [
+              {
+                "pin": "U1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-4",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-5",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-6",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-7",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-8",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-9",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-10",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 53,
+        "pins_b": 53,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0018,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 4,
+        "connections": 4,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1511886,
+        "vias": 3,
+        "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      "after": {
+        "routed": 4,
+        "connections": 4,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1511886,
+        "vias": 3,
+        "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_diffpair_escape",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 33,
+        "pins_b": 33,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 1.2237,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 32,
+            "samples": [
+              {
+                "pin": "U1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-4",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-5",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-6",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-7",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-8",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-9",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-10",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 33,
+        "pins_b": 33,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0018,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 1,
+        "connections": 1,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 4,
+        "vias": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      "after": {
+        "routed": 1,
+        "connections": 1,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 4,
+        "vias": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_interior_pads",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 37,
+        "pins_b": 37,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 1.2237,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 32,
+            "samples": [
+              {
+                "pin": "U1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-4",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-5",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-6",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-7",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-8",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-9",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-10",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 37,
+        "pins_b": 37,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0018,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 3,
+        "connections": 3,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 38,
+        "vias": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      "after": {
+        "routed": 3,
+        "connections": 3,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 38,
+        "vias": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_underpad_coupling",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 33,
+        "pins_b": 33,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 1.2237,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 32,
+            "samples": [
+              {
+                "pin": "U1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-4",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-5",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-6",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-7",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-8",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-9",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              },
+              {
+                "pin": "U1-10",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.2237
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 33,
+        "pins_b": 33,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0018,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 0,
+        "keepouts_b": 0,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 0,
+        "connections": 0,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 0,
+        "vias": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      "after": {
+        "routed": 0,
+        "connections": 0,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 0,
+        "vias": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "rp2350_fpga_eensy_prePlane",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 376,
+        "pins_b": 376,
+        "custom_union_pads": 8,
+        "max_pin_pos_um": 0.0004,
+        "max_pad_edge_um": 4.5969,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 32,
+        "keepouts_b": 32,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 209,
+            "samples": [
+              {
+                "pin": "C20-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C20-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C22-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C22-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C21-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C21-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C14-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C14-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C23-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "C23-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 376,
+        "pins_b": 376,
+        "custom_union_pads": 8,
+        "max_pin_pos_um": 0.0004,
+        "max_pad_edge_um": 0.0018,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 32,
+        "keepouts_b": 32,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 186,
+        "connections": 227,
+        "unconnected": 41,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 99607785,
+        "vias": 73,
+        "ses_sha256": "3a93c5aa82d5dc70b046bff3849a36e90d908b1845cb8387e80d1b2163dd15d5"
+      },
+      "after": {
+        "routed": 185,
+        "connections": 227,
+        "unconnected": 42,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 117372622,
+        "vias": 74,
+        "ses_sha256": "600351c1a5f82c25b790e01d6a658bad842093357bd613a8853de5f33af315a6"
+      },
+      "session_changed": true,
+      "routed_delta": -1
+    },
+    {
+      "suite": "krt",
+      "board": "sonde_u",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 108,
+        "pins_b": 108,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.001,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 61,
+        "keepouts_b": 8,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 50,
+                "count_b": 7,
+                "union_bbox_diff_um": 1152.669,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 11,
+                "count_b": 1,
+                "union_bbox_diff_um": 1746.303,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 108,
+        "pins_b": 108,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.001,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 61,
+        "keepouts_b": 8,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 2,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|copper|board|top_copper",
+                  null,
+                  null
+                ],
+                "count_a": 50,
+                "count_b": 7,
+                "union_bbox_diff_um": 1152.669,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  1,
+                  "kr_graphic|copper|board|bottom_copper",
+                  null,
+                  null
+                ],
+                "count_a": 11,
+                "count_b": 1,
+                "union_bbox_diff_um": 1746.303,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 66,
+        "connections": 66,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1215401,
+        "vias": 3,
+        "ses_sha256": "d2f955c4c693d8409864ebb94933ca8a6e843d6696539ae632a2bc79e03af5de"
+      },
+      "after": {
+        "routed": 66,
+        "connections": 66,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 1215401,
+        "vias": 3,
+        "ses_sha256": "d2f955c4c693d8409864ebb94933ca8a6e843d6696539ae632a2bc79e03af5de"
+      },
+      "session_changed": false,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "splitflap_driver",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 295,
+        "pins_b": 295,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 4.5988,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 4,
+        "keepouts_b": 4,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 236,
+            "samples": [
+              {
+                "pin": "C1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C6-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C6-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C7-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C7-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C9-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              },
+              {
+                "pin": "C9-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.1366
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 295,
+        "pins_b": 295,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0049,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 4,
+        "keepouts_b": 4,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 201,
+        "connections": 201,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 9794663,
+        "vias": 101,
+        "ses_sha256": "c5a18200433c6cda4f6b40ecaf14d9a2d1810616055bb3cd49c56f66b50f8e49"
+      },
+      "after": {
+        "routed": 201,
+        "connections": 201,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 9764432,
+        "vias": 96,
+        "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      "session_changed": true,
+      "routed_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "tigard",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 428,
+        "pins_b": 428,
+        "custom_union_pads": 4,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 5.2769,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 25,
+        "keepouts_b": 25,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 363,
+            "samples": [
+              {
+                "pin": "U5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-4",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-5",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-6",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-7",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-8",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-9",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              },
+              {
+                "pin": "U5-10",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 1.8391
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 428,
+        "pins_b": 428,
+        "custom_union_pads": 4,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0039,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 25,
+        "keepouts_b": 25,
+        "max_keepout_diff_um": 0.0,
+        "diffs": []
+      },
+      "before": {
+        "routed": 290,
+        "connections": 290,
+        "unconnected": 0,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 17025508,
+        "vias": 107,
+        "ses_sha256": "d51eb5e7b24b62faee2973d0fbbc491d6a9200b03d863e2028213d54678493cd"
+      },
+      "after": {
+        "routed": 289,
+        "connections": 290,
+        "unconnected": 1,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 21348589,
+        "vias": 97,
+        "ses_sha256": "51459a5f1063b791e1ad024d005f360c2c61d82c644bf2cf7ecfeb8a31f87785"
+      },
+      "session_changed": true,
+      "routed_delta": -1
+    },
+    {
+      "suite": "krt",
+      "board": "ulx3s",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 1171,
+        "pins_b": 1171,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 5.1606,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 22,
+        "keepouts_b": 46,
+        "max_keepout_diff_um": 0.0,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 364,
+            "samples": [
+              {
+                "pin": "D1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D0-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D0-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D3-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D3-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D5-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              },
+              {
+                "pin": "D5-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 4.4816
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 20,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|U1|F.Mask|net=474e44",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 2,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|U1|F.Mask|net=474e44",
+                  50.0,
+                  null
+                ],
+                "count_a": 2,
+                "count_b": 0,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|D51|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 5,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|D52|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 5,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|D9|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 5,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|RP1|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 5,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|RP2|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 5,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|copper|RP3|B.Cu",
+                  null,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 5,
+                "union_bbox_diff_um": 3.236,
+                "reason": "polygon_count_diff"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|D51|B.Mask",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 1,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|D51|B.Mask",
+                  50.0,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 0,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|D52|B.Mask",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 1,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|D52|B.Mask",
+                  50.0,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 0,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|D9|B.Mask",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 1,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|D9|B.Mask",
+                  50.0,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 0,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|RP1|B.Mask",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 1,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|RP1|B.Mask",
+                  50.0,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 0,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|RP2|B.Mask",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 1,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|RP2|B.Mask",
+                  50.0,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 0,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|RP3|B.Mask",
+                  0.0,
+                  null
+                ],
+                "count_a": 0,
+                "count_b": 1,
+                "reason": "missing_group"
+              },
+              {
+                "key": [
+                  "keepout",
+                  3,
+                  "kr_graphic|mask|RP3|B.Mask",
+                  50.0,
+                  null
+                ],
+                "count_a": 1,
+                "count_b": 0,
+                "reason": "missing_group"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": true,
+        "pins_a": 1171,
+        "pins_b": 1171,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0038,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 22,
+        "keepouts_b": 22,
+        "max_keepout_diff_um": 5.1781,
+        "diffs": []
+      },
+      "before": {
+        "routed": 701,
+        "connections": 827,
+        "unconnected": 126,
+        "new_drc": 8,
+        "new_violations": [
+          "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|d29e6d31-f30b-5f8f-a4e3-3f6a3d8f796f",
+          "solder_mask_bridge|0bfc43ef-4950-428d-94f2-dc19105f6f48|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "solder_mask_bridge|84b05de3-293e-5f49-a225-f15b85c643ad|ca44994d-471b-443a-8acb-a8702c2172c3",
+          "solder_mask_bridge|8e50c73c-3a09-42e0-b53a-c02f4723abaf|d29e6d31-f30b-5f8f-a4e3-3f6a3d8f796f",
+          "solder_mask_bridge|0bfc43ef-4950-428d-94f2-dc19105f6f48|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "solder_mask_bridge|84b05de3-293e-5f49-a225-f15b85c643ad|ca44994d-471b-443a-8acb-a8702c2172c3",
+          "solder_mask_bridge|070f7f6a-0741-45b6-a7dc-2e88efa46dab|ca44994d-471b-443a-8acb-a8702c2172c3",
+          "solder_mask_bridge|194eb79f-2552-4515-9c9a-0156c7a76197|b852323d-c569-441d-abdb-36389f25255e"
+        ],
+        "expansions": 570228340,
+        "vias": 295,
+        "ses_sha256": "53cd43d47dc9189d0121834ac183e0212f5652b024f6f8d780d9141df87387c1"
+      },
+      "after": {
+        "routed": 679,
+        "connections": 827,
+        "unconnected": 148,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 596710961,
+        "vias": 257,
+        "ses_sha256": "6c59d54f79e87a0aa18e79c7ce1a73526f9448786875f1530297f6bb8a99dcba"
+      },
+      "session_changed": true,
+      "routed_delta": -22
+    },
+    {
+      "suite": "krt",
+      "board": "watchy",
+      "dsn_compare_before": {
+        "equal": false,
+        "pins_a": 288,
+        "pins_b": 288,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 4.1366,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 126,
+        "keepouts_b": 86,
+        "max_keepout_diff_um": 0.2489,
+        "diffs": [
+          {
+            "section": "structure_rule",
+            "a": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {
+                "smd_smd": 50.0
+              }
+            },
+            "b": {
+              "width": 200.0,
+              "clearance": 200.0,
+              "typed": {}
+            }
+          },
+          {
+            "section": "pad_shapes",
+            "count": 168,
+            "samples": [
+              {
+                "pin": "Q3-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7578
+              },
+              {
+                "pin": "Q3-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7578
+              },
+              {
+                "pin": "Q3-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7578
+              },
+              {
+                "pin": "Q1-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7578
+              },
+              {
+                "pin": "Q1-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7578
+              },
+              {
+                "pin": "Q1-3",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.7578
+              },
+              {
+                "pin": "R17-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R17-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R2-1",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              },
+              {
+                "pin": "R2-2",
+                "layer": 0,
+                "kind": "polygon",
+                "diff_um": 2.4819
+              }
+            ]
+          },
+          {
+            "section": "keepouts",
+            "count": 1,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|G***|F.Mask",
+                  200.0,
+                  null
+                ],
+                "count_a": 40,
+                "count_b": 0,
+                "reason": "missing_group"
+              }
+            ]
+          }
+        ]
+      },
+      "dsn_compare_after": {
+        "equal": false,
+        "pins_a": 288,
+        "pins_b": 288,
+        "custom_union_pads": 0,
+        "max_pin_pos_um": 0.0,
+        "max_pad_edge_um": 0.0014,
+        "max_custom_bbox_um": 0.0,
+        "keepouts_a": 126,
+        "keepouts_b": 174,
+        "max_keepout_diff_um": 0.2489,
+        "diffs": [
+          {
+            "section": "keepouts",
+            "count": 1,
+            "items": [
+              {
+                "key": [
+                  "keepout",
+                  0,
+                  "kr_graphic|mask|G***|F.Mask",
+                  200.0,
+                  null
+                ],
+                "count_a": 40,
+                "count_b": 88,
+                "union_bbox_diff_um": 5.0,
+                "reason": "polygon_count_diff"
+              }
+            ]
+          }
+        ]
+      },
+      "before": {
+        "routed": 178,
+        "connections": 192,
+        "unconnected": 14,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 7202364,
+        "vias": 73,
+        "ses_sha256": "679e86c1a079b4fd3c142ef4c58c46c5ca3ce0e859877d98a86b089400e9f41b"
+      },
+      "after": {
+        "routed": 178,
+        "connections": 192,
+        "unconnected": 14,
+        "new_drc": 0,
+        "new_violations": [],
+        "expansions": 7190891,
+        "vias": 73,
+        "ses_sha256": "122f922e5dc67a4a4b4a556fce3aa51ad67a3781c009337afb0093edf3d5dc98"
+      },
+      "session_changed": true,
+      "routed_delta": 0
+    }
+  ]
+}
