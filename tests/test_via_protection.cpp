@@ -156,8 +156,13 @@ TEST_CASE("The reader takes unstated via protection from the board", "[via_prote
     CHECK(type_of(board("(tenting front)", "")) == "I-a");
     CHECK(type_of(board("(tenting (front yes) (back no))", "")) == "I-a");
     CHECK(type_of(board("(tenting none)", "")) == "none");
-    CHECK(type_of(board("(pcbplotparams (viasonmask yes)) (tenting front back)", "")) == "none");
+    // In KiCad 10.0.9, (tenting ...) and (pcbplotparams (viasonmask ...)) apply in document order.
+    CHECK(type_of(board("(tenting front back) (pcbplotparams (viasonmask yes))", "")) == "none");
+    CHECK(type_of(board("(pcbplotparams (viasonmask yes)) (tenting front back)", "")) == "I-b");
+    CHECK(type_of(board("(tenting none) (pcbplotparams (viasonmask no))", "")) == "I-b");
+    CHECK(type_of(board("(pcbplotparams (viasonmask no)) (tenting none)", "")) == "none");
     CHECK(type_of(board("(pcbplotparams (viasonmask no))", "")) == "I-b");
+    CHECK(type_of(board("(tenting (front yes) (back no)) (pcbplotparams (layerselection 0x1))", "")) == "I-a");
     CHECK(type_of(board("(covering (front yes) (back yes))", "")) == "II-b");
     CHECK(type_of(board("(plugging (front yes) (back no))", "")) == "IV-a");
     CHECK(type_of(board("(capping yes) (filling yes)", "")) == "VII");
@@ -165,6 +170,28 @@ TEST_CASE("The reader takes unstated via protection from the board", "[via_prote
     // KiCad 10 reads an older via without these fields as "no".
     CHECK(type_of(board("(capping yes) (filling yes) (covering front) (plugging front)", "", 20241229)) == "I-b");
     CHECK(type_of(board("", "(capping yes) (filling yes)", 20241229)) == "VII");
+
+    // Plan item 327: across KiCad 5..10 file versions, omitted tenting defaults both faces to tented,
+    // explicit board tenting and viasonmask apply in order, and per-via overrides win per face.
+    for (int ver : {20171130, 20211014, 20221018, 20230121, 20240108, 20241229, 20250227, 20250228, 20260206}) {
+        INFO("version=" << ver);
+        const KiCadPcb no_setup = read_kicad_pcb(
+            "(kicad_pcb (version " + std::to_string(ver) +
+            ") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal)) "
+            "(via (at 1 2) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net \"A\")))");
+        CHECK(no_setup.via_defaults.tent_front == Y);
+        CHECK(no_setup.via_defaults.tent_back == Y);
+        CHECK(type_of(no_setup) == "I-b");
+
+        CHECK(type_of(board("(pad_to_mask_clearance 0.05)", "", ver)) == "I-b");
+        CHECK(type_of(board("(tenting none)", "", ver)) == "none");
+        CHECK(type_of(board("(tenting none)", "(tenting front)", ver)) == "I-a");
+        CHECK(type_of(board("(tenting front back)", "(tenting (front no) (back none))", ver)) == "I-a");
+        CHECK(type_of(board("(tenting front back)", "(tenting (front no) (back no))", ver)) == "none");
+        CHECK(type_of(board("(pad_to_mask_clearance 0.05)", "(tenting (front no) (back yes))", ver)) == "I-a");
+        CHECK(type_of(board("(tenting front back) (pcbplotparams (viasonmask true))", "", ver)) == "none");
+        CHECK(type_of(board("(tenting none) (pcbplotparams (viasonmask false))", "", ver)) == "I-b");
+    }
 
     const auto p = board("", "(tenting front) (covering (front none) (back no)) (plugging (front bad) (back)) (capping none)")
                        .vias.at(0).protection;

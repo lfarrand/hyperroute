@@ -406,7 +406,8 @@ struct KiCadPcb {
     std::string newline = "\n";
     std::string indent = "\t";
     bool uses_named_nets = false;
-    // The protection of a via that states nothing. KiCad tents both faces by default.
+    // The protection of a via that states nothing. KiCad 10.0.9 tents both faces by default
+    // across all .kicad_pcb versions (4..20260206).
     ViaProtection via_defaults{ViaFeature::Yes, ViaFeature::Yes, ViaFeature::No, ViaFeature::No,
                                ViaFeature::No,  ViaFeature::No,  ViaFeature::No, ViaFeature::No};
 

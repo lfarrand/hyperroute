@@ -53,8 +53,7 @@ KICAD9_BOARD = """(kicad_pcb (version 20241229) (generator "pcbnew")
 \t\t(pad_to_mask_clearance 0.05)
 \t\t(solder_mask_min_width 0.1)
 \t\t(solder_mask_to_copper_clearance 0.15)
-\t\t(tent_vias_front no)
-\t\t(tent_vias_back yes)
+\t\t(tenting back)
 \t)
 \t(net 0 "")
 \t(net 1 "GND")
@@ -167,10 +166,6 @@ PROJECT_JSON = {
                 "solder_mask_to_copper_clearance": 0.15,
                 "solder_mask_min_width": 0.1,
                 "solder_mask_clearance": 0.05,
-            },
-            "defaults": {
-                "tent_vias_front": False,
-                "tent_vias_back": True,
             },
         }
     },

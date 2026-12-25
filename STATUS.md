@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 285.
+- Done: 286.
 
-- Not done: 129.
+- Not done: 128.
 
 - In progress: 29.
 
-- Open: 100.
+- Open: 99.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 327 is `done 2026-12-25`. `tools/kicad_noswig.py` and `src/kicad_pcb.cpp` now use KiCad 10.0.9 via-tenting defaults across `.kicad_pcb` versions 4 through 20260206 (both faces tented by default, document-order precedence between `(tenting ...)` and `(pcbplotparams (viasonmask ...))`, and per-via overrides). SWIG and SWIG-free `prepare` DSN mask keepouts now match on all 29 benchmark boards (4 KRT boards fixed: `esp_prog`, `orangecrab_ext_pll`, `ulx3s`, `watchy`). On the 29-board `--no-swig` run (PC in use; functional check only, no speed claim), HyperRoute connects 2,796 of 2,835 on the 8 demos (40 off-board not counted) and 3,941 of 4,688 on the 21 KRT boards, with 0 new KiCad 10.0.9 DRC violations.
 
 **25 December 2026.** Item 322 is `done 2026-12-25`. `tools/visual_report.py` now joins touching or overlapping collinear straight tracks with equal net, layer, width and saved flags in integer nanometres with zero tolerance before board comparison, and reports track count changes separately in JSON and HTML. `--board-facts` is unchanged.
 Dividing all `24,566` straight tracks at exact integer midpoints across all 29 routed benchmark boards (KiCad 10.0.9, WSL2, PC in use, no speed claims) gives `0` changed nets (`1,909` before) and `0` other board data differences.
@@ -1836,7 +1838,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
     <!-- 327 -->
-    - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
     <!-- 371 -->
     - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
