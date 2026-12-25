@@ -44,6 +44,7 @@
 #include "kr/insulation.hpp"
 #include "kr/copper_density.hpp"
 #include "kr/net_bounds.hpp"
+#include "kr/passive_ratings.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
@@ -686,6 +687,7 @@ struct BoardAuditOptions {
     std::optional<PickAndPlaceOptions> pick_and_place;
     std::optional<std::string> tool_access_json;
     const PartDataCache* vmin_part_cache = nullptr;
+    std::optional<PassiveRatingOptions> passive_ratings;
     std::vector<SenseTapContract> sense_taps;
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
@@ -739,6 +741,7 @@ struct BoardAuditReport {
     std::optional<PickAndPlaceReport> pick_and_place;
     std::optional<ToolAccessReport> tool_access;
     std::vector<VminCaseSignoffResult> vmin_signoff;
+    std::optional<PassiveRatingReport> passive_ratings;
     SenseTapBoardAuditReport sense_tap_audit;
     std::optional<RuleCoverageReport> rule_coverage{};
     std::optional<PanelAuditReport> panel;

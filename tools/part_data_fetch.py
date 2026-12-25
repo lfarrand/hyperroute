@@ -82,6 +82,7 @@ RATING_FIELD_SPECS: Dict[str, Tuple[str, bool, bool, bool]] = {
     "nominal_inductance_h": ("H", True, False, False),
     "nominal_resistance_ohm": ("ohm", True, False, False),
     "quiescent_current_a": ("A", True, False, False),
+    "rated_voltage_v": ("V", True, False, True),
     "rds_on_max_ohm": ("ohm", True, False, True),
     "rms_current_a": ("A", True, False, False),
     "saturation_current_a": ("A", True, False, False),
@@ -290,6 +291,45 @@ def validate_part_record(record: Dict[str, Any]) -> List[str]:
         if _is_finite_number(vin_min) and _is_finite_number(vin_max) and vin_min > vin_max:
             errors.append("v_in_min_v exceeds v_in_max_v")
 
+    dcb = record.get("dc_bias_capacitance")
+    if dcb is not None:
+        if not isinstance(dcb, dict):
+            errors.append("dc_bias_capacitance must be a JSON object")
+        else:
+            qual = dcb.get("qualification")
+            pts = dcb.get("points", [])
+            if not isinstance(pts, list):
+                errors.append("dc_bias_capacitance.points must be a list")
+            elif pts:
+                if not qual or qual == "unknown":
+                    errors.append("dc_bias_capacitance requires a known qualification (cannot be omitted or unknown)")
+                elif qual not in VALID_QUALIFICATIONS:
+                    errors.append(f"unknown qualification '{qual}' on dc_bias_capacitance")
+                src = str(dcb.get("source") or "").strip()
+                prov_ref = str((prov or {}).get("datasheet_ref") or "").strip() if isinstance(prov, dict) else ""
+                prov_url = str((prov or {}).get("source_url") or "").strip() if isinstance(prov, dict) else ""
+                if not src and not prov_ref and not prov_url:
+                    errors.append("dc_bias_capacitance requires a source citation")
+                prev_v: Optional[float] = None
+                for idx, pt in enumerate(pts):
+                    if not isinstance(pt, dict):
+                        errors.append(f"dc_bias_capacitance.points[{idx}] must be a JSON object")
+                        continue
+                    v = pt.get("dc_voltage_v")
+                    c = pt.get("capacitance_f")
+                    if not _is_finite_number(v) or not _is_finite_number(c):
+                        errors.append(f"non-finite dc_bias_capacitance point at index {idx}")
+                        continue
+                    if v < 0.0:
+                        errors.append(f"negative dc_voltage_v in dc_bias_capacitance at index {idx}")
+                    if c < 0.0:
+                        errors.append(f"negative capacitance_f in dc_bias_capacitance at index {idx}")
+                    if prev_v is not None and v <= prev_v:
+                        errors.append(f"dc_bias_capacitance dc_voltage_v must be strictly increasing at index {idx}")
+                    prev_v = float(v)
+            elif qual is not None and qual not in VALID_QUALIFICATIONS:
+                errors.append(f"unknown qualification '{qual}' on dc_bias_capacitance")
+
     curve = record.get("derating_curve", [])
     if not isinstance(curve, list):
         errors.append("derating_curve must be a list")
@@ -365,7 +405,23 @@ def canonicalize_record(record: Dict[str, Any]) -> Dict[str, Any]:
     pin_roles_in = record.get("pin_roles") or {}
     pin_roles_out = {str(k): str(pin_roles_in[k]) for k in sorted(pin_roles_in)}
 
-    return {
+    out: Dict[str, Any] = {}
+    dcb = record.get("dc_bias_capacitance")
+    if isinstance(dcb, dict) and dcb.get("points"):
+        out["dc_bias_capacitance"] = {
+            "conditions": str(dcb.get("conditions") or ""),
+            "points": [
+                {
+                    "capacitance_f": _canonical_number(float(pt["capacitance_f"])),
+                    "dc_voltage_v": _canonical_number(float(pt["dc_voltage_v"])),
+                }
+                for pt in dcb["points"]
+            ],
+            "qualification": str(dcb.get("qualification") or "unknown"),
+            "source": str(dcb.get("source") or ""),
+            "unit": str(dcb.get("unit") or "F"),
+        }
+    out.update({
         "derating_curve": curve_out,
         "key": normalize_part_query_key(record.get("key") or {}),
         "not_found": bool(record.get("not_found", False)),
@@ -374,7 +430,8 @@ def canonicalize_record(record: Dict[str, Any]) -> Dict[str, Any]:
         "ratings": ratings_out,
         "role": str(record.get("role") or "unknown"),
         "secondary_provenances": [norm_prov(sp) for sp in (record.get("secondary_provenances") or [])],
-    }
+    })
+    return out
 
 
 # ---------------------------------------------------------------------------

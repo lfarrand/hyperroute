@@ -1340,6 +1340,84 @@ void parse_protection_checks(const JsonValue& array, std::vector<ProtectionCheck
     });
 }
 
+void parse_rail_voltages(const JsonValue& obj, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    if (obj.kind != JsonValue::Kind::Object) {
+        push_err(errors, "rail_voltages", "expected an object mapping net names to voltage records", &obj);
+        return;
+    }
+    for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+        const std::string& net = obj.obj_keys[i];
+        const JsonValue& val = obj.obj_vals[i];
+        const std::string np = join_path("rail_voltages", net);
+        if (net.empty()) {
+            push_err(errors, "rail_voltages", "net name must not be empty", &val);
+            continue;
+        }
+        if (val.kind != JsonValue::Kind::Object) {
+            push_err(errors, np, "expected an object with voltage_v and optional source", &val);
+            continue;
+        }
+        PassiveRailVoltage rv;
+        bool has_v = false;
+        for (std::size_t j = 0; j < val.obj_keys.size(); ++j) {
+            const std::string& k = val.obj_keys[j];
+            const JsonValue& fv = val.obj_vals[j];
+            const std::string fp = join_path(np, k);
+            if (k == "voltage_v") has_v = read_double(fv, fp, rv.voltage_v, errors);
+            else if (k == "source") read_string(fv, fp, rv.source, errors);
+            else push_unknown_key(errors, fp, fv, "rail_voltages field", k, {"voltage_v", "source"});
+        }
+        if (!has_v) push_err(errors, np, "missing required field 'voltage_v'", &val);
+        plan.rail_voltages[net] = std::move(rv);
+    }
+}
+
+void parse_passive_margins(const JsonValue& obj, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    if (obj.kind != JsonValue::Kind::Object) {
+        push_err(errors, "passive_margins", "expected an object with per-class margin factors", &obj);
+        return;
+    }
+    PassiveMarginPlanConfig cfg;
+    for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+        const std::string& k = obj.obj_keys[i];
+        const JsonValue& v = obj.obj_vals[i];
+        const std::string kp = join_path("passive_margins", k);
+        double d = 0.0;
+        if (k == "capacitor_voltage_margin") {
+            if (read_double(v, kp, d, errors)) cfg.capacitor_voltage_margin = d;
+        } else if (k == "resistor_power_margin") {
+            if (read_double(v, kp, d, errors)) cfg.resistor_power_margin = d;
+        } else if (k == "inductor_current_margin") {
+            if (read_double(v, kp, d, errors)) cfg.inductor_current_margin = d;
+        } else {
+            push_unknown_key(errors, kp, v, "passive_margins field", k,
+                             {"capacitor_voltage_margin", "resistor_power_margin", "inductor_current_margin"});
+        }
+    }
+    plan.passive_margins = cfg;
+}
+
+void validate_passive_plan_fields(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    for (const auto& [net, rv] : plan.rail_voltages) {
+        const std::string np = join_path("rail_voltages", net);
+        if (net.empty()) push_err(errors, "rail_voltages", "net name must not be empty");
+        if (!std::isfinite(rv.voltage_v)) {
+            push_err(errors, join_path(np, "voltage_v"), "voltage_v must be finite");
+        }
+    }
+    if (plan.passive_margins) {
+        const auto check = [&](const std::optional<double>& m, const char* name) {
+            if (m && (!std::isfinite(*m) || *m < 1.0)) {
+                push_err(errors, join_path("passive_margins", name),
+                         std::string(name) + " must be finite and >= 1.0");
+            }
+        };
+        check(plan.passive_margins->capacitor_voltage_margin, "capacitor_voltage_margin");
+        check(plan.passive_margins->resistor_power_margin, "resistor_power_margin");
+        check(plan.passive_margins->inductor_current_margin, "inductor_current_margin");
+    }
+}
+
 void validate_protection_checks(const std::vector<ProtectionCheckSpec>& checks,
                                 std::vector<PlanValidationError>& errors) {
     const auto need = [&](const std::string& text, const std::string& path, std::string_view key) {
@@ -3538,6 +3616,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_sense_taps(plan, errors);
     validate_channels(plan.channels, errors);
     validate_protection_checks(plan.protection_checks, errors);
+    validate_passive_plan_fields(plan, errors);
     validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -4371,6 +4450,10 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_channels(v, res.plan.channels, res.errors);
         } else if (k == "protection_checks") {
             parse_protection_checks(v, res.plan.protection_checks, res.errors);
+        } else if (k == "rail_voltages") {
+            parse_rail_voltages(v, res.plan, res.errors);
+        } else if (k == "passive_margins") {
+            parse_passive_margins(v, res.plan, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
@@ -4386,7 +4469,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
-                              "no_neckdown_classes", "gate_loops", "protection_checks", "fail_fast", "stages"});
+                              "no_neckdown_classes", "gate_loops", "protection_checks",
+                              "rail_voltages", "passive_margins", "fail_fast", "stages"});
         }
     }
 
@@ -4637,6 +4721,32 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         os << "  \"no_neckdown_classes\": ";
         write_string_array(os, plan.no_neckdown_classes);
         os << ",\n";
+    }
+    if (!plan.rail_voltages.empty()) {
+        os << "  \"rail_voltages\": {\n";
+        std::size_t rvi = 0;
+        for (const auto& [net, rv] : plan.rail_voltages) {
+            if (rvi++) os << ",\n";
+            os << "    " << json_escape(net) << ": {\"voltage_v\": " << json_double(rv.voltage_v);
+            if (!rv.source.empty()) os << ", \"source\": " << json_escape(rv.source);
+            os << "}";
+        }
+        os << "\n  },\n";
+    }
+    if (plan.passive_margins) {
+        const auto& pm = *plan.passive_margins;
+        os << "  \"passive_margins\": {";
+        bool first_pm = true;
+        auto emit_pm = [&](const char* name, const std::optional<double>& v) {
+            if (!v) return;
+            if (!first_pm) os << ", ";
+            first_pm = false;
+            os << json_escape(name) << ": " << json_double(*v);
+        };
+        emit_pm("capacitor_voltage_margin", pm.capacitor_voltage_margin);
+        emit_pm("resistor_power_margin", pm.resistor_power_margin);
+        emit_pm("inductor_current_margin", pm.inductor_current_margin);
+        os << "},\n";
     }
     if (!plan.sense_taps.empty()) {
         os << "  \"sense_taps\": [\n";

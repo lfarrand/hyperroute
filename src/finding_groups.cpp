@@ -330,6 +330,13 @@ constexpr FindingGroupRow kGroups[] = {
     {"via", G::QualityOrCost, "more-drc-errors"},
     {"power", G::QualityOrCost, "more-drc-errors"},
     {"sense", G::QualityOrCost, "more-drc-errors"},
+    {"passive_rating.voltage_exceeded", G::CannotWork, "more-drc-errors"},
+    {"passive_rating.power_exceeded", G::CannotWork, "more-drc-errors"},
+    {"passive_rating.current_exceeded", G::CannotWork, "more-drc-errors"},
+    {"passive_rating.voltage_margin", G::Unreliable, "more-drc-errors"},
+    {"passive_rating.power_margin", G::Unreliable, "more-drc-errors"},
+    {"passive_rating.current_margin", G::Unreliable, "more-drc-errors"},
+    {"passive_rating.unknown", G::Unreliable, "rule-not-supported"},
 };
 
 }  // namespace

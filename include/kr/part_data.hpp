@@ -122,6 +122,11 @@ std::optional<ParsedPassiveValue> parse_passive_value(
     std::string_view value_text,
     std::string_view ref_hint = {});
 
+// Extract the PartQueryKey for a single footprint on `pcb` using the same
+// normalization, package-hint inference, and property aliases as
+// extract_board_part_queries().
+PartQueryKey extract_footprint_part_query(const KiCadPcb& pcb, const KiCadFootprint& fp);
+
 // Extract deduplicated, deterministically sorted PartQueryKeys from a KiCadPcb.
 // Reads Reference, Value, footprint library ID, and optional MPN/Manufacturer/
 // LCSC/DigiKey/Mouser/Datasheet properties from footprint S-expressions, and
@@ -165,6 +170,21 @@ struct PartDeratingPoint {
     double derating_factor = 1.0;  // strictly in [0.0, 1.0]
 };
 
+struct PartDcBiasPoint {
+    double dc_voltage_v = 0.0;   // Applied DC bias magnitude in Volts (>= 0)
+    double capacitance_f = 0.0;  // Effective capacitance in Farads (>= 0)
+};
+
+struct PartDcBiasCapacitance {
+    std::vector<PartDcBiasPoint> points;  // Strictly increasing dc_voltage_v >= 0
+    PartValueQualification qualification = PartValueQualification::Unknown;
+    std::string conditions;               // e.g. "1 kHz, 0.5 Vrms, 25 C"
+    std::string source;                   // Source citation (e.g. datasheet figure/table)
+    std::string unit = "F";
+
+    bool empty() const { return points.empty(); }
+};
+
 struct PartLayoutRuleNote {
     std::string text;
     int page_number = 0;  // 1-based datasheet page citation (0 = uncited)
@@ -191,10 +211,12 @@ struct PartThermalElectricalRecord {
     PartQualifiedValue efficiency_typical;  // Unitless fraction in [0.0, 1.0]
     PartQualifiedValue quiescent_current_a;
     PartQualifiedValue dropout_v;
+    PartQualifiedValue rated_voltage_v;     // Strictly maximum rated DC voltage (never TypicalOnly)
     PartQualifiedValue max_power_w;
     PartQualifiedValue nominal_resistance_ohm;
     PartQualifiedValue nominal_capacitance_f;
     PartQualifiedValue nominal_inductance_h;
+    PartDcBiasCapacitance dc_bias_capacitance;
 
     // Thermal ratings.
     PartQualifiedValue t_j_max_c;
@@ -218,6 +240,11 @@ struct PartThermalElectricalRecord {
     // Convenience: derated current/power limit using ExactMax rating * derated_limit_at(temp_c).
     std::optional<double> derated_current_limit_a(double temp_c) const;
     std::optional<double> derated_power_limit_w(double temp_c) const;
+
+    // Effective capacitance in Farads at applied DC bias `dc_voltage_v` (uses |dc_voltage_v|).
+    // Returns std::nullopt when dc_bias_capacitance is empty, invalid, dc_voltage_v is non-finite,
+    // or |dc_voltage_v| lies outside the measured voltage range (never extrapolates).
+    std::optional<double> capacitance_at_dc_bias_f(double dc_voltage_v) const;
 
     // True if provenance flags typical_vs_max_warning or any electrical/thermal field is TypicalOnly.
     bool has_typical_warning() const;

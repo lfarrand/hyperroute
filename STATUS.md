@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 241.
+- Done: 242.
 
-- Not done: 158.
+- Not done: 157.
 
 - In progress: 21.
 
-- Open: 137.
+- Open: 136.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 342 is `done 2026-12-25`. `PartThermalElectricalRecord` now stores `rated_voltage_v` and `dc_bias_capacitance` with source and qualification, and `--passive-ratings` (with `--part-data`, `--plan` `rail_voltages` / `passive_margins`, and `--passive-{cap,res,ind}-margin`) checks capacitor voltage ratios, resistor power ratios and inductor current ratios in `--audit-json` and `--report-html`. The default margin factor of 2.0 is stated as an assumption with no published source, any voltage from a net name carries an explicit note, unfitted parts report `not_fitted`, and missing data gives `unknown` with `unknown_count`. Verified on `usb_c` and two KiCad 10.0.9 demo boards (`StickHub` and `pic_programmer`, [record](bench/sweeps/2026-12-25_item342-passive-ratings/README.md)). Default routing does not change.
 
 **25 December 2026.** Item 340 adds a [via stub report](docs/USER_GUIDE.md#check-the-unused-ends-of-a-via) to the native board audit.
 It shows the ten longest ends and checks each end against the limits that the user supplies. Routing stays the same.
@@ -1655,7 +1657,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 341 -->
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.
     <!-- 342 -->
-    - **342** Check the voltage and power rating of each passive part with a stated margin (follows 204).
     <!-- 344 -->
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->

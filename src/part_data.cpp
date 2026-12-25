@@ -304,9 +304,9 @@ struct RatingFieldSpec {
     bool forbid_typical_only;
 };
 
-const std::array<RatingFieldSpec, 22>& rating_field_specs() {
+const std::array<RatingFieldSpec, 23>& rating_field_specs() {
     // Sorted lexicographically by JSON key name for canonical JSON emission.
-    static const std::array<RatingFieldSpec, 22> kSpecs = {{
+    static const std::array<RatingFieldSpec, 23> kSpecs = {{
         {"dc_resistance_ohm", "ohm", &PartThermalElectricalRecord::dc_resistance_ohm, true, false, false},
         {"dropout_v", "V", &PartThermalElectricalRecord::dropout_v, true, false, false},
         {"efficiency_typical", "ratio", &PartThermalElectricalRecord::efficiency_typical, true, true, false},
@@ -316,6 +316,7 @@ const std::array<RatingFieldSpec, 22>& rating_field_specs() {
         {"nominal_inductance_h", "H", &PartThermalElectricalRecord::nominal_inductance_h, true, false, false},
         {"nominal_resistance_ohm", "ohm", &PartThermalElectricalRecord::nominal_resistance_ohm, true, false, false},
         {"quiescent_current_a", "A", &PartThermalElectricalRecord::quiescent_current_a, true, false, false},
+        {"rated_voltage_v", "V", &PartThermalElectricalRecord::rated_voltage_v, true, false, true},
         {"rds_on_max_ohm", "ohm", &PartThermalElectricalRecord::rds_on_max_ohm, true, false, true},
         {"rms_current_a", "A", &PartThermalElectricalRecord::rms_current_a, true, false, false},
         {"saturation_current_a", "A", &PartThermalElectricalRecord::saturation_current_a, true, false, false},
@@ -557,6 +558,54 @@ bool parse_record_json(const JsonValue& jv, PartThermalElectricalRecord& rec, st
         }
     }
 
+    // dc_bias_capacitance (optional, Plan item 342)
+    const auto dcb_it = obj.find("dc_bias_capacitance");
+    if (dcb_it != obj.end() && dcb_it->second.kind != JsonValue::Kind::Null) {
+        if (dcb_it->second.kind != JsonValue::Kind::Object) {
+            error = "dc_bias_capacitance must be a JSON object";
+            return false;
+        }
+        const auto& dobj = dcb_it->second.obj_val;
+        std::string qstr;
+        if (!get_opt_string(dobj, "qualification", qstr, error) ||
+            !get_opt_string(dobj, "conditions", rec.dc_bias_capacitance.conditions, error) ||
+            !get_opt_string(dobj, "source", rec.dc_bias_capacitance.source, error) ||
+            !get_opt_string(dobj, "unit", rec.dc_bias_capacitance.unit, error)) {
+            return false;
+        }
+        if (rec.dc_bias_capacitance.unit.empty()) rec.dc_bias_capacitance.unit = "F";
+        if (!qstr.empty()) {
+            const auto parsed_q = parse_part_value_qualification(qstr);
+            if (!parsed_q) {
+                error = "unknown qualification '" + qstr + "' on dc_bias_capacitance";
+                return false;
+            }
+            rec.dc_bias_capacitance.qualification = *parsed_q;
+        }
+        const auto pts_it = dobj.find("points");
+        if (pts_it != dobj.end() && pts_it->second.kind != JsonValue::Kind::Null) {
+            if (pts_it->second.kind != JsonValue::Kind::Array) {
+                error = "dc_bias_capacitance.points must be a JSON array";
+                return false;
+            }
+            for (const auto& pt_val : pts_it->second.arr_val) {
+                if (pt_val.kind != JsonValue::Kind::Object) {
+                    error = "dc_bias_capacitance point must be a JSON object";
+                    return false;
+                }
+                const auto& pobj = pt_val.obj_val;
+                const auto v_it = pobj.find("dc_voltage_v");
+                const auto c_it = pobj.find("capacitance_f");
+                if (v_it == pobj.end() || v_it->second.kind != JsonValue::Kind::Number ||
+                    c_it == pobj.end() || c_it->second.kind != JsonValue::Kind::Number) {
+                    error = "dc_bias_capacitance point requires numeric 'dc_voltage_v' and 'capacitance_f'";
+                    return false;
+                }
+                rec.dc_bias_capacitance.points.push_back({v_it->second.num_val, c_it->second.num_val});
+            }
+        }
+    }
+
     // derating_curve
     const auto dc_it = obj.find("derating_curve");
     if (dc_it != obj.end() && dc_it->second.kind != JsonValue::Kind::Null) {
@@ -788,6 +837,9 @@ void merge_provider_records(PartThermalElectricalRecord& dst, const PartThermalE
     }
     if (dst.derating_curve.empty() && !src.derating_curve.empty()) {
         dst.derating_curve = src.derating_curve;
+    }
+    if (dst.dc_bias_capacitance.empty() && !src.dc_bias_capacitance.empty()) {
+        dst.dc_bias_capacitance = src.dc_bias_capacitance;
     }
     for (const auto& [pin, role] : src.pin_roles) {
         if (dst.pin_roles.find(pin) == dst.pin_roles.end()) {
@@ -1155,62 +1207,68 @@ std::optional<ParsedPassiveValue> parse_passive_value(
 // KiCad board part query extraction
 // ---------------------------------------------------------------------------
 
+PartQueryKey extract_footprint_part_query(const KiCadPcb& pcb, const KiCadFootprint& fp) {
+    PartQueryKey q;
+    q.value = trim_ascii(fp.value);
+    q.footprint_name = trim_ascii(fp.library_id);
+    q.package_hint = infer_package_hint(q.footprint_name);
+    q.inferred_role = infer_part_role(fp.reference, q.value, q.footprint_name);
+
+    // Extract custom properties from matching KiCadSExpr footprint node when present.
+    if (pcb.root.is_list && fp.top_level_index < pcb.root.items.size()) {
+        const KiCadSExpr& node = pcb.root.items[fp.top_level_index];
+        if (node.is_list && (node.head() == "footprint" || node.head() == "module")) {
+            for (const auto* pn : node.find_all("property")) {
+                if (pn->size() < 3 || pn->items[1].is_list || pn->items[2].is_list) continue;
+                const std::string klow = lower_ascii_str(trim_ascii(pn->items[1].atom));
+                const std::string val = trim_ascii(pn->items[2].atom);
+                if (val.empty() || val == "~") continue;
+                if (q.mpn.empty() &&
+                    is_property_alias(klow, {"mpn", "mfr_part", "manufacturer_part_number",
+                                             "manufacturer part number", "partnumber",
+                                             "part_number", "pn", "mnp"})) {
+                    q.mpn = val;
+                } else if (q.manufacturer.empty() &&
+                           is_property_alias(klow, {"manufacturer", "mfr", "mf", "vendor", "manf"})) {
+                    q.manufacturer = val;
+                } else if (q.lcsc_pn.empty() &&
+                           is_property_alias(klow, {"lcsc", "lcsc part", "lcsc_part", "jlcpcb", "jlc"})) {
+                    q.lcsc_pn = val;
+                } else if (q.digikey_pn.empty() &&
+                           is_property_alias(klow, {"digikey", "digi-key", "digikey_pn", "dk",
+                                                    "digikey part number"})) {
+                    q.digikey_pn = val;
+                } else if (q.mouser_pn.empty() &&
+                           is_property_alias(klow, {"mouser", "mouser_pn", "mouser part number"})) {
+                    q.mouser_pn = val;
+                } else if (q.datasheet_url.empty() && klow == "datasheet") {
+                    q.datasheet_url = val;
+                }
+            }
+        }
+    }
+
+    if (const auto passive = parse_passive_value(q.value, fp.reference)) {
+        if (q.inferred_role == PartRole::Unknown) q.inferred_role = passive->role;
+        q.nominal_resistance_ohm = passive->resistance_ohm;
+        q.nominal_capacitance_f = passive->capacitance_f;
+        q.nominal_inductance_h = passive->inductance_h;
+    }
+
+    const std::string ref = trim_ascii(fp.reference);
+    if (!ref.empty()) q.references.push_back(ref);
+    return q;
+}
+
 std::vector<PartQueryKey> extract_board_part_queries(const KiCadPcb& pcb) {
     std::map<std::string, PartQueryKey> dedup;
 
     for (const auto& fp : pcb.footprints) {
-        PartQueryKey q;
-        q.value = trim_ascii(fp.value);
-        q.footprint_name = trim_ascii(fp.library_id);
-        q.package_hint = infer_package_hint(q.footprint_name);
-        q.inferred_role = infer_part_role(fp.reference, q.value, q.footprint_name);
-
-        // Extract custom properties from matching KiCadSExpr footprint node when present.
-        if (pcb.root.is_list && fp.top_level_index < pcb.root.items.size()) {
-            const KiCadSExpr& node = pcb.root.items[fp.top_level_index];
-            if (node.is_list && (node.head() == "footprint" || node.head() == "module")) {
-                for (const auto* pn : node.find_all("property")) {
-                    if (pn->size() < 3 || pn->items[1].is_list || pn->items[2].is_list) continue;
-                    const std::string klow = lower_ascii_str(trim_ascii(pn->items[1].atom));
-                    const std::string val = trim_ascii(pn->items[2].atom);
-                    if (val.empty() || val == "~") continue;
-                    if (q.mpn.empty() &&
-                        is_property_alias(klow, {"mpn", "mfr_part", "manufacturer_part_number",
-                                                 "manufacturer part number", "partnumber",
-                                                 "part_number", "pn", "mnp"})) {
-                        q.mpn = val;
-                    } else if (q.manufacturer.empty() &&
-                               is_property_alias(klow, {"manufacturer", "mfr", "mf", "vendor", "manf"})) {
-                        q.manufacturer = val;
-                    } else if (q.lcsc_pn.empty() &&
-                               is_property_alias(klow, {"lcsc", "lcsc part", "lcsc_part", "jlcpcb", "jlc"})) {
-                        q.lcsc_pn = val;
-                    } else if (q.digikey_pn.empty() &&
-                               is_property_alias(klow, {"digikey", "digi-key", "digikey_pn", "dk",
-                                                        "digikey part number"})) {
-                        q.digikey_pn = val;
-                    } else if (q.mouser_pn.empty() &&
-                               is_property_alias(klow, {"mouser", "mouser_pn", "mouser part number"})) {
-                        q.mouser_pn = val;
-                    } else if (q.datasheet_url.empty() && klow == "datasheet") {
-                        q.datasheet_url = val;
-                    }
-                }
-            }
-        }
-
-        if (const auto passive = parse_passive_value(q.value, fp.reference)) {
-            if (q.inferred_role == PartRole::Unknown) q.inferred_role = passive->role;
-            q.nominal_resistance_ohm = passive->resistance_ohm;
-            q.nominal_capacitance_f = passive->capacitance_f;
-            q.nominal_inductance_h = passive->inductance_h;
-        }
-
+        PartQueryKey q = extract_footprint_part_query(pcb, fp);
         const std::string ref = trim_ascii(fp.reference);
         const std::string ckey = canonical_part_key(q);
         auto it = dedup.find(ckey);
         if (it == dedup.end()) {
-            if (!ref.empty()) q.references.push_back(ref);
             dedup.emplace(ckey, std::move(q));
         } else {
             PartQueryKey& existing = it->second;
@@ -1277,6 +1335,36 @@ std::optional<double> PartThermalElectricalRecord::derated_power_limit_w(double 
     const auto factor = derated_limit_at(temp_c);
     if (!factor) return std::nullopt;
     return (*max_power_w.value) * (*factor);
+}
+
+std::optional<double> PartThermalElectricalRecord::capacitance_at_dc_bias_f(double dc_voltage_v) const {
+    const auto& pts = dc_bias_capacitance.points;
+    if (pts.empty() || !std::isfinite(dc_voltage_v)) return std::nullopt;
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        if (!std::isfinite(pts[i].dc_voltage_v) || !std::isfinite(pts[i].capacitance_f) ||
+            pts[i].dc_voltage_v < 0.0 || pts[i].capacitance_f < 0.0) {
+            return std::nullopt;
+        }
+        if (i > 0 && pts[i].dc_voltage_v <= pts[i - 1].dc_voltage_v) {
+            return std::nullopt;
+        }
+    }
+    const double abs_v = std::abs(dc_voltage_v);
+    if (abs_v < pts.front().dc_voltage_v - 1e-12 || abs_v > pts.back().dc_voltage_v + 1e-12) {
+        return std::nullopt;
+    }
+    if (abs_v <= pts.front().dc_voltage_v) return pts.front().capacitance_f;
+    if (abs_v >= pts.back().dc_voltage_v) return pts.back().capacitance_f;
+    for (std::size_t i = 1; i < pts.size(); ++i) {
+        const auto& a = pts[i - 1];
+        const auto& b = pts[i];
+        if (abs_v <= b.dc_voltage_v) {
+            const double t = (abs_v - a.dc_voltage_v) / (b.dc_voltage_v - a.dc_voltage_v);
+            const double c = a.capacitance_f + t * (b.capacitance_f - a.capacitance_f);
+            return std::max(0.0, c);
+        }
+    }
+    return pts.back().capacitance_f;
 }
 
 bool PartThermalElectricalRecord::has_typical_warning() const {
@@ -1355,6 +1443,40 @@ bool validate_part_record(const PartThermalElectricalRecord& record,
             if (pt.derating_factor > record.derating_curve[i - 1].derating_factor + 1e-12) {
                 add_err("derating_curve derating_factor must be monotonically non-increasing at index " +
                         std::to_string(i));
+                ok = false;
+            }
+        }
+    }
+
+    if (!record.dc_bias_capacitance.empty()) {
+        const auto& dcb = record.dc_bias_capacitance;
+        if (dcb.qualification == PartValueQualification::Unknown) {
+            add_err("dc_bias_capacitance requires a known qualification (cannot be omitted or unknown)");
+            ok = false;
+        }
+        if (trim_ascii(dcb.source).empty() &&
+            trim_ascii(record.provenance.datasheet_ref).empty() &&
+            trim_ascii(record.provenance.source_url).empty()) {
+            add_err("dc_bias_capacitance requires a source citation (dc_bias_capacitance.source or provenance citation)");
+            ok = false;
+        }
+        for (std::size_t i = 0; i < dcb.points.size(); ++i) {
+            const auto& pt = dcb.points[i];
+            if (!std::isfinite(pt.dc_voltage_v) || !std::isfinite(pt.capacitance_f)) {
+                add_err("non-finite dc_bias_capacitance point at index " + std::to_string(i));
+                ok = false;
+                continue;
+            }
+            if (pt.dc_voltage_v < 0.0) {
+                add_err("negative dc_voltage_v in dc_bias_capacitance at index " + std::to_string(i));
+                ok = false;
+            }
+            if (pt.capacitance_f < 0.0) {
+                add_err("negative capacitance_f in dc_bias_capacitance at index " + std::to_string(i));
+                ok = false;
+            }
+            if (i > 0 && pt.dc_voltage_v <= dcb.points[i - 1].dc_voltage_v) {
+                add_err("dc_bias_capacitance dc_voltage_v must be strictly increasing at index " + std::to_string(i));
                 ok = false;
             }
         }
@@ -1489,6 +1611,45 @@ std::string PartDataCache::serialize_canonical_json() const {
         append_indent(out, 2);
         append_json_string(out, ckey);
         out += ": {\n";
+
+        // 0. dc_bias_capacitance (only emitted when non-empty to keep existing caches byte-identical)
+        if (!rec.dc_bias_capacitance.empty()) {
+            const auto& dcb = rec.dc_bias_capacitance;
+            append_indent(out, 3);
+            out += "\"dc_bias_capacitance\": {\n";
+            append_indent(out, 4);
+            out += "\"conditions\": ";
+            append_json_string(out, dcb.conditions);
+            out += ",\n";
+            append_indent(out, 4);
+            out += "\"points\": [\n";
+            for (std::size_t i = 0; i < dcb.points.size(); ++i) {
+                append_indent(out, 5);
+                out += "{\"capacitance_f\": ";
+                append_json_number(out, dcb.points[i].capacitance_f);
+                out += ", \"dc_voltage_v\": ";
+                append_json_number(out, dcb.points[i].dc_voltage_v);
+                out += "}";
+                if (i + 1 < dcb.points.size()) out += ",";
+                out += "\n";
+            }
+            append_indent(out, 4);
+            out += "],\n";
+            append_indent(out, 4);
+            out += "\"qualification\": ";
+            append_json_string(out, part_value_qualification_name(dcb.qualification));
+            out += ",\n";
+            append_indent(out, 4);
+            out += "\"source\": ";
+            append_json_string(out, dcb.source);
+            out += ",\n";
+            append_indent(out, 4);
+            out += "\"unit\": ";
+            append_json_string(out, dcb.unit.empty() ? std::string_view("F") : std::string_view(dcb.unit));
+            out += "\n";
+            append_indent(out, 3);
+            out += "},\n";
+        }
 
         // 1. derating_curve
         append_indent(out, 3);

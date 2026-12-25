@@ -1837,6 +1837,64 @@ class TestPartDataFetch(unittest.TestCase):
             "default",
         )
 
+    def test_rated_voltage_and_dc_bias_schema(self) -> None:
+        rec = {
+            "key": {"mpn": "CAP-10V", "value": "10uF", "footprint_name": "C_0603", "package_hint": "0603"},
+            "role": "capacitor",
+            "provenance": {
+                "provider": "manufacturer",
+                "datasheet_ref": "Cap Datasheet p.2",
+                "read_method": "datasheet_answer",
+                "fetched_utc": "2026-12-25T00:00:00Z",
+                "schema_version": 1,
+            },
+            "ratings": {
+                "rated_voltage_v": {"value": 10.0, "qualification": "exact_max", "unit": "V", "conditions": "DC"},
+            },
+            "dc_bias_capacitance": {
+                "qualification": "typical_only",
+                "conditions": "1 kHz, 25 C",
+                "source": "Manufacturer DC bias curve",
+                "unit": "F",
+                "points": [
+                    {"dc_voltage_v": 0.0, "capacitance_f": 10e-6},
+                    {"dc_voltage_v": 5.0, "capacitance_f": 5.5e-6},
+                ],
+            },
+        }
+        self.assertEqual(pdf.validate_part_record(rec), [])
+        cache = pdf.PartDataCache()
+        cache.put(rec)
+        text = cache.serialize_canonical_json()
+        self.assertIn('"rated_voltage_v"', text)
+        self.assertIn('"dc_bias_capacitance"', text)
+        cache2 = pdf.PartDataCache()
+        cache2.load_from_string(text)
+        self.assertEqual(cache2.serialize_canonical_json(), text)
+
+        # Typical-only rated_voltage_v and non-increasing DC bias points are rejected.
+        bad_typ = json.loads(json.dumps(rec))
+        bad_typ["ratings"]["rated_voltage_v"]["qualification"] = "typical_only"
+        self.assertTrue(pdf.validate_part_record(bad_typ))
+
+        bad_pts = json.loads(json.dumps(rec))
+        bad_pts["dc_bias_capacitance"]["points"] = [
+            {"dc_voltage_v": 5.0, "capacitance_f": 5.5e-6},
+            {"dc_voltage_v": 5.0, "capacitance_f": 4.0e-6},
+        ]
+        self.assertTrue(pdf.validate_part_record(bad_pts))
+
+        # Omitted or explicit "unknown" qualification on dc_bias_capacitance is rejected.
+        bad_omit_q = json.loads(json.dumps(rec))
+        del bad_omit_q["dc_bias_capacitance"]["qualification"]
+        errs_omit = pdf.validate_part_record(bad_omit_q)
+        self.assertTrue(any("qualification" in e for e in errs_omit), errs_omit)
+
+        bad_unk_q = json.loads(json.dumps(rec))
+        bad_unk_q["dc_bias_capacitance"]["qualification"] = "unknown"
+        errs_unk = pdf.validate_part_record(bad_unk_q)
+        self.assertTrue(any("qualification" in e for e in errs_unk), errs_unk)
+
 
 if __name__ == "__main__":
     unittest.main()
