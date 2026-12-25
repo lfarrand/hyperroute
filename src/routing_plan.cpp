@@ -6653,7 +6653,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             report.stages.push_back(std::move(srep));
             continue;
         }
-        if (st.kind != PlanStageKind::Verify && detail::router_time_expired(active_options)) {
+        if (st.kind != PlanStageKind::Verify && !(i == 0 && st.kind == PlanStageKind::DiffPairs) && detail::router_time_expired(active_options)) {
             srep.skipped = true;
             srep.executed = false;
             srep.stopped_early = true;

@@ -372,17 +372,17 @@ void GridRouter::plan_directional_escapes(RouteResult& res) {
 void GridRouter::plan_escapes(RouteResult& res) {
     base_wires_ = work_.fixed_wires.size();
     base_vias_ = work_.fixed_vias.size();
-    if (out_of_time()) return;
+    if (deadline_expired()) return;
     if (opt_.escape_lanes && nl_ >= 1) {
         if (!opt_.escape_planner) phase("escape lanes");
         plan_directional_escapes(res);
     }
-    if (out_of_time()) return;
+    if (deadline_expired()) return;
     if (opt_.qfn_underpad_escape && nl_ >= 2) {
         if (!opt_.escape_planner && !opt_.escape_lanes) phase("qfn underpad escape");
         plan_qfn_underpad_escapes(res);
     }
-    if (out_of_time()) return;
+    if (deadline_expired()) return;
     if (!opt_.escape_planner || nl_ < 2) return;
     const detail::StaticChecker checker(b_, opt_);
     std::map<std::string, std::vector<int>> parts;
@@ -396,7 +396,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
     };
     std::vector<Pending> pending;
     for (const auto& [ref, pads] : parts) {
-        if (out_of_time()) return;
+        if (deadline_expired()) return;
         if (pads.size() < kEscapeMinPads) continue;
         Vec2 mid{0, 0};
         Box part_bb;
@@ -482,7 +482,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
         });
         int rank = 0;  // position within the current row
         for (std::size_t i = 0; i < pins.size(); ++i) {
-            if (out_of_time()) return;
+            if (deadline_expired()) return;
             const Pin& pin = pins[i];
             rank = (i > 0 && pins[i - 1].ux == pin.ux && pins[i - 1].uy == pin.uy) ? rank + 1 : 0;
             const bool odd = rank % 2 == 1;
@@ -595,7 +595,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
     std::map<std::string, std::pair<int, int>> per_part;  // part -> (placed, fine pins)
     std::vector<std::string> part_of(lane_count);          // per escape (empty for pre-committed lanes)
     for (auto& pd : pending) {
-        if (out_of_time()) return;
+        if (deadline_expired()) return;
         bool placed = false;
         ++per_part[pd.part].second;
         for (auto& c : pd.options) {
@@ -998,7 +998,7 @@ void GridRouter::plan_qfn_underpad_escapes(RouteResult& res) {
     int candidates_checked = 0;
 
     for (const auto& [ref, pads] : parts) {
-        if (out_of_time()) return;
+        if (deadline_expired()) return;
         if (pads.size() < 6) continue;
         Box part_bb;
         Vec2 mid{0.0, 0.0};

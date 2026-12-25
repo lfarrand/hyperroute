@@ -788,7 +788,7 @@ RouteResult GridRouter::run(long long test_budget) {
     std::vector<std::size_t> smoothed_wire_counts;
     // Smooth while the escapes are still fixed copper of the board: pull-tight then can't
     // straighten an escape's dog-leg away from a path that ends part-way along its stub.
-    if (opt_.cleanup && !out_of_time() && !live_stop_requested()) {
+    if (opt_.cleanup && !deadline_expired() && !live_stop_requested()) {
         phase("smoothing");
         std::vector<uint8_t> skip_smooth;
         if (!net_guide_.empty()) {
@@ -803,8 +803,8 @@ RouteResult GridRouter::run(long long test_budget) {
             if (!any_guided) skip_smooth.clear();
         }
         std::function<bool()> smooth_stop;
-        if (has_deadline_ || opt_.cancel || opt_.live_view || opt_.live_stop_source) {
-            smooth_stop = [this]() { return out_of_time() || live_stop_requested(); };
+        if (has_deadline_ || opt_.live_view || opt_.live_stop_source) {
+            smooth_stop = [this]() { return deadline_expired() || live_stop_requested(); };
         }
         smoothed = detail::pull_tight(b_, res, opt_, skip_smooth.empty() ? nullptr : &skip_smooth, smooth_stop);
         if (smoothed > 0) note(res, "pull-tight straightened " + std::to_string(smoothed) + " wires");
