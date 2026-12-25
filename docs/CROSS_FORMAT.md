@@ -66,12 +66,28 @@ Each command checks:
 2. Canonical geometry at source precision: 4 copper layers, board outline, interior cutout, bottom-side mirrored `U2` pads, exact pad-pair gaps, effective rules, locked `SIG_LOCKED` copper, blind `0..1` via spans, and per-part watts (`W`).
 3. Headless routing, preserved locked copper, exact clearance verification (`verify_routes`), independent copper connectivity (`check_copper_connected`), and lossless `.ses` write and re-read net and layer identity (`verify_ses_roundtrip`).
 
+## Return a routed session to Altium Designer and Cadence Allegro
+
+Before you import a routed `.ses` file into Altium Designer or Cadence Allegro, run the deterministic target compatibility check (Plan Item 313):
+
+```bash
+hyperroute --input out/altium.ses --check-ses-target altium --report out/altium_compat.json
+hyperroute --input out/allegro.ses --check-ses-target allegro --report out/allegro_compat.json
+```
+
+The checker verifies every session section, unit, padstack shape, via span, wire primitive, layer name, and net or padstack identifier against the documented import list of the target tool:
+
+- **Altium Designer (`altium`):** accepts `(session ...)`, `(base_design ...)`, `(routes ...)` with `um`/`mm`/`mil`/`inch` resolution, standard parser metadata, centered uniform circular through or contiguous blind padstacks (`(attach off)`), straight `(wire (path ...))` tracks, declared `(via ...)` instances, and Altium layer names (`TopLayer`, `MidLayer1..30`, `InternalPlane1..16`, `BottomLayer`). Reports dropped or rejected sections (`placement`, `was_is`, `keepout`, `class`, `teardrop`), `(polyline_path ...)`, wire `(type ...)`, curved or area wires (`arc`, `curve`, `polygon`, `window`), buried-only or non-contiguous or non-circular padstacks, and invalid identifiers with exit code `3`.
+- **Cadence Allegro / OrCAD (`allegro`):** accepts the route-only `specctra_in` subset with `um`/`mm`/`cm`/`mil`/`inch` resolution, centered uniform circular multi-layer padstacks matching `PADPATH` identifiers, `(wire (path ...))` or `(wire (polyline_path ...))`, standard wire `(type ...)` qualifiers, declared `(via ...)` instances, and uppercase ASCII ETCH subclass names (`[A-Z][A-Z0-9_-]*`). Reports dropped sections (`placement`, `was_is`, `keepout`, `class`, `teardrop`), curved or area wires, unsupported padstacks or extensions, and net or padstack names with `/` or invalid delimiters with exit code `3`.
+
+See [Return a routed session to Altium Designer and Cadence Allegro](USER_GUIDE.md#return-a-routed-session-to-altium-designer-and-cadence-allegro) for the documented vendor menu paths, the full feature matrix, and the step-by-step import and post-import DRC verification procedures.
+
 ## Unavailable external checks
 
 The CI and headless suite runs with zero external editor installations. The following external vendor checks are unavailable and are not claimed:
 
-- Live Altium Designer DRC and native `.PcbDoc` write-back verification.
-- Live Cadence Allegro PCB Editor DRC and native `.brd` write-back verification.
+- Live Altium Designer Specctra import (`File > Import > Specctra Design` / `.rte`), DRC, and native `.PcbDoc` write-back verification.
+- Live Cadence Allegro PCB Editor Specctra import (`File > Import > Router` / `specctra_in`), DRC, and native `.brd` write-back verification.
 - Independent third-party CAM Gerber manufacturing sign-off.
 
 KiCad 10.0.9 DRC regression checks on the 29-board corpus remain the separate control for existing DSN and KiCad paths.

@@ -3051,7 +3051,7 @@ item's work can be done on a cloud machine.
 | 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | done 2026-12-22 |
 | 311 | Resolve the three open differences in the KiCad 11 report | VM, Lee | bench sweeps, tools/kicad_roundtrip.py, docs |  | open |
 | 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | done 2026-12-25 |
-| 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | open |
+| 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | in progress |
 | 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | done 2026-12-25 |
 | 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
 | 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | open |
@@ -3407,7 +3407,7 @@ than a wave has items, take them in the order the wave lists them.
     - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 312 -->
     <!-- 313 -->
-    - **313** Return a routed session to Altium and Allegro through their Specctra import.
+    - **313** Return a routed session to Altium and Allegro through their Specctra import (in progress).
     <!-- 314 -->
     <!-- 315 -->
     <!-- 316 -->
@@ -4024,7 +4024,7 @@ flowchart LR
     i311["311 Resolve the three open differences in the KiCad 11 report"]
     %% 312
     %% 313
-    i313["313 Return a routed session to Altium and Allegro through their Specctra import"]
+    i313["313 Return a routed session to Altium and Allegro through their Specctra import (in progress)"]
     %% 314
     %% 315
     %% 316
@@ -17217,7 +17217,9 @@ An inner layer and an outer layer of the same length have different delays.
 
 ### 313. Return a routed session to Altium and Allegro through their Specctra import
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25).** Added the modular target compatibility checker (`include/kr/ses_import_compat.hpp`, `src/ses_import_compat.cpp`), the `--check-ses-target altium|allegro` CLI mode, six registered `ses.import_*` finding codes in `src/finding_groups.cpp`, Catch2 tests in `tests/test_ses_import_compat.cpp` (including clean end-to-end routed sessions from `tests/fixtures/cross_format/{altium,allegro}`), and ASD-STE100 step-by-step import and verification procedures in `docs/USER_GUIDE.md` and `docs/CROSS_FORMAT.md`. Live import and native DRC checks in licensed Altium Designer and Cadence Allegro remain open and are explicitly disclosed in both guides and in the JSON report (`"live_vendor_verified": false`).
 
 **Why.** HyperRoute reads Altium and Allegro boards and writes a Specctra session. Pull request #368 leaves native writers out.
 Both tools can import a session file, so a native writer is possibly not necessary.

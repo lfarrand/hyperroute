@@ -3460,7 +3460,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `thermal_contact.gap_blocked`, `thermal_contact.zero_overlap`, `thermal_contact.partial_overlap`, `thermal_contact.unconfirmed`, `thermal_contact.uncertain_geometry`, `thermal_contact.curve_extrapolated`, `thermal_contact.airflow_deferred`, `thermal_contact.lumped_chassis_limit`, `thermal_contact.invalid_parameter`, `thermal_contact.invalid_units`, `thermal_contact.missing_target`, `thermal_dc_solver` | The heat path is bad or not known, so a part can become too hot. |
 | `assembly.unassessed`, `position.unassessed`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, position or connection can stay on the board. |
 | `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `preflight.dsn-clearance-override`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
-| `input.fills`, `input.geometry`, `input.invalid`, `input.locks`, `input.materials`, `input.nets`, `input.read`, `input.spans`, `input.units`, `preflight.outline`, `preflight.pad-count`, `preflight.rules`, `preflight.stack`, `verify.input`, `verdict.board_digest_mismatch`, `operation.failed`, `output.clearance_broken`, `output.write`, `ses.clearance_broken`, `ses.inspection_only`, `ses.invalid_identifier`, `ses.lossy_mapping`, `ses.parse_error`, `ses.stale_supplement`, `ses.unsupported_constraint`, `ses.unsupported_via` | The program stopped or did not use a part of the input. The state of the board is not known. |
+| `input.fills`, `input.geometry`, `input.invalid`, `input.locks`, `input.materials`, `input.nets`, `input.read`, `input.spans`, `input.units`, `preflight.outline`, `preflight.pad-count`, `preflight.rules`, `preflight.stack`, `verify.input`, `verdict.board_digest_mismatch`, `operation.failed`, `output.clearance_broken`, `output.write`, `ses.clearance_broken`, `ses.inspection_only`, `ses.invalid_identifier`, `ses.lossy_mapping`, `ses.parse_error`, `ses.stale_supplement`, `ses.unsupported_constraint`, `ses.unsupported_via`, `ses.import_parse_error`, `ses.import_dropped_section`, `ses.import_unsupported_wire`, `ses.import_unsupported_via`, `ses.import_unsupported_resolution`, `ses.import_invalid_identifier` | The program stopped or did not use a part of the input. The state of the board is not known. |
 
 ### Quality or cost
 
@@ -3809,6 +3809,12 @@ or `status` field is an explanation and has no row.
 | [`ses.lossy_mapping`](troubleshooting/changed-nets-after-import.md) | A session file cannot identify each layer, net and pad correctly. | Supplied facts, layers, resolution, unresolved pins and duplicate names. | Correct the pins or names that the reason gives. |
 | [`ses.invalid_identifier`](troubleshooting/changed-nets-after-import.md) | A layer, net or via padstack name is empty or contains a quotation mark, or a via diameter is not valid. | Each name that the session must contain, and the via diameter. | Change the name or correct the padstack in the source design. |
 | [`ses.unsupported_via`](troubleshooting/rule-not-supported.md) | A session file cannot contain this via. | Padstack index and backdrill layers. | Use a defined via without a backdrill. |
+| [`ses.import_parse_error`](troubleshooting/rule-not-supported.md) | The session file has invalid syntax or lacks a required header or section. | Root `(session ...)`, `(base_design ...)`, `(routes ...)`, and `(network_out ...)` structure. | Make the session file again from a valid routing run. |
+| [`ses.import_dropped_section`](troubleshooting/rule-not-supported.md) | The target tool import drops a session section such as `(placement ...)`, `(was_is ...)`, `(keepout ...)`, or `(class ...)`. | Top-level, `(routes ...)`, `(parser ...)`, `(library_out ...)`, and `(network_out ...)` sections against the accepted list of the target tool. | Remove the unsupported section, or apply placement, pin swaps, and rules in the target tool directly. |
+| [`ses.import_unsupported_wire`](troubleshooting/rule-not-supported.md) | A wire uses a primitive or extension outside the accepted list of the target tool, such as `(arc ...)`, `(curve ...)`, `(polygon ...)`, `(teardrop ...)`, or `(polyline_path ...)` on Altium. | Wire geometry keywords, width, coordinate pairs, and wire extensions. | Replace the unsupported wire with straight `(path ...)` segments and remove unsupported wire extensions. |
+| [`ses.import_unsupported_via`](troubleshooting/rule-not-supported.md) | A via or padstack uses a shape, span, extension, or undeclared reference outside the accepted list of the target tool. | Padstack circular shapes, offsets, uniform diameters, layer count, span contiguity, `(attach off)`, and declared padstack names. | Use centered circular multi-layer padstacks declared in `(library_out ...)` and remove backdrill or microvia extensions. |
+| [`ses.import_unsupported_resolution`](troubleshooting/rule-not-supported.md) | The `(resolution ...)` unit or scale value is outside the accepted list of the target tool. | Unit name and positive finite scale number. | Use `um`, `mm`, `mil`, or `inch` (or `cm` for Allegro) with a finite positive scale value. |
+| [`ses.import_invalid_identifier`](troubleshooting/rule-not-supported.md) | A session, base design, layer, net, or padstack name breaks the identifier rules of the target tool. | ASCII characters, Altium layer names, Allegro uppercase ETCH subclass names, and forbidden delimiters. | Rename the layer, net, or padstack in the source design before you export and route the board. |
 | [`ses.parse_error`](troubleshooting/no-route.md) | The program could not read the session that it wrote. | Result of the second read of the session text. | Keep the input and the reason, and report a program error. |
 | [`vmin.pin_undervoltage`](troubleshooting/more-drc-errors.md) | The voltage at a power pin is below its minimum. | Lowest source voltage less the supply drop and the return drop, against the pin minimum. | Decrease the resistance of the supply and return paths. |
 | [`vmin.kelvin_sense_resistance`](troubleshooting/more-drc-errors.md) | A Kelvin sense connection has too much resistance. | Copper resistance between the reference pad and the sense pin against the limit. | Make the sense trace shorter or wider. |
@@ -4648,3 +4654,98 @@ infinite reference planes and ignores solder mask and nearby shielding tracks.
 Without a stackup or reference plane, `Kb` is `null`. If you declare
 `max_backward_coupling` on a board without a stackup, the check emits
 `parallel-run.unassessed` and never gives a pass.
+
+## Return a routed session to Altium Designer and Cadence Allegro
+
+HyperRoute reads native Altium Designer (`.PrjPcb` and `.PcbDoc`) and Cadence Allegro (`.brd` with optional Extracta `.txt` supplement) boards and writes a Specctra session (`.ses`).
+Before you import a `.ses` file into Altium Designer or Cadence Allegro, run the target compatibility check:
+
+```bash
+hyperroute --input routed.ses --check-ses-target altium --report altium_compat.json
+hyperroute --input routed.ses --check-ses-target allegro --report allegro_compat.json
+```
+
+The command reads the session file, checks every section, padstack, wire, via, unit, and identifier against the documented accepted list of the target tool, and writes a JSON report.
+Exit code `0` means that the check found no unsupported feature (`"compatible": true`).
+Exit code `3` means that the target import drops, alters, or rejects one or more features (`"compatible": false`).
+Read each entry in `issues` for the code (`ses.import_*`), disposition (`dropped`, `altered`, or `rejected`), feature name, line number, object, and reason.
+
+### Verification status
+
+**Live import verification in licensed Altium Designer and Cadence Allegro has not been run yet.**
+The report always sets `"live_vendor_verified": false` until a user completes and files a live import and native DRC check in each licensed tool.
+If a live import drops routed copper or changes a net assignment, stop and file the evidence so the project can open a native writer item.
+
+### Documented vendor import paths and primary sources
+
+- **Altium Designer** (Altium Designer Technical Documentation, *Ensuring PCB Readiness for Specctra-compatible Routers* and *Specctra Design* Import/Export pages on `altium.com/documentation`):
+  - Export from the PCB editor: **File > Export > Specctra Design** (`*.dsn`), or add a **Specctra Design PCB** output in an `.OutJob` file.
+  - Import into the active PCB editor document: **File > Import > Specctra Design** (or **Specctra Route** `*.rte` through the **File > Import** dialog with the default Specctra extension enabled).
+  - **File extension note:** Official Altium Designer documentation names Specctra Design (`*.dsn`) and Specctra Route (`*.rte`) files. Verify whether your Altium Designer release accepts `.ses` directly in the import dialog or requires a `.rte` route file.
+- **Cadence Allegro / OrCAD PCB Editor** (Cadence *SPECCTRA Design Language Reference* and Allegro PCB Editor `specctra_in` command reference):
+  - Export: **File > Export > Router** (or Allegro router interface export) to write the `.dsn` file.
+  - Import: **File > Import > Router** (or **File > Import > SPECCTRA** in earlier releases), or run `specctra_in` in the Allegro command console.
+  - Ensure `PADPATH` and `PSMPATH` resolve every via padstack name that `(library_out ...)` and `(network_out ...)` reference.
+
+### Accepted and rejected Specctra session features
+
+| Session feature | Altium Designer (`altium`) | Cadence Allegro (`allegro`) | Finding code when violated |
+| --- | --- | --- | --- |
+| `(session <name> ...)` and `(base_design <name>)` | Accepted (required, valid ASCII names) | Accepted (required, valid ASCII names) | `ses.import_parse_error`, `ses.import_invalid_identifier` |
+| `(routes (resolution <unit> <value>))` | Accepted: `um`, `mm`, `mil`, `inch` with positive finite scale; rejects `cm` | Accepted: `um`, `mm`, `cm`, `mil`, `inch` with positive finite scale | `ses.import_unsupported_resolution` |
+| `(parser ...)` metadata | Accepted: `host_cad`, `host_version`, `string_quote "`, `space_in_quoted_tokens`, `case_sensitive`, `constant` | Accepted: same standard parser metadata | `ses.import_dropped_section`, `ses.import_invalid_identifier` |
+| `(placement ...)` component moves | Dropped (open PCB placement stays unchanged) | Dropped without separate placement back-annotation | `ses.import_dropped_section` |
+| `(was_is ...)` pin and gate swaps | Dropped (no schematic back-annotation) | Dropped without separate schematic ECO / `.wi` back-annotation | `ses.import_dropped_section` |
+| Extra sections (`keepout`, `class`, `rule`, `plane`, `supply_pin`, `teardrop`) | Dropped | Dropped | `ses.import_dropped_section` |
+| `(library_out (padstack ...))` shapes | Accepted: centered uniform circular shapes across 2 or more contiguous copper layers (through or blind), `(attach off)` | Accepted: centered uniform circular shapes across 2 or more copper layers, `(attach off)`, matching `PADPATH` names | `ses.import_unsupported_via` |
+| Buried-only vias, skip-layer spans, single-layer padstacks, non-circular/offset/non-uniform padstacks, `(microvia ...)`, `(backdrill ...)`, wildcard layers (`signal`, `power`, `pcb`) | Rejected or altered | Rejected or altered (buried-only padstacks are accepted on Allegro when defined in `PADPATH`) | `ses.import_unsupported_via` |
+| `(wire (path <layer> <width> x1 y1 ...))` | Accepted | Accepted | `ses.import_unsupported_wire` |
+| `(wire (polyline_path ...))` and `(type ...)` wire qualifiers | Dropped / rejected | Accepted (`type` must be `normal`, `route`, `fix`, `protect`, or `shove_fixed`) | `ses.import_unsupported_wire` |
+| Curved or area wires (`arc`, `curve`, `qarc`, `polygon`, `rect`, `circle`, `window`) and wire extensions (`teardrop`, `clearance_class`, `attr`) | Dropped or altered | Dropped or altered | `ses.import_unsupported_wire` |
+| `(via <padstack> x y)` | Accepted only when `<padstack>` is declared in `(library_out ...)` with no extra via extensions | Accepted only when `<padstack>` is declared in `(library_out ...)` with no extra via extensions | `ses.import_unsupported_via` |
+| Copper layer names | Must use Altium names: `TopLayer`, `BottomLayer`, `MidLayer1`..`MidLayer30`, `InternalPlane1`..`InternalPlane16` | Must use uppercase ASCII ETCH names (`[A-Z][A-Z0-9_-]*`, 1 to 31 characters) | `ses.import_invalid_identifier` |
+| Net and padstack identifiers | ASCII without whitespace, quotes, parentheses, backslashes, or wildcards (padstack names also forbid `/`; net names also forbid `:`, `[`, `]`) | Same as Altium, and net names must not contain `/` | `ses.import_invalid_identifier` |
+
+### Procedure for Altium Designer
+
+1. Keep an unmodified copy of the source `.PrjPcb` and `.PcbDoc` files.
+2. Route the board and write the session file:
+   ```bash
+   hyperroute --input board.PrjPcb --cross-format-report out/altium.json --output out/altium.ses
+   ```
+3. Run the Altium session compatibility check and confirm exit code `0`:
+   ```bash
+   hyperroute --input out/altium.ses --check-ses-target altium --report out/altium_compat.json
+   ```
+   Do not continue if exit code is not `0`. Resolve each reported issue first.
+4. Open the original unrouted `.PcbDoc` in Altium Designer. Confirm that the Specctra feature is enabled in your installation.
+5. Select **File > Import > Specctra Design** (or the Specctra Route `.rte` import entry in **File > Import**). Select `out/altium.ses` (or the `.rte` copy if your Altium release filters strictly on `.rte`).
+6. Confirm that all component positions stay unchanged and that every copper layer matches the layer stackup.
+7. Repour all polygon pours (**Tools > Polygon Pours > Repour All**).
+8. Run **Tools > Design Rule Check** with all project rules enabled, and verify:
+   - zero new clearance, width, annular ring, or hole DRC violations;
+   - zero unrouted nets compared with `out/altium.json`;
+   - zero changed net assignments on any pad or track.
+9. Save the DRC report, the Altium Designer version string, and the input/output hashes to file live verification evidence for Plan Item 313.
+
+### Procedure for Cadence Allegro / OrCAD PCB Editor
+
+1. Keep an unmodified copy of the source `.brd` file and optional Extracta `.txt` supplement.
+2. Route the board and write the session file:
+   ```bash
+   hyperroute --input board.brd --input-supplement board.extracta.txt --cross-format-report out/allegro.json --output out/allegro.ses
+   ```
+3. Run the Allegro session compatibility check and confirm exit code `0`:
+   ```bash
+   hyperroute --input out/allegro.ses --check-ses-target allegro --report out/allegro_compat.json
+   ```
+   Do not continue if exit code is not `0`. Resolve each reported issue first.
+4. Open the original matching `.brd` database in Cadence Allegro or OrCAD PCB Editor. Confirm that `PADPATH` and `PSMPATH` contain every via padstack name listed in `out/allegro.ses`.
+5. Run **File > Import > Router** (or enter `specctra_in` in the command console) and select `out/allegro.ses`.
+6. Inspect the Allegro import log for unresolved padstacks, skipped wires, or dropped sections.
+7. Update all dynamic copper shapes (**Display > Status > Update to Smooth**).
+8. Run **Tools > Update DRC** and **Tools > Quick Reports > Netlist / Unconnected Pins Report**, and verify:
+   - zero new Constraint Manager spacing, physical, or via-span DRC violations;
+   - zero unexpected unconnected pins compared with `out/allegro.json`;
+   - zero changed net names or component placements.
+9. Save the Allegro version string, `specctra_in` log, DRC report, and input/output hashes to file live verification evidence for Plan Item 313.

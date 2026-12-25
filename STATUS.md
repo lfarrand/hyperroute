@@ -10,13 +10,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 136.
 
-- In progress: 28.
+- In progress: 29.
 
-- Open: 108.
+- Open: 107.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 313 is `in progress`. HyperRoute now checks a Specctra `.ses` file against the documented import feature list of Altium Designer or Cadence Allegro through `--check-ses-target altium|allegro` (`include/kr/ses_import_compat.hpp`, `src/ses_import_compat.cpp`) and reports each dropped, altered, or rejected feature with its finding code (`ses.import_*`), line number, and object. `docs/USER_GUIDE.md` and `docs/CROSS_FORMAT.md` now give the documented import paths, feature matrix, and step-by-step verification procedures. Live import and native DRC verification in licensed Altium Designer and Cadence Allegro have not been run yet and remain open. Default routing did not change.
 
 **25 December 2026.** Item 305 is `done 2026-12-25`. The placer calculates the exact outward normal on curved `Edge.Cuts` outlines (`gr_arc` and `gr_circle`) and aligns each connector mating face outward or to the nearest permitted angle.
 It uses a recessed edge only when the recess opening is strictly wider than the connector body plus the plug clearance (2.0 mm by default) with a free straight path to the outside.
@@ -1677,7 +1679,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 312 -->
     <!-- 313 -->
-    - **313** Return a routed session to Altium and Allegro through their Specctra import.
+    - **313** Return a routed session to Altium and Allegro through their Specctra import (in progress).
     <!-- 314 -->
     <!-- 315 -->
     <!-- 316 -->
