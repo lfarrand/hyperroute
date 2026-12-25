@@ -193,6 +193,8 @@ Vec2 gap_position(const CopperPiece& a, const CopperPiece& b) {
     return pa + (pb - pa) * std::clamp(0.5 * (best + radius(a) - radius(b)) / best, 0.0, 1.0);
 }
 
+}  // namespace
+
 bool on_copper_layer(const KiCadSExpr& node) {
     const auto is_copper = [](std::string_view name) { return name.ends_with(".Cu"); };
     if (const auto* layer = node.find("layer"); layer && layer->size() > 1) return is_copper(layer->atom_at(1));
@@ -202,6 +204,8 @@ bool on_copper_layer(const KiCadSExpr& node) {
     }
     return false;
 }
+
+namespace {
 
 // Copper that is not a track, an arc, a via, a pad or a zone.
 int count_copper_graphics(const KiCadSExpr& root) {

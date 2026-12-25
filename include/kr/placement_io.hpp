@@ -93,6 +93,9 @@ struct PlacementCourtyard {
     std::vector<std::vector<Vec2>> polygons_world;  // extracted closed polygon rings
     Box bbox_um;                                    // union bounding box of courtyard primitives
     double line_width_um = 0.0;                     // widest line of the drawing
+    // A closed mark can coexist with an open outline. Keep the unmatched strokes
+    // separate so the panel audit can use their bounds without changing other checks.
+    std::vector<std::vector<Vec2>> open_polylines_world;
 
     bool empty() const { return shapes_world.empty() && polygons_world.empty() && bbox_um.empty(); }
 };

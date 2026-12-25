@@ -26,6 +26,9 @@ struct ExactPadGeom {
     bool unverified = false;
 };
 std::map<const KiCadPad*, ExactPadGeom> exact_pad_geometry(const KiCadPcb& pcb);
+bool on_copper_layer(const KiCadSExpr& node);
+// Return false for a drawing that has no exact representation.
+bool copper_graphic_shapes(const KiCadSExpr& item, const KiCadFootprint* fp, std::vector<Shape>& shapes);
 
 // The copper of a trapezoid pad in the board frame. As in KiCad, the first number of rect_delta makes the left side
 // longer (-X) and the second number makes the bottom side longer (+Y). `pad_node` can be null.

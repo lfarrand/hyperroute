@@ -539,6 +539,7 @@ void build_courtyard_from_primitives(const std::vector<std::vector<Vec2>>& open_
             }
         }
     }
+    cy.open_polylines_world = std::move(chained.open_polylines);
 }
 
 std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSExpr* pad_node,

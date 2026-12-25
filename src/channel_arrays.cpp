@@ -1619,6 +1619,10 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
             }
             for (const auto& ko : board.keepouts) {
                 if (!keepout_applies_to_part(ko, part)) continue;
+                if (const auto hit = ko.panel_overlap(part)) {
+                    if (*hit) return false;
+                    continue;
+                }
                 const auto poly = keepout_polygon(ko);
                 if (box_hits_keepout(cw, ko, poly)) return false;
                 for (const auto& pin : part.pins) {

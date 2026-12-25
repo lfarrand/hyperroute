@@ -77,6 +77,7 @@ add_library(kr_core STATIC
   src/pick_and_place_audit.cpp
   src/assembly_placement_audit.cpp
   src/commutation_loop.cpp
+  src/panel.cpp
   src/board_audit.cpp
   src/outline_shapes.cpp
   src/fab_profile_audit.cpp

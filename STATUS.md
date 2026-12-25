@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 237.
+- Done: 238.
 
-- Not done: 162.
+- Not done: 161.
 
 - In progress: 20.
 
-- Open: 142.
+- Open: 141.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 268 adds a [panel profile](docs/USER_GUIDE.md#check-panel-clearance) to the C++ interface.
+A score line reserves its full length. Tabs reserve only the specified locations.
+The audit lists conflicts with the separation areas, rails, adjacent boards and panel fiducials.
+An open outline and a closed mark on the same drawing use the bounds of both.
+Without a profile, the panel checks are off.
 
 **24 December 2026.** Item 388 is done. Opt-in IC datasheet layouts routed all 160 connections
 on 12 synthetic boards from three real datasheets. KiCad 10.0.9 found only new reference-field
@@ -1542,7 +1548,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **266** Check equal track entry at the two pads of a small passive part.
     <!-- 267 -->
     <!-- 268 -->
-    - **268** Reserve panel edges and fiducials before placement and routing.
     <!-- 269 -->
     - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->

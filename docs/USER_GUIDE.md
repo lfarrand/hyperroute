@@ -2670,6 +2670,35 @@ The tool rejects the files also if the supplier does not confirm the limit. This
 
 The hashes find accidental changes. The manifest has no signature, so it cannot prove who made the package.
 
+## Check panel clearance
+
+Use the C++ interface in `include/kr/panel.hpp`. Get the dimensions from the panel supplier.
+Use micrometres and the same origin as the KiCad board. Y increases down the page.
+
+1. Set `PanelProfile::separation` to `PanelVScore` or `PanelTabs`.
+   For each V-score, give the two ends of a horizontal or vertical line.
+   For each tab, give the rectangle that the tab occupies.
+   Use the minimum X and Y first. Set `copper_gap_um` and `part_gap_um` for the selected method.
+   A gap extends all four sides of the rectangle or line. Both gaps must be positive for V-score.
+2. Give the rectangles for the rails and adjacent boards. For each panel fiducial, give its centre
+   and half the width of the square that must stay clear. Include all supplier margins.
+   These locations are for the panel maker. A mark already on the board counts as copper.
+3. Call `add_panel_keepouts(placer_board, profile)` once before placement.
+   Call `add_panel_keepouts(board, profile)` once before routing. Both calls convert Y for you.
+   The placer checks the body and pad bounds separately. The router applies its usual copper
+   clearance to the reserved area on each layer.
+4. Set `BoardAuditOptions::panel_profile` to the same profile. Call `audit_board` on the saved board
+   after you fill the zones. Read `panel.conflicts` and `panel.unchecked` in the JSON report.
+   The HTML report gives both lists under **Panel clearance**. Feature numbers start at zero.
+
+Contact with a reserved area is a conflict. The audit uses the fabrication drawing of the part.
+If the drawing is absent, it uses the courtyard on the side of the part.
+If both are absent, check the part by hand. Also check each item in `unchecked`.
+For an open outline, the audit checks the rectangle around all strokes and closed marks.
+This rectangle can include empty space. Check the drawing before you move the part.
+The audit checks the saved fill and uses an outer bound for curved tracks.
+It does not change the board verdict. Without a profile, the report has no panel section.
+
 ## Check vertical tool access
 
 Supply the board and its adjacent KiCad project. Select one side for each check.

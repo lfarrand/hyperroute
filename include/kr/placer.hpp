@@ -58,6 +58,8 @@ enum class PlacerKeepoutKind {
     FootprintForbid,
     Cutout,
     Antenna,
+    PanelBody,
+    PanelCopper,
 };
 const char* placer_keepout_kind_name(PlacerKeepoutKind kind);
 
@@ -134,6 +136,9 @@ struct PlacerKeepout {
     std::vector<Vec2> polygon_um;  // If >= 3 points, polygon is used; otherwise box_um is used.
     std::vector<std::vector<Vec2>> cutouts_um;  // A part that is in one of these does not collide.
     Box box_um{0.0, 0.0, 0.0, 0.0};
+
+    // An ordinary keepout uses the courtyard and pin checks at the call site.
+    std::optional<bool> panel_overlap(const PlacerPart& part) const;
 
     static PlacerKeepout from_box(std::string keepout_name, const Box& box,
                                   PlacerKeepoutKind keepout_kind = PlacerKeepoutKind::FootprintForbid,
