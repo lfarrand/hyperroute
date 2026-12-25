@@ -6230,3 +6230,87 @@ TEST_CASE("item366: routing plan serializes, validates, executes and rolls back 
     const auto mm_rep = runner.run(board, mismatch_plan);
     CHECK(has_error_at(mm_rep.validation_errors, "stages[0].params.groups[0]", "matching mode"));
 }
+
+TEST_CASE("RouteStageParams inherits CLI wide_batch and max_iterations unless explicit in JSON",
+          "[routing_plan][handover]") {
+    const std::string implicit_json = R"({
+        "schema_version": 1,
+        "stages": [
+            {"id": "route_main", "stage": "route", "enabled": true, "params": {}}
+        ]
+    })";
+    const PlanParseResult parsed_imp = parse_routing_plan_json(implicit_json);
+    REQUIRE(parsed_imp.ok);
+    REQUIRE(parsed_imp.plan.stages.size() == 1);
+    const auto& rp_imp = std::get<RouteStageParams>(parsed_imp.plan.stages[0].params);
+    CHECK_FALSE(rp_imp.wide_batch_explicit);
+    CHECK_FALSE(rp_imp.max_iterations_explicit);
+
+    const std::string explicit_json = R"({
+        "schema_version": 1,
+        "stages": [
+            {"id": "route_main", "stage": "route", "enabled": true,
+             "params": {"wide_batch": false, "max_iterations": 7}}
+        ]
+    })";
+    const PlanParseResult parsed_exp = parse_routing_plan_json(explicit_json);
+    REQUIRE(parsed_exp.ok);
+    const auto& rp_exp = std::get<RouteStageParams>(parsed_exp.plan.stages[0].params);
+    CHECK(rp_exp.wide_batch_explicit);
+    CHECK(rp_exp.max_iterations_explicit);
+    CHECK_FALSE(rp_exp.wide_batch);
+    CHECK(rp_exp.max_iterations == 7);
+
+    // Run a board with multi-zone pour connectivity and verify both execution and CLI inheritance.
+    Board b;
+    b.name = "plan_inherit";
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.default_width = 200;
+    b.default_clearance = 200;
+    b.boundaries = {{{0, 0}, {20000, 0}, {20000, 12000}, {0, 12000}}};
+    b.vias.push_back({"Via", 600, 300, 0, 1});
+    {
+        Net n;
+        n.name = "GND";
+        n.via = 0;
+        b.nets.push_back(std::move(n));
+    }
+    {
+        Net n;
+        n.name = "SIG";
+        n.via = 0;
+        b.nets.push_back(std::move(n));
+    }
+    auto add_p = [&](int net, const char* ref, const char* pin, Vec2 pos, int layer) {
+        Pad p;
+        p.ref = ref;
+        p.pin = pin;
+        p.net = net;
+        p.pos = pos;
+        p.copper.push_back({layer, Shape::rect(pos.x - 300, pos.y - 300, pos.x + 300, pos.y + 300)});
+        const int idx = static_cast<int>(b.pads.size());
+        b.pads.push_back(std::move(p));
+        b.nets[static_cast<std::size_t>(net)].pads.push_back(idx);
+    };
+    add_p(0, "U1", "1", {4000, 6000}, 1);
+    add_p(0, "U2", "1", {16000, 6000}, 1);
+    add_p(1, "U3", "1", {4000, 3000}, 0);
+    add_p(1, "U4", "1", {16000, 3000}, 0);
+    Plane pl;
+    pl.net = 0;
+    pl.layer = 1;
+    pl.outline = {{1000, 1000}, {19000, 1000}, {19000, 11000}, {1000, 11000}};
+    b.planes.push_back(pl);
+
+    RoutingPlanRunnerOptions ropt;
+    ropt.base_options.grid_um = 250;
+    ropt.base_options.threads = 1;
+    ropt.base_options.wide_batch = true;
+    ropt.base_options.max_iterations = 5;
+    ropt.base_options.skip_nets = {"GND"};
+    const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(b, parsed_imp.plan);
+    REQUIRE(rep.stages.size() == 1);
+    CHECK(rep.stages[0].ok);
+    CHECK(rep.final_metrics.unrouted_connections == 0);
+    CHECK(rep.final_metrics.drc_violations == 0);
+}

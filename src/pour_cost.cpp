@@ -695,7 +695,12 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                 case StaticItem::Kind::FixedCopper:
                     if (st.net == net_id && net_id >= 0) return;
                     need = std::max(cl, st.clearance);
-                    if (pol_on) need = pol.effective_pair_clearance(net_id, st.net, layer, pa, pb, need, opt.clearance_margin_um);
+                    if (pol_on) {
+                        const DruItemType tb = static_item_dru_type(st.kind, st.multilayer, st.is_fixed_via, st.drill,
+                                                                    st.pad_hole);
+                        need = pol.effective_pair_clearance(net_id, st.net, layer, pa, pb, need,
+                                                            opt.clearance_margin_um, DruItemType::Track, tb);
+                    }
                     if (st.drill > 0.0) {
                         double hole_need = std::max(opt.hole_clearance_um, st.pad_floor);
                         if (pol_on && pol.dru_active)
@@ -713,7 +718,12 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
             if (!ok || other.net == net_id) return;
             if (!spans_overlap(lsp, other.span)) return;
             double need = std::max(rcl, routed_clearance(board, other.net, opt));
-            if (pol_on) need = pol.effective_pair_clearance(net_id, other.net, layer, pa, pb, need, rm);
+            if (pol_on) {
+                const DruItemType tb = (other.drill > 0.0 || other.shape.kind == Shape::Kind::Circle)
+                                           ? DruItemType::Via
+                                           : DruItemType::Track;
+                need = pol.effective_pair_clearance(net_id, other.net, layer, pa, pb, need, rm, DruItemType::Track, tb);
+            }
             const double dist = dist_shape_shape(seg, other.shape);
             if (dist < need + kNarrowSafetyEps || dist <= kZeroGap) ok = false;
             if (other.drill > 0.0) {
@@ -804,8 +814,11 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
             double need = std::max(rcl, routed_clearance(board, other.net, opt));
             double hole = opt.hole_clearance_um, other_hole = hole;
             if (pol_on) {
+                const DruItemType tb = (other.drill > 0.0 || other.shape.kind == Shape::Kind::Circle)
+                                           ? DruItemType::Via
+                                           : DruItemType::Track;
                 need = pol.effective_pair_clearance_span(net_id, other.net, other.span.from, other.span.to, disc,
-                                                         other.shape, need, rm);
+                                                         other.shape, need, rm, DruItemType::Via, tb);
                 hole = pol.dru_hole_clearance(net_id, other.span.from, at, hole, rm);
                 other_hole = pol.dru_hole_clearance(other.net, 0, other.shape.a, other_hole, rm);
             }
@@ -1081,7 +1094,8 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     }
 
                     std::vector<Box> obs_boxes;
-                    const Box qwin = win.inflated(reach);
+                    const double slot_reach = std::max({cl, rcl, opt.edge_clearance_um}) + max_w + 2.0;
+                    const Box qwin = win.inflated(slot_reach);
                     sidx.query(qwin, [&](int si) {
                         const StaticItem& st = statics[static_cast<std::size_t>(si)];
                         if (st.layer >= 0 && st.layer != layer) return;
@@ -1094,18 +1108,25 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                                           ? opt.edge_clearance_um
                                           : (st.kind == StaticItem::Kind::MaskKeepout ? st.clearance
                                                                                       : std::max(cl, st.clearance));
-                        if (pol_on && (st.kind == StaticItem::Kind::Pad || st.kind == StaticItem::Kind::FixedCopper))
+                        if (pol_on && (st.kind == StaticItem::Kind::Pad || st.kind == StaticItem::Kind::FixedCopper)) {
+                            const DruItemType tb = static_item_dru_type(st.kind, st.multilayer, st.is_fixed_via,
+                                                                        st.drill, st.pad_hole);
                             need = pol.effective_pair_clearance(net_id, st.net, layer, st.shape.a, st.shape.b, need,
-                                                                opt.clearance_margin_um);
+                                                                opt.clearance_margin_um, DruItemType::Track, tb);
+                        }
                         obs_boxes.push_back(st.shape.bbox().inflated(hw + need));
                     });
                     const LayerSpan lsp{layer, layer};
                     dyn.query(qwin, [&](const DynItem& other) {
                         if (other.net == net_id || !spans_overlap(lsp, other.span)) return;
                         double need = std::max(rcl, routed_clearance(board, other.net, opt));
-                        if (pol_on)
+                        if (pol_on) {
+                            const DruItemType tb = (other.drill > 0.0 || other.shape.kind == Shape::Kind::Circle)
+                                                       ? DruItemType::Via
+                                                       : DruItemType::Track;
                             need = pol.effective_pair_clearance(net_id, other.net, layer, other.shape.a, other.shape.b,
-                                                                need, rm);
+                                                                need, rm, DruItemType::Track, tb);
+                        }
                         obs_boxes.push_back(other.shape.bbox().inflated(hw + need));
                     });
 
@@ -1338,13 +1359,24 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
             if (!joined_one) break;
         }
         if (nr.connections_routed == before) continue;
-        if (c10 && (!nr.complete() || !check_copper_connected(board, result, net_id) ||
-                    !verify_routes_raw(board, result, opt).empty())) {
-            nr.wires.resize(first_wire);
-            nr.vias.resize(first_via);
-            if (nr.complete()) nr.issues.push_back("pad access: the exact check refused the trial");
-            nr.connections_routed = before;
-            continue;
+        if (c10) {
+            bool trial_ok = nr.complete() && check_copper_connected(board, result, net_id);
+            if (trial_ok) {
+                const auto viols = verify_routes_raw(board, result, opt);
+                for (const auto& v : viols) {
+                    if (v.net_a == net_id || v.net_b == net_id) {
+                        trial_ok = false;
+                        break;
+                    }
+                }
+            }
+            if (!trial_ok) {
+                nr.wires.resize(first_wire);
+                nr.vias.resize(first_via);
+                if (nr.complete()) nr.issues.push_back("pad access: the exact check refused the trial");
+                nr.connections_routed = before;
+                continue;
+            }
         }
         for (std::size_t wi = first_wire; wi < nr.wires.size(); ++wi) {
             const auto& wire = nr.wires[wi];

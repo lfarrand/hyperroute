@@ -763,8 +763,15 @@ struct ClearanceEnv {
                     case detail::StaticItem::Kind::FixedCopper:
                         need = std::max(net_c, s.clearance);
                         if (pol.active) {
+                            const DruItemType tb =
+                                s.kind == detail::StaticItem::Kind::Pad
+                                    ? (s.pad_hole ? DruItemType::Hole
+                                                  : (s.copper_span.from != s.copper_span.to ? DruItemType::PTH
+                                                                                            : DruItemType::Pad))
+                                    : (s.drill > 0.0 ? DruItemType::Via : DruItemType::Track);
                             need = pol.effective_pair_clearance_span(net, s.net, layer, layer, probe_target, s.shape,
-                                                                     need, opt_m.clearance_margin_um);
+                                                                     need, opt_m.clearance_margin_um,
+                                                                     DruItemType::Track, tb);
                         }
                         break;
                 }
@@ -799,8 +806,10 @@ struct ClearanceEnv {
                                   : std::max(detail::routed_clearance(board, net, opt_m),
                                              detail::routed_clearance(board, o.net, opt_m));
                 if (pol.active) {
+                    const DruItemType tb = o.is_via ? DruItemType::Via : DruItemType::Track;
                     need = pol.effective_pair_clearance_span(net, o.net, layer, layer, probe_target, o.shape, need,
-                                                             use_full_margin ? opt_m.clearance_margin_um : rm);
+                                                             use_full_margin ? opt_m.clearance_margin_um : rm,
+                                                             DruItemType::Track, tb);
                 }
                 const double d_center = dist_segment_shape(a, b, o.shape);
                 const double limit_w = 2.0 * (d_center - need);
@@ -894,8 +903,14 @@ struct ClearanceEnv {
                     case detail::StaticItem::Kind::FixedCopper:
                         need = std::max(net_c, s.clearance);
                         if (pol.active) {
+                            const DruItemType tb =
+                                s.kind == detail::StaticItem::Kind::Pad
+                                    ? (s.pad_hole ? DruItemType::Hole
+                                                  : (s.copper_span.from != s.copper_span.to ? DruItemType::PTH
+                                                                                            : DruItemType::Pad))
+                                    : (s.drill > 0.0 ? DruItemType::Via : DruItemType::Track);
                             need = pol.effective_pair_clearance_span(net, s.net, layer, layer, seg, s.shape, need,
-                                                                     opt_m.clearance_margin_um);
+                                                                     opt_m.clearance_margin_um, DruItemType::Track, tb);
                         }
                         break;
                 }
@@ -935,8 +950,10 @@ struct ClearanceEnv {
                                   : std::max(detail::routed_clearance(board, net, opt_m),
                                              detail::routed_clearance(board, o.net, opt_m));
                 if (pol.active) {
+                    const DruItemType tb = o.is_via ? DruItemType::Via : DruItemType::Track;
                     need = pol.effective_pair_clearance_span(net, o.net, layer, layer, seg, o.shape, need,
-                                                             use_full_margin ? opt_m.clearance_margin_um : rm);
+                                                             use_full_margin ? opt_m.clearance_margin_um : rm,
+                                                             DruItemType::Track, tb);
                 }
                 const double d = dist_shape_shape(seg, o.shape);
                 if (d < need - kClearanceCheckTolUm || d <= kZeroGap) {

@@ -3213,3 +3213,155 @@ TEST_CASE("hole_to_hole rules distinguish same net and different nets", "[dru_ru
         CHECK(engine.query_hole_to_hole(0, Vec2{0, 0}, Vec2{650, 0}, true).effective_um == Approx(254.0));
     }
 }
+
+TEST_CASE("KiCad 10 predicates, negated-B isolation, and per-pair clearance bounds", "[dru_rules][handover]") {
+    const std::string pcb_text = R"((kicad_pcb (version 20241229) (generator "test")
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+    (46 "F.CrtYd" user))
+  (net 0 "")
+  (net 1 "ISO_A")
+  (net 2 "ISO_B")
+  (net 3 "CTRL_A")
+  (net 4 "CTRL_B")
+  (footprint "Test:U1" (layer "F.Cu") (at 10 10)
+    (property "Reference" "U1")
+    (fp_rect (start -2 -2) (end 2 2) (layer "F.CrtYd"))
+    (pad "1" thru_hole circle (at -1 0) (size 1.2 1.2) (drill 0.6) (layers "*.Cu") (net 1 "ISO_A") (uuid "pad-pth-1"))
+    (pad "2" np_thru_hole circle (at 1 0) (size 1.0 1.0) (drill 1.0) (layers "*.Cu") (uuid "pad-npth-2"))
+    (pad "3" smd rect (at 0 1) (size 0.6 0.6) (layers "F.Cu") (net 3 "CTRL_A") (property pad_prop_castellated) (uuid "pad-cast-3")))
+))";
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+    KiCadDesignRules dr;
+    dr.board_rules.min_clearance_um = 200.0;
+
+    SECTION("A.isPlated, A.Pad_Type, A.Fabrication_Property, and B.intersectsCourtyard compile and evaluate") {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU((version 2)
+(rule "PTH hole sizes"
+    (constraint hole_size (min 0.2mm) (max 6.35mm))
+    (condition "A.isPlated() || (A.Type == 'pad' && !A.isPlated())"))
+(rule "Castellated"
+    (constraint hole_size (min 0.6mm))
+    (condition "A.Type == 'pad' && A.Fabrication_Property == 'Castellated pad'"))
+(rule "NPTH mech"
+    (constraint hole_size (min 6.35mm) (max 8.4mm))
+    (condition "A.Type == 'pad' && A.Pad_Type == 'NPTH, mechanical'"))
+(rule "Courtyard rule"
+    (constraint clearance (min 0.9mm))
+    (condition "A.NetName == 'ISO_A' && B.intersectsCourtyard('U1')"))
+(rule "Plated pad rule"
+    (constraint clearance (min 0.5mm))
+    (condition "A.Type == 'pad' && A.isPlated() && B.Type == 'track'"))
+)DRU";
+        const DruRuleEngine eng = DruRuleEngine::compile(pcb, dr, cfg);
+        REQUIRE(eng.ok());
+        CHECK_FALSE(eng.has_fatal_errors());
+
+        const int fcu = eng.layer_index("F.Cu");
+        const int n_iso = eng.net_index("ISO_A");
+        const int n_ctrl = eng.net_index("CTRL_A");
+
+        ClearanceQuery q_in;
+        q_in.net_a = n_iso;
+        q_in.net_b = n_ctrl;
+        q_in.layer_idx = fcu;
+        q_in.point_um = Vec2{10000.0, 10000.0};
+        q_in.point_b_um = Vec2{10500.0, 10500.0};
+        CHECK(eng.query_clearance(q_in).effective_um == Approx(900.0));
+
+        ClearanceQuery q_out = q_in;
+        q_out.point_um = Vec2{30000.0, 30000.0};
+        q_out.point_b_um = Vec2{30500.0, 30500.0};
+        CHECK(eng.query_clearance(q_out).effective_um == Approx(200.0));
+
+        ClearanceQuery q_pth;
+        q_pth.net_a = n_ctrl;
+        q_pth.net_b = n_iso;
+        q_pth.layer_idx = fcu;
+        q_pth.type_a = DruItemType::Track;
+        q_pth.type_b = DruItemType::PTH;
+        q_pth.pad_uuid_b = "pad-pth-1";
+        q_pth.point_um = Vec2{30000.0, 30000.0};
+        CHECK(eng.query_clearance(q_pth).effective_um == Approx(500.0));
+
+        ClearanceQuery q_npth = q_pth;
+        q_npth.type_b = DruItemType::NPTH;
+        q_npth.pad_uuid_b = "pad-npth-2";
+        CHECK(eng.query_clearance(q_npth).effective_um == Approx(200.0));
+    }
+
+    SECTION("Unsupported KiCad condition functions are non-fatal, while syntax errors remain fatal") {
+        DruEngineConfig non_fatal_cfg;
+        non_fatal_cfg.raw_dru_text = R"DRU((version 2)
+(rule "Future predicate"
+    (constraint clearance (min 0.5mm))
+    (condition "A.hasComponentClass('HV')"))
+(rule "Ignored creepage"
+    (constraint creepage (min 8.0mm))
+    (condition "A.unknownFutureProp == 'x'"))
+)DRU";
+        const DruRuleEngine nf = DruRuleEngine::compile(pcb, dr, non_fatal_cfg);
+        CHECK_FALSE(nf.ok());
+        CHECK_FALSE(nf.has_fatal_errors());
+
+        DruEngineConfig fatal_cfg;
+        fatal_cfg.raw_dru_text = R"DRU((version 2)
+(rule "Broken syntax"
+    (constraint clearance (min 0.5mm))
+    (condition "(A.NetName == 'ISO_A'"))
+)DRU";
+        const DruRuleEngine ft = DruRuleEngine::compile(pcb, dr, fatal_cfg);
+        CHECK_FALSE(ft.ok());
+        CHECK(ft.has_fatal_errors());
+    }
+
+    SECTION("Negated-B pairwise rule skips single-net base queries and bounds only cross-domain pairs") {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = R"DRU((version 2)
+(rule "ISO to CTRL 8mm"
+    (constraint clearance (min 8.0mm))
+    (condition "A.NetName == 'ISO_*' && !(B.NetName == 'ISO_*')"))
+(rule "ISO internal 0.2mm"
+    (constraint clearance (min 0.2mm))
+    (condition "A.NetName == 'ISO_*' && B.NetName == 'ISO_*'"))
+)DRU";
+        const DruRuleEngine eng = DruRuleEngine::compile(pcb, dr, cfg);
+        REQUIRE(eng.ok());
+
+        const int fcu = eng.layer_index("F.Cu");
+        const int iso_a = eng.net_index("ISO_A");
+        const int iso_b = eng.net_index("ISO_B");
+        const int ctrl_a = eng.net_index("CTRL_A");
+        const int ctrl_b = eng.net_index("CTRL_B");
+
+        // Single-net base query (no item B) must not match negated-B rule.
+        ClearanceQuery single;
+        single.net_a = iso_a;
+        single.net_b = -1;
+        single.layer_idx = fcu;
+        single.single_net = true;
+        CHECK(eng.query_clearance(single).effective_um == Approx(200.0));
+
+        // Pairwise query against a real netless item (net_b == -1, single_net == false) still enforces 8 mm.
+        ClearanceQuery vs_netless;
+        vs_netless.net_a = iso_a;
+        vs_netless.net_b = -1;
+        vs_netless.layer_idx = fcu;
+        CHECK(eng.query_clearance(vs_netless).effective_um == Approx(8000.0));
+
+        // Pairwise queries stay exact and symmetric.
+        CHECK(eng.query_clearance({iso_a, iso_b, fcu}).effective_um == Approx(200.0));
+        CHECK(eng.query_clearance({iso_a, ctrl_a, fcu}).effective_um == Approx(8000.0));
+        CHECK(eng.query_clearance({ctrl_a, iso_a, fcu}).effective_um == Approx(8000.0));
+        CHECK(eng.query_clearance({ctrl_a, ctrl_b, fcu}).effective_um == Approx(200.0));
+
+        // Pairwise upper bounds isolate 8 mm to cross-domain pairs only.
+        CHECK(eng.pair_clearance_upper_bound_um(ctrl_a, ctrl_b) == Approx(200.0));
+        CHECK(eng.pair_clearance_upper_bound_um(iso_a, iso_b) == Approx(200.0));
+        CHECK(eng.pair_clearance_upper_bound_um(iso_a, ctrl_a) == Approx(8000.0));
+        CHECK_FALSE(eng.pair_may_have_custom_clearance(ctrl_a, ctrl_b));
+        CHECK(eng.pair_may_have_custom_clearance(iso_a, ctrl_a));
+    }
+}

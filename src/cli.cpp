@@ -8325,8 +8325,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     std::make_unique<DruRuleEngine>(DruRuleEngine::compile(*pcb_in_doc, native_design_rules, dcfg));
                 for (const auto& w : compiled_dru->warnings()) err << "warning: dru: " << w << "\n";
                 if (!compiled_dru->ok()) {
-                    for (const auto& e : compiled_dru->errors()) err << "error: dru: " << e << "\n";
-                    return fail("preflight.rules", pcb_in, compiled_dru->errors().front());
+                    if (stop_on_ignored_rule || compiled_dru->has_fatal_errors()) {
+                        for (const auto& e : compiled_dru->errors()) err << "error: dru: " << e << "\n";
+                        return fail("preflight.rules", pcb_in, compiled_dru->errors().front());
+                    }
+                    for (const auto& e : compiled_dru->errors()) err << "warning: dru: " << e << "\n";
                 }
                 opt.dru_engine = compiled_dru.get();
                 // Give the search the values that the check uses.

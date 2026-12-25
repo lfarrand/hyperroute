@@ -158,8 +158,16 @@ struct RouteStageParams {
     std::vector<std::string> protect_nets;
     IncrementalMode incremental = IncrementalMode::Auto;
     std::optional<double> clearance_scale = std::nullopt;  // This route stage only. The minimum factor is 1.
+    bool wide_batch_explicit = false;
+    bool max_iterations_explicit = false;
 
-    bool operator==(const RouteStageParams&) const = default;
+    bool operator==(const RouteStageParams& o) const {
+        return wide_batch == o.wide_batch && parallel_astar == o.parallel_astar &&
+               global_route == o.global_route && portfolio == o.portfolio && threads == o.threads &&
+               max_iterations == o.max_iterations && net_patterns == o.net_patterns &&
+               protect_nets == o.protect_nets && incremental == o.incremental &&
+               clearance_scale == o.clearance_scale;
+    }
 };
 
 struct PlanLengthMatchGroupSpec {

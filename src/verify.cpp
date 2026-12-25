@@ -447,8 +447,11 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         if (pol_on) {
                             const int l_lo = std::max(it.span.from, s.span.from);
                             const int l_hi = std::min(it.span.to, s.span.to);
+                            const DruItemType ta = it.via ? DruItemType::Via : DruItemType::Track;
+                            const DruItemType tb = detail::static_item_dru_type(
+                                s.kind, s.multilayer, s.is_fixed_via, s.drill, s.pad_hole);
                             need = pol->effective_pair_clearance_span(it.net, s.net, l_lo, l_hi, it.shape, s.shape,
-                                                                      need, opt.clearance_margin_um);
+                                                                      need, opt.clearance_margin_um, ta, tb);
                         }
                         break;
                 }
@@ -539,7 +542,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (pol_on) {
                     const int l_lo = std::max(a.span.from, o.span.from);
                     const int l_hi = std::min(a.span.to, o.span.to);
-                    need = pol->effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm);
+                    const DruItemType ta = a.via ? DruItemType::Via : DruItemType::Track;
+                    const DruItemType tb = o.via ? DruItemType::Via : DruItemType::Track;
+                    need = pol->effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm, ta,
+                                                              tb);
                 }
                 const double d = dist_shape_shape(a.shape, o.shape);
                 if (too_close(d, need, kTol)) {
@@ -733,8 +739,11 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                     const int nl = static_cast<int>(b.layers.size());
                     const int l_lo = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
                     const int l_hi = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : std::max(0, nl - 1));
+                    const DruItemType ta = via ? DruItemType::Via : DruItemType::Track;
+                    const DruItemType tb = detail::static_item_dru_type(
+                        s.kind, s.multilayer, s.is_fixed_via, s.drill, s.pad_hole);
                     need = pol->effective_pair_clearance_span(net, s.net, l_lo, l_hi, shape, s.shape, need,
-                                                              opt.clearance_margin_um);
+                                                              opt.clearance_margin_um, ta, tb);
                 }
                 break;
             }
@@ -872,7 +881,9 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
                 const int nl = static_cast<int>(b.layers.size());
                 const int l_lo = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : 0);
                 const int l_hi = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : std::max(0, nl - 1));
-                need = pol.effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm);
+                const DruItemType ta = a.via ? DruItemType::Via : DruItemType::Track;
+                const DruItemType tb = o.via ? DruItemType::Via : DruItemType::Track;
+                need = pol.effective_pair_clearance_span(a.net, o.net, l_lo, l_hi, a.shape, o.shape, need, rm, ta, tb);
             }
             double d = dist_shape_shape(a.shape, o.shape);
             if (too_close(d, need, kTol)) {

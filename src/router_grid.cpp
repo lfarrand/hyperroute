@@ -3358,12 +3358,9 @@ void GridRouter::compute_reach() {
             }
         }
     }
-    if (policy_.keep_away_hard_active || policy_.dru_active) {
-        const double extra_c = std::max(policy_.global_max_hard_ka, policy_.global_max_dru_clearance) + rm_;
-        max_c = std::max(max_c, extra_c);
-        exact_max_qhw_c_ = std::max(exact_max_qhw_c_, exact_max_qhw_ + extra_c);
-        exact_max_qvd_c_ = std::max(exact_max_qvd_c_, exact_max_qvd_ + extra_c);
-    }
+    // Keep base exact_reach_cells_ tight (from single-net clearances only) so high-voltage
+    // pairwise rules do not inflate every low-voltage or same-domain net's occupancy scan.
+    base_max_pair_c_ = max_c;
     const double max_sep = std::max({
         max_w + max_c,
         max_dv + max_c,
@@ -3374,6 +3371,57 @@ void GridRouter::compute_reach() {
     const int grid_span = std::max(nx_, ny_);
     exact_reach_cells_ = std::min(detail::ceil_to_cell((max_sep + 2 * m_) / g_), grid_span) + 2;
     reach_cells_ = std::max(std::min(detail::ceil_to_cell((stamp + 3 * m_) / g_), grid_span) + disk + 2, exact_reach_cells_);
+
+    // Build per-net wide-peer lists for any pair whose clearance exceeds base_max_pair_c_.
+    const std::size_t n_nets = plans_.size();
+    wide_peers_.assign(n_nets, {});
+    has_wide_peer_.assign(n_nets, 0);
+    net_has_wide_netless_.assign(n_nets, 0);
+    static_net_box_.clear();
+    static_items_by_net_.clear();
+    wide_netless_static_items_.clear();
+    if (policy_.keep_away_hard_active || policy_.dru_active) {
+        const double pair_margin = std::max(rm_, opt_.clearance_margin_um);
+        bool any_wide_pair = false;
+        bool any_wide_netless = false;
+        for (std::size_t ni = 0; ni < n_nets; ++ni) {
+            const int a = static_cast<int>(ni);
+            if (policy_.dru_active && policy_.dru && a < policy_.nn) {
+                const int dna = policy_.board_to_dru_net[ni];
+                if (policy_.dru->pair_clearance_upper_bound_um(dna, -1) + opt_.clearance_margin_um >
+                    base_max_pair_c_ + 1e-6) {
+                    net_has_wide_netless_[ni] = 1;
+                    any_wide_netless = true;
+                }
+            }
+            for (std::size_t oi = ni + 1; oi < n_nets; ++oi) {
+                const int o = static_cast<int>(oi);
+                if (policy_.pair_clearance_upper_bound(a, o) + pair_margin > base_max_pair_c_ + 1e-6) {
+                    wide_peers_[ni].push_back(o);
+                    wide_peers_[oi].push_back(a);
+                    has_wide_peer_[ni] = 1;
+                    has_wide_peer_[oi] = 1;
+                    any_wide_pair = true;
+                }
+            }
+        }
+        if (any_wide_pair || any_wide_netless) {
+            static_net_box_.assign(n_nets, Box{});
+            static_items_by_net_.assign(n_nets, {});
+            for (std::size_t i = 0; i < items_.size(); ++i) {
+                const StaticItem& it = items_[i];
+                if (it.kind != StaticItem::Kind::Pad && it.kind != StaticItem::Kind::FixedCopper) continue;
+                if (it.net >= 0 && static_cast<std::size_t>(it.net) < n_nets) {
+                    if (has_wide_peer_[static_cast<std::size_t>(it.net)]) {
+                        static_items_by_net_[static_cast<std::size_t>(it.net)].push_back(static_cast<int>(i));
+                        static_net_box_[static_cast<std::size_t>(it.net)].add(index_.box(static_cast<int>(i)));
+                    }
+                } else if (any_wide_netless) {
+                    wide_netless_static_items_.push_back(static_cast<int>(i));
+                }
+            }
+        }
+    }
 }
 
 void GridRouter::allocate_edge_cache() {

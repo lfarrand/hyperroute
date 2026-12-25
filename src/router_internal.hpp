@@ -602,9 +602,11 @@ private:
         if (policy_.dru_active) return policy_.layer_width(net, layer, p.w);
         return p.w;
     }
-    double pair_routed_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need) const {
+    double pair_routed_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need,
+                                 DruItemType type_a = DruItemType::Track,
+                                 DruItemType type_b = DruItemType::Track) const {
         if (!policy_.keep_away_hard_active && !policy_.dru_active) return base_need;
-        return policy_.effective_pair_clearance(net_a, net_b, layer, a, b, base_need, rm_);
+        return policy_.effective_pair_clearance(net_a, net_b, layer, a, b, base_need, rm_, type_a, type_b);
     }
     bool via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 pos, double diameter, double drill,
                               int l_from, int l_to, ViaKind kind) const;
@@ -800,6 +802,30 @@ private:
     double exact_max_qvd_ = 0, exact_max_qvd_c_ = 0;
     double exact_max_qdr_ = 0;
     bool exact_has_qdr_ = false;
+    // Per-net wide-pair tables so HV isolation rules (e.g. 8 mm) do not inflate
+    // exact_reach_cells_ globally for low-voltage or same-domain nets.
+    double base_max_pair_c_ = 0.0;
+    std::vector<std::vector<int>> wide_peers_;
+    std::vector<uint8_t> has_wide_peer_;
+    std::vector<uint8_t> net_has_wide_netless_;
+    std::vector<Box> static_net_box_;
+    std::vector<std::vector<int>> static_items_by_net_;
+    std::vector<int> wide_netless_static_items_;
+    std::vector<std::vector<ExactItem>> wide_net_exact_items_;
+    int pair_exact_reach_cells(int a, int b) const {
+        if (!policy_.keep_away_hard_active && !policy_.dru_active) return exact_reach_cells_;
+        const double ub = policy_.pair_clearance_upper_bound(a, b) + rm_;
+        if (ub <= base_max_pair_c_ + 1e-6) return exact_reach_cells_;
+        const double max_sep = std::max(exact_max_qhw_ * 2.0, exact_max_qvd_ * 2.0) + ub;
+        const int grid_span = std::max(nx_, ny_);
+        return std::max(exact_reach_cells_, std::min(detail::ceil_to_cell((max_sep + 2 * m_) / g_), grid_span) + 2);
+    }
+    bool exact_items_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                     double extra_margin, int other, const std::vector<ExactItem>& exact_items,
+                                     const int box[4], const NetState* st_for_partial) const;
+    bool exact_items_segment_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int other,
+                                      const std::vector<ExactItem>& exact_items, const int box[4],
+                                      const NetState* st_for_partial) const;
     void allocate_exact_index();
     void exact_index_add(int net);
     void exact_index_remove(int net);

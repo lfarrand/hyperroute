@@ -207,6 +207,7 @@ void GridRouter::allocate_exact_index() {
     net_wide_buckets_.assign(states_.size(), {});
     net_via_buckets_.assign(states_.size(), {});
     net_long_layers_.assign(states_.size(), {});
+    wide_net_exact_items_.assign(states_.size(), {});
     partial_exact_via_reset();
 }
 
@@ -240,42 +241,55 @@ void GridRouter::build_exact_items_state(int, const NetState& st, std::vector<Ex
     });
 }
 
-bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
-                                       double extra_margin, const RepairOverlay::OvNet& entry) const {
-    const int other = entry.net;
-    if (other == net || !entry.stamped || entry.exact_items.empty()) return false;
-    const int r = exact_reach_cells_;
+bool GridRouter::exact_items_vertex_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                             double extra_margin, int other, const std::vector<ExactItem>& exact_items,
+                                             const int box[4], const NetState* st_for_partial) const {
+    if (other == net || exact_items.empty()) return false;
+    const int r = pair_exact_reach_cells(net, other);
     const int qbx[4] = {x - r, y - r, x + r, y + r};
-    if (!boxes_overlap(entry.box.data(), qbx)) return false;
+    if (!boxes_overlap(box, qbx)) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const NetPlan& q = plans_[static_cast<std::size_t>(other)];
     const double hw = width * 0.5;
     const double vd_half = is_via ? p.via_dia * 0.5 : 0.0;
     const double vdrill = is_via ? p.via_drill : 0.0;
     const Vec2 qpt = center(x, y);
-    const double need_c = pair_routed_clearance(net, other, l >= 0 ? l : 0, qpt, qpt, std::max(p.c, q.c));
+    const double base_c = std::max(p.c, q.c);
+    const int eff_l = l >= 0 ? l : 0;
+    const double need_tt = check_track ? pair_routed_clearance(net, other, eff_l, qpt, qpt, base_c,
+                                                               DruItemType::Track, DruItemType::Track)
+                                       : base_c;
+    const double need_tv = check_track ? pair_routed_clearance(net, other, eff_l, qpt, qpt, base_c,
+                                                               DruItemType::Track, DruItemType::Via)
+                                       : base_c;
+    const double need_vt = is_via ? pair_routed_clearance(net, other, eff_l, qpt, qpt, base_c,
+                                                          DruItemType::Via, DruItemType::Track)
+                                  : base_c;
+    const double need_vv = is_via ? pair_routed_clearance(net, other, eff_l, qpt, qpt, base_c,
+                                                          DruItemType::Via, DruItemType::Via)
+                                  : base_c;
     const double qvd_half = q.via_dia * 0.5;
     const double qdrill = q.via_drill;
     const double eps = 1e-9 * g_;
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + extra_margin + eps || d - radii <= kZeroGap;
     };
-    if (partial_vias_active_ &&
-        partial_ov_vias_vertex_conflict(net, l, x, y, width, is_via, check_track, extra_margin, other, entry.st,
-                                        entry.box.data()))
+    if (partial_vias_active_ && st_for_partial &&
+        partial_ov_vias_vertex_conflict(net, l, x, y, width, is_via, check_track, extra_margin, other, *st_for_partial,
+                                        box))
         return true;
-    return any_ov_exact_item(entry.exact_items, x - r - 1, y - r - 1, x + r + 1, y + r + 1, [&](const ExactItem& it) {
+    return any_ov_exact_item(exact_items, x - r - 1, y - r - 1, x + r + 1, y + r + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
         const bool o_via = (it.flags & kExactVia) != 0;
         const Vec2 du{static_cast<double>(ux - x) * g_, static_cast<double>(uy - y) * g_};
         if (o_via && !partial_vias_active_) {
             const double d = len2(ux - x, uy - y) * g_;
             if (check_track) {
-                if (too_near(d, hw + qvd_half, need_c)) return true;
+                if (too_near(d, hw + qvd_half, need_tv)) return true;
                 if (qdrill > 0 && too_near(d, hw + qdrill * 0.5, opt_.hole_clearance_um)) return true;
             }
             if (is_via) {
-                if (too_near(d, vd_half + qvd_half, need_c)) return true;
+                if (too_near(d, vd_half + qvd_half, need_vv)) return true;
                 if (vdrill > 0 && too_near(d, vdrill * 0.5 + qvd_half, opt_.hole_clearance_um)) return true;
                 if (qdrill > 0 && too_near(d, qdrill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
                 if (vdrill > 0 && qdrill > 0 && too_near(d, (vdrill + qdrill) * 0.5, opt_.hole_gap(false))) return true;
@@ -290,27 +304,29 @@ bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double widt
         } else {
             d = len2(ux - x, uy - y) * g_;
         }
-        if (check_track && ul == l && too_near(d, hw + qhw, need_c)) return true;
+        if (check_track && ul == l && too_near(d, hw + qhw, need_tt)) return true;
         if (is_via) {
-            if (too_near(d, vd_half + qhw, need_c)) return true;
+            if (too_near(d, vd_half + qhw, need_vt)) return true;
             if (vdrill > 0 && too_near(d, vdrill * 0.5 + qhw, opt_.hole_clearance_um)) return true;
         }
         return false;
     });
 }
 
-bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
-                                                const RepairOverlay::OvNet& entry) const {
-    const int other = entry.net;
-    if (other == net || !entry.stamped || entry.exact_items.empty()) return false;
-    const int r = exact_reach_cells_;
+bool GridRouter::exact_items_segment_conflict(int net, int l, int x0, int y0, int x1, int y1, double width, int other,
+                                              const std::vector<ExactItem>& exact_items, const int box[4],
+                                              const NetState* st_for_partial) const {
+    if (other == net || exact_items.empty()) return false;
+    const int r = pair_exact_reach_cells(net, other);
     const int qbx[4] = {std::min(x0, x1) - r, std::min(y0, y1) - r, std::max(x0, x1) + r, std::max(y0, y1) + r};
-    if (!boxes_overlap(entry.box.data(), qbx)) return false;
+    if (!boxes_overlap(box, qbx)) return false;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const NetPlan& q = plans_[static_cast<std::size_t>(other)];
     const double hw = width * 0.5;
-    const double need_c =
-        pair_routed_clearance(net, other, l, center(x0, y0), center(x1, y1), std::max(p.c, q.c));
+    const double base_c = std::max(p.c, q.c);
+    const Vec2 pa = center(x0, y0), pb = center(x1, y1);
+    const double need_tt = pair_routed_clearance(net, other, l, pa, pb, base_c, DruItemType::Track, DruItemType::Track);
+    const double need_tv = pair_routed_clearance(net, other, l, pa, pb, base_c, DruItemType::Track, DruItemType::Via);
     const double qvd_half = q.via_dia * 0.5;
     const double qdrill = q.via_drill;
     const double eps = 1e-9 * g_;
@@ -318,15 +334,15 @@ bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, 
     auto too_near = [&](double d, double radii, double need) {
         return d <= radii + need + eps || d - radii <= kZeroGap;
     };
-    if (partial_vias_active_ &&
-        partial_ov_vias_seg_conflict(net, l, x0, y0, x1, y1, width, other, entry.st, entry.box.data()))
+    if (partial_vias_active_ && st_for_partial &&
+        partial_ov_vias_seg_conflict(net, l, x0, y0, x1, y1, width, other, *st_for_partial, box))
         return true;
-    return any_ov_exact_item(entry.exact_items, qbx[0] - 1, qbx[1] - 1, qbx[2] + 1, qbx[3] + 1, [&](const ExactItem& it) {
+    return any_ov_exact_item(exact_items, qbx[0] - 1, qbx[1] - 1, qbx[2] + 1, qbx[3] + 1, [&](const ExactItem& it) {
         const int ul = it.l, ux = it.x, uy = it.y;
         const Vec2 du{static_cast<double>(ux - x0) * g_, static_cast<double>(uy - y0) * g_};
         if ((it.flags & kExactVia) && !partial_vias_active_) {
             const double d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
-            if (too_near(d, hw + qvd_half, need_c)) return true;
+            if (too_near(d, hw + qvd_half, need_tv)) return true;
             if (qdrill > 0 && too_near(d, hw + qdrill * 0.5, opt_.hole_clearance_um)) return true;
         }
         if (ul != l) return false;
@@ -338,8 +354,22 @@ bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, 
         } else {
             d = dist_point_segment(du, Vec2{0.0, 0.0}, seg_b);
         }
-        return too_near(d, hw + qhw, need_c);
+        return too_near(d, hw + qhw, need_tt);
     });
+}
+
+bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double width, bool is_via, bool check_track,
+                                       double extra_margin, const RepairOverlay::OvNet& entry) const {
+    if (!entry.stamped) return false;
+    return exact_items_vertex_conflict(net, l, x, y, width, is_via, check_track, extra_margin, entry.net,
+                                       entry.exact_items, entry.box.data(), &entry.st);
+}
+
+bool GridRouter::ov_segment_exact_conflict_with(int net, int l, int x0, int y0, int x1, int y1, double width,
+                                                const RepairOverlay::OvNet& entry) const {
+    if (!entry.stamped) return false;
+    return exact_items_segment_conflict(net, l, x0, y0, x1, y1, width, entry.net, entry.exact_items,
+                                        entry.box.data(), &entry.st);
 }
 
 void GridRouter::exact_index_add(int net) {
@@ -425,10 +455,14 @@ void GridRouter::exact_index_add(int net) {
     dedup(db);
     dedup(wb);
     dedup(vb);
+    if (ni < has_wide_peer_.size() && has_wide_peer_[ni]) {
+        build_exact_items_state(net, states_[ni], wide_net_exact_items_[ni]);
+    }
 }
 
 void GridRouter::exact_index_remove(int net) {
     const std::size_t ni = static_cast<std::size_t>(net);
+    if (ni < wide_net_exact_items_.size()) wide_net_exact_items_[ni].clear();
     auto clear_layer_bit = [&](std::vector<uint64_t>& bits, uint32_t bidx) {
         const std::size_t ul = static_cast<std::size_t>(bidx) / exact_layer_buckets_;
         const std::size_t rem = static_cast<std::size_t>(bidx) - ul * exact_layer_buckets_;
@@ -543,7 +577,7 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
     if constexpr (SingleOther) {
         const std::size_t oi = static_cast<std::size_t>(only_other);
         if (only_other == net || !net_stamped_[oi] || !net_has_exact_items(oi)) return false;
-        const int r = exact_reach_cells_;
+        const int r = pair_exact_reach_cells(net, only_other);
         const int qbx[4] = {x - r, y - r, x + r, y + r};
         if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
     }
@@ -596,27 +630,45 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
             const auto& c = *static_cast<const ViaCb*>(raw);
             const auto it = c.buckets[bi].at(i);
             const double base_need = std::max(c.p->c, it.qc);
-            const double need_c =
-                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l >= 0 ? c.l : it.l,
-                                                           c.self->center(c.x, c.y), c.self->center(c.x, c.y), base_need)
-                           : base_need;
+            const int eff_l = c.l >= 0 ? c.l : it.l;
+            const Vec2 qpt = c.self->center(c.x, c.y);
+            const double need_tv =
+                (CheckTrack && c.pol_pair)
+                    ? c.self->pair_routed_clearance(c.net, it.net, eff_l, qpt, qpt, base_need,
+                                                    DruItemType::Track, DruItemType::Via)
+                    : base_need;
+            const double need_tt =
+                (CheckTrack && it.l == c.l && c.pol_pair)
+                    ? c.self->pair_routed_clearance(c.net, it.net, eff_l, qpt, qpt, base_need,
+                                                    DruItemType::Track, DruItemType::Track)
+                    : base_need;
+            const double need_vv =
+                (IsVia && c.pol_pair)
+                    ? c.self->pair_routed_clearance(c.net, it.net, eff_l, qpt, qpt, base_need,
+                                                    DruItemType::Via, DruItemType::Via)
+                    : base_need;
+            const double need_vt =
+                (IsVia && c.pol_pair)
+                    ? c.self->pair_routed_clearance(c.net, it.net, eff_l, qpt, qpt, base_need,
+                                                    DruItemType::Via, DruItemType::Track)
+                    : base_need;
             if (c.fast) {
                 double thr = 0.0;
                 if constexpr (CheckTrack) {
-                    thr = std::max(thr, exact_thr(c.hw + it.qvd_half, need_c, c.extra_margin, c.eps));
+                    thr = std::max(thr, exact_thr(c.hw + it.qvd_half, need_tv, c.extra_margin, c.eps));
                     if (it.qdrill > 0.0)
                         thr = std::max(thr, exact_thr(c.hw + it.qdrill * 0.5, c.hole_c, c.extra_margin, c.eps));
-                    if (it.l == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_c, c.extra_margin, c.eps));
+                    if (it.l == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_tt, c.extra_margin, c.eps));
                 }
                 if constexpr (IsVia) {
-                    thr = std::max(thr, exact_thr(c.vd_half + it.qvd_half, need_c, c.extra_margin, c.eps));
+                    thr = std::max(thr, exact_thr(c.vd_half + it.qvd_half, need_vv, c.extra_margin, c.eps));
                     if (c.vdrill > 0.0)
                         thr = std::max(thr, exact_thr(c.vdrill * 0.5 + it.qvd_half, c.hole_c, c.extra_margin, c.eps));
                     if (it.qdrill > 0.0)
                         thr = std::max(thr, exact_thr(it.qdrill * 0.5 + c.vd_half, c.hole_c, c.extra_margin, c.eps));
                     if (c.vdrill > 0.0 && it.qdrill > 0.0)
                         thr = std::max(thr, exact_thr((c.vdrill + it.qdrill) * 0.5, c.hole2_c, c.extra_margin, c.eps));
-                    thr = std::max(thr, exact_thr(c.vd_half + it.qhw, need_c, c.extra_margin, c.eps));
+                    thr = std::max(thr, exact_thr(c.vd_half + it.qhw, need_vt, c.extra_margin, c.eps));
                     if (c.vdrill > 0.0)
                         thr = std::max(thr, exact_thr(c.vdrill * 0.5 + it.qhw, c.hole_c, c.extra_margin, c.eps));
                 }
@@ -629,16 +681,16 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                 return d <= radii + need + c.extra_margin + c.eps || d - radii <= kZeroGap;
             };
             if constexpr (CheckTrack) {
-                if (tn(c.hw + it.qvd_half, need_c)) return true;
+                if (tn(c.hw + it.qvd_half, need_tv)) return true;
                 if (it.qdrill > 0.0 && tn(c.hw + it.qdrill * 0.5, c.hole_c)) return true;
-                if (it.l == c.l && tn(c.hw + it.qhw, need_c)) return true;
+                if (it.l == c.l && tn(c.hw + it.qhw, need_tt)) return true;
             }
             if constexpr (IsVia) {
-                if (tn(c.vd_half + it.qvd_half, need_c)) return true;
+                if (tn(c.vd_half + it.qvd_half, need_vv)) return true;
                 if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qvd_half, c.hole_c)) return true;
                 if (it.qdrill > 0.0 && tn(it.qdrill * 0.5 + c.vd_half, c.hole_c)) return true;
                 if (c.vdrill > 0.0 && it.qdrill > 0.0 && tn((c.vdrill + it.qdrill) * 0.5, c.hole2_c)) return true;
-                if (tn(c.vd_half + it.qhw, need_c)) return true;
+                if (tn(c.vd_half + it.qhw, need_vt)) return true;
                 if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qhw, c.hole_c)) return true;
             }
             return false;
@@ -672,12 +724,16 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                     const Vec2 dv{static_cast<double>(it.x2 - x) * g_, static_cast<double>(it.y2 - y) * g_};
                     const double d = dist_point_segment(Vec2{0.0, 0.0}, du, dv);
                     const Vec2 qpt = center(x, y);
-                    const double need_c = pair_routed_clearance(net, it.net, ll, qpt, qpt, std::max(p.c, it.qc));
+                    const double base_c = std::max(p.c, it.qc);
                     if constexpr (CheckTrack) {
-                        if (ll == l && too_near(d, hw + it.qhw, need_c)) return true;
+                        const double need_tt =
+                            pair_routed_clearance(net, it.net, ll, qpt, qpt, base_c, DruItemType::Track, DruItemType::Track);
+                        if (ll == l && too_near(d, hw + it.qhw, need_tt)) return true;
                     }
                     if constexpr (IsVia) {
-                        if (too_near(d, vd_half + it.qhw, need_c)) return true;
+                        const double need_vt =
+                            pair_routed_clearance(net, it.net, ll, qpt, qpt, base_c, DruItemType::Via, DruItemType::Track);
+                        if (too_near(d, vd_half + it.qhw, need_vt)) return true;
                         if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.qhw, opt_.hole_clearance_um)) return true;
                     }
                 }
@@ -751,17 +807,24 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                 const int64_t ax = static_cast<int64_t>(it.x) - c.x;
                 const int64_t ay = static_cast<int64_t>(it.y) - c.y;
                 const double base_need = std::max(c.p->c, it.qc);
-                const double need_c =
-                    c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.ll, c.self->center(c.x, c.y),
-                                                               c.self->center(c.x, c.y), base_need)
-                               : base_need;
+                const Vec2 qpt = c.self->center(c.x, c.y);
+                const double need_tt =
+                    (CheckTrack && c.ll == c.l && c.pol_pair)
+                        ? c.self->pair_routed_clearance(c.net, it.net, c.ll, qpt, qpt, base_need,
+                                                        DruItemType::Track, DruItemType::Track)
+                        : base_need;
+                const double need_vt =
+                    (IsVia && c.pol_pair)
+                        ? c.self->pair_routed_clearance(c.net, it.net, c.ll, qpt, qpt, base_need,
+                                                        DruItemType::Via, DruItemType::Track)
+                        : base_need;
                 if (c.fast) {
                     double thr = 0.0;
                     if constexpr (CheckTrack) {
-                        if (c.ll == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_c, c.extra_margin, c.eps));
+                        if (c.ll == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_tt, c.extra_margin, c.eps));
                     }
                     if constexpr (IsVia) {
-                        thr = std::max(thr, exact_thr(c.vd_half + it.qhw, need_c, c.extra_margin, c.eps));
+                        thr = std::max(thr, exact_thr(c.vd_half + it.qhw, need_vt, c.extra_margin, c.eps));
                         if (c.vdrill > 0.0)
                             thr = std::max(thr, exact_thr(c.vdrill * 0.5 + it.qhw, c.hole_c, c.extra_margin, c.eps));
                     }
@@ -787,16 +850,33 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                     return d <= radii + need + c.extra_margin + c.eps || d - radii <= kZeroGap;
                 };
                 if constexpr (CheckTrack) {
-                    if (c.ll == c.l && tn(c.hw + it.qhw, need_c)) return true;
+                    if (c.ll == c.l && tn(c.hw + it.qhw, need_tt)) return true;
                 }
                 if constexpr (IsVia) {
-                    if (tn(c.vd_half + it.qhw, need_c)) return true;
+                    if (tn(c.vd_half + it.qhw, need_vt)) return true;
                     if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qhw, c.hole_c)) return true;
                 }
                 return false;
             };
             if (simd.scan_wide_grid(lbits, bx0, bx1, by0, by1, exact_bw_, exact_bx_,
                                     exact_wide_buckets_.data() + lbuck, wq, on_wide, &wcb))
+                return true;
+        }
+    }
+    // 4. Wide-clearance peers (e.g. HV isolation > base_max_pair_c_): O(1) net_box_ reject per peer.
+    if (static_cast<std::size_t>(net) < has_wide_peer_.size() && has_wide_peer_[static_cast<std::size_t>(net)]) {
+        for (int other : wide_peers_[static_cast<std::size_t>(net)]) {
+            if constexpr (SingleOther) {
+                if (other != only_other) continue;
+            }
+            if constexpr (HasOv) {
+                if (ov->has_net(other)) continue;
+            }
+            const std::size_t oi = static_cast<std::size_t>(other);
+            if (!net_stamped_[oi] || wide_net_exact_items_[oi].empty()) continue;
+            if (exact_items_vertex_conflict(net, l, x, y, width, IsVia, CheckTrack, extra_margin, other,
+                                            wide_net_exact_items_[oi], net_box_[oi].data(),
+                                            partial_vias_active_ ? &states_[oi] : nullptr))
                 return true;
         }
     }
@@ -854,7 +934,7 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
     if constexpr (SingleOther) {
         const std::size_t oi = static_cast<std::size_t>(only_other);
         if (only_other == net || !net_stamped_[oi] || !net_has_exact_items(oi)) return false;
-        const int r = exact_reach_cells_;
+        const int r = pair_exact_reach_cells(net, only_other);
         const int qbx[4] = {min_x - r, min_y - r, max_x + r, max_y + r};
         if (!boxes_overlap(net_box_[oi].data(), qbx)) return false;
     }
@@ -1026,14 +1106,20 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
             const int64_t ax = static_cast<int64_t>(it.x) - c.x0;
             const int64_t ay = static_cast<int64_t>(it.y) - c.y0;
             const double base_need = std::max(c.p->c, it.qc);
-            const double need_c =
-                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l, c.self->center(c.x0, c.y0),
-                                                           c.self->center(c.x1, c.y1), base_need)
+            const Vec2 pa = c.self->center(c.x0, c.y0), pb = c.self->center(c.x1, c.y1);
+            const double need_tv =
+                c.pol_pair ? c.self->pair_routed_clearance(c.net, it.net, c.l, pa, pb, base_need,
+                                                           DruItemType::Track, DruItemType::Via)
                            : base_need;
+            const double need_tt =
+                (it.l == c.l && c.pol_pair)
+                    ? c.self->pair_routed_clearance(c.net, it.net, c.l, pa, pb, base_need,
+                                                    DruItemType::Track, DruItemType::Track)
+                    : base_need;
             if (c.fast) {
-                double thr = exact_thr(c.hw + it.qvd_half, need_c, 0.0, c.eps);
+                double thr = exact_thr(c.hw + it.qvd_half, need_tv, 0.0, c.eps);
                 if (it.qdrill > 0.0) thr = std::max(thr, exact_thr(c.hw + it.qdrill * 0.5, c.hole_c, 0.0, c.eps));
-                if (it.l == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_c, 0.0, c.eps));
+                if (it.l == c.l) thr = std::max(thr, exact_thr(c.hw + it.qhw, need_tt, 0.0, c.eps));
                 const int64_t d2_twice = exact_simd::unit_pt_seg_d2_twice(-ax, -ay, c.sdx, c.sdy);
                 const int cls = classify_d2_twice(d2_twice, thr, c.inv_g);
                 if (cls < 0) return false;
@@ -1042,9 +1128,9 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
             const Vec2 du{static_cast<double>(it.x - c.x0) * c.g, static_cast<double>(it.y - c.y0) * c.g};
             const double d = dist_point_segment(du, Vec2{0.0, 0.0}, c.seg_b);
             auto tn = [&](double radii, double need) { return d <= radii + need + c.eps || d - radii <= kZeroGap; };
-            if (tn(c.hw + it.qvd_half, need_c)) return true;
+            if (tn(c.hw + it.qvd_half, need_tv)) return true;
             if (it.qdrill > 0.0 && tn(c.hw + it.qdrill * 0.5, c.hole_c)) return true;
-            if (it.l == c.l && tn(c.hw + it.qhw, need_c)) return true;
+            if (it.l == c.l && tn(c.hw + it.qhw, need_tt)) return true;
             return false;
         };
         if (simd.scan_via_grid(exact_via_bits_.data(), bx0, bx1, by0, by1, exact_bw_, exact_bx_,
@@ -1055,6 +1141,22 @@ bool GridRouter::segment_exact_conflict_core(int net, int l, int x0, int y0, int
         partial_exact_vias_seg_conflict(net, l, x0, y0, x1, y1, width, SingleOther ? only_other : -1,
                                         HasOv ? ov : nullptr))
         return true;
+    // 5. Wide-clearance peers (e.g. HV isolation > base_max_pair_c_): O(1) net_box_ reject per peer.
+    if (static_cast<std::size_t>(net) < has_wide_peer_.size() && has_wide_peer_[static_cast<std::size_t>(net)]) {
+        for (int other : wide_peers_[static_cast<std::size_t>(net)]) {
+            if constexpr (SingleOther) {
+                if (other != only_other) continue;
+            }
+            if constexpr (HasOv) {
+                if (ov->has_net(other)) continue;
+            }
+            const std::size_t oi = static_cast<std::size_t>(other);
+            if (!net_stamped_[oi] || wide_net_exact_items_[oi].empty()) continue;
+            if (exact_items_segment_conflict(net, l, x0, y0, x1, y1, width, other, wide_net_exact_items_[oi],
+                                             net_box_[oi].data(), partial_vias_active_ ? &states_[oi] : nullptr))
+                return true;
+        }
+    }
     return false;
 }
 

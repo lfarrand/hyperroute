@@ -849,14 +849,36 @@ RouteResult GridRouter::run(long long test_budget) {
         auto v = detail::verify_routes_raw(b_, res, verify_opt);  // verify_opt already includes the margin
         if (v.empty()) break;
         std::map<int, int> hits;
+        auto has_routed = [&](int ni) {
+            return ni >= 0 && static_cast<std::size_t>(ni) < res.nets.size() &&
+                   (!res.nets[static_cast<std::size_t>(ni)].wires.empty() ||
+                    !res.nets[static_cast<std::size_t>(ni)].vias.empty());
+        };
         for (const auto& x : v) {
-            if (x.net_a >= 0 && !res.nets[x.net_a].wires.empty()) hits[x.net_a]++;
-            if (x.net_b >= 0 && !res.nets[x.net_b].wires.empty()) hits[x.net_b]++;
-            if (x.net_a >= 0 && !res.nets[x.net_a].vias.empty()) hits[x.net_a]++;
-            if (x.net_b >= 0 && !res.nets[x.net_b].vias.empty()) hits[x.net_b]++;
+            if (has_routed(x.net_a)) hits[x.net_a]++;
+            if (x.net_b != x.net_a && has_routed(x.net_b)) hits[x.net_b]++;
         }
         if (hits.empty()) break;
-        int worst = std::max_element(hits.begin(), hits.end(), [](auto& a, auto& b) { return a.second < b.second; })->first;
+        // Prefer dropping a regular routed net over wiping out an entire --skip-net plane-fanout
+        // net (which may hold dozens of independent power/ground fanout vias).
+        bool any_non_fanout = false;
+        for (const auto& [ni, cnt] : hits) {
+            (void)cnt;
+            if (!res.nets[static_cast<std::size_t>(ni)].fanout) {
+                any_non_fanout = true;
+                break;
+            }
+        }
+        int worst = -1;
+        int worst_hits = -1;
+        for (const auto& [ni, cnt] : hits) {
+            if (any_non_fanout && res.nets[static_cast<std::size_t>(ni)].fanout) continue;
+            if (cnt > worst_hits) {
+                worst_hits = cnt;
+                worst = ni;
+            }
+        }
+        if (worst < 0) break;
         std::string why = v.front().what;
         for (const auto& x : v)
             if (x.net_a == worst || x.net_b == worst) {
@@ -2186,6 +2208,12 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
             out.push_back(std::move(e));
             continue;
         }
+        if (p.fanout) {
+            e.kind = "plane fan-out";
+            e.scoped_core = make_scoped_no_core_explanation("plane_fanout_only", pad_window);
+            out.push_back(std::move(e));
+            continue;
+        }
         if (out_of_time()) {  // past the time limit or cancelled: don't hold up the output
             e.kind = "not checked (time limit)";
             e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", pad_window);
@@ -2243,7 +2271,6 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
 
 void GridRouter::explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
                               UnroutedExplain& e, std::vector<ContendedResource>* grid_cells) {
-    const NetPlan& p = plans_[net];
     std::vector<int> bad;  // path indices of conflicting vertices
     // Occupancy as the search saw it: exact on padded-disk rim hits and diagonal steps.
     auto occ_at = [&](std::size_t k) {
@@ -2255,8 +2282,10 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
         if (occ == 0 && k > 0) {
             const int a = path[k - 1];
             const int al = node_l(a), ax = node_x(a), ay = node_y(a);
-            if (al == l && ax != x && ay != y &&
-                segment_exact_conflict(net, l, ax, ay, x, y, (narrow[k - 1] || narrow[k]) ? w_def_ : p.w))
+            const bool check_seg =
+                al == l && ((ax != x && ay != y) || policy_.dru_active || policy_.net_has_hard_keep_away(net));
+            if (check_seg &&
+                segment_exact_conflict(net, l, ax, ay, x, y, net_layer_width(net, l, narrow[k - 1] || narrow[k])))
                 occ = 1;
         }
         return occ;
@@ -2274,7 +2303,7 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
     e.conflict_cells = static_cast<int>(bad.size());
     if (bad.empty()) return;
     e.where = center(node_x(path[bad.front()]), node_y(path[bad.front()]));
-    // Candidate blockers: stamped nets with copper within exact reach of a conflicting vertex.
+    // Candidate blockers: stamped nets with copper within pairwise exact reach of a conflicting vertex.
     int bx0 = nx_, by0 = ny_, bx1 = -1, by1 = -1;
     for (int k : bad) {
         bx0 = std::min(bx0, node_x(path[k]));
@@ -2282,46 +2311,56 @@ void GridRouter::explain_path(int net, const std::vector<int>& path, const std::
         by0 = std::min(by0, node_y(path[k]));
         by1 = std::max(by1, node_y(path[k]));
     }
-    const int qbx[4] = {bx0 - exact_reach_cells_ - kExplainReach, by0 - exact_reach_cells_ - kExplainReach,
-                        bx1 + exact_reach_cells_ + kExplainReach, by1 + exact_reach_cells_ + kExplainReach};
     std::map<int, int> cells;  // net -> conflicting vertices it physically blocks
-    for (std::size_t other = 0; other < plans_.size(); ++other) {
-        if (static_cast<int>(other) == net || !net_stamped_[other] || !net_has_exact_items(other)) continue;
-        if (!boxes_overlap(net_box_[other].data(), qbx)) continue;
-        int covered = 0;
-        for (int k : bad) {
-            const std::size_t ks = static_cast<std::size_t>(k);
-            const int n = path[ks];
-            const int l = node_l(n), x = node_x(n), y = node_y(n);
-            const bool is_via = ks + 1 < path.size() && node_l(path[ks + 1]) != l;
-            bool hit = net_exact_conflict(net, l, x, y, narrow[ks] ? w_def_ : p.w, is_via, /*check_track=*/true, 0.0,
-                                          static_cast<int>(other));
-            if (!hit && ks > 0) {
-                const int a = path[ks - 1];
-                const int al = node_l(a), ax = node_x(a), ay = node_y(a);
-                if (al == l && ax != x && ay != y)
-                    hit = segment_exact_conflict_with(net, l, ax, ay, x, y, (narrow[ks - 1] || narrow[ks]) ? w_def_ : p.w,
-                                                      static_cast<int>(other));
-            }
-            if (hit) {
-                ++covered;
-                if (grid_cells != nullptr) {
-                    const Vec2 cpos = center(x, y);
-                    ContendedResource cr;
-                    cr.kind = is_via ? "via" : "cell";
-                    cr.layer = l;
-                    if (l >= 0 && l < static_cast<int>(b_.layers.size())) cr.layer_name = b_.layers[static_cast<std::size_t>(l)].name;
-                    cr.x_um = cpos.x;
-                    cr.y_um = cpos.y;
-                    cr.x2_um = cpos.x;
-                    cr.y2_um = cpos.y;
-                    cr.nets = {b_.nets[static_cast<std::size_t>(net)].name, b_.nets[other].name};
-                    grid_cells->push_back(std::move(cr));
+    auto scan_blockers = [&](double extra_margin) {
+        for (std::size_t other = 0; other < plans_.size(); ++other) {
+            if (static_cast<int>(other) == net || !net_stamped_[other] || !net_has_exact_items(other)) continue;
+            const int r = pair_exact_reach_cells(net, static_cast<int>(other)) + kExplainReach;
+            const int qbx[4] = {bx0 - r, by0 - r, bx1 + r, by1 + r};
+            if (!boxes_overlap(net_box_[other].data(), qbx)) continue;
+            int covered = 0;
+            for (int k : bad) {
+                const std::size_t ks = static_cast<std::size_t>(k);
+                const int n = path[ks];
+                const int l = node_l(n), x = node_x(n), y = node_y(n);
+                const bool is_via = (ks + 1 < path.size() && node_l(path[ks + 1]) != l) ||
+                                    (ks > 0 && node_l(path[ks - 1]) != l);
+                const double w_k = net_layer_width(net, l, narrow[ks] != 0);
+                bool hit = net_exact_conflict(net, l, x, y, w_k, is_via, /*check_track=*/true, extra_margin,
+                                              static_cast<int>(other));
+                if (!hit && ks > 0) {
+                    const int a = path[ks - 1];
+                    const int al = node_l(a), ax = node_x(a), ay = node_y(a);
+                    const bool check_seg =
+                        al == l && ((ax != x && ay != y) || policy_.dru_active || policy_.net_has_hard_keep_away(net));
+                    if (check_seg)
+                        hit = segment_exact_conflict_with(
+                            net, l, ax, ay, x, y, net_layer_width(net, l, narrow[ks - 1] || narrow[ks]),
+                            static_cast<int>(other));
+                }
+                if (hit) {
+                    ++covered;
+                    if (grid_cells != nullptr) {
+                        const Vec2 cpos = center(x, y);
+                        ContendedResource cr;
+                        cr.kind = is_via ? "via" : "cell";
+                        cr.layer = l;
+                        if (l >= 0 && l < static_cast<int>(b_.layers.size()))
+                            cr.layer_name = b_.layers[static_cast<std::size_t>(l)].name;
+                        cr.x_um = cpos.x;
+                        cr.y_um = cpos.y;
+                        cr.x2_um = cpos.x;
+                        cr.y2_um = cpos.y;
+                        cr.nets = {b_.nets[static_cast<std::size_t>(net)].name, b_.nets[other].name};
+                        grid_cells->push_back(std::move(cr));
+                    }
                 }
             }
+            if (covered > 0) cells[static_cast<int>(other)] = covered;
         }
-        if (covered > 0) cells[static_cast<int>(other)] = covered;
-    }
+    };
+    scan_blockers(0.0);
+    if (cells.empty()) scan_blockers(m_);
     for (const auto& [n, c] : cells) e.blockers.push_back({b_.nets[n].name, c, 0});
     std::stable_sort(e.blockers.begin(), e.blockers.end(), [](const auto& a, const auto& b) { return a.cells > b.cells; });
 }

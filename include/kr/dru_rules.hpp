@@ -518,6 +518,8 @@ struct ClearanceQuery {
     // Optional full copper layer bitmasks for multi-layer items (e.g. through/blind vias).
     std::uint64_t layer_mask_a = 0;
     std::uint64_t layer_mask_b = 0;
+    // True when querying single-net base clearance with no item B present (skips rules referencing B).
+    bool single_net = false;
 };
 
 struct WidthQuery {
@@ -549,6 +551,9 @@ public:
                                             const DruEngineConfig& config = {});
 
     bool ok() const;
+    // True when compile errors include a structural, syntax, or config failure rather than
+    // only unsupported KiCad condition predicates or routing-ignored rule types.
+    bool has_fatal_errors() const;
     const std::vector<std::string>& errors() const;
     const std::vector<std::string>& warnings() const;
 
@@ -567,6 +572,12 @@ public:
     ResolvedScalarRule query_clearance(const ClearanceQuery& q) const;
     // Upper bound for copper pairs without a pad or footprint ID, inclusive of local rule areas.
     double pair_clearance_bound_um() const;
+    // Upper bound for clearances that can apply to `net_idx` against any other net or item.
+    double net_pair_clearance_bound_um(int net_idx) const;
+    // Upper bound for clearances that can apply between `net_a` and `net_b` (either may be -1 for netless).
+    double pair_clearance_upper_bound_um(int net_a, int net_b) const;
+    // True when at least one compiled custom `clearance` rule can match `(net_a, net_b)`.
+    bool pair_may_have_custom_clearance(int net_a, int net_b) const;
     ResolvedScalarRule query_hole_clearance(
         int net_idx, int layer_idx,
         std::optional<Vec2> pos = std::nullopt,

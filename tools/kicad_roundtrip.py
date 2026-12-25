@@ -454,7 +454,8 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     pour_nets = []
     for zone in list(board.Zones()):
         if zone.GetIsRuleArea():
-            if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
+            keep_pour_ko = keep_pours and zone.GetDoNotAllowZoneFills()
+            if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias() or keep_pour_ko):
                 board.Delete(zone)
         elif zone.IsTeardropArea():
             if not keep_tracks:
@@ -1667,6 +1668,11 @@ def partial_rule_area_keepouts(pcbnew, board):
         if not zone.GetIsRuleArea() or _temporary_graphic_zone(zone):
             continue
         tracks, vias = zone.GetDoNotAllowTracks(), zone.GetDoNotAllowVias()
+        if not tracks and not vias:
+            # Pour-only rule areas stay in stripped.kicad_pcb for zone refill and DRC,
+            # but must not be exported to DSN where KiCad turns every rule area into a full keepout.
+            board.Delete(zone)
+            continue
         if tracks == vias:
             continue
         kind = "wire_keepout" if tracks else "via_keepout"

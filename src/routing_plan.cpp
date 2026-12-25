@@ -2488,7 +2488,7 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
         const JsonValue& v = obj.obj_vals[oi];
         const std::string kp = join_path(path, k);
         if (k == "wide_batch") {
-            read_bool(v, kp, out.wide_batch, errors);
+            if (read_bool(v, kp, out.wide_batch, errors)) out.wide_batch_explicit = true;
         } else if (k == "parallel_astar") {
             read_bool(v, kp, out.parallel_astar, errors);
         } else if (k == "global_route") {
@@ -2498,7 +2498,7 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
         } else if (k == "threads") {
             read_int(v, kp, out.threads, errors);
         } else if (k == "max_iterations") {
-            read_int(v, kp, out.max_iterations, errors);
+            if (read_int(v, kp, out.max_iterations, errors)) out.max_iterations_explicit = true;
         } else if (k == "clearance_scale") {
             read_clearance_scale(v, kp, out, errors);
         } else if (k == "net_patterns") {
@@ -2887,16 +2887,33 @@ Vec2 closest_point_on_shape(Vec2 target, const Shape& shape) {
 // blocking copper keepouts, and foreign copper inflated by `clearance_um` (accelerated with a
 // SpatialIndex), uniting items of net `ni` only when an obstacle-clear path joins the item to the
 // same connected filled copper island.
-template <typename UniteFn>
+template <typename FindFn, typename UniteFn>
 void unite_zone_components(const Board& board, const Board& written, const RouteResult& result,
                            std::size_t ni, int zone_layer, const Shape& zone_poly, double clearance_um,
-                           double min_thickness_um, const std::vector<CopperItem>& items, UniteFn&& unite) {
+                           double min_thickness_um, const std::vector<CopperItem>& items, FindFn&& find,
+                           UniteFn&& unite) {
     if (zone_poly.pts.size() < 3 || zone_layer < 0 || zone_layer >= static_cast<int>(board.layers.size())) return;
     const Box zb = zone_poly.bbox();
     if (zb.empty()) return;
 
-    const double clr = std::max(0.0, clearance_um);
     const LayerSpan zspan{zone_layer, zone_layer};
+    // Fast skip: if fewer than two distinct union-find components overlap this zone's bbox on
+    // `zone_layer`, the zone cannot unite any new components.
+    int first_root = -1;
+    bool has_two_components = false;
+    std::vector<std::size_t> candidate_items;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (!spans_overlap(items[i].span, zspan)) continue;
+        const Box ib = items[i].box.inflated(kZeroGap);
+        if (ib.x1 < zb.x0 || zb.x1 < ib.x0 || ib.y1 < zb.y0 || zb.y1 < ib.y0) continue;
+        candidate_items.push_back(i);
+        const int r = find(static_cast<int>(i));
+        if (first_root < 0) first_root = r;
+        else if (r != first_root) has_two_components = true;
+    }
+    if (!has_two_components) return;
+
+    const double clr = std::max(0.0, clearance_um);
 
     struct ZoneObs {
         Shape shape;
@@ -3002,10 +3019,30 @@ void unite_zone_components(const Board& board, const Board& written, const Route
 
     const std::size_t ncells = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
     std::vector<uint8_t> filled(ncells, 0);
+    std::vector<uint8_t> near_obs(ncells, 0);
+    const bool has_outline = !board.boundaries.empty();
     for (int iy = 0; iy < ny; ++iy) {
         for (int ix = 0; ix < nx; ++ix) {
-            if (point_clear(cell_center(ix, iy))) {
+            const Vec2 p = cell_center(ix, iy);
+            if (dist_point_shape(p, zone_poly) <= kZeroGap && (!has_outline || board.inside_outline(p))) {
                 filled[static_cast<std::size_t>(iy) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ix)] = 1;
+            }
+        }
+    }
+    // Rasterize obstacles directly onto the grid so obstacle-free cells skip spatial queries.
+    for (const ZoneObs& o : obs) {
+        const int ox0 = std::max(0, static_cast<int>(std::floor((o.bbox_inflated.x0 - zb.x0) / dx)) - 1);
+        const int ox1 = std::min(nx - 1, static_cast<int>(std::floor((o.bbox_inflated.x1 - zb.x0) / dx)) + 1);
+        const int oy0 = std::max(0, static_cast<int>(std::floor((o.bbox_inflated.y0 - zb.y0) / dy)) - 1);
+        const int oy1 = std::min(ny - 1, static_cast<int>(std::floor((o.bbox_inflated.y1 - zb.y0) / dy)) + 1);
+        for (int iy = oy0; iy <= oy1; ++iy) {
+            const std::size_t row = static_cast<std::size_t>(iy) * static_cast<std::size_t>(nx);
+            for (int ix = ox0; ix <= ox1; ++ix) {
+                const std::size_t cidx = row + static_cast<std::size_t>(ix);
+                near_obs[cidx] = 1;
+                if (filled[cidx] && dist_point_shape(cell_center(ix, iy), o.shape) <= o.clearance - kZeroGap) {
+                    filled[cidx] = 0;
+                }
             }
         }
     }
@@ -3026,6 +3063,9 @@ void unite_zone_components(const Board& board, const Board& written, const Route
             while (!q.empty()) {
                 const auto [cx, cy] = q.front();
                 q.pop();
+                const std::size_t cidx =
+                    static_cast<std::size_t>(cy) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(cx);
+                const bool c_near = near_obs[cidx] != 0;
                 const Vec2 pc = cell_center(cx, cy);
                 for (int d = 0; d < 4; ++d) {
                     const int tx = cx + dir_x[d];
@@ -3034,7 +3074,7 @@ void unite_zone_components(const Board& board, const Board& written, const Route
                     const std::size_t tidx =
                         static_cast<std::size_t>(ty) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(tx);
                     if (!filled[tidx] || comp[tidx] >= 0) continue;
-                    if (!edge_clear(pc, cell_center(tx, ty))) continue;
+                    if ((c_near || near_obs[tidx] != 0) && !edge_clear(pc, cell_center(tx, ty))) continue;
                     comp[tidx] = cid;
                     q.push({tx, ty});
                 }
@@ -3044,10 +3084,8 @@ void unite_zone_components(const Board& board, const Board& written, const Route
     if (num_comps == 0) return;
 
     std::vector<int> comp_first_item(static_cast<std::size_t>(num_comps), -1);
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        if (!spans_overlap(items[i].span, zspan)) continue;
+    for (const std::size_t i : candidate_items) {
         const Box ib = items[i].box.inflated(kZeroGap);
-        if (ib.x1 < zb.x0 || zb.x1 < ib.x0 || ib.y1 < zb.y0 || zb.y1 < ib.y0) continue;
         const int ix0 = std::max(0, static_cast<int>(std::floor((ib.x0 - zb.x0) / dx)));
         const int ix1 = std::min(nx - 1, static_cast<int>(std::floor((ib.x1 - zb.x0) / dx)));
         const int iy0 = std::max(0, static_cast<int>(std::floor((ib.y0 - zb.y0) / dy)));
@@ -3065,7 +3103,12 @@ void unite_zone_components(const Board& board, const Board& written, const Route
                 // Require an obstacle-clear line from the closest contact point on the item to the
                 // verified cell centre so a thin keepout inside a coarse cell cannot bridge islands.
                 const Vec2 contact = closest_point_on_shape(pc, items[i].shape);
-                if (!point_clear(contact) || !edge_clear(contact, pc)) continue;
+                if (near_obs[cidx] != 0) {
+                    if (!point_clear(contact) || !edge_clear(contact, pc)) continue;
+                } else if (dist_point_shape(contact, zone_poly) > kZeroGap ||
+                           (has_outline && !board.inside_outline(contact))) {
+                    continue;
+                }
                 if (comp_first_item[static_cast<std::size_t>(cid)] < 0) {
                     comp_first_item[static_cast<std::size_t>(cid)] = static_cast<int>(i);
                 } else {
@@ -3079,7 +3122,8 @@ void unite_zone_components(const Board& board, const Board& written, const Route
 std::pair<int, int> measure_board_connectivity(const Board& board, const RouteResult& result,
                                                std::vector<int>* per_net_conn = nullptr,
                                                std::vector<int>* per_net_routed = nullptr,
-                                               std::vector<int>* pad_groups = nullptr) {
+                                               std::vector<int>* pad_groups = nullptr,
+                                               const std::set<int>* only_nets = nullptr) {
     const Board written = detail::board_as_written(board, result);
     const std::size_t n_nets = board.nets.size();
     if (per_net_conn) per_net_conn->assign(n_nets, 0);
@@ -3095,6 +3139,7 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
     int total_routed = 0;
 
     for (std::size_t ni = 0; ni < n_nets; ++ni) {
+        if (only_nets && only_nets->count(static_cast<int>(ni)) == 0) continue;
         const Net& net = board.nets[ni];
         std::vector<int> on_board_pads;
         on_board_pads.reserve(net.pads.size());
@@ -3198,12 +3243,12 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             for (const auto& win : pl.windows) {
                 if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
             }
-            unite_zone_components(board, written, result, ni, pl.layer, s, net_clr, 200.0, items, unite);
+            unite_zone_components(board, written, result, ni, pl.layer, s, net_clr, 200.0, items, find, unite);
         }
         for (const PlannedPlaneZone& pz : result.power_planes.zones) {
             if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
             unite_zone_components(board, written, result, ni, pz.layer, Shape::polygon(pz.outline_dsn),
-                                  pz.clearance_um, pz.min_thickness_um, items, unite);
+                                  pz.clearance_um, pz.min_thickness_um, items, find, unite);
         }
 
         if (pad_groups) {
@@ -3672,12 +3717,12 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
 
             via_pass = false;
             RouterOptions stage_opt = ctx.options;
-            stage_opt.wide_batch = p.wide_batch;
+            if (p.wide_batch_explicit || p.wide_batch) stage_opt.wide_batch = p.wide_batch;
             stage_opt.parallel_astar = p.parallel_astar;
             stage_opt.global_route = p.global_route;
             stage_opt.portfolio = p.portfolio;
             stage_opt.threads = runner_opt.threads_override.value_or(p.threads);
-            stage_opt.max_iterations = p.max_iterations;
+            if (p.max_iterations_explicit || p.max_iterations != 40) stage_opt.max_iterations = p.max_iterations;
             stage_opt.incremental =
                 (p.incremental == IncrementalMode::Auto ? -1 : (p.incremental == IncrementalMode::On ? 1 : 0));
 
@@ -4847,7 +4892,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                         bool b = false;
                         int iv = 0;
                         if (ok == "wide_batch") {
-                            read_bool(ov, okp, rp.wide_batch, res.errors);
+                            if (read_bool(ov, okp, rp.wide_batch, res.errors)) rp.wide_batch_explicit = true;
                         } else if (ok == "parallel_astar") {
                             read_bool(ov, okp, rp.parallel_astar, res.errors);
                         } else if (ok == "global_route") {
@@ -4857,7 +4902,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                         } else if (ok == "threads") {
                             read_int(ov, okp, rp.threads, res.errors);
                         } else if (ok == "max_iterations") {
-                            read_int(ov, okp, rp.max_iterations, res.errors);
+                            if (read_int(ov, okp, rp.max_iterations, res.errors)) rp.max_iterations_explicit = true;
                         } else if (ok == "clearance_scale") {
                             read_clearance_scale(ov, okp, rp, res.errors);
                         } else if (ok == "time_limit_s" || ok == "watchdog_s") {
@@ -6319,8 +6364,8 @@ std::vector<detail::SkippedNetCounts> detail::skipped_net_counts(const Board& bo
     if (nets.empty()) return out;
     const auto free = skipped_nets_without_vias(board, options);
     std::vector<int> conn, routed, existing;
-    measure_board_connectivity(board, result, &conn, &routed);
-    measure_board_connectivity(board, RouteResult{}, nullptr, &existing);
+    measure_board_connectivity(board, result, &conn, &routed, nullptr, &nets);
+    measure_board_connectivity(board, RouteResult{}, nullptr, &existing, nullptr, &nets);
     for (const int net : nets) {
         const auto index = static_cast<std::size_t>(net);
         const int open = conn[index] - routed[index];
