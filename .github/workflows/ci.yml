@@ -523,6 +523,7 @@ jobs:
           run_bg test_free_angle_formats 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_free_angle_formats.py || rc=1'
           run_bg test_creepage_kicad_compare 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_creepage_kicad_compare.py || rc=1'
           run_bg test_item385_kicad 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item385_kicad.py || rc=1'
+          run_bg test_design_query_mcp 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_design_query_mcp.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

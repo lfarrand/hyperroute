@@ -478,4 +478,6 @@ if(Python3_Interpreter_FOUND)
   # Plan item 401: parametric IPC-7351 footprint generation verified against KiCad 10.0.9 DRC and Item 197.
   add_test(NAME python_footprint_gen COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_footprint_gen.py)
   set_tests_properties(python_footprint_gen PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 409: read-only local MCP server, bounded design queries and claim verification.
+  add_test(NAME python_design_query_mcp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_design_query_mcp.py)
 endif()
