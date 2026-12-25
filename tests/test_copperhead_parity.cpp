@@ -696,6 +696,7 @@ TEST_CASE("Item 115-8 & 115-9: 2-layer return-path metrics and board SHA-256 dig
     CHECK(pjson.find("\"output_board_sha256\"") != std::string::npos);
     CHECK(pjson.find("\"provenance\"") != std::string::npos);
     CHECK(prep.fab_profile == "jlcpcb_2l_standard");
+    CHECK(pjson.find("\"fab_profile_version\": \"2026-12-25.1\"") != std::string::npos);
     rpopts.fab_profile.clear();
     CHECK(RoutingPlanRunner(rpopts).run(route_brd, plan).fab_profile == "jlcpcb_2l_standard");
     CHECK(default_fab_capability_profile(0).id == "jlcpcb_2l_standard");  // no layer list

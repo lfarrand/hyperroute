@@ -665,7 +665,7 @@ TEST_CASE("fab_profile_audit: via protection findings break ties by type", "[fab
             "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))"
             " (via (at 1 2) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") " + first + " (net \"A\"))"
             " (via (at 1 2) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") " + second + " (net \"A\")))";
-        return kr::audit_board_fab_profile(kr::read_kicad_pcb(text), kr::standard_multilayer_fab_profile_2026());
+        return kr::audit_board_fab_profile(kr::read_kicad_pcb(text), kr::standard_2layer_fab_profile_2026());
     };
     const std::string type_ii = "(tenting (front yes) (back yes)) (covering (front yes) (back yes))";
     const std::string type_vi = "(filling yes)";
@@ -714,6 +714,7 @@ TEST_CASE("fab_profile_audit: each value of each built-in profile", "[fab_profil
         {"2026-standard-2layer", {100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450}},
         {"2026-standard-multilayer", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
         {"jlcpcb_2l_standard", {100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450}},
+        {"jlcpcb_2l_2oz", {160, 160, 280, 300, 200, 450, 200, 200, 150, 250, 254, 200, 250, 450}},
         {"jlcpcb_4l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
         {"jlcpcb_6l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
         {"jlcpcb_8l_hdi", {75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
@@ -725,7 +726,8 @@ TEST_CASE("fab_profile_audit: each value of each built-in profile", "[fab_profil
         const auto p = kr::lookup_fab_capability_profile(name);
         REQUIRE(p);
         CHECK(p->id == name);
-        CHECK(p->effective_date == (name.starts_with("oshpark") ? "2026-12-16" : "2026-12-23"));
+        CHECK(p->effective_date == (name.starts_with("oshpark") ? "2026-12-16" :
+                                    name == "jlcpcb_2l_2oz" ? "2026-12-25" : "2026-12-23"));
         CHECK(std::vector<double>{p->min_track_width_um, p->min_copper_spacing_um, p->pth_to_copper_outer_um,
                                   p->pth_to_copper_inner_um, p->npth_to_copper_um, p->pth_to_hole_um, p->via_to_via_um,
                                   p->via_to_copper_um, p->min_via_drill_um, p->min_via_pad_um, p->min_pth_annular_ring_um,
@@ -902,13 +904,17 @@ TEST_CASE("fab_profile_audit: --inspect-gerber uses the profile that the user na
     };
     const auto check = [](const std::string& json, const std::string& id, const std::string& track_um) {
         CHECK_THAT(json, ContainsSubstring("\"profile\":{\"id\":\"" + id + "\""));
+        CHECK_THAT(json, ContainsSubstring("\"version\":\"2026-12-25.1\""));
         CHECK_THAT(limits_json(json), ContainsSubstring("\"min_track_width\":" + track_um + ","));
         const auto eroded = json.find("\"eroded_connectivity\":{");
         REQUIRE(eroded != std::string::npos);
         CHECK_THAT(json.substr(eroded, 200), ContainsSubstring("\"min_track_width_um\":" + track_um + ","));
     };
     check(inspect({}, kr::kExitOk), "2026-standard-multilayer", "90.00");
-    check(inspect({"--fab-profile", "JLCPCB_2L_STANDARD"}, kr::kExitOk), "jlcpcb_2l_standard", "100.00");
+    // The metric job declares four copper layers. A matching non-default profile
+    // still changes the erosion width, and a two-layer selection is refused.
+    check(inspect({"--fab-profile", "OSHPARK_4L"}, kr::kExitOk), "oshpark_4l", "127.00");
+    CHECK(inspect({"--fab-profile", "JLCPCB_2L_STANDARD"}, kr::kExitError).empty());
     CHECK(inspect({"--fab-profile", "no_such_fab"}, kr::kExitUsage).empty());
 }
 
@@ -948,4 +954,67 @@ TEST_CASE("fab_profile_audit: the CLI gives one profile to the audit and to the 
     CHECK(report_name(hdi) == "jlcpcb_8l_hdi");
     CHECK(limits_json(hdi) != limits_json(eight));
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("fab_profile_audit: each shipped limit lists dated evidence and its scope", "[fab_profile_audit][item263]") {
+    std::vector<std::string> ids = {"2026-standard-2layer", "2026-standard-multilayer"};
+    for (const auto& spec : kr::builtin_fab_profiles()) ids.push_back(spec.name);
+    for (const auto& id : ids) {
+        INFO(id);
+        const auto p = kr::lookup_fab_capability_profile(id);
+        REQUIRE(p);
+        CHECK(p->version == "2026-12-25.1");
+        CHECK_FALSE(p->layer_scope.empty());
+        kr::FabProfileAuditReport report;
+        report.profile = *p;
+        const auto json = kr::format_fab_profile_audit_json(report);
+        const auto limits = limits_json(json);
+        std::set<std::string> names;
+        for (const auto& s : p->sources) {
+            CAPTURE(s.limit);
+            CHECK(names.insert(s.limit).second);
+            CHECK(s.page.starts_with("https://"));
+            CHECK(s.read_on == "2026-12-25");
+            CHECK_FALSE(s.conditions.empty());
+            CHECK_THAT(json, ContainsSubstring("\"" + s.limit + "\":{\"page\":\"" + s.page + "\""));
+            if (s.limit != "via_protection") CHECK_THAT(limits, ContainsSubstring("\"" + s.limit + "\":"));
+            if (id.starts_with("oshpark") && (s.limit == "min_pth_annular_ring" || s.limit == "pth_to_hole"))
+                CHECK_FALSE(s.confirmed);
+            if (id == "jlcpcb_8l_hdi" && s.limit == "min_track_width") CHECK_FALSE(s.confirmed);
+        }
+        CHECK(names.contains("via_protection"));
+        CHECK(names.size() == (id.starts_with("oshpark") ? 17 : 18));
+    }
+}
+
+TEST_CASE("fab_profile_audit: a direct audit refuses an incompatible layer profile", "[fab_profile_audit][item263]") {
+    const auto pcb = kr::read_kicad_pcb(empty_board_text(4));
+    const auto wrong = kr::audit_board_fab_profile(pcb, kr::standard_2layer_fab_profile_2026());
+    CHECK(wrong.layer_mismatch);
+    CHECK_FALSE(wrong.hard_limits_passed());
+    REQUIRE(wrong.limits_not_checked.size() == 1);
+    CHECK_THAT(wrong.limits_not_checked.front().reason, ContainsSubstring("board has 4"));
+    CHECK_FALSE(kr::select_fab_profile_for_layers(1, "jlcpcb_2l_2oz").ok);
+    CHECK_FALSE(kr::select_fab_profile_for_layers(1, "oshpark_2l").ok);
+    CHECK(kr::audit_board_fab_profile(pcb).profile.id == "jlcpcb_4l_standard");
+}
+
+TEST_CASE("fab_profile_audit: four-layer OSH Park distinguishes plated outer and inner foil", "[fab_profile_audit][item263]") {
+    auto pcb = kr::read_kicad_pcb(empty_board_text(4));
+    for (const auto& name : pcb.copper_layer_names()) {
+        auto& layer = pcb.stackup.copper_layers.emplace_back();
+        layer.canonical_name = name;
+        layer.thickness_um = name.starts_with("In") ? 17.5 : 43.2;
+    }
+    const auto profile = *kr::lookup_fab_capability_profile("oshpark_4l");
+    const auto exact = kr::audit_board_fab_profile(pcb, profile);
+    CHECK_FALSE(exact.condition_mismatch());
+    CHECK_FALSE(exact.copper_assumed);
+    pcb.stackup.copper_layers[1].thickness_um = 35;
+    CHECK(kr::audit_board_fab_profile(pcb, profile).copper_mismatch);
+    pcb.stackup.copper_layers.front().thickness_um.reset();
+    const auto partial = kr::audit_board_fab_profile(pcb, profile);
+    CHECK(partial.copper_assumed);
+    CHECK(partial.copper_mismatch);
+    CHECK_THAT(partial.limits_not_checked.front().reason, ContainsSubstring("In1.Cu"));
 }

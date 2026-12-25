@@ -1933,7 +1933,7 @@ item's work can be done on a cloud machine.
 | 260 | Write each accepted swap as a change record that KiCad can apply | CI, VM, Lee | ses_writer, kicad_pcb, cross_format, tests | 256 | open |
 | 261 | Swap complete differential pairs inside a declared group | CI, VM | routing_plan, diff_pair_router, tests | 256 | open |
 | 262 | Try a joint selection of pins and escape paths on one small array | VM, PC | router_escape, conflict_sat, routing_plan | 258 | open |
-| 263 | Give each process profile a version, its conditions and a source | CI | fab_profile_audit, tools/rule_corpus.py, tests | 142 | open |
+| 263 | Give each process profile a version, its conditions and a source | CI | fab_profile_audit, tools/rule_corpus.py, tests | 142 | in progress |
 | 264 | Report test access for each net | CI | board_audit, audit_report, tests | 263 | open |
 | 265 | Add test points for nets without access, inside a fixed limit | VM, PC | router, routing_plan, board_audit | 264 | open |
 | 266 | Check equal track entry at the two pads of a small passive part | CI, VM | board_audit, router_cleanup, tests |  | open |
@@ -2394,7 +2394,7 @@ than a wave has items, take them in the order the wave lists them.
 
 25. **Wave 25.** Phase AI, manufacture and test.
     <!-- 263 -->
-    - **263** Give each process profile a version, its conditions and a source (follows 142).
+    - **263** Give each process profile a version, its conditions and a source (in progress; follows 142).
     <!-- 264 -->
     - **264** Report test access for each net (follows 263).
     <!-- 265 -->
@@ -2825,7 +2825,7 @@ flowchart LR
   %% Lane: manufacture and test
   subgraph manufacture_and_test ["Lane: manufacture and test"]
     %% 263
-    i263["263 Give each process profile a version, its conditions and a source"]
+    i263["263 Give each process profile a version, its conditions and a source (in progress)"]
     %% 264
     i264["264 Report test access for each net"]
     %% 265
@@ -14959,7 +14959,15 @@ Each figure from a supplier is that supplier's guidance. No item makes one suppl
 
 ### 263. Give each process profile a version, its conditions and a source
 
-**Status:** open
+**Status:** in progress
+
+**25 December 2026.** [Profile version 2026-12-25.1](USER_GUIDE.md#version-and-conditions-of-the-process) adds dated evidence to the single table of item 330.
+The board audit skips limits that disagree with the board. A selected profile then gives an incomplete result unless an applicable check fails.
+The two-layer 1 oz and 2 oz tests cover width, spacing and component ring. The 2 oz profile must be named.
+The HDI track and spacing, inherited OSH Park values and price estimates still lack confirmation.
+An explicit Gerber profile with a conflicting layer count is refused before any limit is applied.
+JLCPCB lists a 0.25 × 0.25 mm SMD pad in its different-net spacing table. This does not resolve the rotated pad of item 142.
+Selection policy remains in item 331 and plated slots in item 399.
 
 **Why.** Items 115 and 173 select a fabrication profile by name. A profile value has no source and no condition, such as the copper weight or the layer count.
 The report shows one supplier whose service stackup overrides the stackup in the board file.

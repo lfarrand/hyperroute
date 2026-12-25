@@ -596,6 +596,7 @@ struct BoardVerdictInput {
     int insulation_unknown = 0;  // Domain pairs without a result.
     int gap_rules_unknown = 0;   // Gap rules of the board without a result.
     int unread_custom_rules = 0;  // Custom rules refused by the audit's rule reader (plan item 383).
+    bool fab_profile_condition_mismatch = false;  // A selected limit cannot apply to this board.
 };
 
 struct BoardVerdictReport {

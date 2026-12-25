@@ -227,11 +227,11 @@ public:
         : pcb_(pcb), profile_(profile), report_(report) {}
 
     void run() {
-        check_widths();
+        if (!report_.copper_mismatch) check_widths();
         check_via_rings();
-        const bool spacing = profile_.min_copper_spacing_um > 0.0;
+        const bool spacing = !report_.copper_mismatch && profile_.min_copper_spacing_um > 0.0;
         const auto edge_limit = profile_.min_copper_to_routed_edge_um;
-        if (!spacing) no_value("min_copper_spacing");
+        if (!spacing && !report_.copper_mismatch) no_value("min_copper_spacing");
         if (!edge_limit) no_value("min_copper_to_routed_edge");
         if (spacing || edge_limit) collect();
         if (spacing) check_spacing(profile_.min_copper_spacing_um);

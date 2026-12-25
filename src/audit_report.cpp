@@ -1717,6 +1717,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         static_cast<int>(res.board_audit.fab_profile.hard_limit_findings.size()) - fab_failures;
     // Without a selected profile the limits are only a reference, so they do not change the verdict.
     if (opt.board_audit.fab_profile) vi.fab_limits_failed = fab_failures;
+    vi.fab_profile_condition_mismatch = opt.board_audit.fab_profile && res.board_audit.fab_profile.condition_mismatch();
     for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
         if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
     }
@@ -2392,6 +2393,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "},\n";
     o << "    \"commit\": " << json_escape(res.build_commit.empty() ? std::string(KR_BUILD_COMMIT) : res.build_commit)
       << ",\n";
+    o << "    \"fab_profile_version\": " << json_escape(res.board_audit.fab_profile.profile.version) << ",\n";
     o << "    \"fab_profile\": " << json_escape(res.fab_profile) << "\n";
     o << "  },\n";
     o << "  \"drc_counts\": {\n";
@@ -3291,7 +3293,8 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     const auto& fp_aud = res.board_audit.fab_profile;
     o << "<h2>Fabrication Profile Audit</h2>\n<div class=\"panel\">\n"
       << "<p class=\"meta\">Profile: <code>" << html_escape(fp_aud.profile.id)
-      << "</code> (dated " << html_escape(fp_aud.profile.effective_date)
+      << "</code> version " << html_escape(fp_aud.profile.version)
+      << " (dated " << html_escape(fp_aud.profile.effective_date)
       << ") &middot; Holes checked: " << fp_aud.pth_holes_checked << " PTH, "
       << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
       << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
@@ -3302,6 +3305,19 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
     o << " &middot; " << (fp_aud.profile.via_protection_confirmed ? "Source: " : "<strong>Not confirmed</strong>: ")
       << html_escape(fp_aud.profile.via_protection_source) << "</p>\n";
+    if (!fp_aud.profile.sources.empty()) {
+        if (fp_aud.copper_assumed)
+            o << "<p>Missing copper thicknesses use the profile assumption.</p>\n";
+        o << "<details><summary>Sources and conditions for " << html_escape(fp_aud.profile.layer_scope)
+          << " copper layers</summary><table><thead><tr><th>Limit</th><th>Conditions</th>"
+             "<th>Supplier page</th><th>Read on</th></tr></thead><tbody>\n";
+        for (const auto& source : fp_aud.profile.sources)
+            o << "<tr><td>" << html_escape(source.limit) << "</td><td>"
+              << (source.confirmed ? "" : "<strong>Not confirmed</strong> ")
+              << html_escape(source.conditions) << "</td><td>" << html_escape(source.page)
+              << "</td><td>" << html_escape(source.read_on) << "</td></tr>\n";
+        o << "</tbody></table></details>\n";
+    }
     if (!fp_aud.limits_not_checked.empty()) {
         o << "<h3>Limits Not Checked</h3>\n"
           << "<table><thead><tr><th>Limit</th><th>Extent</th><th>Objects</th><th>Reason</th></tr></thead><tbody>\n";

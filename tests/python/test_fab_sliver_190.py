@@ -269,10 +269,16 @@ class TestItem190SelfTestAndSliver(unittest.TestCase):
                 ipcd356_path=ipc_path,
                 hyperroute_bin=self.hr,
                 second_checker_mode="none",
-                fab_profile="2026-standard-multilayer",
+                fab_profile="2026-standard-2layer",
             )
             fa = rep["fab_profile_audit"]
             self.assertFalse(fa["profile"]["is_live_price_quote"])
+            profile = fa["profile"]
+            self.assertEqual(profile["version"], "2026-12-25.1")
+            self.assertTrue(profile["copper_assumed"])
+            self.assertEqual(set(profile["sources"]), set(profile["limits_um"]) | {"via_protection"})
+            self.assertTrue(profile["sources"]["min_track_width"]["confirmed"])
+            self.assertFalse(profile["sources"]["small_via_mid_pad_min"]["confirmed"])
             self.assertEqual(fa["hard_limit_findings"], [])
             sc_codes = {s["code"] for s in fa["surcharge_findings"]}
             self.assertIn("small_via_surcharge", sc_codes)

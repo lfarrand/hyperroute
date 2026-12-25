@@ -1362,6 +1362,8 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb2.tier = FabTier::Standard;
     jlcpcb2.critical_drc_types = crit;
     jlcpcb2.advisory_drc_types = adv;
+    profiles.push_back(jlcpcb2);
+    jlcpcb2.name = "jlcpcb_2l_2oz";
     profiles.push_back(std::move(jlcpcb2));
 
     FabProfileSpec jlcpcb4;
@@ -1474,7 +1476,8 @@ FabProfileSelectionResult select_fab_profile_for_layers(
     }
     for (const auto& p : profiles) {
         if (to_lower_ascii(p.name) == want) {
-            if (p.expected_copper_layers != layers) {
+            // Only the standard JLCPCB row also gives widths for single-sided boards.
+            if (p.expected_copper_layers != layers || (board_copper_layers == 1 && want != "jlcpcb_2l_standard")) {
                 out.ok = false;
                 out.code = "dru.fab_profile_layer_mismatch";
                 out.reason = "fabrication profile '" + p.name + "' requires " +

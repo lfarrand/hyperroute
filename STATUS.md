@@ -10,13 +10,17 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 160.
 
-- In progress: 20.
+- In progress: 21.
 
-- Open: 140.
+- Open: 139.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 263 is in progress. The [versioned fabrication profiles](docs/USER_GUIDE.md#version-and-conditions-of-the-process)
+list their sources and conditions. A selected profile that disagrees with the board gives an incomplete result unless another check fails.
+The two-layer 2 oz profile is explicit. The HDI width and spacing, some OSH Park limits and price estimates remain unconfirmed.
 
 **25 December 2026.** Item 269 is `done 2026-12-25`. The [density audit](docs/USER_GUIDE.md#review-copper-density-and-layer-symmetry)
 shows copper maps and opposite layer differences. Use `--density-profile` for user limits.
@@ -1542,7 +1546,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 25. **Wave 25.** Phase AI, manufacture and test.
     <!-- 263 -->
-    - **263** Give each process profile a version, its conditions and a source (follows 142).
+    - **263** Give each process profile a version, its conditions and a source (in progress; follows 142).
     <!-- 264 -->
     - **264** Report test access for each net (follows 263).
     <!-- 265 -->
