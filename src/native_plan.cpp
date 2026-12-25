@@ -874,7 +874,7 @@ class LineIndex {
 public:
     void add(int net, int layer, Vec2 at, std::size_t line) { cells_[{net, layer, cell(at.x), cell(at.y)}].push_back(line); }
     template <class Visit>
-    void near(int net, int layer, Vec2 at, Visit visit) const {
+    void visit_near(int net, int layer, Vec2 at, Visit visit) const {
         for (std::int64_t dx = -1; dx <= 1; ++dx)
             for (std::int64_t dy = -1; dy <= 1; ++dy)
                 if (const auto it = cells_.find({net, layer, cell(at.x) + dx, cell(at.y) + dy}); it != cells_.end())
@@ -978,8 +978,8 @@ std::vector<std::string> restore_track_arcs(Board& board, const KiCadPcb& pcb) {
                 found = true;
             }
         };
-        wires.near(net, layer, start, [&](std::size_t p) { visit(p, false); });
-        wires.near(net, layer, end, [&](std::size_t p) { visit(p, true); });
+        wires.visit_near(net, layer, start, [&](std::size_t p) { visit(p, false); });
+        wires.visit_near(net, layer, end, [&](std::size_t p) { visit(p, true); });
         if (!found) continue;
 
         // The DSN can already have the chords. A straight track with the ends of the arc then stays.
@@ -989,8 +989,8 @@ std::vector<std::string> restore_track_arcs(Board& board, const KiCadPcb& pcb) {
             const bool forward = same_place(a, start) && same_place(b, end);
             if (same_width(track.width_um) && (backward ? !forward && same_place(a, end) && same_place(b, start) : forward)) --lines;
         };
-        segments.near(net, layer, start, [&](std::size_t s) { count(s, false); });
-        segments.near(net, layer, end, [&](std::size_t s) { count(s, true); });
+        segments.visit_near(net, layer, start, [&](std::size_t s) { count(s, false); });
+        segments.visit_near(net, layer, end, [&](std::size_t s) { count(s, true); });
         if (lines <= 0) continue;
 
         if (reversed) std::reverse(inside.begin(), inside.end());

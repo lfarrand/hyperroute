@@ -34,6 +34,7 @@ std::string ascii_lower(std::string_view sv) {
         if (ch >= 'A' && ch <= 'Z') out.push_back(static_cast<char>(ch - 'A' + 'a'));
         else out.push_back(static_cast<char>(ch));
     }
+
     return out;
 }
 
@@ -157,7 +158,7 @@ struct SpecBuilder {
 
 std::vector<GuiOptionSpec> build_catalog() {
     std::vector<GuiOptionSpec> out;
-    out.reserve(205);
+    out.reserve(230);
     auto add = [&](SpecBuilder& b) { out.push_back(b.build()); };
 
     using C = GuiCategory;
@@ -801,6 +802,98 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("count_target_failures", "--count-target-failures", "Count Failed Target Floods", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
             .adv()
             .desc("Flood from failed targets inside their search windows to bucket blocked searches."));
+
+    // -----------------------------------------------------------------------
+    // Train 14 & Train 15 additions (keep 100% synced with src/cli.cpp)
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("hole_to_hole_other_net_um", "--hole-to-hole-other-net-um", "Different-Net Hole Spacing", C::RoutingSearch, "Clearances & Rules", T::Double)
+            .unit("um")
+            .def_dbl(0.0, 0.0, kMaxLengthUm)
+            .desc("Drill-to-drill spacing between different nets, if larger than --hole-to-hole-um."));
+    add(SpecBuilder("protect_area", "--protect-area", "Protect Area", C::RoutingSearch, "Clearances & Rules", T::RepeatableList)
+            .hint("ZONE=NET")
+            .desc("Protect a named KiCad rule area from foreign copper and generated pours (repeatable)."));
+    add(SpecBuilder("taut_corridor", "--taut-corridor", "Taut-Corridor Shortening", C::RoutingSearch, "Post-Route Cleanup", T::BoolFlag)
+            .desc("Opt-in post-route route shortening in a rule-aware corridor (off by default)."));
+    add(SpecBuilder("floorplan_out", "--floorplan-out", "Export Inferred Floorplan", C::PlacementFloorplan, "Floorplan & Preview", T::FilePath)
+            .out_path()
+            .filter("JSON (*.json)")
+            .hint("floorplan.json")
+            .desc("Write inferred blocks, keep-away, adjacency and part rules as an editable schema_version=1 JSON floorplan."));
+    add(SpecBuilder("no_floorplan_signals", "--no-floorplan-signals", "Hide Floorplan Signals", C::PlacementFloorplan, "Floorplan & Preview", T::BoolFlag)
+            .desc("Hide pin groups and bus net counts in --floorplan-svg."));
+    add(SpecBuilder("layout_templates", "--layout-templates", "IC Datasheet Layout Templates", C::PlacementFloorplan, "Placement Controls", T::FilePath)
+            .filter("JSON (*.json)")
+            .hint("layout_templates.json")
+            .desc("Apply IC datasheet layout templates during --place or --floorplan."));
+    add(SpecBuilder("place_designators", "--place-designators", "Place Reference Designators", C::PlacementFloorplan, "Placement Controls", T::EnumChoice)
+            .choices({"on", "off"}, "on")
+            .desc("Move visible silkscreen reference designators of moved parts to free positions: on (default) or off."));
+    add(SpecBuilder("region_switching_analog_mm", "--region-switching-analog-mm", "Switching to Analog/RF Gap", C::PlacementFloorplan, "Region Distances", T::Double)
+            .unit("mm")
+            .def_dbl(8.0, 0.0, 1000.0)
+            .desc("Soft region gap from switching power to analog/RF in mm (default 8, 0 disables)."));
+    add(SpecBuilder("region_linear_analog_mm", "--region-linear-analog-mm", "Linear to Analog/RF Gap", C::PlacementFloorplan, "Region Distances", T::Double)
+            .unit("mm")
+            .def_dbl(5.0, 0.0, 1000.0)
+            .desc("Soft region gap from linear power to analog/RF in mm (default 5, 0 disables)."));
+    add(SpecBuilder("region_switching_clock_mm", "--region-switching-clock-mm", "Switching to Clock Gap", C::PlacementFloorplan, "Region Distances", T::Double)
+            .unit("mm")
+            .def_dbl(5.0, 0.0, 1000.0)
+            .desc("Soft region gap from switching power to clock or high-speed regions in mm (default 5, 0 disables)."));
+    add(SpecBuilder("region_digital_analog_mm", "--region-digital-analog-mm", "Digital to Analog/RF Gap", C::PlacementFloorplan, "Region Distances", T::Double)
+            .unit("mm")
+            .def_dbl(5.0, 0.0, 1000.0)
+            .desc("Soft region gap from digital or high-speed regions to analog/RF in mm (default 5, 0 disables)."));
+    add(SpecBuilder("density_profile", "--density-profile", "Copper Density Profile", C::AuditsSignoff, "Manufacturing Audits", T::FilePath)
+            .filter("JSON (*.json)")
+            .hint("density.json")
+            .desc("Check copper density and layer symmetry against user limits in JSON."));
+    add(SpecBuilder("copper_overlap", "--copper-overlap", "Copper Overlap Limits", C::AuditsSignoff, "Electrical & EMC Audits", T::FilePath)
+            .filter("JSON (*.json)")
+            .hint("overlap.json")
+            .desc("Estimate cross-layer parallel-plate capacitance between named net pairs against pF limits in JSON."));
+    add(SpecBuilder("return_cap_mhz", "--return-cap-mhz", "Return Cap Frequency", C::AuditsSignoff, "Signal Integrity", T::Double)
+            .unit("MHz")
+            .def_dbl(10.0, 0.0, 1e6, true)
+            .desc("Frequency in MHz for stitching capacitor reactance in the advisory return-path check (default 10)."));
+    add(SpecBuilder("return_cap_max_ohm", "--return-cap-max-ohm", "Return Cap Max Reactance", C::AuditsSignoff, "Signal Integrity", T::Double)
+            .unit("ohm")
+            .def_dbl(10.0, 0.0, 1e6, true)
+            .desc("Maximum stitching capacitor reactance in ohm accepted by the advisory return-path check (default 10)."));
+    add(SpecBuilder("plane_edge_h", "--plane-edge-h", "Plane Edge Limit (H)", C::AuditsSignoff, "Signal Integrity", T::Double)
+            .unit("H")
+            .def_dbl(3.0, 0.0, 1000.0)
+            .desc("Distance limit in multiples of dielectric height H for fast signals near a reference plane edge (default 3, 0 disables)."));
+    add(SpecBuilder("board_edge_h", "--board-edge-h", "Board Edge Limit (H)", C::AuditsSignoff, "Signal Integrity", T::Double)
+            .unit("H")
+            .def_dbl(3.0, 0.0, 1000.0)
+            .desc("Distance limit in multiples of dielectric height H for fast signals near the board edge (default 3, 0 disables)."));
+    add(SpecBuilder("max_parallel", "--max-parallel", "Max Parallel Run Rules", C::AuditsSignoff, "Signal Integrity", T::RepeatableList)
+            .hint("CLASS:GAP1=LEN1[,GAP2=LEN2...]")
+            .desc("Set up to 4 (gap, length) parallel-run limits in mm for a net class (repeatable)."));
+    add(SpecBuilder("via_stub_net_um", "--via-stub-net-um", "Via Stub Net Limit", C::AuditsSignoff, "Via Stubs", T::RepeatableList)
+            .hint("NET=UM")
+            .desc("Set maximum via stub length in um for one net (repeatable)."));
+    add(SpecBuilder("via_stub_class_um", "--via-stub-class-um", "Via Stub Class Limit", C::AuditsSignoff, "Via Stubs", T::RepeatableList)
+            .hint("CLASS=UM")
+            .desc("Set maximum via stub length in um for a net class (repeatable)."));
+    add(SpecBuilder("backdrill_tolerance_um", "--backdrill-tolerance-um", "Backdrill Depth Tolerance", C::AuditsSignoff, "Via Stubs", T::Double)
+            .unit("um")
+            .def_dbl(0.0, 0.0, 1e6)
+            .desc("Symmetric backdrill depth tolerance in um used in worst-case via stub checks."));
+    add(SpecBuilder("passive_ratings", "--passive-ratings", "Check Passive Ratings", C::AuditsSignoff, "Passive Ratings", T::BoolFlag)
+            .desc("Check capacitor voltage, resistor power and inductor current ratings against cached qualified ratings."));
+    add(SpecBuilder("passive_cap_margin", "--passive-cap-margin", "Capacitor Voltage Margin", C::AuditsSignoff, "Passive Ratings", T::Double)
+            .def_dbl(2.0, 1.0, 1000.0)
+            .desc("Rated-to-working voltage margin factor for capacitors (assumed default 2.0, >= 1.0; implies --passive-ratings)."));
+    add(SpecBuilder("passive_res_margin", "--passive-res-margin", "Resistor Power Margin", C::AuditsSignoff, "Passive Ratings", T::Double)
+            .def_dbl(2.0, 1.0, 1000.0)
+            .desc("Rated-to-operating power margin factor for resistors (assumed default 2.0, >= 1.0; implies --passive-ratings)."));
+    add(SpecBuilder("passive_ind_margin", "--passive-ind-margin", "Inductor Current Margin", C::AuditsSignoff, "Passive Ratings", T::Double)
+            .def_dbl(2.0, 1.0, 1000.0)
+            .desc("Rated-to-operating current margin factor for inductors (assumed default 2.0, >= 1.0; implies --passive-ratings)."));
+
 
     return out;
 }
