@@ -1942,7 +1942,7 @@ item's work can be done on a cloud machine.
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | done 2026-12-25 |
 | 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | done 2026-12-22 |
 | 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | open |
-| 272 | Check the board outline in the exported files | CI | gerber_reader, tools/fab_output_check.py, tests |  | open |
+| 272 | Check the board outline in the exported files | CI | gerber_reader, tools/fab_output_check.py, tests |  | done 2026-12-25 |
 | 273 | Show the cause and the place of each open connection in the editor | CI, PC | plugin, unrouted_explain, route_preview | 92 | open |
 | 274 | Check the stated causes against a reviewed sample | CI, Lee | unrouted_explain, bench sweeps | 229 | open |
 | 275 | Route selected nets in a stated order and list what did not change | VM, PC | plugin, cli, routing_plan | 92 | open |
@@ -2406,7 +2406,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
     <!-- 272 -->
-    - **272** Check the board outline in the exported files.
 
 26. **Wave 26.** Phase AJ, editor and review.
     <!-- 273 -->
@@ -2830,7 +2829,6 @@ flowchart LR
     %% 271
     i271["271 Report the features that put a board in a higher price class"]
     %% 272
-    i272["272 Check the board outline in the exported files"]
     %% 397
     i397["397 Check programming and recovery access for each fitted variant"]
     %% 399
@@ -15155,7 +15153,15 @@ The smallest drill can cost more than one more via.
 
 ### 272. Check the board outline in the exported files
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** `tools/fab_output_check.py` checks the lines and arcs of the exported profile.
+The fixtures in `tests/python/test_fab_output_check.py` give a different code and position for a 5 um gap,
+a repeated line, an open cutout and a profile on the wrong layer. A crossing also stops the check.
+The tool compares the outer loops separately. Each exported cutout must match one different board cutout.
+The limit is 1 um in both directions. The tests include a cutout moved along an edge or to the opposite edge.
+A new release manifest keeps the board edges for this check. A Gerber folder alone has no board reference.
+The checks passed on the KiCad 10.0.9 exports of `interf_u` and `pic_programmer`.
 
 **Why.** The report cites one supplier that calls the outline its most frequent data problem, also when the outline looks correct in the CAD tool.
 

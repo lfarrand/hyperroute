@@ -19,6 +19,8 @@ if TOOLS_DIR not in sys.path:
     sys.path.insert(0, TOOLS_DIR)
 
 import fab_output_check as foc  # noqa: E402
+from fab_outline import board_draws  # noqa: E402
+from kicad_noswig import parse_sexpr  # noqa: E402
 
 
 def _find_hyperroute_for_tests() -> str | None:
@@ -403,6 +405,71 @@ class TestFabOutputFiveFaults(unittest.TestCase):
                 self.assertEqual(rep["summary"]["mechanical_holes"], 1)
                 self.assertFalse(rep["second_checker"]["available"])
 
+    def test_exported_outline_faults(self):
+        close = "X0Y0D01*\nM02*"
+        cut = "X2000000Y2000000D02*\nX4000000Y2000000D01*\nX4000000Y4000000D01*\n"
+        for code, before, after, position in (
+            ("gap", close, "X0Y5000D01*\nM02*", [0, 5]),
+            ("duplicate", "M02*", "X0Y20000000D01*\nM02*", [0, 0]),
+            ("open_cutout", "M02*", cut + "M02*", [2000, 2000]),
+            ("wrong_layer", "Profile,NP", "Legend,Top", [0, 0]),
+            ("crossing", "X20000000Y0D01*\nX20000000Y20000000D01*",
+             "X20000000Y20000000D01*\nX20000000Y0D01*", [10000, 10000]),
+        ):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as tmp:
+                gdir, ipc = _write_two_net_fixture(tmp, use_gbrjob=True, cust_mode=0)
+                path = os.path.join(gdir, "prof.gm1")
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn(before, text)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text.replace(before, after))
+                report = foc.check_fabrication_outputs(
+                    gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="none")
+                self.assertFalse(report["geometry_ok"])
+                self.assertEqual(report["geometry_verdict"], "fail")
+                finding, = report["outline_findings"]
+                self.assertEqual(finding["code"], "release.outline_" + code)
+                self.assertEqual(finding["position_um"], position)
+                self.assertEqual(finding["file"], "prof.gm1")
+
+    def test_job_puts_the_profile_on_a_drawing_layer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(tmp, use_gbrjob=True, cust_mode=0)
+            path = os.path.join(gdir, "board.gbrjob")
+            with open(path, encoding="utf-8") as f:
+                job = json.load(f)
+            next(e for e in job["FilesAttributes"] if e["Path"] == "prof.gm1")["FileFunction"] = "Legend,Top"
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(job, f)
+            report = foc.check_fabrication_outputs(gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr,
+                                                   second_checker_mode="none")
+            finding, = report["outline_findings"]
+            self.assertFalse(report["geometry_ok"])
+            self.assertEqual(finding["code"], "release.outline_wrong_layer")
+            self.assertEqual(finding["position_um"], [0, 0])
+
+    def test_profile_arcs_and_cutout_at_the_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(tmp, use_gbrjob=False, cust_mode=1)
+            path = os.path.join(gdir, "prof.gm1")
+            with open(path, encoding="utf-8") as f:
+                original = f.read()
+            # Two clockwise arcs. The plot starts at the top of the cutout.
+            cut = ("G75*\nX3000000Y4000000D02*\nG02*\n"
+                   "X3000000Y2000000I0J-1000000D01*\nX3000000Y4000000I0J1000000D01*\n")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(original.replace("M02*", cut + "M02*"))
+            for shift in (0, 1, 1.001):
+                reference = board_draws(parse_sexpr(
+                    '(kicad_pcb (gr_rect (start 0 0) (end 20 -20) (layer "Edge.Cuts"))'
+                    f' (gr_circle (center {3+shift/1000} -3) (end {4+shift/1000} -3) (layer "Edge.Cuts")))')[0])
+                report = foc.check_fabrication_outputs(gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr,
+                                                       second_checker_mode="none", outline_reference=reference)
+                self.assertEqual(report["geometry_ok"], shift <= 1, report["outline_findings"])
+                if shift > 1:
+                    self.assertEqual(report["outline_findings"][0]["code"], "release.outline_mismatch")
+
     def test_fault_1_deliberate_copper_short_detected(self):
         with tempfile.TemporaryDirectory() as tmp:
             gdir, ipc = _write_two_net_fixture(tmp, short_bridge=True)
@@ -564,7 +631,7 @@ class TestFabOutputFiveFaults(unittest.TestCase):
             plot_dir = os.path.join(tmp, "plotted")
             fake_pcb = os.path.join(tmp, "demo.kicad_pcb")
             with open(fake_pcb, "w", encoding="utf-8") as f:
-                f.write("(kicad_pcb)\n")
+                f.write('(kicad_pcb (gr_rect (start 0 0) (end 20 -20) (layer "Edge.Cuts")))\n')
 
             def fake_run(cmd, cwd=None, timeout_s=300.0):
                 if "gerbers" in cmd:

@@ -14,6 +14,8 @@ This tool checks the fabrication files that a board house receives:
 4. Report opens, shorts, unmatched test points, missing plated drills, registration
    issues, X2/X3 attribute label mismatches, and an optional second-opinion verdict
    from `klayout` or `pcb-rnd` when installed on PATH.
+5. Check the Gerber profile and cutouts. Compare them with the board within 1 um
+   when a board or a version 2 release manifest is available.
 
 It also writes and checks a release package (Plan Item 270). A package has the fabrication
 files and `release-manifest.json`. The tool writes no package if a file format drops a
@@ -28,7 +30,7 @@ Usage:
 Exit codes:
   0   The check passed. With --write-package, the package is in DIR.
   1   A program or a file is not available.
-  2   The connectivity check or the self-test failed.
+  2   The connectivity check, outline check or self-test failed.
   3   --strict-labels found a label mismatch.
   4   The package was refused: the formats lose board intent (`release.lost_intent`).
   5   The package does not agree with its manifest, or its files do not agree.
@@ -51,6 +53,7 @@ import sys
 import tempfile
 from typing import Any
 
+import fab_outline
 import release_manifest as rm
 
 SCHEMA_VERSION = 1
@@ -257,7 +260,7 @@ def prepare_gerber_manifest(gerber_dir: str, work_dir: str) -> str:
                 "copper_index": idx,
             })
             referenced.add(rel)
-        elif func.lower().startswith("profile"):
+        elif func.split(",")[0].lower() == "profile":
             manifest_files.append({
                 "path": rel,
                 "role": "profile",
@@ -279,6 +282,14 @@ def prepare_gerber_manifest(gerber_dir: str, work_dir: str) -> str:
                 "layer": side,
             })
             referenced.add(rel)
+        else:
+            # A job can put a Profile file on a drawing layer. Keep its actual
+            # role so the reader can report the first draw at the wrong place.
+            with open(os.path.join(src_dir, rel), encoding="utf-8", errors="replace") as stream:
+                attrs = rm.gerber_attributes(stream.read(8192))
+            if attrs.get("FileFunction", "").split(",")[0].lower() == "profile":
+                manifest_files.append({"path": rel, "role": "other"})
+                referenced.add(rel)
 
     if copper_count <= 0:
         copper_count = max_copper_idx + 1
@@ -1792,8 +1803,9 @@ def check_fabrication_outputs(
     klayout_bin: str | None = None,
     pcbrnd_bin: str | None = None,
     fab_profile: str | None = None,
+    outline_reference: list[list[float]] | None = None,
 ) -> dict[str, Any]:
-    """Run the full Item 147 / Item 190 fabrication-output connectivity and profile check."""
+    """Check connectivity, fabrication limits and the exported profile."""
     if bool(board_path) == bool(gerber_dir):
         raise ValueError("Specify exactly one of --pcb or --gerber-dir")
     if gerber_dir and not ipcd356_path:
@@ -1839,6 +1851,13 @@ def check_fabrication_outputs(
         }
         profiles = [layer for layer in physical_state.get("layers", []) if layer.get("role") == "profile"]
         report["outline_bbox_um"] = profiles[0].get("bbox_um") if len(profiles) == 1 else None
+        if board_path:
+            outline_reference = rm.read_board(board_path)["outline_draws_um"]
+        report["outline_reference_available"] = outline_reference is not None
+        report["outline_findings"] = fab_outline.check(physical_state["layers"], outline_reference)
+        if report["outline_findings"]:
+            report["geometry_ok"] = False
+            report["geometry_verdict"] = "fail"
         report["second_checker"] = run_second_checker(
             actual_gerber_dir,
             mode=second_checker_mode,
@@ -1915,7 +1934,10 @@ def write_release_package(
             return {**report, "verdict": "refused", "refusal_code": "release.lost_intent"}
 
         report["connectivity"] = connectivity = check_fabrication_outputs(
-            gerber_dir=stage, ipcd356_path=pkg["netlist"], **check_args)
+            gerber_dir=stage, ipcd356_path=pkg["netlist"],
+            outline_reference=board["outline_draws_um"], **check_args)
+        if connectivity["outline_findings"]:
+            return {**report, "findings": connectivity["outline_findings"], "verdict": "fail"}
         outline = connectivity["outline_bbox_um"]
         if outline is None:
             raise RuntimeError("the export has no single outline file")
@@ -1946,11 +1968,21 @@ def check_release_package(package_dir: str, **check_args: Any) -> dict[str, Any]
     }
     if not report["findings"]:
         report["connectivity"] = connectivity = check_fabrication_outputs(
-            gerber_dir=package_dir, ipcd356_path=checked["package"]["netlist"], **check_args)
+            gerber_dir=package_dir, ipcd356_path=checked["package"]["netlist"],
+            outline_reference=checked["manifest"]["board"].get("outline_draws_um"), **check_args)
         report["findings"] = rm.check_outline(
             checked["manifest"], checked["package"], connectivity["outline_bbox_um"])
+        report["findings"].extend(connectivity["outline_findings"])
     passed = not report["findings"] and report["connectivity"]["geometry_ok"]
     return {**report, "verdict": "pass" if passed else "fail"}
+
+
+def _print_finding(item: dict[str, Any]) -> None:
+    name = f" {item['file']}:" if item["file"] else ""
+    position = f" at {item['position_um']} um" if item.get("position_um") else ""
+    help_url = (" https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md"
+                if item["code"].startswith("release.outline_") else "")
+    print(f"fab_output_check: {item['code']}:{name}{position} {item['message']}{help_url}", file=sys.stderr)
 
 
 def _print_release_result(report: dict[str, Any]) -> None:
@@ -1964,8 +1996,7 @@ def _print_release_result(report: dict[str, Any]) -> None:
         codes = ",".join(entry["code"] for entry in report["intent"]["lost"])
         print(f"  Add a format with --formats, or accept the list with --accept-lost {codes}", file=sys.stderr)
     for item in report["findings"]:
-        name = f" {item['file']}:" if item["file"] else ""
-        print(f"fab_output_check: {item['code']}:{name} {item['message']}", file=sys.stderr)
+        _print_finding(item)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2082,6 +2113,8 @@ def main(argv: list[str] | None = None) -> int:
                 plot_dir=args.plot_dir,
                 **check_args,
             )
+            for finding in report["outline_findings"]:
+                _print_finding(finding)
     except ValueError as exc:
         print(f"fab_output_check: {exc}", file=sys.stderr)
         return 64

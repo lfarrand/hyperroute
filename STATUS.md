@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 246.
+- Done: 247.
 
-- Not done: 153.
+- Not done: 152.
 
 - In progress: 23.
 
-- Open: 130.
+- Open: 129.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 272 is done. The [fabrication check](docs/USER_GUIDE.md#exported-board-outline)
+reports the position of a fault in the Gerber profile. It checks the outer loop separately.
+Each cutout must have its own match. New release packages keep the board edges for a second check within 1 um.
 
 **25 December 2026.** Item 321 is `in progress`.
 `compute_board_diff` in `tools/visual_report.py` now compares segments, arcs, vias, zone outlines, saved zone fills and pad nets by net in integer nanometres, and compares the remaining board records by kind without UUIDs.
@@ -1602,7 +1606,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
     <!-- 272 -->
-    - **272** Check the board outline in the exported files.
 
 26. **Wave 26.** Phase AJ, editor and review.
     <!-- 273 -->
