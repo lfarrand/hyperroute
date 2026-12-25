@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "gui_runner.hpp"
+#include "imgui.h"
+#include "kr/gui_options.hpp"
+#include "kr/gui_theme.hpp"
+
+namespace kr {
+
+struct GuiFonts {
+    ImFont* regular = nullptr;
+    ImFont* bold = nullptr;
+    ImFont* title = nullptr;
+    ImFont* mono = nullptr;
+};
+
+class GuiApp {
+public:
+    GuiApp();
+
+    void initialize(const GuiFonts& fonts,
+                    const std::string& prefs_path_override = {},
+                    bool persist_prefs = true);
+
+    // Apply current theme tokens to ImGui style and invoke OS titlebar callback when theme changes.
+    void sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied = nullptr);
+    void set_theme_mode(GuiThemeMode mode);
+    GuiThemeId active_theme_id() const { return active_theme_id_; }
+    const GuiThemeTokens& tokens() const { return tokens_; }
+
+    // Programmatic helpers for automated self-test and screenshot capture.
+    GuiOptionState& state() { return state_; }
+    GuiProcessRunner& runner() { return runner_; }
+    void set_category(GuiCategory cat) { active_category_ = cat; }
+    void set_search_query(const std::string& q) { search_query_ = q; }
+    void set_show_advanced(bool adv) { show_advanced_ = adv; }
+    void set_modified_only(bool mod) { modified_only_ = mod; }
+    void set_router_binary(const std::string& bin) { router_binary_ = bin; }
+    bool trigger_run();
+
+    // Render full window frame; fills the entire main viewport.
+    void render_frame();
+
+private:
+    void save_prefs_if_enabled();
+    void render_header_bar(float width);
+    void render_sidebar(float width, float height);
+    void render_workspace(float width, float height);
+    void render_execution_dock(float width, float height);
+    void render_option_row(const GuiOptionSpec& spec, bool has_error, const std::string& error_text);
+    void render_import_cli_modal();
+    void draw_brand_icon(ImDrawList* dl, ImVec2 pos, float size) const;
+    void draw_category_icon(ImDrawList* dl, GuiCategory cat, ImVec2 center, float radius, ImU32 color) const;
+    bool draw_toggle_switch(const char* id, bool* value) const;
+
+    GuiFonts fonts_{};
+    GuiOptionState state_;
+    GuiUserPrefs prefs_;
+    std::string prefs_path_;
+    bool persist_prefs_ = true;
+
+    GuiThemeMode theme_mode_ = GuiThemeMode::Dark;
+    GuiThemeId system_theme_ = GuiThemeId::Dark;
+    GuiThemeId active_theme_id_ = GuiThemeId::Dark;
+    GuiThemeTokens tokens_;
+    bool theme_dirty_ = true;
+
+    GuiCategory active_category_ = GuiCategory::QuickStart;
+    std::string search_query_;
+    bool show_advanced_ = false;
+    bool modified_only_ = false;
+    bool focus_search_next_frame_ = false;
+    std::string highlight_option_id_;
+
+    std::string router_binary_;
+    GuiShellStyle shell_style_ =
+#ifdef _WIN32
+        GuiShellStyle::PowerShell;
+#else
+        GuiShellStyle::Posix;
+#endif
+    float dock_height_ = 232.0f;
+    bool auto_scroll_log_ = true;
+    std::size_t last_log_count_ = 0;
+
+    std::map<std::string, std::string> list_draft_inputs_;
+    bool open_import_modal_ = false;
+    std::string import_cli_buf_;
+    std::vector<std::string> import_cli_errors_;
+
+    std::string toast_message_;
+    double toast_until_time_ = 0.0;
+
+    GuiProcessRunner runner_;
+};
+
+}  // namespace kr

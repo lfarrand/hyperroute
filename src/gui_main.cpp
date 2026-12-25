@@ -1,0 +1,745 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "gui_app.hpp"
+#include "gui_png.hpp"
+#include "imgui.h"
+#include "kr/gui_options.hpp"
+#include "kr/gui_theme.hpp"
+#include "kr/version.hpp"
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <d3d11.h>
+#include <dwmapi.h>
+#include <tchar.h>
+#include <windows.h>
+
+#include "backends/imgui_impl_dx11.h"
+#include "backends/imgui_impl_win32.h"
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+#else
+#include <GLFW/glfw3.h>
+
+#include "backends/imgui_impl_glfw.h"
+#include "backends/imgui_impl_opengl3.h"
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+struct GuiLaunchArgs {
+    int width = 1440;
+    int height = 920;
+    int exit_after_frames = 0;
+    bool has_theme_override = false;
+    kr::GuiThemeMode theme_override = kr::GuiThemeMode::Dark;
+    std::string screenshot_dark;
+    std::string screenshot_light;
+    std::string screenshot_search;
+    std::string screenshot_run;
+    std::string demo_board;
+    std::string router_binary;
+    bool print_help = false;
+    bool print_version = false;
+
+    bool automated_mode() const {
+        return exit_after_frames > 0 || !screenshot_dark.empty() || !screenshot_light.empty() ||
+               !screenshot_search.empty() || !screenshot_run.empty();
+    }
+};
+
+void print_gui_usage() {
+    std::cout
+        << "hyperroute-gui " << KR_VERSION << " - HyperRoute Desktop GUI\n\n"
+        << "Usage: hyperroute-gui [options]\n"
+        << "  --theme dark|light|system   Start with the selected theme\n"
+        << "  --router PATH               Path to the hyperroute CLI executable\n"
+        << "  --width N --height N        Initial window size in pixels (default 1440x920)\n"
+        << "  --screenshot-dark PATH      Render Dark theme view to PNG\n"
+        << "  --screenshot-light PATH     Render Light theme view to PNG\n"
+        << "  --screenshot-search PATH    Render Search & Filter view to PNG\n"
+        << "  --screenshot-run PATH       Run a board check and render Live Output view to PNG\n"
+        << "  --demo-board PATH           Board file (.kicad_pcb or .dsn) for --screenshot-run\n"
+        << "  --exit-after-frames N       Exit after rendering N frames\n"
+        << "  --version                   Print version and exit\n"
+        << "  -h, --help                  Print this help text\n";
+}
+
+bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        auto need_val = [&](std::string& dst) -> bool {
+            if (i + 1 >= argc) {
+                std::cerr << "error: " << a << " needs a value\n";
+                return false;
+            }
+            dst = argv[++i];
+            return true;
+        };
+        if (a == "-h" || a == "--help") {
+            out.print_help = true;
+            return true;
+        }
+        if (a == "--version") {
+            out.print_version = true;
+            return true;
+        }
+        if (a == "--theme") {
+            std::string v;
+            if (!need_val(v) || !kr::gui_parse_theme_mode(v, out.theme_override)) {
+                std::cerr << "error: --theme must be dark, light, or system\n";
+                return false;
+            }
+            out.has_theme_override = true;
+        } else if (a == "--router") {
+            if (!need_val(out.router_binary)) return false;
+        } else if (a == "--width") {
+            std::string v;
+            if (!need_val(v)) return false;
+            out.width = std::clamp(std::atoi(v.c_str()), 800, 3840);
+        } else if (a == "--height") {
+            std::string v;
+            if (!need_val(v)) return false;
+            out.height = std::clamp(std::atoi(v.c_str()), 600, 2160);
+        } else if (a == "--exit-after-frames") {
+            std::string v;
+            if (!need_val(v)) return false;
+            out.exit_after_frames = std::max(1, std::atoi(v.c_str()));
+        } else if (a == "--screenshot-dark") {
+            if (!need_val(out.screenshot_dark)) return false;
+        } else if (a == "--screenshot-light") {
+            if (!need_val(out.screenshot_light)) return false;
+        } else if (a == "--screenshot-search") {
+            if (!need_val(out.screenshot_search)) return false;
+        } else if (a == "--screenshot-run") {
+            if (!need_val(out.screenshot_run)) return false;
+        } else if (a == "--demo-board") {
+            if (!need_val(out.demo_board)) return false;
+        } else {
+            std::cerr << "error: unknown option '" << a << "'\n";
+            return false;
+        }
+    }
+    return true;
+}
+
+kr::GuiFonts load_system_fonts(float scale) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.Fonts->Clear();
+
+    ImFontConfig cfg;
+    cfg.OversampleH = 3;
+    cfg.OversampleV = 2;
+    cfg.PixelSnapH = true;
+
+    auto first_existing = [](const std::vector<const char*>& paths) -> const char* {
+        std::error_code ec;
+        for (const char* p : paths) {
+            if (p && fs::is_regular_file(p, ec)) return p;
+        }
+        return nullptr;
+    };
+
+#ifdef _WIN32
+    const char* sans_reg = first_existing({
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "C:\\Windows\\Fonts\\arial.ttf",
+    });
+    const char* sans_bold = first_existing({
+        "C:\\Windows\\Fonts\\segoeuib.ttf",
+        "C:\\Windows\\Fonts\\seguisb.ttf",
+        "C:\\Windows\\Fonts\\arialbd.ttf",
+    });
+    const char* mono_reg = first_existing({
+        "C:\\Windows\\Fonts\\CascadiaMono.ttf",
+        "C:\\Windows\\Fonts\\consola.ttf",
+    });
+#elif defined(__APPLE__)
+    const char* sans_reg = first_existing({
+        "/System/Library/Fonts/SFNS.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/Library/Fonts/Arial.ttf",
+    });
+    const char* sans_bold = first_existing({
+        "/System/Library/Fonts/SFNSDisplay-Bold.otf",
+        "/Library/Fonts/Arial Bold.ttf",
+    });
+    const char* mono_reg = first_existing({
+        "/System/Library/Fonts/Menlo.ttc",
+        "/System/Library/Fonts/SFNSMono.ttf",
+    });
+#else
+    const char* sans_reg = first_existing({
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+    });
+    const char* sans_bold = first_existing({
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf",
+    });
+    const char* mono_reg = first_existing({
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    });
+#endif
+
+    kr::GuiFonts fonts;
+    const float base_px = std::round(15.5f * scale);
+    const float title_px = std::round(21.0f * scale);
+    const float mono_px = std::round(13.5f * scale);
+
+    if (sans_reg) {
+        fonts.regular = io.Fonts->AddFontFromFileTTF(sans_reg, base_px, &cfg);
+        fonts.bold = io.Fonts->AddFontFromFileTTF(sans_bold ? sans_bold : sans_reg, base_px, &cfg);
+        fonts.title = io.Fonts->AddFontFromFileTTF(sans_bold ? sans_bold : sans_reg, title_px, &cfg);
+    } else {
+        fonts.regular = io.Fonts->AddFontDefault();
+        fonts.bold = fonts.regular;
+        fonts.title = fonts.regular;
+    }
+    if (mono_reg) {
+        fonts.mono = io.Fonts->AddFontFromFileTTF(mono_reg, mono_px, &cfg);
+    } else {
+        fonts.mono = fonts.regular;
+    }
+    io.FontDefault = fonts.regular;
+    return fonts;
+}
+
+struct CaptureTask {
+    enum class Stage { Dark, Light, Search, Run };
+    Stage stage = Stage::Dark;
+    std::string output_path;
+    int warmup_frames = 4;
+    bool initialized = false;
+    bool run_started = false;
+    int wait_frames = 0;
+};
+
+std::vector<CaptureTask> build_capture_queue(const GuiLaunchArgs& args) {
+    std::vector<CaptureTask> q;
+    if (!args.screenshot_dark.empty()) q.push_back({CaptureTask::Stage::Dark, args.screenshot_dark, 4, false, false, 0});
+    if (!args.screenshot_light.empty()) q.push_back({CaptureTask::Stage::Light, args.screenshot_light, 4, false, false, 0});
+    if (!args.screenshot_search.empty()) q.push_back({CaptureTask::Stage::Search, args.screenshot_search, 4, false, false, 0});
+    if (!args.screenshot_run.empty()) q.push_back({CaptureTask::Stage::Run, args.screenshot_run, 4, false, false, 0});
+    return q;
+}
+
+void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchArgs& args) {
+    if (task.initialized) return;
+    task.initialized = true;
+    auto& st = app.state();
+
+    if (task.stage == CaptureTask::Stage::Dark) {
+        app.set_theme_mode(kr::GuiThemeMode::Dark);
+        st.reset_all();
+        st.set_string("input", "board.dsn");
+        st.set_string("output", "board.ses");
+        st.set_string("pcb_in", "board.kicad_pcb");
+        st.set_string("report", "route.json");
+        st.set_bool("auto_planes", true);
+        st.set_bool("progress", true);
+        st.set_bool("checkpoint", true);
+        st.set_int("threads", 8);
+        app.set_search_query("");
+        app.set_show_advanced(false);
+        app.set_modified_only(false);
+        app.set_category(kr::GuiCategory::QuickStart);
+    } else if (task.stage == CaptureTask::Stage::Light) {
+        app.set_theme_mode(kr::GuiThemeMode::Light);
+        app.set_search_query("");
+        app.set_show_advanced(false);
+        app.set_modified_only(false);
+        app.set_category(kr::GuiCategory::RoutingSearch);
+    } else if (task.stage == CaptureTask::Stage::Search) {
+        app.set_theme_mode(kr::GuiThemeMode::Dark);
+        app.set_show_advanced(true);
+        app.set_modified_only(false);
+        app.set_search_query("plane");
+    } else if (task.stage == CaptureTask::Stage::Run) {
+        app.set_theme_mode(kr::GuiThemeMode::Light);
+        st.reset_all();
+        app.set_search_query("");
+        app.set_show_advanced(true);
+        app.set_modified_only(false);
+        if (!args.demo_board.empty()) {
+            const std::string ext = fs::path(args.demo_board).extension().string();
+            const fs::path out_dir = fs::path(task.output_path).parent_path();
+            if (ext == ".kicad_pcb") {
+                st.set_string("pcb_in", args.demo_board);
+                st.set_bool("audit_board", true);
+                st.set_string("audit_json", (out_dir / "gui_demo_audit.json").string());
+                st.set_string("report_html", (out_dir / "gui_demo_audit.html").string());
+                app.set_category(kr::GuiCategory::AuditsSignoff);
+            } else {
+                st.set_string("input", args.demo_board);
+                st.set_string("output", (out_dir / "gui_demo_out.ses").string());
+                st.set_bool("verbose", true);
+                app.set_category(kr::GuiCategory::QuickStart);
+            }
+        } else {
+            st.set_string("doctor", "text");
+            app.set_category(kr::GuiCategory::QuickStart);
+        }
+        app.trigger_run();
+        task.run_started = true;
+    }
+}
+
+#ifdef _WIN32
+
+struct Dx11State {
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* ctx = nullptr;
+    IDXGISwapChain* swap_chain = nullptr;
+    ID3D11RenderTargetView* rtv = nullptr;
+    UINT pending_w = 0;
+    UINT pending_h = 0;
+};
+
+Dx11State g_dx{};
+
+void create_rtv() {
+    ID3D11Texture2D* back_buf = nullptr;
+    if (SUCCEEDED(g_dx.swap_chain->GetBuffer(0, IID_ID3D11Texture2D,
+                                             reinterpret_cast<void**>(&back_buf))) && back_buf) {
+        g_dx.device->CreateRenderTargetView(back_buf, nullptr, &g_dx.rtv);
+        back_buf->Release();
+    }
+}
+
+void cleanup_rtv() {
+    if (g_dx.rtv) {
+        g_dx.rtv->Release();
+        g_dx.rtv = nullptr;
+    }
+}
+
+bool create_dx11_device(HWND hwnd) {
+    DXGI_SWAP_CHAIN_DESC sd{};
+    sd.BufferCount = 2;
+    sd.BufferDesc.Width = 0;
+    sd.BufferDesc.Height = 0;
+    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.BufferDesc.RefreshRate.Numerator = 60;
+    sd.BufferDesc.RefreshRate.Denominator = 1;
+    sd.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.OutputWindow = hwnd;
+    sd.SampleDesc.Count = 1;
+    sd.SampleDesc.Quality = 0;
+    sd.Windowed = TRUE;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+
+    D3D_FEATURE_LEVEL feature_level{};
+    const D3D_FEATURE_LEVEL levels[2] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0};
+    HRESULT hr = D3D11CreateDeviceAndSwapChain(
+        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, levels, 2, D3D11_SDK_VERSION,
+        &sd, &g_dx.swap_chain, &g_dx.device, &feature_level, &g_dx.ctx);
+    if (hr == DXGI_ERROR_UNSUPPORTED || FAILED(hr)) {
+        hr = D3D11CreateDeviceAndSwapChain(
+            nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels, 2, D3D11_SDK_VERSION,
+            &sd, &g_dx.swap_chain, &g_dx.device, &feature_level, &g_dx.ctx);
+    }
+    if (FAILED(hr)) return false;
+    create_rtv();
+    return true;
+}
+
+void cleanup_dx11_device() {
+    cleanup_rtv();
+    if (g_dx.swap_chain) { g_dx.swap_chain->Release(); g_dx.swap_chain = nullptr; }
+    if (g_dx.ctx) { g_dx.ctx->Release(); g_dx.ctx = nullptr; }
+    if (g_dx.device) { g_dx.device->Release(); g_dx.device = nullptr; }
+}
+
+bool capture_dx11_png(const std::string& path, std::string& error) {
+    ID3D11Texture2D* back_buf = nullptr;
+    if (FAILED(g_dx.swap_chain->GetBuffer(0, IID_ID3D11Texture2D,
+                                          reinterpret_cast<void**>(&back_buf))) || !back_buf) {
+        error = "failed to get DX11 backbuffer";
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    back_buf->GetDesc(&desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+
+    ID3D11Texture2D* staging = nullptr;
+    if (FAILED(g_dx.device->CreateTexture2D(&desc, nullptr, &staging)) || !staging) {
+        back_buf->Release();
+        error = "failed to create DX11 staging texture";
+        return false;
+    }
+    g_dx.ctx->CopyResource(staging, back_buf);
+    back_buf->Release();
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(g_dx.ctx->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+        staging->Release();
+        error = "failed to map DX11 staging texture";
+        return false;
+    }
+    // Ensure alpha channel is 255 for clean opaque PNG output.
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(desc.Width) * desc.Height * 4u);
+    for (UINT y = 0; y < desc.Height; ++y) {
+        const auto* src = static_cast<const std::uint8_t*>(mapped.pData) + static_cast<std::size_t>(y) * mapped.RowPitch;
+        auto* dst = rgba.data() + static_cast<std::size_t>(y) * desc.Width * 4u;
+        for (UINT x = 0; x < desc.Width; ++x) {
+            dst[x * 4 + 0] = src[x * 4 + 0];
+            dst[x * 4 + 1] = src[x * 4 + 1];
+            dst[x * 4 + 2] = src[x * 4 + 2];
+            dst[x * 4 + 3] = 255u;
+        }
+    }
+    g_dx.ctx->Unmap(staging, 0);
+    staging->Release();
+
+    return kr::gui_write_png_rgba(path, static_cast<int>(desc.Width), static_cast<int>(desc.Height),
+                                  rgba.data(), static_cast<int>(desc.Width * 4u), error);
+}
+
+void apply_win32_titlebar_theme(HWND hwnd, kr::GuiThemeId id) {
+    constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
+    const BOOL dark = (id == kr::GuiThemeId::Dark) ? TRUE : FALSE;
+    DwmSetWindowAttribute(hwnd, kDwmwaUseImmersiveDarkMode, &dark, sizeof(dark));
+}
+
+LRESULT WINAPI gui_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
+    if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) return TRUE;
+    switch (msg) {
+        case WM_SIZE:
+            if (wparam == SIZE_MINIMIZED) return 0;
+            g_dx.pending_w = static_cast<UINT>(LOWORD(lparam));
+            g_dx.pending_h = static_cast<UINT>(HIWORD(lparam));
+            return 0;
+        case WM_SYSCOMMAND:
+            if ((wparam & 0xfff0u) == SC_KEYMENU) return 0;
+            break;
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+        default:
+            break;
+    }
+    return DefWindowProcW(hwnd, msg, wparam, lparam);
+}
+
+int run_platform_gui(const GuiLaunchArgs& args) {
+    ImGui_ImplWin32_EnableDpiAwareness();
+
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_CLASSDC;
+    wc.lpfnWndProc = gui_wnd_proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    wc.lpszClassName = L"HyperRouteGuiWindowClass";
+    RegisterClassExW(&wc);
+
+    RECT wr{0, 0, args.width, args.height};
+    AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
+    const int win_w = wr.right - wr.left;
+    const int win_h = wr.bottom - wr.top;
+    const std::wstring title = L"HyperRoute Desktop GUI";
+
+    HWND hwnd = CreateWindowExW(
+        0, wc.lpszClassName, title.c_str(), WS_OVERLAPPEDWINDOW,
+        CW_USEDEFAULT, CW_USEDEFAULT, win_w, win_h,
+        nullptr, nullptr, wc.hInstance, nullptr);
+    if (!hwnd) {
+        std::cerr << "error: failed to create Win32 window\n";
+        return 1;
+    }
+
+    if (!create_dx11_device(hwnd)) {
+        cleanup_dx11_device();
+        DestroyWindow(hwnd);
+        UnregisterClassW(wc.lpszClassName, wc.hInstance);
+        std::cerr << "error: failed to initialize DirectX 11 device\n";
+        return 1;
+    }
+
+    ShowWindow(hwnd, args.automated_mode() ? SW_SHOWNOACTIVATE : SW_SHOWDEFAULT);
+    UpdateWindow(hwnd);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+    const float raw_dpi = ImGui_ImplWin32_GetDpiScaleForHwnd(hwnd);
+    const float dpi_scale = args.automated_mode() ? 1.0f : std::clamp(raw_dpi, 1.0f, 1.5f);
+    const kr::GuiFonts fonts = load_system_fonts(dpi_scale);
+
+    ImGui_ImplWin32_Init(hwnd);
+    ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
+
+    kr::GuiApp app;
+    app.initialize(fonts, {}, !args.automated_mode());
+    if (args.has_theme_override) app.set_theme_mode(args.theme_override);
+    if (!args.router_binary.empty()) app.set_router_binary(args.router_binary);
+
+    auto captures = build_capture_queue(args);
+    std::size_t capture_idx = 0;
+    int frame_count = 0;
+    bool done = false;
+    int exit_status = 0;
+
+    while (!done) {
+        MSG msg{};
+        while (PeekMessageW(&msg, nullptr, 0U, 0U, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+            if (msg.message == WM_QUIT) done = true;
+        }
+        if (done) break;
+
+        if (g_dx.pending_w != 0 && g_dx.pending_h != 0) {
+            cleanup_rtv();
+            g_dx.swap_chain->ResizeBuffers(0, g_dx.pending_w, g_dx.pending_h, DXGI_FORMAT_UNKNOWN, 0);
+            g_dx.pending_w = 0;
+            g_dx.pending_h = 0;
+            create_rtv();
+        }
+
+        if (capture_idx < captures.size()) {
+            prepare_capture_stage(captures[capture_idx], app, args);
+        }
+
+        app.sync_theme([hwnd](kr::GuiThemeId tid) { apply_win32_titlebar_theme(hwnd, tid); });
+
+        ImGui_ImplDX11_NewFrame();
+        ImGui_ImplWin32_NewFrame();
+        ImGui::NewFrame();
+
+        app.render_frame();
+
+        ImGui::Render();
+        const auto& bg = app.tokens().canvas_bg;
+        const float clear_col[4] = {bg.r, bg.g, bg.b, 1.0f};
+        g_dx.ctx->OMSetRenderTargets(1, &g_dx.rtv, nullptr);
+        g_dx.ctx->ClearRenderTargetView(g_dx.rtv, clear_col);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+
+        if (capture_idx < captures.size()) {
+            auto& task = captures[capture_idx];
+            bool ready_to_capture = false;
+            if (task.stage == CaptureTask::Stage::Run) {
+                ++task.wait_frames;
+                if (!app.runner().is_running() && task.warmup_frames > 0) {
+                    --task.warmup_frames;
+                }
+                if ((!app.runner().is_running() && task.warmup_frames <= 0) || task.wait_frames > 900) {
+                    ready_to_capture = true;
+                }
+            } else {
+                if (task.warmup_frames > 0) --task.warmup_frames;
+                ready_to_capture = (task.warmup_frames <= 0);
+            }
+            if (ready_to_capture) {
+                std::string cap_err;
+                if (!capture_dx11_png(task.output_path, cap_err)) {
+                    std::cerr << "error: screenshot capture failed: " << cap_err << "\n";
+                    exit_status = 1;
+                } else {
+                    std::cout << "captured screenshot: " << task.output_path << "\n";
+                }
+                ++capture_idx;
+            }
+        }
+
+        g_dx.swap_chain->Present(args.automated_mode() ? 0 : 1, 0);
+        ++frame_count;
+
+        if (!captures.empty() && capture_idx >= captures.size()) {
+            done = true;
+        } else if (args.exit_after_frames > 0 && frame_count >= args.exit_after_frames && captures.empty()) {
+            done = true;
+        } else if (capture_idx < captures.size() && captures[capture_idx].stage == CaptureTask::Stage::Run &&
+                   app.runner().is_running()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        }
+    }
+
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+    cleanup_dx11_device();
+    DestroyWindow(hwnd);
+    UnregisterClassW(wc.lpszClassName, wc.hInstance);
+    return exit_status;
+}
+
+#else
+
+bool capture_gl_png(int width, int height, const std::string& path, std::string& error) {
+    if (width <= 0 || height <= 0) {
+        error = "invalid OpenGL framebuffer size";
+        return false;
+    }
+    std::vector<std::uint8_t> flipped(static_cast<std::size_t>(width) * height * 4u);
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, flipped.data());
+    std::vector<std::uint8_t> top_down(flipped.size());
+    const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+    for (int y = 0; y < height; ++y) {
+        const auto* src = flipped.data() + static_cast<std::size_t>(height - 1 - y) * row_bytes;
+        auto* dst = top_down.data() + static_cast<std::size_t>(y) * row_bytes;
+        std::copy(src, src + row_bytes, dst);
+        for (int x = 0; x < width; ++x) dst[x * 4 + 3] = 255u;
+    }
+    return kr::gui_write_png_rgba(path, width, height, top_down.data(), static_cast<int>(row_bytes), error);
+}
+
+int run_platform_gui(const GuiLaunchArgs& args) {
+    if (!glfwInit()) {
+        std::cerr << "error: failed to initialize GLFW\n";
+        return 1;
+    }
+#ifdef __APPLE__
+    const char* glsl_version = "#version 150";
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+#else
+    const char* glsl_version = "#version 130";
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+#endif
+    GLFWwindow* window = glfwCreateWindow(args.width, args.height, "HyperRoute Desktop GUI", nullptr, nullptr);
+    if (!window) {
+        glfwTerminate();
+        std::cerr << "error: failed to create GLFW window\n";
+        return 1;
+    }
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(args.automated_mode() ? 0 : 1);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+    float xscale = 1.0f;
+    float yscale = 1.0f;
+    glfwGetWindowContentScale(window, &xscale, &yscale);
+    const float dpi_scale = args.automated_mode() ? 1.0f : std::clamp(xscale, 1.0f, 1.5f);
+    const kr::GuiFonts fonts = load_system_fonts(dpi_scale);
+
+    ImGui_ImplGlfw_InitForOpenGL(window, true);
+    ImGui_ImplOpenGL3_Init(glsl_version);
+
+    kr::GuiApp app;
+    app.initialize(fonts, {}, !args.automated_mode());
+    if (args.has_theme_override) app.set_theme_mode(args.theme_override);
+    if (!args.router_binary.empty()) app.set_router_binary(args.router_binary);
+
+    auto captures = build_capture_queue(args);
+    std::size_t capture_idx = 0;
+    int frame_count = 0;
+    int exit_status = 0;
+
+    while (!glfwWindowShouldClose(window)) {
+        glfwPollEvents();
+        if (capture_idx < captures.size()) {
+            prepare_capture_stage(captures[capture_idx], app, args);
+        }
+        app.sync_theme();
+
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+
+        app.render_frame();
+
+        ImGui::Render();
+        int fb_w = 0;
+        int fb_h = 0;
+        glfwGetFramebufferSize(window, &fb_w, &fb_h);
+        glViewport(0, 0, fb_w, fb_h);
+        const auto& bg = app.tokens().canvas_bg;
+        glClearColor(bg.r, bg.g, bg.b, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+        if (capture_idx < captures.size()) {
+            auto& task = captures[capture_idx];
+            bool ready_to_capture = false;
+            if (task.stage == CaptureTask::Stage::Run) {
+                ++task.wait_frames;
+                if (!app.runner().is_running() && task.warmup_frames > 0) --task.warmup_frames;
+                if ((!app.runner().is_running() && task.warmup_frames <= 0) || task.wait_frames > 900) {
+                    ready_to_capture = true;
+                }
+            } else {
+                if (task.warmup_frames > 0) --task.warmup_frames;
+                ready_to_capture = (task.warmup_frames <= 0);
+            }
+            if (ready_to_capture) {
+                std::string cap_err;
+                if (!capture_gl_png(fb_w, fb_h, task.output_path, cap_err)) {
+                    std::cerr << "error: screenshot capture failed: " << cap_err << "\n";
+                    exit_status = 1;
+                } else {
+                    std::cout << "captured screenshot: " << task.output_path << "\n";
+                }
+                ++capture_idx;
+            }
+        }
+
+        glfwSwapBuffers(window);
+        ++frame_count;
+        if (!captures.empty() && capture_idx >= captures.size()) break;
+        if (args.exit_after_frames > 0 && frame_count >= args.exit_after_frames && captures.empty()) break;
+    }
+
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return exit_status;
+}
+
+#endif
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    GuiLaunchArgs args;
+    if (!parse_gui_launch_args(argc, argv, args)) return 64;
+    if (args.print_help) {
+        print_gui_usage();
+        return 0;
+    }
+    if (args.print_version) {
+        std::cout << "hyperroute-gui " << KR_VERSION << "\n";
+        return 0;
+    }
+    return run_platform_gui(args);
+}

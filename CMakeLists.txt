@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
+option(KR_BUILD_GUI "Build the native C++ desktop GUI (hyperroute-gui)" OFF)
 option(KR_NATIVE_GPU "Build the experimental native GPU router and vendor modules (plan item 19)" OFF)
 option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 84)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
@@ -167,6 +168,8 @@ add_library(kr_core STATIC
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp
+  src/gui_options.cpp
+  src/gui_theme.cpp
 )
 # Keep the HTML report usable offline. Reconfigure when a page changes.
 file(GLOB symptom_pages CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/troubleshooting/*.md")
@@ -302,6 +305,68 @@ endif()
 
 add_executable(hyperroute src/main.cpp)
 target_link_libraries(hyperroute PRIVATE kr_core)
+
+if(KR_BUILD_GUI)
+  set(KR_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
+  set(KR_IMGUI_SOURCES
+    "${KR_IMGUI_DIR}/imgui.cpp"
+    "${KR_IMGUI_DIR}/imgui_draw.cpp"
+    "${KR_IMGUI_DIR}/imgui_tables.cpp"
+    "${KR_IMGUI_DIR}/imgui_widgets.cpp"
+    "${KR_IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp"
+  )
+  if(WIN32)
+    list(APPEND KR_IMGUI_SOURCES
+      "${KR_IMGUI_DIR}/backends/imgui_impl_win32.cpp"
+      "${KR_IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
+    )
+  else()
+    find_package(glfw3 REQUIRED)
+    find_package(OpenGL REQUIRED)
+    list(APPEND KR_IMGUI_SOURCES
+      "${KR_IMGUI_DIR}/backends/imgui_impl_glfw.cpp"
+      "${KR_IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
+    )
+  endif()
+  add_library(kr_imgui STATIC ${KR_IMGUI_SOURCES})
+  target_include_directories(kr_imgui SYSTEM PUBLIC "${KR_IMGUI_DIR}" "${KR_IMGUI_DIR}/backends")
+  target_compile_features(kr_imgui PUBLIC cxx_std_20)
+  if(MSVC)
+    target_compile_options(kr_imgui PRIVATE /W0 /utf-8)
+    target_compile_definitions(kr_imgui PRIVATE _CRT_SECURE_NO_WARNINGS)
+  else()
+    target_compile_options(kr_imgui PRIVATE -w)
+  endif()
+  if(NOT WIN32)
+    target_link_libraries(kr_imgui PUBLIC glfw OpenGL::GL)
+  endif()
+
+  add_executable(hyperroute-gui
+    src/gui_main.cpp
+    src/gui_app.cpp
+    src/gui_runner.cpp
+    src/gui_dialogs.cpp
+    src/gui_png.cpp
+  )
+  target_link_libraries(hyperroute-gui PRIVATE kr_core kr_imgui)
+  target_include_directories(hyperroute-gui PRIVATE src)
+  if(MSVC)
+    target_compile_options(hyperroute-gui PRIVATE /W4 /permissive- /utf-8)
+    target_compile_definitions(hyperroute-gui PRIVATE _CRT_SECURE_NO_WARNINGS)
+    if(KR_WERROR)
+      target_compile_options(hyperroute-gui PRIVATE /WX)
+    endif()
+  else()
+    target_compile_options(hyperroute-gui PRIVATE -Wall -Wextra -Wpedantic)
+    if(KR_WERROR)
+      target_compile_options(hyperroute-gui PRIVATE -Werror)
+    endif()
+  endif()
+  if(WIN32)
+    target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
+  endif()
+  install(TARGETS hyperroute-gui RUNTIME DESTINATION bin)
+endif()
 if(KR_NATIVE_GPU)
   add_subdirectory(experiments/native_gpu)
 endif()

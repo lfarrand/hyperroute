@@ -74,6 +74,15 @@ ctest --test-dir build -C Release --output-on-failure --parallel 8
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
+To build the optional native C++20 desktop GUI (`hyperroute-gui`), pass `-DKR_BUILD_GUI=ON` at configure time:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_GUI=ON
+cmake --build build --config Release --target hyperroute hyperroute-gui --parallel
+```
+
+Windows builds use built-in Win32 and DirectX 11 libraries with vendored MIT Dear ImGui sources in `third_party/imgui` (no network download). Linux and macOS builds require local `glfw3` and `OpenGL` development packages. See the user guide for GUI themes, search, presets, and live runs.
+
 For the experimental native GPU build, add `-DKR_NATIVE_GPU=ON` at configure time. It builds
 the C++ router and the vendor modules available on that host. AMD GPUs use HIP through ROCm
 (TheRock on Windows), Apple GPUs use Metal, NVIDIA GPUs use CUDA, and Intel GPUs use Level Zero.
