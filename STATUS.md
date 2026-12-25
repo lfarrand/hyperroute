@@ -10,13 +10,17 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 165.
 
-- In progress: 18.
+- In progress: 19.
 
-- Open: 147.
+- Open: 146.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 286 is in progress. The [offline job](.github/workflows/offline.yml)
+checks the CPU engine, golden sessions and both KiCad plugins. It records the dependency
+versions and licences. A pass on `main` is still required.
 
 **25 December 2026.** Item 288 adds [seven troubleshooting pages](docs/USER_GUIDE.md#troubleshooting).
 Each code in the guide links to a page. The first table of findings in the HTML report links to the same advice offline.
@@ -1558,7 +1562,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 285 -->
     - **285** Measure review time on machine routes against the designer's routes (follows 277).
     <!-- 286 -->
-    - **286** Show by test that the engine and the plugin use no network.
+    - **286** Show by test that the engine and the plugin use no network (in progress).
     <!-- 287 -->
     - **287** Write a first-run tutorial with three example projects.
     <!-- 288 -->

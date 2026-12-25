@@ -42,6 +42,22 @@ The CLI archive includes this README and the binary. The examples that use `tool
 or `bench/` need the source checkout. For development, read `AGENTS.md`, `STATUS.md`
 and `docs/PLAN.md`.
 
+## Offline operation
+
+After installation, the CPU engine and both plugins route boards locally without network
+access. The [offline job](https://github.com/lfarrand/hyperroute/actions/workflows/offline.yml)
+installs the dependencies and builds the engine first. It then runs the unit tests, golden
+sessions and plugin tests in a private Linux network namespace with only loopback enabled.
+Only the viewer tests can use `127.0.0.1` on arbitrary ports. KiCad uses local Unix sockets
+for its API, and `pcbnew` uses `127.0.0.1` ports `4242` and `4243` for local editor
+communication. The job traces child processes and fails on any other IP bind, connection
+or datagram, even if the program ignores the error. A child process connects to a local
+test socket to verify that the trace detects it.
+
+See the [dependency versions and licences](https://github.com/lfarrand/hyperroute/blob/main/docs/OFFLINE_DEPENDENCIES.md)
+for a sample Ubuntu 24.04 run. Each job records its own list in the run summary. To update
+the file in the same environment, run `python3 .github/scripts/dependencies.py > docs/OFFLINE_DEPENDENCIES.md`.
+
 ## Build
 
 Needs Python 3, CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,

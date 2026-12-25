@@ -1,0 +1,45 @@
+name: Offline tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install KiCad 10
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.9"
+          packages: kicad kicad-demos
+      - name: Prepare the test environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y catch2 ninja-build python3-venv python3-wxgtk4.0 strace xvfb
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install packaging -r kicad_plugin/hyperroute_ipc/requirements.txt
+      - name: Build the CPU engine and tests
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DKR_BUILD_TESTS=ON -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+          cmake --build "$RUNNER_TEMP/build" --target hyperroute kr_tests --parallel 4
+      - name: Record the dependency versions and licences
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/dependencies.py > "$RUNNER_TEMP/dependencies.md"
+          cat "$RUNNER_TEMP/dependencies.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the tests with only a private loopback interface
+        run: |
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --no-new-privs \
+              env HOME="$1" "$2/venv/bin/python" .github/scripts/offline.py "$2/build" "$3"
+          ' offline "$HOME" "$RUNNER_TEMP" "$(readlink /proc/self/ns/net)"

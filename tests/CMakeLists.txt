@@ -386,4 +386,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_pad_access_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_access_ledger.py)
   # Offline unit tests for the tscircuit autorouter bridge.
   add_test(NAME python_tscircuit_bridge COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tscircuit_bridge.py)
+  # Plan item 286: offline workflow, trace parser and dependency list checks (no KiCad required).
+  add_test(NAME python_offline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_offline.py)
 endif()
