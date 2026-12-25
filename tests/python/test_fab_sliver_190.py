@@ -276,7 +276,10 @@ class TestItem190SelfTestAndSliver(unittest.TestCase):
             profile = fa["profile"]
             self.assertEqual(profile["version"], "2026-12-25.1")
             self.assertTrue(profile["copper_assumed"])
-            self.assertEqual(set(profile["sources"]), set(profile["limits_um"]) | {"via_protection"})
+            self.assertEqual(
+                set(profile["sources"]),
+                set(profile["limits_um"]) | set(profile["limits_ratio"]) | {"via_protection"},
+            )
             self.assertTrue(profile["sources"]["min_track_width"]["confirmed"])
             self.assertFalse(profile["sources"]["small_via_mid_pad_min"]["confirmed"])
             self.assertEqual(fa["hard_limit_findings"], [])

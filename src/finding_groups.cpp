@@ -78,6 +78,8 @@ constexpr FindingGroupRow kGroups[] = {
     {"below_min_via_annular_ring", G::Unreliable, "more-drc-errors"},
     {"below_min_via_pad", G::Unreliable, "more-drc-errors"},
     {"below_min_via_drill", G::Unreliable, "more-drc-errors"},
+    {"below_min_plated_slot_width", G::Unreliable, "more-drc-errors"},
+    {"below_min_plated_slot_length_ratio", G::Unreliable, "more-drc-errors"},
     {"preflight.annular", G::Unreliable, "more-drc-errors"},
     {"min_drill", G::Unreliable, "more-drc-errors"},
     {"fab-rules.min-drill", G::Unreliable, "more-drc-errors"},

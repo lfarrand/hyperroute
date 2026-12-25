@@ -51,6 +51,8 @@ const char* fab_hole_class_name(FabHoleClass kind) {
 
 const char* fab_finding_code_name(FabFindingCode code) {
     switch (code) {
+        case FabFindingCode::BelowMinPlatedSlotLengthRatio: return "below_min_plated_slot_length_ratio";
+        case FabFindingCode::BelowMinPlatedSlotWidth: return "below_min_plated_slot_width";
         case FabFindingCode::BelowMinPthAnnularRing: return "below_min_pth_annular_ring";
         case FabFindingCode::BelowMinTrackWidth: return "below_min_track_width";
         case FabFindingCode::BelowMinViaAnnularRing: return "below_min_via_annular_ring";
@@ -83,6 +85,7 @@ struct FabLimits {
     double surcharge_drill, surcharge_mid_drill, surcharge_mid_pad;
     std::optional<double> via_ring, routed_edge, vcut_edge;  // empty: the supplier gives no value
     int outer_copper_oz = 1;
+    std::optional<double> plated_slot_width, plated_slot_ratio;  // empty: missing or conflicting
 };
 
 // The only table with the limits of the built-in profiles (um).
@@ -113,38 +116,40 @@ constexpr FabLimits kFabLimits[] = {
     //  | extra cost: drill below, drill to, pad below | via ring, copper to routed edge, copper to V-cut edge
     {"2026-standard-multilayer", "2026-12-23",
      "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400, 1, std::nullopt, 2.0},
     {"2026-standard-2layer", "2026-12-23",
      "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450, 50, 200, 400},
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450, 50, 200, 400, 1, 500.0, 2.0},
     {"jlcpcb_2l_standard", "2026-12-23",
      "JLCPCB capability page, 2 layers, 1 oz copper (dated reference, not a live vendor quote)",
-     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450, 50, 200, 400},
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450, 50, 200, 400, 1, 500.0, 2.0},
     // JLCPCB, 2-layer 2 oz row, read 2026-12-25. Use the metric values (6.5 mil is not exactly 0.16 mm).
     {"jlcpcb_2l_2oz", "2026-12-25",
      "JLCPCB capability page, 2 layers, 2 oz copper",
-     160, 160, 280, 300, 200, 450, 200, 200, 150, 250, 254, 200, 250, 450, 50, 200, 400, 2},
+     160, 160, 280, 300, 200, 450, 200, 200, 150, 250, 254, 200, 250, 450, 50, 200, 400, 2, 500.0, 2.0},
     {"jlcpcb_4l_standard", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400, 1, std::nullopt, 2.0},
     {"jlcpcb_6l_standard", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400, 1, std::nullopt, 2.0},
     // Not confirmed: the track and the spacing. The capability page gives 0.09 mm for a multilayer board and 3 mil
     // (76.2 um) for an HDI board, and 75 um is below the two values. The HDI page gives the same 3 mil and the same via
     // drill and via pad (https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq).
     {"jlcpcb_8l_hdi", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper. The track and spacing limits are not confirmed "
      "(dated reference, not a live vendor quote)",
-     75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
+     75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400, 1, std::nullopt, 2.0},
     // The track, spacing, via drill, via pad, via ring and routed edge are OSH Park values. The other values are from the
     // profiles above, and OSH Park does not confirm them.
     {"oshpark_2l", "2026-12-16",
      "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450, 127, 381, std::nullopt},
+     152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450, 127, 381, std::nullopt, 1,
+     std::nullopt, std::nullopt},
     {"oshpark_4l", "2026-12-16",
      "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450, 101.6, 381, std::nullopt},
+     127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450, 101.6, 381, std::nullopt, 1,
+     std::nullopt, std::nullopt},
 };
 
 }  // namespace
@@ -187,13 +192,17 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
         p.min_via_annular_ring_um = row.via_ring;
         p.min_copper_to_routed_edge_um = row.routed_edge;
         p.min_copper_to_vcut_edge_um = row.vcut_edge;
+        p.min_plated_slot_width_um = row.plated_slot_width;
+        p.min_plated_slot_length_ratio = row.plated_slot_ratio;
         p.ring_and_drill_min_layers = 2;
         if (p.id == "jlcpcb_8l_hdi") {
-            p.unconfirmed_limits = {"min_track_width", "min_copper_spacing"};
+            p.unconfirmed_limits = {"min_track_width", "min_copper_spacing", "min_plated_slot_width"};
         } else if (p.id.rfind("oshpark", 0) == 0) {
             p.unconfirmed_limits = {"min_pth_annular_ring", "pth_to_copper_outer", "pth_to_copper_inner",
                                     "npth_to_copper",       "pth_to_hole",         "via_to_via",
                                     "via_to_copper"};
+        } else if (!p.min_plated_slot_width_um) {
+            p.unconfirmed_limits = {"min_plated_slot_width"};
         }
         if (p.id.rfind("2026-", 0) != 0) set_supplier_via_protection(p);
         detail::describe_fab_profile(p);
@@ -3000,9 +3009,252 @@ GerberHoleMeta classify_gerber_hole(const GerberReadResult& res, std::size_t hol
     }
 
     if (saw_via_attr && !saw_comp_attr) meta.kind = FabHoleClass::Via;
-    else if (saw_comp_attr) meta.kind = FabHoleClass::Pth;
+    else if (saw_comp_attr || h.is_slot) meta.kind = FabHoleClass::Pth;
     else meta.kind = (h.diameter_um <= 450.0 + kGeomEpsUm) ? FabHoleClass::Via : FabHoleClass::Pth;
     return meta;
+}
+
+const FabLimitSource* find_profile_source(const FabCapabilityProfile& profile, std::string_view limit) {
+    for (const auto& src : profile.sources) {
+        if (src.limit == limit) return &src;
+    }
+    return nullptr;
+}
+
+std::string format_slot_source_label(const FabLimitSource* src) {
+    if (!src) return {};
+    std::string out = src->page;
+    if (!src->read_on.empty()) out += " (read " + src->read_on + ")";
+    return out;
+}
+
+const char* slot_plating_str(GerberDrillPlating plating) {
+    switch (plating) {
+        case GerberDrillPlating::Plated: return "plated";
+        case GerberDrillPlating::NonPlated: return "non_plated";
+        case GerberDrillPlating::Unknown: return "unknown";
+    }
+    return "unknown";
+}
+
+const char* slot_cut_kind_str(GerberDrillCutKind kind) {
+    switch (kind) {
+        case GerberDrillCutKind::StraightG85: return "straight_g85";
+        case GerberDrillCutKind::StraightRouted: return "straight_routed";
+        case GerberDrillCutKind::Compound: return "compound";
+    }
+    return "compound";
+}
+
+void audit_gerber_plated_slots(const GerberReadResult& res, const FabCapabilityProfile& profile,
+                               FabProfileAuditReport& report) {
+    constexpr double kSlotEpsUm = 1e-7;
+    FabPlatedSlotAudit slots;
+
+    for (const auto& h : res.holes) {
+        if (h.cut_id < 0) ++slots.excluded_round_holes;
+    }
+
+    const FabLimitSource* width_src = find_profile_source(profile, "min_plated_slot_width");
+    const FabLimitSource* ratio_src = find_profile_source(profile, "min_plated_slot_length_ratio");
+    const bool width_confirmed = profile.min_plated_slot_width_um && profile.limit_confirmed("min_plated_slot_width");
+    const bool ratio_confirmed =
+        profile.min_plated_slot_length_ratio && profile.limit_confirmed("min_plated_slot_length_ratio");
+
+    auto build_limit_status = [&](const char* limit_name, const std::optional<double>& value,
+                                  const FabLimitSource* src) -> FabPlatedSlotLimitStatus {
+        FabPlatedSlotLimitStatus st;
+        st.limit = limit_name;
+        st.value = value;
+        if (src) {
+            st.page = src->page;
+            st.read_on = src->read_on;
+            st.conditions = src->conditions;
+        }
+        if (value) {
+            st.status = profile.limit_confirmed(limit_name) ? "confirmed" : "unconfirmed";
+        } else if (src && !src->confirmed) {
+            st.status = "conflicting";
+        } else {
+            st.status = "missing";
+            if (st.conditions.empty()) st.conditions = "The profile gives no value";
+        }
+        return st;
+    };
+
+    const FabPlatedSlotLimitStatus width_status =
+        build_limit_status("min_plated_slot_width", profile.min_plated_slot_width_um, width_src);
+    const FabPlatedSlotLimitStatus ratio_status =
+        build_limit_status("min_plated_slot_length_ratio", profile.min_plated_slot_length_ratio, ratio_src);
+    slots.limit_statuses.push_back(width_status);
+    slots.limit_statuses.push_back(ratio_status);
+
+    const std::string width_source_text = format_slot_source_label(width_src);
+    const std::string ratio_source_text = format_slot_source_label(ratio_src);
+
+    for (const auto& cut : res.drill_cuts) {
+        if (cut.plating == GerberDrillPlating::NonPlated) {
+            ++slots.excluded_unplated_slots;
+            continue;
+        }
+        const bool unknown_plating = (cut.plating == GerberDrillPlating::Unknown);
+        const bool is_compound = (cut.kind == GerberDrillCutKind::Compound);
+        if (unknown_plating || is_compound) {
+            Vec2 ca = cut.start_um;
+            Vec2 cb = cut.end_um;
+            if (!is_compound && (cb.x < ca.x - kSlotEpsUm || (std::fabs(cb.x - ca.x) <= kSlotEpsUm && cb.y < ca.y))) {
+                std::swap(ca, cb);
+            }
+            FabPlatedSlotUnassessed u;
+            u.file = cut.source_file;
+            u.tool_id = cut.tool_id;
+            u.start_um = ca;
+            u.end_um = cb;
+            u.center_um = {0.5 * (ca.x + cb.x), 0.5 * (ca.y + cb.y)};
+            u.width_um = cut.diameter_um;
+            u.plating = slot_plating_str(cut.plating);
+            u.cut_kind = slot_cut_kind_str(cut.kind);
+            u.move_count = cut.move_count;
+            u.has_arc = cut.has_arc;
+            if (unknown_plating && is_compound) {
+                u.reason = "unknown_plating_and_compound_path";
+                u.message = "Drill cut in " + cut.source_file + " (T" + std::to_string(cut.tool_id) +
+                            ") has unknown plating and an unsupported compound path; left unassessed";
+            } else if (unknown_plating) {
+                u.reason = "unknown_plating";
+                u.message = "Drill slot in " + cut.source_file + " (T" + std::to_string(cut.tool_id) +
+                            ") has unknown plating; left unassessed";
+            } else {
+                u.reason = "unsupported_compound_path";
+                u.message = "Drill cut in " + cut.source_file + " (T" + std::to_string(cut.tool_id) +
+                            ") is an unsupported compound path (" + std::to_string(cut.move_count) +
+                            (cut.has_arc ? " moves with arc" : " moves") + "); left unassessed";
+            }
+            slots.unassessed_slots.push_back(std::move(u));
+            ++slots.unassessed_count;
+            continue;
+        }
+
+        Vec2 a = cut.start_um;
+        Vec2 b = cut.end_um;
+        if (b.x < a.x - kSlotEpsUm || (std::fabs(b.x - a.x) <= kSlotEpsUm && b.y < a.y)) {
+            std::swap(a, b);
+        }
+        const Vec2 center{0.5 * (a.x + b.x), 0.5 * (a.y + b.y)};
+        const double width_um = cut.diameter_um;
+        const double travel_um = std::hypot(b.x - a.x, b.y - a.y);
+        const double overall_length_um = travel_um + width_um;
+        const double ratio = width_um > 0.0 ? (overall_length_um / width_um) : 0.0;
+
+        FabPlatedSlotRecord rec;
+        rec.file = cut.source_file;
+        rec.tool_id = cut.tool_id;
+        rec.start_um = a;
+        rec.end_um = b;
+        rec.center_um = center;
+        rec.width_um = width_um;
+        rec.travel_um = travel_um;
+        rec.overall_length_um = overall_length_um;
+        rec.length_to_width_ratio = ratio;
+        rec.min_width_um = profile.min_plated_slot_width_um;
+        rec.min_length_ratio = profile.min_plated_slot_length_ratio;
+        if (profile.min_plated_slot_length_ratio) {
+            rec.min_overall_length_um = *profile.min_plated_slot_length_ratio * width_um;
+        }
+        rec.width_confirmed = width_confirmed;
+        rec.ratio_confirmed = ratio_confirmed;
+        rec.width_source = width_source_text;
+        rec.ratio_source = ratio_source_text;
+
+        const std::string primary_layer =
+            (cut.span_from >= 0 && static_cast<std::size_t>(cut.span_from) < res.job.copper_layer_names.size())
+                ? res.job.copper_layer_names[static_cast<std::size_t>(cut.span_from)]
+                : "F.Cu";
+        const std::string slot_subject = cut.source_file + ":T" + std::to_string(cut.tool_id);
+
+        if (profile.min_plated_slot_width_um && width_um < *profile.min_plated_slot_width_um - kSlotEpsUm) {
+            rec.width_breached = true;
+            ++slots.breach_count;
+            if (width_confirmed) ++slots.confirmed_breach_count;
+            std::ostringstream msg;
+            msg.imbue(std::locale::classic());
+            msg << std::fixed << std::setprecision(4) << "Plated slot in " << cut.source_file << " T" << cut.tool_id
+                << " width " << width_um << " um (overall length " << overall_length_um << " um, ratio "
+                << std::setprecision(6) << ratio << ") is below minimum width " << std::setprecision(4)
+                << *profile.min_plated_slot_width_um << " um";
+            if (!width_source_text.empty()) msg << " [" << width_source_text << "]";
+
+            FabLimitFinding f;
+            f.code = fab_finding_code_name(FabFindingCode::BelowMinPlatedSlotWidth);
+            f.layer = primary_layer;
+            f.x_um = center.x;
+            f.y_um = center.y;
+            f.measured_um = width_um;
+            f.limit_um = *profile.min_plated_slot_width_um;
+            f.hole_class = "pth";
+            f.subject = slot_subject;
+            f.message = msg.str();
+            report.hard_limit_findings.push_back(std::move(f));
+        }
+
+        if (profile.min_plated_slot_length_ratio &&
+            overall_length_um < *profile.min_plated_slot_length_ratio * width_um - kSlotEpsUm) {
+            rec.ratio_breached = true;
+            ++slots.breach_count;
+            if (ratio_confirmed) ++slots.confirmed_breach_count;
+            const double min_overall = *profile.min_plated_slot_length_ratio * width_um;
+            std::ostringstream msg;
+            msg.imbue(std::locale::classic());
+            msg << std::fixed << std::setprecision(4) << "Plated slot in " << cut.source_file << " T" << cut.tool_id
+                << " overall length " << overall_length_um << " um (width " << width_um << " um, travel " << travel_um
+                << " um, ratio " << std::setprecision(6) << ratio << ") is below minimum length-to-width ratio "
+                << *profile.min_plated_slot_length_ratio << " (min overall length " << std::setprecision(4)
+                << min_overall << " um)";
+            if (!ratio_source_text.empty()) msg << " [" << ratio_source_text << "]";
+
+            FabLimitFinding f;
+            f.code = fab_finding_code_name(FabFindingCode::BelowMinPlatedSlotLengthRatio);
+            f.layer = primary_layer;
+            f.x_um = center.x;
+            f.y_um = center.y;
+            f.measured_um = overall_length_um;
+            f.limit_um = min_overall;
+            f.hole_class = "pth";
+            f.subject = slot_subject;
+            f.message = msg.str();
+            report.hard_limit_findings.push_back(std::move(f));
+        }
+
+        slots.assessed_slots.push_back(std::move(rec));
+        ++slots.straight_plated_checked;
+    }
+
+    std::sort(slots.assessed_slots.begin(), slots.assessed_slots.end(),
+              [](const FabPlatedSlotRecord& a, const FabPlatedSlotRecord& b) {
+                  return std::tie(a.file, a.center_um.x, a.center_um.y, a.start_um.x, a.start_um.y, a.end_um.x,
+                                  a.end_um.y, a.tool_id, a.width_um) <
+                         std::tie(b.file, b.center_um.x, b.center_um.y, b.start_um.x, b.start_um.y, b.end_um.x,
+                                  b.end_um.y, b.tool_id, b.width_um);
+              });
+    std::sort(slots.unassessed_slots.begin(), slots.unassessed_slots.end(),
+              [](const FabPlatedSlotUnassessed& a, const FabPlatedSlotUnassessed& b) {
+                  return std::tie(a.file, a.center_um.x, a.center_um.y, a.start_um.x, a.start_um.y, a.end_um.x,
+                                  a.end_um.y, a.tool_id, a.reason) <
+                         std::tie(b.file, b.center_um.x, b.center_um.y, b.start_um.x, b.start_um.y, b.end_um.x,
+                                  b.end_um.y, b.tool_id, b.reason);
+              });
+
+    for (const auto& st : slots.limit_statuses) {
+        if (st.status == "missing" || st.status == "conflicting") {
+            report.limits_not_checked.push_back({st.limit, false, slots.straight_plated_checked, st.conditions});
+        } else if (slots.unassessed_count > 0) {
+            report.limits_not_checked.push_back(
+                {st.limit, true, slots.unassessed_count,
+                 "Skipped unassessed drill cuts with unknown plating or unsupported compound paths"});
+        }
+    }
+
+    report.plated_slots = std::move(slots);
 }
 
 }  // namespace
@@ -3185,6 +3437,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
         const Shape sa = ha.shape();
         for (std::size_t j = i + 1; j < res.holes.size(); ++j) {
             const auto& hb = res.holes[j];
+            if (ha.cut_id >= 0 && ha.cut_id == hb.cut_id && ha.source_file == hb.source_file) continue;
             if (ha.span_from >= 0 && ha.span_to >= ha.span_from && hb.span_from >= 0 && hb.span_to >= hb.span_from) {
                 if (ha.span_to < hb.span_from || hb.span_to < ha.span_from) continue;
             }
@@ -3313,6 +3566,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
         }
     }
 
+    audit_gerber_plated_slots(res, profile, report);
+
     for (const auto& [limit, value] : {std::pair{"min_via_annular_ring", profile.min_via_annular_ring_um},
                                        std::pair{"min_copper_to_routed_edge", profile.min_copper_to_routed_edge_um},
                                        std::pair{"min_copper_to_vcut_edge", profile.min_copper_to_vcut_edge_um}}) {
@@ -3408,7 +3663,8 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     write_json_num(o, report.profile.min_pth_annular_ring_um, 2);
     for (const auto& [limit, value] : {std::pair{"min_via_annular_ring", report.profile.min_via_annular_ring_um},
                                        std::pair{"min_copper_to_routed_edge", report.profile.min_copper_to_routed_edge_um},
-                                       std::pair{"min_copper_to_vcut_edge", report.profile.min_copper_to_vcut_edge_um}}) {
+                                       std::pair{"min_copper_to_vcut_edge", report.profile.min_copper_to_vcut_edge_um},
+                                       std::pair{"min_plated_slot_width", report.profile.min_plated_slot_width_um}}) {
         o << ",\"" << limit << "\":";
         if (value) write_json_num(o, *value, 2);
         else o << "null";
@@ -3419,6 +3675,9 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     write_json_num(o, report.profile.small_via_mid_drill_max_um, 2);
     o << ",\"small_via_mid_pad_min\":";
     write_json_num(o, report.profile.small_via_mid_pad_min_um, 2);
+    o << "},\"limits_ratio\":{\"min_plated_slot_length_ratio\":";
+    if (report.profile.min_plated_slot_length_ratio) write_json_num(o, *report.profile.min_plated_slot_length_ratio, 4);
+    else o << "null";
     o << "},\"unconfirmed_limits\":[";
     bool first_unconfirmed = true;
     for (const auto& lim : report.profile.unconfirmed_limits) {
@@ -3609,6 +3868,115 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
             write_json_num(o, eg.total_area_um2, 4);
             o << ",\"bbox_um\":";
             write_json_box(o, eg.bbox_um);
+            o << '}';
+        }
+        o << "]}";
+    }
+
+    o << ",\"plated_slots\":";
+    if (!report.plated_slots) {
+        o << "null";
+    } else {
+        const auto& ps = *report.plated_slots;
+        o << "{\"straight_plated_checked\":" << ps.straight_plated_checked
+          << ",\"excluded_round_holes\":" << ps.excluded_round_holes
+          << ",\"excluded_unplated_slots\":" << ps.excluded_unplated_slots
+          << ",\"unassessed_count\":" << ps.unassessed_count
+          << ",\"breach_count\":" << ps.breach_count
+          << ",\"confirmed_breach_count\":" << ps.confirmed_breach_count
+          << ",\"limit_statuses\":[";
+        for (std::size_t i = 0; i < ps.limit_statuses.size(); ++i) {
+            const auto& st = ps.limit_statuses[i];
+            if (i) o << ',';
+            o << "{\"limit\":";
+            write_json_str(o, st.limit);
+            o << ",\"status\":";
+            write_json_str(o, st.status);
+            o << ",\"value\":";
+            if (st.value) write_json_num(o, *st.value, 6);
+            else o << "null";
+            o << ",\"page\":";
+            write_json_str(o, st.page);
+            o << ",\"read_on\":";
+            write_json_str(o, st.read_on);
+            o << ",\"conditions\":";
+            write_json_str(o, st.conditions);
+            o << '}';
+        }
+        o << "],\"assessed_slots\":[";
+        for (std::size_t i = 0; i < ps.assessed_slots.size(); ++i) {
+            const auto& s = ps.assessed_slots[i];
+            if (i) o << ',';
+            o << "{\"file\":";
+            write_json_str(o, s.file);
+            o << ",\"tool_id\":" << s.tool_id << ",\"start_um\":[";
+            write_json_num(o, s.start_um.x, 4);
+            o << ',';
+            write_json_num(o, s.start_um.y, 4);
+            o << "],\"end_um\":[";
+            write_json_num(o, s.end_um.x, 4);
+            o << ',';
+            write_json_num(o, s.end_um.y, 4);
+            o << "],\"center_um\":[";
+            write_json_num(o, s.center_um.x, 4);
+            o << ',';
+            write_json_num(o, s.center_um.y, 4);
+            o << "],\"width_um\":";
+            write_json_num(o, s.width_um, 4);
+            o << ",\"travel_um\":";
+            write_json_num(o, s.travel_um, 4);
+            o << ",\"overall_length_um\":";
+            write_json_num(o, s.overall_length_um, 4);
+            o << ",\"length_to_width_ratio\":";
+            write_json_num(o, s.length_to_width_ratio, 6);
+            o << ",\"min_width_um\":";
+            if (s.min_width_um) write_json_num(o, *s.min_width_um, 4);
+            else o << "null";
+            o << ",\"min_length_ratio\":";
+            if (s.min_length_ratio) write_json_num(o, *s.min_length_ratio, 6);
+            else o << "null";
+            o << ",\"min_overall_length_um\":";
+            if (s.min_overall_length_um) write_json_num(o, *s.min_overall_length_um, 4);
+            else o << "null";
+            o << ",\"width_breached\":" << (s.width_breached ? "true" : "false")
+              << ",\"width_confirmed\":" << (s.width_confirmed ? "true" : "false")
+              << ",\"ratio_breached\":" << (s.ratio_breached ? "true" : "false")
+              << ",\"ratio_confirmed\":" << (s.ratio_confirmed ? "true" : "false")
+              << ",\"width_source\":";
+            write_json_str(o, s.width_source);
+            o << ",\"ratio_source\":";
+            write_json_str(o, s.ratio_source);
+            o << '}';
+        }
+        o << "],\"unassessed_slots\":[";
+        for (std::size_t i = 0; i < ps.unassessed_slots.size(); ++i) {
+            const auto& u = ps.unassessed_slots[i];
+            if (i) o << ',';
+            o << "{\"file\":";
+            write_json_str(o, u.file);
+            o << ",\"tool_id\":" << u.tool_id << ",\"start_um\":[";
+            write_json_num(o, u.start_um.x, 4);
+            o << ',';
+            write_json_num(o, u.start_um.y, 4);
+            o << "],\"end_um\":[";
+            write_json_num(o, u.end_um.x, 4);
+            o << ',';
+            write_json_num(o, u.end_um.y, 4);
+            o << "],\"center_um\":[";
+            write_json_num(o, u.center_um.x, 4);
+            o << ',';
+            write_json_num(o, u.center_um.y, 4);
+            o << "],\"width_um\":";
+            write_json_num(o, u.width_um, 4);
+            o << ",\"plating\":";
+            write_json_str(o, u.plating);
+            o << ",\"cut_kind\":";
+            write_json_str(o, u.cut_kind);
+            o << ",\"move_count\":" << u.move_count << ",\"has_arc\":" << (u.has_arc ? "true" : "false")
+              << ",\"reason\":";
+            write_json_str(o, u.reason);
+            o << ",\"message\":";
+            write_json_str(o, u.message);
             o << '}';
         }
         o << "]}";

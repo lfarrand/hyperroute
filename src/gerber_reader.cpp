@@ -1681,9 +1681,11 @@ void apply_file_function(const std::string& func_str, GerberFileRole& role, int&
         }
     } else if (head == "PROFILE") {
         role = GerberFileRole::Profile;
-    } else if (head == "PLATED" || head == "NONPLATED") {
+    } else if (head == "PLATED" || head == "NONPLATED" || head == "MIXEDPLATING") {
         role = GerberFileRole::Drill;
-        plating = (head == "PLATED") ? GerberDrillPlating::Plated : GerberDrillPlating::NonPlated;
+        if (head == "PLATED") plating = GerberDrillPlating::Plated;
+        else if (head == "NONPLATED") plating = GerberDrillPlating::NonPlated;
+        else plating = GerberDrillPlating::Unknown;
         if (parts.size() >= 3) {
             int f = 0, t = 0;
             if (parse_int_strict(parts[1], f) && parse_int_strict(parts[2], t) && f >= 1 && t >= 1) {
@@ -2721,13 +2723,35 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
     bool has_explicit_format = false;
     bool incremental = false;
     bool in_header = false;
+    bool in_routing_mode = false;
     bool routing_down = false;
+    enum class RouteInterp { Linear, ArcCw, ArcCcw };
+    RouteInterp route_interp = RouteInterp::Linear;
+
+    struct ActiveRouteCut {
+        int tool_id = 0;
+        double diameter_um = 0.0;
+        Vec2 start_um{};
+        Vec2 end_um{};
+        std::vector<std::pair<Vec2, Vec2>> linear_moves;
+        int move_count = 0;
+        bool has_arc = false;
+        std::string net_attr;
+        std::string component_attr;
+        std::string pin_attr;
+    };
+    ActiveRouteCut active_cut;
+    int next_cut_id = 0;
 
     std::map<int, double> tool_dia_um;
     int cur_tool = 0;
     Vec2 cur_pos{0.0, 0.0};
-    Vec2 route_start{0.0, 0.0};
     std::map<std::string, std::string> obj_attrs;
+
+    auto g_code_prefix = [](std::string_view sv, std::string_view code) {
+        return sv.rfind(code, 0) == 0 &&
+               (sv.size() == code.size() || !std::isdigit(static_cast<unsigned char>(sv[code.size()])));
+    };
 
     auto parse_format_mask = [&](std::string_view mask) {
         const std::size_t dot = mask.find('.');
@@ -2768,26 +2792,70 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
         return any;
     };
 
-    auto add_hole = [&](Vec2 a, Vec2 b, bool is_slot) {
-        budget.expand(1, 1);
+    auto require_cur_tool_dia = [&]() -> double {
         auto it = tool_dia_um.find(cur_tool);
         if (it == tool_dia_um.end() || it->second <= 0.0)
             throw std::invalid_argument("input.spans: drill hit without defined tool");
+        return it->second;
+    };
+
+    auto push_hole_record = [&](Vec2 a, Vec2 b, bool is_slot, int cut_id, int tid, double dia,
+                                const std::string& net_a, const std::string& comp_a, const std::string& pin_a) {
+        budget.expand(1, 1);
         GerberHole h;
         h.source_file = out.path;
-        h.tool_id = cur_tool;
+        h.tool_id = tid;
         h.start_um = a;
         h.end_um = is_slot ? b : a;
-        h.diameter_um = it->second;
+        h.diameter_um = dia;
         h.is_slot = is_slot && norm(b - a) > kZeroGap;
+        h.cut_id = cut_id;
         h.plating = out.plating;
         h.span_from = out.span_from;
         h.span_to = out.span_to;
-        if (auto itn = obj_attrs.find(".N"); itn != obj_attrs.end()) h.net_attr = itn->second;
-        if (auto itc = obj_attrs.find(".C"); itc != obj_attrs.end()) h.component_attr = itc->second;
-        if (auto itp = obj_attrs.find(".P"); itp != obj_attrs.end()) h.pin_attr = itp->second;
+        h.net_attr = net_a;
+        h.component_attr = comp_a;
+        h.pin_attr = pin_a;
         out.bbox_um.add(h.shape().bbox());
         out.holes.push_back(std::move(h));
+    };
+
+    auto add_hole = [&](Vec2 a, Vec2 b, bool is_slot, int cut_id = -1) {
+        const double dia = require_cur_tool_dia();
+        const std::string net_a = obj_attrs.count(".N") ? obj_attrs.at(".N") : std::string{};
+        const std::string comp_a = obj_attrs.count(".C") ? obj_attrs.at(".C") : std::string{};
+        const std::string pin_a = obj_attrs.count(".P") ? obj_attrs.at(".P") : std::string{};
+        push_hole_record(a, b, is_slot, cut_id, cur_tool, dia, net_a, comp_a, pin_a);
+    };
+
+    auto finalize_active_cut = [&]() {
+        if (!routing_down) return;
+        routing_down = false;
+        const int cut_id = next_cut_id++;
+        GerberDrillCut cut;
+        cut.source_file = out.path;
+        cut.cut_index = cut_id;
+        cut.tool_id = active_cut.tool_id;
+        cut.diameter_um = active_cut.diameter_um;
+        cut.plating = out.plating;
+        cut.span_from = out.span_from;
+        cut.span_to = out.span_to;
+        cut.start_um = active_cut.start_um;
+        cut.end_um = active_cut.end_um;
+        cut.move_count = active_cut.move_count;
+        cut.has_arc = active_cut.has_arc;
+        cut.net_attr = active_cut.net_attr;
+        cut.component_attr = active_cut.component_attr;
+        cut.pin_attr = active_cut.pin_attr;
+        const bool straight = !active_cut.has_arc && active_cut.move_count == 1;
+        cut.kind = straight ? GerberDrillCutKind::StraightRouted : GerberDrillCutKind::Compound;
+        if (!active_cut.has_arc) {
+            for (const auto& seg : active_cut.linear_moves) {
+                push_hole_record(seg.first, seg.second, true, cut_id, active_cut.tool_id, active_cut.diameter_um,
+                                 active_cut.net_attr, active_cut.component_attr, active_cut.pin_attr);
+            }
+        }
+        out.cuts.push_back(std::move(cut));
     };
 
     std::size_t lstart = 0;
@@ -2869,7 +2937,10 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
             in_header = false;
             continue;
         }
-        if (up == "M30" || up == "M00") break;
+        if (up == "M30" || up == "M00") {
+            finalize_active_cut();
+            break;
+        }
         if (up == "G90") {
             incremental = false;
             continue;
@@ -2878,7 +2949,12 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
             incremental = true;
             continue;
         }
-        if (up == "G05") continue;
+        if (up == "G05") {
+            finalize_active_cut();
+            in_routing_mode = false;
+            route_interp = RouteInterp::Linear;
+            continue;
+        }
 
         if (up.rfind("METRIC", 0) == 0 || up == "M71") {
             has_unit = true;
@@ -2930,8 +3006,18 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                 if (!parse_decimal_um(up.substr(cpos + 1, end - cpos - 1), unit_um, dia) || dia <= 0.0)
                     throw std::invalid_argument("input.spans: invalid Excellon tool diameter");
                 tool_dia_um[tid] = dia;
-                if (!in_header) cur_tool = tid;
+                if (!in_header) {
+                    finalize_active_cut();
+                    in_routing_mode = false;
+                    route_interp = RouteInterp::Linear;
+                    cur_tool = tid;
+                }
             } else {
+                if (!in_header) {
+                    finalize_active_cut();
+                    in_routing_mode = false;
+                    route_interp = RouteInterp::Linear;
+                }
                 cur_tool = tid;
             }
             continue;
@@ -2939,57 +3025,123 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
 
         if (in_header) continue;
 
-        // Routing-mode slot commands: G00X..Y.. / M15 / G01X..Y.. / M16.
-        if (up.rfind("G00", 0) == 0) {
+        // Routing-mode slot commands: G00X..Y.. / M15 / G01|G02|G03.. / M16|M17.
+        // Preserve cut boundaries across moves between M15 and M16/M17.
+        if (g_code_prefix(up, "G00")) {
+            finalize_active_cut();
+            in_routing_mode = true;
+            route_interp = RouteInterp::Linear;
             Vec2 pt = cur_pos;
-            if (parse_xy(up.substr(3), pt)) {
-                cur_pos = pt;
-                route_start = pt;
-            }
+            if (parse_xy(up.substr(3), pt)) cur_pos = pt;
             continue;
         }
         if (up == "M15") {
+            finalize_active_cut();
+            const double dia = require_cur_tool_dia();
+            active_cut = ActiveRouteCut{};
+            active_cut.tool_id = cur_tool;
+            active_cut.diameter_um = dia;
+            active_cut.start_um = cur_pos;
+            active_cut.end_um = cur_pos;
+            if (auto itn = obj_attrs.find(".N"); itn != obj_attrs.end()) active_cut.net_attr = itn->second;
+            if (auto itc = obj_attrs.find(".C"); itc != obj_attrs.end()) active_cut.component_attr = itc->second;
+            if (auto itp = obj_attrs.find(".P"); itp != obj_attrs.end()) active_cut.pin_attr = itp->second;
             routing_down = true;
-            route_start = cur_pos;
+            in_routing_mode = true;
             continue;
         }
-        if (up == "M16") {
-            routing_down = false;
+        if (up == "M16" || up == "M17") {
+            finalize_active_cut();
             continue;
         }
-        if (up.rfind("G01", 0) == 0 && routing_down) {
+        if (g_code_prefix(up, "G01")) {
+            route_interp = RouteInterp::Linear;
             Vec2 pt = cur_pos;
             if (parse_xy(up.substr(3), pt)) {
-                add_hole(route_start, pt, true);
+                if (routing_down) {
+                    active_cut.linear_moves.emplace_back(cur_pos, pt);
+                    ++active_cut.move_count;
+                    active_cut.end_um = pt;
+                }
                 cur_pos = pt;
-                route_start = pt;
             }
+            continue;
+        }
+        if (g_code_prefix(up, "G02") || g_code_prefix(up, "G03")) {
+            route_interp = g_code_prefix(up, "G02") ? RouteInterp::ArcCw : RouteInterp::ArcCcw;
+            const std::string_view rest = std::string_view(up).substr(3);
+            Vec2 pt = cur_pos;
+            const bool has_xy = parse_xy(rest, pt);
+            const bool has_arc_param = rest.find('A') != std::string_view::npos ||
+                                       rest.find('I') != std::string_view::npos ||
+                                       rest.find('J') != std::string_view::npos;
+            if (routing_down && (has_xy || has_arc_param)) {
+                active_cut.has_arc = true;
+                ++active_cut.move_count;
+                active_cut.end_um = pt;
+            }
+            if (has_xy) cur_pos = pt;
             continue;
         }
 
         // Routed slot: X...Y...G85X...Y...
         const std::size_t g85 = up.find("G85");
         if (g85 != std::string::npos) {
+            finalize_active_cut();
             Vec2 p0 = cur_pos;
             if (g85 > 0) parse_xy(up.substr(0, g85), p0);
             cur_pos = p0;
             Vec2 p1 = cur_pos;
             if (parse_xy(up.substr(g85 + 3), p1)) {
                 cur_pos = p1;
-                add_hole(p0, p1, true);
+                const double dia = require_cur_tool_dia();
+                const int cut_id = next_cut_id++;
+                add_hole(p0, p1, true, cut_id);
+                GerberDrillCut cut;
+                cut.source_file = out.path;
+                cut.cut_index = cut_id;
+                cut.tool_id = cur_tool;
+                cut.diameter_um = dia;
+                cut.kind = GerberDrillCutKind::StraightG85;
+                cut.plating = out.plating;
+                cut.span_from = out.span_from;
+                cut.span_to = out.span_to;
+                cut.start_um = p0;
+                cut.end_um = p1;
+                cut.move_count = 1;
+                cut.has_arc = false;
+                if (auto itn = obj_attrs.find(".N"); itn != obj_attrs.end()) cut.net_attr = itn->second;
+                if (auto itc = obj_attrs.find(".C"); itc != obj_attrs.end()) cut.component_attr = itc->second;
+                if (auto itp = obj_attrs.find(".P"); itp != obj_attrs.end()) cut.pin_attr = itp->second;
+                out.cuts.push_back(std::move(cut));
             }
             continue;
         }
 
-        // Standard drill hit: X...Y...
+        // Standard drill hit or modal routing coordinate: X...Y...
         if (up.find('X') != std::string::npos || up.find('Y') != std::string::npos) {
             Vec2 pt = cur_pos;
             if (parse_xy(up, pt)) {
-                cur_pos = pt;
-                add_hole(pt, pt, false);
+                if (routing_down) {
+                    if (route_interp == RouteInterp::Linear) {
+                        active_cut.linear_moves.emplace_back(cur_pos, pt);
+                    } else {
+                        active_cut.has_arc = true;
+                    }
+                    ++active_cut.move_count;
+                    active_cut.end_um = pt;
+                    cur_pos = pt;
+                } else if (in_routing_mode) {
+                    cur_pos = pt;
+                } else {
+                    cur_pos = pt;
+                    add_hole(pt, pt, false, -1);
+                }
             }
         }
     }
+
+    finalize_active_cut();
 
     if (has_unit) out.precision_um = unit_um / pow10_int(dec_digits);
     // Default through-board span when copper count is known and file gave no explicit span.
@@ -2999,6 +3151,10 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
         for (auto& h : out.holes) {
             h.span_from = out.span_from;
             h.span_to = out.span_to;
+        }
+        for (auto& c : out.cuts) {
+            c.span_from = out.span_from;
+            c.span_to = out.span_to;
         }
     }
     return out;
@@ -3413,6 +3569,7 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
                 if (dd.plating != GerberDrillPlating::Unknown && dd.plating != mf.plating) {
                     facts.states[F::Spans] = S::Unknown;
                     add_issue(F::Spans, S::Unknown, mf.path, "Conflicting drill plating between manifest and file");
+                    dd.plating = GerberDrillPlating::Unknown;
                 } else {
                     dd.plating = mf.plating;
                 }
@@ -3439,6 +3596,11 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
                 h.plating = dd.plating;
                 h.span_from = dd.span_from;
                 h.span_to = dd.span_to;
+            }
+            for (auto& c : dd.cuts) {
+                c.plating = dd.plating;
+                c.span_from = dd.span_from;
+                c.span_to = dd.span_to;
             }
             res.drills.push_back(std::move(dd));
         } else {
@@ -3549,9 +3711,10 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
                   "Missing board profile; outline is never inferred from copper bounding box");
     }
 
-    // Collect all holes deterministically.
+    // Collect all holes and preserved drill cuts deterministically.
     for (const auto& dd : res.drills) {
         for (const auto& h : dd.holes) res.holes.push_back(h);
+        for (const auto& c : dd.cuts) res.drill_cuts.push_back(c);
     }
 
     // Compute exact surviving dark-minus-clear copper islands on each copper layer.
@@ -4516,7 +4679,7 @@ static std::string format_gerber_inspection(const GerberReadResult& res, const F
         write_json_num(os, h.end_um.y);
         os << "],\"diameter_um\":";
         write_json_num(os, h.diameter_um);
-        os << ",\"is_slot\":" << (h.is_slot ? "true" : "false") << ",\"plating\":";
+        os << ",\"is_slot\":" << (h.is_slot ? "true" : "false") << ",\"cut_id\":" << h.cut_id << ",\"plating\":";
         write_json_string(os, gerber_plating_name(h.plating));
         os << ",\"span_from\":" << h.span_from << ",\"span_to\":" << h.span_to << ",\"net_attr\":";
         write_json_string(os, h.net_attr);
@@ -4527,6 +4690,39 @@ static std::string format_gerber_inspection(const GerberReadResult& res, const F
         os << ",\"touched_island_ids\":";
         write_json_int_list(os, phys.hole_touched_islands[hi]);
         os << '}';
+    }
+    os << ']';
+
+    auto drill_cut_kind_str = [](GerberDrillCutKind kind) -> const char* {
+        switch (kind) {
+            case GerberDrillCutKind::StraightG85: return "straight_g85";
+            case GerberDrillCutKind::StraightRouted: return "straight_routed";
+            case GerberDrillCutKind::Compound: return "compound";
+        }
+        return "compound";
+    };
+    os << ",\"drill_cuts\":[";
+    for (std::size_t ci = 0; ci < res.drill_cuts.size(); ++ci) {
+        const auto& c = res.drill_cuts[ci];
+        if (ci) os << ',';
+        os << "{\"index\":" << ci << ",\"cut_index\":" << c.cut_index << ",\"source_file\":";
+        write_json_string(os, c.source_file);
+        os << ",\"tool_id\":" << c.tool_id << ",\"kind\":";
+        write_json_string(os, drill_cut_kind_str(c.kind));
+        os << ",\"start_um\":[";
+        write_json_num(os, c.start_um.x);
+        os << ',';
+        write_json_num(os, c.start_um.y);
+        os << "],\"end_um\":[";
+        write_json_num(os, c.end_um.x);
+        os << ',';
+        write_json_num(os, c.end_um.y);
+        os << "],\"diameter_um\":";
+        write_json_num(os, c.diameter_um);
+        os << ",\"move_count\":" << c.move_count << ",\"has_arc\":" << (c.has_arc ? "true" : "false")
+           << ",\"plating\":";
+        write_json_string(os, gerber_plating_name(c.plating));
+        os << ",\"span_from\":" << c.span_from << ",\"span_to\":" << c.span_to << '}';
     }
     os << ']';
 

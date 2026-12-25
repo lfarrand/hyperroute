@@ -3137,7 +3137,7 @@ item's work can be done on a cloud machine.
 | 396 | Distinguish estimated pour connections from verified connections | CI, PC | native_plan, routing_plan, CLI, tests | 365, 387 | open |
 | 397 | Check programming and recovery access for each fitted variant | CI | assembly_variant, tool_access_audit, board_audit, audit_report, tests | 199, 201, 264, 345 | open |
 | 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | done 2026-12-25 |
-| 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | open |
+| 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | done 2026-12-25 |
 | 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | open |
 | 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | open |
 | 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | new package_3d module, live_view_3d, scene_export, cli, tests | 378, 401 | open |
@@ -3648,7 +3648,6 @@ than a wave has items, take them in the order the wave lists them.
     - **397** Check programming and recovery access for each fitted variant (follows 264, 345).
     <!-- 398 -->
     <!-- 399 -->
-    - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
 
 44. **Wave 44.** Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals.
     <!-- 400 -->
@@ -3905,7 +3904,6 @@ flowchart LR
     %% 397
     i397["397 Check programming and recovery access for each fitted variant"]
     %% 399
-    i399["399 Check plated slot width and overall length in the drill files"]
   end
   %% Lane: editor and review
   subgraph editor_and_review ["Lane: editor and review"]
@@ -4394,7 +4392,6 @@ flowchart LR
   %% 398 follows 351
   %% 398 follows 374
   %% 399 follows 263
-  i263 --> i399
   %% 399 follows 373
   %% 400 follows 310
   %% 401 follows 377
@@ -19512,7 +19509,18 @@ zero new DRC findings. A formatting change alone gives no rule change. An incomp
 
 ### 399. Check plated slot width and overall length in the drill files
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (25 December 2026).** `FabCapabilityProfile` now carries optional `min_plated_slot_width_um` and
+`min_plated_slot_length_ratio` with dated sources from item 263 and confirmation gating from item 373.
+JLCPCB two-layer profiles confirm 0.50 mm minimum width and ratio 2.0; JLCPCB multilayer profiles report width
+as conflicting (0.35 mm table against 0.50 mm text and ordering guide) and confirm ratio 2.0; OSH Park profiles
+report both as missing.
+`parse_excellon_drill` preserves cut boundaries across `G85` and `M15`..`M16`/`M17` cuts (including multi-move
+and arc paths) without substituting round holes. `audit_gerber_fab_profile` checks straight plated slots before
+rounding, excludes round holes and known unplated slots, and reports unknown plating and compound paths as
+unassessed. `tools/fab_output_check.py` changes the profile verdict only on a confirmed, applicable breach with
+`--fab-profile`, and leaves the verdict unchanged without a profile. Default routes stay unchanged.
 
 **Why.** Items 158, 167 and 190 cover drill depth, shape and clearance. A plated slot can satisfy all three
 and still be too short for the selected process. The [supplier limits](PCB_ORDER_REVIEW.md#plated-slots) vary by process.
