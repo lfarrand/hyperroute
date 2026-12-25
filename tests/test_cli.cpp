@@ -18,7 +18,9 @@
 #include "page_alloc.hpp"
 #include "strict_json.hpp"
 #include "fixtures.hpp"
+#include "kr/audit_report.hpp"
 #include "kr/cli.hpp"
+#include "kr/routing_plan.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/part_data.hpp"
 #include "kr/dsn_reader.hpp"
@@ -479,7 +481,7 @@ TEST_CASE("cli: each option consumes its arguments and leaves the next option fo
 TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--help"}).code == kExitOk);
     CHECK_THAT(cli({"-h"}).out, ContainsSubstring("Usage"));
-    CHECK(cli({"--version"}).out == "hyperroute " KR_VERSION "\n");
+    CHECK(cli({"--version"}).out == "hyperroute " KR_VERSION "\ncommit: " KR_BUILD_COMMIT "\n");
     CHECK_THAT(cli({"--help"}).out, StartsWith("hyperroute " KR_VERSION " - "));
     CHECK(cli({}).code == kExitUsage);
     CHECK(cli({"--input"}).code == kExitUsage);
@@ -3643,7 +3645,7 @@ TEST_CASE("cli: doctor JSON and text give the same facts in the same order", "[c
              << ' ' << fields.at("reason").str_val << '\n';
     }
     CHECK(text.str() == cli({"--doctor"}).out);
-    CHECK_THAT(text.str(), ContainsSubstring("HyperRoute " KR_VERSION));
+    CHECK_THAT(text.str(), ContainsSubstring("HyperRoute " KR_VERSION " (" KR_BUILD_COMMIT ")"));
     CHECK_THAT(text.str(), ContainsSubstring("10.0.9"));
 }
 
@@ -4716,4 +4718,68 @@ TEST_CASE("cli: each command that uses the board edge says which shapes it canno
     const Run fault = cli({"--preflight", "--input", with_arc("c.kicad_pcb", tracks)});
     CHECK_THAT(fault.out + fault.err, ContainsSubstring("preflight.outline"));
     CHECK_THAT(fault.out + fault.err, ContainsSubstring(kOutlineMessage));
+}
+
+
+TEST_CASE("cli: --version and JSON reports give the build commit", "[cli][item362]") {
+    const std::string commit = KR_BUILD_COMMIT;
+    REQUIRE_FALSE(commit.empty());
+
+    // --version keeps the first line unchanged and puts the commit on line two.
+    const auto ver = cli({"--version"});
+    REQUIRE(ver.code == kExitOk);
+    REQUIRE(ver.err.empty());
+    CHECK(ver.out == "hyperroute " KR_VERSION "\ncommit: " + commit + "\n");
+
+    // Route report (--report), plan report (--plan-report), preflight/failure report, and audit report (--audit-json).
+    TempDir d;
+    const auto dsn = d.file("tiny.dsn", good_dsn());
+    const auto ses = d.at("tiny.ses");
+    const auto rep = d.at("tiny.route.json");
+    const auto plan_rep = d.at("tiny.plan.json");
+    const auto routed = cli({"--input", dsn, "--output", ses, "--report", rep, "--autoroute",
+                             "--plan-report", plan_rep, "--threads", "1"});
+    INFO(routed.err);
+    REQUIRE(routed.code == kExitOk);
+
+    const auto route_doc = check_json(read_file(rep)).obj_val;
+    CHECK(route_doc.at("version").str_val == KR_VERSION);
+    CHECK(route_doc.at("commit").str_val == commit);
+
+    const auto plan_doc = check_json(read_file(plan_rep)).obj_val;
+    const auto& prov = plan_doc.at("provenance").obj_val;
+    CHECK(prov.at("commit").str_val == commit);
+    CHECK(prov.at("checker_versions").obj_val.at("hyperroute").str_val == KR_VERSION);
+
+    // Preflight and failure reports carry version and commit.
+    const auto pcb = d.file("tiny.kicad_pcb", check_board);
+    const auto pre_rep = d.at("preflight.json");
+    const auto pre = cli({"--preflight", "--input", pcb, "--report", pre_rep});
+    INFO(pre.err);
+    REQUIRE(pre.code == kExitOk);
+    const auto pre_doc = check_json(read_file(pre_rep)).obj_val;
+    CHECK(pre_doc.at("version").str_val == KR_VERSION);
+    CHECK(pre_doc.at("commit").str_val == commit);
+
+    // Unified audit JSON report carries commit in report_meta.
+    const auto audit_rep = d.at("audit.json");
+    const auto aud = cli({"--pcb-in", pcb, "--audit-board", "--audit-json", audit_rep});
+    INFO(aud.err);
+    REQUIRE((aud.code == kExitOk || aud.code == kExitPartial || aud.code == kExitDrcFailed));
+    const auto audit_doc = check_json(read_file(audit_rep)).obj_val;
+    const auto& meta = audit_doc.at("report_meta").obj_val;
+    CHECK(meta.at("commit").str_val == commit);
+    CHECK(meta.at("checker_versions").obj_val.at("hyperroute").str_val == KR_VERSION);
+
+    // Direct formatters fall back to KR_BUILD_COMMIT when build_commit is left empty.
+    UnifiedAuditResult bare_audit;
+    CHECK_THAT(format_unified_audit_json(bare_audit), ContainsSubstring("\"commit\": \"" + commit + "\""));
+    PlanExecutionReport bare_plan;
+    CHECK_THAT(format_plan_report_json(bare_plan, false), ContainsSubstring("\"commit\": \"" + commit + "\""));
+
+    // Explicit build_commit values on structs are preserved when set.
+    bare_audit.build_commit = "deadbeef";
+    CHECK_THAT(format_unified_audit_json(bare_audit), ContainsSubstring("\"commit\": \"deadbeef\""));
+    bare_plan.build_commit = "cafebabe";
+    CHECK_THAT(format_plan_report_json(bare_plan, false), ContainsSubstring("\"commit\": \"cafebabe\""));
 }

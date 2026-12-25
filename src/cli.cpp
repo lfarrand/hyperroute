@@ -508,7 +508,7 @@ Options:
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
-  --version              print version
+  --version              print version and build commit
   --doctor[=json]        check the local environment and exit (use alone)
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
@@ -1127,7 +1127,10 @@ struct InputReport {
             s << "\"code\": " << json_str(fault.code) << ", \"object\": " << json_str(fault.object)
               << ", \"message\": " << json_str(fault.message);
         };
-        s << "{\"ok\": " << (faults.empty() ? "true" : "false") << ", \"input\": " << json_str(input)
+        s << "{\"ok\": " << (faults.empty() ? "true" : "false")
+          << ", \"version\": " << json_str(KR_VERSION)
+          << ", \"commit\": " << json_str(KR_BUILD_COMMIT)
+          << ", \"input\": " << json_str(input)
           << ", \"input_revision\": " << (revision.empty() ? "null" : json_str(revision));
         if (!faults.empty()) {
             s << ", ";
@@ -2948,7 +2951,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
         if (a == "--version") {
-            out << "hyperroute " KR_VERSION "\n";
+            out << "hyperroute " KR_VERSION "\ncommit: " KR_BUILD_COMMIT "\n";
             return kExitOk;
         }
         if (a == "--inspect-channel") {
@@ -7318,6 +7321,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (yield_set) r << ",\n  \"yield_stop_exp\": " << opt.yield_stop_exp_per_cleared;
         if (!via_spans.empty()) r << ",\n  \"via_spans\": " << board.via_span_rules.drill_pairs.size();
+        r << ",\n  \"version\": " << json_str(KR_VERSION)
+          << ",\n  \"commit\": " << json_str(KR_BUILD_COMMIT);
         r << "\n}\n";
         if (!write_atomic_bytes(report, r.str(), route_protected_inputs, "report", err)) return kExitError;
     }

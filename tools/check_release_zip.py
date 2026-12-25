@@ -204,8 +204,27 @@ def import_ipc_plugin(zf, runner=run_hidden, python=sys.executable):
 
 
 def reported_version(output):
-    """The version in the output of `hyperroute --version` ("hyperroute 0.1.0"), or None."""
-    m = re.match(r"^hyperroute\s+([0-9]+(?:\.[0-9]+){0,3})\s*$", output.strip())
+    """The version in the output of `hyperroute --version`, or None.
+
+    Accepts the first line ("hyperroute 0.1.0") with an optional second line ("commit: <id>").
+    """
+    lines = output.strip().splitlines()
+    if not lines or len(lines) > 2:
+        return None
+    m = re.match(r"^hyperroute\s+([0-9]+(?:\.[0-9]+){0,3})\s*$", lines[0])
+    if not m:
+        return None
+    if len(lines) == 2 and not re.match(r"^commit:\s+\S+\s*$", lines[1]):
+        return None
+    return m.group(1)
+
+
+def reported_commit(output):
+    """The commit id on the second line of `hyperroute --version`, or None."""
+    lines = output.strip().splitlines()
+    if len(lines) != 2:
+        return None
+    m = re.match(r"^commit:\s+(\S+)\s*$", lines[1])
     return m.group(1) if m else None
 
 
@@ -250,6 +269,8 @@ def zip_problems(path, version, sources, run=False, runner=run_hidden, ipc=(), t
                     problems.append(problem)
                 elif reported_version(output) != version:
                     problems.append("%s --version printed %r, not hyperroute %s" % (member, output.strip(), version))
+                elif reported_commit(output) == "unknown":
+                    problems.append("%s --version reported commit: unknown; set -DKR_BUILD_COMMIT for a release build" % member)
                 if kind == "plugin":
                     problem = import_ipc_plugin(zf, runner)
                     if problem:

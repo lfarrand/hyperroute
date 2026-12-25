@@ -161,8 +161,34 @@ foreach(page IN LISTS symptom_pages)
 endforeach()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/kr/troubleshooting.inc" CONTENT "${symptom_rows}")
 
-# The version, written once (project() above), reaches the code through a generated header.
-configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)
+# The version (project() above) and Git commit reach the code through a generated header.
+set(KR_BUILD_COMMIT "" CACHE STRING
+    "Override the build commit in --version and JSON reports (empty: detect from Git, or unknown without Git)")
+find_program(KR_GIT_EXECUTABLE git)
+set(KR_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp")
+set(KR_BUILD_COMMIT_ARGS
+  "-DKR_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+  "-DKR_VERSION_IN=${CMAKE_CURRENT_SOURCE_DIR}/include/kr/version.hpp.in"
+  "-DKR_VERSION_OUT=${KR_VERSION_HEADER}"
+  "-DPROJECT_VERSION=${PROJECT_VERSION}"
+  "-DKR_GIT_EXECUTABLE=${KR_GIT_EXECUTABLE}"
+)
+execute_process(
+  COMMAND "${CMAKE_COMMAND}" ${KR_BUILD_COMMIT_ARGS}
+          "-DKR_BUILD_COMMIT_OVERRIDE=${KR_BUILD_COMMIT}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_commit.cmake"
+  RESULT_VARIABLE kr_version_rc
+)
+if(NOT kr_version_rc EQUAL 0)
+  message(FATAL_ERROR "Failed to generate ${KR_VERSION_HEADER}")
+endif()
+add_custom_target(kr_version_header
+  COMMAND "${CMAKE_COMMAND}" ${KR_BUILD_COMMIT_ARGS}
+          "-DKR_BUILD_COMMIT_OVERRIDE=${KR_BUILD_COMMIT}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_commit.cmake"
+  BYPRODUCTS "${KR_VERSION_HEADER}"
+  COMMENT "Checking build commit"
+  VERBATIM
+)
+add_dependencies(kr_core kr_version_header)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)

@@ -258,6 +258,16 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 
 Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules](#custom-design-rules).
 
+Run `hyperroute --version` to identify a build. The first line gives `hyperroute <version>`.
+The second gives `commit: <id>`. The ID is the full Git hash, with `-dirty` if tracked files
+had staged or unstaged changes. A source archive without Git data gives `unknown`. To supply
+the ID when building an archive, pass `-DKR_BUILD_COMMIT=<id>` to CMake. Use letters,
+digits, dots, underscores, plus signs or hyphens.
+
+The route and preflight JSON reports give `version` and `commit` at the top level, including
+input errors. In the unified audit report, look for `report_meta.commit`. In the routing plan
+report, look for `provenance.commit`.
+
 Run `hyperroute --help` for every option. The README has the full table.
 If an option, routing plan key or floorplan key is unknown, the command stops with exit code 64.
 It suggests a correction only when one valid name is one edit away. For example,

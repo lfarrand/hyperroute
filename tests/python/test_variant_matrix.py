@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -129,6 +130,7 @@ class VariantMatrix(unittest.TestCase):
         with mock.patch.object(vm, "load", side_effect=changed), self.assertRaisesRegex(ValueError, "control mismatch"):
             vm.screen(boards)
 
+    @mock.patch.object(vm, "check_program", mock.Mock())
     @mock.patch.object(vm, "check_kicad")
     @mock.patch.object(vm, "inputs", return_value=[])
     @mock.patch.object(vm.kr, "run_hidden")
@@ -160,6 +162,95 @@ class VariantMatrix(unittest.TestCase):
                 self.assertEqual(result["summary"]["attempts"]["skipped"], int(missing))
                 self.assertEqual(result["summary"]["compared"], 29 - int(missing))
         self.assertEqual(run.call_count, 18)
+
+    @mock.patch.object(vm, "check_kicad")
+    @mock.patch.object(vm, "inputs", return_value=[])
+    @mock.patch.object(vm.kr, "run_hidden")
+    def test_program_commit_is_checked_before_the_first_route(self, run, _inputs, _check):
+        """Plan item 362: a program that is not a build of --commit must not start a route."""
+        boards = vm.development_boards()
+        commit = "a" * 40
+        reply = {}
+        routes = []
+
+        def runner(cmd, **_kwargs):
+            if cmd[1:] == ["--version"]:
+                if reply.get("raises"):
+                    raise reply["raises"]
+                return subprocess.CompletedProcess(cmd, reply.get("code", 0), reply["out"], "")
+            routes.append(cmd)
+            row = raw(0)
+            if reply["key"] is not None:
+                row["router"]["commit"] = reply["key"]
+            Path(cmd[cmd.index("--json") + 1]).write_text(
+                json.dumps([dict(row, board=board) for board in boards]), encoding="utf-8")
+
+        run.side_effect = runner
+
+        def start(**answer):
+            reply.clear()
+            reply.update(answer)
+            routes.clear()
+            err = io.StringIO()
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "out"
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    try:
+                        code = vm.main(["--router", __file__, "--commit", commit, "--out", str(out)])
+                    except SystemExit as e:
+                        code = e.code
+                summary = vm.load(out / "matrix.json")["summary"] if out.exists() else None
+            return code, len(routes), summary, err.getvalue()
+
+        first = "hyperroute 0.1.0\n"
+        # The correct commit, and a program from before item 362 that gives no commit.
+        for out, key in [(first + f"commit: {commit}\n", commit), (first, None),
+                         (f"hyperroute 0.1.0\r\ncommit: {commit}\r\n", commit)]:
+            with self.subTest(accepted=out):
+                code, started, summary, err = start(out=out, key=key)
+                self.assertEqual((code, started, err), (0, len(vm.FLAGS), ""))
+                self.assertEqual(summary["attempts"]["valid"], 29 * len(vm.FLAGS))
+
+        for found, message in [("b" * 40, f"gives commit {'b' * 40}, but --commit is {commit}"),
+                               (commit + "-dirty", "local changes"),
+                               ("unknown", f"-DKR_BUILD_COMMIT={commit}"),
+                               ("v0.1.0", f"gives commit v0.1.0, but --commit is {commit}")]:
+            with self.subTest(refused=found):
+                code, started, summary, err = start(out=first + f"commit: {found}\n", key=found)
+                self.assertEqual((code, started, summary), (2, 0, None))  # no route and no output directory
+                self.assertIn(message, err)
+
+        for answer, message in [(dict(out="other 1.0\n"), "exit code 0 and 'other 1.0'"),
+                                (dict(out="", code=3), "exit code 3"),
+                                (dict(out=first + f"commit: {commit}\n", code=4), "exit code 4"),
+                                (dict(raises=OSError("not a program")), "not a program")]:
+            with self.subTest(broken=message):
+                code, started, summary, err = start(**answer)
+                self.assertEqual((code, started, summary), (2, 0, None))
+                self.assertIn(message, err)
+
+    def test_a_refused_row_gives_the_commit_as_the_reason(self):
+        commit = "a" * 40
+        for found in ("b" * 40, commit + "-dirty", "unknown", "v0.1.0"):
+            row = raw(4)
+            row["router"]["commit"] = found
+            with self.subTest(found=found):
+                cell = vm.attempt(vm.from_bench(row, expected_commit=commit))
+                self.assertEqual((cell["status"], cell.get("reason")), ("unverified", f"commit {found} is not {commit}"))
+        for found in (commit, None):
+            row = raw(4)
+            if found:
+                row["router"]["commit"] = found
+            cell = vm.attempt(vm.from_bench(row, expected_commit=commit))
+            self.assertEqual((cell["status"], cell.get("reason")), ("valid", None))
+
+    def test_help_gives_the_commit_rule(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            vm.main(["--help"])
+        text = " ".join(out.getvalue().split())
+        self.assertIn("-DKR_BUILD_COMMIT=<sha>", text)
+        self.assertIn("(built before plan item 362) is accepted", text)
 
     def test_project_rule_change_invalidates_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -194,6 +285,7 @@ class VariantMatrix(unittest.TestCase):
                 with self.subTest(idx=idx), self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
                     vm.load(path)
 
+    @mock.patch.object(vm, "check_program", mock.Mock())
     @mock.patch.object(vm, "check_kicad")
     @mock.patch.object(vm, "inputs", return_value=[])
     @mock.patch.object(vm.kr, "run_hidden")

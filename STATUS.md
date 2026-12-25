@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 233.
+- Done: 234.
 
-- Not done: 166.
+- Not done: 165.
 
 - In progress: 18.
 
-- Open: 148.
+- Open: 147.
 
 - Blocked: 0.
 
@@ -57,6 +57,10 @@ Lee accepted the five rendered finding pages and keeping `copper_spacing_violati
 One table gives the stages that apply each of the 34 KiCad 10 rule types. Placement and the audit apply `courtyard_clearance`, and `physical_clearance` in part (item 332).
 `--cross-format-report` uses the same table. It now accepts KiCad types such as `length` and `hole_size` with a warning, and refuses five names that KiCad does not have, such as `min_length`.
 No route and no placement changed.
+
+**24 December 2026.** Item 362 is `done 2026-12-24`. The second line of `--version` and
+the JSON reports give the build commit. Tracked changes add `-dirty`. Source archives give
+`unknown` unless the builder supplies the commit. See the [user guide](docs/USER_GUIDE.md#route-by-hand-command-line).
 
 **24 December 2026.** Item 373 is `done 2026-12-24`. With `--fab-profile`, one finding for a limit that the supplier confirms gives the verdict `drc-failed`. Limits that the supplier does not confirm are only listed. The order of the file does not change a finding with two holes, the Gerber audit reports an isolated track that is too narrow, and the hole distances use the exact shape of pads and slots.
 The review of the item found that a trapezoid pad was turned around. The shape now agrees with KiCad 10.0.9 in each audit that uses it. The width check for Gerber islands now measures the widest place of a pointed island.
@@ -1662,7 +1666,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->
     <!-- 362 -->
-    - **362** Give the commit of the build in `--version` and in the report.
 
 36. **Wave 36.** Phase AU, items that need the first group.
     <!-- 363 -->
