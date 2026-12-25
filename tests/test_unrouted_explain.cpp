@@ -904,3 +904,339 @@ TEST_CASE("unrouted_explain: stale negotiation unreachable stage wording is sani
     sync_unrouted_issues_from_explain(empty_nr);
     CHECK(empty_nr.issues == std::vector<std::string>{"kept"});
 }
+
+namespace {
+
+Board make_ring_pad_board(const std::string& blocker_ref) {
+    Board b;
+    b.name = "bare_board_pad_" + blocker_ref;
+    b.resolution_unit = "um";
+    b.resolution_value = 10.0;
+    b.layers = {{"F.Cu", false}};
+    b.boundaries = {{{0.0, 0.0}, {20000.0, 0.0}, {20000.0, 12000.0}, {0.0, 12000.0}}};
+    b.default_width = 200.0;
+    b.default_clearance = 200.0;
+    b.nets.resize(2);
+    b.nets[0].name = "N1";
+    b.nets[0].width = 200.0;
+    b.nets[0].clearance = 200.0;
+    b.nets[1].name = "BLK";
+    b.nets[1].width = 200.0;
+    b.nets[1].clearance = 200.0;
+
+    // U1-1 at (10000, 6000) is surrounded by 8 pads at radius ~800 um (adjacent spacing ~612 um,
+    // copper gap ~112 um < 620 um track+2*clearance); U1-2 sits outside at (16000, 6000).
+    add_pad(b, 0, "U1", "1", 0, {10000.0, 6000.0});
+    add_pad(b, 0, "U1", "2", 0, {16000.0, 6000.0});
+    const std::vector<Vec2> ring = {
+        {10800.0, 6000.0}, {10600.0, 6600.0}, {10000.0, 6800.0}, {9400.0, 6600.0},
+        {9200.0, 6000.0},  {9400.0, 5400.0},  {10000.0, 5200.0}, {10600.0, 5400.0},
+    };
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        add_pad(b, 1, blocker_ref, std::to_string(i + 3), 0, ring[i]);
+    }
+    return b;
+}
+
+Board remove_named_pads(const Board& src, const std::vector<BareBoardObstacle>& obs) {
+    std::set<std::string> drop_ids;
+    for (const auto& o : obs) drop_ids.insert(o.id);
+    Board dst = src;
+    dst.pads.clear();
+    for (auto& n : dst.nets) n.pads.clear();
+    for (const auto& pad : src.pads) {
+        const std::string pid = pad.ref + "-" + pad.pin;
+        if (drop_ids.count(pid) > 0) continue;
+        const int idx = static_cast<int>(dst.pads.size());
+        dst.pads.push_back(pad);
+        if (pad.net >= 0 && static_cast<std::size_t>(pad.net) < dst.nets.size()) {
+            dst.nets[static_cast<std::size_t>(pad.net)].pads.push_back(idx);
+        }
+    }
+    return dst;
+}
+
+}  // namespace
+
+TEST_CASE("unrouted_explain: bare-board obstacle classes cover all 7 classes and removing named objects opens a path",
+          "[unrouted_explain][router]") {
+    auto verify_bare_proof = [&](const Board& b, const RouterOptions& base_o,
+                                 const std::string& expected_class) -> std::vector<BareBoardObstacle> {
+        RouterOptions plain_o = base_o;
+        plain_o.threads = 1;
+        plain_o.explain_unrouted = false;
+        const RouteResult plain = route_board(b, plain_o);
+        REQUIRE(verify_routes(b, plain, plain_o).empty());
+        REQUIRE_FALSE(plain.nets[0].complete());
+
+        RouterOptions exp1_o = plain_o;
+        exp1_o.explain_unrouted = true;
+        const RouteResult exp1 = route_board(b, exp1_o);
+        REQUIRE(verify_routes(b, exp1, exp1_o).empty());
+        CHECK(session_of(b, exp1) == session_of(b, plain));
+        CHECK(verify_route_result_wording(b, exp1, true).empty());
+
+        RouterOptions exp4_o = exp1_o;
+        exp4_o.threads = 4;
+        const RouteResult exp4 = route_board(b, exp4_o);
+        CHECK(session_of(b, exp4) == session_of(b, exp1));
+        CHECK(exp4.expansions == exp1.expansions);
+
+        REQUIRE(exp1.nets[0].explain.size() == 1);
+        REQUIRE(exp4.nets[0].explain.size() == 1);
+        const auto& sc1 = exp1.nets[0].explain[0].scoped_core;
+        const auto& sc4 = exp4.nets[0].explain[0].scoped_core;
+        CHECK(sc1 == sc4);
+        REQUIRE(sc1.present);
+        REQUIRE(sc1.bare_board_proven);
+        CHECK(sc1.status == "bare_board_no_path");
+        REQUIRE_FALSE(sc1.bare_board_obstacles.empty());
+        const bool has_expected = std::any_of(
+            sc1.bare_board_obstacles.begin(), sc1.bare_board_obstacles.end(),
+            [&](const BareBoardObstacle& o) { return o.obstacle_class == expected_class; });
+        CHECK(has_expected);
+        const std::string j = scoped_core_to_json(sc1);
+        CHECK_THAT(j, ContainsSubstring("\"bare_board_obstacles\":"));
+        CHECK_THAT(j, ContainsSubstring("\"class\": \"" + expected_class + "\""));
+        const std::string t = scoped_core_to_text(sc1);
+        CHECK_THAT(t, ContainsSubstring("obstacles:"));
+        CHECK_THAT(t, ContainsSubstring("(" + expected_class + ")"));
+        return sc1.bare_board_obstacles;
+    };
+
+    // 1. same_part_pad: ring of pads belonging to U1 walls off U1-1 from U1-2.
+    SECTION("same_part_pad") {
+        const Board b = make_ring_pad_board("U1");
+        const RouterOptions opt = base_opts();
+        const auto obs = verify_bare_proof(b, opt, "same_part_pad");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].obstacle_class == "same_part_pad");
+        CHECK(obs[0].ref == "U1");
+
+        const Board unblocked = remove_named_pads(b, obs);
+        const RouteResult fixed = route_board(unblocked, opt);
+        REQUIRE(verify_routes(unblocked, fixed, opt).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(unblocked, fixed, 0));
+    }
+
+    // 2. other_part_pad: ring of pads belonging to U2 walls off U1-1 from U1-2.
+    SECTION("other_part_pad") {
+        const Board b = make_ring_pad_board("U2");
+        const RouterOptions opt = base_opts();
+        const auto obs = verify_bare_proof(b, opt, "other_part_pad");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].obstacle_class == "other_part_pad");
+        CHECK(obs[0].ref == "U2");
+
+        const Board unblocked = remove_named_pads(b, obs);
+        const RouteResult fixed = route_board(unblocked, opt);
+        REQUIRE(verify_routes(unblocked, fixed, opt).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(unblocked, fixed, 0));
+    }
+
+    // 3. keepout: single keepout wall separates P1-1 and P2-1.
+    SECTION("keepout") {
+        Board b = make_zone_board(1, 20000.0, 12000.0);
+        b.layers = {{"F.Cu", false}};
+        b.vias.clear();
+        b.nets[0].via = -1;
+        add_pad(b, 0, "P1", "1", 0, {4000.0, 6000.0});
+        add_pad(b, 0, "P2", "1", 0, {16000.0, 6000.0});
+        Keepout ko;
+        ko.kind = Keepout::Kind::All;
+        ko.layer = 0;
+        ko.name = "wall_keepout";
+        ko.shape = Shape::polygon({{9500.0, 0.0}, {10500.0, 0.0}, {10500.0, 12000.0}, {9500.0, 12000.0}});
+        b.keepouts.push_back(ko);
+
+        const RouterOptions opt = base_opts();
+        const auto obs = verify_bare_proof(b, opt, "keepout");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].id == "wall_keepout");
+
+        Board unblocked = b;
+        unblocked.keepouts.clear();
+        const RouteResult fixed = route_board(unblocked, opt);
+        REQUIRE(verify_routes(unblocked, fixed, opt).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(unblocked, fixed, 0));
+    }
+
+    // 4. hole: board cutout slot spans across the corridor on all layers.
+    SECTION("hole") {
+        Board b = make_zone_board(1, 20000.0, 12000.0);
+        add_pad(b, 0, "P1", "1", 0, {4000.0, 6000.0});
+        add_pad(b, 0, "P2", "1", 0, {16000.0, 6000.0});
+        b.cutouts.push_back(
+            Shape::polygon({{9500.0, 200.0}, {10500.0, 200.0}, {10500.0, 11800.0}, {9500.0, 11800.0}}));
+
+        const RouterOptions opt = base_opts();
+        const auto obs = verify_bare_proof(b, opt, "hole");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].id == "cutout#0");
+        CHECK(obs[0].detail == "cutout");
+
+        Board unblocked = b;
+        unblocked.cutouts.clear();
+        const RouteResult fixed = route_board(unblocked, opt);
+        REQUIRE(verify_routes(unblocked, fixed, opt).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(unblocked, fixed, 0));
+    }
+
+    // 5. board_edge: narrow board outline neck pinched shut by edge clearance.
+    SECTION("board_edge") {
+        Board b = make_zone_board(1, 20000.0, 10000.0);
+        b.layers = {{"F.Cu", false}};
+        b.vias.clear();
+        b.nets[0].via = -1;
+        // Dumbbell outline with a 1000 um tall neck (y=4500..5500) at x=8000..12000.
+        b.boundaries = {{{0.0, 0.0},
+                         {8000.0, 0.0},
+                         {8000.0, 4500.0},
+                         {12000.0, 4500.0},
+                         {12000.0, 0.0},
+                         {20000.0, 0.0},
+                         {20000.0, 10000.0},
+                         {12000.0, 10000.0},
+                         {12000.0, 5500.0},
+                         {8000.0, 5500.0},
+                         {8000.0, 10000.0},
+                         {0.0, 10000.0}}};
+        add_pad(b, 0, "P1", "1", 0, {3000.0, 5000.0});
+        add_pad(b, 0, "P2", "1", 0, {17000.0, 5000.0});
+
+        RouterOptions opt = base_opts();
+        opt.edge_clearance_um = 500.0;  // 2*(500+10)+200 = 1220 um > 1000 um neck
+        const auto obs = verify_bare_proof(b, opt, "board_edge");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].id == "board_edge");
+
+        RouterOptions relaxed = opt;
+        relaxed.edge_clearance_um = 200.0;  // 2*(200+10)+200 = 620 um < 1000 um neck
+        const RouteResult fixed = route_board(b, relaxed);
+        REQUIRE(verify_routes(b, fixed, relaxed).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(b, fixed, 0));
+    }
+
+    // 6. via_rule: both no_via_padstack and forbid_via_in_pad.
+    SECTION("via_rule: no_via_padstack") {
+        Board b = make_zone_board(1, 20000.0, 10000.0);
+        b.vias.clear();
+        b.nets[0].via = -1;
+        add_pad(b, 0, "P1", "1", 0, {4000.0, 5000.0});
+        add_pad(b, 0, "P2", "1", 1, {16000.0, 5000.0});
+
+        const RouterOptions opt = base_opts();
+        const auto obs = verify_bare_proof(b, opt, "via_rule");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].id == "no_via_padstack");
+
+        Board unblocked = b;
+        unblocked.vias.push_back(ViaPadstack{"Via[0-1]_600:300_um", 600.0, 300.0, 0, 1});
+        unblocked.nets[0].via = 0;
+        const RouteResult fixed = route_board(unblocked, opt);
+        REQUIRE(verify_routes(unblocked, fixed, opt).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(unblocked, fixed, 0));
+    }
+
+    SECTION("via_rule: via_in_pad_rule") {
+        Board b = make_zone_board(1, 20000.0, 10000.0);
+        b.forbid_via_in_pad = true;
+        // Large pad on F.Cu surrounded by 2 concentric keepouts on F.Cu so the only 1-obstacle
+        // escape to B.Cu is a via inside P1-1 itself, blocked solely by forbid_via_in_pad.
+        Pad p1;
+        p1.ref = "P1";
+        p1.pin = "1";
+        p1.net = 0;
+        p1.pos = {5000.0, 5000.0};
+        p1.copper.push_back({0, Shape::circle(p1.pos, 350.0)});
+        b.pads.push_back(std::move(p1));
+        b.nets[0].pads.push_back(0);
+        add_pad(b, 0, "P2", "1", 1, {15000.0, 5000.0});
+        // Two concentric F.Cu-only walls around P1-1 (r=900..1500 and r=2200..2800).
+        auto add_ring_wall = [&](double inner, double outer, const std::string& tag) {
+            const std::vector<std::array<double, 4>> bars = {
+                {5000.0 - outer, 5000.0 - outer, 5000.0 + outer, 5000.0 - inner},
+                {5000.0 - outer, 5000.0 + inner, 5000.0 + outer, 5000.0 + outer},
+                {5000.0 - outer, 5000.0 - outer, 5000.0 - inner, 5000.0 + outer},
+                {5000.0 + inner, 5000.0 - outer, 5000.0 + outer, 5000.0 + outer},
+            };
+            for (std::size_t i = 0; i < bars.size(); ++i) {
+                Keepout ko;
+                ko.kind = Keepout::Kind::All;
+                ko.layer = 0;
+                ko.name = tag + "_" + std::to_string(i);
+                ko.shape = Shape::polygon(
+                    {{bars[i][0], bars[i][1]}, {bars[i][2], bars[i][1]}, {bars[i][2], bars[i][3]}, {bars[i][0], bars[i][3]}});
+                b.keepouts.push_back(std::move(ko));
+            }
+        };
+        add_ring_wall(700.0, 1100.0, "inner");
+        add_ring_wall(1100.0, 1500.0, "outer");
+
+        const RouterOptions opt = base_opts();
+        const auto obs = verify_bare_proof(b, opt, "via_rule");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].id == "via_in_pad_rule");
+
+        Board unblocked = b;
+        unblocked.forbid_via_in_pad = false;
+        const RouteResult fixed = route_board(unblocked, opt);
+        REQUIRE(verify_routes(unblocked, fixed, opt).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(unblocked, fixed, 0));
+    }
+
+    // 7. layer_limit: net_layers restricts N1 to F.Cu while two F.Cu keepouts block the corridor
+    // and B.Cu is completely open.
+    SECTION("layer_limit") {
+        Board b = make_zone_board(1, 20000.0, 10000.0);
+        add_pad(b, 0, "P1", "1", 0, {3000.0, 5000.0});
+        add_pad(b, 0, "P2", "1", 0, {17000.0, 5000.0});
+        Keepout k1;
+        k1.kind = Keepout::Kind::All;
+        k1.layer = 0;
+        k1.name = "fcu_wall_1";
+        k1.shape = Shape::polygon({{7000.0, 0.0}, {8000.0, 0.0}, {8000.0, 10000.0}, {7000.0, 10000.0}});
+        Keepout k2;
+        k2.kind = Keepout::Kind::All;
+        k2.layer = 0;
+        k2.name = "fcu_wall_2";
+        k2.shape = Shape::polygon({{12000.0, 0.0}, {13000.0, 0.0}, {13000.0, 10000.0}, {12000.0, 10000.0}});
+        b.keepouts.push_back(std::move(k1));
+        b.keepouts.push_back(std::move(k2));
+
+        RouterOptions opt = base_opts();
+        opt.net_layer_restrictions.push_back({NetLayerRestriction::Target::Net, "N1", {"F.Cu"}});
+        const auto obs = verify_bare_proof(b, opt, "layer_limit");
+        REQUIRE(obs.size() == 1);
+        CHECK(obs[0].id == "net_layer_limit:B.Cu");
+        CHECK(obs[0].layer_name == "B.Cu");
+
+        RouterOptions unblocked = opt;
+        unblocked.net_layer_restrictions.clear();
+        const RouteResult fixed = route_board(b, unblocked);
+        REQUIRE(verify_routes(b, fixed, unblocked).empty());
+        CHECK(fixed.nets[0].complete());
+        CHECK(krtest::copper_connected(b, fixed, 0));
+    }
+
+    // 8. Verify invalid bare-board obstacle class is caught by verify_scoped_core_wording.
+    SECTION("wording_and_class_validation") {
+        ScopedUnroutedCore bad = make_bare_board_no_path_explanation(
+            WindowBoxUm{0, 0, 1000, 1000, true},
+            {BareBoardObstacle{"bogus_class", "", "", "", -1, "", 0.0, 0.0, false, ""}});
+        CHECK(verify_scoped_core_wording(bad, "bad_ob").size() == 2);
+        for (const auto cls : {BareBoardObstacleClass::SamePartPad, BareBoardObstacleClass::OtherPartPad,
+                               BareBoardObstacleClass::Keepout, BareBoardObstacleClass::Hole,
+                               BareBoardObstacleClass::BoardEdge, BareBoardObstacleClass::ViaRule,
+                               BareBoardObstacleClass::LayerLimit}) {
+            CHECK(is_valid_bare_board_obstacle_class(bare_board_obstacle_class_name(cls)));
+        }
+    }
+}

@@ -2967,7 +2967,7 @@ item's work can be done on a cloud machine.
 | 226 | Release v0.3 | CI, PC, Lee | release workflow, plugin, docs | 20, 92, 137, 218, 225 | open |
 | 227 | Replay the designer's copper for each open connection | CI, PC | tools/compare_routes.py, tools/gap_report.py, verify |  | done 2026-12-22 |
 | 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | open |
-| 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | open |
+| 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | done 2026-12-25 |
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | open |
 | 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | done 2026-12-22 |
 | 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 231 | open |
@@ -3349,7 +3349,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 228 -->
     - **228** Grow the window of each UNSAT core until a route exists (follows 82).
     <!-- 229 -->
-    - **229** Name the obstacle class behind each bare-board proof (follows 227).
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
     <!-- 231 -->
@@ -3833,7 +3832,6 @@ flowchart LR
     %% 228
     i228["228 Grow the window of each UNSAT core until a route exists"]
     %% 229
-    i229["229 Name the obstacle class behind each bare-board proof"]
     %% 230
     i230["230 Connect power and ground pads in a BGA field before signal routing"]
     %% 232
@@ -4247,7 +4245,6 @@ flowchart LR
   %% 230 follows 17
   i17 --> i230
   %% 230 follows 229
-  i229 --> i230
   %% 232 follows 81
   i81 --> i232
   %% 232 follows 95
@@ -4297,7 +4294,6 @@ flowchart LR
   %% 273 follows 92
   i92 --> i273
   %% 274 follows 229
-  i229 --> i274
   %% 275 follows 92
   i92 --> i275
   %% 276 follows 171
@@ -15951,7 +15947,16 @@ Item 306 (`check_via_currents`) is 2.4x to 5.9x conservative across all four cou
 
 ### 255. Admit public power boards to the corpus with a full record
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (25 December 2026).** `GridRouter::explain_bare_board_obstacles()` (`src/router_repair.cpp`) and `include/kr/unrouted_explain.hpp` / `src/unrouted_explain.cpp` compute an inclusion-minimal set of static objects or rules for every bare-board proof (`bare_board_proven == true`), classify each entry into `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`, and emit `bare_board_obstacles` in JSON and text reports.
+`tools/gap_report.py` summarizes bare-board obstacle classes and compares them with the item 227 designer-copper ledger.
+Synthetic Catch2 fixtures in `tests/test_unrouted_explain.cpp` cover all seven classes and verify that removing the named object or relaxing the named rule opens a valid bare-board path (`1t == 4t`, zero route change).
+
+On the [29 benchmark boards](../bench/sweeps/2026-12-25_item229-bare-board-obstacles/README.md) with KiCad `10.0.9` (`PC in use`, zero speed claims):
+- All 29 boards match the default baselines (`pc/0037` and `krt-boards/0031`) in routed count (`6,729/7,523`), new DRC (`0`), vias, track length and routing expansions.
+- All `261/261` bare-board proofs name their blocking objects (`0` missing, `0` wording violations): `same_part_pad` in `250` proofs (`347` objects) and `other_part_pad` in `18` proofs (`20` objects); `keepout`, `hole`, `board_edge`, `via_rule` and `layer_limit` each have `0`.
+- All `261/261` proofs match item 227's ledger (`168` with a designer path, `93` without). Of the `168` designer paths, `151` (`89.9%`) use a narrower track, a smaller via or a smaller clearance than the default rules the router received, and only `3` on `glasgow_revC` are clean under the active rules.
 
 **Why.** The power results come from private boards and synthetic boards. No one outside can repeat them.
 The report lists public candidates and warns that an open repository is not a hardware licence.

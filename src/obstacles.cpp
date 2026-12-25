@@ -182,11 +182,13 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             items.push_back(std::move(it));
         }
     }
-    for (const auto& pad : b.pad_clearances) {
+    for (std::size_t pci = 0; pci < b.pad_clearances.size(); ++pci) {
+        const auto& pad = b.pad_clearances[pci];
         StaticItem it;
         it.net = pad.net;
         it.pad_floor = pad.floor + opt.clearance_margin_um;
         it.clearance = std::max(it.pad_floor, net_clearance(b, pad.net, opt));
+        it.pad_clearance_index = static_cast<int>(pci);
         for (const auto& copper : pad.copper) {
             it.layer = copper.layer;
             it.shape = copper.shape;
@@ -200,12 +202,15 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             items.push_back(it);
         }
     }
-    for (const auto& ko : b.keepouts) {
+    for (std::size_t ki = 0; ki < b.keepouts.size(); ++ki) {
+        const auto& ko = b.keepouts[ki];
         if (ko.kind == Keepout::Kind::Mask && ko.claimable && !claimable_masks) continue;
         StaticItem it;
         set_keepout(it, ko, b, opt);
         it.layer = ko.layer;
         it.name = ko.name;
+        it.is_hole = ko.is_hole;
+        it.keepout_index = static_cast<int>(ki);
         items.push_back(std::move(it));
     }
     for (const auto& w : b.fixed_wires) {
@@ -279,9 +284,11 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         }
     }
     const std::vector<uint8_t> boundary_holes = classify_boundary_holes(b);
+    int next_boundary_hole_id = static_cast<int>(b.cutouts.size());
     for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
         const auto& poly = b.boundaries[bi];
         const bool hole_loop = boundary_holes[bi] != 0;
+        const int loop_cutout_id = hole_loop ? next_boundary_hole_id++ : -1;
         for (std::size_t i = 0; i < poly.size(); ++i) {
             StaticItem it;
             it.kind = StaticItem::Kind::Edge;
@@ -290,12 +297,14 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.clearance = opt.edge_clearance_um;
             it.shape = Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0);
             it.is_cutout = hole_loop;
+            it.cutout_index = loop_cutout_id;
             items.push_back(std::move(it));
         }
     }
     // Board cut-outs (holes in Edge.Cuts, exported by KiCad as solid signal keepouts) are real
     // board edges and must enforce copper-to-edge clearance, not only ordinary keepout clearance.
-    for (const auto& cutout : b.cutouts) {
+    for (std::size_t ci = 0; ci < b.cutouts.size(); ++ci) {
+        const auto& cutout = b.cutouts[ci];
         StaticItem it;
         it.kind = StaticItem::Kind::Edge;
         it.layer = -1;
@@ -303,6 +312,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         it.clearance = opt.edge_clearance_um;
         it.shape = cutout;
         it.is_cutout = true;
+        it.cutout_index = static_cast<int>(ci);
         items.push_back(std::move(it));
     }
     return items;

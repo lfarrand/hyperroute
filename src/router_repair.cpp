@@ -8,6 +8,7 @@
 
 #include <cstring>
 #include <limits>
+#include <queue>
 #include <unordered_set>
 
 namespace kr::grid_router {
@@ -2944,7 +2945,17 @@ void GridRouter::attach_conflict_repair_explanations(RouteResult& res) {
                 e.scoped_core = make_scoped_no_core_explanation("plane_fanout_only", pad_window);
             } else if (k < states_[ni].unreachable.size() && states_[ni].unreachable[k]) {
                 e.kind = "static";
-                e.scoped_core = make_bare_board_no_path_explanation(board_window);
+                std::vector<int> tree_nodes;
+                for (std::size_t j = 0; j < p.terms.size(); ++j) {
+                    if (joined[j]) {
+                        for (int tn : p.terms[j]) tree_nodes.push_back(tn);
+                    }
+                }
+                std::vector<BareBoardObstacle> obs;
+                if (!p.terms[k].empty() && !tree_nodes.empty()) {
+                    obs = explain_bare_board_obstacles(net, k, p.terms[k], tree_nodes);
+                }
+                e.scoped_core = make_bare_board_no_path_explanation(board_window, std::move(obs));
             } else if (ni < conflict_repair_cores_.size() && conflict_repair_cores_[ni].present) {
                 e.kind = "blocked by other nets";
                 e.scoped_core = conflict_repair_cores_[ni];
@@ -3300,6 +3311,1160 @@ void GridRouter::explain_scoped_window_core(int net,
         e.scoped_core = make_scoped_no_core_explanation(
             out_of_time() ? "time_limit_reached" : "solver_budget_exceeded", win_um, {}, grid_cells);
     }
+}
+
+namespace {
+
+bool shape_matches_cutout(const Shape& a, const Shape& b) {
+    if (a.kind != b.kind) return false;
+    const Box ba = a.bbox();
+    const Box bb = b.bbox();
+    if (std::fabs(ba.x0 - bb.x0) > 1e-3 || std::fabs(ba.y0 - bb.y0) > 1e-3 ||
+        std::fabs(ba.x1 - bb.x1) > 1e-3 || std::fabs(ba.y1 - bb.y1) > 1e-3) {
+        return false;
+    }
+    if (a.kind == Shape::Kind::Circle) {
+        return std::fabs(a.r - b.r) <= 1e-3 && norm(a.a - b.a) <= 1e-3;
+    }
+    if (a.kind == Shape::Kind::Capsule) {
+        return std::fabs(a.r - b.r) <= 1e-3 &&
+               ((norm(a.a - b.a) <= 1e-3 && norm(a.b - b.b) <= 1e-3) ||
+                (norm(a.a - b.b) <= 1e-3 && norm(a.b - b.a) <= 1e-3));
+    }
+    if (a.pts.size() != b.pts.size()) return false;
+    for (std::size_t i = 0; i < a.pts.size(); ++i) {
+        if (norm(a.pts[i] - b.pts[i]) > 1e-3) return false;
+    }
+    return true;
+}
+
+Vec2 shape_center(const Shape& s) {
+    if (s.kind == Shape::Kind::Circle) return s.a;
+    if (s.kind == Shape::Kind::Capsule) return (s.a + s.b) * 0.5;
+    const Box bb = s.bbox();
+    if (bb.empty()) return {0.0, 0.0};
+    return {(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5};
+}
+
+}  // namespace
+
+void GridRouter::ensure_bare_obstacle_table() {
+    if (bare_obs_table_.built) return;
+    BareObstacleTable& tbl = bare_obs_table_;
+    tbl.built = true;
+    tbl.objects.clear();
+    tbl.item_to_obj.assign(items_.size(), -1);
+    tbl.boundary_holes = detail::classify_boundary_holes(b_);
+
+    auto add_obj = [&](BareLogicalObstacle obj) -> int {
+        const int id = static_cast<int>(tbl.objects.size());
+        tbl.objects.push_back(std::move(obj));
+        return id;
+    };
+
+    // Rule and board-wide logical objects.
+    {
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::BoardEdge;
+        o.id = "board_edge";
+        o.detail = "outline_clearance";
+        tbl.board_edge_obj = add_obj(std::move(o));
+    }
+    {
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::ViaRule;
+        o.id = "no_via_padstack";
+        o.detail = "no_via_padstack";
+        tbl.no_via_padstack_obj = add_obj(std::move(o));
+    }
+    {
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::ViaRule;
+        o.id = "vias_forbidden";
+        o.detail = "vias_forbidden";
+        tbl.vias_forbidden_obj = add_obj(std::move(o));
+    }
+    {
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::ViaRule;
+        o.id = "via_in_pad_rule";
+        o.detail = b_.forbid_via_in_pad ? "forbid_via_in_pad" : "through_hole_pad";
+        tbl.via_in_pad_obj = add_obj(std::move(o));
+    }
+    {
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::ViaRule;
+        o.id = "via_span_rule";
+        o.detail = "via_span_rule";
+        tbl.via_span_obj = add_obj(std::move(o));
+    }
+    {
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::ViaRule;
+        o.id = "via_dru_rule";
+        o.detail = "via_dru_rule";
+        tbl.via_dru_obj = add_obj(std::move(o));
+    }
+    tbl.power_layer_obj.resize(static_cast<std::size_t>(nl_), -1);
+    tbl.net_layer_obj.resize(static_cast<std::size_t>(nl_), -1);
+    tbl.dru_layer_obj.resize(static_cast<std::size_t>(nl_), -1);
+    for (int l = 0; l < nl_; ++l) {
+        const std::string& lname = b_.layers[static_cast<std::size_t>(l)].name;
+        {
+            BareLogicalObstacle o;
+            o.kind = BareLogicalObstacle::Kind::LayerLimit;
+            o.id = "no_track_layer:" + lname;
+            o.layer = l;
+            o.detail = "no_track_layer";
+            tbl.power_layer_obj[static_cast<std::size_t>(l)] = add_obj(std::move(o));
+        }
+        {
+            BareLogicalObstacle o;
+            o.kind = BareLogicalObstacle::Kind::LayerLimit;
+            o.id = "net_layer_limit:" + lname;
+            o.layer = l;
+            o.detail = "net_layers";
+            tbl.net_layer_obj[static_cast<std::size_t>(l)] = add_obj(std::move(o));
+        }
+        {
+            BareLogicalObstacle o;
+            o.kind = BareLogicalObstacle::Kind::LayerLimit;
+            o.id = "dru_layer_rule:" + lname;
+            o.layer = l;
+            o.detail = "dru_disallow";
+            tbl.dru_layer_obj[static_cast<std::size_t>(l)] = add_obj(std::move(o));
+        }
+    }
+
+    // Cutouts: b_.cutouts followed by inner boundary hole loops.
+    for (std::size_t ci = 0; ci < b_.cutouts.size(); ++ci) {
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::Hole;
+        o.id = "cutout#" + std::to_string(ci);
+        o.pos = shape_center(b_.cutouts[ci]);
+        o.has_pos = true;
+        o.detail = "cutout";
+        tbl.cutout_obj_ids.push_back(add_obj(std::move(o)));
+    }
+    for (std::size_t bi = 0; bi < b_.boundaries.size(); ++bi) {
+        if (bi < tbl.boundary_holes.size() && tbl.boundary_holes[bi] != 0) {
+            Box bb;
+            for (const Vec2& p : b_.boundaries[bi]) bb.add(p);
+            BareLogicalObstacle o;
+            o.kind = BareLogicalObstacle::Kind::Hole;
+            o.id = "cutout#" + std::to_string(tbl.cutout_obj_ids.size());
+            if (!bb.empty()) {
+                o.pos = {(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5};
+                o.has_pos = true;
+            }
+            o.detail = "cutout";
+            tbl.cutout_obj_ids.push_back(add_obj(std::move(o)));
+        }
+    }
+
+    // Helper: find nearest physical pad within 5 um (for pad_clearances / escape stubs).
+    auto find_matching_pad = [&](Vec2 pos, int net_id, bool require_same_net) -> int {
+        int best = -1;
+        double best_d = 5.0;
+        for (std::size_t pi = 0; pi < b_.pads.size(); ++pi) {
+            const Pad& pad = b_.pads[pi];
+            if (require_same_net && net_id >= 0 && pad.net != net_id) continue;
+            const double d = norm(pad.pos - pos);
+            if (d <= best_d) {
+                best_d = d;
+                best = static_cast<int>(pi);
+            }
+        }
+        return best;
+    };
+
+    std::vector<int> pad_to_obj(b_.pads.size(), -1);
+    auto get_pad_obj = [&](int pad_idx) -> int {
+        if (pad_idx < 0 || static_cast<std::size_t>(pad_idx) >= b_.pads.size()) return -1;
+        int& slot = pad_to_obj[static_cast<std::size_t>(pad_idx)];
+        if (slot >= 0) return slot;
+        const Pad& pad = b_.pads[static_cast<std::size_t>(pad_idx)];
+        BareLogicalObstacle o;
+        o.kind = BareLogicalObstacle::Kind::Pad;
+        o.id = pad.ref.empty() ? ("pad#" + std::to_string(pad_idx)) : (pad.ref + "-" + pad.pin);
+        o.ref = pad.ref;
+        o.net = pad.net;
+        o.pos = pad.pos;
+        o.has_pos = true;
+        o.pad_index = pad_idx;
+        int sole_layer = -2;
+        for (const auto& cs : pad.copper) {
+            if (cs.layer < 0) {
+                sole_layer = -1;
+                break;
+            }
+            if (sole_layer == -2) sole_layer = cs.layer;
+            else if (sole_layer != cs.layer) {
+                sole_layer = -1;
+                break;
+            }
+        }
+        o.layer = (sole_layer == -2) ? -1 : sole_layer;
+        o.detail = (o.layer < 0) ? "through_hole" : "smd";
+        slot = add_obj(std::move(o));
+        return slot;
+    };
+
+    std::map<int, int> pad_hole_obj;
+    std::map<int, int> pad_clearance_cu_obj;
+    std::map<std::pair<std::int64_t, std::int64_t>, int> via_hole_obj;
+    std::map<int, int> keepout_obj;
+    int fixed_seq = 0;
+
+    for (std::size_t i = 0; i < items_.size(); ++i) {
+        const StaticItem& it = items_[i];
+        int oid = -1;
+        switch (it.kind) {
+            case StaticItem::Kind::Pad: {
+                if (it.pad_hole) {
+                    const int key = it.pad_clearance_index >= 0 ? it.pad_clearance_index : -static_cast<int>(i) - 1;
+                    auto fit = pad_hole_obj.find(key);
+                    if (fit != pad_hole_obj.end()) {
+                        oid = fit->second;
+                    } else {
+                        const Vec2 cen = shape_center(it.shape);
+                        const int mp = find_matching_pad(cen, it.net, false);
+                        BareLogicalObstacle o;
+                        o.kind = BareLogicalObstacle::Kind::Hole;
+                        if (mp >= 0) {
+                            const Pad& pad = b_.pads[static_cast<std::size_t>(mp)];
+                            o.id = "pad_hole:" + pad.ref + "-" + pad.pin;
+                            o.ref = pad.ref;
+                            o.pad_index = mp;
+                        } else {
+                            o.id = "pad_hole#" +
+                                   std::to_string(it.pad_clearance_index >= 0 ? it.pad_clearance_index
+                                                                              : static_cast<int>(i));
+                        }
+                        o.net = it.net;
+                        o.layer = -1;
+                        o.pos = cen;
+                        o.has_pos = true;
+                        o.detail = "pad_hole";
+                        oid = add_obj(std::move(o));
+                        pad_hole_obj[key] = oid;
+                    }
+                } else if (it.pad_index >= 0) {
+                    oid = get_pad_obj(it.pad_index);
+                } else {
+                    const Vec2 cen = shape_center(it.shape);
+                    const int mp = find_matching_pad(cen, it.net, true);
+                    if (mp >= 0) {
+                        oid = get_pad_obj(mp);
+                    } else {
+                        const int key = it.pad_clearance_index >= 0 ? it.pad_clearance_index : -static_cast<int>(i) - 1;
+                        auto fit = pad_clearance_cu_obj.find(key);
+                        if (fit != pad_clearance_cu_obj.end()) {
+                            oid = fit->second;
+                        } else {
+                            BareLogicalObstacle o;
+                            o.kind = BareLogicalObstacle::Kind::Pad;
+                            o.id = "pad_clearance#" +
+                                   std::to_string(it.pad_clearance_index >= 0 ? it.pad_clearance_index
+                                                                              : static_cast<int>(i));
+                            o.net = it.net;
+                            o.layer = it.layer;
+                            o.pos = cen;
+                            o.has_pos = true;
+                            o.detail = "pad_clearance";
+                            oid = add_obj(std::move(o));
+                            pad_clearance_cu_obj[key] = oid;
+                        }
+                    }
+                }
+                break;
+            }
+            case StaticItem::Kind::Edge: {
+                if (it.is_cutout && it.cutout_index >= 0 &&
+                    static_cast<std::size_t>(it.cutout_index) < tbl.cutout_obj_ids.size()) {
+                    oid = tbl.cutout_obj_ids[static_cast<std::size_t>(it.cutout_index)];
+                } else {
+                    oid = tbl.board_edge_obj;
+                }
+                break;
+            }
+            case StaticItem::Kind::Keepout:
+            case StaticItem::Kind::WireKeepout:
+            case StaticItem::Kind::ViaKeepout:
+            case StaticItem::Kind::MaskKeepout: {
+                if (it.kind == StaticItem::Kind::Keepout && it.layer < 0) {
+                    for (std::size_t ci = 0; ci < b_.cutouts.size(); ++ci) {
+                        if (shape_matches_cutout(it.shape, b_.cutouts[ci])) {
+                            oid = tbl.cutout_obj_ids[ci];
+                            break;
+                        }
+                    }
+                }
+                if (oid < 0) {
+                    const int kkey = it.keepout_index >= 0 ? it.keepout_index : -static_cast<int>(i) - 1;
+                    auto fit = keepout_obj.find(kkey);
+                    if (fit != keepout_obj.end()) {
+                        oid = fit->second;
+                    } else {
+                        BareLogicalObstacle o;
+                        if (it.is_hole) {
+                            o.kind = BareLogicalObstacle::Kind::Hole;
+                            o.detail = "npth_hole";
+                            o.id = "npth_hole#" +
+                                   std::to_string(it.keepout_index >= 0 ? it.keepout_index : static_cast<int>(i));
+                        } else {
+                            o.kind = BareLogicalObstacle::Kind::Keepout;
+                            o.detail = it.kind == StaticItem::Kind::ViaKeepout    ? "via_keepout"
+                                       : it.kind == StaticItem::Kind::WireKeepout ? "wire_keepout"
+                                       : it.kind == StaticItem::Kind::MaskKeepout ? "mask_keepout"
+                                                                                  : "keepout";
+                            o.id = !it.name.empty()
+                                       ? it.name
+                                       : (o.detail + "#" +
+                                          std::to_string(it.keepout_index >= 0 ? it.keepout_index
+                                                                               : static_cast<int>(i)));
+                        }
+                        o.net = it.net;
+                        o.layer = it.layer;
+                        o.pos = shape_center(it.shape);
+                        o.has_pos = true;
+                        oid = add_obj(std::move(o));
+                        keepout_obj[kkey] = oid;
+                    }
+                }
+                break;
+            }
+            case StaticItem::Kind::FixedCopper: {
+                if (it.drill > 0.0) {
+                    const std::pair<std::int64_t, std::int64_t> qpos{
+                        static_cast<std::int64_t>(std::llround(it.shape.a.x * 1000.0)),
+                        static_cast<std::int64_t>(std::llround(it.shape.a.y * 1000.0))};
+                    auto fit = via_hole_obj.find(qpos);
+                    if (fit != via_hole_obj.end()) {
+                        oid = fit->second;
+                    } else {
+                        BareLogicalObstacle o;
+                        o.kind = BareLogicalObstacle::Kind::Hole;
+                        o.id = "via_hole#" + std::to_string(via_hole_obj.size());
+                        o.net = it.net;
+                        o.layer = -1;
+                        o.pos = it.shape.a;
+                        o.has_pos = true;
+                        o.detail = "via_drill";
+                        oid = add_obj(std::move(o));
+                        via_hole_obj[qpos] = oid;
+                    }
+                } else if (it.keepout_index >= 0) {
+                    auto fit = keepout_obj.find(it.keepout_index);
+                    if (fit != keepout_obj.end()) {
+                        oid = fit->second;
+                    } else {
+                        BareLogicalObstacle o;
+                        o.kind = BareLogicalObstacle::Kind::Keepout;
+                        o.id = !it.name.empty() ? it.name : ("copper_graphic#" + std::to_string(it.keepout_index));
+                        o.net = it.net;
+                        o.layer = it.layer;
+                        o.pos = shape_center(it.shape);
+                        o.has_pos = true;
+                        o.detail = "copper_graphic";
+                        oid = add_obj(std::move(o));
+                        keepout_obj[it.keepout_index] = oid;
+                    }
+                } else {
+                    // Pre-planned pad escape stub or fixed wire/via: map back to its originating pad if possible.
+                    int mp = -1;
+                    if (it.shape.kind == Shape::Kind::Capsule) {
+                        mp = find_matching_pad(it.shape.a, it.net, true);
+                        if (mp < 0) mp = find_matching_pad(it.shape.b, it.net, true);
+                    } else {
+                        mp = find_matching_pad(shape_center(it.shape), it.net, true);
+                    }
+                    if (mp >= 0) {
+                        oid = get_pad_obj(mp);
+                    } else {
+                        BareLogicalObstacle o;
+                        o.kind = BareLogicalObstacle::Kind::Pad;
+                        o.id = "fixed_copper#" + std::to_string(fixed_seq++);
+                        o.net = it.net;
+                        o.layer = it.layer;
+                        o.pos = shape_center(it.shape);
+                        o.has_pos = true;
+                        o.detail = "fixed_copper";
+                        oid = add_obj(std::move(o));
+                    }
+                }
+                break;
+            }
+        }
+        tbl.item_to_obj[i] = oid;
+    }
+}
+
+std::vector<BareBoardObstacle> GridRouter::explain_bare_board_obstacles(int net,
+                                                                        std::size_t pad_idx,
+                                                                        const std::vector<int>& pad_terms,
+                                                                        const std::vector<int>& tree) {
+    std::vector<BareBoardObstacle> out;
+    if (net < 0 || static_cast<std::size_t>(net) >= b_.nets.size() || pad_terms.empty() || tree.empty()) {
+        return out;
+    }
+    ensure_bare_obstacle_table();
+    const BareObstacleTable& tbl = bare_obs_table_;
+    const NetPlan& p = plans_[static_cast<std::size_t>(net)];
+    const Net& bn = b_.nets[static_cast<std::size_t>(net)];
+    const Ctx& cx = ctx_[0];
+    const uint32_t u_net = static_cast<uint32_t>(net);
+    const int layer_stride = static_cast<int>(layer_cells_);
+    const int step_n[8] = {1, 1 + nx_, nx_, -1 + nx_, -1, -1 - nx_, -nx_, 1 - nx_};
+    const float step_len[8] = {1.0f, 1.41421356f, 1.0f, 1.41421356f, 1.0f, 1.41421356f, 1.0f, 1.41421356f};
+    const float via_step_cost = 4.0f;
+
+    // Fast lookup sets for terminal nodes of `net` and goal/source sets.
+    std::unordered_set<int> net_term_set;
+    for (const auto& tvec : p.terms) {
+        for (int tn : tvec) net_term_set.insert(tn);
+    }
+
+    auto in_neck_pos = [&](Vec2 pos) -> bool {
+        if (!p.has_neck || opt_.neckdown_um <= 0.0) return false;
+        for (int pi : bn.pads) {
+            if (norm(pos - b_.pads[static_cast<std::size_t>(pi)].pos) <= opt_.neckdown_um + 1e-6) return true;
+        }
+        return false;
+    };
+
+    // True iff `pos` is inside an outer board outline loop (allowing cutout interiors, never outside the PCB).
+    auto inside_outer_boundary = [&](Vec2 pos) -> bool {
+        if (b_.boundaries.empty()) return true;
+        for (std::size_t bi = 0; bi < b_.boundaries.size(); ++bi) {
+            if (bi < tbl.boundary_holes.size() && tbl.boundary_holes[bi] != 0) continue;
+            if (point_in_polygon(pos, b_.boundaries[bi])) return true;
+        }
+        return false;
+    };
+
+    auto cutout_obj_at = [&](Vec2 pos) -> int {
+        for (std::size_t ci = 0; ci < b_.cutouts.size(); ++ci) {
+            if (point_in_shape(pos, b_.cutouts[ci])) return tbl.cutout_obj_ids[ci];
+        }
+        std::size_t hi = b_.cutouts.size();
+        for (std::size_t bi = 0; bi < b_.boundaries.size(); ++bi) {
+            if (bi < tbl.boundary_holes.size() && tbl.boundary_holes[bi] != 0) {
+                if (point_in_polygon(pos, b_.boundaries[bi]) && hi < tbl.cutout_obj_ids.size()) {
+                    return tbl.cutout_obj_ids[hi];
+                }
+                ++hi;
+            }
+        }
+        return -1;
+    };
+
+    detail::QueryScratch qs;
+    auto push_unique = [](std::vector<int>& v, int id) {
+        if (id < 0) return;
+        for (int x : v) {
+            if (x == id) return;
+        }
+        v.push_back(id);
+    };
+
+    // Query static blockers of planar step (l, x, y) -> (l, xx, yy) in direction d.
+    // Returns false if the move leaves the grid or outer board perimeter.
+    auto planar_blockers = [&](int n, int l, int x, int y, int d, std::vector<int>& blockers) -> bool {
+        blockers.clear();
+        const int xx = x + kDx[d];
+        const int yy = y + kDy[d];
+        if (xx < 0 || xx >= nx_ || yy < 0 || yy >= ny_) return false;
+        const Vec2 a = center(x, y);
+        const Vec2 b = center(xx, yy);
+        if (!inside_outer_boundary(b)) return false;
+
+        const bool layer_no_track = (l < 32 && (cx.no_track_layers & (1u << l)) != 0);
+        const bool layer_disallowed = policy_.net_layers_active && !policy_.is_layer_allowed(net, l);
+        if (layer_no_track) push_unique(blockers, tbl.power_layer_obj[static_cast<std::size_t>(l)]);
+        if (layer_disallowed) push_unique(blockers, tbl.net_layer_obj[static_cast<std::size_t>(l)]);
+
+        const int nb = n + step_n[d];
+        const bool term_n = net_term_set.count(n) > 0;
+        const bool term_nb = net_term_set.count(nb) > 0;
+        const bool narrow = p.has_neck && (in_neck_pos(a) || in_neck_pos(b));
+        const double w = narrow ? w_def_ : net_layer_width(net, l, false);
+        const DiskSpans& disk = disk_of(narrow ? p.neck_disk : p.track_disk);
+
+        // Fast O(1) free check matching GridRouter::search when no layer limit applies.
+        bool router_allows = false;
+        if (!layer_no_track && !layer_disallowed) {
+            if (disk.single && !policy_.dru_active && !policy_.keep_away_hard_active) {
+                if (term_nb || cell_track_ok(static_cell_[static_cast<std::size_t>(nb)], u_net)) {
+                    if (!(term_n || term_nb) &&
+                        !((static_cell_[static_cast<std::size_t>(n)] | static_cell_[static_cast<std::size_t>(nb)]) &
+                          kStaticNear)) {
+                        router_allows = true;
+                    } else if (term_n || term_nb) {
+                        router_allows = exact_ok_ro(qs, net, l, a, b, w);
+                    } else {
+                        router_allows = edge_ok_ro(qs, net, n, d);
+                    }
+                }
+            } else {
+                const bool cell_ok = term_nb || (disk.single
+                                                     ? cell_track_ok(static_cell_[static_cast<std::size_t>(nb)], u_net)
+                                                     : static_and_wire_ok(net, l, xx, yy, disk));
+                if (cell_ok && exact_ok_ro(qs, net, l, a, b, w)) router_allows = true;
+            }
+        }
+        if (router_allows) return true;
+
+        // Collect all static objects blocking this step.
+        const int ca = cutout_obj_at(a);
+        const int cb = cutout_obj_at(b);
+        if (ca >= 0) push_unique(blockers, ca);
+        if (cb >= 0) push_unique(blockers, cb);
+
+        const double base_reach =
+            std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2.0 + 2.0 * g_;
+        double reach = base_reach;
+        if (policy_.keep_away_hard_active || policy_.dru_active) {
+            const double extra = std::max(
+                policy_.net_has_hard_keep_away(net) ? policy_.net_max_hard_ka[static_cast<std::size_t>(net)] : 0.0,
+                policy_.global_max_dru_clearance);
+            reach = std::max(reach, extra + opt_.clearance_margin_um + w / 2.0 + 2.0 * g_);
+        }
+        const double seg_x0 = std::min(a.x, b.x), seg_x1 = std::max(a.x, b.x);
+        const double seg_y0 = std::min(a.y, b.y), seg_y1 = std::max(a.y, b.y);
+        const Box qq{seg_x0 - reach, seg_y0 - reach, seg_x1 + reach, seg_y1 + reach};
+
+        auto scan_items = [&](double pad_extra) {
+            index_.query(qq.inflated(pad_extra), qs, [&](int i) {
+                const StaticItem& it = items_[static_cast<std::size_t>(i)];
+                if (it.layer >= 0 && it.layer != l) return;
+                if (it.kind == StaticItem::Kind::ViaKeepout) return;
+                if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+                     it.kind == StaticItem::Kind::MaskKeepout) &&
+                    it.net == net) {
+                    return;
+                }
+                double need = it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w / 2.0
+                              : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2.0
+                              : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
+                                    ? std::max(p.c + sx_, c_def_ + sx_) + w / 2.0
+                                    : std::max({p.c + sx_, c_def_ + sx_, it.clearance}) + w / 2.0;
+                if ((policy_.keep_away_hard_active || policy_.dru_active) &&
+                    (it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper)) {
+                    const double bc = std::max(p.c + sx_, it.clearance);
+                    need = std::max(need,
+                                    policy_.effective_pair_clearance(net, it.net, l, a, b, bc,
+                                                                     opt_.clearance_margin_um) +
+                                        w / 2.0);
+                }
+                const double test_need = need + pad_extra;
+                const Box& ib = index_.box(i);
+                if (ib.x1 < seg_x0 - test_need || ib.x0 > seg_x1 + test_need || ib.y1 < seg_y0 - test_need ||
+                    ib.y0 > seg_y1 + test_need) {
+                    return;
+                }
+                if (segment_closer_than(a, b, it.shape, test_need - 1e-6)) {
+                    push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                }
+            });
+        };
+
+        scan_items(0.0);
+        // If router rejected via conservative disk padding (!single) while exact segment was clear,
+        // widen by the grid quantization of the padded disk to name the actual nearby obstacle(s).
+        if (blockers.empty() && !disk.single) {
+            scan_items(static_cast<double>(disk.reach) * g_ + 1.0);
+        }
+        if (blockers.empty() && policy_.dru_active &&
+            !policy_.check_dru_segment(net, l, a, b, w, opt_.clearance_margin_um)) {
+            push_unique(blockers, tbl.dru_layer_obj[static_cast<std::size_t>(l)]);
+        }
+        if (blockers.empty() && !b_.boundaries.empty() && (!b_.inside_outline(a) || !b_.inside_outline(b))) {
+            push_unique(blockers, tbl.board_edge_obj);
+        }
+        // Fallback safety: if static_cell_ rejected due to boundary rounding, widen slightly.
+        if (blockers.empty()) {
+            scan_items(g_ + 1.0);
+        }
+        return true;
+    };
+
+    // Query static blockers of a via transition (l1, x, y) -> (l2, x, y).
+    auto via_blockers = [&](int l1, int l2, int x, int y, std::vector<int>& blockers) -> bool {
+        blockers.clear();
+        if (l1 == l2) return false;
+        const Vec2 pos = center(x, y);
+        if (!inside_outer_boundary(pos)) return false;
+
+        const bool l1_disallowed = policy_.net_layers_active && !policy_.is_layer_allowed(net, l1);
+        const bool l2_disallowed = policy_.net_layers_active && !policy_.is_layer_allowed(net, l2);
+        if (l1_disallowed) push_unique(blockers, tbl.net_layer_obj[static_cast<std::size_t>(l1)]);
+        if (l2_disallowed) push_unique(blockers, tbl.net_layer_obj[static_cast<std::size_t>(l2)]);
+        if (cx.forbid_vias) push_unique(blockers, tbl.vias_forbidden_obj);
+
+        const bool has_via = net_can_via(net);
+        if (!has_via) {
+            push_unique(blockers, tbl.no_via_padstack_obj);
+        } else if (partial_vias_active_ && p.partial_pair_cands[partial_pair_index(l1, l2)].empty()) {
+            push_unique(blockers, tbl.via_span_obj);
+        }
+
+        const int nb = static_cast<int>(idx(l2, x, y));
+        const bool term_nb = net_term_set.count(nb) > 0;
+        const bool narrow_nb = p.has_neck && in_neck_pos(pos);
+        const double w_nb = narrow_nb ? w_def_ : net_layer_width(net, l2, false);
+        const DiskSpans& disk_nb = disk_of(narrow_nb ? p.neck_disk : p.track_disk);
+        const bool dest_track_ok =
+            term_nb || (disk_nb.single ? cell_track_ok(static_cell_[static_cast<std::size_t>(nb)], u_net)
+                                       : static_and_wire_ok(net, l2, x, y, disk_nb));
+
+        // Fast free check when no rule blocker fired and destination cell is track-legal.
+        if (blockers.empty() && !partial_vias_active_ && dest_track_ok && via_static_ok(net, x, y) &&
+            !quiet_via_blocked(cx, net, x, y)) {
+            return true;
+        }
+        if (blockers.empty() && partial_vias_active_ && dest_track_ok) {
+            for (int ti : p.partial_pair_cands[partial_pair_index(l1, l2)]) {
+                const PartialTransition& tr = p.partial_transitions[static_cast<std::size_t>(ti)];
+                bool ok = true;
+                for (int hpvi : tr.hops) {
+                    const auto& via = p.partial_vias[static_cast<std::size_t>(hpvi)];
+                    if (quiet_via_blocked(cx, pos, via.eff_span, via.diameter) ||
+                        !partial_via_static_ok(qs, net, via, pos)) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) return true;
+            }
+        }
+
+        const int cobj = cutout_obj_at(pos);
+        if (cobj >= 0) push_unique(blockers, cobj);
+
+        // If destination cell on l2 is track-blocked, include the static item(s) blocking l2.
+        if (!dest_track_ok) {
+            const double treach =
+                std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w_nb / 2.0 + g_;
+            const Box tq{pos.x - treach, pos.y - treach, pos.x + treach, pos.y + treach};
+            index_.query(tq, qs, [&](int i) {
+                const StaticItem& it = items_[static_cast<std::size_t>(i)];
+                if (it.layer >= 0 && it.layer != l2) return;
+                if (it.kind == StaticItem::Kind::ViaKeepout) return;
+                if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
+                     it.kind == StaticItem::Kind::MaskKeepout) &&
+                    it.net == net) {
+                    return;
+                }
+                const double need =
+                    it.kind == StaticItem::Kind::Edge ? opt_.edge_clearance_um + w_nb / 2.0
+                    : it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w_nb / 2.0
+                    : (it.kind == StaticItem::Kind::Keepout || it.kind == StaticItem::Kind::WireKeepout)
+                          ? std::max(p.c + sx_, c_def_ + sx_) + w_nb / 2.0
+                          : std::max({p.c + sx_, c_def_ + sx_, it.clearance}) + w_nb / 2.0;
+                if (dist_point_shape(pos, it.shape) < need + (disk_nb.single ? 1e-6 : disk_nb.reach * g_ + 1.0)) {
+                    push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                }
+            });
+        }
+
+        // Check static obstacles blocking the via itself (when the net has a via padstack).
+        if (has_via && !cx.forbid_vias &&
+            !(partial_vias_active_ && p.partial_pair_cands[partial_pair_index(l1, l2)].empty())) {
+            double vdia = p.via_dia;
+            double vdrill = p.via_drill;
+            int span_lo = 0;
+            int span_hi = nl_ - 1;
+            if (partial_vias_active_) {
+                const auto& cands = p.partial_pair_cands[partial_pair_index(l1, l2)];
+                const PartialTransition& tr = p.partial_transitions[static_cast<std::size_t>(cands.front())];
+                const auto& pv = p.partial_vias[static_cast<std::size_t>(tr.hops.front())];
+                vdia = pv.diameter;
+                vdrill = pv.drill;
+                span_lo = std::min(l1, l2);
+                span_hi = std::max(l1, l2);
+            }
+            const double r_via = vdia * 0.5;
+            const double c_stat = p.c + sx_;
+            const double vreach = via_exact_reach(vdia, vdrill, p.c);
+            auto scan_via = [&](double pad_extra) {
+                const double qr = vreach + pad_extra + 1.0;
+                const Box qq{pos.x - qr, pos.y - qr, pos.x + qr, pos.y + qr};
+                index_.query(qq, qs, [&](int i) {
+                    const StaticItem& it = items_[static_cast<std::size_t>(i)];
+                    if (it.kind == StaticItem::Kind::WireKeepout) return;
+                    if (it.layer >= 0 && (it.layer < span_lo || it.layer > span_hi)) return;
+                    const Box& ib = index_.box(i);
+                    switch (it.kind) {
+                        case StaticItem::Kind::WireKeepout: return;
+                        case StaticItem::Kind::Edge: {
+                            const double need = r_via + std::max(opt_.edge_clearance_um, kZeroGap) + pad_extra + 1e-6;
+                            if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need ||
+                                ib.y0 > pos.y + need)
+                                return;
+                            if (dist_point_shape(pos, it.shape) <= need) {
+                                push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                            }
+                            return;
+                        }
+                        case StaticItem::Kind::ViaKeepout: {
+                            const double need = r_via + std::max(c_stat, kZeroGap) + pad_extra + 1e-6;
+                            if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need ||
+                                ib.y0 > pos.y + need)
+                                return;
+                            if (dist_point_shape(pos, it.shape) <= need) {
+                                push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                            }
+                            return;
+                        }
+                        case StaticItem::Kind::Keepout: {
+                            const double need =
+                                std::max(r_via + std::max(c_stat, kZeroGap),
+                                         vdrill > 0.0 ? vdrill * 0.5 + opt_.hole_clearance_um : 0.0) +
+                                pad_extra + 1e-6;
+                            if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need ||
+                                ib.y0 > pos.y + need)
+                                return;
+                            if (dist_point_shape(pos, it.shape) <= need) {
+                                push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                            }
+                            return;
+                        }
+                        case StaticItem::Kind::MaskKeepout: {
+                            if (it.net == net && it.net >= 0) return;
+                            const double need =
+                                r_via + std::max({it.clearance, it.mask_via_clearance, kZeroGap}) + pad_extra + 1e-6;
+                            if (ib.x1 < pos.x - need || ib.x0 > pos.x + need || ib.y1 < pos.y - need ||
+                                ib.y0 > pos.y + need)
+                                return;
+                            if (dist_point_shape(pos, it.shape) <= need) {
+                                push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                            }
+                            return;
+                        }
+                        case StaticItem::Kind::Pad:
+                        case StaticItem::Kind::FixedCopper: {
+                            const double need_cu = r_via + std::max({c_stat, it.clearance, kZeroGap}) + pad_extra + 1e-6;
+                            const double need_h =
+                                vdrill > 0.0 ? vdrill * 0.5 + std::max(opt_.hole_clearance_um, it.pad_floor) + pad_extra + 1e-6
+                                             : 0.0;
+                            const double need_h2h =
+                                (vdrill > 0.0 && (it.drill > 0.0 || it.pad_hole))
+                                    ? vdrill * 0.5 + opt_.hole_to_hole_um + pad_extra + 1e-6
+                                    : 0.0;
+                            const double need_ml = it.multilayer ? r_via + 1e-3 + pad_extra + 1e-6 : 0.0;
+                            const double max_need = std::max({need_cu, need_h, need_h2h, need_ml});
+                            if (ib.x1 < pos.x - max_need || ib.x0 > pos.x + max_need || ib.y1 < pos.y - max_need ||
+                                ib.y0 > pos.y + max_need)
+                                return;
+                            const double d = dist_point_shape(pos, it.shape);
+                            if (it.net == net && it.net >= 0) {
+                                // Own-net copper never blocks a via unless the via-in-pad or drill rule forbids it.
+                                if (vdrill > 0.0 && it.drill > 0.0 &&
+                                    norm(pos - it.shape.a) <= (vdrill + it.drill) * 0.5 + opt_.hole_to_hole_um + pad_extra + 1e-6) {
+                                    push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                                } else if (it.pad_hole && vdrill > 0.0 && d <= need_h2h) {
+                                    push_unique(blockers, tbl.via_in_pad_obj);
+                                } else if (it.multilayer && d <= need_ml) {
+                                    push_unique(blockers, tbl.via_in_pad_obj);
+                                }
+                                return;
+                            }
+                            if ((vdrill > 0.0 && it.drill > 0.0 &&
+                                 norm(pos - it.shape.a) <= (vdrill + it.drill) * 0.5 + opt_.hole_to_hole_um + pad_extra + 1e-6) ||
+                                (it.pad_hole && vdrill > 0.0 && d <= need_h2h) ||
+                                (it.multilayer && d <= need_ml) || d <= std::max(need_cu, need_h)) {
+                                push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
+                            }
+                            return;
+                        }
+                    }
+                });
+            };
+
+            const std::size_t before = blockers.size();
+            scan_via(0.0);
+            if (blockers.size() == before && policy_.dru_active &&
+                !policy_.check_dru_via(net, pos, vdia, vdrill, span_lo, span_hi, ViaKind::Through,
+                                       opt_.clearance_margin_um)) {
+                push_unique(blockers, tbl.via_dru_obj);
+            }
+            if (blockers.size() == before && !b_.boundaries.empty() && !b_.inside_outline(pos)) {
+                push_unique(blockers, tbl.board_edge_obj);
+            }
+            // Conservative via-disk fallback: only when no rule or exact physical blocker was
+            // found yet (e.g. via_static_ok rejected due to padded grid disk no_via_ / vdisk).
+            if (blockers.empty()) {
+                scan_via(m_ + g_ + 1.0);
+            }
+            if (blockers.empty()) {
+                push_unique(blockers, tbl.board_edge_obj);
+            }
+        }
+        return true;
+    };
+
+    // Step 1: Bounded bidirectional bare-board legal-only flood to detect the enclosed side
+    // and determine enclosed part references for same_part_pad vs other_part_pad classification.
+    static constexpr std::size_t kSideFloodCap = 8192;
+    std::unordered_set<int> flood_s;
+    std::unordered_set<int> flood_t;
+    std::vector<int> q_s;
+    std::vector<int> q_t;
+    q_s.reserve(256);
+    q_t.reserve(256);
+    for (int sn : pad_terms) {
+        if (flood_s.insert(sn).second) q_s.push_back(sn);
+    }
+    for (int tn : tree) {
+        if (flood_t.insert(tn).second) q_t.push_back(tn);
+    }
+
+    std::vector<int> tmp_blk;
+    auto step_flood = [&](std::vector<int>& q, std::size_t& head, std::unordered_set<int>& vis) {
+        if (head >= q.size()) return;
+        const int u = q[head++];
+        int l = 0, x = 0, y = 0;
+        decode(u, l, x, y);
+        for (int d = 0; d < 8; ++d) {
+            if (!planar_blockers(u, l, x, y, d, tmp_blk) || !tmp_blk.empty()) continue;
+            const int v = u + step_n[d];
+            if (vis.insert(v).second) q.push_back(v);
+        }
+        if (nl_ > 1) {
+            for (int l2 = 0; l2 < nl_; ++l2) {
+                if (l2 == l) continue;
+                if (!via_blockers(l, l2, x, y, tmp_blk) || !tmp_blk.empty()) continue;
+                const int v = u + (l2 - l) * layer_stride;
+                if (vis.insert(v).second) q.push_back(v);
+            }
+        }
+    };
+
+    std::size_t head_s = 0;
+    std::size_t head_t = 0;
+    while (head_s < q_s.size() && head_t < q_t.size() &&
+           flood_s.size() < kSideFloodCap && flood_t.size() < kSideFloodCap) {
+        step_flood(q_s, head_s, flood_s);
+        step_flood(q_t, head_t, flood_t);
+    }
+    const bool s_enclosed = (head_s == q_s.size());
+    const bool t_enclosed = (!s_enclosed && head_t == q_t.size());
+
+    // Determine enclosed part references for same_part_pad vs other_part_pad.
+    std::set<std::string> enclosed_refs;
+    if (t_enclosed) {
+        for (std::size_t j = 0; j < p.terms.size(); ++j) {
+            if (j == pad_idx) continue;
+            bool in_t = false;
+            for (int tn : p.terms[j]) {
+                if (flood_t.count(tn) > 0) {
+                    in_t = true;
+                    break;
+                }
+            }
+            if (in_t) {
+                const std::string& r = b_.pads[static_cast<std::size_t>(bn.pads[j])].ref;
+                if (!r.empty()) enclosed_refs.insert(r);
+            }
+        }
+    }
+    if (enclosed_refs.empty() && pad_idx < bn.pads.size()) {
+        const std::string& r = b_.pads[static_cast<std::size_t>(bn.pads[pad_idx])].ref;
+        if (!r.empty()) enclosed_refs.insert(r);
+    }
+
+    // Search from the smaller/enclosed side toward the other side.
+    const bool search_from_t = t_enclosed;
+    const std::vector<int>& start_nodes = search_from_t ? q_t : (s_enclosed ? q_s : pad_terms);
+    const std::vector<int>& goal_list = search_from_t ? pad_terms : tree;
+    std::unordered_set<int> goal_set(goal_list.begin(), goal_list.end());
+
+    // Goal bounding box in grid coordinates for admissible octilinear heuristic.
+    int gx0 = nx_, gy0 = ny_, gx1 = -1, gy1 = -1;
+    for (int gn : goal_list) {
+        int gl = 0, gx = 0, gy = 0;
+        decode(gn, gl, gx, gy);
+        gx0 = std::min(gx0, gx);
+        gx1 = std::max(gx1, gx);
+        gy0 = std::min(gy0, gy);
+        gy1 = std::max(gy1, gy);
+    }
+    auto heur = [&](int x, int y) -> float {
+        const int dx = x < gx0 ? (gx0 - x) : (x > gx1 ? (x - gx1) : 0);
+        const int dy = y < gy0 ? (gy0 - y) : (y > gy1 ? (y - gy1) : 0);
+        const int mn = std::min(dx, dy);
+        const int mx = std::max(dx, dy);
+        return static_cast<float>(mx - mn) + 1.41421356f * static_cast<float>(mn);
+    };
+
+    // Step 2: Minimum-obstacle A* search over distinct logical obstacle sets.
+    // Interned sorted obstacle sets: index 0 = {}.
+    std::vector<std::vector<int>> obs_sets;
+    obs_sets.emplace_back();
+    std::map<std::vector<int>, uint32_t> obs_intern;
+    obs_intern[{}] = 0u;
+
+    auto merge_obs = [&](uint32_t base_id, const std::vector<int>& extra) -> uint32_t {
+        if (extra.empty()) return base_id;
+        const auto& base = obs_sets[base_id];
+        bool all_present = true;
+        for (int e : extra) {
+            if (!std::binary_search(base.begin(), base.end(), e)) {
+                all_present = false;
+                break;
+            }
+        }
+        if (all_present) return base_id;
+        std::vector<int> merged = base;
+        for (int e : extra) merged.push_back(e);
+        std::sort(merged.begin(), merged.end());
+        merged.erase(std::unique(merged.begin(), merged.end()), merged.end());
+        auto it = obs_intern.find(merged);
+        if (it != obs_intern.end()) return it->second;
+        const uint32_t nid = static_cast<uint32_t>(obs_sets.size());
+        obs_intern.emplace(merged, nid);
+        obs_sets.push_back(std::move(merged));
+        return nid;
+    };
+
+    struct VisitRec {
+        uint32_t obs_count = 0xFFFFFFFFu;
+        uint32_t obs_id = 0u;
+        float geo_g = 1e30f;
+    };
+    struct HeapEntry {
+        double score = 0.0;
+        uint32_t obs_count = 0u;
+        float geo_g = 0.0f;
+        uint32_t obs_id = 0u;
+        int node = -1;
+        bool operator>(const HeapEntry& o) const {
+            if (score != o.score) return score > o.score;
+            if (obs_count != o.obs_count) return obs_count > o.obs_count;
+            if (geo_g != o.geo_g) return geo_g > o.geo_g;
+            return node > o.node;
+        }
+    };
+
+    // When one side is enclosed (<= kSideFloodCap), prioritize obs_count strictly so minimum
+    // cardinality is guaranteed; when both sides are open half-boards, weight each distinct
+    // obstacle by 4 * board perimeter so A* stays inside a compact ellipse while preferring
+    // fewer distinct obstacles over any feasible detour.
+    const double obs_weight = (s_enclosed || t_enclosed)
+                                  ? 1.0e9
+                                  : std::max(1.0e5, 4.0 * static_cast<double>(nx_ + ny_));
+
+    std::unordered_map<int, VisitRec> best;
+    best.reserve(std::min<std::size_t>(start_nodes.size() * 4 + 256, 65536));
+    std::priority_queue<HeapEntry, std::vector<HeapEntry>, std::greater<HeapEntry>> pq;
+
+    for (int sn : start_nodes) {
+        int sl = 0, sx = 0, sy = 0;
+        decode(sn, sl, sx, sy);
+        best[sn] = VisitRec{0u, 0u, 0.0f};
+        pq.push(HeapEntry{static_cast<double>(heur(sx, sy)), 0u, 0.0f, 0u, sn});
+    }
+
+    static constexpr std::size_t kMaxAttrExpansions = 250000;
+    static constexpr uint32_t kMaxObsCardinality = 32;
+    std::vector<int> candidate_objs;
+    bool found_cut = false;
+    std::size_t expansions = 0;
+
+    while (!pq.empty() && expansions < kMaxAttrExpansions) {
+        const HeapEntry cur = pq.top();
+        pq.pop();
+        auto bit = best.find(cur.node);
+        if (bit == best.end() || bit->second.obs_count != cur.obs_count || bit->second.obs_id != cur.obs_id ||
+            cur.geo_g > bit->second.geo_g + 1e-5f) {
+            continue;
+        }
+        if (goal_set.count(cur.node) > 0) {
+            candidate_objs = obs_sets[cur.obs_id];
+            found_cut = true;
+            break;
+        }
+        ++expansions;
+        int l = 0, x = 0, y = 0;
+        decode(cur.node, l, x, y);
+
+        auto relax = [&](int nb, int nbx, int nby, float step_c, const std::vector<int>& edge_blk) {
+            const uint32_t new_obs_id = merge_obs(cur.obs_id, edge_blk);
+            const uint32_t new_cnt = static_cast<uint32_t>(obs_sets[new_obs_id].size());
+            if (new_cnt > kMaxObsCardinality) return;
+            const float new_g = cur.geo_g + step_c;
+            auto it = best.find(nb);
+            if (it != best.end()) {
+                if (new_cnt > it->second.obs_count) return;
+                if (new_cnt == it->second.obs_count && new_g >= it->second.geo_g - 1e-5f) return;
+            }
+            best[nb] = VisitRec{new_cnt, new_obs_id, new_g};
+            const double sc = static_cast<double>(new_cnt) * obs_weight + static_cast<double>(new_g + heur(nbx, nby));
+            pq.push(HeapEntry{sc, new_cnt, new_g, new_obs_id, nb});
+        };
+
+        for (int d = 0; d < 8; ++d) {
+            if (!planar_blockers(cur.node, l, x, y, d, tmp_blk)) continue;
+            const int nb = cur.node + step_n[d];
+            relax(nb, x + kDx[d], y + kDy[d], step_len[d], tmp_blk);
+        }
+        if (nl_ > 1) {
+            for (int l2 = 0; l2 < nl_; ++l2) {
+                if (l2 == l) continue;
+                if (!via_blockers(l, l2, x, y, tmp_blk)) continue;
+                const int nb = cur.node + (l2 - l) * layer_stride;
+                relax(nb, x, y, via_step_cost, tmp_blk);
+            }
+        }
+    }
+
+    // Fallback if expansion budget was exceeded before reaching goal: gather direct frontier blockers
+    // of the enclosed side so no bare-board proof is ever left unnamed.
+    if (!found_cut && (s_enclosed || t_enclosed)) {
+        for (int u : start_nodes) {
+            int l = 0, x = 0, y = 0;
+            decode(u, l, x, y);
+            for (int d = 0; d < 8; ++d) {
+                if (!planar_blockers(u, l, x, y, d, tmp_blk)) continue;
+                for (int oid : tmp_blk) push_unique(candidate_objs, oid);
+            }
+            if (nl_ > 1) {
+                for (int l2 = 0; l2 < nl_; ++l2) {
+                    if (l2 == l) continue;
+                    if (!via_blockers(l, l2, x, y, tmp_blk)) continue;
+                    for (int oid : tmp_blk) push_unique(candidate_objs, oid);
+                }
+            }
+        }
+    }
+
+    // Step 3: Exact inclusion-minimality shrink.
+    // Remove any object whose absence still leaves a bare-board path from start_nodes to goal_set.
+    if (found_cut && candidate_objs.size() > 1) {
+        auto reachable_with_ignored = [&](const std::vector<int>& ignored) -> bool {
+            auto all_ignored = [&](const std::vector<int>& blk) -> bool {
+                for (int b_id : blk) {
+                    if (!std::binary_search(ignored.begin(), ignored.end(), b_id)) return false;
+                }
+                return true;
+            };
+            struct SHeap {
+                float f = 0.0f;
+                float g = 0.0f;
+                int node = -1;
+                bool operator>(const SHeap& o) const {
+                    if (f != o.f) return f > o.f;
+                    return node > o.node;
+                }
+            };
+            std::unordered_map<int, float> sg;
+            sg.reserve(start_nodes.size() * 2 + 128);
+            std::priority_queue<SHeap, std::vector<SHeap>, std::greater<SHeap>> spq;
+            for (int sn : start_nodes) {
+                int sl = 0, sx = 0, sy = 0;
+                decode(sn, sl, sx, sy);
+                sg[sn] = 0.0f;
+                spq.push(SHeap{heur(sx, sy), 0.0f, sn});
+            }
+            static constexpr std::size_t kShrinkCap = 80000;
+            std::size_t sexp = 0;
+            while (!spq.empty() && sexp < kShrinkCap) {
+                const SHeap cur = spq.top();
+                spq.pop();
+                auto it = sg.find(cur.node);
+                if (it == sg.end() || cur.g > it->second + 1e-5f) continue;
+                if (goal_set.count(cur.node) > 0) return true;
+                ++sexp;
+                int l = 0, x = 0, y = 0;
+                decode(cur.node, l, x, y);
+                for (int d = 0; d < 8; ++d) {
+                    if (!planar_blockers(cur.node, l, x, y, d, tmp_blk) || !all_ignored(tmp_blk)) continue;
+                    const int nb = cur.node + step_n[d];
+                    const float ng = cur.g + step_len[d];
+                    auto nit = sg.find(nb);
+                    if (nit != sg.end() && ng >= nit->second - 1e-5f) continue;
+                    sg[nb] = ng;
+                    spq.push(SHeap{ng + heur(x + kDx[d], y + kDy[d]), ng, nb});
+                }
+                if (nl_ > 1) {
+                    for (int l2 = 0; l2 < nl_; ++l2) {
+                        if (l2 == l) continue;
+                        if (!via_blockers(l, l2, x, y, tmp_blk) || !all_ignored(tmp_blk)) continue;
+                        const int nb = cur.node + (l2 - l) * layer_stride;
+                        const float ng = cur.g + via_step_cost;
+                        auto nit = sg.find(nb);
+                        if (nit != sg.end() && ng >= nit->second - 1e-5f) continue;
+                        sg[nb] = ng;
+                        spq.push(SHeap{ng + heur(x, y), ng, nb});
+                    }
+                }
+            }
+            return false;
+        };
+
+        std::sort(candidate_objs.begin(), candidate_objs.end());
+        candidate_objs.erase(std::unique(candidate_objs.begin(), candidate_objs.end()), candidate_objs.end());
+        std::vector<int> active = candidate_objs;
+        for (std::size_t i = active.size(); i-- > 0;) {
+            if (active.size() <= 1) break;
+            std::vector<int> trial;
+            trial.reserve(active.size() - 1);
+            for (std::size_t j = 0; j < active.size(); ++j) {
+                if (j != i) trial.push_back(active[j]);
+            }
+            if (reachable_with_ignored(trial)) {
+                active.swap(trial);
+            }
+        }
+        candidate_objs.swap(active);
+    }
+
+    // Materialize classified BareBoardObstacle records.
+    out.reserve(candidate_objs.size());
+    for (int oid : candidate_objs) {
+        if (oid < 0 || static_cast<std::size_t>(oid) >= tbl.objects.size()) continue;
+        const BareLogicalObstacle& lo = tbl.objects[static_cast<std::size_t>(oid)];
+        BareBoardObstacle ob;
+        switch (lo.kind) {
+            case BareLogicalObstacle::Kind::Pad: {
+                const bool same = !lo.ref.empty() && enclosed_refs.count(lo.ref) > 0;
+                ob.obstacle_class = bare_board_obstacle_class_name(
+                    same ? BareBoardObstacleClass::SamePartPad : BareBoardObstacleClass::OtherPartPad);
+                break;
+            }
+            case BareLogicalObstacle::Kind::Keepout:
+                ob.obstacle_class = bare_board_obstacle_class_name(BareBoardObstacleClass::Keepout);
+                break;
+            case BareLogicalObstacle::Kind::Hole:
+                ob.obstacle_class = bare_board_obstacle_class_name(BareBoardObstacleClass::Hole);
+                break;
+            case BareLogicalObstacle::Kind::BoardEdge:
+                ob.obstacle_class = bare_board_obstacle_class_name(BareBoardObstacleClass::BoardEdge);
+                break;
+            case BareLogicalObstacle::Kind::ViaRule:
+                ob.obstacle_class = bare_board_obstacle_class_name(BareBoardObstacleClass::ViaRule);
+                break;
+            case BareLogicalObstacle::Kind::LayerLimit:
+                ob.obstacle_class = bare_board_obstacle_class_name(BareBoardObstacleClass::LayerLimit);
+                break;
+        }
+        ob.id = lo.id;
+        ob.ref = lo.ref;
+        if (lo.net >= 0 && static_cast<std::size_t>(lo.net) < b_.nets.size()) {
+            ob.net = b_.nets[static_cast<std::size_t>(lo.net)].name;
+        }
+        ob.layer = lo.layer;
+        if (lo.layer >= 0 && static_cast<std::size_t>(lo.layer) < b_.layers.size()) {
+            ob.layer_name = b_.layers[static_cast<std::size_t>(lo.layer)].name;
+        }
+        ob.x_um = lo.pos.x;
+        ob.y_um = lo.pos.y;
+        ob.has_position = lo.has_pos;
+        ob.detail = lo.detail;
+        out.push_back(std::move(ob));
+    }
+    return out;
 }
 
 }  // namespace kr::grid_router

@@ -73,6 +73,8 @@ struct Keepout {
     // Only an exact match to a native rule area changes the distance of a DSN polygon.
     enum class Source { Other, DsnPolygon, RuleArea };
     Source source = Source::Other;
+    // True for an unnamed all-layer circular image keepout exported by KiCad for an NPTH hole.
+    bool is_hole = false;
 };
 
 struct ViaPadstack {

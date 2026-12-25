@@ -249,6 +249,24 @@ std::string no_core_statement_for_reason(const std::string& reason) {
 
 }  // namespace
 
+const char* bare_board_obstacle_class_name(BareBoardObstacleClass c) {
+    switch (c) {
+        case BareBoardObstacleClass::SamePartPad: return "same_part_pad";
+        case BareBoardObstacleClass::OtherPartPad: return "other_part_pad";
+        case BareBoardObstacleClass::Keepout: return "keepout";
+        case BareBoardObstacleClass::Hole: return "hole";
+        case BareBoardObstacleClass::BoardEdge: return "board_edge";
+        case BareBoardObstacleClass::ViaRule: return "via_rule";
+        case BareBoardObstacleClass::LayerLimit: return "layer_limit";
+    }
+    return "keepout";
+}
+
+bool is_valid_bare_board_obstacle_class(const std::string& name) {
+    return name == "same_part_pad" || name == "other_part_pad" || name == "keepout" || name == "hole" ||
+           name == "board_edge" || name == "via_rule" || name == "layer_limit";
+}
+
 std::string format_scoped_core_statement(const ScopedUnroutedCore& core) {
     if (core.has_core) {
         int total_k = core.total_candidates_tried;
@@ -275,7 +293,8 @@ std::string format_scoped_core_statement(const ScopedUnroutedCore& core) {
     return no_core_statement_for_reason(core.reason);
 }
 
-ScopedUnroutedCore make_bare_board_no_path_explanation(const WindowBoxUm& window) {
+ScopedUnroutedCore make_bare_board_no_path_explanation(const WindowBoxUm& window,
+                                                       std::vector<BareBoardObstacle> obstacles) {
     ScopedUnroutedCore core;
     core.present = true;
     core.has_core = false;
@@ -283,6 +302,24 @@ ScopedUnroutedCore make_bare_board_no_path_explanation(const WindowBoxUm& window
     core.status = "bare_board_no_path";
     core.reason = "bare_board_no_path";
     core.window = window;
+    std::sort(obstacles.begin(), obstacles.end(), [](const BareBoardObstacle& a, const BareBoardObstacle& b) {
+        const auto ka = std::tie(a.obstacle_class, a.id, a.layer, a.detail);
+        const auto kb = std::tie(b.obstacle_class, b.id, b.layer, b.detail);
+        if (ka != kb) return ka < kb;
+        const std::int64_t ax = a.has_position ? quantize_nm(a.x_um) : 0;
+        const std::int64_t bx = b.has_position ? quantize_nm(b.x_um) : 0;
+        if (ax != bx) return ax < bx;
+        const std::int64_t ay = a.has_position ? quantize_nm(a.y_um) : 0;
+        const std::int64_t by = b.has_position ? quantize_nm(b.y_um) : 0;
+        return ay < by;
+    });
+    obstacles.erase(std::unique(obstacles.begin(), obstacles.end(),
+                                [](const BareBoardObstacle& a, const BareBoardObstacle& b) {
+                                    return a.obstacle_class == b.obstacle_class && a.id == b.id && a.layer == b.layer &&
+                                           a.detail == b.detail;
+                                }),
+                    obstacles.end());
+    core.bare_board_obstacles = std::move(obstacles);
     core.statement = format_scoped_core_statement(core);
     return core;
 }
@@ -496,6 +533,23 @@ std::string scoped_core_to_json(const ScopedUnroutedCore& core) {
         }
         o << "]}";
     }
+    o << "], \"bare_board_obstacles\": [";
+    for (std::size_t i = 0; i < core.bare_board_obstacles.size(); ++i) {
+        const auto& ob = core.bare_board_obstacles[i];
+        if (i > 0) o << ", ";
+        o << "{\"class\": " << json_escape(ob.obstacle_class)
+          << ", \"id\": " << json_escape(ob.id);
+        if (!ob.ref.empty()) o << ", \"ref\": " << json_escape(ob.ref);
+        if (!ob.net.empty()) o << ", \"net\": " << json_escape(ob.net);
+        o << ", \"layer\": " << ob.layer
+          << ", \"layer_name\": " << json_escape(ob.layer_name);
+        if (ob.has_position) {
+            o << ", \"x_um\": " << format_um(ob.x_um)
+              << ", \"y_um\": " << format_um(ob.y_um);
+        }
+        if (!ob.detail.empty()) o << ", \"detail\": " << json_escape(ob.detail);
+        o << "}";
+    }
     o << "]}";
     return o.str();
 }
@@ -504,6 +558,18 @@ std::string scoped_core_to_text(const ScopedUnroutedCore& core) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
     o << core.statement;
+    if (core.bare_board_proven && !core.bare_board_obstacles.empty()) {
+        o << "; obstacles: ";
+        const std::size_t show = std::min<std::size_t>(core.bare_board_obstacles.size(), 6);
+        for (std::size_t i = 0; i < show; ++i) {
+            const auto& ob = core.bare_board_obstacles[i];
+            if (i > 0) o << ", ";
+            o << ob.id << " (" << ob.obstacle_class << ")";
+        }
+        if (core.bare_board_obstacles.size() > show) {
+            o << " (+" << (core.bare_board_obstacles.size() - show) << " more)";
+        }
+    }
     if (core.has_core) {
         o << "; core nets: [";
         for (std::size_t i = 0; i < core.core_nets.size(); ++i) {
@@ -581,6 +647,15 @@ std::vector<WordingViolation> verify_scoped_core_wording(const ScopedUnroutedCor
         }
     } else if (!core.bare_board_proven && core.reason.empty()) {
         out.push_back(WordingViolation{context, "missing stated reason when has_core and bare_board_proven are false"});
+    }
+    for (std::size_t i = 0; i < core.bare_board_obstacles.size(); ++i) {
+        const auto& ob = core.bare_board_obstacles[i];
+        if (!is_valid_bare_board_obstacle_class(ob.obstacle_class)) {
+            out.push_back(WordingViolation{context, "invalid bare_board_obstacle class '" + ob.obstacle_class + "'"});
+        }
+        if (ob.id.empty()) {
+            out.push_back(WordingViolation{context, "bare_board_obstacle has empty id"});
+        }
     }
 
     auto stmt_v = verify_explanation_text_wording(core.statement, core.has_core, core.bare_board_proven, context);

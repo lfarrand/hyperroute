@@ -26,6 +26,15 @@ PAD_ACCESS_CAUSES = frozenset({"no-terminal", "boxed-in", "fine-pitch"})
 CONGESTION_CAUSES = frozenset({"congestion", "no-blocker", "reverse-only"})
 CAP_CAUSES = frozenset({"limit"})
 GROUP_ORDER = ("stripped_pour", "pad_access", "congestion", "cap_timeout", "other")
+BARE_BOARD_OBSTACLE_CLASSES = (
+    "same_part_pad",
+    "other_part_pad",
+    "keepout",
+    "hole",
+    "board_edge",
+    "via_rule",
+    "layer_limit",
+)
 DSN_MATCH_TOL_MM = 0.05
 
 
@@ -368,7 +377,12 @@ def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=(),
             count = (len({b["net"] for b in blockers if b["cells"] > 0})
                      if isinstance(blockers, list) and all("cells" in b and "net" in b for b in blockers)
                      else None)
-            explanations.append(dict(e, net=net, cause=cause, how=how, fine_pitch=tight.get(key), copper_blockers=count))
+            scoped = e.get("scoped_core") if isinstance(e.get("scoped_core"), dict) else {}
+            bare_proven = bool(scoped.get("bare_board_proven"))
+            bare_obstacles = list(scoped.get("bare_board_obstacles") or [])
+            explanations.append(dict(e, net=net, cause=cause, how=how, fine_pitch=tight.get(key),
+                                     copper_blockers=count, bare_board_proven=bare_proven,
+                                     bare_board_obstacles=bare_obstacles))
     lost = {(rt.plain_net_name(p["net"]), p["pin"]) for p in (report.get("pins_not_found") or [])}
     for warning in report.get("warnings") or []:
         match = re.fullmatch(r"net (.+): pin (.+) not found", warning)
@@ -408,6 +422,9 @@ def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=(),
         if index in paired:
             e = explanations[paired[index]]
             rows[index].update(cause=e["cause"], how=e["how"], match="endpoint", explanation=paired[index])
+            if e["bare_board_proven"]:
+                rows[index]["bare_board_proven"] = True
+                rows[index]["bare_board_obstacles"] = e["bare_board_obstacles"]
         elif choices:
             avail = unmatched_cands[index]
             if avail and all(ref_count[i] == 1 for i in avail):
@@ -417,6 +434,10 @@ def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=(),
                     if cause != "indeterminate":
                         rows[index].update(cause=cause, how=how, match="both endpoints",
                                            explanations=sorted(avail))
+                        bare_av = [explanations[i] for i in sorted(avail) if explanations[i]["bare_board_proven"]]
+                        if bare_av:
+                            rows[index]["bare_board_proven"] = True
+                            rows[index]["bare_board_obstacles"] = bare_av[0]["bare_board_obstacles"]
                         matched.update(avail)
                         continue
             rows[index].update(match="ambiguous", candidates=sorted(choices))
@@ -489,12 +510,14 @@ def reconcile(report, items, pads, tight, all_open, on_board_open, pour_nets=(),
         "stripped_pour": dict(Counter(r["cause"] for r in rows if r["stripped_pour_net"])),
         "other": dict(Counter(r["cause"] for r in rows if not r["stripped_pour_net"])),
     }
+    bare_proofs = _summarize_bare_explanations(explanations)
     return dict(connections=rows, explanations=explanations, unmatched_explanations=unmatched,
                 router_only_explanations=router_only,
                 excluded_explanations=excluded, net_count_differences=by_net, changed_ratsnest=rebuilt,
                 additional_on_board_connections=additional,
                 counts=counts, counts_by_stripped_pour=counts_by_stripped_pour,
                 groups=groups, stripped_pour_nets=sorted(stripped_pours),
+                bare_board_proofs=bare_proofs,
                 stopped_early=stopped_early, timed_out=timed_out,
                 congestion_by_blockers={
                     str(n) if n is not None else "unknown": v for n, v in congestion.items()},
@@ -854,6 +877,243 @@ def grouped_table(summary_data):
     lines.append(fmt_row("**total**", tot_rc, totals["open"], totals["groups"], tot_non_pour,
                          totals["off_board_edges"], totals["excluded"]))
     return "\n".join(lines)
+
+
+def _summarize_bare_explanations(explanations):
+    """Aggregate bare-board proofs and obstacle classes from a list of explanation dicts."""
+    proofs = 0
+    with_obstacles = 0
+    missing_obstacles = 0
+    by_class = {cls: 0 for cls in BARE_BOARD_OBSTACLE_CLASSES}
+    objects_by_class = {cls: 0 for cls in BARE_BOARD_OBSTACLE_CLASSES}
+    combinations = Counter()
+    for e in explanations:
+        scoped = e.get("scoped_core") if isinstance(e.get("scoped_core"), dict) else {}
+        proven = bool(e.get("bare_board_proven") or scoped.get("bare_board_proven"))
+        if not proven:
+            continue
+        proofs += 1
+        obs = e.get("bare_board_obstacles")
+        if obs is None:
+            obs = scoped.get("bare_board_obstacles") or []
+        if not obs:
+            missing_obstacles += 1
+            continue
+        with_obstacles += 1
+        classes_in_proof = set()
+        for item in obs:
+            cls = item.get("class") or item.get("obstacle_class") or ""
+            if cls in objects_by_class:
+                objects_by_class[cls] += 1
+                classes_in_proof.add(cls)
+        for cls in classes_in_proof:
+            by_class[cls] += 1
+        if classes_in_proof:
+            combinations["+".join(sorted(classes_in_proof))] += 1
+    return {
+        "proofs": proofs,
+        "with_obstacles": with_obstacles,
+        "missing_obstacles": missing_obstacles,
+        "by_class": by_class,
+        "objects_by_class": objects_by_class,
+        "combinations": dict(sorted(combinations.items())),
+    }
+
+
+def bare_board_proofs_from_report(board_name, report):
+    """Extract normalized bare-board proof entries from one HyperRoute .route.json dict."""
+    entries = []
+    for detail in (report.get("unrouted_details") or []):
+        net = rt.plain_net_name(detail.get("net") or "")
+        for e in (detail.get("explain") or []):
+            scoped = e.get("scoped_core") if isinstance(e.get("scoped_core"), dict) else {}
+            if not scoped.get("bare_board_proven"):
+                continue
+            obs = list(scoped.get("bare_board_obstacles") or [])
+            classes = sorted({
+                item.get("class") or item.get("obstacle_class") or ""
+                for item in obs
+                if (item.get("class") or item.get("obstacle_class") or "") in BARE_BOARD_OBSTACLE_CLASSES
+            })
+            entries.append({
+                "board": board_name,
+                "net": net,
+                "pad": e.get("pad") or "",
+                "x_mm": e.get("x_mm"),
+                "y_mm": e.get("y_mm"),
+                "obstacles": obs,
+                "classes": classes,
+            })
+    return entries
+
+
+def bare_board_summary(results):
+    """Condense bare-board obstacle counts across a {board_name: detail_or_report} mapping."""
+    boards_out = []
+    tot_proofs = tot_with = tot_missing = 0
+    tot_by_class = {cls: 0 for cls in BARE_BOARD_OBSTACLE_CLASSES}
+    tot_objects = {cls: 0 for cls in BARE_BOARD_OBSTACLE_CLASSES}
+    tot_combos = Counter()
+    for name in sorted(results):
+        item = results[name]
+        if "error" in item:
+            continue
+        if "bare_board_proofs" in item:
+            bb = item["bare_board_proofs"]
+        elif "unrouted_details" in item:
+            exps = [
+                e for d in (item.get("unrouted_details") or []) for e in (d.get("explain") or [])
+            ]
+            bb = _summarize_bare_explanations(exps)
+        else:
+            bb = _summarize_bare_explanations(item.get("explanations") or [])
+        tot_proofs += bb["proofs"]
+        tot_with += bb["with_obstacles"]
+        tot_missing += bb["missing_obstacles"]
+        for cls in BARE_BOARD_OBSTACLE_CLASSES:
+            tot_by_class[cls] += bb["by_class"].get(cls, 0)
+            tot_objects[cls] += bb["objects_by_class"].get(cls, 0)
+        tot_combos.update(bb.get("combinations") or {})
+        boards_out.append({"board": name, **bb})
+    return {
+        "boards": boards_out,
+        "totals": {
+            "proofs": tot_proofs,
+            "with_obstacles": tot_with,
+            "missing_obstacles": tot_missing,
+            "by_class": tot_by_class,
+            "objects_by_class": tot_objects,
+            "combinations": dict(sorted(tot_combos.items())),
+        },
+    }
+
+
+def bare_board_table(summary_data, nonzero_only=False):
+    """Render a bare_board_summary() dict as a Markdown table by board and obstacle class."""
+    header = ["board", "proofs", "same_part_pad", "other_part_pad", "keepout", "hole",
+              "board_edge", "via_rule", "layer_limit"]
+    lines = ["| " + " | ".join(header) + " |", "|---|" + "---:|" * (len(header) - 1)]
+    for row in summary_data["boards"]:
+        if nonzero_only and row["proofs"] == 0:
+            continue
+        bc = row["by_class"]
+        cols = [row["board"], str(row["proofs"])] + [str(bc.get(c, 0)) for c in BARE_BOARD_OBSTACLE_CLASSES]
+        lines.append("| " + " | ".join(cols) + " |")
+    tot = summary_data["totals"]
+    tbc = tot["by_class"]
+    tcols = ["**total**", f"**{tot['proofs']}**"] + [f"**{tbc.get(c, 0)}**" for c in BARE_BOARD_OBSTACLE_CLASSES]
+    lines.append("| " + " | ".join(tcols) + " |")
+    return "\n".join(lines)
+
+
+_END_PAD_RE = re.compile(r"\b(?:PTH )?pad (\S+) \[[^\]]*\] of (\S+)", re.IGNORECASE)
+
+
+def _ledger_end_pads(ends_text):
+    """Extract canonical REF-PIN keys from an item 227 ledger.csv `ends` string."""
+    return {f"{m.group(2)}-{m.group(1)}" for m in _END_PAD_RE.finditer(ends_text or "")}
+
+
+def compare_bare_board_with_item227(bare_entries, ledger_rows):
+    """Compare item 229 bare-board obstacle classes against item 227 designer-copper classes.
+
+    Matches each bare-board proof on (board, normalized net, pad) against rows of
+    bench/sweeps/2026-12-22_item227-designer-copper/ledger.csv.
+    """
+    by_board_net = defaultdict(list)
+    for row in ledger_rows:
+        key = (row.get("board") or "", rt.plain_net_name(row.get("net") or ""))
+        by_board_net[key].append((row, _ledger_end_pads(row.get("ends") or "")))
+
+    matched_rows = []
+    unmatched = []
+    by_obstacle_class = {
+        cls: {
+            "proofs": 0,
+            "matched": 0,
+            "designer_path": 0,
+            "no_designer_path": 0,
+            "designer_classes": Counter(),
+            "no_path_results": Counter(),
+        }
+        for cls in BARE_BOARD_OBSTACLE_CLASSES
+    }
+    used_edges = set()
+
+    for entry in bare_entries:
+        board = entry.get("board") or ""
+        net = rt.plain_net_name(entry.get("net") or "")
+        pad = entry.get("pad") or ""
+        base_pad = pad.split("@", 1)[0]
+        obs_classes = entry.get("classes") or sorted({
+            item.get("class") or item.get("obstacle_class") or ""
+            for item in (entry.get("obstacles") or [])
+            if (item.get("class") or item.get("obstacle_class") or "") in BARE_BOARD_OBSTACLE_CLASSES
+        })
+        for cls in obs_classes:
+            by_obstacle_class[cls]["proofs"] += 1
+
+        cands = by_board_net.get((board, net), ())
+        hit = None
+        for row, epads in cands:
+            ekey = (board, row.get("edge"))
+            if (pad in epads or base_pad in epads) and ekey not in used_edges:
+                hit = row
+                used_edges.add(ekey)
+                break
+        if hit is None:
+            for row, epads in cands:
+                if pad in epads or base_pad in epads:
+                    hit = row
+                    break
+        if hit is None:
+            unmatched.append({"board": board, "net": net, "pad": pad, "classes": obs_classes})
+            continue
+
+        result = hit.get("result") or ""
+        dclasses = [c for c in (hit.get("classes") or "").split("|") if c]
+        matched_rows.append({
+            "board": board,
+            "edge": hit.get("edge"),
+            "net": net,
+            "pad": pad,
+            "obstacle_classes": obs_classes,
+            "obstacle_ids": [item.get("id") or "" for item in (entry.get("obstacles") or [])],
+            "item227_cause": hit.get("cause") or "",
+            "item227_result": result,
+            "item227_classes": dclasses,
+        })
+        for cls in obs_classes:
+            bucket = by_obstacle_class[cls]
+            bucket["matched"] += 1
+            if result == "path":
+                bucket["designer_path"] += 1
+                for dc in dclasses:
+                    bucket["designer_classes"][dc] += 1
+            else:
+                bucket["no_designer_path"] += 1
+                bucket["no_path_results"][result or "unknown"] += 1
+
+    serialized_by_class = {}
+    for cls, bucket in by_obstacle_class.items():
+        serialized_by_class[cls] = {
+            "proofs": bucket["proofs"],
+            "matched": bucket["matched"],
+            "designer_path": bucket["designer_path"],
+            "no_designer_path": bucket["no_designer_path"],
+            "designer_classes": dict(sorted(bucket["designer_classes"].items())),
+            "no_path_results": dict(sorted(bucket["no_path_results"].items())),
+        }
+    return {
+        "total_proofs": len(bare_entries),
+        "matched_proofs": len(matched_rows),
+        "unmatched_proofs": len(unmatched),
+        "with_designer_path": sum(1 for r in matched_rows if r["item227_result"] == "path"),
+        "without_designer_path": sum(1 for r in matched_rows if r["item227_result"] != "path"),
+        "by_obstacle_class": serialized_by_class,
+        "matched": matched_rows,
+        "unmatched": unmatched,
+    }
 
 
 def main(argv=None):

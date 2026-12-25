@@ -1,0 +1,5891 @@
+{
+  "date": "2026-12-25",
+  "plan_item": 229,
+  "base_commit": "8df7a18c",
+  "environment": {
+    "os": "WSL2 Ubuntu 24.04 x86_64",
+    "cpu": "AMD Ryzen 9 9950X3D2",
+    "compiler": "g++-13 (13.3.0) Release -O3 -DKR_WERROR=ON",
+    "kicad": "10.0.9",
+    "page_mode": "ordinary",
+    "slot": "PC in use (functional/count verification only, zero wall-clock speed claims)"
+  },
+  "baselines": {
+    "demos": "bench/history/pc/0037_2026-12-23_pr-327-phase-memory-and-attempts-on-demos_92830d5.json",
+    "krt": "bench/history/krt-boards/0031_2026-12-24_item-384-permitted-keepouts-on-krt-boards_ec92aa9.json",
+    "item227_ledger": "bench/sweeps/2026-12-22_item227-designer-copper/ledger.csv"
+  },
+  "summary": {
+    "boards": 29,
+    "matches_baseline": 29,
+    "routed": 6729,
+    "connections": 7523,
+    "open": 794,
+    "new_drc": 0,
+    "window_cores": 474,
+    "bare_board_proofs": 261,
+    "bare_board_with_obstacles": 261,
+    "bare_board_missing_obstacles": 0,
+    "no_core": 59,
+    "no_core_reasons": {
+      "no_contending_blockers": 20,
+      "no_terminal_pad_access": 36,
+      "sat_solution_not_committed": 2,
+      "window_cell_limit_exceeded": 1
+    },
+    "missing_scoped_core": 0,
+    "wording_violations": 0,
+    "bare_board_by_class": {
+      "same_part_pad": 250,
+      "other_part_pad": 18,
+      "keepout": 0,
+      "hole": 0,
+      "board_edge": 0,
+      "via_rule": 0,
+      "layer_limit": 0
+    },
+    "bare_board_objects_by_class": {
+      "same_part_pad": 347,
+      "other_part_pad": 20,
+      "keepout": 0,
+      "hole": 0,
+      "board_edge": 0,
+      "via_rule": 0,
+      "layer_limit": 0
+    },
+    "bare_board_combinations": {
+      "other_part_pad": 11,
+      "other_part_pad+same_part_pad": 7,
+      "same_part_pad": 243
+    }
+  },
+  "item227_comparison": {
+    "total_proofs": 261,
+    "matched_proofs": 261,
+    "unmatched_proofs": 0,
+    "with_designer_path": 168,
+    "without_designer_path": 93,
+    "by_obstacle_class": {
+      "same_part_pad": {
+        "proofs": 250,
+        "matched": 250,
+        "designer_path": 158,
+        "no_designer_path": 92,
+        "designer_classes": {
+          "free-angle": 3,
+          "narrow-track": 103,
+          "none": 7,
+          "off-grid": 136,
+          "partial-via": 4,
+          "pour": 3,
+          "small-via": 114
+        },
+        "no_path_results": {
+          "not joined on the designer board": 65,
+          "pads on different designer nets": 27
+        }
+      },
+      "other_part_pad": {
+        "proofs": 18,
+        "matched": 18,
+        "designer_path": 17,
+        "no_designer_path": 1,
+        "designer_classes": {
+          "narrow-track": 12,
+          "none": 1,
+          "off-grid": 15,
+          "small-via": 15
+        },
+        "no_path_results": {
+          "not joined on the designer board": 1
+        }
+      },
+      "keepout": {
+        "proofs": 0,
+        "matched": 0,
+        "designer_path": 0,
+        "no_designer_path": 0,
+        "designer_classes": {},
+        "no_path_results": {}
+      },
+      "hole": {
+        "proofs": 0,
+        "matched": 0,
+        "designer_path": 0,
+        "no_designer_path": 0,
+        "designer_classes": {},
+        "no_path_results": {}
+      },
+      "board_edge": {
+        "proofs": 0,
+        "matched": 0,
+        "designer_path": 0,
+        "no_designer_path": 0,
+        "designer_classes": {},
+        "no_path_results": {}
+      },
+      "via_rule": {
+        "proofs": 0,
+        "matched": 0,
+        "designer_path": 0,
+        "no_designer_path": 0,
+        "designer_classes": {},
+        "no_path_results": {}
+      },
+      "layer_limit": {
+        "proofs": 0,
+        "matched": 0,
+        "designer_path": 0,
+        "no_designer_path": 0,
+        "designer_classes": {},
+        "no_path_results": {}
+      }
+    },
+    "by_board": {
+      "glasgow_revC": {
+        "proofs": 49,
+        "designer_path": 49,
+        "no_designer_path": 0,
+        "narrow_or_small_via_or_rule": 36,
+        "off_grid": 32,
+        "small_via": 31,
+        "narrow_track": 20,
+        "rule_viol": 36,
+        "margin_viol": 36,
+        "none_clean": 3
+      },
+      "haasoscope_pro_max_test": {
+        "proofs": 97,
+        "designer_path": 5,
+        "no_designer_path": 92,
+        "narrow_or_small_via_or_rule": 5,
+        "off_grid": 3,
+        "small_via": 4,
+        "narrow_track": 5,
+        "rule_viol": 5,
+        "margin_viol": 5,
+        "none_clean": 0
+      },
+      "orangecrab_ext_pll": {
+        "proofs": 102,
+        "designer_path": 102,
+        "no_designer_path": 0,
+        "narrow_or_small_via_or_rule": 98,
+        "off_grid": 98,
+        "small_via": 77,
+        "narrow_track": 74,
+        "rule_viol": 87,
+        "margin_viol": 89,
+        "none_clean": 0
+      },
+      "rp2350_fpga_eensy_prePlane": {
+        "proofs": 7,
+        "designer_path": 6,
+        "no_designer_path": 1,
+        "narrow_or_small_via_or_rule": 6,
+        "off_grid": 6,
+        "small_via": 5,
+        "narrow_track": 6,
+        "rule_viol": 6,
+        "margin_viol": 6,
+        "none_clean": 0
+      },
+      "ulx3s": {
+        "proofs": 6,
+        "designer_path": 6,
+        "no_designer_path": 0,
+        "narrow_or_small_via_or_rule": 6,
+        "off_grid": 6,
+        "small_via": 5,
+        "narrow_track": 6,
+        "rule_viol": 6,
+        "margin_viol": 6,
+        "none_clean": 0
+      }
+    }
+  },
+  "boards": [
+    {
+      "suite": "demos",
+      "board": "ecc83-pp",
+      "routed": 20,
+      "connections": 20,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 0,
+      "track_mm": 206.0,
+      "routing_expansions": 51955,
+      "baseline_expansions": 51955,
+      "matches_baseline": true,
+      "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "demos",
+      "board": "interf_u",
+      "routed": 198,
+      "connections": 200,
+      "open": 2,
+      "new_drc": 0,
+      "vias": 86,
+      "track_mm": 4697.7,
+      "routing_expansions": 32889047,
+      "baseline_expansions": 32889047,
+      "matches_baseline": true,
+      "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+      "window_cores": 2,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "demos",
+      "board": "pic_programmer",
+      "routed": 125,
+      "connections": 125,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 4,
+      "track_mm": 1781.5,
+      "routing_expansions": 3247439,
+      "baseline_expansions": 3247439,
+      "matches_baseline": true,
+      "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "demos",
+      "board": "StickHub",
+      "routed": 222,
+      "connections": 226,
+      "open": 4,
+      "new_drc": 0,
+      "vias": 50,
+      "track_mm": 520.4,
+      "routing_expansions": 8840897,
+      "baseline_expansions": 8840897,
+      "matches_baseline": true,
+      "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+      "window_cores": 3,
+      "bare_board_proofs": 0,
+      "no_core": 1,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "demos",
+      "board": "multichannel_mixer-unrouted",
+      "routed": 160,
+      "connections": 160,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 38,
+      "track_mm": 1644.4,
+      "routing_expansions": 4342918,
+      "baseline_expansions": 4342918,
+      "matches_baseline": true,
+      "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "demos",
+      "board": "complex_hierarchy",
+      "routed": 112,
+      "connections": 112,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 1,
+      "track_mm": 1172.7,
+      "routing_expansions": 1029658,
+      "baseline_expansions": 1029658,
+      "matches_baseline": true,
+      "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "demos",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "routed": 534,
+      "connections": 534,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 359,
+      "track_mm": 8701.4,
+      "routing_expansions": 251654514,
+      "baseline_expansions": 251654514,
+      "matches_baseline": true,
+      "ses_sha256": "fd9dd9c00b290018a0db06fbb14e659c19832421bb28bd404beae37df4bb627b",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "demos",
+      "board": "video",
+      "routed": 1434,
+      "connections": 1458,
+      "open": 24,
+      "new_drc": 0,
+      "vias": 927,
+      "track_mm": 33486.4,
+      "routing_expansions": 1003230893,
+      "baseline_expansions": 1003230893,
+      "matches_baseline": true,
+      "ses_sha256": "4024c19201b064073a83d26a1b5118e659d054664e07fd8c53c13f3d3568102c",
+      "window_cores": 20,
+      "bare_board_proofs": 0,
+      "no_core": 4,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "cap_chain",
+      "routed": 4,
+      "connections": 4,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 0,
+      "track_mm": 26.9,
+      "routing_expansions": 3252,
+      "baseline_expansions": 3252,
+      "matches_baseline": true,
+      "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "esp_prog",
+      "routed": 45,
+      "connections": 46,
+      "open": 1,
+      "new_drc": 0,
+      "vias": 14,
+      "track_mm": 274.5,
+      "routing_expansions": 882569,
+      "baseline_expansions": 882569,
+      "matches_baseline": true,
+      "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 1,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_fresh",
+      "routed": 115,
+      "connections": 139,
+      "open": 24,
+      "new_drc": 0,
+      "vias": 124,
+      "track_mm": 1038.3,
+      "routing_expansions": 155665937,
+      "baseline_expansions": 155665937,
+      "matches_baseline": true,
+      "ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+      "window_cores": 24,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_human",
+      "routed": 118,
+      "connections": 139,
+      "open": 21,
+      "new_drc": 0,
+      "vias": 115,
+      "track_mm": 1033.1,
+      "routing_expansions": 127439869,
+      "baseline_expansions": 127439869,
+      "matches_baseline": true,
+      "ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25",
+      "window_cores": 21,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs",
+      "routed": 115,
+      "connections": 139,
+      "open": 24,
+      "new_drc": 0,
+      "vias": 124,
+      "track_mm": 1038.3,
+      "routing_expansions": 155665937,
+      "baseline_expansions": 155665937,
+      "matches_baseline": true,
+      "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+      "window_cores": 24,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs2",
+      "routed": 118,
+      "connections": 139,
+      "open": 21,
+      "new_drc": 0,
+      "vias": 103,
+      "track_mm": 981.3,
+      "routing_expansions": 117590150,
+      "baseline_expansions": 117590150,
+      "matches_baseline": true,
+      "ses_sha256": "fca99a0493f5fddaff2610e2e88647fee7fafc41613d2c771f2db7ff1c2d9e43",
+      "window_cores": 16,
+      "bare_board_proofs": 0,
+      "no_core": 5,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "flat_hierarchy",
+      "routed": 127,
+      "connections": 127,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 2,
+      "track_mm": 1813.6,
+      "routing_expansions": 5283367,
+      "baseline_expansions": 5283367,
+      "matches_baseline": true,
+      "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "glasgow_revC",
+      "routed": 739,
+      "connections": 811,
+      "open": 72,
+      "new_drc": 0,
+      "vias": 266,
+      "track_mm": 3471.5,
+      "routing_expansions": 229017623,
+      "baseline_expansions": 229017623,
+      "matches_baseline": true,
+      "ses_sha256": "62361849c0e412489e333f373e5cbb0e0bd72ae7ef996c02fe8a4ff8f6afaf39",
+      "window_cores": 21,
+      "bare_board_proofs": 49,
+      "no_core": 2,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 47,
+        "other_part_pad": 4,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 54,
+        "other_part_pad": 5,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {
+        "other_part_pad": 2,
+        "other_part_pad+same_part_pad": 2,
+        "same_part_pad": 45
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "haasoscope_pro_max_test",
+      "routed": 336,
+      "connections": 544,
+      "open": 208,
+      "new_drc": 0,
+      "vias": 173,
+      "track_mm": 2984.9,
+      "routing_expansions": 2043978323,
+      "baseline_expansions": 2043978323,
+      "matches_baseline": true,
+      "ses_sha256": "fbd9323e009e3a0591e79858c4e69dce3fa22ff7af5ef5e4747190166c1135fd",
+      "window_cores": 108,
+      "bare_board_proofs": 97,
+      "no_core": 3,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 97,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 146,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {
+        "same_part_pad": 97
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "lvds_converter_dualclk",
+      "routed": 54,
+      "connections": 54,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 17,
+      "track_mm": 431.8,
+      "routing_expansions": 1547820,
+      "baseline_expansions": 1547820,
+      "matches_baseline": true,
+      "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "orangecrab_ext_pll",
+      "routed": 542,
+      "connections": 735,
+      "open": 193,
+      "new_drc": 0,
+      "vias": 124,
+      "track_mm": 1443.3,
+      "routing_expansions": 220168196,
+      "baseline_expansions": 220168196,
+      "matches_baseline": true,
+      "ses_sha256": "7ca782a2bc152740fad7b0b41170cbd44c590e0d76c83f3fc89808faee7f6b73",
+      "window_cores": 87,
+      "bare_board_proofs": 102,
+      "no_core": 4,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 101,
+        "other_part_pad": 6,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 142,
+        "other_part_pad": 7,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {
+        "other_part_pad": 1,
+        "other_part_pad+same_part_pad": 5,
+        "same_part_pad": 96
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_csi_underpad_diff",
+      "routed": 4,
+      "connections": 4,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 3,
+      "track_mm": 74.2,
+      "routing_expansions": 1511886,
+      "baseline_expansions": 1511886,
+      "matches_baseline": true,
+      "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_diffpair_escape",
+      "routed": 1,
+      "connections": 1,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 0,
+      "track_mm": 0.3,
+      "routing_expansions": 4,
+      "baseline_expansions": 4,
+      "matches_baseline": true,
+      "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_interior_pads",
+      "routed": 3,
+      "connections": 3,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 0,
+      "track_mm": 1.4,
+      "routing_expansions": 38,
+      "baseline_expansions": 38,
+      "matches_baseline": true,
+      "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_underpad_coupling",
+      "routed": 0,
+      "connections": 0,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 0,
+      "track_mm": 0.0,
+      "routing_expansions": 0,
+      "baseline_expansions": 0,
+      "matches_baseline": true,
+      "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "rp2350_fpga_eensy_prePlane",
+      "routed": 179,
+      "connections": 227,
+      "open": 48,
+      "new_drc": 0,
+      "vias": 79,
+      "track_mm": 756.8,
+      "routing_expansions": 98788999,
+      "baseline_expansions": 98788999,
+      "matches_baseline": true,
+      "ses_sha256": "9ff038b650e48df0c6aa7662ae190887201266781bfc398ff1e46b6503ff77e3",
+      "window_cores": 19,
+      "bare_board_proofs": 7,
+      "no_core": 22,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 7,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 7,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {
+        "other_part_pad": 7
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "sonde_u",
+      "routed": 66,
+      "connections": 66,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 3,
+      "track_mm": 527.7,
+      "routing_expansions": 1221785,
+      "baseline_expansions": 1221785,
+      "matches_baseline": true,
+      "ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "splitflap_driver",
+      "routed": 201,
+      "connections": 201,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 96,
+      "track_mm": 2530.4,
+      "routing_expansions": 9764432,
+      "baseline_expansions": 9764432,
+      "matches_baseline": true,
+      "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "tigard",
+      "routed": 290,
+      "connections": 290,
+      "open": 0,
+      "new_drc": 0,
+      "vias": 108,
+      "track_mm": 1614.6,
+      "routing_expansions": 16395620,
+      "baseline_expansions": 16395620,
+      "matches_baseline": true,
+      "ses_sha256": "a26b68f943d12bbf723114031805f5ef75244ea01e19ad17c87477c95319e4ff",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 0,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    },
+    {
+      "suite": "krt",
+      "board": "ulx3s",
+      "routed": 689,
+      "connections": 827,
+      "open": 138,
+      "new_drc": 0,
+      "vias": 256,
+      "track_mm": 4227.6,
+      "routing_expansions": 502891487,
+      "baseline_expansions": 502891487,
+      "matches_baseline": true,
+      "ses_sha256": "745fce1b28c2aacff84438bca38080a45307a87834473d4304c2a61ac4bbbcc5",
+      "window_cores": 129,
+      "bare_board_proofs": 6,
+      "no_core": 3,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 5,
+        "other_part_pad": 1,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 5,
+        "other_part_pad": 1,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {
+        "other_part_pad": 1,
+        "same_part_pad": 5
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "watchy",
+      "routed": 178,
+      "connections": 192,
+      "open": 14,
+      "new_drc": 0,
+      "vias": 73,
+      "track_mm": 688.1,
+      "routing_expansions": 7190299,
+      "baseline_expansions": 7190299,
+      "matches_baseline": true,
+      "ses_sha256": "64d6bf344161a81657399b3a80d5f8f552380d3d2494dfc4e6625cc21ae87b16",
+      "window_cores": 0,
+      "bare_board_proofs": 0,
+      "no_core": 14,
+      "missing_scoped_core": 0,
+      "bare_board_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_objects_by_class": {
+        "same_part_pad": 0,
+        "other_part_pad": 0,
+        "keepout": 0,
+        "hole": 0,
+        "board_edge": 0,
+        "via_rule": 0,
+        "layer_limit": 0
+      },
+      "bare_board_combinations": {}
+    }
+  ],
+  "proofs": [
+    {
+      "board": "glasgow_revC",
+      "edge": "1",
+      "net": "/SCL",
+      "pad": "U30-H9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-J10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "2",
+      "net": "/SDA",
+      "pad": "U30-J8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-K9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "5",
+      "net": "+3V3",
+      "pad": "U30-D6",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-C6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "3",
+      "net": "+3V3",
+      "pad": "U30-F8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via",
+        "pour"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "3",
+      "net": "+3V3",
+      "pad": "U30-H6",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-G6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via",
+        "pour"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "6",
+      "net": "/IO_Banks/U5",
+      "pad": "U30-E8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-F9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "7",
+      "net": "/CLKREF",
+      "pad": "U30-D5",
+      "obstacle_classes": [
+        "other_part_pad",
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "C77-2",
+        "U30-E5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "8",
+      "net": "/RD",
+      "pad": "U30-J5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-K4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "9",
+      "net": "/WR",
+      "pad": "U30-J4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-K4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "10",
+      "net": "/CLKIF",
+      "pad": "U30-K6",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-L7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "11",
+      "net": "/D2",
+      "pad": "U30-J9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-K9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "12",
+      "net": "/D3",
+      "pad": "U30-K10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-L11"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "14",
+      "net": "/FLAGB",
+      "pad": "U30-K5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-L6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "19",
+      "net": "/IO_Banks/U2",
+      "pad": "U30-G8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-H7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "24",
+      "net": "/IO_Banks/DA2",
+      "pad": "U30-D7",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-C7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "26",
+      "net": "/IO_Banks/QA4",
+      "pad": "RN8-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-A4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "27",
+      "net": "/IO_Banks/Z1_N",
+      "pad": "J5-38",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-D2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "28",
+      "net": "/IO_Banks/Z1_P",
+      "pad": "J5-40",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-B3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "30",
+      "net": "/GNDPLL1",
+      "pad": "C80-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-B5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "29",
+      "net": "/GNDPLL1",
+      "pad": "C79-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-B5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "33",
+      "net": "/VCCPLL1",
+      "pad": "R32-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-B7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "32",
+      "net": "/VCCPLL1",
+      "pad": "C80-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-B7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "31",
+      "net": "/VCCPLL1",
+      "pad": "C79-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-B7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "37",
+      "net": "/IO_Banks/Z4_N",
+      "pad": "J5-34",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "49",
+      "net": "+1V2",
+      "pad": "U30-D8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "46",
+      "net": "+1V2",
+      "pad": "U30-H4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "45",
+      "net": "+1V2",
+      "pad": "U30-H8",
+      "obstacle_classes": [
+        "other_part_pad",
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "C18-2",
+        "C23-2",
+        "U30-G7",
+        "U30-G8",
+        "U30-G9",
+        "U30-H7",
+        "U30-H9",
+        "U30-J7",
+        "U30-J8",
+        "U30-J9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "41",
+      "net": "+1V2",
+      "pad": "TP2-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "38",
+      "net": "+1V2",
+      "pad": "U36-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "38",
+      "net": "+1V2",
+      "pad": "U36-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "39",
+      "net": "+1V2",
+      "pad": "C27-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "50",
+      "net": "+1V2",
+      "pad": "C77-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "43",
+      "net": "+1V2",
+      "pad": "C18-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "44",
+      "net": "+1V2",
+      "pad": "R31-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "48",
+      "net": "+1V2",
+      "pad": "C24-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "52",
+      "net": "+1V2",
+      "pad": "R32-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "45",
+      "net": "+1V2",
+      "pad": "C25-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "40",
+      "net": "+1V2",
+      "pad": "TP17-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "41",
+      "net": "+1V2",
+      "pad": "C14-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "53",
+      "net": "/IO_Banks/Z5_N",
+      "pad": "J5-26",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-F2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "54",
+      "net": "/IO_Banks/VIO_AUX",
+      "pad": "U30-G4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-F4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "57",
+      "net": "/IO_Banks/VIO_AUX",
+      "pad": "J5-44",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C24-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "56",
+      "net": "/IO_Banks/VIO_AUX",
+      "pad": "C92-1",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C24-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "55",
+      "net": "/IO_Banks/VIO_AUX",
+      "pad": "C33-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-E5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "60",
+      "net": "/IO_Banks/Z7_P",
+      "pad": "J5-22",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-G3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "61",
+      "net": "/IO_Banks/U1",
+      "pad": "R11-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-H10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "64",
+      "net": "/VCCPLL0",
+      "pad": "C78-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-K5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "63",
+      "net": "/VCCPLL0",
+      "pad": "R31-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-K7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": "63",
+      "net": "/VCCPLL0",
+      "pad": "C76-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U30-K7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "204",
+      "net": "/fpga_ddr/VDD1",
+      "pad": "U1-G4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-G3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "200",
+      "net": "/fpga_ddr/VDD1",
+      "pad": "U1-G9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-F8"
+      ],
+      "item227_cause": "fine-pitch",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "202",
+      "net": "/fpga_ddr/VDD1",
+      "pad": "U1-T4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "201",
+      "net": "/fpga_ddr/VDD1",
+      "pad": "U1-T9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R8"
+      ],
+      "item227_cause": "fine-pitch",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "190",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-AA5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "187",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-AA8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "183",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-AA10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA11",
+        "U1-AA9",
+        "U1-AB10",
+        "U1-AB11",
+        "U1-AB9",
+        "U1-Y10",
+        "U1-Y11",
+        "U1-Y9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "195",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-B3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA2",
+        "U1-AA4",
+        "U1-AB2",
+        "U1-AB3",
+        "U1-AB4",
+        "U1-Y2",
+        "U1-Y3",
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "194",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-B5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "186",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-B8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "182",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-B10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA2",
+        "U1-AA4",
+        "U1-AB2",
+        "U1-AB3",
+        "U1-AB4",
+        "U1-Y2",
+        "U1-Y3",
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "199",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-D1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "192",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-D5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "184",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-D8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "182",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-D12",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "192",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-F3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA2",
+        "U1-AA4",
+        "U1-AB2",
+        "U1-AB3",
+        "U1-AB4",
+        "U1-Y2",
+        "U1-Y3",
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "185",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-F10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA2",
+        "U1-AA4",
+        "U1-AB2",
+        "U1-AB3",
+        "U1-AB4",
+        "U1-Y2",
+        "U1-Y3",
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "197",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-U3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-T2",
+        "U1-T3",
+        "U1-T4",
+        "U1-U2",
+        "U1-U4",
+        "U1-V2",
+        "U1-V3",
+        "U1-V4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "181",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-U10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-T10",
+        "U1-T11",
+        "U1-T9",
+        "U1-U11",
+        "U1-U9",
+        "U1-V10",
+        "U1-V11",
+        "U1-V9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "198",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-W1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "191",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-W5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "188",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-W8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "181",
+      "net": "/fpga_ddr/VDDQ",
+      "pad": "U1-W12",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "141",
+      "net": "Net-(U2A-DATA_21)",
+      "pad": "U2-65",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U2-66"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via",
+        "partial-via"
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "85",
+      "net": "Net-(U2A-DATA_19)",
+      "pad": "U2-63",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U2-64"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "narrow-track",
+        "small-via",
+        "partial-via"
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "151",
+      "net": "Net-(U2A-DATA_24)",
+      "pad": "U2-69",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U2-68"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "158",
+      "net": "Net-(U2A-DATA_23)",
+      "pad": "U2-67",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U2-68"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "free-angle",
+        "narrow-track",
+        "small-via",
+        "partial-via"
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "146",
+      "net": "Net-(U2A-DATA_26)",
+      "pad": "U2-71",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U2-72"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "free-angle",
+        "narrow-track",
+        "small-via",
+        "partial-via"
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "113",
+      "net": "Net-(U1A-DQ0_B)",
+      "pad": "U1-AA2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "86",
+      "net": "Net-(U1A-DQ13_B)",
+      "pad": "U1-V9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-W8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "108",
+      "net": "Net-(U1A-DQ1_A)",
+      "pad": "U1-C2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-B1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "107",
+      "net": "Net-(U1A-DQ0_A)",
+      "pad": "U1-B2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-A1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "124",
+      "net": "Net-(U1A-DQ10_B)",
+      "pad": "U1-V11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-V10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "94",
+      "net": "Net-(U1A-DQ1_B)",
+      "pad": "U1-Y2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-W1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "92",
+      "net": "Net-(U1A-DQ5_B)",
+      "pad": "U1-V4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-V3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "125",
+      "net": "Net-(U1A-DQ6_B)",
+      "pad": "U1-Y4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "100",
+      "net": "Net-(U1A-DQ15_A)",
+      "pad": "U1-B9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-C8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "116",
+      "net": "Net-(U1A-DQ12_A)",
+      "pad": "U1-F9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-G8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "134",
+      "net": "Net-(U1A-DQ9_A)",
+      "pad": "U1-C11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-C10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "132",
+      "net": "Net-(U1A-DQ14_A)",
+      "pad": "U1-C9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-D8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "105",
+      "net": "Net-(U1A-DQ2_A)",
+      "pad": "U1-E2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-D1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "90",
+      "net": "Net-(U1A-DQ11_B)",
+      "pad": "U1-U11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-U10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "106",
+      "net": "Net-(U1A-DQ7_A)",
+      "pad": "U1-B4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-A3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "137",
+      "net": "Net-(U1A-DQS0_c_A)",
+      "pad": "U1-E3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-E2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "138",
+      "net": "Net-(U1A-DQ6_A)",
+      "pad": "U1-C4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-C3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "93",
+      "net": "Net-(U1A-DMI0_B)",
+      "pad": "U1-Y3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "103",
+      "net": "Net-(U1A-DQ8_A)",
+      "pad": "U1-B11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-B10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "110",
+      "net": "Net-(U1A-DQS1_t_B)",
+      "pad": "U1-W10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-W9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "136",
+      "net": "Net-(U1A-DQ3_A)",
+      "pad": "U1-F2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-E1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "112",
+      "net": "Net-(U1A-DQS0_t_B)",
+      "pad": "U1-W3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-W2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "121",
+      "net": "Net-(U1A-DMI0_A)",
+      "pad": "U1-C3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-C2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "135",
+      "net": "Net-(U1A-DQ11_A)",
+      "pad": "U1-F11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-F10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "95",
+      "net": "Net-(U1A-DQ3_B)",
+      "pad": "U1-U2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-T1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "122",
+      "net": "Net-(U1A-DQ15_B)",
+      "pad": "U1-AA9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AB8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "88",
+      "net": "Net-(U1A-DMI1_B)",
+      "pad": "U1-Y10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "123",
+      "net": "Net-(U1A-DQS1_c_B)",
+      "pad": "U1-V10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-V9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "126",
+      "net": "Net-(U1A-DQ4_B)",
+      "pad": "U1-U4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-U3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "91",
+      "net": "Net-(U1A-DQ7_B)",
+      "pad": "U1-AA4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "104",
+      "net": "Net-(U1A-DQ10_A)",
+      "pad": "U1-E11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-E10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "119",
+      "net": "Net-(U1A-DQ4_A)",
+      "pad": "U1-F4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-F3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "172",
+      "net": "Net-(U1B-CS0_A)",
+      "pad": "U1-H4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-H3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "87",
+      "net": "Net-(U1A-DQ14_B)",
+      "pad": "U1-Y9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "111",
+      "net": "Net-(U1A-DQ8_B)",
+      "pad": "U1-AA11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-AA10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "127",
+      "net": "Net-(U1A-DQS0_c_B)",
+      "pad": "U1-V3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-V2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "101",
+      "net": "Net-(U1A-DQ13_A)",
+      "pad": "U1-E9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-F8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "128",
+      "net": "Net-(U1A-DQ2_B)",
+      "pad": "U1-V2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-U1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "102",
+      "net": "Net-(U1A-DMI1_A)",
+      "pad": "U1-C10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-C9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "89",
+      "net": "Net-(U1A-DQ9_B)",
+      "pad": "U1-Y11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-Y10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "120",
+      "net": "Net-(U1A-DQS0_t_A)",
+      "pad": "U1-D3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-D2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "133",
+      "net": "Net-(U1A-DQS1_c_A)",
+      "pad": "U1-E10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-E9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "109",
+      "net": "Net-(U1A-DQ12_B)",
+      "pad": "U1-U9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-V8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "118",
+      "net": "Net-(U1A-DQ5_A)",
+      "pad": "U1-E4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-E3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "117",
+      "net": "Net-(U1A-DQS1_t_A)",
+      "pad": "U1-D10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-D9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "4",
+      "net": "GND",
+      "pad": "U1-G3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-H3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "2",
+      "net": "GND",
+      "pad": "U1-G10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-H10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "3",
+      "net": "GND",
+      "pad": "U1-T3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "1",
+      "net": "GND",
+      "pad": "U1-T10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "pads on different designer nets",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "207",
+      "net": "Net-(U1B-ODT_CA_A)",
+      "pad": "R3-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-F2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "208",
+      "net": "Net-(U1B-ODT_CA_B)",
+      "pad": "R4-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "168",
+      "net": "Net-(U1B-CA5_A)",
+      "pad": "U1-J11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-K10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "169",
+      "net": "Net-(U1B-CA5_A)",
+      "pad": "U1-P11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-P10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "98",
+      "net": "Net-(U1B-CKE0_A)",
+      "pad": "U1-J4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-K3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "98",
+      "net": "Net-(U1B-CKE0_A)",
+      "pad": "U1-P4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-N3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "131",
+      "net": "Net-(U1B-RESET_n)",
+      "pad": "U1-T11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-T10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "163",
+      "net": "Net-(U1B-CA4_A)",
+      "pad": "U1-H11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-H10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "164",
+      "net": "Net-(U1B-CA4_A)",
+      "pad": "U1-R11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "129",
+      "net": "Net-(U1B-CA0_A)",
+      "pad": "U1-H2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-J1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "130",
+      "net": "Net-(U1B-CA0_A)",
+      "pad": "U1-R2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-P1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "96",
+      "net": "Net-(U1B-CA1_A)",
+      "pad": "U1-J2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-K1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "97",
+      "net": "Net-(U1B-CA1_A)",
+      "pad": "U1-P2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-N1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "165",
+      "net": "Net-(U1B-CA3_A)",
+      "pad": "U1-H10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-H9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "166",
+      "net": "Net-(U1B-CA3_A)",
+      "pad": "U1-R10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "170",
+      "net": "Net-(U1B-CA2_A)",
+      "pad": "U1-H9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-J8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "171",
+      "net": "Net-(U1B-CA2_A)",
+      "pad": "U1-R9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "167",
+      "net": "Net-(U1B-CS0_B)",
+      "pad": "U1-R4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-R3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "114",
+      "net": "Net-(U1B-CK_c_A)",
+      "pad": "U1-J9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-K8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": "114",
+      "net": "Net-(U1B-CK_c_A)",
+      "pad": "U1-P9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-N8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "3",
+      "net": "RAM_D12",
+      "pad": "U3-J16",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-J17",
+        "U3-J18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "10",
+      "net": "GND",
+      "pad": "U3-B3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-B4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "9",
+      "net": "GND",
+      "pad": "U3-B16",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-B15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via",
+        "pour"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "7",
+      "net": "GND",
+      "pad": "U3-G2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-G1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "8",
+      "net": "GND",
+      "pad": "U3-G17",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-G18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "6",
+      "net": "GND",
+      "pad": "U3-L2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-L1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "5",
+      "net": "GND",
+      "pad": "U3-T16",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-T15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "4",
+      "net": "GND",
+      "pad": "U3-U14",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-U15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "15",
+      "net": "RAM_LDQS-",
+      "pad": "U3-H17",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-H18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "16",
+      "net": "RAM_D14",
+      "pad": "U3-H16",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F16",
+        "U3-G16"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "20",
+      "net": "RAM_D10",
+      "pad": "U3-G15",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "23",
+      "net": "RAM_D0",
+      "pad": "U3-C17",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-C18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "24",
+      "net": "RAM_LDM",
+      "pad": "U3-G16",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F16"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "25",
+      "net": "RAM_D2",
+      "pad": "U3-B17",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A17"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "28",
+      "net": "RAM_D3",
+      "pad": "U3-C16",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-C15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "34",
+      "net": "ECP5_VREF",
+      "pad": "U4-M8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U4-L9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "30",
+      "net": "ECP5_VREF",
+      "pad": "U3-H15",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F15",
+        "U3-G15"
+      ],
+      "item227_cause": "fine-pitch",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "40",
+      "net": "RAM_RAS#",
+      "pad": "U3-C12",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-C13"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "47",
+      "net": "RAM_WE#",
+      "pad": "U3-B12",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A12"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "52",
+      "net": "RAM_A15",
+      "pad": "U3-C7",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-C6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "60",
+      "net": "RAM_BA1",
+      "pad": "U3-B7",
+      "obstacle_classes": [
+        "other_part_pad",
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "C59-2",
+        "U3-A7",
+        "U3-B6",
+        "U3-B8",
+        "U3-C7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "61",
+      "net": "RAM_BA1",
+      "pad": "RN4-7",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U4-M9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "65",
+      "net": "RAM_A4",
+      "pad": "U3-A4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U4-P9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "66",
+      "net": "RAM_A4",
+      "pad": "RN1-7",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U4-R8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "67",
+      "net": "RAM_A7",
+      "pad": "U3-B2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "68",
+      "net": "RAM_A11",
+      "pad": "U3-C2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-C1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "69",
+      "net": "RAM_A6",
+      "pad": "U3-C3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-C4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "70",
+      "net": "RAM_A6",
+      "pad": "RN1-6",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "fixed_copper#0"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "80",
+      "net": "P1.35V",
+      "pad": "U3-G5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E5",
+        "U3-F5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "83",
+      "net": "P1.35V",
+      "pad": "U3-G14",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F14",
+        "U3-F15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "80",
+      "net": "P1.35V",
+      "pad": "U3-H5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E5",
+        "U3-F5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "79",
+      "net": "P1.35V",
+      "pad": "U3-H14",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F14",
+        "U3-F15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "76",
+      "net": "P1.35V",
+      "pad": "U3-K15",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "77",
+      "net": "P1.35V",
+      "pad": "U3-K16",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "78",
+      "net": "P1.35V",
+      "pad": "U3-K17",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "75",
+      "net": "P1.35V",
+      "pad": "U3-M14",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-N15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "74",
+      "net": "P1.35V",
+      "pad": "U3-N14",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-N15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "88",
+      "net": "P3.3V",
+      "pad": "U3-D7",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-D6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "89",
+      "net": "P3.3V",
+      "pad": "U3-D12",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-D13"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "87",
+      "net": "P3.3V",
+      "pad": "U3-M5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-P5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "85",
+      "net": "P3.3V",
+      "pad": "U3-N5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-P5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "86",
+      "net": "P3.3V",
+      "pad": "U3-N13",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-N14"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "108",
+      "net": "P1.1V",
+      "pad": "U3-D8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E10",
+        "U3-E11"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "109",
+      "net": "P1.1V",
+      "pad": "U3-D9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E10",
+        "U3-E11"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "110",
+      "net": "P1.1V",
+      "pad": "U3-D10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E10",
+        "U3-E11"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "111",
+      "net": "P1.1V",
+      "pad": "U3-D11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E10",
+        "U3-E11"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "101",
+      "net": "P1.1V",
+      "pad": "U3-J4",
+      "obstacle_classes": [
+        "other_part_pad",
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "C65-2",
+        "U3-K4",
+        "U3-K5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "102",
+      "net": "P1.1V",
+      "pad": "U3-J5",
+      "obstacle_classes": [
+        "other_part_pad",
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "C65-2",
+        "U3-K4",
+        "U3-K5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "104",
+      "net": "P1.1V",
+      "pad": "U3-J14",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-H14",
+        "U3-H15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "104",
+      "net": "P1.1V",
+      "pad": "U3-J15",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-H14",
+        "U3-H15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "none"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "100",
+      "net": "P1.1V",
+      "pad": "U3-M4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-N4"
+      ],
+      "item227_cause": "fine-pitch",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "98",
+      "net": "P1.1V",
+      "pad": "U3-M15",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-N15"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "113",
+      "net": "IO_10",
+      "pad": "J1-7",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A8"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "114",
+      "net": "IO_6",
+      "pad": "J1-9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "115",
+      "net": "IO_5",
+      "pad": "J1-10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "116",
+      "net": "IO_9",
+      "pad": "J1-8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-C6",
+        "U3-C7"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "117",
+      "net": "IO_SCL",
+      "pad": "J1-11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A9",
+        "U3-B9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "118",
+      "net": "IO_SDA",
+      "pad": "J1-12",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-A10",
+        "U3-B10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "128",
+      "net": "P2.5V",
+      "pad": "U3-E13",
+      "obstacle_classes": [
+        "other_part_pad",
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "C55-2",
+        "U3-D13",
+        "U3-E12",
+        "U3-E14",
+        "U3-F13"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "125",
+      "net": "P2.5V",
+      "pad": "U3-N6",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-M6",
+        "U3-N5",
+        "U3-N7",
+        "U3-P6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "123",
+      "net": "P2.5V",
+      "pad": "U3-P13",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-D6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "119",
+      "net": "P2.5V",
+      "pad": "C47-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-D6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "119",
+      "net": "P2.5V",
+      "pad": "U10-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-D6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "126",
+      "net": "P2.5V",
+      "pad": "C49-1",
+      "obstacle_classes": [
+        "other_part_pad",
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "C68-1",
+        "C68-2",
+        "U3-D6",
+        "U3-E5",
+        "U3-E7",
+        "U3-F6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "122",
+      "net": "P2.5V",
+      "pad": "C51-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "121",
+      "net": "P2.5V",
+      "pad": "C53-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "124",
+      "net": "P2.5V",
+      "pad": "TP30-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-E5"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "129",
+      "net": "P2.5V",
+      "pad": "C55-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-D6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "120",
+      "net": "P2.5V",
+      "pad": "U9-18",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-D6"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "136",
+      "net": "ADC_SENSE_LO",
+      "pad": "RN9-5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "137",
+      "net": "ADC_SENSE_LO",
+      "pad": "RN9-6",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "free-angle",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "138",
+      "net": "ADC_SENSE_LO",
+      "pad": "C28-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "139",
+      "net": "IO_A4",
+      "pad": "R6-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "141",
+      "net": "IO_12",
+      "pad": "J1-5",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-H1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "142",
+      "net": "ADC_SENSE_HI",
+      "pad": "RN9-7",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-H1",
+        "U3-H2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "143",
+      "net": "ADC_SENSE_HI",
+      "pad": "RN9-8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-H1",
+        "U3-H2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "144",
+      "net": "IO_A3",
+      "pad": "RN10-4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-F4",
+        "U3-G4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "145",
+      "net": "IO_13",
+      "pad": "J1-4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-J1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "146",
+      "net": "LED_B",
+      "pad": "R24-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-J1",
+        "U3-J2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "148",
+      "net": "USER_BUTTON",
+      "pad": "C76-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-J18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "150",
+      "net": "USER_BUTTON",
+      "pad": "R4-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-J18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "147",
+      "net": "USER_BUTTON",
+      "pad": "SW1-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-J18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "149",
+      "net": "USER_BUTTON",
+      "pad": "SW1-2@1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-J18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "152",
+      "net": "SD0_CMD",
+      "pad": "RN7-3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "152",
+      "net": "SD0_CMD",
+      "pad": "J4-3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "154",
+      "net": "SD0_DAT1",
+      "pad": "RN7-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K1",
+        "U3-K2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "154",
+      "net": "SD0_DAT1",
+      "pad": "J4-8",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K1",
+        "U3-K2"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "156",
+      "net": "LED_R",
+      "pad": "R22-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-K3",
+        "U3-L3",
+        "U3-L4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "157",
+      "net": "SD0_DAT2",
+      "pad": "RN7-4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-M3",
+        "U3-N3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "157",
+      "net": "SD0_DAT2",
+      "pad": "J4-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-M3",
+        "U3-N3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "159",
+      "net": "IO_A0",
+      "pad": "RN10-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-M4",
+        "U3-N4"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "161",
+      "net": "USB_D-",
+      "pad": "R29-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-M1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "162",
+      "net": "LED_G",
+      "pad": "R23-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-N3"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "163",
+      "net": "EXT_PLL+",
+      "pad": "TP19-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-N16"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "164",
+      "net": "EXT_PLL-",
+      "pad": "TP20-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-M18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "176",
+      "net": "IO_A5",
+      "pad": "R3-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-T18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "178",
+      "net": "JTAG_TCK",
+      "pad": "J6-4",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-V13"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "179",
+      "net": "JTAG_TCK",
+      "pad": "R27-2",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-V13"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "181",
+      "net": "SPI_CONFIG_SCK",
+      "pad": "U6-6",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-V16"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "180",
+      "net": "SPI_CONFIG_SCK",
+      "pad": "R31-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-V16"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "182",
+      "net": "SPI_CONFIG_SS",
+      "pad": "U6-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-U18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": "182",
+      "net": "SPI_CONFIG_SS",
+      "pad": "R30-1",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U3-U18"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "edge": "6",
+      "net": "GND",
+      "pad": "U2-A6",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C22-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "not joined on the designer board",
+      "item227_classes": []
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "edge": "8",
+      "net": "+1V1",
+      "pad": "U7-3",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C26-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "edge": "15",
+      "net": "/T8F49I2X/PIN.18",
+      "pad": "U8-25@1",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C16-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "edge": "18",
+      "net": "/T8F49I2X/PIN.6",
+      "pad": "U8-8",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C23-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "edge": "19",
+      "net": "/T8F49I2X/PIN.6",
+      "pad": "RN1-3",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C23-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "edge": "23",
+      "net": "/T8F49I2X/PIN.5",
+      "pad": "U8-7",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C23-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "edge": "24",
+      "net": "/T8F49I2X/PIN.5",
+      "pad": "RN1-4",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C23-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "edge": "11",
+      "net": "GN2",
+      "pad": "J1-9",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-A9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "edge": "12",
+      "net": "GP0",
+      "pad": "J1-6",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-A10"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "edge": "24",
+      "net": "GN3",
+      "pad": "J1-11",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-B9"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "edge": "25",
+      "net": "GN0",
+      "pad": "J1-5",
+      "obstacle_classes": [
+        "other_part_pad"
+      ],
+      "obstacle_ids": [
+        "C19-1"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "edge": "110",
+      "net": "GP16",
+      "pad": "J2-10",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-P17"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track"
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "edge": "109",
+      "net": "GP16",
+      "pad": "U8-3",
+      "obstacle_classes": [
+        "same_part_pad"
+      ],
+      "obstacle_ids": [
+        "U1-P17"
+      ],
+      "item227_cause": "boxed-in",
+      "item227_result": "path",
+      "item227_classes": [
+        "off-grid",
+        "narrow-track",
+        "small-via"
+      ]
+    }
+  ]
+}
