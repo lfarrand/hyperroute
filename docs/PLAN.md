@@ -2980,7 +2980,7 @@ item's work can be done on a cloud machine.
 | 239 | Make the free-angle geometry tests exact and stable in order | CI | exact_geometry, tests | 143 | done 2026-12-22 |
 | 240 | Measure how many open connections a free-angle path can close | CI, PC | tools/gridless_window_replay.py, unrouted_explain, bench sweeps | 227, 239 | open |
 | 241 | Try free-angle repair for one open connection in a bounded window | VM, PC, Lee | router_repair, exact_copper, verify | 240 | open |
-| 242 | Shorten complete routes with a taut path in a rule-aware corridor | VM, PC | smooth, router_cleanup, verify | 139, 239 | open |
+| 242 | Shorten complete routes with a taut path in a rule-aware corridor | VM, PC | smooth, router_cleanup, verify | 139, 239 | done 2026-12-25 |
 | 243 | Offer arc fillets as a checked output option | CI, VM | smooth, kicad_pcb, tests | 242, 315 | open |
 | 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | open |
 | 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | open |
@@ -3429,7 +3429,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 241 -->
     - **241** Try free-angle repair for one open connection in a bounded window (follows 240).
     <!-- 242 -->
-    - **242** Shorten complete routes with a taut path in a rule-aware corridor (follows 139, 239).
     <!-- 243 -->
     - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->
@@ -3877,7 +3876,6 @@ flowchart LR
     %% 241
     i241["241 Try free-angle repair for one open connection in a bounded window"]
     %% 242
-    i242["242 Shorten complete routes with a taut path in a rule-aware corridor"]
     %% 243
     i243["243 Offer arc fillets as a checked output option"]
     %% 244
@@ -4301,7 +4299,6 @@ flowchart LR
   %% 242 follows 139
   %% 242 follows 239
   %% 243 follows 242
-  i242 --> i243
   %% 243 follows 315
   %% 244 follows 239
   %% 245 follows 131
@@ -15720,7 +15717,17 @@ It is useful only if item 240 finds connections that need a free angle.
 
 ### 242. Shorten complete routes with a taut path in a rule-aware corridor
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** Added opt-in `--taut-corridor` (`taut_corridor_shorten()` in `src/smooth.cpp`, declared in `include/kr/route_tidy.hpp`, wired after verification in `src/router.cpp` and `src/cli.cpp`).
+The pass uses `kr::exact` (item 239) for integer winding-number corridor homotopy, self-crossing checks and candidate order, and `collect_protected_intent()` / `route_tidy_connectivity_preserved()` (item 139) to protect matched lengths, differential pairs, bus-guided nets, policy nets and locked or teardrop copper.
+Every candidate vertex is quantized to session resolution before clearance, connectivity and `verify_routes()` checks; any rejected net restores its copper byte for byte.
+
+On all 15 complete boards of the 29-board benchmark suite with KiCad 10.0.9 DRC ([sweep record](../bench/sweeps/2026-12-25_item242-taut-corridor/README.md), PC in use, zero wall-clock speed claims):
+- Total track length decreased by **3.44%** (`20,526.900 mm` to `19,821.709 mm`, `-705.191 mm`; KiCad import `20,526.9 mm` to `19,821.9 mm`, `-3.43%`), passing the 2% Kill criterion.
+- Segments decreased from `5,842` to `4,541` (`-22.27%`), bends decreased from `3,360` to `1,976` (`-41.19%`), and vias stayed at `631`.
+- Routed connections stayed `1,701 / 1,701` with **0 new KiCad 10.0.9 DRC violations** on every board, and 12 differential-pair nets stayed untouched.
+- `1` and `4` threads gave identical `.ses` hashes on `pic_programmer` and `splitflap_driver`. Default routing (with `--taut-corridor` off) is unchanged.
 
 **Why.** The report notes that a taut path in a corridor is the shortest path there. It found no gain measured on a PCB.
 The change is to quality only. It cannot close a connection.

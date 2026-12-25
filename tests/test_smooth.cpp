@@ -8,6 +8,7 @@
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/route_tidy.hpp"
 #include "kr/router.hpp"
 #include "kr/sexpr.hpp"
 #include "obstacles.hpp"
@@ -679,4 +680,157 @@ TEST_CASE("copper audit: counts every column accurately on synthetic boards", "[
     const CopperAudit a_triple = detail::audit_copper(cb, cr, o);
     CHECK(a_triple.close_run_mm > 13.5);
     CHECK(a_triple.close_run_mm < 14.5);
+}
+
+TEST_CASE("taut-corridor: shortens dogleg and wraps obstacle tautly with exact verification", "[smooth][taut]") {
+    // 1. Unobstructed 45-degree dogleg becomes a single free-angle segment shorter than pull_tight.
+    {
+        BoardSpec s;
+        s.comps = {{"TP1", "P", 2000, 2000}, {"TP1", "Q", 12000, 6000}};
+        s.nets.push_back({"M", {"P-1", "Q-1"}});
+        Board b = read_dsn(make_dsn(s));
+        RouteResult r;
+        r.nets.resize(b.nets.size());
+        const int m = net_index(b, "M");
+        r.nets[static_cast<std::size_t>(m)].wires.push_back(wire({{2000, 2000}, {6000, 6000}, {12000, 6000}}));
+        const double before = length(r.nets[static_cast<std::size_t>(m)].wires[0]);
+        REQUIRE(verify_routes(b, r, opts()).empty());
+        const TautCorridorStats st = taut_corridor_shorten(b, r, opts());
+        CHECK(st.nets_shortened == 1);
+        CHECK(st.length_after_um < before - 500.0);
+        CHECK(r.nets[static_cast<std::size_t>(m)].wires[0].pts.size() == 2);
+        CHECK(verify_routes(b, r, opts()).empty());
+        CHECK(krtest::copper_connected(b, r, m));
+    }
+
+    // 2. Obstacle pad blocking direct chord: pulls taut around pad without jumping across it.
+    {
+        BoardSpec s = spec();
+        s.w = 16000;
+        s.h = 12000;
+        s.comps.push_back({"TP1", "X", 7000, 5000});
+        s.nets.push_back({"OTHER", {"X-1"}});
+        Fixture f(s);
+        // Wide grid detour above pad X at (7000, 5000) (pad radius 800, wire hw 125, clearance 200 + 10 -> ~1135 um).
+        const RoutedWire w0 = wire({{2000, 5000}, {4000, 5000}, {5000, 8500}, {9000, 8500}, {10000, 5000}, {12000, 5000}});
+        f.r.nets[static_cast<std::size_t>(f.n)].wires.push_back(w0);
+        const double before = length(w0);
+        REQUIRE(verify_routes(f.b, f.r, opts()).empty());
+        const TautCorridorStats st = taut_corridor_shorten(f.b, f.r, opts());
+        CHECK(st.nets_shortened == 1);
+        const RoutedWire& after_w = f.r.nets[static_cast<std::size_t>(f.n)].wires[0];
+        CHECK(length(after_w) < before - 500.0);
+        // Must stay on the y > 5000 side of pad X (homotopic corridor preserved).
+        for (std::size_t k = 1; k + 1 < after_w.pts.size(); ++k) CHECK(after_w.pts[k].y > 5000.0);
+        CHECK(verify_routes(f.b, f.r, opts()).empty());
+        CHECK(krtest::copper_connected(f.b, f.r, f.n));
+    }
+}
+
+TEST_CASE("taut-corridor: rejected path restores copper byte for byte", "[smooth][taut]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "P", 2000, 2000}, {"TP1", "Q", 12000, 6000}};
+    s.nets.push_back({"M", {"P-1", "Q-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    const int m = net_index(b, "M");
+    const std::vector<Vec2> orig_pts = {{2000, 2000}, {4500, 4500}, {6000, 6000}, {12000, 6000}};
+    r.nets[static_cast<std::size_t>(m)].wires.push_back(wire(orig_pts));
+    const NetRoute snapshot = r.nets[static_cast<std::size_t>(m)];
+
+    auto always_fail = [](const Board&, const RouteResult&, const RouterOptions&) -> std::vector<Violation> {
+        return {{"synthetic verifier rejection", 0, -1, {0, 0}}};
+    };
+    const TautCorridorStats st = taut_corridor_shorten(b, r, opts(), {}, nullptr, always_fail);
+    CHECK(st.nets_rejected_verifier >= 1);
+    CHECK(st.nets_shortened == 0);
+    REQUIRE(r.nets[static_cast<std::size_t>(m)].wires.size() == snapshot.wires.size());
+    REQUIRE(r.nets[static_cast<std::size_t>(m)].wires[0].pts.size() == snapshot.wires[0].pts.size());
+    for (std::size_t k = 0; k < orig_pts.size(); ++k) {
+        CHECK(r.nets[static_cast<std::size_t>(m)].wires[0].pts[k].x == snapshot.wires[0].pts[k].x);
+        CHECK(r.nets[static_cast<std::size_t>(m)].wires[0].pts[k].y == snapshot.wires[0].pts[k].y);
+    }
+}
+
+TEST_CASE("taut-corridor: leaves matched lengths, differential pairs and protected nets untouched", "[smooth][taut]") {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 16000;
+    s.comps = {
+        {"TP1", "A1", 2000, 2000}, {"TP1", "A2", 12000, 4000},
+        {"TP1", "B1", 2000, 6000}, {"TP1", "B2", 12000, 8000},
+        {"TP1", "C1", 2000, 10000}, {"TP1", "C2", 12000, 12000},
+        {"TP1", "D1", 2000, 14000}, {"TP1", "D2", 12000, 14000},
+    };
+    s.nets = {
+        {"USB_P", {"A1-1", "A2-1"}},
+        {"USB_N", {"B1-1", "B2-1"}},
+        {"DDR_DQ0", {"C1-1", "C2-1"}},
+        {"SENS", {"D1-1", "D2-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    const int n_p = net_index(b, "USB_P");
+    const int n_n = net_index(b, "USB_N");
+    const int n_t = net_index(b, "DDR_DQ0");
+    const int n_l = net_index(b, "SENS");
+    r.nets[static_cast<std::size_t>(n_p)].wires.push_back(wire({{2000, 2000}, {4000, 4000}, {12000, 4000}}));
+    r.nets[static_cast<std::size_t>(n_n)].wires.push_back(wire({{2000, 6000}, {4000, 8000}, {12000, 8000}}));
+    r.nets[static_cast<std::size_t>(n_t)].wires.push_back(wire({{2000, 10000}, {4000, 12000}, {12000, 12000}}));
+    r.nets[static_cast<std::size_t>(n_l)].wires.push_back(wire({{2000, 14000}, {6000, 13000}, {12000, 14000}}));
+    const RouteResult before = r;
+
+    RouterOptions o = opts();
+    o.protected_nets = {"SENS"};
+    ProtectedIntent intent;
+    intent.tuned_net_names.insert("DDR_DQ0");
+
+    const TautCorridorStats st = taut_corridor_shorten(b, r, o, intent);
+    CHECK(st.nets_skipped_protected == 4);
+    CHECK(st.nets_shortened == 0);
+    for (int idx : {n_p, n_n, n_t, n_l}) {
+        const auto u = static_cast<std::size_t>(idx);
+        REQUIRE(r.nets[u].wires.size() == before.nets[u].wires.size());
+        REQUIRE(r.nets[u].wires[0].pts.size() == before.nets[u].wires[0].pts.size());
+        for (std::size_t k = 0; k < before.nets[u].wires[0].pts.size(); ++k) {
+            CHECK(r.nets[u].wires[0].pts[k].x == before.nets[u].wires[0].pts[k].x);
+            CHECK(r.nets[u].wires[0].pts[k].y == before.nets[u].wires[0].pts[k].y);
+        }
+    }
+}
+
+TEST_CASE("taut-corridor: route_board deterministic across thread counts and off by default", "[smooth][taut][router]") {
+    BoardSpec s;
+    s.w = 18000;
+    s.h = 12000;
+    s.comps = {{"TP1", "A", 2000, 2000}, {"TP1", "B", 15000, 7000},
+               {"TP1", "X", 8000, 4500}, {"TP1", "Y", 8000, 9500}};
+    s.nets = {{"N1", {"A-1", "B-1"}}, {"N2", {"X-1", "Y-1"}}};
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions o1 = opts();
+    o1.threads = 1;
+    o1.taut_corridor = true;
+    RouterOptions o4 = o1;
+    o4.threads = 4;
+
+    const RouteResult r1 = route_board(b, o1);
+    const RouteResult r4 = route_board(b, o4);
+    CHECK(verify_routes(b, r1, o1).empty());
+    CHECK(verify_routes(b, r4, o4).empty());
+    CHECK(r1.taut_corridor_report_json == r4.taut_corridor_report_json);
+    CHECK_FALSE(r1.taut_corridor_report_json.empty());
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
+        CHECK(krtest::copper_connected(b, r1, static_cast<int>(ni)));
+        REQUIRE(r1.nets[ni].wires.size() == r4.nets[ni].wires.size());
+        for (std::size_t wi = 0; wi < r1.nets[ni].wires.size(); ++wi) {
+            REQUIRE(r1.nets[ni].wires[wi].pts.size() == r4.nets[ni].wires[wi].pts.size());
+            for (std::size_t k = 0; k < r1.nets[ni].wires[wi].pts.size(); ++k) {
+                CHECK(r1.nets[ni].wires[wi].pts[k].x == r4.nets[ni].wires[wi].pts[k].x);
+                CHECK(r1.nets[ni].wires[wi].pts[k].y == r4.nets[ni].wires[wi].pts[k].y);
+            }
+        }
+    }
 }

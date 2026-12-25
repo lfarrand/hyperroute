@@ -229,6 +229,7 @@ struct RouterOptions {
     double detour_ratio = 3.0;
     int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    bool taut_corridor = false;       // plan item 242: opt-in rule-aware taut-path corridor shortening
     bool route_tidy = false;          // plan item 139: opt-in transactional post-route tidy passes behind ImprovementGate
     // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
@@ -1183,6 +1184,8 @@ struct RouteResult {
     int quiet_zone_violations = 0;
     // Plan item 139: optional transactional post-route tidy JSON report (empty when --route-tidy is off).
     std::string route_tidy_report_json;
+    // Plan item 242: optional rule-aware taut-path corridor shortening JSON report.
+    std::string taut_corridor_report_json;
     // Plan item 115: wide power-net fallback retry telemetry.
     struct PowerWidthFallbackEntry {
         std::string net_name;

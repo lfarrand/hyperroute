@@ -741,6 +741,31 @@ RouteResult GridRouter::run(long long test_budget) {
                 note(res, "detour retry improved " + b_.nets[ni].name);
         }
     }
+    if (opt_.taut_corridor) {
+        phase("taut corridor");
+        progress("taut corridor");
+        RouterOptions taut_opt = raw_opt_;
+        taut_opt.escalation.mode = verify_opt.escalation.mode;
+        ProtectedIntent taut_intent;
+        if (!net_guide_.empty()) {
+            for (std::size_t ni = 0; ni < b_.nets.size() && ni < net_guide_.size(); ++ni) {
+                if (net_guide_[ni] != nullptr) taut_intent.locked_nets.insert(static_cast<int>(ni));
+            }
+        }
+        // The masks refer to the input board. plan_existing already applied them to b_.
+        auto removed_wires = std::exchange(res.fixed_wire_removed, {});
+        auto removed_vias = std::exchange(res.fixed_via_removed, {});
+        auto kept_parts = std::exchange(res.fixed_wire_kept_parts, {});
+        const TautCorridorStats taut_stats = taut_corridor_shorten(b_, res, taut_opt, taut_intent);
+        res.fixed_wire_removed = std::move(removed_wires);
+        res.fixed_via_removed = std::move(removed_vias);
+        res.fixed_wire_kept_parts = std::move(kept_parts);
+        res.taut_corridor_report_json = taut_corridor_report_json(taut_stats);
+        if (taut_stats.wires_shortened > 0) {
+            note(res, "taut-corridor shortened " + std::to_string(taut_stats.wires_shortened) +
+                          " wires on " + std::to_string(taut_stats.nets_shortened) + " nets");
+        }
+    }
     if (opt_.route_tidy) {
         phase("route tidy");
         progress("route tidy");
