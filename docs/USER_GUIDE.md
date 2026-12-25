@@ -4564,6 +4564,30 @@ An unknown pair gives the verdict `incomplete` and exit code 2. This differs fro
 The reader rejects unknown or duplicate keys and impossible values with exit code 64.
 A file that the program cannot open gives exit code 1. Without `--insulation-domains`, the reports omit this section.
 
+#### Surface distance comparison with KiCad 10.0.9
+
+`tools/creepage_kicad_compare.py` and `tests/python/test_creepage_kicad_compare.py` compare HyperRoute's surface distance check against live KiCad 10.0.9 DRC (`kicad-cli pcb drc`).
+Each fixture uses matching `.kicad_dru` creepage rules, `.kicad_pro` `min_groove_width`, and `--insulation-domains` records.
+Each fixture runs in two versions: `10 um` inside the analytical limit (known violation) and `10 um` outside the limit (pass).
+The staggered multi-slot fixture also runs against the `5.0 mm` creepage rule from KiCad issue 24523 (25 runs total).
+HyperRoute produces byte-identical `--audit-json` output at `--threads 1` and `--threads 4` on every run.
+Zero known violations pass in HyperRoute.
+
+| Fixture | Analytical path (mm) | Limit inside / outside (mm) | HyperRoute (in / out) | KiCad 10.0.9 (in / out) | Cause of difference |
+| --- | ---: | ---: | --- | --- | --- |
+| Flat surface (`F.Cu`) | 8.0000 | 8.0100 / 7.9900 | fail (8.0000) / pass | fail (8.0000) / pass | Both tools agree within 1 um. |
+| Rectangular `Edge.Cuts` slot end (2.0 mm wide, `>= 1.0 mm`) | 10.4853 | 10.4953 / 10.4753 | fail (10.4853) / pass | fail (10.4853) / pass | Both tools agree within 1 um. |
+| Oval NPTH slot end (`2.0 x 8.0 mm`, `>= 1.0 mm`) | 10.0961 | 10.1061 / 10.0861 | fail (10.0961) / pass | fail (10.0961) / pass | Both tools agree within 1 um. |
+| Narrow `Edge.Cuts` slot (`0.8 mm < 1.0 mm` minimum width) | 8.0000 | 8.0100 / 7.9900 | fail (8.0000) / pass | **pass** / pass | KiCad 10.0.9 ignores `min_groove_width` unless hidden `EnableCreepageSlot` is set (`m_minGrooveWidth` stays `0`). KiCad measures `10.1723 mm` around the narrow slot and misses the violation. |
+| Narrow oval NPTH slot (`0.8 x 8.0 mm < 1.0 mm` minimum width) | 8.0000 | 8.0100 / 7.9900 | fail (8.0000) / pass | **pass** / pass | Same cause. KiCad 10.0.9 measures `10.0361 mm` around the narrow slot and misses the violation. |
+| Circular NPTH hole (`4.0 mm` diameter, `>= 1.0 mm`) | 8.2570 | 8.2670 / 8.2470 | fail (8.2570) / pass | fail (8.2570) / pass | Both tools agree within 1 um. |
+| Narrow circular NPTH hole (`0.8 mm < 1.0 mm`, `0.4 mm` pads) | 2.6000 | 2.6100 / 2.5900 | fail (2.6000) / pass | **pass** / pass | Same cause. KiCad 10.0.9 routes around the narrow hole instead of bridging across it and misses the violation. |
+| Board-edge wrap-around, opposite faces aligned (`1.6 mm` thick) | 5.6000 | 5.6100 / 5.5900 | fail (5.6000) / pass | **pass** / pass | KiCad 10.0.9 checks creepage one copper layer at a time in 2D and does not check paths across the board edge between `F.Cu` and `B.Cu`. |
+| Board-edge wrap-around, opposite faces offset `6.0 mm` (`1.6 mm` thick) | 6.8819 | 6.8919 / 6.8719 | fail (6.8819) / pass | **pass** / pass | Same cause (per-layer 2D creepage check only in KiCad 10.0.9). |
+| Unplated hole-wall wrap-around between `F.Cu` and `B.Cu` (`1.6 mm` thick) | 7.6000 | 7.6100 / 7.5900 | fail (7.6000) / pass | **pass** / pass | Same cause (per-layer 2D creepage check only in KiCad 10.0.9). |
+| Wide concave `Edge.Cuts` notch (`4.0 mm` wide, `>= 1.0 mm`) | 11.2111 | 11.2211 / 11.2011 | fail (11.2111) / pass | fail (11.2111) / pass | Both tools agree within 1 um. |
+| Staggered multi-NPTH slots (KiCad issue 24523 pattern, `5.0 mm` rule and `±10 um`) | 2.9985 | 5.0000; 3.0085 / 2.9885 | fail (2.9985) / pass | fail (2.9985) / pass | Both tools catch the `3.0 mm` winding path against the `5.0 mm` rule and agree within `1 um`. KiCad issue 24523 affected a `10.99.0` development build and is not present in KiCad 10.0.9. |
+
 ### Limit copper overlap capacitance
 
 Supply net roles and per-pair capacitance limits in a UTF-8 JSON file with `--copper-overlap`, or inside a routing plan under the top-level `"copper_overlap"` key. Use `--copper-overlap` with `--pcb-in`.

@@ -2986,7 +2986,7 @@ item's work can be done on a cloud machine.
 | 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | open |
 | 246 | Record the insulation requirement for each pair of voltage domains | CI | insulation, board_audit, audit_report, cli, tests |  | done 2026-12-23 |
 | 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | done 2026-12-25 |
-| 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | open |
+| 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | done 2026-12-25 |
 | 249 | Use the surface distance check when the router accepts a path | VM, PC, Lee | router_search, obstacles, router_repair | 247 | open |
 | 250 | Record the construction and refuse credit for an unqualified coating | CI | fab_profile_audit, board model, tests | 246 | done 2026-12-25 |
 | 251 | Include conductive hardware and package bodies in the insulation checks | CI | board_audit, assembly_placement_audit, tests | 247 | open |
@@ -3432,7 +3432,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 246 -->
     <!-- 247 -->
     <!-- 248 -->
-    - **248** Compare the surface distance check with KiCad on fixtures at each limit (follows 247).
     <!-- 249 -->
     - **249** Use the surface distance check when the router accepts a path (follows 247).
     <!-- 250 -->
@@ -3853,7 +3852,6 @@ flowchart LR
     %% 246
     %% 247
     %% 248
-    i248["248 Compare the surface distance check with KiCad on fixtures at each limit"]
     %% 249
     i249["249 Use the surface distance check when the router accepts a path"]
     %% 250
@@ -15813,7 +15811,14 @@ A larger clearance radius cannot use a slot and cannot tell a wide slot from a n
 
 ### 248. Compare the surface distance check with KiCad on fixtures at each limit
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** `tools/creepage_kicad_compare.py` and `tests/python/test_creepage_kicad_compare.py` compare HyperRoute's surface distance check against live KiCad 10.0.9 DRC (`kicad-cli pcb drc`) on 12 fixtures (25 runs total: every Item 247 fixture at `10 um` inside and `10 um` outside the analytical limit, plus the staggered multi-NPTH slot pattern from KiCad issue 24523 at `5.0 mm` and `±10 um`):
+- Wired into `tests/CMakeLists.txt` (`python_creepage_kicad_compare`) and `.github/workflows/ci.yml` (`kicad-roundtrip`, `KR_REQUIRE_LIVE=1`), keeping the ten required check names unchanged.
+- HyperRoute catches every known violation (0 false passes), matches every analytical hand distance within `1 um`, and produces byte-identical `--audit-json` output at `--threads 1` and `--threads 4`.
+- Both tools agree within `1 um` on the six qualifying same-layer fixtures (flat surface, rectangular `Edge.Cuts` slot, oval NPTH slot, circular NPTH hole, wide concave board-edge notch, and the staggered multi-NPTH slot pattern of KiCad issue 24523 at `5.0 mm` and `±10 um`). KiCad issue 24523 affected a `10.99.0` development build and is not present in KiCad 10.0.9.
+- Six known violations pass in KiCad 10.0.9 and fail in HyperRoute, from two documented causes: (1) KiCad 10.0.9 ignores `board.design_settings.rules.min_groove_width` unless hidden `EnableCreepageSlot` is set (`m_minGrooveWidth` stays `0`), so it credits openings narrower than `min_slot_width_mm` (narrow `Edge.Cuts` slot, narrow oval NPTH slot, narrow circular NPTH hole); (2) KiCad 10.0.9 checks creepage one copper layer at a time in 2D and does not check cross-face paths wrapping over the board edge or an unplated hole wall between `F.Cu` and `B.Cu`.
+- `docs/USER_GUIDE.md` lists the full fixture comparison table, both tool results, and the exact cause of each difference. No C++ source or default route changed.
 
 **Why.** KiCad 10 has a creepage constraint in its DRC. The report cites a defect report in which a development build misses a 3.0 mm path against a 5.0 mm rule near slots.
 The report does not know if the defect is still open. A second check has value only if the two are compared.
