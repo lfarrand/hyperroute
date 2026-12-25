@@ -218,12 +218,12 @@ struct DetourGraph {
 
     void junction(Segment& s, Segment& t) {
         if (s.layer != t.layer) return;
-        const double reach = s.radius + t.radius + kZeroGap;
+        const double reach = s.radius + t.radius;
         if (std::max(s.a.x, s.b.x) + reach < std::min(t.a.x, t.b.x) ||
             std::max(t.a.x, t.b.x) + reach < std::min(s.a.x, s.b.x) ||
             std::max(s.a.y, s.b.y) + reach < std::min(t.a.y, t.b.y) ||
             std::max(t.a.y, t.b.y) + reach < std::min(s.a.y, s.b.y)) return;
-        if (dist_segment_segment(s.a, s.b, t.a, t.b) > reach) return;
+        if (!shapes_connect(Shape::capsule(s.a, s.b, s.radius), Shape::capsule(t.a, t.b, t.radius))) return;
         const auto cut = [&](Vec2 a, Vec2 b) {
             const int v = vertex();
             s.cuts.emplace_back(s.project(a), v);
@@ -262,11 +262,11 @@ struct DetourGraph {
             for (std::size_t j = 0; j < i; ++j) {
                 const auto& d = contacts[j];
                 if (c.node != d.node && c.span.from <= d.span.to && d.span.from <= c.span.to &&
-                    dist_shape_shape(c.shape, d.shape) <= kZeroGap)
+                    shapes_connect(c.shape, d.shape))
                     join(c.node, d.node);
             }
             for (auto& s : segments) {
-                if (c.span.contains(s.layer) && dist_segment_shape(s.a, s.b, c.shape) <= s.radius + kZeroGap) {
+                if (c.span.contains(s.layer) && shapes_connect(Shape::capsule(s.a, s.b, s.radius), c.shape)) {
                     const int at = vertex();
                     join(c.node, at);
                     s.cuts.emplace_back(s.project(c.pos), at);
@@ -975,6 +975,7 @@ RouteResult GridRouter::run(long long test_budget) {
     if (opt_.allow_partial_vias) tally_partial_vias(res);
     if (opt_.escape_lanes) finalize_escape_lanes_report(res);
     for (const auto& note : obstacle_zone_notes_) res.notes.push_back(note);
+    reconcile_copper_connectivity(res);
     res.nets_complete = 0;
     res.connections_routed = 0;
     res.connections_existing = 0;
@@ -1154,7 +1155,7 @@ void GridRouter::live_publish(RouteResult& result, const std::string& phase_name
                     const LayerSpan pspan = live_layer_span(net_planes[pi].layer);
                     for (const auto& cs : pad.copper) {
                         if (!spans_overlap(live_layer_span(cs.layer), pspan)) continue;
-                        if (dist_shape_shape(cs.shape, net_planes[pi].shape) <= detail::kTouchTol) {
+                        if (shapes_connect(cs.shape, net_planes[pi].shape)) {
                             uf_unite(static_cast<int>(i), static_cast<int>(num_pads + pi));
                             break;
                         }
@@ -1191,7 +1192,7 @@ void GridRouter::live_publish(RouteResult& result, const std::string& phase_name
                             const Vec2 pt = center(node_x(nd), node_y(nd));
                             for (std::size_t pi = 0; pi < num_planes; ++pi) {
                                 if (net_planes[pi].layer >= 0 && net_planes[pi].layer != nl_nd) continue;
-                                if (dist_point_shape(pt, net_planes[pi].shape) <= p.w * 0.5 + detail::kTouchTol) {
+                                if (shapes_connect(Shape::circle(pt, p.w * 0.5), net_planes[pi].shape)) {
                                     uf_unite(comp, static_cast<int>(num_pads + pi));
                                 }
                             }
@@ -1593,6 +1594,139 @@ void GridRouter::export_result(RouteResult& res) {
     }
 }
 
+void GridRouter::reconcile_copper_connectivity(RouteResult& res) const {
+    auto layer_span = [](int layer) {
+        return layer < 0 ? LayerSpan{-1, -1} : LayerSpan{layer, layer};
+    };
+    struct ConnItem {
+        LayerSpan span;
+        Box bbox;
+        Shape shape;
+        int pad_slot;
+        bool is_plane;
+    };
+    for (std::size_t ni = 0; ni < b_.nets.size() && ni < res.nets.size(); ++ni) {
+        const NetPlan& p = plans_[ni];
+        NetRoute& nr = res.nets[ni];
+        if (!p.routable || nr.connections_routed <= 0) continue;
+        const Net& bn = b_.nets[ni];
+        std::vector<std::size_t> on_pads;
+        on_pads.reserve(bn.pads.size());
+        for (std::size_t k = 0; k < bn.pads.size(); ++k)
+            if (!p.off(k)) on_pads.push_back(k);
+        if (!nr.fanout && on_pads.size() < 2) continue;
+
+        std::vector<ConnItem> items;
+        auto add_item = [&](LayerSpan sp, Shape sh, int pad_slot, bool is_plane) {
+            const Box bb = sh.bbox();
+            if (bb.empty()) return false;
+            items.push_back({sp, bb, std::move(sh), pad_slot, is_plane});
+            return true;
+        };
+        for (std::size_t i = 0; i < on_pads.size(); ++i) {
+            const Pad& pad = b_.pads[static_cast<std::size_t>(bn.pads[on_pads[i]])];
+            bool added = false;
+            for (const auto& cs : pad.copper) {
+                if (add_item(layer_span(cs.layer), cs.shape, static_cast<int>(i), false)) added = true;
+            }
+            if (!added) add_item({-1, -1}, Shape::circle(pad.pos, 1.0), static_cast<int>(i), false);
+        }
+        for (const auto& w : nr.wires) {
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+                add_item(layer_span(w.layer), Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), -1, false);
+        }
+        for (const auto& v : nr.vias) {
+            const bool valid_ps = v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b_.vias.size();
+            const double rad = valid_ps ? b_.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5 : 300.0;
+            add_item(resolved_padstack_via_span(b_, v.padstack), Shape::circle(v.pos, rad), -1, false);
+        }
+        if (inc_) {
+            const std::size_t kept_w = std::min(base_wires_, work_.fixed_wires.size());
+            for (std::size_t fi = 0; fi < kept_w; ++fi) {
+                const auto& fw = work_.fixed_wires[fi];
+                if (fw.net != static_cast<int>(ni)) continue;
+                for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k)
+                    add_item(layer_span(fw.layer), Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5), -1, false);
+            }
+            const std::size_t kept_v = std::min(base_vias_, work_.fixed_vias.size());
+            for (std::size_t fi = 0; fi < kept_v; ++fi) {
+                const auto& fv = work_.fixed_vias[fi];
+                if (fv.net != static_cast<int>(ni)) continue;
+                const bool valid_ps = fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < b_.vias.size();
+                const double rad = valid_ps ? b_.vias[static_cast<std::size_t>(fv.padstack)].diameter * 0.5 : 300.0;
+                add_item(resolved_fixed_via_span(b_, fv), Shape::circle(fv.pos, rad), -1, false);
+            }
+        }
+        bool has_plane = false;
+        for (const auto& pl : b_.planes) {
+            if (pl.net != static_cast<int>(ni) || pl.outline.size() < 3) continue;
+            Shape sh = Shape::polygon(pl.outline);
+            for (const auto& hole : pl.windows)
+                if (hole.size() >= 3) sh.holes.push_back(Shape::polygon(hole));
+            if (add_item(layer_span(pl.layer), std::move(sh), -1, true)) has_plane = true;
+        }
+        if (nr.fanout && !has_plane) continue;
+
+        std::vector<int> up(items.size());
+        for (std::size_t i = 0; i < up.size(); ++i) up[i] = static_cast<int>(i);
+        auto find_root = [&](int x) {
+            while (up[static_cast<std::size_t>(x)] != x) {
+                up[static_cast<std::size_t>(x)] = up[static_cast<std::size_t>(up[static_cast<std::size_t>(x)])];
+                x = up[static_cast<std::size_t>(x)];
+            }
+            return x;
+        };
+        auto unite = [&](int a_idx, int b_idx) {
+            a_idx = find_root(a_idx);
+            b_idx = find_root(b_idx);
+            if (a_idx != b_idx) up[static_cast<std::size_t>(b_idx)] = a_idx;
+        };
+        std::vector<int> first_pad_item(on_pads.size(), -1);
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (items[i].pad_slot < 0) continue;
+            const std::size_t slot = static_cast<std::size_t>(items[i].pad_slot);
+            if (first_pad_item[slot] < 0) first_pad_item[slot] = static_cast<int>(i);
+            else unite(first_pad_item[slot], static_cast<int>(i));
+        }
+
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const ConnItem& item_a = items[i];
+            for (std::size_t j = i + 1; j < items.size(); ++j) {
+                const ConnItem& item_b = items[j];
+                if (item_a.bbox.x1 + kZeroGap < item_b.bbox.x0 || item_b.bbox.x1 + kZeroGap < item_a.bbox.x0 ||
+                    item_a.bbox.y1 + kZeroGap < item_b.bbox.y0 || item_b.bbox.y1 + kZeroGap < item_a.bbox.y0)
+                    continue;
+                if (find_root(static_cast<int>(i)) == find_root(static_cast<int>(j))) continue;
+                if (!spans_overlap(item_a.span, item_b.span)) continue;
+                if (shapes_connect(item_a.shape, item_b.shape)) unite(static_cast<int>(i), static_cast<int>(j));
+            }
+        }
+
+        int actual_routed = 0;
+        if (nr.fanout) {
+            std::unordered_set<int> plane_roots;
+            for (std::size_t i = 0; i < items.size(); ++i)
+                if (items[i].is_plane) plane_roots.insert(find_root(static_cast<int>(i)));
+            for (std::size_t i = 0; i < on_pads.size(); ++i) {
+                const std::size_t k = on_pads[i];
+                if (k < p.fanout_pad.size() && p.fanout_pad[k] && first_pad_item[i] >= 0 &&
+                    plane_roots.count(find_root(first_pad_item[i])))
+                    ++actual_routed;
+            }
+        } else {
+            std::unordered_set<int> roots;
+            for (std::size_t i = 0; i < on_pads.size(); ++i)
+                if (first_pad_item[i] >= 0) roots.insert(find_root(first_pad_item[i]));
+            actual_routed = std::max(0, static_cast<int>(on_pads.size()) - static_cast<int>(roots.size()));
+        }
+        if (actual_routed < nr.connections_routed) {
+            nr.connections_routed = actual_routed;
+            const std::string msg = "copper edges touch without overlap; connection is open in KiCad";
+            if (std::find(nr.issues.begin(), nr.issues.end(), msg) == nr.issues.end()) nr.issues.push_back(msg);
+        }
+    }
+}
+
 // A connection ends on a pad or on the tree of its net. clean_seed() can keep a connection and
 // drop the one that it ended on. That leaves a free end, which KiCad reports as an open track end
 // (plan item 231). Cut each free end back to the last node that a pad or another connection
@@ -1788,7 +1922,8 @@ void GridRouter::add_via_contacts(int net, const Conn& c, std::vector<uint8_t>& 
         for (std::size_t k = 0; k < joined.size(); ++k) {
             if (joined[k] || plans_[net].off(k)) continue;
             for (const auto& cs : b_.pads[pads[k]].copper) {
-                if (via_touches_layer(span, cs.layer) && dist_point_shape(pos, cs.shape) <= via.diameter / 2 + 1e-6) {
+                if (via_touches_layer(span, cs.layer) &&
+                    shapes_connect(Shape::circle(pos, via.diameter * 0.5), cs.shape)) {
                     joined[k] = 1;
                     break;
                 }
@@ -3282,12 +3417,12 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
                     if (i == j) return;
                     const Item& a = items[i];
                     const Item& b = items[j];
-                    if (a.bbox.x1 + detail::kTouchTol < b.bbox.x0 || b.bbox.x1 + detail::kTouchTol < a.bbox.x0 ||
-                        a.bbox.y1 + detail::kTouchTol < b.bbox.y0 || b.bbox.y1 + detail::kTouchTol < a.bbox.y0)
+                    if (a.bbox.x1 + kZeroGap < b.bbox.x0 || b.bbox.x1 + kZeroGap < a.bbox.x0 ||
+                        a.bbox.y1 + kZeroGap < b.bbox.y0 || b.bbox.y1 + kZeroGap < a.bbox.y0)
                         return;
                     if (find_root(static_cast<int>(i)) == find_root(static_cast<int>(j))) return;
                     if (!spans_overlap(a.span, b.span)) return;
-                    if (dist_shape_shape(a.shape, b.shape) <= detail::kTouchTol)
+                    if (shapes_connect(a.shape, b.shape))
                         unite(static_cast<int>(i), static_cast<int>(j));
                 };
 

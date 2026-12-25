@@ -987,4 +987,19 @@ double dist_shape_shape(const Shape& s, const Shape& t) {
     return best;
 }
 
+bool shapes_connect(const Shape& s, const Shape& t) {
+    auto round_meets = [](const Shape& round, const Shape& other) {
+        const double limit = round.r > kZeroGap ? round.r - kZeroGap : round.r;
+        if (round.kind == Shape::Kind::Circle) return dist_point_shape(round.a, other) < limit;
+        return dist_segment_shape(round.a, round.b, other) < limit;
+    };
+    const bool s_round =
+        s.holes.empty() && (s.kind == Shape::Kind::Circle || s.kind == Shape::Kind::Capsule) && s.r > 0.0;
+    const bool t_round =
+        t.holes.empty() && (t.kind == Shape::Kind::Circle || t.kind == Shape::Kind::Capsule) && t.r > 0.0;
+    if (s_round) return round_meets(s, t);
+    if (t_round) return round_meets(t, s);
+    return dist_shape_shape(s, t) <= kZeroGap;
+}
+
 }  // namespace kr

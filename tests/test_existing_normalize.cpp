@@ -126,9 +126,11 @@ TEST_CASE("normalize_existing_copper snaps sub-micron off-center trace ends to p
     b.fixed_wires.push_back({-1, 0, 250.0, {{2000.5, 5000.0}, {3000.0, 5000.0}}});
     b.fixed_wires.push_back({net_a, 0, 250.0, {{2000.5, 5000.0}}});
 
-    // Before normalization: A1 and A2 are NOT connected in union-find.
+    // Before normalization: A1 (0.2 um copper gap) and A2 (1.2 um copper gap) are both
+    // unconnected in union-find because neither overlaps a wire.
     const auto before = detail::analyse_existing(b, {}, {});
-    CHECK(before.pad_group[static_cast<std::size_t>(p_a1)] != before.pad_group[static_cast<std::size_t>(p_a2)]);
+    CHECK(before.pad_group[static_cast<std::size_t>(p_a1)] == -1);
+    CHECK(before.pad_group[static_cast<std::size_t>(p_a2)] == -1);
     CHECK(before.pad_group[static_cast<std::size_t>(p_b1)] == -1);
 
     ExistingNormalizeOptions opt;
@@ -1540,7 +1542,9 @@ TEST_CASE("The groups of kept copper agree with the distance of each pair of pie
         for (std::size_t i = 0; i < n; ++i)
             for (std::size_t j = 0; j < i; ++j) {
                 const auto &s = ec.segs[i], &t = ec.segs[j];
-                if (s.net == t.net && s.layer == t.layer && dist_segment_segment(s.a, s.b, t.a, t.b) <= (s.width + t.width) / 2 + detail::kTouchTol)
+                if (s.net == t.net && s.layer == t.layer &&
+                    shapes_connect(Shape::capsule(s.a, s.b, s.width * 0.5),
+                                   Shape::capsule(t.a, t.b, t.width * 0.5)))
                     root[find(i)] = find(j);
             }
         for (std::size_t i = 0; i < n; ++i) ++size[find(i)];

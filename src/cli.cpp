@@ -2804,28 +2804,26 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     return kExitOk;
 }
 
-// The router takes each via from the DSN. KiCad refuses a via with a drill below the minimum of the project.
-void warn_small_via_drills(const Board& board, const std::string& pcb_path, std::ostream& err) {
+// Report any net class track width, clearance, via size or via drill below the board minimum of the project.
+// Keeps the router's value in use unchanged (plan item 385).
+void warn_net_class_below_minimums(const Board& board, const std::string& rules_path, const RouterOptions& opt,
+                                   bool project_optional, std::ostream& err) {
+    if (project_optional) {
+        std::error_code ec;
+        const fs::path pro = fs::path(rules_path).replace_extension(".kicad_pro");
+        if (!fs::exists(pro, ec) || ec) return;
+    }
     KiCadDesignRules rules;
     try {
-        rules = load_kicad_design_rules(pcb_path);
+        rules = load_kicad_design_rules(rules_path);
     } catch (const std::exception& e) {
-        err << "warning: the via drills are not checked, because the project of '" << pcb_path
+        err << "warning: net class minimums are not checked, because the project of '" << rules_path
             << "' cannot be read: " << e.what() << "\n";
         return;
     }
-    const double least = rules.board_rules.min_via_drill_um.value_or(0.0);
-    std::set<std::pair<std::string, double>> small;
-    for (const Net& net : board.nets) {
-        if (net.via < 0) continue;
-        const double drill = board.vias[static_cast<std::size_t>(net.via)].drill;
-        if (drill > 0.0 && drill + 1e-3 < least)
-            small.emplace(net.class_name.empty() || net.class_name == "kicad_default" ? "Default" : net.class_name, drill);
+    for (const NetClassMinimumConflict& c : find_net_class_below_minimum(board, rules, opt)) {
+        err << "warning: " << c.message << "\n";
     }
-    for (const auto& [name, drill] : small)
-        err << "warning: net class '" << name << "': the via drill of " << drill / 1000.0
-            << " mm is smaller than the minimum hole of the project, " << least / 1000.0
-            << " mm (min_through_hole_diameter); KiCad reports each such via\n";
 }
 
 // Shared non-native .kicad_pcb edit builder used for both stage-boundary checkpoints and final
@@ -7681,8 +7679,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     std::unique_ptr<DruRuleEngine> compiled_dru;
+    std::vector<std::string> dsn_rule_notes;
     if (pcb_in_doc) {
-        warn_small_via_drills(board, pcb_in, err);
+        warn_net_class_below_minimums(board, pcb_in, opt, /*project_optional=*/false, err);
         RuleJob rule_job;
         rule_job.stages = {RuleStage::Routing};
         if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
@@ -7748,6 +7747,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             } catch (const std::exception& e) {
                 err << "error: failed to compile DRU rules for '" << pcb_in << "': " << e.what() << "\n";
                 return fail("preflight.rules", pcb_in, e.what());
+            }
+        }
+    } else {
+        // DSN path without --pcb-in: check companion .kicad_pro minimums and report any
+        // companion .kicad_dru custom rules that did not reach the router (plan item 385).
+        warn_net_class_below_minimums(board, input, opt, /*project_optional=*/true, err);
+        const std::string dsn_dru = load_companion_dru_text(input);
+        if (!dsn_dru.empty()) {
+            const DsnCustomRuleReport dsn_rep = analyze_dsn_custom_rules(dsn_dru, board, opt, floors);
+            for (const std::string& msg : dsn_rep.messages) {
+                const std::string line = detail::single_line(msg);
+                err << "warning: " << line << "\n";
+                dsn_rule_notes.push_back(line);
             }
         }
     }
@@ -7986,6 +7998,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("output.write", save_plan_file, "Cannot write the plan.");
         }
     }
+    for (const std::string& note : dsn_rule_notes) res.notes.push_back(note);
     if (stop_requested()) res.notes.push_back("interrupted by signal; flushed best routed session");
     if (ckpt) {
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());

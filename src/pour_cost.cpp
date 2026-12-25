@@ -360,7 +360,7 @@ std::vector<int> compute_copper_roots(const std::vector<NetCopper>& items, std::
         for (std::size_t ib = ia + 1; ib < items.size(); ++ib) {
             if (!spans_overlap(items[ia].span, items[ib].span)) continue;
             const Box bb = items[ib].shape.bbox(); if (ba.x1 < bb.x0 || bb.x1 < ba.x0 || ba.y1 < bb.y0 || bb.y1 < ba.y0) continue;
-            if (dist_shape_shape(items[ia].shape, items[ib].shape) <= kNarrowTouchTol)
+            if (shapes_connect(items[ia].shape, items[ib].shape))
                 unite(static_cast<int>(ia), static_cast<int>(ib));
         }
     }

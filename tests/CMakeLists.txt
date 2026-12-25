@@ -131,6 +131,7 @@ add_executable(kr_tests
   test_swap_change_record.cpp
   test_conflict_sat.cpp
   test_unrouted_explain.cpp
+  test_item385.cpp
   test_rnd_endgame.cpp
   test_via_renegotiate.cpp
   test_region_infer.cpp
@@ -463,4 +464,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_creepage_kicad_compare PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Anti-drift check: 100% of CLI options in src/cli.cpp appear in src/gui_options.cpp.
   add_test(NAME python_gui_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gui_options.py)
+  # Plan item 385: live KiCad 10.0.9 checks for connectivity and plane window handling.
+  add_test(NAME python_item385_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item385_kicad.py)
+  set_tests_properties(python_item385_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

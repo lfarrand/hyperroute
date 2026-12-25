@@ -12,6 +12,8 @@
 namespace kr::detail {
 
 bool LaneContact::touches(const Shape& other) const {
+    // Keep conservative touch semantics here: trim_lane_copper() uses touches() to protect
+    // copper and overlaps() (inset by kGraze) to prove an alternate connection exists.
     if (track.empty()) return dist_shape_shape(shape, other) <= 1e-6;
     for (std::size_t i = 0; i + 1 < track.size(); ++i)
         if (dist_shape_shape(Shape::capsule(track[i], track[i + 1], radius), other) <= 1e-6) return true;
@@ -781,12 +783,12 @@ void GridRouter::collect_used_escapes(RouteResult& res, int* via_escapes_out, in
                 const auto& w = nr.wires[wi];
                 if (w.layer != layer) continue;
                 for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
-                    if (dist_shape_shape(ps, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)) <= 1e-6) return true;
+                    if (shapes_connect(ps, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5))) return true;
             }
             for (std::size_t vi = 0; vi < nv; ++vi) {
                 const auto& v = nr.vias[vi];
                 if (via_spans_layer(v.padstack, layer) &&
-                    dist_shape_shape(ps, Shape::circle(v.pos, b_.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5)) <= 1e-6)
+                    shapes_connect(ps, Shape::circle(v.pos, b_.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5)))
                     return true;
             }
         }
@@ -859,7 +861,7 @@ void GridRouter::collect_used_escapes(RouteResult& res, int* via_escapes_out, in
                     const auto& w = nr_now.wires[wi];
                     if (w.layer == e.layer || !via_spans_layer(plans_[e.net].via, w.layer)) continue;
                     for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
-                        if (dist_shape_shape(vs, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)) <= 1e-6) {
+                        if (shapes_connect(vs, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5))) {
                             used_other = true;
                             other_min = std::min(other_min, w.layer);
                             other_max = std::max(other_max, w.layer);
