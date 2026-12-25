@@ -2992,7 +2992,7 @@ item's work can be done on a cloud machine.
 | 251 | Include conductive hardware and package bodies in the insulation checks | CI | board_audit, assembly_placement_audit, tests | 247 | open |
 | 252 | Limit copper overlap at switching nodes and across isolation barriers | CI | commutation_loop, gate_loop, board_audit, tests |  | open |
 | 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | open |
-| 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | open |
+| 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | done 2026-12-25 |
 | 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | open |
 | 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
 | 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | open |
@@ -3456,7 +3456,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 253 -->
     - **253** Propose isolation slots and check each one (follows 247).
     <!-- 254 -->
-    - **254** Calibrate via and neck-down heating against published coupons (follows 306).
     <!-- 255 -->
     - **255** Admit public power boards to the corpus with a full record.
 
@@ -3908,7 +3907,6 @@ flowchart LR
     %% 253
     i253["253 Propose isolation slots and check each one"]
     %% 254
-    i254["254 Calibrate via and neck-down heating against published coupons"]
     %% 255
     i255["255 Admit public power boards to the corpus with a full record"]
   end
@@ -15952,7 +15950,7 @@ The report ranks this as large work with a risk of a weak board or a slot that i
 
 ### 254. Calibrate via and neck-down heating against published coupons
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The report cites coupon measurements in which a 200 mil track at 8.55 A reached 40.5 C and its one via reached 44.5 C. Other coupons had vias cooler than tracks.
 A fixed current for each via is thus not correct in general.
@@ -15967,6 +15965,12 @@ A fixed current for each via is thus not correct in general.
 **Done when.** The solver gives the measured order of hot spots on each coupon. The user guide states the range of currents that the data covers.
 
 **Kill criterion.** If the published data does not give the geometry, record that and state in the user guide that via heating is not validated.
+
+**Result (2026-12-25).** Closed at the kill criterion; the [record](../bench/sweeps/2026-12-25_item254-via-heating-coupons/README.md) documents the three primary Brooks and Adam articles (2016 PCD&F, 2016 TRM Case Study No. 2, 2019 SIJ; copyrighted, factual values cited with attribution), all published and omitted inputs, the coupled solver results, and the item 306 comparison across 4.75 A to 8.55 A.
+The articles omit the microsectioned via barrel wall thickness, via pad diameter, end-pad geometry, trace coordinates, and measured emissivity, and no published measured neck-down coupon with full geometry was found.
+At 30 um nominal via plating on a trace-aligned 685.8 um grid, `solve_coupled_thermal_dc` gives the measured hot-spot order on 4 of 4 coupons using barrel mean temperature and hits +0.18% via rise error on the 200 mil / 8.55 A coupon, but overpredicts the 27 mil coupons by 18.0% to 25.0% (plate-averaged radiation versus local `T^3`), and 25 um default plating flips the 27 mil order (2 of 4).
+Item 306 (`check_via_currents`) is 2.4x to 5.9x conservative across all four coupons and ignores trace cooling.
+`tests/test_via_heating_calibration.cpp` and `tools/ipc2152_calibration.py --via-coupons` lock these fixtures, and `docs/USER_GUIDE.md` and `docs/AUDIT_COVERAGE.md` state that via and neck-down heating are not validated and cover 4.75 A to 8.55 A.
 
 ### 255. Admit public power boards to the corpus with a full record
 

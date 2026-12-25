@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 252.
+- Done: 253.
 
-- Not done: 162.
+- Not done: 161.
 
 - In progress: 26.
 
-- Open: 136.
+- Open: 135.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 254 is `done 2026-12-25` at its kill criterion. The [via-heating coupon record](bench/sweeps/2026-12-25_item254-via-heating-coupons/README.md) compares the coupled thermal and DC solver and item 306 (`check_via_currents`) against the four published Brooks and Adam coupons across 4.75 A to 8.55 A.
+The published articles omit the microsectioned via barrel wall thickness, via pad diameter, end-pad geometry, trace coordinates, and surface emissivity, and no published measured neck-down coupon with full geometry was found.
+With 30 um nominal via plating on a trace-aligned 685.8 um grid, the coupled solver matches the hot-spot order on all four coupons using barrel mean temperature (`+0.18%` via rise error on 200 mil / 8.55 A), overpredicts the 27 mil coupons by 18.0% to 25.0% under plate-averaged radiation, and flips the 27 mil order at 25 um default plating.
+Item 306 is 2.4x to 5.9x conservative across all four coupons. `docs/USER_GUIDE.md` and `docs/AUDIT_COVERAGE.md` state that via and neck-down heating are not validated and record the 4.75 A to 8.55 A comparison range. No solver code or route changed.
 
 **25 December 2026.** Item 304 is `done 2026-12-25`. Forced-air cooling is **not validated** across 1, 2 and 4 m/s.
 Five fixtures in `tests/fixtures/thermal_forced_air/` and `tests/test_thermal_forced_air.cpp` compare the laminar flat-plate model against wind-tunnel measurements from Eveloy (2003, DCU DORAS record `17432`, `CC BY-NC-ND 3.0`) in the [forced-air sweep](bench/sweeps/2026-12-25_item304-forced-air/README.md).
@@ -1611,7 +1616,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 253 -->
     - **253** Propose isolation slots and check each one (follows 247).
     <!-- 254 -->
-    - **254** Calibrate via and neck-down heating against published coupons (follows 306).
     <!-- 255 -->
     - **255** Admit public power boards to the corpus with a full record.
 
