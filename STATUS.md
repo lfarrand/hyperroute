@@ -4,19 +4,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 388.
+- Items in the plan: 399.
 
 - Done: 225.
 
-- Not done: 163.
+- Not done: 174.
 
 - In progress: 20.
 
-- Open: 143.
+- Open: 154.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Wave 43 adds three open items from a [review of 14 questions before ordering a board](docs/PCB_ORDER_REVIEW.md).
+Item 397 checks access for programming and recovery. Item 398 shows which rules changed and which nets they affect.
+Item 399 checks plated slot dimensions in the drill files. These checks are planned.
 
 **24 December 2026.** Item 388 is new, and it is open: look up example circuits from IC datasheets and replicate the manufacturer's suggested layout in placement and routing.
 
@@ -1676,6 +1680,32 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 41. **Wave 41.** Phase AZ, datasheet reference layouts.
     <!-- 388 -->
     - **388** Look up IC datasheet layout examples and replicate the suggested layout (follows 328, 346).
+
+42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
+    <!-- 389 -->
+    - **389** Give the board fact tool the correct layers, footprints, arcs and pad shapes (follows 375).
+    <!-- 390 -->
+    - **390** Use one distance to a rule area in the pair router and in its check.
+    <!-- 391 -->
+    - **391** Apply hole spacing without a net condition before final verification (follows 358).
+    <!-- 392 -->
+    - **392** Correct the narrow bridge check of the Gerber audit (follows 373).
+    <!-- 393 -->
+    - **393** Check that CI runs each Python test file and its live KiCad cases.
+    <!-- 394 -->
+    - **394** Read pad layers and curved copper correctly without SWIG.
+    <!-- 395 -->
+    - **395** Do not let `--route-tidy` leave dangling tracks (follows 361).
+    <!-- 396 -->
+    - **396** Distinguish estimated pour connections from verified connections (follows 365, 387).
+
+43. **Wave 43.** Phase BB, checks before ordering a board.
+    <!-- 397 -->
+    - **397** Check programming and recovery access for each fitted variant (follows 264, 345).
+    <!-- 398 -->
+    - **398** Show changes to design rules and affected nets in the review record (follows 277, 351, 374).
+    <!-- 399 -->
+    - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->

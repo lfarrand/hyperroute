@@ -52,6 +52,9 @@ Phase AW has one item: 378 (a photo-like 3D scene in the local browser viewer). 
 Phase AX has four items from a review of two public design reviews: 379 (open input pins), 380 (input capacitor of a converter), 381 (KiCad 7 text) and 382 (order and pictures of findings). They go in waves 38 and 39.
 Phase AY has five items: 383 (rules that the audit cannot read), 384 (board readers and DSN export), 385 (router and KiCad check), 386 (pairs on large boards) and 387 (reports of open connections). They go in wave 40.
 Phase AZ has one item: 388 (look up IC datasheet layout examples and replicate the suggested layout). It goes in wave 41.
+Phase BA has eight items, 389 to 396, from the reviews of 24 December 2026. They go in wave 42.
+
+Phase BB adds three [checks before ordering a board](PCB_ORDER_REVIEW.md) in wave 43. Items 397 to 399 cover programming access, changes to design rules and plated slots.
 
 **23 December 2026, Phase AU, on top of Phase AT.**
 Work on Lee's first private board (item 5) adds items 353 to 370 in waves 35 and 36.
@@ -2056,6 +2059,17 @@ item's work can be done on a cloud machine.
 | 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | in progress |
 | 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | in progress |
 | 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | open |
+| 389 | Give the board fact tool the correct layers, footprints, arcs and pad shapes | CI | tools/board_fact_verify.py, tools/kicad_noswig.py, tests | 375 | open |
+| 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | open |
+| 391 | Apply hole spacing without a net condition before final verification | CI, PC | dru_rules, router_grid, router_search, verify, tests | 358 | open |
+| 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | open |
+| 393 | Check that CI runs each Python test file and its live KiCad cases | CI | CMake, CI workflows, tests/python |  | open |
+| 394 | Read pad layers and curved copper correctly without SWIG | CI | tools/kicad_noswig.py, tests |  | open |
+| 395 | Do not let `--route-tidy` leave dangling tracks | CI, PC | router_cleanup, tests | 361 | open |
+| 396 | Distinguish estimated pour connections from verified connections | CI, PC | native_plan, routing_plan, CLI, tests | 365, 387 | open |
+| 397 | Check programming and recovery access for each fitted variant | CI | assembly_variant, tool_access_audit, board_audit, audit_report, tests | 199, 201, 264, 345 | open |
+| 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | open |
+| 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | open |
 
 
 ### Order of work
@@ -2117,6 +2131,8 @@ than a wave has items, take them in the order the wave lists them.
 | 39 | Phase AX, items that need the first group | 382 | |
 | 40 | Phase AY, follow-ups of the audit and of the external benchmark runs | 383, 384, 385, 386, 387 | |
 | 41 | Phase AZ, datasheet reference layouts | 388 | |
+| 42 | Phase BA, faults that the reviews of 24 December 2026 found | 389, 390, 391, 392, 393, 394, 395, 396 | |
+| 43 | Phase BB, checks before ordering a board | 397, 398, 399 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2581,6 +2597,32 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 388 -->
     - **388** Look up IC datasheet layout examples and replicate the suggested layout (follows 328, 346).
 
+42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
+    <!-- 389 -->
+    - **389** Give the board fact tool the correct layers, footprints, arcs and pad shapes (follows 375).
+    <!-- 390 -->
+    - **390** Use one distance to a rule area in the pair router and in its check.
+    <!-- 391 -->
+    - **391** Apply hole spacing without a net condition before final verification (follows 358).
+    <!-- 392 -->
+    - **392** Correct the narrow bridge check of the Gerber audit (follows 373).
+    <!-- 393 -->
+    - **393** Check that CI runs each Python test file and its live KiCad cases.
+    <!-- 394 -->
+    - **394** Read pad layers and curved copper correctly without SWIG.
+    <!-- 395 -->
+    - **395** Do not let `--route-tidy` leave dangling tracks (follows 361).
+    <!-- 396 -->
+    - **396** Distinguish estimated pour connections from verified connections (follows 365, 387).
+
+43. **Wave 43.** Phase BB, checks before ordering a board.
+    <!-- 397 -->
+    - **397** Check programming and recovery access for each fitted variant (follows 264, 345).
+    <!-- 398 -->
+    - **398** Show changes to design rules and affected nets in the review record (follows 277, 351, 374).
+    <!-- 399 -->
+    - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -2813,6 +2855,10 @@ flowchart LR
     i271["271 Report the features that put a board in a higher price class"]
     %% 272
     i272["272 Check the board outline in the exported files"]
+    %% 397
+    i397["397 Check programming and recovery access for each fitted variant"]
+    %% 399
+    i399["399 Check plated slot width and overall length in the drill files"]
   end
   %% Lane: editor and review
   subgraph editor_and_review ["Lane: editor and review"]
@@ -2839,6 +2885,8 @@ flowchart LR
     i322["322 Do not report a divided track as a copper change"]
     %% 323
     i323["323 Make before and after pictures when a pull request changes a route"]
+    %% 398
+    i398["398 Show changes to design rules and affected nets in the review record"]
   end
   %% Lane: evaluation and record
   subgraph evaluation_and_record ["Lane: evaluation and record"]
@@ -3050,6 +3098,22 @@ flowchart LR
     i387["387 Report each open connection with its correct state and cause (in progress)"]
     %% 388
     i388["388 Look up IC datasheet layout examples and replicate the suggested layout"]
+    %% 389
+    i389["389 Give the board fact tool the correct layers, footprints, arcs and pad shapes"]
+    %% 390
+    i390["390 Use one distance to a rule area in the pair router and in its check"]
+    %% 391
+    i391["391 Apply hole spacing without a net condition before final verification"]
+    %% 392
+    i392["392 Correct the narrow bridge check of the Gerber audit"]
+    %% 393
+    i393["393 Check that CI runs each Python test file and its live KiCad cases"]
+    %% 394
+    i394["394 Read pad layers and curved copper correctly without SWIG"]
+    %% 395
+    i395["395 Do not let --route-tidy leave dangling tracks"]
+    %% 396
+    i396["396 Distinguish estimated pour connections from verified connections"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -3288,6 +3352,30 @@ flowchart LR
   %% 387 follows 364
   %% 388 follows 328
   %% 388 follows 346
+  %% 389 follows 375
+  i375 --> i389
+  %% 391 follows 358
+  i358 --> i391
+  %% 392 follows 373
+  i373 --> i392
+  %% 395 follows 361
+  i361 --> i395
+  %% 396 follows 365
+  i365 --> i396
+  %% 396 follows 387
+  i387 --> i396
+  %% 397 follows 264
+  i264 --> i397
+  %% 397 follows 345
+  i345 --> i397
+  %% 398 follows 277
+  %% 398 follows 351
+  %% 398 follows 374
+  i374 --> i398
+  %% 399 follows 263
+  i263 --> i399
+  %% 399 follows 373
+  i373 --> i399
 ```
 
 <!-- plan_graph: end graph -->
@@ -3605,8 +3693,8 @@ item 27.
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245**, **319** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/swap_contract.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
-| manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
-| editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
+| manufacture and test | `src/assembly_variant.cpp`, `src/tool_access_audit.cpp`, `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271**, **272**, **397**, **399** | Check the board against a named process and report what a test fixture can reach. |
+| editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/review_record.py`, `tools/review_record.schema.json`, `src/rule_coverage.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323**, **398** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
 | placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325**, **328**, **332**, **335**, **336**, **337**, **343**, **345**, **346**, **347**, **348**, **349**, **350**, **352** | Correct the model errors that the validation items recorded and left open. |
@@ -17665,6 +17753,203 @@ Replicating the manufacturer's suggested layout as closely as board constraints 
 **Done when.** HyperRoute looks up and caches structured layout templates with citations from at least three real manufacturer IC datasheets (from `--datasheet-dir` and cache), replicates the suggested placement and copper guidance on front and back sides with clear deviation reports, produces zero new KiCad 10.0.9 DRC violations on all test and benchmark boards, stays deterministic, and leaves default routes and placements byte-identical when the option is off.
 
 Item 336 covers generic pin-proximity rules for crystals, protection parts, termination resistors, and feedback dividers when no datasheet layout template is available.
+
+### Phase BA (2026-12-24). Review findings (items 389 to 396)
+
+### 389. Give the board fact tool the correct layers, footprints, arcs and pad shapes
+
+**Status:** open
+
+**Why.** `tools/board_fact_verify.py` reports false open connections on boards that KiCad 10.0.9 accepts. Item 375 found the causes. They were on `main` before.
+
+**Do.** In this order:
+1. Layer order. The tool sorts the copper layers by number. KiCad 9 and 10 give `B.Cu` the number 2, so the tool puts it directly after `F.Cu`, and a through via gets no inner layers. Put `F.Cu` first, the inner layers by number, and `B.Cu` last. This removes all false open nets on `kit-dev-coldfire-xilinx_5213` (63) and `video` (59), and 229 of 371 on `jetson-agx-thor-baseboard`.
+2. Track arcs. The tool reads no `(arc ...)`. Use the arc points of `tools/kicad_noswig.py`. This removes the other 142 on `jetson-agx-thor-baseboard`, and those of `tuned`, `arc-pair` and `native-layers`.
+3. Footprints with the old name `module`. The tool reads no pad of these.
+4. The layer name `F&B.Cu`. The tool gives such a pad or zone no layer and ignores it.
+5. Pad shapes. The tool uses a circle with half of the longer side as its radius. It misses the corner of a square pad (`usb_c`, net `VBUS`), and it connects copper that does not touch a long pad. Use the pad shapes of `tools/kicad_noswig.py`.
+6. Zones. The tool uses the outline and not the fill, so it misses open connections (`cutout`). Use the fill if the file has one, or say in the result that it used the outline.
+
+**Tests.** One small board for each point, in the numbers of KiCad 8 and of KiCad 9. A through via with an inner track must connect in both. A blind via must not connect more layers than its span. Compare the open nets with `kicad-cli pcb drc` 10.0.9. Do not use the held-out boards.
+
+**Done when.** The facts of each public board, apart from UUIDs, labels and the item order, are the same before and after KiCad 10.0.9 saves it. The open nets agree with KiCad on each public board that it can load, or the record gives the reason. The record lists each board in the old form whose facts change. At least 15 change with point 1 only, for example `CM5_MINIMA_3` (41 to 17 open nets), `One-Air-Max` (27 to 10) and `RoyalBlue54L-Feather` (31 to 2).
+
+### 390. Use one distance to a rule area in the pair router and in its check
+
+**Status:** open
+
+**Why.** The pair router keeps half the track width plus 10 µm to a rule area (`src/diff_pair_router.cpp:396` and `524`). The check of the pair stage uses the full clearance plus 10 µm. So the check refuses a pair that the router made. On a board of 30 × 12 mm, with a pair of 0.15 mm width and gap in a channel between two rule areas, the check refuses both strategies at a half channel width of 0.30, 0.34, 0.38 and 0.40 mm. KiCad 10.0.9 finds no error in the same pair drawn by hand. In 60 positions of rule areas, the pair stage check refuses 12 joint pairs and 24 to 32 lead-and-follow pairs. The fault is also on `main`.
+
+**Do.**
+- Find which distance KiCad 10.0.9 uses from a track and from a via to a rule area.
+- Use that distance in the pair router, in the check of the pair stage and in the router for usual nets.
+- Keep the distance to a `(keepout …)` of a DSN file the same as in the check at the end of the job.
+
+**Tests.** A channel between two rule areas at five widths, for both strategies. A via near a rule area. The router, the check and KiCad 10.0.9 agree.
+
+**Done when.** The check refuses no pair for its distance to a rule area that the router accepted. The 29 boards have byte-identical default sessions.
+
+### 391. Apply hole spacing without a net condition before final verification
+
+**Status:** open
+
+**Why.** In a 15-net test, the final check removed five nets when an unconditional `hole_to_hole` rule required 0.8 mm. An area rule without a net comparison had the same problem.
+
+**Do.** Use the same rule and scope when placing holes and when checking their separation. Retain the distinct same-net and different-net cases of item 358. Report any condition the router cannot apply.
+
+**Tests.** Repeat the 15-net case with and without a rule area. Check holes inside, outside and on the boundary, on one net and on different nets. Compare with KiCad 10.0.9.
+
+**Done when.** The verifier removes no net because the search missed an applicable hole distance. Record all changes on the 29 boards and check for new DRC violations.
+
+### 392. Correct the narrow bridge check of the Gerber audit
+
+**Status:** open
+
+**Why.** `fragile_sliver_connection` gives false findings for bent or rotated tracks that are up to 6 um wider than the limit, and `tools/fab_output_check.py` then rejects a good package. A narrow track that ends without a second wide place gives no finding. The check also gives false findings for a wide pointed island, for example a star with 5 points and a circle of 200 um in its middle, at some angles. The width check of item 373 gives no finding for an isolated zigzag of 80 um with bends of 90 degrees and parts of 0.15 mm or shorter.
+
+**Do.**
+- Make the erosion exact enough that it does not divide a track that is at the limit or wider. Measure the width at the bridge with the same method as the check for a narrow island (item 373).
+- Report a branch that is narrower than the limit over a length that is more than its width. Do not report the point of a triangle or the corner of a pour.
+- Compare the findings of the 29 plotted boards before and after the change. Explain each difference.
+
+**Tests.** Straight, bent and curved tracks at 1 um below the limit, at the limit and 1, 3 and 6 um above it, at five angles. Stars with 4 and 5 points, wider and narrower than the limit, and a zigzag with parts of 0.1 to 0.3 mm. On a wide pad, test a narrow branch with a narrow length just below, equal to and just above its width. Include a teardrop and a pour with a pointed corner.
+
+**Done when.** No track at the limit or wider gives a finding. Each narrower track gives one. A narrower branch gives a finding if its narrow length exceeds its width. If the narrow length is equal to or less than its width, it gives none. Check that `fab_output_check.py` accepts the packages of the 29 boards that have no narrow copper.
+
+### 393. Check that CI runs each Python test file and its live KiCad cases
+
+**Status:** open
+
+**Why.** Five suites have no CI job. Six more run under CTest but skip their KiCad cases in the build job.
+
+**Do.** Check full test paths in the workflows and both CMake files. Record a reason for each permitted exception. In `kicad-roundtrip`, run the suites for rule support, native jobs, pair pour refill, permitted keepouts and movable fills. Require live cases with `KR_REQUIRE_LIVE=1` for assembly variants, Copperhead parity 115, gridless replay extraction, operating power, pick and place, and zone cutouts.
+
+**Tests.** Remove a registration, add a C++ test with the same base name, and run a live suite without KiCad. Confirm that a Python suite registered through CTest counts when its prerequisites are available.
+
+**Done when.** Each missing registration or required live run fails the check. The eleven suites run in CI with their prerequisites.
+
+### 394. Read pad layers and curved copper correctly without SWIG
+
+**Status:** open
+
+**Why.** The comparison for item 389 exposed four differences in pad layers and curved copper that can change connectivity.
+
+**Do.** Use the copper layers of a plated pad even when the file lists fewer layers. Keep layers separate on a pad without a plated hole. Use the stroke widths of `gr_arc` in a custom pad and of `gr_curve` assigned to a net on copper.
+
+**Tests.** Compare pad groups with KiCad 10.0.9. Check a plated `F&B.Cu` pad against an inner track, a layer with no pad copper and a pad without a plated hole that must not join two layers. Check contact and separation for both curved shapes. Repeat on both faces with rotation and both layer numbering systems.
+
+Keep the arc and rectangular pad from item 389 as a separate test. Leave a gap, then extend the same arc 0.10 mm and 0.30 mm into the pad. KiCad 10.0.9 reports an open connection for the gap and the 0.10 mm case, and a connection at 0.30 mm.
+
+**Done when.** Pad copper appears on the same layers as in KiCad and the connection results agree for every fixture. Explain each change to the public board exports and default routes.
+
+### 395. Do not let `--route-tidy` leave dangling tracks
+
+**Status:** open
+
+**Why.** `--route-tidy` moves a track away from the end of another track that joined it. KiCad 10.0.9 then reports that end as dangling. It occurs with `--escape-lanes` on 4 of 14 boards, and on `flat_hierarchy` also without lanes.
+
+**Do.** After each edit, check the ends of the tracks that touched the old track. Shorten or move such an end, or refuse the edit. Use the rule of KiCad, which needs an overlap.
+
+**Tests.** A track that joins another one in its middle, from the side and from its end, before and after each of the tidy passes.
+
+**Done when.** `--route-tidy`, with and without `--escape-lanes`, adds no dangling track on the 29 boards and loses no connection. Routes without the option do not change.
+
+### 396. Distinguish estimated pour connections from verified connections
+
+**Status:** open
+
+**Why.** A skipped net can appear complete when its estimated pour reaches every pad. On `pic_programmer` the job reported completion while KiCad found two open connections.
+
+**Do.** Use the actual fill when available. Identify estimated results and keep them separate from a verified completion in direct routes and plans.
+
+**Tests.** Check a pour that reaches two of three pads, a complete pour and a cutout. Repeat with stale or missing fill. Include an estimate that misses an open connection and one that reports an open connection on a connected net. After refill, compare the exit code, audit and report of both job forms with the connectivity that KiCad 10.0.9 reports.
+
+**Done when.** Neither job reports verified completion for the two opens. Both report a complete verified pour correctly. Compare all 29 boards and explain any remaining difference.
+
+### Phase BB (2026-12-25). Checks before ordering a board (items 397 to 399)
+
+The [review of all 14 questions](PCB_ORDER_REVIEW.md) gives the sources, the checks that exist and the limits of each proposal.
+All three items are read-only and go in wave 43.
+
+### 397. Check programming and recovery access for each fitted variant
+
+**Status:** open
+
+**Why.** Individual targets can meet the test profile of item 264 even when no single plug can reach them together.
+An update connector on the case can be usable while the boot pad needed for recovery is hidden.
+
+**Do.**
+- For each declared device and variant, read the designer's methods for first load, update and recovery.
+  Each method names the assembly state, required controls, contacts, target pins and nets, and the source of the pin map.
+  Distinguish a declared unused method from missing data. Never infer boot behaviour from a net name.
+- For a probe fixture, match all contacts in one keyed pose on the specified face, including return and reference pins.
+  Use the exposed targets of item 264. For a fitted connector check its declared pin map and mating space.
+  Check alignment holes and forbidden paste. Check approach and latch clearance against the fitted bodies and
+  the stated case openings. Reuse items 199, 201 and 345.
+  Limit the first check to a straight approach with declared tolerances. Include any button or strap required at the same time.
+- Show the failing pin, obstacle or missing evidence for each method. Mark unsupported access or an unknown case,
+  pin map or dimension as unassessed. Physical access cannot establish that firmware boots or an update succeeds.
+
+**Tests.** Use a synthetic bottom-side fixture with a known good pin map. Mirror the map, exchange clock and data,
+omit a required reference, cover a pad with mask and obstruct one latch in the fitted variant only.
+Keep every net individually reachable in the latch case. Block the recovery control while leaving a fitted update port clear.
+
+**Done when.** Each fault changes only the affected results and identifies its cause. Removing the blocker restores access.
+An incomplete method never passes. A correctly fitted connector can pass without exposed probe pads.
+Repeated reports agree and the input files keep their hashes.
+
+### 398. Show changes to design rules and affected nets in the review record
+
+**Status:** open
+
+**Why.** Item 277 records one project's rules. Item 321 covers board differences. A project can relax a clearance or hide a
+violation without moving any copper. A clean check under the new settings does not establish compliance with the old ones.
+
+**Do.**
+- Give `tools/review_record.py` a separate, hash-identified baseline project and candidate. Compare the board minima,
+  net classes, assignments and patterns, ordered custom rules (conditions, layers, bounds and severity), DRC severities
+  and exclusions. Distinguish an intentionally absent optional file from an unreadable or incomplete snapshot.
+- In JSON and HTML, show additions, removals, changes and order changes with the old and new values and sources.
+  Use the readers and diagnostics of items 351 and 374 to identify nets on both sides.
+  Distinguish possible matches from proven changes in effective limits.
+  For unsupported conditions or ambiguous matches show the unresolved scope. Never report an empty affected set by default.
+- Keep reasons and human approval explicit and tied to the exact change and input hashes. Flag missing or stale approval.
+  Keep these findings separate from the DRC difference and item 173's original-rule check.
+  Never grant approval or rewrite a rule.
+
+**Tests.** Keep copper fixed. Reduce one class clearance from 0.20 to 0.15 mm, reassign a net, reverse two overlapping
+rules, change a severity to ignore and add an exclusion, each separately. Check the effective clearance against KiCad 10.0.9.
+Include a deleted file, a malformed rule, a stale approval, a formatting-only edit and an unchanged control.
+Check that approval of the board alone leaves the specific rule change unapproved.
+
+**Done when.** Both reports name every seeded change and its affected nets or state why the scope is unknown, even with
+zero new DRC findings. A formatting change alone gives no rule change. An incomplete comparison never gives an all-clear.
+
+### 399. Check plated slot width and overall length in the drill files
+
+**Status:** open
+
+**Why.** Items 158, 167 and 190 cover drill depth, shape and clearance. A plated slot can satisfy all three
+and still be too short for the selected process. The [supplier limits](PCB_ORDER_REVIEW.md#plated-slots) vary by process.
+
+**Do.**
+- Add optional minimum width and minimum length-to-width ratio to the dated process profile of item 263.
+  Apply each confirmed limit through item 373 only for its stated process. Report missing or conflicting limits separately.
+- In `audit_gerber_fab_profile`, use the drill file's straight plated slots. For a round-ended slot, width is the tool
+  diameter and overall length is the distance between the two tool centres plus that diameter. Compare before rounding.
+  Report the file, tool, position, dimensions, ratio, applicable limits and source.
+- Exclude round holes and known unplated slots. Report unknown plating and unsupported compound paths as unassessed.
+  Preserve cut boundaries in the reader. Do not treat each move of a multi-move cut as a separate short slot.
+  Never substitute a round hole.
+
+**Tests.** With a two-layer fixture at 0.50 mm minimum width and ratio 2, accept 0.50 mm width with 0.50 mm travel
+(1.00 mm overall). Reject 0.499 mm travel at that width and 0.499 mm width with ample travel. Include a longer slot,
+rotated and reversed cuts, equivalent G85 and routed cuts, round and unplated controls, unknown plating,
+a multi-move cut and a different profile.
+
+**Done when.** The drill audit locates each seeded fault once, reports the same dimensions for equivalent cuts and
+accepts equality. Only a confirmed, applicable breach changes the profile verdict.
+Without a profile the verdict stays unchanged.
 
 ## 5. Findings for later stages, and left out on purpose
 
