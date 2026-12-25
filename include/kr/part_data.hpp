@@ -216,6 +216,7 @@ struct PartThermalElectricalRecord {
     PartQualifiedValue nominal_resistance_ohm;
     PartQualifiedValue nominal_capacitance_f;
     PartQualifiedValue nominal_inductance_h;
+    PartQualifiedValue esl_h;               // Equivalent series inductance in Henries (capacitors)
     PartDcBiasCapacitance dc_bias_capacitance;
 
     // Thermal ratings.

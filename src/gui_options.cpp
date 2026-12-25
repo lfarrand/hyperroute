@@ -925,6 +925,11 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("passive_ind_margin", "--passive-ind-margin", "Inductor Current Margin", C::AuditsSignoff, "Passive Ratings", T::Double)
             .def_dbl(2.0, 1.0, 1000.0)
             .desc("Rated-to-operating current margin factor for inductors (assumed default 2.0, >= 1.0; implies --passive-ratings)."));
+    add(SpecBuilder("pdn_impedance", "--pdn-impedance", "Supply Rail PDN Impedance", C::AuditsSignoff, "PDN Impedance", T::BoolFlag)
+            .desc("Report lumped-element supply rail impedance from 1 kHz to plane quarter-wave limit (relative comparison only, no pass/fail verdict)."));
+    add(SpecBuilder("pdn_target", "--pdn-target", "PDN Target Impedance Input", C::AuditsSignoff, "PDN Impedance", T::RepeatableList)
+            .hint("+3V3=3.3:0.05:0.5")
+            .desc("Explicit target impedance input NET=VOLTAGE:RIPPLE:STEP (Z = V * ripple / step; relative comparison only, implies --pdn-impedance)."));
 
 
     return out;

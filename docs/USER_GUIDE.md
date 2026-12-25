@@ -4405,6 +4405,21 @@ Read `passive_ratings` in `--audit-json` or **Passive part ratings** in `--repor
 - **Part ratings and DC bias.** Supply qualified ratings (`rated_voltage_v`, `max_power_w`, `max_current_a`, `rms_current_a`, `saturation_current_a`) in the local JSON cache (`--part-data`). Typical-only values are not accepted as maximum limits. When a capacitor record includes `dc_bias_capacitance` with a source and qualification, the report interpolates the effective capacitance at the working DC voltage and never extrapolates outside the measured range.
 - **Unknown and unfitted parts.** A missing rating, an unqualified rating, an unknown rail voltage or an unknown current gives `unknown` (`passive_rating.unknown`) and never a pass. The report gives the total `unknown_count`. An unfitted part (`dnp` on the footprint or in `--assembly-variant`) gives `not_fitted` and no finding.
 
+### Report supply rail PDN impedance
+
+Calculate the lumped-element impedance `|Z(f)|` of each supply rail at each IC supply pin from the placed decoupling capacitors, their tracks and vias, the regulator model and the power/ground plane pair:
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --part-data parts.json --pdn-impedance --pdn-target +3V3=3.3:0.05:0.5 --audit-json audit.json --report-html audit.html
+```
+
+Read `pdn_impedance` in `--audit-json` or **Supply Rail PDN Impedance** in `--report-html`.
+
+- **Network model.** For each rail and supply pin, HyperRoute combines the VRM (`R_vrm`, `L_vrm`), overlapping power/ground plane pair capacitance and spreading inductance, each fitted capacitor (`C_eff`, `ESR`, `ESL`), and the track and via inductance of its connection. When `--part-data` holds a qualified Item 342 `dc_bias_capacitance` curve and the rail voltage is known, `C_eff` uses the interpolated DC-bias value; cached `esl_h` and `dc_resistance_ohm` override the default package assumptions (KYOCERA AVX `0.60` to `1.25 nH` package table and Sierra Circuits via-pair loop equation).
+- **Sweep range and peaks.** The frequency sweep starts at `1 kHz` and stops at the quarter-wave plane lumped limit (half of the first cavity mode `c0 / (2 * L_max * sqrt(er))`). The report lists each series resonance and parallel anti-resonance peak with its cause from branch susceptance decomposition (`capacitor_series_resonance`, `parallel_cap_antiresonance`, `vrm_bulk_resonance`, `cap_plane_antiresonance`).
+- **Target impedance.** HyperRoute computes `Z_target = voltage * ripple / step` only when you explicitly supply all three inputs via `--pdn-target NET=V:RIPPLE:STEP` or `pdn_rails` in `--plan`.
+- **Model limits and kill criterion (item 343).** The model excludes IC package parasitics, on-die capacitance and inductance, and distributed plane cavity modes above the stated quarter-wave limit. No published measured board with a complete stackup, part list and VNA impedance dataset was available for hardware correlation, so the output stays a relative comparison between placements or capacitor populations with no pass or fail verdict (`relative_comparison_only: true`, `verdict: "informational"`).
+
 These findings do not change the routed copper or the exit code.
 
 ### Check insulation between voltage domains

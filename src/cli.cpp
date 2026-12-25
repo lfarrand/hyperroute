@@ -281,6 +281,10 @@ Options:
                          implies --passive-ratings)
   --passive-ind-margin N rated-to-operating current margin factor for inductors (assumed 2.0, >= 1.0;
                          implies --passive-ratings)
+  --pdn-impedance        report lumped-element supply rail impedance from 1 kHz to plane quarter-wave limit
+                         (implies --audit-board; relative comparison only, no pass/fail verdict)
+  --pdn-target SPEC      set explicit target impedance input NET=V:RIPPLE:STEP (Z = V * RIPPLE / STEP;
+                         repeatable, implies --pdn-impedance)
   --max-parallel SPEC    net-class parallel-run limits CLASS:GAP1=LEN1[,GAP2=LEN2...] in mm,
                          up to 4 (gap, length) pairs per class (repeatable, implies --audit-board)
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
@@ -1017,6 +1021,9 @@ void print_audit_summary(std::ostream& out,
             << ", passive_ratings_fail=" << pr.margin_failed_count
             << ", passive_ratings_exceeded=" << pr.rating_exceeded_count
             << ", passive_ratings_unknown=" << pr.unknown_count;
+    }
+    if (ures.board_audit.pdn_impedance) {
+        out << ", pdn_rails=" << ures.board_audit.pdn_impedance->rails.size();
     }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
@@ -3306,6 +3313,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<double> passive_cap_margin;
     std::optional<double> passive_res_margin;
     std::optional<double> passive_ind_margin;
+    bool pdn_impedance_flag = false;
+    std::vector<PdnRailTargetSpec> cli_pdn_targets;
     std::string audit_part_data_path;
     std::vector<NetClassParallelRule> cli_max_parallel_rules;
     std::vector<std::string> length_group_args;
@@ -4097,12 +4106,52 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             audit_board_flag = true;
             continue;
         }
+        if (a == "--pdn-impedance") {
+            pdn_impedance_flag = true;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--pdn-target") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --pdn-target requires NET=VOLTAGE:RIPPLE:STEP\n";
+                return kExitUsage;
+            }
+            try {
+                cli_pdn_targets.push_back(parse_pdn_target_spec(args[++i]));
+            } catch (const std::invalid_argument& e) {
+                err << "error: " << e.what() << "\n";
+                return kExitUsage;
+            }
+            pdn_impedance_flag = true;
+            audit_board_flag = true;
+            continue;
+        }
         if (a == "--passive-cap-margin" || a == "--passive-res-margin" || a == "--passive-ind-margin") {
             if (!need(v, 1.0, 1000.0)) return kExitUsage;
             if (a == "--passive-cap-margin") passive_cap_margin = v;
             else if (a == "--passive-res-margin") passive_res_margin = v;
             else passive_ind_margin = v;
             passive_ratings_flag = true;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--pdn-impedance") {
+            pdn_impedance_flag = true;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--pdn-target") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --pdn-target requires NET=VOLTAGE:RIPPLE:STEP\n";
+                return kExitUsage;
+            }
+            try {
+                cli_pdn_targets.push_back(parse_pdn_target_spec(args[++i]));
+            } catch (const std::invalid_argument& e) {
+                err << "error: " << e.what() << "\n";
+                return kExitUsage;
+            }
+            pdn_impedance_flag = true;
             audit_board_flag = true;
             continue;
         }
@@ -5175,7 +5224,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         !native.cache.empty() && native.pair.empty() && !native.infer && !native.preflight &&
         native.groups.empty() && !native.checks_swap() && dc_cases_file.empty() && !pcb_in.empty() &&
         (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty() || passive_ratings_flag ||
-         assembly_list || !plan_file.empty());
+         pdn_impedance_flag || assembly_list || !plan_file.empty());
     if (audit_uses_part_data) {
         audit_part_data_path = std::move(native.cache);
         native.cache.clear();
@@ -7140,6 +7189,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             pr_opt.net_currents = opt.net_currents;
             uopt.board_audit.passive_ratings = std::move(pr_opt);
         }
+        const bool run_pdn_audit =
+            pdn_impedance_flag || !cli_pdn_targets.empty() ||
+            (parsed_plan && !parsed_plan->pdn_rails.empty());
+        if (run_pdn_audit) {
+            PdnImpedanceOptions pdn_opt;
+            if (audit_part_cache) pdn_opt.part_cache = &(*audit_part_cache);
+            if (parsed_plan) {
+                pdn_opt.rail_voltages = parsed_plan->rail_voltages;
+                pdn_opt.rail_targets = parsed_plan->pdn_rails;
+            }
+            for (const auto& t : cli_pdn_targets) pdn_opt.rail_targets.push_back(t);
+            uopt.board_audit.pdn_impedance = std::move(pdn_opt);
+        }
 
         UnifiedAuditResult ures;
         try {
@@ -8171,6 +8233,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     }
                     pr_opt.net_currents = opt.net_currents;
                     uopt.board_audit.passive_ratings = std::move(pr_opt);
+                }
+                const bool run_post_pdn =
+                    pdn_impedance_flag || !cli_pdn_targets.empty() ||
+                    (parsed_plan && !parsed_plan->pdn_rails.empty());
+                if (run_post_pdn) {
+                    PdnImpedanceOptions pdn_opt;
+                    if (post_part_cache) pdn_opt.part_cache = &(*post_part_cache);
+                    if (parsed_plan) {
+                        pdn_opt.rail_voltages = parsed_plan->rail_voltages;
+                        pdn_opt.rail_targets = parsed_plan->pdn_rails;
+                    }
+                    for (const auto& t : cli_pdn_targets) pdn_opt.rail_targets.push_back(t);
+                    uopt.board_audit.pdn_impedance = std::move(pdn_opt);
                 }
                 if (!res.power_planes.resolved_zone_families.empty()) {
                     uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;

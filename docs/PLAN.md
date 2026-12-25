@@ -3081,7 +3081,7 @@ item's work can be done on a cloud machine.
 | 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | done 2026-12-25 |
 | 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | done 2026-12-25 |
 | 342 | Check the voltage and power rating of each passive part with a stated margin | CI | part_data, pin_voltage_limits, assembly_variant, audit_report, tests | 43, 204 | done 2026-12-25 |
-| 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
+| 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | done 2026-12-25 |
 | 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | done 2026-12-25 |
 | 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
 | 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | done 2026-12-23 |
@@ -3570,7 +3570,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 339 -->
     - **339** Add a cost for long parallel runs to the search (follows 338).
     <!-- 343 -->
-    - **343** Report the impedance of each supply rail from the placed capacitors (follows 205, 328, 342).
     <!-- 345 -->
     - **345** Check part heights against height limits (follows 264).
     <!-- 347 -->
@@ -3990,7 +3989,6 @@ flowchart LR
     i336["336 Place crystals, protection parts and termination resistors at the pins that they serve"]
     %% 337
     %% 343
-    i343["343 Report the impedance of each supply rail from the placed capacitors"]
     %% 345
     i345["345 Check part heights against height limits"]
     %% 346
@@ -4405,7 +4403,6 @@ flowchart LR
   %% 406 follows 341
   %% 406 follows 344
   %% 407 follows 343
-  i343 --> i407
   %% 407 follows 403
   i403 --> i407
   %% 407 follows 404
@@ -18000,7 +17997,15 @@ One designer asks for a rated voltage of two times the working voltage. Two othe
 
 ### 343. Report the impedance of each supply rail from the placed capacitors
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** Closed at the kill criterion as a relative comparison with no pass or fail verdict.
+Implemented in `include/kr/pdn_impedance.hpp`, `src/pdn_impedance.cpp`, `include/kr/part_data.hpp`, `src/part_data.cpp` (optional `esl_h`), `include/kr/board_audit.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `include/kr/routing_plan.hpp`, `src/routing_plan.cpp` (`pdn_rails`), `src/cli.cpp` (`--pdn-impedance`, `--pdn-target NET=V:RIPPLE:STEP`), `src/gui_options.cpp` and `tests/test_pdn_impedance.cpp`.
+For each supply rail and IC supply pin, the lumped-element RLC model combines the regulator/VRM (`R_vrm`, `L_vrm`), overlapping power/ground plane pair capacitance and spreading inductance, each fitted capacitor (`C_eff` from qualified Item 342 DC-bias curves when cached, `ESR`, `ESL` from `part_data` or the KYOCERA AVX `0.60` to `1.25 nH` package table), and track/via mounting inductance (Sierra Circuits `1.53 nH` via-pair loop equation and microstrip/strip inductance).
+The sweep runs from `1 kHz` to the plane quarter-wave lumped limit, identifies each series resonance and parallel anti-resonance peak with its cause from branch susceptance, computes `Z_target = voltage * ripple / step` only when all three user inputs are provided, and states four model limits in every report (no IC package, no on-die capacitance/inductance, no distributed plane cavity modes above the quarter-wave limit, and relative comparison only with no pass or fail verdict).
+Cross-checked against `ngspice-47` (KLU Direct Linear Solver) across three RLC networks with maximum relative error `1.07e-7` (`1.89e-8` on single AVX/Sierra capacitor, `8.81e-9` on two-capacitor anti-resonance, `1.07e-7` on three-capacitor + VRM + plane network; [verification record](../bench/sweeps/2026-12-25_item343-pdn-impedance/README.md)).
+Evaluated `+3V3` on `tests/fixtures/protection_switch/usb_c.kicad_pcb` for three values (`10 uF`, `1 uF`, `100 nF`) vs one value (`4 x 1 uF` and `4 x 10 uF`), both nominal and with Item 342 `3.3 V` DC bias: three values produce `6.15` to `8.14 MHz` parallel anti-resonances (`0.057` to `0.267 ohm`), `4 x 1 uF` removes them but raises the VRM-bulk peak to `2.05` to `2.85 ohm`, and `4 x 10 uF` removes cap-to-cap anti-resonances while keeping the VRM-bulk peak at `0.23` to `0.52 ohm`.
+No published measured board with a complete stackup, part list and VNA impedance dataset was available for hardware correlation, so the output stays informational (`relative_comparison_only: true`, `verdict: "informational"`). Default routing and golden hashes did not change.
 
 **Why.** The sources disagree on decoupling. TI and Sierra Circuits ask for several values in parallel. Two designers call this obsolete and ask for one large value in a small package. A third gives a case where the large part resonates alone.
 A calculation for the actual board answers the question better than a rule. HyperRoute knows the position of each capacitor, its tracks and vias, and the planes, but it gives no impedance.

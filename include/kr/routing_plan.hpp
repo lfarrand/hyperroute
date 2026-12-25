@@ -35,6 +35,7 @@
 #include "kr/diff_channel_audit.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/passive_ratings.hpp"
+#include "kr/pdn_impedance.hpp"
 #include "kr/ground_join_audit.hpp"
 #include "kr/parallel_runs.hpp"
 #include "kr/protection_audit.hpp"
@@ -269,6 +270,7 @@ struct RoutingPlan {
     std::vector<ProtectionCheckSpec> protection_checks;
     std::map<std::string, PassiveRailVoltage> rail_voltages;
     std::optional<PassiveMarginPlanConfig> passive_margins;
+    std::vector<PdnRailTargetSpec> pdn_rails;
     std::optional<GroundJoinSpec> ground_joins;
     CopperOverlapSpec copper_overlap;
     ParallelRunSpec parallel_runs;
