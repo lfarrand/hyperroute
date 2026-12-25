@@ -109,6 +109,10 @@ struct RouterOptions {
     double min_clearance_um = 0;      // board-wide minimum clearance floor
     double hole_clearance_um = 250;   // via drill to other-net copper
     double hole_to_hole_um = 250;     // drill to drill (any nets)
+    double hole_to_hole_other_net_um = 0;  // drill to drill of different nets; no effect if it is not the larger value
+    double hole_gap(bool same_net) const {
+        return same_net ? hole_to_hole_um : std::max(hole_to_hole_um, hole_to_hole_other_net_um);
+    }
     // Added to every clearance rule (copper, edge, hole). KiCad's DSN export approximates
     // arcs (e.g. rounded-rectangle pad corners) with chords inside the true outline, by up
     // to its 5 um arc tolerance, and both DSN and SES round coordinates; this absorbs that.

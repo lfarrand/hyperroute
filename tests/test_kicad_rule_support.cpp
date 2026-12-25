@@ -651,6 +651,32 @@ TEST_CASE("KiCad rules: applied, applied in part and ignored are different state
         r = analyze(rule("c", "(constraint clearance)"), routing);
         CHECK(at(r, R).reason == "the constraint has no value");
     }
+    SECTION("A comparison of two nets does not make hole_clearance fully effective") {
+        const auto r = analyze(rule("h", "(constraint hole_clearance (min 0.8mm))",
+                                    "(condition \"A.Net != B.Net\")"), routing);
+        CHECK(at(r, R).state == RuleState::AppliedInPart);
+        CHECK_THAT(at(r, R).reason, ContainsSubstring("full effect only at the holes of pads without a net"));
+    }
+    SECTION("hole_to_hole depends on the condition") {
+        const std::string limit = "full effect only at the holes of pads without a net";
+        const std::string terms = "only if the condition has no term for";
+        struct Case { std::string condition, reason; };
+        for (const Case& c : {Case{"A.Net != B.Net", ""}, Case{"A.NetName == B.NetName", ""},
+                              Case{"!(A.Net == B.Net)", ""}, Case{"A.Net != B.Net && A.Type == 'Via'", ""},
+                              Case{"A.Net != B.Net && A.NetClass == 'HV'", terms},
+                              Case{"A.Net != B.Net && A.NetName == 'N5'", terms},
+                              Case{"A.Net != B.Net && A.Type == 'Via' && B.Type == 'Via'", terms},
+                              Case{"A.Net != B.Net && A.intersectsArea('Z')", terms},
+                              Case{"A.Type == 'Via'", limit}, Case{"A.NetClass == 'HV'", limit}, Case{"", limit}}) {
+            INFO(c.condition);
+            const std::string condition = c.condition.empty() ? "" : "(condition \"" + c.condition + "\")";
+            const auto r = analyze(rule("h", "(constraint hole_to_hole (min 0.8mm))", condition), routing);
+            CHECK(at(r, R).state == (c.reason.empty() ? RuleState::Applied : RuleState::AppliedInPart));
+            CHECK(at(r, R).reason.empty() == c.reason.empty());
+            CHECK_THAT(at(r, R).reason, ContainsSubstring(c.reason));
+            CHECK(r.ignored.size() == (c.reason.empty() ? 0u : 1u));
+        }
+    }
     SECTION("via types") {
         const std::vector<std::string> kinds = {"through", "blind", "buried", "micro"};
         for (const auto& ban : kinds) {
@@ -1540,6 +1566,15 @@ TEST_CASE("KiCad rules: --stop-on-ignored-rule stops the job before its output",
         CHECK_THAT(stopped.err, ContainsSubstring(std::string("error: --stop-on-ignored-rule: this job does not apply ") +
                                                   (has(args, "--place") ? "1 custom rule" : "2 custom rules") + " in full"));
         if (!audit) CHECK_FALSE(run(b, good, args, output).copper.empty());  // the audit ignores track_width
+    }
+    for (const std::string term : {"", " && A.NetClass == 'Default'"}) {
+        auto args = kRouteArgs;
+        args.emplace_back("--stop-on-ignored-rule");
+        const Run r = run(b, rule("h", "(constraint hole_to_hole (min 0.8mm))", "(condition \"A.Net != B.Net" + term + "\")"),
+                          args, "o.ses");
+        INFO(term << r.err);
+        CHECK(r.copper.empty() == !term.empty());
+        CHECK((r.err.find("does not apply 1 custom rule in full") != std::string::npos) == !term.empty());
     }
     std::ostringstream o, e;
     CHECK(run_cli({"--input", "a.dsn", "--output", "a.ses", "--stop-on-ignored-rule"}, o, e) == kExitUsage);

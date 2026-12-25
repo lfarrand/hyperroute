@@ -172,6 +172,7 @@ struct PairRoutingRules {
     double half_via_pitch_um = 375.0;
     double hole_clearance_um = 250.0;
     double hole_to_hole_um = 250.0;
+    double hole_to_hole_other_um = 250.0;  // for two nets
     double edge_clearance_um = 500.0;
     double static_margin_um = 10.0;
     double routed_margin_um = 1.0;
@@ -538,7 +539,7 @@ struct NativeBoardContext {
 
         // 2. Static drills (hole-to-hole applies to ALL nets; hole-to-copper to foreign nets)
         for (const auto& dr : static_drills) {
-            const double req_hh = drill_r + dr.drill_r + r.hole_to_hole_um + r.static_margin_um;
+            const double req_hh = drill_r + dr.drill_r + (dr.net_name == net ? r.hole_to_hole_um : r.hole_to_hole_other_um) + r.static_margin_um;
             const double req_hc = (dr.net_name != net)
                                       ? (copper_r + dr.drill_r + r.hole_clearance_um + r.static_margin_um)
                                       : 0.0;
@@ -562,7 +563,7 @@ struct NativeBoardContext {
 
         // 4. Static vias
         for (const auto& v : static_vias) {
-            const double req_hh = drill_r + v.drill_r + r.hole_to_hole_um + r.static_margin_um;
+            const double req_hh = drill_r + v.drill_r + (v.net_name == net ? r.hole_to_hole_um : r.hole_to_hole_other_um) + r.static_margin_um;
             double req = req_hh;
             if (v.net_name != net) {
                 if (spans_any(v.span_layers)) req = std::max(req, v.copper_r + static_clr);
@@ -618,7 +619,7 @@ struct NativeBoardContext {
         // 8. Dynamic vias (hole-to-hole applies even on same net!)
         auto check_dyn_vias = [&](const std::vector<DynamicVia>& list) -> bool {
             for (const auto& v : list) {
-                double req = drill_r + v.drill_r + r.hole_to_hole_um + r.routed_margin_um;
+                double req = drill_r + v.drill_r + (v.net_name == net ? r.hole_to_hole_um : r.hole_to_hole_other_um) + r.routed_margin_um;
                 if (v.net_name != net) {
                     if (spans_any(v.span_layers)) req = std::max(req, v.copper_r + routed_clr);
                     req = std::max(req, v.copper_r + routed_hole_clr);
@@ -1197,6 +1198,7 @@ bool prepare_pair_rules_and_validate(const NativeBoardContext& board, DiffPairIn
     out_rules.edge_clearance_um = eff_rules.board_rules.min_copper_edge_clearance_um.value_or(0.0);
     out_rules.hole_clearance_um = eff_rules.board_rules.min_hole_clearance_um.value_or(0.0);
     out_rules.hole_to_hole_um = eff_rules.board_rules.min_hole_to_hole_um.value_or(0.0);
+    out_rules.hole_to_hole_other_um = std::max(out_rules.hole_to_hole_um, options.hole_to_hole_other_net_um);
     out_rules.via_annular_um = eff_rules.board_rules.min_via_annular_width_um.value_or(0.0);
     out_rules.allow_blind_buried = eff_rules.board_rules.allow_blind_buried_vias.value_or(false);
     out_rules.allow_microvias = eff_rules.board_rules.allow_microvias.value_or(false);
@@ -1271,7 +1273,7 @@ bool prepare_pair_rules_and_validate(const NativeBoardContext& board, DiffPairIn
     const double desired_via_gap = intent.preferred_via_gap_um.value_or(
         class_via_gap > 0.0 ? class_via_gap : out_rules.gap_um);
     const double min_cu_pitch = dia + std::max(out_rules.clearance_um, desired_via_gap) + out_rules.routed_margin_um;
-    const double min_hh_pitch = drill + out_rules.hole_to_hole_um + out_rules.routed_margin_um;
+    const double min_hh_pitch = drill + out_rules.hole_to_hole_other_um + out_rules.routed_margin_um;
     const double min_hc_pitch = 0.5 * (dia + drill) + out_rules.hole_clearance_um + out_rules.routed_margin_um;
     const double min_trk_via_pitch =
         std::max(out_rules.half_w_um + 0.5 * dia + out_rules.clearance_um + out_rules.routed_margin_um,

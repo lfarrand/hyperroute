@@ -685,7 +685,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                 const double ov_r = known ? 0.5 * work_.vias[static_cast<std::size_t>(ov.padstack)].diameter : 0.0;
                 const double ov_dr = known ? work_.vias[static_cast<std::size_t>(ov.padstack)].drill : 0.0;
                 const double center_d = norm(pos - ov.pos);
-                if (dr > 0.0 && ov_dr > 0.0 && center_d < 0.5 * (dr + ov_dr) + opt_.hole_to_hole_um + 1.0) return false;
+                if (dr > 0.0 && ov_dr > 0.0 && center_d < 0.5 * (dr + ov_dr) + opt_.hole_gap(same) + 1.0) return false;
                 if (same) {
                     if (center_d < vr + ov_r + 1.0) return false;
                 } else {
@@ -2209,8 +2209,8 @@ double GridRouter::via_exact_reach(double diameter, double drill, double clearan
         diameter / 2 + std::max({c_stat, opt_.edge_clearance_um, max_item_clearance_, max_mask_via_clearance_});
     const double hole_reach =
         drill > 0 ? std::max({drill / 2 + std::max(opt_.hole_clearance_um, max_pad_floor_),
-                              (drill + max_fixed_drill_) / 2 + opt_.hole_to_hole_um,
-                              drill / 2 + opt_.hole_to_hole_um})
+                              (drill + max_fixed_drill_) / 2 + opt_.hole_gap(false),
+                              drill / 2 + opt_.hole_gap(false)})
                   : 0.0;
     return std::max(copper_reach, hole_reach) + 1.0;
 }
@@ -3368,7 +3368,7 @@ void GridRouter::compute_reach() {
         max_w + max_c,
         max_dv + max_c,
         max_dr > 0 ? max_dr * 0.5 + std::max(max_w, max_dv) * 0.5 + opt_.hole_clearance_um : 0.0,
-        max_dr > 0 ? max_dr + opt_.hole_to_hole_um : 0.0,
+        max_dr > 0 ? max_dr + opt_.hole_gap(false) : 0.0,
     });
     // The grid bounds the reach, and the bound keeps the sums below int's limit.
     const int grid_span = std::max(nx_, ny_);
@@ -3471,9 +3471,15 @@ void GridRouter::build_via_classes() {
         for (std::size_t c = 0; c < layer_cells; ++c)
             if (cell_owner(static_cell_[l * layer_cells + c]) != kCellFree) free2d[c] = 0;
     std::vector<const StaticItem*> masks;
-    for (const auto& it : items_)
+    std::vector<const StaticItem*> hole_items;
+    const bool extra_h2h = extra_via_hole_check();
+    for (const auto& it : items_) {
         if (it.kind == StaticItem::Kind::MaskKeepout || (it.rule_area && it.kind != StaticItem::Kind::WireKeepout))
             masks.push_back(&it);
+        else if (extra_h2h && (it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper) &&
+                 (it.pad_hole || it.drill > 0.0))
+            hole_items.push_back(&it);
+    }
     const bool has_exact_vias = !boxed_via_cells_.empty() || !fine_pitch_via_cells_.empty();
     detail::QueryScratch qs;
     for (auto& p : plans_) {
@@ -3484,7 +3490,8 @@ void GridRouter::build_via_classes() {
         for (std::size_t k = 0; k < via_classes_.size(); ++k)
             if (via_classes_[k].disk_id == p.via_disk &&
                 ((masks.empty() && !has_exact_vias) || via_classes_[k].diameter == diameter) &&
-                (!has_exact_vias || (via_classes_[k].drill == drill && via_classes_[k].clearance == p.c)))
+                ((hole_items.empty() && !has_exact_vias) || via_classes_[k].drill == drill) &&
+                (!has_exact_vias || via_classes_[k].clearance == p.c))
                 p.via_class = static_cast<int>(k);
         if (p.via_class >= 0) continue;
         ViaClass vc;
@@ -3500,7 +3507,19 @@ void GridRouter::build_via_classes() {
         // against each aperture, including the web required for an untented via.
         for (const StaticItem* mask : masks)
             stamp_no_via(mask->shape, diameter / 2 + std::max(mask->clearance, mask->mask_via_clearance), &vc, mask->net);
-        for (int y = vc.r; y < ny_ - vc.r; ++y) {
+        if (drill > 0.0) {
+            for (const StaticItem* hi : hole_items) {
+                if (hi->drill > 0.0) {
+                    const Shape center_pt = Shape::circle(hi->shape.a, 0.0);
+                    stamp_no_via(center_pt, 0.5 * (drill + hi->drill) + opt_.hole_to_hole_um + 1e-6, &vc, -1);
+                    stamp_no_via(center_pt, 0.5 * (drill + hi->drill) + opt_.hole_gap(false) + 1e-6, &vc, hi->net);
+                }
+                if (hi->pad_hole) {
+                    stamp_no_via(hi->shape, 0.5 * drill + opt_.hole_gap(false) + 1e-6, &vc, hi->net);
+                }
+            }
+        }
+        for (int y = vc.r; y < ny_ - vc.r; ++y)
             if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
             for (int x = vc.r; x < nx_ - vc.r; ++x) {
                 const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
@@ -3795,7 +3814,7 @@ void GridRouter::build_global_graph() {
     if (!b_.vias.empty()) {
         double best = 1e300;
         for (const auto& v : b_.vias) {
-            const double vp = std::max(v.diameter + c_def_, v.drill > 0 ? v.drill + opt_.hole_to_hole_um : 0.0);
+            const double vp = std::max(v.diameter + c_def_, v.drill > 0 ? v.drill + opt_.hole_gap(false) : 0.0);
             if (vp > 0 && vp < best) best = vp;
         }
         if (best < 1e299) via_pitch = best;
@@ -4519,7 +4538,7 @@ bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const 
                     } else {
                         const double drill_req =
                             (drill > 0.0 && s.fixed_via_drill > 0.0)
-                                ? (drill + s.fixed_via_drill) * 0.5 + opt_.hole_to_hole_um
+                                ? (drill + s.fixed_via_drill) * 0.5 + opt_.hole_gap(s.net == net)
                                 : 0.0;
                         const double req = std::max({min_stagger, r_via + s.shape.r, drill_req});
                         if (dist < req - 1e-3 + 1e-6) {
@@ -4530,12 +4549,12 @@ bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const 
                     return true;
                 }
                 if (drill > 0.0 && s.drill > 0.0 &&
-                    norm(pos - s.shape.a) <= (drill + s.drill) * 0.5 + opt_.hole_to_hole_um + 1e-6) {
+                    norm(pos - s.shape.a) <= (drill + s.drill) * 0.5 + opt_.hole_gap(s.net == net) + 1e-6) {
                     ok = false;
                     return false;
                 }
                 if (s.pad_hole && drill > 0.0 &&
-                    dist_point_shape(pos, s.shape) <= drill_r + opt_.hole_to_hole_um + 1e-6) {
+                    dist_point_shape(pos, s.shape) <= drill_r + opt_.hole_gap(s.net == net) + 1e-6) {
                     ok = false;
                     return false;
                 }
@@ -4802,7 +4821,7 @@ bool GridRouter::partial_exact_vias_vertex_conflict(int net, int l, int x, int y
         for (const PartialExactVia& it : list) {
             if (std::abs(it.x - x) > r || std::abs(it.y - y) > r) continue;
             if (partial_item_hits_vertex(it, l, x, y, g_, p.c, hw, vd_half, vdrill, is_via, check_track, extra_margin,
-                                         opt_.hole_clearance_um, opt_.hole_to_hole_um))
+                                         opt_.hole_clearance_um, opt_.hole_gap(false)))
                 return true;
         }
         return false;
@@ -4820,7 +4839,7 @@ bool GridRouter::partial_exact_vias_vertex_conflict(int net, int l, int x, int y
                 if (it.net == net || (ov && ov->has_net(it.net))) continue;
                 if (std::abs(it.x - x) > r || std::abs(it.y - y) > r) continue;
                 if (partial_item_hits_vertex(it, l, x, y, g_, p.c, hw, vd_half, vdrill, is_via, check_track,
-                                             extra_margin, opt_.hole_clearance_um, opt_.hole_to_hole_um))
+                                             extra_margin, opt_.hole_clearance_um, opt_.hole_gap(false)))
                     return true;
             }
         }
@@ -4886,7 +4905,7 @@ bool GridRouter::partial_ov_vias_vertex_conflict(int net, int l, int x, int y, d
             const double oqhw = is_stack_mid(oc, k) ? 0.0 : (oc.narrow[k] ? w_def_ : q.w) * 0.5;
             const PartialExactVia it = make_partial_exact_via(other, oc, k, ux, uy, ul, oqhw);
             if (partial_item_hits_vertex(it, l, x, y, g_, p.c, hw, vd_half, vdrill, is_via, check_track, extra_margin,
-                                         opt_.hole_clearance_um, opt_.hole_to_hole_um))
+                                         opt_.hole_clearance_um, opt_.hole_gap(false)))
                 return true;
         }
     }
@@ -4934,7 +4953,7 @@ bool GridRouter::partial_via_only_exact_conflict(int net, const PartialViaInfo& 
         if (too_near(d, vd_half + it.vd_half, need_c)) return true;
         if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.vd_half, opt_.hole_clearance_um)) return true;
         if (it.drill > 0.0 && too_near(d, it.drill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
-        if (vdrill > 0.0 && it.drill > 0.0 && too_near(d, (vdrill + it.drill) * 0.5, opt_.hole_to_hole_um))
+        if (vdrill > 0.0 && it.drill > 0.0 && too_near(d, (vdrill + it.drill) * 0.5, opt_.hole_gap(false)))
             return true;
         if (it.qhw > 0.0 && pv.raw_span.contains(it.l_from)) {
             if (too_near(d, vd_half + it.qhw, need_c)) return true;

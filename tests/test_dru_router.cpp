@@ -11,6 +11,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -24,6 +26,8 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_reader.hpp"
+#include "kr/diff_pair_router.hpp"
 #include "kr/ses_writer.hpp"
 #include "obstacles.hpp"
 #include "fixtures.hpp"
@@ -2223,7 +2227,7 @@ TEST_CASE("DRU router: a paste-only pad does not close the pad below it, and A.N
         INFO(out.str() << err.str());
         CHECK(code == kr::kExitOk);
         CHECK_THAT(d.read("r.json"), ContainsSubstring("\"connections_routed\": 1"));
-        CHECK_THAT(err.str(), ContainsSubstring("rule 'different nets': hole_to_hole is not applied in full"));
+        CHECK_THAT(err.str(), !ContainsSubstring("hole_to_hole is not applied in full"));
         messages = err.str();
         return d.read("t.ses");
     };
@@ -2511,3 +2515,534 @@ TEST_CASE("C10 changes layers at a legal via near an open pad", "[c10][via_acces
         check_open("open");
     }
 }
+
+
+TEST_CASE("Same-net and different-net hole_to_hole distances agree in search and verifier",
+          "[dru_router][item358]") {
+    // 2-layer board with 300 um drill / 600 um pad vias.
+    // Same-net hole gap = 250 um -> min center-to-center = 550 um (+ margin).
+    // Different-net hole gap = 500 um -> min center-to-center = 800 um (+ margin).
+    SECTION("verify_routes accepts same-net at 650 um and rejects different-net below 800 um") {
+        kr::Board b = make_rect_board(2, 20, 12);
+        const int nA = add_net(b, "A");
+        const int nB = add_net(b, "B");
+        add_pad(b, nA, "U1", "1", {2000, 6000}, 0, 400);
+        add_pad(b, nA, "U1", "2", {18000, 6000}, 0, 400);
+        add_pad(b, nB, "U2", "1", {2000, 9000}, 0, 400);
+        add_pad(b, nB, "U2", "2", {18000, 9000}, 0, 400);
+
+        kr::RouterOptions opt;
+        opt.clearance_margin_um = 0.0;
+        opt.routed_margin_um = 0.0;
+        opt.hole_clearance_um = 100.0;
+        opt.hole_to_hole_um = 250.0;
+        opt.hole_to_hole_other_net_um = 500.0;
+
+        // Same net at 650 um (wall gap 350 um >= 250 um): legal.
+        kr::RouteResult r_same;
+        r_same.nets.resize(2);
+        r_same.nets[nA].vias = {{0, {8000, 4000}}, {0, {8650, 4000}}};
+        CHECK(kr::verify_routes(b, r_same, opt).empty());
+
+        // Same net at 540 um (wall gap 240 um < 250 um): illegal.
+        r_same.nets[nA].vias = {{0, {8000, 4000}}, {0, {8540, 4000}}};
+        CHECK_FALSE(kr::verify_routes(b, r_same, opt).empty());
+
+        // Different nets at 790 um (wall gap 490 um < 500 um): illegal.
+        kr::RouteResult r_diff;
+        r_diff.nets.resize(2);
+        r_diff.nets[nA].vias = {{0, {8000, 4000}}};
+        r_diff.nets[nB].vias = {{0, {8790, 4000}}};
+        CHECK_FALSE(kr::verify_routes(b, r_diff, opt).empty());
+
+        // Different nets at 810 um (wall gap 510 um >= 500 um): legal.
+        r_diff.nets[nB].vias = {{0, {8810, 4000}}};
+        CHECK(kr::verify_routes(b, r_diff, opt).empty());
+
+        // Fixed via on net A at (8000, 4000): same-net via at 650 um passes, other-net via at 650 um fails.
+        kr::Board bf = b;
+        bf.fixed_vias.push_back({nA, 0, {8000, 4000}});
+        kr::RouteResult r_fix_same;
+        r_fix_same.nets.resize(2);
+        r_fix_same.nets[nA].vias = {{0, {8650, 4000}}};
+        CHECK(kr::verify_routes(bf, r_fix_same, opt).empty());
+
+        kr::RouteResult r_fix_diff;
+        r_fix_diff.nets.resize(2);
+        r_fix_diff.nets[nB].vias = {{0, {8650, 4000}}};
+        CHECK_FALSE(kr::verify_routes(bf, r_fix_diff, opt).empty());
+    }
+
+    SECTION("Search obeys --hole-to-hole-other-net-um without verifier drops") {
+        // Two nets must each place a via to cross from F.Cu to B.Cu near x=10000.
+        // Without different-net hole spacing, their vias can land 600..700 um apart.
+        // With hole_to_hole_other_net_um = 800 (drills 300 -> center >= 1100 + margin),
+        // the search keeps them >= 1100 um apart and the verifier drops nothing.
+        kr::Board b = make_rect_board(2, 20, 12);
+        const int nA = add_net(b, "A");
+        const int nB = add_net(b, "B");
+        add_pad(b, nA, "A1", "1", {3000, 5600}, 0, 400);
+        add_pad(b, nA, "A2", "1", {17000, 5600}, 1, 400);
+        add_pad(b, nB, "B1", "1", {3000, 6400}, 0, 400);
+        add_pad(b, nB, "B2", "1", {17000, 6400}, 1, 400);
+        // Force vias near x=10000 by blocking F.Cu right of 11500 and B.Cu left of 8500.
+        b.keepouts.push_back({kr::Keepout::Kind::All, 0, kr::Shape::rect(11500, 0, 20000, 12000)});
+        b.keepouts.push_back({kr::Keepout::Kind::All, 1, kr::Shape::rect(0, 0, 8500, 12000)});
+
+        kr::RouterOptions opt;
+        opt.grid_um = 100.0;
+        opt.threads = 1;
+        opt.clearance_margin_um = 10.0;
+        opt.hole_clearance_um = 150.0;
+        opt.hole_to_hole_um = 250.0;
+        opt.hole_to_hole_other_net_um = 800.0;  // drill 300 + 800 + 10 = 1110 um center-to-center
+        opt.self_check = true;
+
+        const kr::RouteResult r1 = kr::route_board(b, opt);
+        REQUIRE(r1.connections_routed == 2);
+        CHECK(r1.nets_dropped_by_verifier == 0);
+        CHECK(r1.work.self_check.failures() == 0);
+        CHECK(kr::verify_routes(b, r1, opt).empty());
+        CHECK(krtest::copper_connected(b, r1, nA));
+        CHECK(krtest::copper_connected(b, r1, nB));
+        REQUIRE_FALSE(r1.nets[nA].vias.empty());
+        REQUIRE_FALSE(r1.nets[nB].vias.empty());
+        for (const auto& va : r1.nets[nA].vias) {
+            for (const auto& vb : r1.nets[nB].vias) {
+                CHECK(kr::norm(va.pos - vb.pos) >= 1100.0 - 1e-3);
+            }
+        }
+
+        // Fixed via 800 um away from the only legal via pocket around (10000, 6000):
+        // wall gap = 500 um (copper gap = 200 um), which is outside copper clearance, passes
+        // hole_to_hole_um=250 (+10) for the same net, and fails hole_to_hole_other_net_um=800 (+10)
+        // for a different net everywhere in the pocket.
+        auto make_pocket_board = [&](bool same_net_fixed) {
+            kr::Board bs = make_rect_board(2, 20, 12);
+            const int nS = add_net(bs, "S");
+            const int nO = add_net(bs, "O");
+            add_pad(bs, nS, "S1", "1", {3000, 6000}, 0, 400);
+            add_pad(bs, nS, "S2", "1", {17000, 6000}, 1, 400);
+            bs.fixed_vias.push_back({same_net_fixed ? nS : nO, 0, {10000, 5100}});
+            // Legal via pocket: x in [9831, 10169], y in [5881, 6119]; max distance to (10000, 5100) is 1033 um < 1110 um.
+            bs.keepouts.push_back({kr::Keepout::Kind::All, 0, kr::Shape::rect(10750, 0, 20000, 12000)});
+            bs.keepouts.push_back({kr::Keepout::Kind::All, 1, kr::Shape::rect(0, 0, 9250, 12000)});
+            bs.keepouts.push_back({kr::Keepout::Kind::All, 1, kr::Shape::rect(9250, 0, 10750, 5300)});
+            bs.keepouts.push_back({kr::Keepout::Kind::All, 1, kr::Shape::rect(9250, 6700, 10750, 12000)});
+            return bs;
+        };
+        {
+            const kr::Board bs_same = make_pocket_board(true);
+            const kr::RouteResult rs = kr::route_board(bs_same, opt);
+            REQUIRE(rs.connections_routed == 1);
+            CHECK(rs.nets_dropped_by_verifier == 0);
+            CHECK(kr::verify_routes(bs_same, rs, opt).empty());
+            CHECK(krtest::copper_connected(bs_same, rs, 0));
+        }
+        {
+            const kr::Board bs_other = make_pocket_board(false);
+            const kr::RouteResult ro = kr::route_board(bs_other, opt);
+            CHECK(ro.connections_routed == 0);
+            CHECK(ro.nets_dropped_by_verifier == 0);
+            CHECK(kr::verify_routes(bs_other, ro, opt).empty());
+        }
+    }
+
+    SECTION("CLI reads A.Net != B.Net hole_to_hole from .kicad_dru and matches --hole-to-hole-other-net-um") {
+        TempDir d("item358_cli");
+        // Two nets crossing F.Cu -> B.Cu in a shared corridor, with a keepout forcing vias near x=10 mm.
+        const std::string dsn =
+            "(pcb t.dsn\n"
+            " (resolution um 10)\n"
+            " (unit um)\n"
+            " (structure\n"
+            "  (layer F.Cu (type signal))\n"
+            "  (layer B.Cu (type signal))\n"
+            "  (boundary (path pcb 0 0 0 20000 0 20000 12000 0 12000 0 0))\n"
+            "  (keepout \"\" (polygon F.Cu 0 11500 0 20000 0 20000 12000 11500 12000))\n"
+            "  (keepout \"\" (polygon B.Cu 0 0 0 8500 0 8500 12000 0 12000))\n"
+            "  (via \"Via[0-1]_600:300_um\")\n"
+            "  (rule (width 200) (clearance 150)))\n"
+            " (placement\n"
+            "  (component P (place A1 3000 5600 front 0) (place A2 17000 5600 back 0)\n"
+            "               (place B1 3000 6400 front 0) (place B2 17000 6400 back 0)))\n"
+            " (library\n"
+            "  (image P (pin SMD 1 0 0))\n"
+            "  (padstack SMD (shape (rect F.Cu -200 -200 200 200)))\n"
+            "  (padstack \"Via[0-1]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle B.Cu 600))))\n"
+            " (network\n"
+            "  (net A (pins A1-1 A2-1))\n"
+            "  (net B (pins B1-1 B2-1))\n"
+            "  (class default A B (circuit (use_via \"Via[0-1]_600:300_um\")) (rule (width 200) (clearance 150)))))\n";
+        const std::string pcb =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+            " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+            " (net 0 \"\") (net 1 \"A\") (net 2 \"B\")\n"
+            " (gr_rect (start 0 0) (end 20 12) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n"
+            " (footprint \"T:P\" (layer \"F.Cu\") (at 3 6.4) (property \"Reference\" \"A1\")\n"
+            "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net 1 \"A\")))\n"
+            " (footprint \"T:P\" (layer \"B.Cu\") (at 17 6.4) (property \"Reference\" \"A2\")\n"
+            "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"B.Cu\") (net 1 \"A\")))\n"
+            " (footprint \"T:P\" (layer \"F.Cu\") (at 3 5.6) (property \"Reference\" \"B1\")\n"
+            "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net 2 \"B\")))\n"
+            " (footprint \"T:P\" (layer \"B.Cu\") (at 17 5.6) (property \"Reference\" \"B2\")\n"
+            "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"B.Cu\") (net 2 \"B\"))))\n";
+        const std::string dru =
+            "(version 1)\n"
+            "(rule \"diff_h2h\" (condition \"A.Net != B.Net\") (constraint hole_to_hole (min 0.8mm)))\n";
+        const std::string pro =
+            R"({"board":{"design_settings":{"rules":{"min_hole_to_hole":0.254}}}})";
+        d.write("t.dsn", dsn);
+        d.write("t.kicad_pcb", pcb);
+        d.write("t.kicad_dru", dru);
+        d.write("t.kicad_pro", pro);
+
+        // 1) --pcb-in reads the .kicad_dru rule without warning and routes cleanly with 0 verifier drops.
+        std::ostringstream out1, err1;
+        const int rc1 = kr::run_cli(
+            {"--input", d.at("t.dsn"), "--output", d.at("dru.ses"), "--pcb-in", d.at("t.kicad_pcb"),
+             "--grid-um", "100", "--threads", "1", "--report", d.at("r1.json")},
+            out1, err1);
+        INFO(out1.str() << err1.str());
+        REQUIRE(rc1 == kr::kExitOk);
+        CHECK_THAT(err1.str(), !ContainsSubstring("is not applied in full"));
+        CHECK_THAT(d.read("r1.json"), ContainsSubstring("\"connections_routed\": 2"));
+        CHECK_THAT(d.read("r1.json"), ContainsSubstring("\"verifier_violations\": []"));
+        CHECK_THAT(d.read("r1.json"), ContainsSubstring("\"nets_dropped_by_verifier\": 0"));
+
+        // 2) Same result across thread counts (1 vs 4 vs 16 threads).
+        auto strip_hdr = [](const std::string& s) { auto p = s.find('\n'); return p == std::string::npos ? s : s.substr(p); };
+        for (const char* th : {"4", "16"}) {
+            std::ostringstream outn, errn;
+            const std::string ses_n = std::string("dru") + th + ".ses";
+            const int rcn = kr::run_cli(
+                {"--input", d.at("t.dsn"), "--output", d.at(ses_n), "--pcb-in", d.at("t.kicad_pcb"),
+                 "--grid-um", "100", "--threads", th, "--report", d.at(std::string("r") + th + ".json")},
+                outn, errn);
+            INFO(outn.str() << errn.str());
+            REQUIRE(rcn == kr::kExitOk);
+            CHECK(strip_hdr(d.read("dru.ses")) == strip_hdr(d.read(ses_n)));
+        }
+
+        // 3) Without --pcb-in, explicit --hole-to-hole-other-net-um enforces the same 800 um spacing.
+        std::ostringstream outc, errc;
+        const int rcc = kr::run_cli(
+            {"--input", d.at("t.dsn"), "--output", d.at("cli.ses"),
+             "--grid-um", "100", "--threads", "1", "--hole-to-hole-um", "254",
+             "--hole-to-hole-other-net-um", "800", "--report", d.at("rc.json")},
+            outc, errc);
+        INFO(outc.str() << errc.str());
+        REQUIRE(rcc == kr::kExitOk);
+        CHECK_THAT(d.read("rc.json"), ContainsSubstring("\"connections_routed\": 2"));
+        CHECK_THAT(d.read("rc.json"), ContainsSubstring("\"verifier_violations\": []"));
+        CHECK_THAT(d.read("rc.json"), ContainsSubstring("\"nets_dropped_by_verifier\": 0"));
+        // Verify via-to-via spacing in both sessions meets 300 + 800 = 1100 um.
+        for (const char* ses_file : {"dru.ses", "cli.ses"}) {
+            const kr::SesData ses = kr::read_ses(d.read(ses_file));
+            std::vector<kr::Vec2> va, vb;
+            for (const auto& sv : ses.vias) {
+                if (sv.net == "A") va.push_back(sv.pos);
+                if (sv.net == "B") vb.push_back(sv.pos);
+            }
+            REQUIRE_FALSE(va.empty());
+            REQUIRE_FALSE(vb.empty());
+            for (const auto& p : va)
+                for (const auto& q : vb) CHECK(kr::norm(p - q) >= 1100.0 - 1e-3);
+        }
+    }
+
+    SECTION("Diff-pair router spaces P and N vias by hole_to_hole_other_net_um") {
+        const std::string pcb_txt =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+            " (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n"
+            " (net 0 \"\") (net 1 \"DP_P\") (net 2 \"DP_N\")\n"
+            " (gr_rect (start 0 0) (end 30 20) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n"
+            " (footprint \"T:P\" (layer \"F.Cu\") (at 4 10) (property \"Reference\" \"U1\")\n"
+            "  (pad \"1\" smd rect (at 0 -0.4) (size 0.3 0.3) (layers \"F.Cu\") (net 1 \"DP_P\"))\n"
+            "  (pad \"2\" smd rect (at 0 0.4) (size 0.3 0.3) (layers \"F.Cu\") (net 2 \"DP_N\")))\n"
+            " (footprint \"T:P\" (layer \"B.Cu\") (at 26 10) (property \"Reference\" \"U2\")\n"
+            "  (pad \"1\" smd rect (at 0 -0.4) (size 0.3 0.3) (layers \"B.Cu\") (net 1 \"DP_P\"))\n"
+            "  (pad \"2\" smd rect (at 0 0.4) (size 0.3 0.3) (layers \"B.Cu\") (net 2 \"DP_N\"))))\n";
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb(pcb_txt);
+        kr::KiCadDesignRules rules;
+        rules.board_rules.min_clearance_um = 150.0;
+        rules.board_rules.min_track_width_um = 150.0;
+        rules.board_rules.min_via_diameter_um = 500.0;
+        rules.board_rules.min_via_drill_um = 250.0;
+        rules.board_rules.min_via_annular_width_um = 100.0;
+        rules.board_rules.min_hole_clearance_um = 150.0;
+        rules.board_rules.min_hole_to_hole_um = 250.0;
+        rules.board_rules.min_copper_edge_clearance_um = 300.0;
+        kr::DiffPairIntent intent;
+        intent.name = "DP";
+        intent.net_p = "DP_P";
+        intent.net_n = "DP_N";
+        intent.preferred_width_um = 200.0;
+        intent.preferred_gap_um = 200.0;
+        kr::DiffPairRouteOptions dopt;
+        dopt.hole_to_hole_other_net_um = 700.0;  // drill 250 + 700 = 950 um min center distance
+        const auto res = kr::route_diff_pair(pcb, intent, rules, dopt);
+        REQUIRE(res.routed);
+        REQUIRE_FALSE(res.vias_p.empty());
+        REQUIRE_FALSE(res.vias_n.empty());
+        for (const auto& vp : res.vias_p) {
+            for (const auto& vn : res.vias_n) {
+                CHECK(kr::norm(vp.position_um - vn.position_um) >= 950.0 - 1e-3);
+            }
+        }
+    }
+}
+
+namespace {
+
+// 15 nets on a board of 8 mm by 11.2 mm. Each net needs one via, and the vias are near each other.
+// The rule area Z has the size of the board.
+void write_dense_via_board(const TempDir& d, const std::string& condition) {
+    constexpr int kNets = 15, kWidth = 8000, kPitch = 700, kHeight = kPitch * (kNets + 1);
+    std::ostringstream places, nets, names, pads, pcb_nets, dsn, pcb;
+    for (int i = 0; i < kNets; ++i) {
+        const int y = kPitch * (i + 1);
+        places << "(place F" << i << " 1000 " << -y << " front 0) (place B" << i << " " << kWidth - 1000 << " " << -y << " back 0)\n";
+        nets << "(net N" << i << " (pins F" << i << "-1 B" << i << "-1))\n";
+        names << "N" << i << " ";
+        pcb_nets << "(net " << i + 1 << " \"N" << i << "\")";
+        for (const char side : {'F', 'B'})
+            pads << "(footprint \"T:P\" (layer \"" << side << ".Cu\") (at " << (side == 'F' ? 1 : kWidth / 1000 - 1) << " " << y / 1000.0
+                 << ") (property \"Reference\" \"" << side << i << "\" (at 0 0) (layer \"" << side << ".SilkS\") (hide yes))"
+                 << " (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"" << side << ".Cu\") (net " << i + 1 << " \"N" << i << "\")))\n";
+    }
+    dsn << "(pcb t.dsn (resolution um 10) (unit um) (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))\n"
+        << "(boundary (path pcb 0 0 0 " << kWidth << " 0 " << kWidth << " " << -kHeight << " 0 " << -kHeight << " 0 0))\n"
+        << "(via \"Via[0-1]_600:300_um\") (rule (width 200) (clearance 150)))\n(placement (component P " << places.str() << "))\n"
+        << "(library (image P (pin SMD 1 0 0)) (padstack SMD (shape (rect F.Cu -200 -200 200 200)))\n"
+        << "(padstack \"Via[0-1]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle B.Cu 600))))\n(network " << nets.str()
+        << "(class default " << names.str() << "(circuit (use_via \"Via[0-1]_600:300_um\")) (rule (width 200) (clearance 150)))))\n";
+    const double w = kWidth / 1000.0, h = kHeight / 1000.0;
+    pcb << "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6))\n"
+        << "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (44 \"Edge.Cuts\" user)) (setup (pad_to_mask_clearance 0))\n"
+        << "(net 0 \"\") " << pcb_nets.str() << "\n(gr_rect (start 0 0) (end " << w << " " << h
+        << ") (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n" << pads.str()
+        << "(zone (net 0) (net_name \"\") (layers \"F&B.Cu\") (name \"Z\") (hatch edge 0.5)\n"
+        << "(keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed))\n"
+        << "(polygon (pts (xy 0 0) (xy " << w << " 0) (xy " << w << " " << h << ") (xy 0 " << h << ")))))\n";
+    d.write("t.dsn", dsn.str());
+    for (const std::string name : {"t", "out"}) {
+        if (name == "t") d.write("t.kicad_pcb", pcb.str());
+        d.write(name + ".kicad_dru",
+                "(version 1)\n(rule \"h\" (condition \"" + condition + "\") (constraint hole_to_hole (min 0.8mm)))\n");
+        d.write(name + ".kicad_pro",
+                R"({"board":{"design_settings":{"rules":{"min_clearance":0.15,"min_track_width":0.15,)"
+                R"("min_via_diameter":0.5,"min_through_hole_diameter":0.25,"min_hole_clearance":0.15,)"
+                R"("min_hole_to_hole":0.25,"min_copper_edge_clearance":0.3}}},"net_settings":{"classes":[)"
+                R"({"name":"Default","clearance":0.15,"track_width":0.2,"via_diameter":0.6,"via_drill":0.3},)"
+                R"({"name":"HV","clearance":0.15,"track_width":0.2,"via_diameter":0.6,"via_drill":0.3}],)"
+                R"("netclass_patterns":[{"netclass":"HV","pattern":"N3"},{"netclass":"HV","pattern":"N9"}]}})");
+    }
+}
+
+struct HoleRule {
+    std::string condition;
+    bool applied;  // false: the job gives a warning
+};
+
+const std::vector<HoleRule> kHoleRules = {
+    {"A.Net != B.Net", true},
+    {"A.Net != B.Net && A.Type == 'Via'", true},
+    {"A.Net != B.Net && A.Type == 'Via' && B.Type == 'Via'", false},
+    {"A.Net != B.Net && A.NetClass == 'HV'", false},
+    {"A.Net != B.Net && A.NetName == 'N5'", false},
+    {"A.Net != B.Net && A.intersectsArea('Z')", false},
+};
+
+// Route the board of write_dense_via_board(). The result is the text for the user.
+std::string route_dense_via_board(const TempDir& d, const std::string& threads) {
+    std::ostringstream out, err;
+    const int rc = kr::run_cli({"--input", d.at("t.dsn"), "--output", d.at("t.ses"), "--pcb-in", d.at("t.kicad_pcb"), "--pcb-out",
+                                d.at("out.kicad_pcb"), "--threads", threads, "--report", d.at("t.json")},
+                               out, err);
+    INFO(out.str() << err.str());
+    CHECK(rc == kr::kExitOk);
+    CHECK_THAT(d.read("t.json"), ContainsSubstring("\"connections\": 15"));
+    CHECK_THAT(d.read("t.json"), ContainsSubstring("\"connections_routed\": 15"));
+    CHECK_THAT(d.read("t.json"), ContainsSubstring("\"nets_dropped_by_verifier\": 0"));
+    return err.str();
+}
+
+}  // namespace
+
+TEST_CASE("A hole_to_hole rule for two nets is applied or gives a warning, and removes no net", "[dru_router][item358]") {
+    for (const auto& rule : kHoleRules) {
+        INFO(rule.condition);
+        TempDir d("item358_rules");
+        write_dense_via_board(d, rule.condition);
+        const std::string err = route_dense_via_board(d, "1");
+        CHECK((err.find("hole_to_hole is not applied in full") == std::string::npos) == rule.applied);
+        const std::string board = d.read("out.kicad_pcb");
+        for (const std::string threads : {"4", "16"}) {
+            route_dense_via_board(d, threads);
+            CHECK(d.read("out.kicad_pcb") == board);
+        }
+    }
+}
+
+#ifndef _WIN32
+TEST_CASE("Same-net vs different-net hole_to_hole agrees with live KiCad 10.0.9 DRC at an intermediate gap",
+          "[dru_router][item358][live_kicad]") {
+    const bool require_live = std::getenv("KR_REQUIRE_LIVE") && std::string(std::getenv("KR_REQUIRE_LIVE")) == "1";
+    auto run_capture = [](const std::string& cmd, int& rc) -> std::string {
+        FILE* fp = ::popen(cmd.c_str(), "r");
+        if (!fp) {
+            rc = -1;
+            return {};
+        }
+        std::string out;
+        char buf[256];
+        while (const std::size_t n = std::fread(buf, 1, sizeof(buf), fp)) out.append(buf, n);
+        rc = ::pclose(fp);
+        return out;
+    };
+    int vrc = -1;
+    const std::string ver = run_capture("kicad-cli version 2>/dev/null", vrc);
+    if (vrc != 0 || ver.rfind("10.0.9", 0) != 0) {
+        if (require_live) FAIL("KR_REQUIRE_LIVE=1 but KiCad 10.0.9 kicad-cli is unavailable");
+        SKIP("KiCad 10.0.9 kicad-cli not installed");
+    }
+
+    TempDir d("item358_live_kicad");
+    const std::string pro =
+        R"({"board":{"design_settings":{"rules":{"min_clearance":0.15,"min_track_width":0.15,)"
+        R"("min_via_diameter":0.5,"min_through_hole_diameter":0.25,"min_hole_clearance":0.15,)"
+        R"("min_hole_to_hole":0.254,"min_copper_edge_clearance":0.3}}},)"
+        R"("net_settings":{"classes":[{"name":"Default","clearance":0.15,"track_width":0.2,)"
+        R"("via_diameter":0.6,"via_drill":0.3}]}})";
+    const std::string dru =
+        "(version 1)\n"
+        "(rule \"diff_h2h\" (condition \"A.Net != B.Net\") (constraint hole_to_hole (min 0.8mm)))\n";
+
+    // 1) Direct intermediate-gap agreement: two 0.6/0.3 mm vias at 0.65 mm center-to-center (wall gap 0.35 mm),
+    //    strictly between min_hole_to_hole (0.254 mm) and different-net rule (0.8 mm).
+    auto make_two_via_pcb = [&](bool same_net) {
+        std::ostringstream s;
+        s << "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+          << " (general (thickness 1.6) (legacy_teardrops no))\n"
+          << " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n"
+          << " (setup (pad_to_mask_clearance 0))\n"
+          << " (net 0 \"\") (net 1 \"A\") (net 2 \"B\")\n"
+          << " (gr_rect (start 0 0) (end 20 12) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n"
+          << " (via (at 10.0 6.0) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1))\n"
+          << " (via (at 10.65 6.0) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net " << (same_net ? 1 : 2) << ")))\n";
+        return s.str();
+    };
+    auto check_kicad_h2h = [&](const std::string& tag, const std::string& pcb_txt) -> bool {
+        d.write(tag + ".kicad_pcb", pcb_txt);
+        d.write(tag + ".kicad_pro", pro);
+        d.write(tag + ".kicad_dru", dru);
+        int rc = -1;
+        run_capture("kicad-cli pcb drc --format json --severity-all --output '" + d.at(tag + ".drc.json") +
+                    "' '" + d.at(tag + ".kicad_pcb") + "' 2>/dev/null", rc);
+        REQUIRE(rc == 0);
+        return d.read(tag + ".drc.json").find("\"hole_to_hole\"") != std::string::npos;
+    };
+
+    // KiCad 10.0.9 accepts same-net vias at 0.65 mm (0.35 mm wall gap >= 0.254 mm)
+    // and rejects different-net vias at 0.65 mm (0.35 mm wall gap < 0.8 mm).
+    CHECK_FALSE(check_kicad_h2h("same", make_two_via_pcb(true)));
+    CHECK(check_kicad_h2h("diff", make_two_via_pcb(false)));
+
+    // HyperRoute's verify_routes agrees on the exact same 0.65 mm spacing!
+    kr::Board vb = make_rect_board(2, 20, 12, 200.0, 150.0);
+    const int nA = add_net(vb, "A", "Default", 200.0, 150.0);
+    const int nB = add_net(vb, "B", "Default", 200.0, 150.0);
+    kr::RouterOptions vopt;
+    vopt.clearance_margin_um = 0.0;
+    vopt.routed_margin_um = 0.0;
+    vopt.hole_clearance_um = 150.0;
+    vopt.hole_to_hole_um = 254.0;
+    vopt.hole_to_hole_other_net_um = 800.0;
+    kr::RouteResult r_same;
+    r_same.nets.resize(2);
+    r_same.nets[nA].vias = {{0, {10000, 6000}}, {0, {10650, 6000}}};
+    CHECK(kr::verify_routes(vb, r_same, vopt).empty());
+    kr::RouteResult r_diff;
+    r_diff.nets.resize(2);
+    r_diff.nets[nA].vias = {{0, {10000, 6000}}};
+    r_diff.nets[nB].vias = {{0, {10650, 6000}}};
+    CHECK_FALSE(kr::verify_routes(vb, r_diff, vopt).empty());
+
+    // 2) End-to-end routed board passes KiCad 10.0.9 DRC with zero hole_to_hole violations and zero opens.
+    const std::string dsn =
+        "(pcb live.dsn\n"
+        " (resolution um 10)\n"
+        " (unit um)\n"
+        " (structure\n"
+        "  (layer F.Cu (type signal))\n"
+        "  (layer B.Cu (type signal))\n"
+        "  (boundary (path pcb 0 0 0 20000 0 20000 -12000 0 -12000 0 0))\n"
+        "  (keepout \"\" (polygon F.Cu 0 11500 0 20000 0 20000 -12000 11500 -12000))\n"
+        "  (keepout \"\" (polygon B.Cu 0 0 0 8500 0 8500 -12000 0 -12000))\n"
+        "  (via \"Via[0-1]_600:300_um\")\n"
+        "  (rule (width 200) (clearance 150)))\n"
+        " (placement\n"
+        "  (component P (place A1 3000 -5600 front 0) (place A2 17000 -5600 back 0)\n"
+        "               (place B1 3000 -6400 front 0) (place B2 17000 -6400 back 0)))\n"
+        " (library\n"
+        "  (image P (pin SMD 1 0 0))\n"
+        "  (padstack SMD (shape (rect F.Cu -200 -200 200 200)))\n"
+        "  (padstack \"Via[0-1]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle B.Cu 600))))\n"
+        " (network\n"
+        "  (net A (pins A1-1 A2-1))\n"
+        "  (net B (pins B1-1 B2-1))\n"
+        "  (class default A B (circuit (use_via \"Via[0-1]_600:300_um\")) (rule (width 200) (clearance 150)))))\n";
+    const std::string pcb =
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+        " (general (thickness 1.6) (legacy_teardrops no))\n"
+        " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n"
+        " (setup (pad_to_mask_clearance 0))\n"
+        " (net 0 \"\") (net 1 \"A\") (net 2 \"B\")\n"
+        " (gr_rect (start 0 0) (end 20 12) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n"
+        " (footprint \"T:P\" (layer \"F.Cu\") (at 3 5.6) (property \"Reference\" \"A1\" (at 0 0) (layer \"F.SilkS\") (hide yes))\n"
+        "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net 1 \"A\")))\n"
+        " (footprint \"T:P\" (layer \"B.Cu\") (at 17 5.6) (property \"Reference\" \"A2\" (at 0 0) (layer \"B.SilkS\") (hide yes))\n"
+        "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"B.Cu\") (net 1 \"A\")))\n"
+        " (footprint \"T:P\" (layer \"F.Cu\") (at 3 6.4) (property \"Reference\" \"B1\" (at 0 0) (layer \"F.SilkS\") (hide yes))\n"
+        "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net 2 \"B\")))\n"
+        " (footprint \"T:P\" (layer \"B.Cu\") (at 17 6.4) (property \"Reference\" \"B2\" (at 0 0) (layer \"B.SilkS\") (hide yes))\n"
+        "  (pad \"1\" smd rect (at 0 0) (size 0.4 0.4) (layers \"B.Cu\") (net 2 \"B\"))))\n";
+    d.write("routed_in.dsn", dsn);
+    d.write("routed_in.kicad_pcb", pcb);
+    d.write("routed_in.kicad_pro", pro);
+    d.write("routed_in.kicad_dru", dru);
+    std::ostringstream out, err;
+    const int rc = kr::run_cli(
+        {"--input", d.at("routed_in.dsn"), "--output", d.at("routed.ses"), "--pcb-in", d.at("routed_in.kicad_pcb"),
+         "--pcb-out", d.at("routed_out.kicad_pcb"), "--grid-um", "100", "--threads", "1", "--report", d.at("rep.json")},
+        out, err);
+    INFO(out.str() << err.str());
+    REQUIRE(rc == kr::kExitOk);
+    CHECK_THAT(d.read("rep.json"), ContainsSubstring("\"connections_routed\": 2"));
+    CHECK_THAT(d.read("rep.json"), ContainsSubstring("\"nets_dropped_by_verifier\": 0"));
+    CHECK_FALSE(check_kicad_h2h("routed_out", d.read("routed_out.kicad_pcb")));
+    CHECK_THAT(d.read("routed_out.drc.json"), ContainsSubstring("\"unconnected_items\": []"));
+}
+TEST_CASE("KiCad 10.0.9 finds no hole_to_hole error that the job did not give a warning for",
+          "[dru_router][item358][live_kicad]") {
+    if (std::system("kicad-cli version 2>/dev/null | grep -q '^10\\.0\\.9'") != 0) {
+        if (std::getenv("KR_REQUIRE_LIVE") && std::string(std::getenv("KR_REQUIRE_LIVE")) == "1")
+            FAIL("KR_REQUIRE_LIVE=1 but KiCad 10.0.9 kicad-cli is unavailable");
+        SKIP("KiCad 10.0.9 kicad-cli not installed");
+    }
+    for (const auto& rule : kHoleRules) {
+        INFO(rule.condition);
+        TempDir d("item358_rules_live");
+        write_dense_via_board(d, rule.condition);
+        const std::string err = route_dense_via_board(d, "4");
+        const std::string command = "kicad-cli pcb drc --format json --severity-all --output '" + d.at("drc.json") + "' '" +
+                                    d.at("out.kicad_pcb") + "' >/dev/null 2>&1";
+        REQUIRE(std::system(command.c_str()) == 0);
+        const bool found = d.read("drc.json").find("\"hole_to_hole\"") != std::string::npos;
+        const bool warned = err.find("hole_to_hole is not applied in full") != std::string::npos;
+        CHECK((!found || warned));
+        CHECK(warned != rule.applied);
+    }
+}
+#endif

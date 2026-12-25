@@ -15,6 +15,7 @@ add_executable(kr_tests
   test_copperhead_parity.cpp
   test_dru_rules.cpp
   test_dru_router.cpp
+  test_hole_distances.cpp
   test_placement_io.cpp
   test_operating_power.cpp
   test_placement_reuse.cpp

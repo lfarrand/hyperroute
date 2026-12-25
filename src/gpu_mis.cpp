@@ -375,7 +375,7 @@ bool geometries_conflict(const Board& board, const CandidateGeometry& a,
         std::max({copper_need,
                   opt.hole_clearance_um + std::max(a.max_drill, b.max_drill) * 0.5 +
                       opt.clearance_margin_um,
-                  opt.hole_to_hole_um + (a.max_drill + b.max_drill) * 0.5 +
+                  opt.hole_gap(same_net) + (a.max_drill + b.max_drill) * 0.5 +
                       opt.clearance_margin_um,
                   a.max_via_radius + b.max_via_radius,
                   max_stagger});
@@ -405,14 +405,14 @@ bool geometries_conflict(const Board& board, const CandidateGeometry& a,
                         min_stagger > 0.0
                             ? min_stagger
                             : std::max(ia.shape.r + ib.shape.r,
-                                       (ia.drill + ib.drill) * 0.5 + opt.hole_to_hole_um);
+                                       (ia.drill + ib.drill) * 0.5 + opt.hole_gap(same_net));
                     if (dist < req - 1e-3) return true;
                 }
                 continue;
             }
             if (ia.via && ib.via && ia.drill > 0.0 && ib.drill > 0.0) {
                 const double need_hh =
-                    (ia.drill + ib.drill) * 0.5 + opt.hole_to_hole_um + opt.clearance_margin_um;
+                    (ia.drill + ib.drill) * 0.5 + opt.hole_gap(same_net) + opt.clearance_margin_um;
                 if (norm(ia.shape.a - ib.shape.a) < need_hh - 1e-3) return true;
             }
             if (same_net) {

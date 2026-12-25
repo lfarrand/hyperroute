@@ -645,6 +645,8 @@ struct CompiledRule {
     bool uses_area = false;
     bool requires_area_overlap = false;  // true ONLY when the AST cannot match outside required_area_bbox
     bool uses_b = false;
+    // A hole_to_hole rule that depends only on the two nets: equal or different. The router can apply it in full.
+    bool hole_pair = false;
     Box required_area_bbox;
 };
 
@@ -652,6 +654,7 @@ struct EvalEnv {
     int net_a = -1;
     int net_b = -1;
     bool nets_known = false;  // -1 is an item without a net, not a net that the query does not give
+    std::optional<bool> same_net;  // for a query that knows only if the two nets are equal
     int layer_a = -1;
     int layer_b = -1;
     std::uint64_t layer_mask_a = 0;
@@ -1353,7 +1356,9 @@ struct DruRuleEngine::Impl {
     std::vector<ResolvedScalarRule> base_width_table;
     std::vector<ResolvedScalarRule> base_clearance_table;
     std::vector<ResolvedScalarRule> base_hole_clearance_table;
-    std::vector<ResolvedScalarRule> base_hole_to_hole_table;
+    // For each layer: the nets are not known, the nets are different, the nets are equal.
+    std::array<std::vector<ResolvedScalarRule>, 3> base_hole_to_hole_tables;
+    static std::size_t net_case(std::optional<bool> same_net) { return same_net ? (*same_net ? 2 : 1) : 0; }
 
     // Routing policy controls (pre-compiled O(1))
     std::vector<double> layer_cost;
@@ -1934,6 +1939,7 @@ struct DruRuleEngine::Impl {
                     return (((ma & mb) != 0) != e.negate) ? Tri::True : Tri::False;
                 }
                 if (same_pair(DruAttr::ANetName, DruAttr::BNetName)) {
+                    if (env.same_net) return (*env.same_net != e.negate) ? Tri::True : Tri::False;
                     if (!env.nets_known && (env.net_a < 0 || env.net_b < 0)) return Tri::Unknown;
                     return ((env.net_a == env.net_b) != e.negate) ? Tri::True : Tri::False;
                 }
@@ -2335,7 +2341,47 @@ struct DruRuleEngine::Impl {
         return out;
     }
 
-    ResolvedScalarRule compute_base_hole_to_hole(int layer_idx) const {
+    // Does the result of `e` depend only on the nets of the two holes? A type term is permitted if a via
+    // and a pad give the same result, because each distance that the router checks has a via on one side.
+    bool compares_only_nets(const CompiledExpr& e) const {
+        auto permitted = [](auto&& self, const CompiledExpr& x) -> bool {
+            switch (x.op) {
+                case CompiledExpr::Op::ConstTrue:
+                case CompiledExpr::Op::ConstFalse: return true;
+                case CompiledExpr::Op::TypeMatch:
+                    return x.pattern == "*" || !glob_match(to_lower_ascii(x.pattern), "hole");  // not a type of KiCad
+                case CompiledExpr::Op::AttrCompareAttr:
+                    return compares_two_nets(x) || (x.lhs_attr == DruAttr::AType && x.rhs_attr == DruAttr::BType) ||
+                           (x.lhs_attr == DruAttr::BType && x.rhs_attr == DruAttr::AType);
+                case CompiledExpr::Op::Not: return self(self, *x.left);
+                case CompiledExpr::Op::And:
+                case CompiledExpr::Op::Or:
+                    return std::all_of(x.children.begin(), x.children.end(), [&](const auto& c) { return self(self, *c); });
+                default: return false;
+            }
+        };
+        if (!compares_two_nets(e) || !permitted(permitted, e)) return false;
+        auto matches = [&](DruItemType other, bool same_net) {
+            EvalEnv env;
+            env.same_net = same_net;
+            env.type_a = DruItemType::Via;
+            env.type_b = other;
+            if (eval_expr(e, env) == Tri::True) return true;
+            std::swap(env.type_a, env.type_b);
+            return eval_expr(e, env) == Tri::True;
+        };
+        return matches(DruItemType::Via, true) == matches(DruItemType::Pad, true) &&
+               matches(DruItemType::Via, false) == matches(DruItemType::Pad, false);
+    }
+
+    // The items for a hole_to_hole rule. Only a rule for two nets gets the nets. The search does not know a
+    // different rule that compares two nets, so the check must not apply it. The rule gives a warning.
+    static void set_hole_items(EvalEnv& env, const CompiledRule& r, std::optional<bool> same_net) {
+        env.same_net = r.hole_pair ? same_net : std::nullopt;
+        env.type_a = env.type_b = r.hole_pair ? DruItemType::Via : DruItemType::Hole;
+    }
+
+    ResolvedScalarRule compute_base_hole_to_hole(int layer_idx, std::optional<bool> same_net) const {
         const double board_min = board_rules.min_hole_to_hole_um.value_or(0.0);
         ResolvedScalarRule out;
         if (board_min > 0.0) {
@@ -2353,8 +2399,6 @@ struct DruRuleEngine::Impl {
         EvalEnv env;
         env.layer_a = layer_idx;
         env.layer_b = layer_idx;
-        env.type_a = DruItemType::Hole;
-        env.type_b = DruItemType::Hole;
         for (const auto& r : compiled_rules) {
             if (r.uses_area) continue;
             const DruConstraint* matched_c = nullptr;
@@ -2365,6 +2409,7 @@ struct DruRuleEngine::Impl {
                 }
             }
             if (!matched_c) continue;
+            set_hole_items(env, r, same_net);
             if (!rule_matches(r, env, true)) continue;
             apply_scalar_bounds(out, *matched_c, board_min, false, r.raw.name, r.raw.priority);
             break;
@@ -3689,9 +3734,10 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             cr.requires_area_overlap = analyze_required_area_overlap(*cr.expr, d.areas, cr.required_area_bbox);
         }
         cr.raw = std::move(r);
-        // Only a clearance query gives the nets of both items.
+        // A clearance query knows the two nets. A hole-to-hole query knows only if they are equal.
+        cr.hole_pair = !cr.uses_area && d.compares_only_nets(*cr.expr);
         for (const auto& c : cr.raw.constraints) {
-            if (c.kind != "clearance" && compares_two_nets(*cr.expr))
+            if (c.kind != "clearance" && !(c.kind == "hole_to_hole" && cr.hole_pair) && compares_two_nets(*cr.expr))
                 d.warnings.push_back("rule '" + cr.raw.name + "': " + c.kind +
                                      " is not applied in full, because its condition compares the nets of two items");
         }
@@ -3717,11 +3763,12 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     d.base_width_table.resize((N + 1) * (L + 1));
     d.base_clearance_table.resize((N + 1) * (L + 1));
     d.base_hole_clearance_table.resize((N + 1) * (L + 1));
-    d.base_hole_to_hole_table.resize(L + 1);
+    for (auto& table : d.base_hole_to_hole_tables) table.resize(L + 1);
 
     for (std::size_t l = 0; l <= L; ++l) {
         const int lid = (l < L) ? static_cast<int>(l) : -1;
-        d.base_hole_to_hole_table[l] = d.compute_base_hole_to_hole(lid);
+        for (const std::optional<bool> same_net : {std::optional<bool>{}, std::optional<bool>{false}, std::optional<bool>{true}})
+            d.base_hole_to_hole_tables[Impl::net_case(same_net)][l] = d.compute_base_hole_to_hole(lid, same_net);
     }
     for (std::size_t n = 0; n <= N; ++n) {
         const int nid = (n < N) ? static_cast<int>(n) : -1;
@@ -4090,8 +4137,9 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     const double clearance_bound = std::max(board_min_clr, bound_um(d.base_clearance_table, "clearance"));
     const double hole_bound = std::max(board_hole_clr, bound_um(d.base_hole_clearance_table, "hole_clearance"));
     d.hole_clearance_bound_um = hole_bound;
-    d.hole_to_hole_bound_um = std::max(d.board_rules.min_hole_to_hole_um.value_or(0.0),
-                                       bound_um(d.base_hole_to_hole_table, "hole_to_hole"));
+    d.hole_to_hole_bound_um = d.board_rules.min_hole_to_hole_um.value_or(0.0);
+    for (const auto& table : d.base_hole_to_hole_tables)
+        d.hole_to_hole_bound_um = std::max(d.hole_to_hole_bound_um, bound_um(table, "hole_to_hole"));
     constexpr double kSlackUm = 1.0;  // more than the rounding of the box tests
     for (const auto& obs : d.netless_obstacles) {
         Impl::ObstacleReach r;
@@ -4262,20 +4310,18 @@ ResolvedScalarRule DruRuleEngine::query_hole_clearance(
 }
 
 ResolvedScalarRule DruRuleEngine::query_hole_to_hole(int layer_idx, std::optional<Vec2> pos_a,
-                                                     std::optional<Vec2> pos_b) const {
+                                                     std::optional<Vec2> pos_b, std::optional<bool> same_net) const {
     const Impl& d = *impl_;
     const double board_min = d.board_rules.min_hole_to_hole_um.value_or(0.0);
     const std::size_t col = (layer_idx >= 0 && layer_idx < static_cast<int>(d.layers.size()))
                                 ? static_cast<std::size_t>(layer_idx)
                                 : d.layers.size();
-    ResolvedScalarRule out = d.base_hole_to_hole_table[col];
+    ResolvedScalarRule out = d.base_hole_to_hole_tables[Impl::net_case(same_net)][col];
     if (!pos_a && !pos_b && !d.has_non_bbox_area_rule) return out;
 
     EvalEnv env;
     env.layer_a = layer_idx;
     env.layer_b = layer_idx;
-    env.type_a = DruItemType::Hole;
-    env.type_b = DruItemType::Hole;
     env.point_a_um = pos_a;
     env.point_b_um = pos_b;
 
@@ -4288,6 +4334,7 @@ ResolvedScalarRule DruRuleEngine::query_hole_to_hole(int layer_idx, std::optiona
             }
         }
         if (!matched_c) continue;
+        Impl::set_hole_items(env, r, same_net);
         if (!d.rule_matches(r, env, true)) continue;
         apply_scalar_bounds(out, *matched_c, board_min, false, r.raw.name, r.raw.priority);
         break;
@@ -4817,11 +4864,26 @@ double DruRuleEngine::hole_clearance_bound_um() const { return impl_->hole_clear
 
 double DruRuleEngine::hole_to_hole_bound_um() const { return impl_->hole_to_hole_bound_um; }
 
+std::optional<DruRuleEngine::NetHoleDistances> DruRuleEngine::net_hole_distances() const {
+    const Impl& d = *impl_;
+    const bool compared = std::any_of(d.compiled_rules.begin(), d.compiled_rules.end(), [](const CompiledRule& r) {
+        return r.hole_pair &&
+               std::any_of(r.raw.constraints.begin(), r.raw.constraints.end(),
+                           [](const DruConstraint& c) { return c.kind == "hole_to_hole"; });
+    });
+    if (!compared) return std::nullopt;
+    // A via goes through all layers, so the largest value of the layers applies.
+    NetHoleDistances out;
+    for (const auto& r : d.base_hole_to_hole_tables[Impl::net_case(true)]) out.same_um = std::max(out.same_um, r.effective_um);
+    for (const auto& r : d.base_hole_to_hole_tables[Impl::net_case(false)]) out.other_um = std::max(out.other_um, r.effective_um);
+    return out;
+}
+
 HoleClearanceCheck DruRuleEngine::check_hole_to_hole_spacing(Vec2 hole_a, double drill_a_um,
                                                              Vec2 hole_b, double drill_b_um,
-                                                             int layer_idx) const {
+                                                             int layer_idx, std::optional<bool> same_net) const {
     HoleClearanceCheck res;
-    const double req = query_hole_to_hole(layer_idx, hole_a, hole_b).effective_um;
+    const double req = query_hole_to_hole(layer_idx, hole_a, hole_b, same_net).effective_um;
     const double gap = norm(hole_b - hole_a) - 0.5 * (std::max(0.0, drill_a_um) + std::max(0.0, drill_b_um));
     res.min_gap_um = gap;
     res.required_um = req;
@@ -5774,7 +5836,8 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
     for (const auto& w : d.base_width_table) hash_scalar(w);
     for (const auto& c : d.base_clearance_table) hash_scalar(c);
     for (const auto& hc : d.base_hole_clearance_table) hash_scalar(hc);
-    for (const auto& hh : d.base_hole_to_hole_table) hash_scalar(hh);
+    for (const auto& table : d.base_hole_to_hole_tables)
+        for (const auto& hh : table) hash_scalar(hh);
     for (const auto& lc : d.layer_cost) hash_double(h, lc);
     if (d.manual_layer_costs) hash_u64(h, d.manual_layer_costs);
     for (const auto& am : d.allowed_layers) hash_u64(h, am);

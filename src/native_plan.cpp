@@ -1,22 +1,49 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "native_plan.hpp"
+#include "strict_json.hpp"
 #include "board_shapes.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <locale>
 #include <map>
+#include <random>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
+
 #include "kr/bypass_reserve.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_router.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/length_match.hpp"
 #include "obstacles.hpp"
@@ -430,79 +457,59 @@ void limit_pair_layers(std::vector<DiffPairIntent>& pairs, const PlanStageContex
     }
 }
 
-// Keep each pair that passes its own check. A pair that fails does not remove a good pair.
-void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
-                 KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
-    const auto start = ctx.options.time_limit_start ? *ctx.options.time_limit_start
-                                                    : detail::router_clock_now(ctx.options);
-    const InputCopper input(inputs.pcb);
-    auto pairs = native_pair_requests(p, ctx.board, pcb, keep, ctx.options.skip_nets);
-    limit_pair_layers(pairs, ctx, pcb);
-    // The order of the names decides which pair stays, so that the order of the request has no effect.
-    std::sort(pairs.begin(), pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-    // Input copper can already connect a pair. Put such pairs last, and do not route them.
-    std::set<int> open_nets;
-    {
-        const auto groups = detail::joined_pad_groups(ctx.board, ctx.result);
-        std::map<int, int> joined;
-        for (std::size_t k = 0; k < groups.size(); ++k)
-            if (groups[k] >= 0 && joined.emplace(ctx.board.pads[k].net, groups[k]).first->second != groups[k])
-                open_nets.insert(ctx.board.pads[k].net);
-    }
-    const auto connected = std::stable_partition(pairs.begin(), pairs.end(), [&](const DiffPairIntent& pair) {
-        return open_nets.count(ctx.board.net_index(pair.net_p)) || open_nets.count(ctx.board.net_index(pair.net_n));
-    });
-    DiffPairRouteOptions opt;
-    opt.routing_board = &ctx.board;
-    opt.routing_options = &ctx.options;
-    opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;
-    opt.static_margin_um = std::max(opt.static_margin_um, ctx.options.clearance_margin_um);
-    auto routed = route_diff_pairs(pcb, {pairs.begin(), connected}, inputs.rules, opt);
-    out.expansions = routed.total_expansions;
+// The result of one try. Each list has the order of the pairs.
+struct PairTry {
+    std::vector<StagePair> pairs;
+    std::vector<bool> tuned;
+    std::vector<bool> removed;  // The router found a route, but a check of the pair removed it.
+    std::vector<std::pair<std::size_t, StageViolation>> violations;
+    int routed = 0;
+};
+
+// Route the first pairs of the list, and examine each pair. Remove a pair that fails its own check.
+// If no pair passes, the board and the result do not change.
+PairTry try_pairs(const std::vector<DiffPairIntent>& pairs, std::size_t open_pairs, const DiffPairRouteOptions& opt,
+                  std::chrono::steady_clock::time_point start, PlanStageContext& ctx, const NativePlanInputs& inputs,
+                  const InputCopper& input, KiCadPcb& pcb, PlanStageOutcome& out) {
+    auto routed = route_diff_pairs(pcb, {pairs.begin(), pairs.begin() + open_pairs}, inputs.rules, opt);
+    out.expansions += routed.total_expansions;
+    PairTry done;
+    done.tuned.resize(pairs.size());
+    done.removed.resize(pairs.size());
 
     std::map<int, std::size_t> owner;  // net to pair
     for (std::size_t i = 0; i < pairs.size(); ++i) {
         const bool ok = i >= routed.pairs.size() || routed.pairs[i].routed;
-        out.pairs.push_back({pairs[i].name, pairs[i].net_p, pairs[i].net_n, ok, {}});
+        done.pairs.push_back({pairs[i].name, pairs[i].net_p, pairs[i].net_n, ok, {}});
         if (!ok)
-            out.pairs[i].reason = routed.pairs[i].refusal_reasons.empty() ? "The pair router found no route."
+            done.pairs[i].reason = routed.pairs[i].refusal_reasons.empty() ? "The pair router found no route."
                                                                          : routed.pairs[i].refusal_reasons.front();
         for (const auto& name : {pairs[i].net_p, pairs[i].net_n}) owner[ctx.board.net_index(name)] = i;
     }
     bool rejected = true;
     auto reject = [&](std::size_t i, std::string why) {
-        if (!out.pairs[i].ok) return;
-        out.pairs[i].ok = false;
-        out.pairs[i].reason = std::move(why);
+        if (!done.pairs[i].ok) return;
+        done.pairs[i].ok = false;
+        done.pairs[i].reason = std::move(why);
+        done.removed[i] = i < open_pairs;
         rejected = true;
     };
-    auto sort_pairs = [&] {
-        std::sort(out.pairs.begin(), out.pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-    };
-    auto failures = [&] {
-        std::string text;
-        for (const auto& pair : out.pairs)
-            if (!pair.ok) text += (text.empty() ? "" : "; ") + pair.name + ": " + pair.reason;
-        return text;
-    };
-
     const RouteResult before = ctx.result;
     std::vector<Violation> old;
     compute_stage_metrics(ctx.board, before, ctx.options, &old);
     KiCadPcb candidate;
-    std::vector<bool> tuned(pairs.size());
     // Remove the pairs that fail and do the check again, because a removed pair can change the tuning of a different pair.
     while (rejected) {
-        if (std::none_of(out.pairs.begin(), out.pairs.end(), [](const StagePair& pair) { return pair.ok; })) {
-            sort_pairs();
-            throw std::invalid_argument(failures());
+        if (std::none_of(done.pairs.begin(), done.pairs.end(), [](const StagePair& pair) { return pair.ok; })) {
+            ctx.result = before;
+            return done;
         }
         rejected = false;
         ctx.result = before;
         candidate = read_kicad_pcb(routed.routed_pcb_text);
         for (std::size_t i = 0; i < pairs.size(); ++i) {
             const auto& pair = pairs[i];
-            if (!out.pairs[i].ok || (!pair.budgets.skew_limit_um && !pair.budgets.skew_limit_ps)) continue;
+            if (!done.pairs[i].ok || (!pair.budgets.skew_limit_um && !pair.budgets.skew_limit_ps)) continue;
             DiffPairTuneOptions tune;
             tune.skew_limit_um = pair.budgets.skew_limit_um;
             tune.skew_limit_ps = pair.budgets.skew_limit_ps;
@@ -517,15 +524,15 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
                 reject(i, "The skew tuner cannot change the input tracks of " + changed);
             else if (result.modified)
                 candidate = read_kicad_pcb(result.tuned_pcb_text);
-            tuned[i] = result.modified;
+            done.tuned[i] = result.modified;
         }
         // Check trunk/breakout/leg limits on pre-connected or post-tuned pairs and collect width-layer summaries.
         for (std::size_t i = 0; i < pairs.size(); ++i) {
-            out.pairs[i].length_by_width_layer.clear();
-            if (!out.pairs[i].ok) continue;
+            done.pairs[i].length_by_width_layer.clear();
+            if (!done.pairs[i].ok) continue;
             const auto& pair = pairs[i];
             const bool need_limit_check =
-                (i >= routed.pairs.size() || tuned[i]) &&
+                (i >= routed.pairs.size() || done.tuned[i]) &&
                 (pair.trunk_limits.active() || pair.budgets.uncoupled_length_limit_um);
             const auto irep = inspect_diff_pair(candidate, pair, &inputs.rules);
             if (need_limit_check) {
@@ -543,13 +550,13 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
                                         : (i < routed.pairs.size() ? routed.pairs[i].metrics.length_by_width_layer
                                                                    : std::vector<PairWidthLayerLength>{});
             for (const auto& wl : breakdown) {
-                out.pairs[i].length_by_width_layer.push_back(
+                done.pairs[i].length_by_width_layer.push_back(
                     {wl.layer, wl.width_um, wl.leg_p_length_um / 1000.0, wl.leg_n_length_um / 1000.0,
                      wl.total_length_um / 1000.0, wl.narrow});
             }
         }
         for (std::size_t i = 0; i < pairs.size(); ++i) {
-            if (!out.pairs[i].ok) continue;
+            if (!done.pairs[i].ok) continue;
             try {
                 import_tracks(ctx, candidate, input, {pairs[i].net_p, pairs[i].net_n}, true);
             } catch (const std::invalid_argument& e) {
@@ -564,7 +571,7 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
             for (std::size_t k = 0; k < groups.size(); ++k) {
                 const int net = ctx.board.pads[k].net;
                 const auto it = owner.find(net);
-                if (groups[k] >= 0 && it != owner.end() && out.pairs[it->second].ok &&
+                if (groups[k] >= 0 && it != owner.end() && done.pairs[it->second].ok &&
                     joined.emplace(net, groups[k]).first->second != groups[k])
                     open.emplace(net, k);
             }
@@ -600,7 +607,7 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
             ctx.result = before;
             ctx.result.nets.resize(all.nets.size());
             for (std::size_t i = 0; i < pairs.size(); ++i) {
-                if (!out.pairs[i].ok) continue;
+                if (!done.pairs[i].ok) continue;
                 const RouteResult kept = ctx.result;
                 for (const auto& name : {pairs[i].net_p, pairs[i].net_n}) {
                     const int net = ctx.board.net_index(name);
@@ -610,23 +617,105 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
                 const auto added = detail::new_violations(old, now);
                 if (added.empty()) continue;
                 for (auto& v : detail::describe_violations(ctx.board, ctx.result, added))
-                    out.violations.push_back(std::move(v));
+                    done.violations.emplace_back(i, std::move(v));
                 reject(i, added.front().what);
                 ctx.result = kept;
             }
         }
         if (!rejected) break;
         for (std::size_t i = 0; i < pairs.size(); ++i)
-            if (!out.pairs[i].ok) atomic_rip_up_pair_by_net(routed, pcb, pairs[i].net_p);
+            if (!done.pairs[i].ok) atomic_rip_up_pair_by_net(routed, pcb, pairs[i].net_p);
     }
 
     pcb = std::move(candidate);
+    done.routed = routed.pairs_routed;
+    return done;
+}
+
+// Keep each pair that passes its own check. A pair that fails does not remove a good pair.
+void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
+                 KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
+    const auto start = ctx.options.time_limit_start ? *ctx.options.time_limit_start
+                                                    : detail::router_clock_now(ctx.options);
+    const InputCopper input(inputs.pcb);
+    auto pairs = native_pair_requests(p, ctx.board, pcb, keep, ctx.options.skip_nets);
+    limit_pair_layers(pairs, ctx, pcb);
+    // The order of the names decides which pair stays, so that the order of the request has no effect.
+    std::sort(pairs.begin(), pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    // Input copper can already connect a pair. Put such pairs last, and do not route them.
+    std::set<int> open_nets;
+    {
+        const auto groups = detail::joined_pad_groups(ctx.board, ctx.result);
+        std::map<int, int> joined;
+        for (std::size_t k = 0; k < groups.size(); ++k)
+            if (groups[k] >= 0 && joined.emplace(ctx.board.pads[k].net, groups[k]).first->second != groups[k])
+                open_nets.insert(ctx.board.pads[k].net);
+    }
+    const auto connected = std::stable_partition(pairs.begin(), pairs.end(), [&](const DiffPairIntent& pair) {
+        return open_nets.count(ctx.board.net_index(pair.net_p)) || open_nets.count(ctx.board.net_index(pair.net_n));
+    });
+    DiffPairRouteOptions opt;
+    opt.routing_board = &ctx.board;
+    opt.routing_options = &ctx.options;
+    opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;
+    opt.static_margin_um = std::max(opt.static_margin_um, ctx.options.clearance_margin_um);
+    opt.hole_to_hole_other_net_um = ctx.options.hole_to_hole_other_net_um;
+    if (ctx.options.dru_engine) {
+        if (const auto holes = ctx.options.dru_engine->net_hole_distances()) {
+            opt.hole_to_hole_other_net_um = std::max(opt.hole_to_hole_other_net_um, holes->other_um);
+        }
+    }
+    const auto open_pairs = static_cast<std::size_t>(connected - pairs.begin());
+    auto done = try_pairs(pairs, open_pairs, opt, start, ctx, inputs, input, pcb, out);
+
+    // A pair that lost its route can have stopped a different pair before. Try such a pair one more time, alone,
+    // so that it cannot remove an accepted pair. The pairs that the router refused come first.
+    std::vector<std::size_t> again;
+    const auto removed = std::count(done.removed.begin(), done.removed.end(), true);
+    for (const bool was_removed : {false, true})
+        for (std::size_t i = 0; i < open_pairs; ++i)
+            if (!done.pairs[i].ok && done.removed[i] == was_removed && removed > (was_removed ? 1 : 0)) again.push_back(i);
+    int tries = 0;
+    for (const std::size_t i : again) {
+        const double limit = ctx.options.time_limit_s;
+        if (limit > 0 && std::chrono::duration<double>(detail::router_clock_now(ctx.options) - start).count() >= limit) {
+            out.stopped_early = true;
+            if (out.time_limit_phase.empty()) out.time_limit_phase = "diff_pairs";
+            done.pairs[i].reason += " The time limit of the job stopped the second try.";
+            continue;
+        }
+        ++tries;
+        auto next = try_pairs({pairs[i]}, 1, opt, start, ctx, inputs, input, pcb, out);
+        done.pairs[i] = std::move(next.pairs.front());
+        done.tuned[i] = next.tuned.front();
+        done.routed += next.routed;
+        std::erase_if(done.violations, [&](const auto& v) { return v.first == i; });
+        for (auto& [pair, v] : next.violations) done.violations.emplace_back(i, std::move(v));
+    }
+
+    out.pairs = done.pairs;
+    for (auto& [pair, v] : done.violations) out.violations.push_back(std::move(v));
+    auto sort_pairs = [&] {
+        std::sort(done.pairs.begin(), done.pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    };
+    auto failures = [&] {
+        std::string text;
+        for (const auto& pair : done.pairs)
+            if (!pair.ok) text += (text.empty() ? "" : "; ") + pair.name + ": " + pair.reason;
+        return text;
+    };
+    if (std::none_of(out.pairs.begin(), out.pairs.end(), [](const StagePair& pair) { return pair.ok; })) {
+        sort_pairs();
+        throw std::invalid_argument(failures());
+    }
+
     out.note = std::string(diff_pair_strategy_name(opt.strategy)) + ", pairs=" +
-               std::to_string(routed.pairs_routed) + "/" + std::to_string(routed.pairs_requested);
+               std::to_string(done.routed) + "/" + std::to_string(open_pairs);
+    if (tries > 0) out.note += ", tried again=" + std::to_string(tries);
     for (std::size_t i = 0; i < pairs.size(); ++i) {
         if (!out.pairs[i].ok) continue;
         if (pairs[i].budgets.skew_limit_um || pairs[i].budgets.skew_limit_ps)
-            out.note += ", " + pairs[i].name + (tuned[i] ? " tuned" : " within budget");
+            out.note += ", " + pairs[i].name + (done.tuned[i] ? " tuned" : " within budget");
         keep.insert({pairs[i].net_p, pairs[i].net_n});
     }
     if (connected != pairs.end()) out.note += ", connected before=" + std::to_string(pairs.end() - connected);
@@ -766,6 +855,14 @@ void match_rule_areas(Board& board, const KiCadPcb& pcb) {
     for (const auto& [key, m] : matches)
         if (m.copies == 1 && m.areas == 1 && m.copy && m.copy->kind == m.kind)
             m.copy->source = Keepout::Source::RuleArea;
+}
+
+bool needs_zone_refill(const RoutingPlan& plan) {
+    return std::any_of(plan.stages.begin(), plan.stages.end(), [](const PlanStage& s) {
+        if (!s.enabled || s.kind != PlanStageKind::Verify) return false;
+        const auto* vp = std::get_if<VerifyStageParams>(&s.params);
+        return vp && vp->refill_zones;
+    });
 }
 
 namespace {
@@ -1098,6 +1195,774 @@ void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const Nat
                     ", junctions=" + std::to_string(result.junctions_evaluated);
     }
     for (const auto& warning : warnings) out.note += "; " + warning;
+}
+
+namespace {
+
+namespace fs = std::filesystem;
+
+using DrcJson = detail::JsonValue;
+
+const DrcJson* field(const DrcJson& object, const char* key) {
+    const auto it = object.obj_val.find(key);
+    return it == object.obj_val.end() ? nullptr : &it->second;
+}
+
+fs::path env_path_value(const char* name) {
+#ifdef _WIN32
+    const DWORD need = GetEnvironmentVariableA(name, nullptr, 0);
+    if (need == 0) return {};
+    std::string buf(need, '\0');
+    const DWORD got = GetEnvironmentVariableA(name, buf.data(), need);
+    if (got == 0 || got >= need) return {};
+    buf.resize(got);
+    return fs::path(buf);
+#else
+    const char* v = std::getenv(name);
+    return v ? fs::path(v) : fs::path{};
+#endif
+}
+
+fs::path resolve_kicad_cli(const std::string& command) {
+    if (command.empty()) return {};
+    const fs::path cmd_path(command);
+    if (cmd_path.is_absolute()) {
+        std::error_code ec;
+        if (!fs::is_regular_file(cmd_path, ec)) return {};
+#ifndef _WIN32
+        if (::access(cmd_path.c_str(), X_OK) != 0) return {};
+#endif
+        return cmd_path;
+    }
+    if (cmd_path.has_parent_path()) return {};
+    fs::path file = cmd_path;
+#ifdef _WIN32
+    if (!file.has_extension()) file += L".exe";
+    constexpr auto sep = L';';
+#else
+    constexpr auto sep = ':';
+#endif
+    const auto path_str = env_path_value("PATH").native();
+    std::size_t start = 0;
+    for (;;) {
+        const auto end = path_str.find(sep, start);
+        auto entry = path_str.substr(start, end - start);
+        if (entry.size() >= 2 && entry.front() == '"' && entry.back() == '"')
+            entry = entry.substr(1, entry.size() - 2);
+        const fs::path dir(entry);
+        if (dir.is_absolute()) {
+            const fs::path cand = dir / file;
+            std::error_code ec;
+            if (fs::is_regular_file(cand, ec)) {
+#ifdef _WIN32
+                return cand;
+#else
+                if (::access(cand.c_str(), X_OK) == 0) return cand;
+#endif
+            }
+        }
+        if (end == fs::path::string_type::npos) break;
+        start = end + 1;
+    }
+    return {};
+}
+
+struct ScratchDir {
+    fs::path dir;
+    ScratchDir() {
+        std::random_device rd;
+        for (int attempt = 0; attempt < 32; ++attempt) {
+            fs::path cand = fs::temp_directory_path() /
+                            ("hyperroute-refill-" + std::to_string(rd()) + "-" + std::to_string(rd()));
+#ifdef _WIN32
+            std::error_code ec;
+            if (fs::create_directory(cand, ec) && !ec) {
+                dir = std::move(cand);
+                return;
+            }
+#else
+            if (::mkdir(cand.c_str(), 0700) == 0) {
+                dir = std::move(cand);
+                return;
+            }
+#endif
+        }
+        throw std::runtime_error("Cannot create a temporary folder for KiCad zone refill.");
+    }
+    ~ScratchDir() {
+        if (!dir.empty()) {
+            std::error_code ec;
+            fs::remove_all(dir, ec);
+        }
+    }
+};
+
+void write_text_file(const fs::path& path, const std::string& content) {
+    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+    if (!f) throw std::runtime_error("Cannot write temporary file '" + path.filename().string() + "'.");
+    f.write(content.data(), static_cast<std::streamsize>(content.size()));
+    if (!f) throw std::runtime_error("Incomplete write to temporary file '" + path.filename().string() + "'.");
+}
+
+std::string read_text_file(const fs::path& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) throw std::runtime_error("Cannot read temporary file '" + path.filename().string() + "'.");
+    return std::string((std::istreambuf_iterator<char>(f)), {});
+}
+
+struct ProcResult {
+    int code = -1;
+    std::string out;
+    std::string err;
+};
+
+ProcResult run_kicad_process(const fs::path& program, const std::vector<fs::path>& args, const fs::path& workdir,
+                             const std::string& tag, std::chrono::seconds timeout,
+                             const std::function<bool()>& cancel) {
+    const fs::path out_file = workdir / (tag + ".stdout");
+    const fs::path err_file = workdir / (tag + ".stderr");
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    const auto aborted = [&] {
+        return (cancel && cancel()) || std::chrono::steady_clock::now() >= deadline;
+    };
+    ProcResult res;
+#ifdef _WIN32
+    std::wstring line;
+    for (const auto& arg : args) {
+        if (!line.empty()) line += L' ';
+        line += L'"';
+        const auto& txt = arg.native();
+        line += txt;
+        for (auto it = txt.rbegin(); it != txt.rend() && *it == L'\\'; ++it) line += L'\\';
+        line += L'"';
+    }
+    SECURITY_ATTRIBUTES sec{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE hout = CreateFileW(out_file.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sec, CREATE_ALWAYS, 0, nullptr);
+    HANDLE herr = CreateFileW(err_file.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sec, CREATE_ALWAYS, 0, nullptr);
+    if (hout == INVALID_HANDLE_VALUE || herr == INVALID_HANDLE_VALUE) {
+        if (hout != INVALID_HANDLE_VALUE) CloseHandle(hout);
+        if (herr != INVALID_HANDLE_VALUE) CloseHandle(herr);
+        throw std::runtime_error("Cannot create temporary output files for KiCad.");
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = hout;
+    si.hStdError = herr;
+    PROCESS_INFORMATION pi{};
+    const BOOL started = CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+                                        nullptr, workdir.c_str(), &si, &pi);
+    CloseHandle(hout);
+    CloseHandle(herr);
+    if (!started) throw std::runtime_error("Cannot start kicad-cli.");
+    CloseHandle(pi.hThread);
+    while (WaitForSingleObject(pi.hProcess, 50) == WAIT_TIMEOUT && !aborted()) {}
+    DWORD code = 0;
+    if (GetExitCodeProcess(pi.hProcess, &code) && code != STILL_ACTIVE) {
+        CloseHandle(pi.hProcess);
+        res.code = static_cast<int>(code);
+    } else {
+        TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hProcess);
+        throw std::runtime_error("KiCad zone refill stopped because it reached its limit or was cancelled.");
+    }
+#else
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t io;
+    if (posix_spawn_file_actions_init(&io) != 0) throw std::runtime_error("Cannot start kicad-cli.");
+    pid_t pid{};
+    const bool started =
+        posix_spawn_file_actions_addopen(&io, STDOUT_FILENO, out_file.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0600) == 0 &&
+        posix_spawn_file_actions_addopen(&io, STDERR_FILENO, err_file.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0600) == 0 &&
+        posix_spawn(&pid, program.c_str(), &io, nullptr, argv.data(), environ) == 0;
+    posix_spawn_file_actions_destroy(&io);
+    if (!started) throw std::runtime_error("Cannot start kicad-cli.");
+    int status = 0;
+    bool finished = false;
+    for (;;) {
+        const pid_t w = waitpid(pid, &status, WNOHANG);
+        if (w == pid) {
+            res.code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+            finished = true;
+            break;
+        }
+        if (w < 0 && errno != EINTR) throw std::runtime_error("Cannot wait for kicad-cli.");
+        if (aborted()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    if (!finished) {
+        ::kill(pid, SIGKILL);
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        throw std::runtime_error("KiCad zone refill stopped because it reached its limit or was cancelled.");
+    }
+#endif
+    std::error_code ec;
+    if (fs::exists(out_file, ec)) res.out = read_text_file(out_file);
+    if (fs::exists(err_file, ec)) res.err = read_text_file(err_file);
+    return res;
+}
+
+std::string trim_ascii(std::string s) {
+    auto ws = [](unsigned char c) { return std::isspace(c) != 0; };
+    while (!s.empty() && ws(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && ws(static_cast<unsigned char>(s.back()))) s.pop_back();
+    return s;
+}
+
+bool is_supported_kicad_version(const std::string& v) {
+    if (v == "10.0.9") return true;
+    if (v.size() > 6 && v.compare(0, 6, "10.0.9") == 0 && (v[6] == '-' || v[6] == '+')) return true;
+    return false;
+}
+
+// KiCad lists at most this many open connections, and this many findings of one type. A full list can be cut short.
+constexpr std::size_t kMaxListedOpens = 499;
+constexpr int kMaxListedOfType = 199;
+
+// The nets of the board by the name in a KiCad report. The board file has codes such as {slash} in a name.
+using NetLabels = std::map<std::string, std::string>;
+
+NetLabels net_labels(const Board& board) {
+    static const std::map<std::string, char> codes{{"{slash}", '/'}, {"{space}", ' '}, {"{colon}", ':'},
+                                                   {"{backslash}", '\\'}, {"{dblquote}", '"'}, {"{quote}", '\''},
+                                                   {"{lt}", '<'}, {"{gt}", '>'}, {"{bar}", '|'}, {"{tab}", '\t'},
+                                                   {"{return}", '\n'}, {"{brace}", '{'}};
+    NetLabels out;
+    for (const auto& net : board.nets) {
+        std::string label;
+        for (std::size_t i = 0; i < net.name.size();) {
+            const auto end = net.name[i] == '{' ? net.name.find('}', i) : std::string::npos;
+            const auto code = end == std::string::npos ? codes.end() : codes.find(net.name.substr(i, end - i + 1));
+            label += code == codes.end() ? net.name[i] : code->second;
+            i = code == codes.end() ? i + 1 : end + 1;
+        }
+        out.emplace(std::move(label), net.name);
+    }
+    return out;
+}
+
+// The net in a description such as "Pad 1 [NAME] of U1 on F.Cu". The name can contain brackets.
+std::string extract_bracket_net(const std::string& desc, const NetLabels& labels) {
+    const auto l = desc.find('[');
+    if (l == std::string::npos) return {};
+    const auto first = desc.find(']', l + 1);
+    if (first == std::string::npos) return {};
+    for (auto r = first; r != std::string::npos; r = desc.find(']', r + 1)) {
+        const auto it = labels.find(desc.substr(l + 1, r - l - 1));
+        if (it != labels.end()) return it->second;
+    }
+    return desc.substr(l + 1, first - l - 1);
+}
+
+std::string extract_desc_layer(const std::string& desc) {
+    const auto pos = desc.find(" on ");
+    if (pos == std::string::npos) return "*.Cu";
+    std::size_t start = pos + 4;
+    std::size_t end = start;
+    while (end < desc.size() && desc[end] != ',' && !std::isspace(static_cast<unsigned char>(desc[end]))) ++end;
+    return end > start ? desc.substr(start, end - start) : std::string("*.Cu");
+}
+
+struct KiCadDrcSummary {
+    std::string version;
+    int unconnected_all = 0;
+    int unconnected_unskipped = 0;
+    std::set<std::string> open_nets;
+    std::vector<StageViolation> new_errors;
+    std::set<std::string> error_nets;
+    std::string refilled_pcb_text;
+    std::string cut_opens;   // The reason that the count of the open connections is not known.
+    std::string cut_errors;  // The reason that the count of the errors is not known.
+};
+
+// KiCad 10.0.9 writes these fields for each entry. A finding that the user excluded also has `excluded`.
+void check_drc_report(const DrcJson& root) {
+    using Kind = DrcJson::Kind;
+    auto member = [](const DrcJson& object, const char* key, Kind kind) -> const DrcJson& {
+        const auto* value = object.kind == Kind::Object ? field(object, key) : nullptr;
+        if (!value || value->kind != kind)
+            throw std::runtime_error(std::string("Missing or invalid '") + key + "' in KiCad DRC JSON.");
+        return *value;
+    };
+    if (const auto& units = member(root, "coordinate_units", Kind::String).str_val; units != "mm")
+        throw std::runtime_error("KiCad DRC JSON has the unit '" + units + "', but the plan needs mm.");
+    for (const auto* list : {"unconnected_items", "violations"}) {
+        for (const auto& entry : member(root, list, Kind::Array).arr_val) {
+            member(entry, "type", Kind::String);
+            if (const auto& severity = member(entry, "severity", Kind::String).str_val;
+                severity != "error" && severity != "warning")
+                throw std::runtime_error("Unknown severity '" + severity + "' in KiCad DRC JSON.");
+            for (const auto& item : member(entry, "items", Kind::Array).arr_val) {
+                member(item, "description", Kind::String);
+                const auto& pos = member(item, "pos", Kind::Object);
+                member(pos, "x", Kind::Number);
+                member(pos, "y", Kind::Number);
+            }
+        }
+    }
+    // KiCad gives an empty list for a check that the project ignores.
+    for (const auto& check : member(root, "ignored_checks", Kind::Array).arr_val)
+        if (member(check, "key", Kind::String).str_val == "unconnected_items")
+            throw std::runtime_error("The project ignores 'unconnected_items', so KiCad does not count the open "
+                                     "connections. Set its severity to error or warning.");
+}
+
+// KiCad counts each severity in the limit of a type, so a list that is full of warnings can hide an error.
+std::string cut_error_list(const DrcJson& root) {
+    std::map<std::string, int> listed;
+    for (const auto& v : field(root, "violations")->arr_val)
+        if (const auto& type = field(v, "type")->str_val; ++listed[type] >= kMaxListedOfType)
+            return "KiCad lists " + std::to_string(kMaxListedOfType) + " findings of the type '" + type +
+                   "' and can cut a longer list, so the count is not known";
+    return {};
+}
+
+using ViolationSig = std::tuple<std::string, std::string, std::vector<std::pair<long long, long long>>>;
+
+ViolationSig make_violation_sig(const DrcJson& v) {
+    std::string type = field(v, "type") ? field(v, "type")->str_val : "";
+    std::string sev = field(v, "severity") ? field(v, "severity")->str_val : "";
+    std::vector<std::pair<long long, long long>> pts;
+    if (const auto* items = field(v, "items"); items && items->kind == DrcJson::Kind::Array) {
+        for (const auto& item : items->arr_val) {
+            if (const auto* pos = field(item, "pos")) {
+                const double x = field(*pos, "x") ? field(*pos, "x")->num_val : 0.0;
+                const double y = field(*pos, "y") ? field(*pos, "y")->num_val : 0.0;
+                pts.emplace_back(static_cast<long long>(std::llround(x * 100.0)),
+                                 static_cast<long long>(std::llround(y * 100.0)));
+            }
+        }
+    }
+    std::sort(pts.begin(), pts.end());
+    return {std::move(type), std::move(sev), std::move(pts)};
+}
+
+std::multiset<ViolationSig> collect_drc_sigs(const DrcJson& root) {
+    std::multiset<ViolationSig> out;
+    if (const auto* viols = field(root, "violations"); viols && viols->kind == DrcJson::Kind::Array) {
+        for (const auto& v : viols->arr_val) out.insert(make_violation_sig(v));
+    }
+    return out;
+}
+
+DrcJson run_kicad_drc_once(const fs::path& program, const ScratchDir& scratch, const std::string& tag,
+                           const std::string& pcb_text, const NativePlanInputs& inputs, bool save_board,
+                           const std::function<bool()>& cancel, std::string* saved_pcb_out) {
+    const fs::path pcb_path = scratch.dir / (tag + ".kicad_pcb");
+    const fs::path drc_path = scratch.dir / (tag + ".drc.json");
+    write_text_file(pcb_path, pcb_text);
+    if (!inputs.project.empty()) write_text_file(scratch.dir / (tag + ".kicad_pro"), inputs.project);
+    if (!inputs.dru_text.empty()) write_text_file(scratch.dir / (tag + ".kicad_dru"), inputs.dru_text);
+
+    std::vector<fs::path> args{program, "pcb", "drc", "--refill-zones"};
+    if (save_board) args.emplace_back("--save-board");
+    args.insert(args.end(), {"--format", "json", "--units", "mm", "--severity-all", "--output", drc_path, pcb_path});
+    const ProcResult pr = run_kicad_process(program, args, scratch.dir, tag, std::chrono::seconds(300), cancel);
+    if (pr.code != 0) {
+        std::string msg = "kicad-cli pcb drc failed (exit " + std::to_string(pr.code) + ")";
+        const std::string detail = trim_ascii(pr.err.empty() ? pr.out : pr.err);
+        if (!detail.empty()) msg += ": " + detail;
+        throw std::runtime_error(msg);
+    }
+    if (saved_pcb_out && save_board) *saved_pcb_out = read_text_file(pcb_path);
+    DrcJson root;
+    std::string error;
+    if (!detail::StrictJsonParser(read_text_file(drc_path)).parse(root, error))
+        throw std::runtime_error("Invalid KiCad DRC JSON: " + error);
+    const auto* version = field(root, "kicad_version");
+    if (!version || !is_supported_kicad_version(version->str_val))
+        throw std::runtime_error("Missing or unsupported kicad_version in KiCad DRC JSON.");
+    check_drc_report(root);
+    return root;
+}
+
+KiCadDrcSummary summarize_kicad_drc(const DrcJson& root, const std::multiset<ViolationSig>& baseline_sigs,
+                                    const std::set<std::string>& skipped_set, const NetLabels& labels,
+                                    std::string refilled_text) {
+    KiCadDrcSummary sum;
+    sum.refilled_pcb_text = std::move(refilled_text);
+    sum.cut_errors = cut_error_list(root);
+    if (const auto* kv = field(root, "kicad_version"); kv && kv->kind == DrcJson::Kind::String) sum.version = kv->str_val;
+
+    if (const auto* unconn = field(root, "unconnected_items"); unconn && unconn->kind == DrcJson::Kind::Array) {
+        if (unconn->arr_val.size() >= kMaxListedOpens)
+            sum.cut_opens = "KiCad lists " + std::to_string(unconn->arr_val.size()) +
+                            " open connections and can cut a longer list, so the count is not known";
+        for (const auto& u : unconn->arr_val) {
+            ++sum.unconnected_all;
+            std::string net;
+            if (const auto* items = field(u, "items"); items && items->kind == DrcJson::Kind::Array) {
+                for (const auto& it : items->arr_val) {
+                    if (const auto* desc = field(it, "description"); desc && desc->kind == DrcJson::Kind::String) {
+                        const std::string n = extract_bracket_net(desc->str_val, labels);
+                        if (!n.empty()) {
+                            net = n;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!net.empty() && skipped_set.count(net)) continue;
+            ++sum.unconnected_unskipped;
+            if (!net.empty()) sum.open_nets.insert(net);
+        }
+    }
+
+    std::multiset<ViolationSig> remaining_base = baseline_sigs;
+    if (const auto* viols = field(root, "violations"); viols && viols->kind == DrcJson::Kind::Array) {
+        for (const auto& v : viols->arr_val) {
+            const ViolationSig sig = make_violation_sig(v);
+            const auto it = remaining_base.find(sig);
+            if (it != remaining_base.end()) {
+                remaining_base.erase(it);
+                continue;
+            }
+            const std::string sev = field(v, "severity") ? field(v, "severity")->str_val : "";
+            if (sev != "error") continue;
+            StageViolation sv;
+            sv.type = field(v, "type") ? field(v, "type")->str_val : "kicad_drc";
+            sv.layer = "*.Cu";
+            if (const auto* items = field(v, "items"); items && items->kind == DrcJson::Kind::Array) {
+                for (const auto& item : items->arr_val) {
+                    if (const auto* desc = field(item, "description"); desc && desc->kind == DrcJson::Kind::String) {
+                        const std::string n = extract_bracket_net(desc->str_val, labels);
+                        if (!n.empty()) {
+                            if (sv.net.empty()) sv.net = n;
+                            else if (sv.other.empty() && n != sv.net) sv.other = n;
+                            sum.error_nets.insert(n);
+                        }
+                        if (sv.layer == "*.Cu") sv.layer = extract_desc_layer(desc->str_val);
+                    }
+                    if (sv.where.x == 0.0 && sv.where.y == 0.0) {
+                        if (const auto* pos = field(item, "pos")) {
+                            const double x_mm = field(*pos, "x") ? field(*pos, "x")->num_val : 0.0;
+                            const double y_mm = field(*pos, "y") ? field(*pos, "y")->num_val : 0.0;
+                            sv.where = flip(Vec2{x_mm * 1000.0, y_mm * 1000.0});
+                        }
+                    }
+                }
+            }
+            sum.new_errors.push_back(std::move(sv));
+        }
+    }
+    return sum;
+}
+
+struct OpenZoneRef {
+    int layer_idx = -1;
+    std::string layer_name;
+    Shape area_dsn;
+    Box bbox_dsn;
+};
+
+std::vector<OpenZoneRef> find_open_pour_zones(const KiCadPcb& pcb, const Board& board,
+                                              const std::set<std::string>& open_nets) {
+    std::vector<OpenZoneRef> out;
+    const auto copper_layers = pcb.copper_layer_names();
+    auto layer_matches = [](const std::vector<std::string>& names, const std::string& layer) {
+        return std::any_of(names.begin(), names.end(), [&](const std::string& n) {
+            return n == layer || n == "*.Cu" || (n == "F&B.Cu" && (layer == "F.Cu" || layer == "B.Cu"));
+        });
+    };
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout || z.net_name.empty() || !open_nets.count(z.net_name) || z.outline_um.size() < 3) continue;
+        std::vector<Vec2> outline_dsn;
+        outline_dsn.reserve(z.outline_um.size());
+        for (const Vec2& pt : z.outline_um) outline_dsn.push_back(flip(pt));
+        std::vector<std::vector<Vec2>> holes_dsn;
+        for (const auto& hole : z.cutouts_um) {
+            std::vector<Vec2> hd;
+            hd.reserve(hole.size());
+            for (const Vec2& pt : hole) hd.push_back(flip(pt));
+            holes_dsn.push_back(std::move(hd));
+        }
+        Shape area = Shape::polygon(std::move(outline_dsn), std::move(holes_dsn));
+        Box bb = area.bbox();
+        for (std::size_t li = 0; li < copper_layers.size() && li < board.layers.size(); ++li) {
+            if (!layer_matches(z.layers, copper_layers[li])) continue;
+            out.push_back({static_cast<int>(li), board.layers[li].name, area, bb});
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> find_repair_nets(const PlanStageContext& ctx, const Names& keep,
+                                          const std::vector<OpenZoneRef>& open_zones,
+                                          const std::set<std::string>& error_nets) {
+    std::set<std::string> names;
+    for (const std::string& en : error_nets) {
+        const int ni = ctx.board.net_index(en);
+        if (ni < 0 || keep.count(en)) continue;
+        if (static_cast<std::size_t>(ni) < ctx.result.nets.size() &&
+            (!ctx.result.nets[ni].wires.empty() || !ctx.result.nets[ni].vias.empty())) {
+            names.insert(en);
+        }
+    }
+    for (std::size_t ni = 0; ni < ctx.result.nets.size() && ni < ctx.board.nets.size(); ++ni) {
+        const std::string& net_name = ctx.board.nets[ni].name;
+        if (keep.count(net_name)) continue;
+        const auto& nr = ctx.result.nets[ni];
+        if (nr.wires.empty()) continue;
+        bool hits = false;
+        for (const auto& w : nr.wires) {
+            for (const auto& oz : open_zones) {
+                if (w.layer != oz.layer_idx) continue;
+                for (std::size_t k = 1; k < w.pts.size() && !hits; ++k) {
+                    const Shape cap = Shape::capsule(w.pts[k - 1], w.pts[k], w.width * 0.5);
+                    if (cap.bbox().x1 < oz.bbox_dsn.x0 || cap.bbox().x0 > oz.bbox_dsn.x1 ||
+                        cap.bbox().y1 < oz.bbox_dsn.y0 || cap.bbox().y0 > oz.bbox_dsn.y1)
+                        continue;
+                    if (dist_shape_shape(cap, oz.area_dsn) <= 0.0) hits = true;
+                }
+                if (hits) break;
+            }
+            if (hits) break;
+        }
+        if (hits) names.insert(net_name);
+    }
+    return {names.begin(), names.end()};
+}
+
+std::vector<Keepout> build_pour_repair_wire_keepouts(const PlanStageContext& ctx,
+                                                     const std::vector<std::string>& repair_nets,
+                                                     const std::vector<OpenZoneRef>& open_zones) {
+    std::vector<Keepout> kos;
+    double via_dia = 600.0;
+    for (const auto& vp : ctx.board.vias) via_dia = std::max(via_dia, vp.diameter);
+    const double pad_guard = std::max(via_dia + 500.0, 900.0);
+
+    for (const std::string& net_name : repair_nets) {
+        const int ni = ctx.board.net_index(net_name);
+        if (ni < 0 || static_cast<std::size_t>(ni) >= ctx.result.nets.size()) continue;
+        const auto& nr = ctx.result.nets[ni];
+        std::vector<Vec2> own_pads;
+        for (int pi : ctx.board.nets[ni].pads) own_pads.push_back(ctx.board.pads[pi].pos);
+
+        for (const auto& w : nr.wires) {
+            for (const auto& oz : open_zones) {
+                if (w.layer != oz.layer_idx) continue;
+                for (std::size_t k = 1; k < w.pts.size(); ++k) {
+                    const Vec2 a = w.pts[k - 1];
+                    const Vec2 b = w.pts[k];
+                    const double seg_len = norm(b - a);
+                    if (seg_len < 100.0) continue;
+                    const Shape cap = Shape::capsule(a, b, w.width * 0.5);
+                    if (dist_shape_shape(cap, oz.area_dsn) > 0.0) continue;
+                    // Sample interior points along the cutting segment far from own pads and add thin wire keepouts.
+                    const int steps = std::clamp(static_cast<int>(std::ceil(seg_len / 500.0)), 2, 16);
+                    for (int s = 1; s < steps; ++s) {
+                        const double t = static_cast<double>(s) / static_cast<double>(steps);
+                        const Vec2 pt = a + (b - a) * t;
+                        if (dist_point_shape(pt, oz.area_dsn) > 0.0) continue;
+                        bool near_pad = false;
+                        for (const Vec2& pp : own_pads) {
+                            if (norm(pt - pp) < pad_guard) {
+                                near_pad = true;
+                                break;
+                            }
+                        }
+                        if (near_pad) continue;
+                        const double half = std::max(w.width, 250.0);
+                        kos.push_back({Keepout::Kind::Wire, w.layer,
+                                       Shape::rect(pt.x - half, pt.y - half, pt.x + half, pt.y + half)});
+                    }
+                }
+            }
+        }
+    }
+    return kos;
+}
+
+}  // namespace
+
+void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,
+                          const std::string& kicad_cli_command, const Names& keep, std::string& text,
+                          PlanStageOutcome& out) {
+    const fs::path program = resolve_kicad_cli(kicad_cli_command);
+    if (program.empty()) {
+        out.ok = false;
+        out.error = "Cannot find KiCad command '" + kicad_cli_command +
+                    "'. Install KiCad 10.0.9 or put kicad-cli on PATH.";
+        return;
+    }
+
+    ScratchDir scratch;
+    // 1. Check the KiCad version and record it in the report.
+    const ProcResult ver_res =
+        run_kicad_process(program, {program, "version"}, scratch.dir, "version", std::chrono::seconds(30),
+                          ctx.options.cancel);
+    if (ver_res.code != 0) {
+        out.ok = false;
+        out.error = "kicad-cli version failed (exit " + std::to_string(ver_res.code) + ").";
+        return;
+    }
+    const std::string version = trim_ascii(ver_res.out);
+    if (!version.empty()) out.checker_versions["kicad-cli"] = version;
+    if (!is_supported_kicad_version(version)) {
+        out.ok = false;
+        out.error = "Unsupported KiCad version '" + version + "': refill_zones requires KiCad 10.0.9.";
+        return;
+    }
+
+    // 2. Measure pre-existing violations on the input board once so we report only new errors.
+    const DrcJson base_drc =
+        run_kicad_drc_once(program, scratch, "baseline", inputs.pcb.raw_text, inputs, false, ctx.options.cancel, nullptr);
+    const auto baseline_sigs = collect_drc_sigs(base_drc);
+    std::string cut_baseline = cut_error_list(base_drc);
+    if (!cut_baseline.empty()) cut_baseline = "for the input board, " + cut_baseline;
+    const std::set<std::string> skipped_set(ctx.skipped.begin(), ctx.skipped.end());
+    const NetLabels labels = net_labels(ctx.board);
+
+    auto evaluate = [&](const std::string& tag, const std::string& board_text) -> KiCadDrcSummary {
+        std::string saved;
+        const DrcJson drc = run_kicad_drc_once(program, scratch, tag, board_text, inputs, true, ctx.options.cancel, &saved);
+        return summarize_kicad_drc(drc, baseline_sigs, skipped_set, labels, std::move(saved));
+    };
+
+    const StageMetrics base_metrics = compute_stage_metrics(ctx.board, ctx.result, ctx.options, nullptr, ctx.skipped);
+    // The reason that KiCad's lists cannot prove a pass. Empty if they are complete.
+    auto cut = [&](const KiCadDrcSummary& s) {
+        if (!s.cut_opens.empty() || !params.require_zero_drc) return s.cut_opens;
+        return s.cut_errors.empty() ? cut_baseline : s.cut_errors;
+    };
+    auto passes = [&](const KiCadDrcSummary& s, int internal_drc) -> bool {
+        if (!cut(s).empty()) return false;
+        if (params.require_zero_drc && (!s.new_errors.empty() || internal_drc > 0)) return false;
+        const int total_conn = base_metrics.connections;
+        const int routed = std::max(0, total_conn - s.unconnected_unskipped);
+        const double ratio = (total_conn > 0) ? (static_cast<double>(routed) / total_conn) : 1.0;
+        return ratio + 1e-12 >= params.min_routed_ratio;
+    };
+
+    // 3. Refill zones and check the current candidate board.
+    KiCadDrcSummary initial = evaluate("check0", text);
+    if (!initial.version.empty()) out.checker_versions["kicad-cli"] = initial.version;
+    const int initial_internal_drc = static_cast<int>(verify_routes(ctx.board, ctx.result, ctx.options).size());
+    if (passes(initial, initial_internal_drc)) {
+        text = std::move(initial.refilled_pcb_text);
+        out.ok = true;
+        out.unrouted_override = initial.unconnected_unskipped;
+        out.drc_violations_override = static_cast<int>(initial.new_errors.size());
+        std::ostringstream note;
+        note << "verified with KiCad " << out.checker_versions["kicad-cli"] << " zone refill: "
+             << initial.new_errors.size() << " new DRC errors, " << initial.unconnected_unskipped << " open";
+        out.note = note.str();
+        return;
+    }
+
+    if (const std::string why = cut(initial); !why.empty()) {
+        // A repair cannot show that it helps. Give no count, so that the report does not use a limit as a count.
+        out.ok = false;
+        out.error = "KiCad " + out.checker_versions["kicad-cli"] + " zone refill check failed: " + why + ".";
+        out.note = out.error;
+        out.violations = std::move(initial.new_errors);
+        return;
+    }
+
+    // 4. Bounded repair (at most 2 rounds) when the post-refill check fails.
+    const KiCadPcb refilled_pcb = read_kicad_pcb(initial.refilled_pcb_text);
+    const auto open_zones = find_open_pour_zones(refilled_pcb, ctx.board, initial.open_nets);
+    const auto repair_nets = find_repair_nets(ctx, keep, open_zones, initial.error_nets);
+    const InputCopper input_copper(inputs.pcb);
+    int rounds_tried = 0;
+
+    if (!repair_nets.empty() && ctx.board.layers.size() > 1) {
+        const std::set<std::string> repair_set(repair_nets.begin(), repair_nets.end());
+        BypassCopper held;
+        for (std::size_t ni = 0; ni < ctx.result.nets.size() && ni < ctx.board.nets.size(); ++ni) {
+            if (repair_set.count(ctx.board.nets[ni].name)) continue;
+            const int net = static_cast<int>(ni);
+            for (const auto& w : ctx.result.nets[ni].wires) held.wires.push_back({net, w.layer, w.width, w.pts, true});
+            for (const auto& v : ctx.result.nets[ni].vias) {
+                FixedVia fv;
+                fv.net = net;
+                fv.padstack = v.padstack;
+                fv.pos = v.pos;
+                fv.locked = true;
+                held.vias.push_back(fv);
+            }
+        }
+
+        for (int round = 1; round <= 2; ++round) {
+            Board repair_board = detail::board_with_held(ctx.board, held);
+            RouterOptions repair_opt = detail::reserve_options(ctx.options, repair_nets);
+            repair_opt.cleanup = false;  // Keep vias that move a track off a divided pour layer.
+            repair_opt.max_iterations = std::min(repair_opt.max_iterations, 15);
+            if (repair_opt.max_expansions == 0 || repair_opt.max_expansions > 2'000'000LL)
+                repair_opt.max_expansions = 2'000'000LL;
+            for (const auto& oz : open_zones) {
+                auto it = std::find_if(repair_opt.layer_cost_multipliers.begin(),
+                                       repair_opt.layer_cost_multipliers.end(),
+                                       [&](const LayerCostOverride& lc) { return lc.layer_name == oz.layer_name; });
+                if (it != repair_opt.layer_cost_multipliers.end()) {
+                    it->multiplier = std::max(it->multiplier, 25.0);
+                } else {
+                    repair_opt.layer_cost_multipliers.push_back({oz.layer_name, 25.0});
+                }
+            }
+            if (round == 2) {
+                const auto kos = build_pour_repair_wire_keepouts(ctx, repair_nets, open_zones);
+                if (kos.empty()) break;
+                repair_board.keepouts.insert(repair_board.keepouts.end(), kos.begin(), kos.end());
+            }
+
+            rounds_tried = round;
+            const RouteResult rerouted = route_board(repair_board, repair_opt);
+            out.expansions += rerouted.expansions;
+            out.searches += rerouted.searches;
+            out.stopped_early |= rerouted.stopped_early;
+
+            RouteResult cand_result = ctx.result;
+            bool lost_connection = false;
+            for (const std::string& net_name : repair_nets) {
+                const int ni = ctx.board.net_index(net_name);
+                if (ni < 0) continue;
+                const auto& old_net = ctx.result.nets.at(ni);
+                const auto& new_net = rerouted.nets.at(ni);
+                if (new_net.connections_routed < old_net.connections_routed) {
+                    lost_connection = true;
+                    break;
+                }
+                cand_result.nets[ni] = new_net;
+            }
+            if (lost_connection) continue;
+            const int cand_internal_drc = static_cast<int>(verify_routes(ctx.board, cand_result, ctx.options).size());
+            if (cand_internal_drc > initial_internal_drc) continue;
+
+            PlanStageContext cand_ctx{ctx.board, ctx.options, cand_result, ctx.has_routed, ctx.stage_index, ctx.skipped};
+            const std::string cand_pcb_text = export_tracks(cand_ctx, read_kicad_pcb(text), input_copper, keep);
+            KiCadDrcSummary cand_sum = evaluate("repair" + std::to_string(round), cand_pcb_text);
+            if (passes(cand_sum, cand_internal_drc)) {
+                ctx.result = std::move(cand_result);
+                text = std::move(cand_sum.refilled_pcb_text);
+                out.ok = true;
+                out.unrouted_override = cand_sum.unconnected_unskipped;
+                out.drc_violations_override = static_cast<int>(cand_sum.new_errors.size());
+                std::ostringstream note;
+                note << "verified with KiCad " << out.checker_versions["kicad-cli"] << " zone refill (repaired in "
+                     << round << (round == 1 ? " round" : " rounds") << "): " << cand_sum.new_errors.size()
+                     << " new DRC errors, " << cand_sum.unconnected_unskipped << " open";
+                out.note = note.str();
+                return;
+            }
+        }
+    }
+
+    // 5. Repair did not clear the failure: keep the pre-repair board untouched and report KiCad's counts.
+    out.ok = false;
+    out.unrouted_override = initial.unconnected_unskipped;
+    out.drc_violations_override = static_cast<int>(initial.new_errors.size());
+    out.violations = std::move(initial.new_errors);
+    std::ostringstream err;
+    err << "KiCad " << out.checker_versions["kicad-cli"] << " zone refill check failed ("
+        << out.violations.size() << " new DRC errors, " << initial.unconnected_unskipped
+        << " open); repair failed after " << rounds_tried << (rounds_tried == 1 ? " round" : " rounds");
+    out.error = err.str();
+    out.note = err.str();
 }
 
 }  // namespace kr

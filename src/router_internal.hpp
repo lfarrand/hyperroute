@@ -812,6 +812,7 @@ private:
     // Plan item 66 (PR 2): span-aware static items, exact routed partial vias, and helpers
     // (populated and used ONLY when RouterOptions::allow_partial_vias is enabled).
     bool partial_vias_active_ = false;
+    bool extra_via_hole_check() const { return opt_.hole_to_hole_other_net_um > opt_.hole_to_hole_um; }
     struct SpanStaticItem {
         StaticItem::Kind kind = StaticItem::Kind::Pad;
         LayerSpan span;

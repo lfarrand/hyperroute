@@ -43,6 +43,9 @@ struct DiffPairRouteOptions {
     double static_margin_um = 10.0;
     double routed_margin_um = 1.0;
 
+    // Hole distance of different nets. It has no effect if the board minimum is larger.
+    double hole_to_hole_other_net_um = 0.0;
+
     // Routing grid step (um). 0 = auto-derived deterministically from pair width and gap.
     double grid_pitch_um = 0.0;
 

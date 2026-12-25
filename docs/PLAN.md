@@ -3096,14 +3096,14 @@ item's work can be done on a cloud machine.
 | 355 | Read a filled board with more than four million records | CI | kicad_pcb, tests, fuzz | 56 | done 2026-12-23 |
 | 356 | Do not use the fill of a zone as a fixed obstacle for pairs | CI, PC | diff_pair_router, tests | 57 | done 2026-12-23 |
 | 357 | Keep each good pair and name each violation of a pair stage | CI | native_plan, routing_plan, tests | 174 | done 2026-12-23 |
-| 358 | Apply one hole distance for one net and a different distance for two nets in the search | CI, PC | dru_rules, router_grid, router_negotiate, router_search, obstacles, tests | 353 | open |
+| 358 | Apply one hole distance for one net and a different distance for two nets in the search | CI, PC | dru_rules, router_grid, router_negotiate, router_search, obstacles, tests | 353 | done 2026-12-25 |
 | 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | done 2026-12-25 |
 | 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | done 2026-12-25 |
 | 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | done 2026-12-24 |
 | 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | done 2026-12-24 |
 | 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | done 2026-12-23 |
 | 364 | Permit native stages with skipped nets and existing copper | CI, PC | native_plan, routing_plan, CLI, tests | 356, 357, 363 | done 2026-12-23 |
-| 365 | Refill the zones and check them in a routing plan | CI, PC | routing_plan, native_plan, tools/kicad_roundtrip.py, tests | 364 | open |
+| 365 | Refill the zones and check them in a routing plan | CI, PC | routing_plan, native_plan, tools/kicad_roundtrip.py, tests | 364 | done 2026-12-25 |
 | 366 | Tune the length from the driver to each receiver | CI, PC | length_match, routing_plan, tests | 69, 141, 312 | open |
 | 367 | Use return vias and solid reference planes in the search | CI, PC | router_search, router_negotiate, router_repair, diff_pair_router, tests | 140, 341 | open |
 | 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | done 2026-12-25 |
@@ -3590,14 +3590,13 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 350 -->
     - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
 
-35. **Wave 35.** Phase AU, native input and search on large boards.
+35. **Wave 35.** Phase AU, native input and search on large boards. No open items.
     <!-- 353 -->
     <!-- 354 -->
     <!-- 355 -->
     <!-- 356 -->
     <!-- 357 -->
     <!-- 358 -->
-    - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->
     <!-- 360 -->
     <!-- 361 -->
@@ -3607,7 +3606,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 363 -->
     <!-- 364 -->
     <!-- 365 -->
-    - **365** Refill the zones and check them in a routing plan (follows 364).
     <!-- 366 -->
     - **366** Tune the length from the driver to each receiver (follows 312).
     <!-- 367 -->
@@ -4074,7 +4072,6 @@ flowchart LR
     %% 356
     %% 357
     %% 358
-    i358["358 Apply one hole distance for one net and a different distance for two nets in the search"]
     %% 359
     %% 360
     %% 361
@@ -4082,7 +4079,6 @@ flowchart LR
     %% 363
     %% 364
     %% 365
-    i365["365 Refill the zones and check them in a routing plan"]
     %% 366
     i366["366 Tune the length from the driver to each receiver"]
     %% 367
@@ -4410,11 +4406,9 @@ flowchart LR
   %% 388 follows 346
   %% 389 follows 375
   %% 391 follows 358
-  i358 --> i391
   %% 392 follows 373
   %% 395 follows 361
   %% 396 follows 365
-  i365 --> i396
   %% 396 follows 387
   %% 397 follows 264
   i264 --> i397
@@ -18352,7 +18346,16 @@ A pair on a board with filled ground zones on the outer layers thus finds no rou
 
 ### 358. Apply one hole distance for one net and a different distance for two nets in the search
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** The search and the verifier use the same drill spacing for each net combination.
+A board-wide `hole_to_hole` rule can compare `A.Net` with `B.Net` or `A.NetName` with `B.NetName`.
+A rule that also has a net, a net class, an area or only one type of hole has no effect on the route, and the job gives a warning.
+For a DSN job, `--hole-to-hole-other-net-um` can increase the distance between nets.
+At a 350 µm wall gap with limits of 254 and 800 µm, KiCad 10.0.9 and the verifier accept
+two vias on one net and reject the same vias on different nets. The routed test loses no
+net in verification. All 29 default sessions match the base with a common session name.
+KiCad 10.0.9 found zero new DRC violations on those boards.
 
 **Why.** A custom rule can set a larger hole distance for different nets than for one net. `--hole-to-hole-um` has one value for both.
 The search uses that value, and the final check then removes nets for the distance between via holes. Item 5 recorded such removals in each run.
@@ -18507,7 +18510,16 @@ The board property `hyperroute.diff_pair.NAME` can, but the user guide does not 
 
 ### 365. Refill the zones and check them in a routing plan
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** A native `verify` stage with `refill_zones` uses KiCad 10.0.9 for the fill,
+the open count and the comparison with the original DRC errors. The report gives the checker version.
+The repair can move an unprotected track off a divided pour in at most two attempts.
+The synthetic board has zero opens after repair and one when the other layer is blocked.
+A failed repair restores the last board that passed a refill check, if available, including its net selection and unselected-net counts.
+KiCad cuts its lists at 499 open connections and 199 findings of one type, errors and warnings together. The stage does not use a full list as a count.
+The stage also fails if the project ignores `unconnected_items`, or if the report has a field that the stage does not know.
+The open count leaves out a skipped net, but not a skipped net with a pour, because the router gives it vias.
 
 **Why.** The `verify` stage refuses `refill_zones=true` unless a program registers a handler (`src/routing_plan.cpp`). No handler exists.
 

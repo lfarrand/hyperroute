@@ -545,7 +545,7 @@ public:
             net_clr_[i] = detail::net_clearance(b_, static_cast<int>(i), opt_);
             max_clr_ = std::max(max_clr_, net_clr_[i]);
         }
-        max_reach_ = max_clr_ + opt_.hole_clearance_um + opt_.hole_to_hole_um;
+        max_reach_ = max_clr_ + opt_.hole_clearance_um + opt_.hole_gap(false);
     }
 
     std::size_t size() const { return lanes_.size(); }
@@ -607,14 +607,12 @@ public:
                 //   only physical drill-hole clearance, edge/keepouts, and hole-to-hole spacing.
                 const double c_clr_st = net_clr_[static_cast<std::size_t>(c.net)];
                 const double hc_st = opt_.hole_clearance_um;
-                const double h2h_st = opt_.hole_to_hole_um;
                 const Shape drill_s = Shape::circle(c.via_pos, c.via_drill * 0.5);
                 for (int l = c_raw_span.from; l <= c_raw_span.to; ++l) {
                     if (via_touches_layer(c_eff_span, l)) {
                         if (!checker_.clear(c.net, l, true, via_s, c.via_drill)) return false;
                     } else {
-                        if (!backdrill_layer_static_clear(c.net, l, c.via_pos, drill_s, c.via_drill, c_clr_st, hc_st,
-                                                          h2h_st))
+                        if (!backdrill_layer_static_clear(c.net, l, c.via_pos, drill_s, c.via_drill, c_clr_st, hc_st))
                             return false;
                     }
                 }
@@ -629,12 +627,11 @@ public:
         const Cached cand = make_cached(c);
         const double c_clr = net_clr_[static_cast<std::size_t>(c.net)];
         const double hc = opt_.hole_clearance_um;
-        const double h2h = opt_.hole_to_hole_um;
 
         for (std::size_t idx = 0; idx < lanes_.size(); ++idx) {
             const PlannedEscapeLane& e = lanes_[idx];
             const Cached& ec = cached_[idx];
-            const double inflate = std::max(c_clr, ec.clr) + std::max(hc, h2h) + 0.5 * (c.via_dia + e.via_dia) + 1.0;
+            const double inflate = std::max(c_clr, ec.clr) + std::max(hc, opt_.hole_gap(false)) + 0.5 * (c.via_dia + e.via_dia) + 1.0;
             if (cand.bb.x1 + inflate < ec.bb.x0 || ec.bb.x1 + inflate < cand.bb.x0 ||
                 cand.bb.y1 + inflate < ec.bb.y0 || ec.bb.y1 + inflate < cand.bb.y0)
                 continue;
@@ -645,6 +642,7 @@ public:
             const bool via_copper_overlap = c.has_via && e.has_via && spans_overlap(c_eff_span, ec.via_eff_span);
 
             // Hole-to-hole and same-net via overlap checks (apply even when e.net == c.net).
+            const double h2h = opt_.hole_gap(e.net == c.net);
             if (c.has_via && e.has_via) {
                 if (e.net == c.net && c_via_kind == ViaKind::Micro && ec.via_kind == ViaKind::Micro &&
                     spans_adjacent(c_raw_span, ec.via_raw_span)) {
@@ -731,7 +729,7 @@ private:
     // Exact static check on a backdrilled layer (raw_span \ eff_span) where the annular copper
     // ring was removed and only the physical drill bore remains, matching `verify.cpp`.
     bool backdrill_layer_static_clear(int net, int layer, Vec2 vpos, const Shape& drill_s, double drill, double c_clr,
-                                      double hc, double h2h) const {
+                                      double hc) const {
         if (!b_.boundaries.empty() && !b_.inside_outline(vpos)) return false;
         for (const auto& poly : b_.boundaries)
             for (std::size_t i = 0; i < poly.size(); ++i)
@@ -757,7 +755,7 @@ private:
         for (const auto& pc : b_.pad_clearances) {
             const double floor_hc = std::max(hc, pc.floor + opt_.clearance_margin_um);
             for (const auto& hole : pc.holes)
-                if (drill > 0.0 && too_close_dist(dist_point_shape(vpos, hole), 0.5 * drill + h2h)) return false;
+                if (drill > 0.0 && too_close_dist(dist_point_shape(vpos, hole), 0.5 * drill + opt_.hole_gap(pc.net == net))) return false;
             if (pc.net == net && net >= 0) continue;
             for (const auto& cs : pc.copper) {
                 if (cs.layer >= 0 && cs.layer != layer) continue;
@@ -778,7 +776,7 @@ private:
             const LayerSpan fraw = resolve_via_span(b_, fv);
             const LayerSpan feff = (fv.layer_from >= 0 || fv.layer_to >= 0) ? fraw : effective_via_span(b_, fvp);
             if (via_touches_layer(fraw, layer) && drill > 0.0 && fvp.drill > 0.0 &&
-                too_close_dist(dist2(vpos, fv.pos), 0.5 * (drill + fvp.drill) + h2h))
+                too_close_dist(dist2(vpos, fv.pos), 0.5 * (drill + fvp.drill) + opt_.hole_gap(fv.net == net)))
                 return false;
             if (fv.net != net && via_touches_layer(feff, layer) && drill > 0.0 &&
                 too_close_dist(dist_point_shape(vpos, Shape::circle(fv.pos, fvp.diameter * 0.5)), 0.5 * drill + hc))

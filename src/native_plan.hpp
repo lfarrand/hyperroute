@@ -16,6 +16,7 @@ struct NativePlanInputs {
     KiCadDesignRules rules;
     TeardropOptions teardrops;
     std::string project;
+    std::string dru_text = {};
 };
 
 // Resolve saved limits against board intent before the pair search.
@@ -25,6 +26,7 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& par
 bool needs_native_board(const RoutingPlan& plan);
 // Identify the DSN copies of native rule areas before routing or verification.
 void match_rule_areas(Board& board, const KiCadPcb& pcb);
+bool needs_zone_refill(const RoutingPlan& plan);
 // KiCad writes a track arc as one straight line in the DSN. Put the chords of the arc in its place.
 // The result has a note for each arc that the board cannot hold.
 std::vector<std::string> restore_track_arcs(Board& board, const KiCadPcb& pcb);
@@ -35,5 +37,8 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
 std::set<std::pair<std::string, std::string>> pours_with_rule_areas(const KiCadPcb& pcb);
 void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const NativePlanInputs& inputs,
                         std::set<std::string>& keep, std::string& text, PlanStageOutcome& out);
+void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,
+                          const std::string& kicad_cli_command, const std::set<std::string>& keep,
+                          std::string& text, PlanStageOutcome& out);
 
 }  // namespace kr

@@ -581,7 +581,8 @@ struct PolicyContext {
     bool check_dru_via(int net, Vec2 pos, double diameter_um, double drill_um, int l_from, int l_to, ViaKind kind,
                        double margin_um, std::string* reason = nullptr) const;
     double dru_hole_clearance(int net, int layer, Vec2 pos, double base_hole_um, double margin_um) const;
-    double dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, double base_h2h_um, double margin_um) const;
+    double dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, bool same_net, double base_h2h_um,
+                            double margin_um) const;
 };
 
 // Reconstruct per-net disclosed escalation floors from a completed escalated RouteResult so

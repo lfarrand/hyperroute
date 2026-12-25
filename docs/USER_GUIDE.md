@@ -330,7 +330,8 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 - `--edge-clearance-um`: copper to board edge.
 - `--min-clearance-um`: the board's minimum clearance.
 - `--hole-clearance-um`: via drill to other copper.
-- `--hole-to-hole-um`: drill to drill.
+- `--hole-to-hole-um`: drill to drill (same net, and floor for all nets).
+- `--hole-to-hole-other-net-um`: drill to drill of different nets, when larger than `--hole-to-hole-um`.
 
 Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules](#custom-design-rules).
 
@@ -1663,9 +1664,11 @@ routes the other nets and adds teardrops. Change the example limit to the design
 - The `diff_pairs` stage keeps each pair that passes its own check. The order of `pair_rules` has
   no effect: if two pairs conflict, the pair with the first name stays. If a pair fails, the
   stage has `ok` false and `partial` true, `error` gives each reason, and the plan is incomplete.
-  A later route stage can connect the nets of a failed pair as usual nets.
+  If the check removes a pair, the stage retries the other refused pairs once. It tries search
+  failures first, then pairs removed by the check, in name order within each group.
+  Each retry keeps all accepted pairs. A later route stage can connect the nets of a failed pair as usual nets.
 - A pair can cross the fill of a zone, because KiCad fills the zone again. The output board keeps
-  the old fill, so fill all zones again before you check DRC. The fill of a teardrop, the fill of a
+  the old fill unless you request a refill. Fill all zones before you check DRC. The fill of a teardrop, the fill of a
   zone without an outline and a keepout stay obstacles.
 - A shape of the pair tuner and of `length_match` can also enter the fill of a zone. The report names
   each zone that needs a new fill. The fill of a locked zone stays an obstacle. If a shape cuts a fill
@@ -1680,9 +1683,18 @@ routes the other nets and adds teardrops. Change the example limit to the design
 - Set `via_reduce` in `cleanup_hygiene` to require the via reduction pass of the
   preceding route. Keep route cleanup on. The report rejects the request if the
   router skipped the pass. Only verification can follow teardrops.
-- The CLI has no zone refill backend. It rejects `refill_zones` before execution.
-  Refill zones and check DRC in KiCad. Use the PCB output for teardrop zones,
-  locks and tuning properties. The SES file carries the tracks and vias.
+- Set `refill_zones` in `verify` with `--pcb-in` to refill zones and check DRC with
+  KiCad 10.0.9. The report records the KiCad version in `checker_versions` and uses
+  the refilled copper for the open connection count. If the check fails, the stage
+  tries to move unprotected tracks away from a divided pour or a new error. It tries at most
+  two routes, each with at most 15 iterations and 2 million expansions. If repair fails, the
+  stage restores the last board that passed a refill check. If no board passed, it keeps the
+  board from before the repair and reports the failure. KiCad lists at most 499 open connections
+  and 199 findings of one type, and it counts errors and warnings together. If a list is full, the count is not known, so the stage fails
+  without a repair. Route more nets, or correct the findings of that type, before the refill.
+  The limit for findings also applies to the input board, and only with `require_zero_drc`.
+  The stage also fails if the project ignores the check `unconnected_items`, because KiCad then counts no open connection. Without `--pcb-in`,
+  plan validation rejects `refill_zones`.
 
 The input can have tracks, arcs and vias. The PCB and the DSN must have the same ones, so export the
 DSN from the same board file. The plan compares the full length of each track. It refuses a gap, and a
@@ -2383,6 +2395,7 @@ floors that only ever tighten the routing:
 | `clearance` | names a net class or net in every `\|\|` alternative (`A.NetClass == 'HV'`, `A.hasNetclass('HV')`, `B.NetName == '/HV+'`) | `--class-clearance-um` / `--net-clearance-um` on those classes or nets |
 | `track_width` | the same | `--class-width-um` / `--net-width-um` |
 | `clearance`, `hole_clearance`, `edge_clearance`, `hole_to_hole` | none (the whole board) | `--min-clearance-um`, `--hole-clearance-um`, `--edge-clearance-um`, `--hole-to-hole-um` (the strictest wins) |
+| `hole_to_hole` | `A.Net != B.Net` or `A.NetName != B.NetName` | `--hole-to-hole-other-net-um` (the strictest wins) |
 
 A class clearance floor applies against every other net, so `A.NetClass == 'HV' && B.NetClass
 != 'HV'` keeps HV copper that far from everything, its own class included: stricter, never
@@ -2415,14 +2428,14 @@ Before placement, routing or an audit starts, HyperRoute compares each rule with
 | `hole_size` | no | `min` for routed via drills only | no |
 | `disallow` | no | tracks and vias by kind | tracks, vias by kind and zones |
 | `hole_clearance` | no | `min`, in full only at the holes of pads without a net | `min`, only with `--add-teardrops` |
-| `hole_to_hole` | no | `min`, in full only at the holes of pads without a net | no |
+| `hole_to_hole` | no | `min`, in full for a condition that depends only on two equal or different nets. Each other rule only in part | no |
 | `edge_clearance` | no | no | `min`, only with `--add-teardrops` |
 | `diff_pair_gap` | no | only in the differential pair stage of a plan | as the target gap of a channel without `coupled_gap_um` in the plan. This is not a check of the gap |
 | `courtyard_clearance` | `min` | no | `min` |
 | `physical_clearance` | `min`, in part: only between two courtyards, and between a courtyard and `Edge.Cuts` | no | `min`, in part, as for placement |
 | Each other type of KiCad 10 | no | no | no |
 
-Five rows need more information:
+Six rows need more information:
 
 - For `courtyard_clearance` and `physical_clearance`, HyperRoute reads the conditions, the layers and the values that [Set the gap between the parts](#set-the-gap-between-the-parts) gives. If it cannot evaluate a condition or a layer clause for a pair of items, placement keeps the largest gap that is possible, and the audit gives `rule_not_evaluated`. The rule is then not `applied`.
 - KiCad also compares pads, copper, holes and other drawings with a `physical_clearance` rule. Thus each such rule gives a warning, and `--stop-on-ignored-rule` stops the job. The exception is a rule with `severity ignore` that HyperRoute can read: it gives no warning and does not stop the job.
@@ -2430,6 +2443,9 @@ Five rows need more information:
 - A clearance rule gives a warning if the board has a track, via or copper graphic without a net. Check these objects in KiCad.
 - Routing stops on `assertion`, `zone_connection` and `fromTo()`. A thermal spoke count (`min_resolved_spokes`) is read but not enforced. The report names this limit.
 - KiCad 10 refuses a rule file with `assign_component_class`. HyperRoute warns about the assignment and continues with the other rules unless strict checking is on.
+- For `hole_to_hole`, [Conditions that the native board path reads](#conditions-that-the-native-board-path-reads) gives the conditions that have full effect. A rule that does not compare two nets has full effect only at the holes of pads without a net.
+- A `disallow` rule for `blind_via` also stops buried vias in routing. A rule that names only `buried_via` has no effect there.
+- The audit does not read the via type. A `disallow` rule for `blind_via`, `buried_via` or `micro_via` also gives findings for through vias. A rule for `through_via` also gives findings for the other types, if the board has them.
 
 The router also reads the types `via_drill` (`min`) and `via_span`. KiCad does not have these types or the type `uncoupled_length`, and it refuses a rule file that contains one of them. A `note:` line names them.
 
@@ -2491,9 +2507,12 @@ With `--pcb-in`, HyperRoute reads the `.kicad_dru` file itself. A condition can 
 A pad without a net is different from each net, and it is equal to a different pad without a net. This is the KiCad result.
 HyperRoute does not apply a custom clearance rule to a track, a via or a copper graphic without a net, and it gives no message. KiCad applies the rule (item 374).
 
-A `clearance` rule can compare the nets of `A` and `B`. The queries for holes do not have the net of each hole.
-Thus HyperRoute does not apply a `hole_to_hole` or `hole_clearance` rule where the result depends on `A.Net != B.Net`, `A.NetName != B.NetName`
-or one of these with `==`. The job then gives a warning with the name of the rule. KiCad applies the rule, so run the KiCad DRC on the result.
+A `clearance` or `hole_to_hole` rule can compare the nets of `A` and `B` with `A.Net != B.Net`, `A.NetName != B.NetName` or `==`.
+For a `hole_to_hole` rule on the full board, HyperRoute applies the same-net distance to two holes of one net, and the larger different-net distance to the holes of two nets.
+The condition can also have a type term that gives the same result for a via and a pad, such as `A.Net != B.Net && A.Type == 'Via'`.
+A rule that compares two nets and also has a net name, a net class, an area or a term for only one type of hole has no effect on the route.
+An example is `A.Net != B.Net && A.NetClass == 'HV'`. The job gives a warning. KiCad applies the rule, so run the KiCad DRC on the result.
+The queries for `hole_clearance` do not compare two nets, so a `hole_clearance` rule with such a condition still gives a warning. KiCad applies the rule, so run the KiCad DRC on the result.
 
 KiCad gives `A.Net` as a number. `A.Net == 'GND'` is thus never true in KiCad, and KiCad gives no message.
 HyperRoute stops with an error for this use. Write `A.NetName == 'GND'`.

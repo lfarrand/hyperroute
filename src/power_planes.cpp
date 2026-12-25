@@ -2224,7 +2224,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                 const double ov_dr = known ? board.vias[static_cast<std::size_t>(ov.padstack)].drill : 0.0;
                 const double center_d = norm(pos - ov.pos);
                 if (dr > 0.0 && ov_dr > 0.0 &&
-                    center_d < 0.5 * (dr + ov_dr) + opt_with_margin.hole_to_hole_um + 1.0)
+                    center_d < 0.5 * (dr + ov_dr) + opt_with_margin.hole_gap(same) + 1.0)
                     return false;
                 if (same) {
                     if (center_d < vr + ov_r + 1.0) return false;

@@ -510,6 +510,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--min-clearance-um N` | 0 | Board-wide minimum clearance floor. |
 | `--hole-clearance-um N` | 250 | Via drill to other-net copper. |
 | `--hole-to-hole-um N` | 250 | Drill to drill. |
+| `--hole-to-hole-other-net-um N` | 0 | Drill to drill of different nets, if larger than `--hole-to-hole-um`. |
 | `--clearance-margin-um N` | 10 | Safety margin added to the clearance rules against pads, keepouts, pours, existing copper, the board edge and holes. With `--pcb-in`, a uniquely matched KiCad rule area needs this margin from the track or via copper edge. A standalone DSN keepout also needs the net clearance. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
 | `--routed-margin-um N` | 1 | Margin between routed tracks and vias of different nets, used there instead of `--clearance-margin-um` (and capped at it). Their shapes reach KiCad exactly, so only coordinate rounding needs absorbing. On interf_u, Freerouting's DRC-clean route has 142 gaps between 254 and 264 µm: with the full margin between tracks, those channels were closed to us. |
 | `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
