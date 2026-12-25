@@ -1102,6 +1102,7 @@ class RoutePreviewController:
         self.highlighted_pads = []
         self.highlighted_drc = None
         self.apply_result = None
+        self.job_provenance = None
         self.last_block_reasons = []
 
     def select_pad_group(self, index):
@@ -1327,6 +1328,22 @@ class RoutePreviewController:
 
         self.status = "applied"
         self.last_block_reasons = []
+        self.job_provenance = None
+        if (callable(getattr(self.live, "last_created_records", None))
+                and callable(getattr(self.live, "board_identity", None))):
+            rec_info = self.live.last_created_records() or {}
+            self.job_provenance = build_job_provenance_record(
+                self.live.board_identity(),
+                rec_info.get("items") or (),
+                action=self.action,
+                board_revision_before=self.initial_state.get("board_revision", ""),
+                board_fingerprint_before=self.initial_state.get("board_fingerprint", ""),
+                commit_message=commit_msg,
+                expected_added_count=created,
+                removed_items=self.reviewed_changes.get("remove") or (),
+                id_source=rec_info.get("id_source", "kicad_ipc_create_items"),
+                ids_complete=rec_info.get("ids_complete"),
+            )
         self.apply_result = {
             "applied": True,
             "created": created,
@@ -1334,6 +1351,8 @@ class RoutePreviewController:
             "notes": list(notes),
             "commit_message": commit_msg,
         }
+        if self.job_provenance is not None:
+            self.apply_result["job_provenance"] = copy.deepcopy(self.job_provenance)
         return dict(self.apply_result)
 
     def discard(self):
@@ -1512,12 +1531,13 @@ def _pcbnew_net_map(board):
     return nets
 
 
-def apply_changes_to_pcbnew_board(pcbnew, board, changes):
+def apply_changes_to_pcbnew_board(pcbnew, board, changes, *, created_out=None):
     """Apply `session_copper.changes()` directly to an in-memory `pcbnew.BOARD`.
 
     Mirrors `hr_kicad.LiveBoard.plan` + `LiveBoard.apply`: preserves untouched items and their
     UUIDs verbatim, validates every addition and removal before mutating, and returns
-    `(added_count, removed_count, errors)`.
+    `(added_count, removed_count, errors)`. When `created_out` is a list, appends normalized
+    provenance records with the actual KiCad UUID of each created track and via.
     """
     exact_layers, folded_layers, cu_layers = _pcbnew_layer_map(board)
     nets = _pcbnew_net_map(board)
@@ -1622,6 +1642,7 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
 
     top_layer = cu_layers[0] if cu_layers else pcbnew.F_Cu
     bot_layer = cu_layers[-1] if cu_layers else pcbnew.B_Cu
+    created_objects = []
     for kind, ncode, layer, item in planned_adds:
         if kind == "track":
             t = pcbnew.PCB_TRACK(board)
@@ -1631,6 +1652,7 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
             t.SetLayer(layer)
             t.SetNetCode(ncode)
             board.Add(t)
+            created_objects.append(t)
         else:
             v = pcbnew.PCB_VIA(board)
             v.SetPosition(pcbnew.VECTOR2I(int(item["pos"][0]), int(item["pos"][1])))
@@ -1640,6 +1662,14 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
             v.SetWidth(int(item["diameter"]))
             v.SetNetCode(ncode)
             board.Add(v)
+            created_objects.append(v)
+
+    if created_out is not None:
+        cu_order = [_pcbnew_std_layer_name(pcbnew, board, l) for l in cu_layers]
+        for obj in created_objects:
+            rec = _provenance_item_from_pcbnew(pcbnew, board, obj, cu_layers, cu_order)
+            if rec is not None:
+                created_out.append(rec)
 
     return len(planned_adds), len(to_delete), []
 
@@ -1763,3 +1793,807 @@ def prepare_preview_via_bridge(
         raise RuntimeError("Preview bridge did not write %s" % artifacts_json)
     with open(artifacts_json, encoding="utf-8") as f:
         return json.load(f)
+
+
+# ---------------------------------------------------------------------------
+# Previous-job copper provenance across board reload (Plan item 320, read-only)
+# ---------------------------------------------------------------------------
+
+PROVENANCE_SCHEMA_VERSION = 1
+PROVENANCE_KIND = "hyperroute_job_copper_provenance"
+RELOAD_REPORT_KIND = "hyperroute_reload_copper_report"
+PROVENANCE_BUCKETS = ("unchanged", "changed", "locked", "absent", "uncertain")
+
+_PROVENANCE_LIMITS = (
+    "KiCad 10.0.9 does not persist a board-level UUID; board identity uses persisted footprint, pad, and Edge.Cuts UUIDs.",
+    "Shape alone proves nothing after a session import or track replacement.",
+    "This report is read-only and grants no right to remove or modify copper.",
+)
+
+
+def compute_board_identity(board_name, footprint_uuids, pad_uuids, edge_cut_uuids):
+    """Build a deterministic board identity from persisted non-copper KiCad UUIDs."""
+    payload = {
+        "edge_cuts": sorted({str(u) for u in (edge_cut_uuids or ()) if u}),
+        "footprints": sorted({str(u) for u in (footprint_uuids or ()) if u}),
+        "pads": sorted({str(u) for u in (pad_uuids or ()) if u}),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    digest = hashlib.sha256(raw).hexdigest()
+    anchor_count = len(payload["footprints"]) + len(payload["pads"]) + len(payload["edge_cuts"])
+    return {
+        "scheme": "kicad_anchor_uuids_v1",
+        "board_name": str(board_name or ""),
+        "footprint_count": len(payload["footprints"]),
+        "pad_count": len(payload["pads"]),
+        "edge_cut_count": len(payload["edge_cuts"]),
+        "anchor_count": anchor_count,
+        "anchor_digest": digest,
+        "native_board_uuid_stable": False,
+        "stable": anchor_count > 0,
+    }
+
+
+def _norm_via_span(layers, copper_order=None):
+    """Return a canonical two-layer via span list [start_layer, end_layer]."""
+    clean = [str(l) for l in (layers or ()) if l]
+    if not clean:
+        return []
+    if len(clean) == 1:
+        return [clean[0], clean[0]]
+    ends = [clean[0], clean[-1]]
+    if copper_order:
+        rank = {name: idx for idx, name in enumerate(copper_order)}
+        if ends[0] in rank and ends[1] in rank and rank[ends[0]] > rank[ends[1]]:
+            ends = [ends[1], ends[0]]
+    return ends
+
+
+def _norm_via_type_from_node(via_node):
+    """Extract via type ('through', 'blind', 'buried', 'micro') from a parsed S-expr via node."""
+    for child in via_node.items[1:]:
+        if not child.is_list and child.value in ("blind", "buried", "micro"):
+            return child.value
+    return "through"
+
+
+def _pcbnew_std_layer_name(pcbnew, board, layer_id):
+    """Return the canonical KiCad layer name for a pcbnew layer id."""
+    std = pcbnew.BOARD.GetStandardLayerName(layer_id)
+    return str(std) if std else str(board.GetLayerName(layer_id))
+
+
+def _pcbnew_via_type_name(pcbnew, via):
+    """Return the via type name for a pcbnew PCB_VIA."""
+    mapping = {
+        getattr(pcbnew, "VIATYPE_THROUGH", 4): "through",
+        getattr(pcbnew, "VIATYPE_BLIND", 2): "blind",
+        getattr(pcbnew, "VIATYPE_BURIED", 3): "buried",
+        getattr(pcbnew, "VIATYPE_MICROVIA", 1): "micro",
+    }
+    return mapping.get(via.GetViaType(), "unknown")
+
+
+def _provenance_item_from_pcbnew(pcbnew, board, item, cu_layers, cu_order):
+    """Convert one pcbnew PCB_TRACK or PCB_VIA into a normalized provenance dict."""
+    cls = item.GetClass()
+    uid = str(item.m_Uuid.AsString() or "")
+    net = _norm_net(item.GetNetname())
+    locked = bool(item.IsLocked())
+    if cls == "PCB_TRACK":
+        s, e = item.GetStart(), item.GetEnd()
+        sx, sy = int(s.x), int(s.y)
+        ex, ey = int(e.x), int(e.y)
+        if (sx, sy) > (ex, ey):
+            sx, sy, ex, ey = ex, ey, sx, sy
+        return {
+            "kind": "track",
+            "id": uid,
+            "net": net,
+            "layer": _pcbnew_std_layer_name(pcbnew, board, item.GetLayer()),
+            "start": [sx, sy],
+            "end": [ex, ey],
+            "width": int(item.GetWidth()),
+            "locked": locked,
+        }
+    if cls == "PCB_VIA":
+        pos = item.GetPosition()
+        top_l = _pcbnew_std_layer_name(pcbnew, board, item.TopLayer())
+        bot_l = _pcbnew_std_layer_name(pcbnew, board, item.BottomLayer())
+        ref_layer = item.TopLayer() if cu_layers else pcbnew.F_Cu
+        dia = int(item.GetWidth(ref_layer))
+        drill = int(item.GetDrillValue())
+        return {
+            "kind": "via",
+            "id": uid,
+            "net": net,
+            "pos": [int(pos.x), int(pos.y)],
+            "diameter": dia,
+            "drill": drill,
+            "layer_span": _norm_via_span([top_l, bot_l], cu_order),
+            "via_type": _pcbnew_via_type_name(pcbnew, item),
+            "locked": locked,
+        }
+    return None
+
+
+def _norm_provenance_item(raw, *, copper_order=None, lock_field="locked"):
+    """Normalize a raw track or via provenance dict with exact integer nanometre fields."""
+    if not isinstance(raw, dict):
+        return None
+    kind = raw.get("kind")
+    uid = str(raw.get("id") or "")
+    net = _norm_net(raw.get("net") or "")
+    locked = bool(raw.get(lock_field, raw.get("locked", False)))
+    if kind == "track":
+        sx, sy = int(raw["start"][0]), int(raw["start"][1])
+        ex, ey = int(raw["end"][0]), int(raw["end"][1])
+        if (sx, sy) > (ex, ey):
+            sx, sy, ex, ey = ex, ey, sx, sy
+        return {
+            "kind": "track",
+            "id": uid,
+            "net": net,
+            "layer": str(raw.get("layer") or ""),
+            "start": [sx, sy],
+            "end": [ex, ey],
+            "width": int(raw["width"]),
+            "locked": locked,
+        }
+    if kind == "via":
+        px, py = int(raw["pos"][0]), int(raw["pos"][1])
+        dia = None if raw.get("diameter") is None else int(raw["diameter"])
+        drill = None if raw.get("drill") is None else int(raw["drill"])
+        span = _norm_via_span(raw.get("layer_span") or raw.get("layers") or (), copper_order)
+        via_type = str(raw.get("via_type") or "through")
+        return {
+            "kind": "via",
+            "id": uid,
+            "net": net,
+            "pos": [px, py],
+            "diameter": dia,
+            "drill": drill,
+            "layer_span": span,
+            "via_type": via_type,
+            "locked": locked,
+        }
+    return None
+
+
+def _prov_sort_key(it):
+    if it["kind"] == "track":
+        return (0, it["id"], it["net"], it["layer"], it["start"][0], it["start"][1],
+                it["end"][0], it["end"][1], it["width"])
+    return (1, it["id"], it["net"], it["pos"][0], it["pos"][1],
+            it["diameter"] or 0, it["drill"] or 0, tuple(it["layer_span"]), it["via_type"])
+
+
+def read_provenance_snapshot_from_file(board_path):
+    """Read board identity and copper provenance records from a .kicad_pcb file without modifying it."""
+    if not board_path or not os.path.isfile(board_path):
+        raise FileNotFoundError("board file not found: %s" % board_path)
+    board_sha = _sha256_file(board_path)
+    with open(board_path, encoding="utf-8") as f:
+        text = f.read()
+    ns = rt._noswig()
+    board = ns.parse_board(text, board_path)
+    cu_order = list(board["copper_canonical"])
+
+    def _node_uuid(node):
+        u = node.find("uuid") or node.find("tstamp")
+        return u.atom(1) if u is not None else ""
+
+    fp_ids = [_node_uuid(fp["node"]) for fp in board["footprints"]]
+    pad_ids = [p.get("uuid") or "" for p in board["pads"]]
+    edge_ids = []
+    for child in board["root"].items[1:]:
+        if not child.is_list or not (child.head or "").startswith("gr_"):
+            continue
+        ln = child.find("layer")
+        if ln is not None and ln.atom(1) == "Edge.Cuts":
+            uid = _node_uuid(child)
+            if uid:
+                edge_ids.append(uid)
+
+    identity = compute_board_identity(os.path.basename(board_path), fp_ids, pad_ids, edge_ids)
+
+    copper_items = []
+    for tr in board["tracks"]:
+        if tr["kind"] != "segment":
+            continue
+        rec = _norm_provenance_item({
+            "kind": "track",
+            "id": _node_uuid(tr["node"]),
+            "net": tr["net"],
+            "layer": tr["layer"],
+            "start": list(tr["start_nm"]),
+            "end": list(tr["end_nm"]),
+            "width": tr["width_nm"],
+            "locked": tr["locked"],
+        }, copper_order=cu_order)
+        if rec is not None:
+            copper_items.append(rec)
+
+    for v in board["vias"]:
+        rec = _norm_provenance_item({
+            "kind": "via",
+            "id": _node_uuid(v["node"]),
+            "net": v["net"],
+            "pos": list(v["pos_nm"]),
+            "diameter": v["size_nm"],
+            "drill": v["drill_nm"],
+            "layer_span": v["layers"],
+            "via_type": _norm_via_type_from_node(v["node"]),
+            "locked": v["locked"],
+        }, copper_order=cu_order)
+        if rec is not None:
+            copper_items.append(rec)
+
+    copper_items.sort(key=_prov_sort_key)
+    return {
+        "board_identity": identity,
+        "copper_items": copper_items,
+        "board_sha256": board_sha,
+        "source": "kicad_pcb_file",
+    }
+
+
+def read_provenance_snapshot_from_pcbnew(board, *, board_name=""):
+    """Read board identity and copper provenance records from an in-memory pcbnew.BOARD (read-only)."""
+    pcbnew = _pcbnew()
+    cu_layers = list(board.GetEnabledLayers().CuStack())
+    cu_order = [_pcbnew_std_layer_name(pcbnew, board, l) for l in cu_layers]
+
+    fp_ids = []
+    pad_ids = []
+    for fp in board.GetFootprints():
+        fp_ids.append(str(fp.m_Uuid.AsString() or ""))
+        for pad in fp.Pads():
+            pad_ids.append(str(pad.m_Uuid.AsString() or ""))
+
+    edge_ids = []
+    for item in board.GetDrawings():
+        if item.GetLayer() == pcbnew.Edge_Cuts:
+            uid = str(item.m_Uuid.AsString() or "")
+            if uid:
+                edge_ids.append(uid)
+
+    name = board_name or os.path.basename(str(board.GetFileName() or ""))
+    identity = compute_board_identity(name, fp_ids, pad_ids, edge_ids)
+
+    copper_items = []
+    for item in board.GetTracks():
+        rec = _provenance_item_from_pcbnew(pcbnew, board, item, cu_layers, cu_order)
+        if rec is not None:
+            copper_items.append(rec)
+    copper_items.sort(key=_prov_sort_key)
+    return {
+        "board_identity": identity,
+        "copper_items": copper_items,
+        "source": "kicad_pcbnew",
+    }
+
+
+def read_provenance_snapshot_from_live(live):
+    """Read a read-only provenance snapshot from a LiveBoard IPC adapter."""
+    snap = live.provenance_snapshot()
+    items = []
+    for raw in (snap.get("copper_items") or ()):
+        rec = _norm_provenance_item(raw)
+        if rec is not None:
+            items.append(rec)
+    items.sort(key=_prov_sort_key)
+    return {
+        "board_identity": copy.deepcopy(snap.get("board_identity")),
+        "copper_items": items,
+        "source": str(snap.get("source") or "kicad_ipc_live"),
+    }
+
+
+def build_job_provenance_record(
+    board_identity,
+    created_items,
+    *,
+    action="",
+    board_revision_before="",
+    board_fingerprint_before="",
+    commit_message="",
+    expected_added_count=None,
+    removed_items=(),
+    id_source="kicad_ipc_create_items",
+    ids_complete=None,
+):
+    """Build a deterministic, read-only job provenance record scoped to board identity and job."""
+    added = []
+    seen_ids = set()
+    all_have_unique_ids = True
+    for raw in (created_items or ()):
+        rec = _norm_provenance_item(raw, lock_field="locked")
+        if rec is None:
+            continue
+        locked_at_apply = rec.pop("locked")
+        rec["locked_at_apply"] = locked_at_apply
+        if not rec["id"] or rec["id"] in seen_ids:
+            all_have_unique_ids = False
+        else:
+            seen_ids.add(rec["id"])
+        added.append(rec)
+    added.sort(key=_prov_sort_key)
+
+    expected = len(added) if expected_added_count is None else int(expected_added_count)
+    complete = (len(added) == expected) and all_have_unique_ids
+    if ids_complete is not None:
+        complete = bool(ids_complete) and complete
+
+    norm_removed = []
+    for raw in (removed_items or ()):
+        it = _norm_copper_item(raw)
+        if it is not None:
+            norm_removed.append(it)
+
+    identity_copy = copy.deepcopy(board_identity) if isinstance(board_identity, dict) else None
+    anchor_digest = (identity_copy or {}).get("anchor_digest") or ""
+    job_seed = json.dumps(
+        {
+            "anchor_digest": anchor_digest,
+            "action": str(action or ""),
+            "board_revision_before": str(board_revision_before or ""),
+            "board_fingerprint_before": str(board_fingerprint_before or ""),
+            "added_items": added,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    job_id = hashlib.sha256(job_seed).hexdigest()[:16]
+
+    return {
+        "schema_version": PROVENANCE_SCHEMA_VERSION,
+        "kind": PROVENANCE_KIND,
+        "read_only": True,
+        "grants_removal_right": False,
+        "board_identity": identity_copy,
+        "job": {
+            "job_id": job_id,
+            "action": str(action or ""),
+            "board_revision_before": str(board_revision_before or ""),
+            "board_fingerprint_before": str(board_fingerprint_before or ""),
+            "commit_message": str(commit_message or ""),
+            "expected_added_count": expected,
+            "recorded_added_count": len(added),
+            "removed_count": len(norm_removed),
+            "ids_complete": bool(complete),
+            "id_source": str(id_source or ""),
+        },
+        "added_items": added,
+        "removed_items": norm_removed,
+        "limits": list(_PROVENANCE_LIMITS),
+    }
+
+
+def save_job_provenance_record(record, path):
+    """Write a job provenance record to a sidecar JSON file (never into .kicad_pcb)."""
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=2, sort_keys=True)
+        f.write("\n")
+    return path
+
+
+def load_job_provenance_record(path):
+    """Load a job provenance record JSON file, or return None if the file does not exist."""
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _exact_item_differences(recorded, current):
+    """Return sorted names of exact attributes that differ between a recorded and current item."""
+    diffs = []
+    if recorded["kind"] != current["kind"]:
+        return ["kind"]
+    if _norm_net(recorded["net"]) != _norm_net(current["net"]):
+        diffs.append("net")
+    if recorded["kind"] == "track":
+        if recorded["layer"] != current["layer"]:
+            diffs.append("layer")
+        if list(recorded["start"]) != list(current["start"]) or list(recorded["end"]) != list(current["end"]):
+            diffs.append("endpoints")
+        if int(recorded["width"]) != int(current["width"]):
+            diffs.append("width")
+    else:
+        if list(recorded["pos"]) != list(current["pos"]):
+            diffs.append("pos")
+        if recorded["diameter"] != current["diameter"]:
+            diffs.append("diameter")
+        if recorded["drill"] != current["drill"]:
+            diffs.append("drill")
+        if list(recorded["layer_span"]) != list(current["layer_span"]):
+            diffs.append("layer_span")
+        if recorded["via_type"] != current["via_type"]:
+            diffs.append("via_type")
+    return diffs
+
+
+def _track_collinear_overlap_match(recorded, candidate):
+    """True when `candidate` on the same net and layer overlaps `recorded` collinearly.
+
+    Used only to detect recreated tracks, split tracks with new UUIDs, or session-imported copper
+    after the recorded UUID disappears. Never promotes any item to `unchanged`.
+    """
+    if candidate["kind"] != "track":
+        return False
+    if _norm_net(recorded["net"]) != _norm_net(candidate["net"]) or recorded["layer"] != candidate["layer"]:
+        return False
+    ax, ay = recorded["start"]
+    bx, by = recorded["end"]
+    cx, cy = candidate["start"]
+    dx2, dy2 = candidate["end"]
+    tol = _tol(max(abs(ax), abs(ay), abs(bx), abs(by), abs(cx), abs(cy), abs(dx2), abs(dy2)))
+    vx, vy = bx - ax, by - ay
+    seg_len = math.hypot(vx, vy)
+    if seg_len == 0.0:
+        return _near((ax, ay), (cx, cy)) and _near((ax, ay), (dx2, dy2))
+    ux, uy = vx / seg_len, vy / seg_len
+    perp_c = abs((cx - ax) * uy - (cy - ay) * ux)
+    perp_d = abs((dx2 - ax) * uy - (dy2 - ay) * ux)
+    if perp_c > tol or perp_d > tol:
+        return False
+    tc = (cx - ax) * ux + (cy - ay) * uy
+    td = (dx2 - ax) * ux + (dy2 - ay) * uy
+    lo = max(0.0, min(tc, td))
+    hi = min(seg_len, max(tc, td))
+    return (hi - lo) > tol
+
+
+def _via_same_place_match(recorded, candidate):
+    """True when `candidate` is a via on the same net at the same position within DSN rounding."""
+    if candidate["kind"] != "via":
+        return False
+    if _norm_net(recorded["net"]) != _norm_net(candidate["net"]):
+        return False
+    return _near(recorded["pos"], candidate["pos"])
+
+
+def _different_uuid_candidates(recorded, current_items):
+    """Find copper items with a different UUID that match or overlap `recorded` in geometry."""
+    matches = []
+    for cur in current_items:
+        if cur["id"] and cur["id"] == recorded["id"]:
+            continue
+        if recorded["kind"] == "track" and _track_collinear_overlap_match(recorded, cur):
+            matches.append(cur)
+        elif recorded["kind"] == "via" and _via_same_place_match(recorded, cur):
+            matches.append(cur)
+    return matches
+
+
+def _make_reload_entry(bucket, *, recorded, current, reason, differences=(), candidates=()):
+    is_unchanged_unlocked = (bucket == "unchanged")
+    return {
+        "bucket": bucket,
+        "kind": (recorded or current)["kind"],
+        "id": (recorded or current)["id"],
+        "net": (recorded or current)["net"],
+        "locked": bool(current["locked"]) if current is not None else None,
+        "protected": not is_unchanged_unlocked,
+        "eligible_unchanged_unlocked": is_unchanged_unlocked,
+        "reason": reason,
+        "differences": list(differences),
+        "recorded": copy.deepcopy(recorded) if recorded is not None else None,
+        "current": copy.deepcopy(current) if current is not None else None,
+        "different_uuid_candidates": [
+            {"id": c["id"], "kind": c["kind"], "net": c["net"], "locked": bool(c["locked"])}
+            for c in candidates
+        ],
+    }
+
+
+def _valid_provenance_record(record):
+    return (
+        isinstance(record, dict)
+        and record.get("schema_version") == PROVENANCE_SCHEMA_VERSION
+        and record.get("kind") == PROVENANCE_KIND
+        and isinstance(record.get("board_identity"), dict)
+        and isinstance(record.get("added_items"), list)
+        and isinstance(record.get("job"), dict)
+    )
+
+
+def identify_previous_job_copper(provenance_record, current_snapshot, *, session_imported=False):
+    """Identify copper from a previous job after a board reload (read-only report).
+
+    Matches each recorded addition by board identity, KiCad item UUID, net, exact integer nm
+    geometry, layer span, and dimensions. Checks the current lock state separately.
+    Classifies items into `unchanged`, `changed`, `locked`, `absent`, and `uncertain`.
+    Protects all uncertain, changed, locked, and absent items. Never matches by shape alone.
+    Grants no right to remove or modify copper.
+    """
+    cur_identity = (current_snapshot or {}).get("board_identity")
+    cur_items = []
+    for raw in ((current_snapshot or {}).get("copper_items") or ()):
+        norm = _norm_provenance_item(raw)
+        if norm is not None:
+            cur_items.append(norm)
+    cur_items.sort(key=_prov_sort_key)
+
+    buckets = {name: [] for name in PROVENANCE_BUCKETS}
+    notes = list(_PROVENANCE_LIMITS)
+
+    def _finish(status, *, provenance_available, board_match, job_id="", rec_identity=None, tracked_count=0,
+                untracked_ids=()):
+        protected_count = sum(len(buckets[b]) for b in ("changed", "locked", "absent", "uncertain"))
+        return {
+            "schema_version": PROVENANCE_SCHEMA_VERSION,
+            "kind": RELOAD_REPORT_KIND,
+            "read_only": True,
+            "grants_removal_right": False,
+            "status": status,
+            "provenance_available": bool(provenance_available),
+            "board_match": bool(board_match),
+            "job_id": str(job_id or ""),
+            "board_identity_recorded": copy.deepcopy(rec_identity) if isinstance(rec_identity, dict) else None,
+            "board_identity_current": copy.deepcopy(cur_identity) if isinstance(cur_identity, dict) else None,
+            "buckets": buckets,
+            "counts": {
+                "tracked": int(tracked_count),
+                "unchanged": len(buckets["unchanged"]),
+                "changed": len(buckets["changed"]),
+                "locked": len(buckets["locked"]),
+                "absent": len(buckets["absent"]),
+                "uncertain": len(buckets["uncertain"]),
+                "protected": int(protected_count),
+                "untracked_board_copper": len(untracked_ids),
+            },
+            "untracked_board_copper_ids": sorted(untracked_ids),
+            "notes": notes,
+        }
+
+    # 1. Missing or invalid provenance record: protect all current board copper as uncertain.
+    if provenance_record is None:
+        for cur in cur_items:
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=None,
+                current=cur,
+                reason="provenance record is missing; copper origin is unknown",
+            ))
+        notes.append("No provenance record was supplied. All board copper stays protected as uncertain.")
+        return _finish("record_missing", provenance_available=False, board_match=False)
+
+    if not _valid_provenance_record(provenance_record):
+        for cur in cur_items:
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=None,
+                current=cur,
+                reason="provenance record is invalid; copper origin is unknown",
+            ))
+        notes.append("The provenance record is not valid. All board copper stays protected as uncertain.")
+        return _finish("record_invalid", provenance_available=False, board_match=False)
+
+    rec_identity = provenance_record["board_identity"]
+    job_id = provenance_record["job"].get("job_id", "")
+    tracked = []
+    for raw in provenance_record["added_items"]:
+        norm = _norm_provenance_item(raw, lock_field="locked_at_apply")
+        if norm is not None:
+            tracked.append(norm)
+    tracked.sort(key=_prov_sort_key)
+
+    # 2. Board identity stability check (Kill criterion: no persisted anchors -> uncertain).
+    rec_stable = bool(rec_identity.get("stable")) and int(rec_identity.get("anchor_count", 0)) > 0
+    cur_stable = (
+        isinstance(cur_identity, dict)
+        and bool(cur_identity.get("stable"))
+        and int(cur_identity.get("anchor_count", 0)) > 0
+    )
+    if not rec_stable or not cur_stable:
+        for rec in tracked:
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=rec,
+                current=None,
+                reason="board lacks stable persisted identity anchors across reload",
+            ))
+        notes.append("Board identity cannot be confirmed across reload because persisted anchor UUIDs are absent.")
+        return _finish(
+            "board_identity_unavailable",
+            provenance_available=True,
+            board_match=False,
+            job_id=job_id,
+            rec_identity=rec_identity,
+            tracked_count=len(tracked),
+            untracked_ids=[c["id"] for c in cur_items if c["id"]],
+        )
+
+    # 3. Board identity match check (record from another board -> reject all as uncertain).
+    if rec_identity.get("anchor_digest") != cur_identity.get("anchor_digest"):
+        for rec in tracked:
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=rec,
+                current=None,
+                reason="provenance record belongs to another board (board identity mismatch)",
+            ))
+        notes.append("Board identity mismatch: the provenance record belongs to a different board.")
+        return _finish(
+            "board_identity_mismatch",
+            provenance_available=True,
+            board_match=False,
+            job_id=job_id,
+            rec_identity=rec_identity,
+            tracked_count=len(tracked),
+            untracked_ids=[c["id"] for c in cur_items if c["id"]],
+        )
+
+    # 4. Index reloaded copper strictly by KiCad item UUID.
+    by_id = defaultdict(list)
+    for cur in cur_items:
+        if cur["id"]:
+            by_id[cur["id"]].append(cur)
+    rec_id_counts = Counter(r["id"] for r in tracked if r["id"])
+    matched_ids = set()
+
+    for rec in tracked:
+        uid = rec["id"]
+        if not uid:
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=rec,
+                current=None,
+                reason="item UUID was not supplied at Apply time",
+            ))
+            continue
+        if rec_id_counts[uid] > 1:
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=rec,
+                current=None,
+                reason="duplicate item UUID in provenance record",
+            ))
+            continue
+
+        cur_matches = by_id.get(uid, [])
+        if len(cur_matches) > 1:
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=rec,
+                current=None,
+                reason="duplicate item UUID on reloaded board",
+            ))
+            continue
+
+        if len(cur_matches) == 1:
+            cur = cur_matches[0]
+            matched_ids.add(uid)
+            diffs = _exact_item_differences(rec, cur)
+            if session_imported:
+                buckets["uncertain"].append(_make_reload_entry(
+                    "uncertain",
+                    recorded=rec,
+                    current=cur,
+                    reason="session import invalidates item provenance; shape alone proves nothing",
+                    differences=diffs,
+                ))
+            elif cur["locked"]:
+                reason = (
+                    "item is locked on the reloaded board"
+                    if not diffs
+                    else "item is locked and also changed (%s)" % ", ".join(diffs)
+                )
+                buckets["locked"].append(_make_reload_entry(
+                    "locked",
+                    recorded=rec,
+                    current=cur,
+                    reason=reason,
+                    differences=diffs,
+                ))
+            elif diffs:
+                buckets["changed"].append(_make_reload_entry(
+                    "changed",
+                    recorded=rec,
+                    current=cur,
+                    reason="item changed after Apply (%s)" % ", ".join(diffs),
+                    differences=diffs,
+                ))
+            else:
+                buckets["unchanged"].append(_make_reload_entry(
+                    "unchanged",
+                    recorded=rec,
+                    current=cur,
+                    reason="exact match on ID, net, geometry, layer span, and dimensions (unlocked)",
+                ))
+            continue
+
+        # UUID is not present on the reloaded board.
+        # Check for same-geometry or collinearly overlapping copper under a different UUID.
+        diff_uuid_cands = _different_uuid_candidates(rec, cur_items)
+        if session_imported or diff_uuid_cands:
+            reason = (
+                "item UUID is absent after session import; shape alone proves nothing"
+                if session_imported
+                else "item UUID is absent, but overlapping or identical copper exists under a different UUID; shape alone proves nothing"
+            )
+            buckets["uncertain"].append(_make_reload_entry(
+                "uncertain",
+                recorded=rec,
+                current=None,
+                reason=reason,
+                candidates=diff_uuid_cands,
+            ))
+        else:
+            buckets["absent"].append(_make_reload_entry(
+                "absent",
+                recorded=rec,
+                current=None,
+                reason="item UUID is absent from the reloaded board",
+            ))
+
+    untracked_ids = [c["id"] for c in cur_items if c["id"] and c["id"] not in matched_ids]
+    status = "session_imported" if session_imported else "ok"
+    return _finish(
+        status,
+        provenance_available=True,
+        board_match=True,
+        job_id=job_id,
+        rec_identity=rec_identity,
+        tracked_count=len(tracked),
+        untracked_ids=untracked_ids,
+    )
+
+
+def _resolve_provenance_record(provenance_record_or_path):
+    """Accept a provenance dict, a JSON file path, or None. Returns (record_or_None, invalid_flag)."""
+    if provenance_record_or_path is None:
+        return None, False
+    if isinstance(provenance_record_or_path, dict):
+        return provenance_record_or_path, False
+    path = str(provenance_record_or_path)
+    if not os.path.isfile(path):
+        return None, False
+    try:
+        loaded = load_job_provenance_record(path)
+    except (OSError, ValueError):
+        return {"invalid": True}, True
+    return loaded, False
+
+
+def identify_previous_job_copper_on_file(provenance_record_or_path, board_path, *, session_imported=False):
+    """Read `board_path` in read-only mode and identify copper from a previous job."""
+    record, _ = _resolve_provenance_record(provenance_record_or_path)
+    snapshot = read_provenance_snapshot_from_file(board_path)
+    report = identify_previous_job_copper(record, snapshot, session_imported=session_imported)
+    report["board_sha256"] = snapshot["board_sha256"]
+    return report
+
+
+def identify_previous_job_copper_on_live(provenance_record_or_path, live, *, session_imported=False):
+    """Read an open KiCad board through LiveBoard and identify copper from a previous job."""
+    record, _ = _resolve_provenance_record(provenance_record_or_path)
+    snapshot = read_provenance_snapshot_from_live(live)
+    return identify_previous_job_copper(record, snapshot, session_imported=session_imported)
+
+
+def format_reload_provenance_report(report):
+    """Format a read-only reload provenance report in plain ASD-STE100 text."""
+    c = report["counts"]
+    lines = [
+        "Previous-job copper check (read-only; grants no right to remove copper)",
+        "Status: %s | Board match: %s | Job: %s"
+        % (report["status"], "yes" if report["board_match"] else "no", report["job_id"] or "none"),
+        "Tracked: %d | Unchanged (unlocked): %d | Changed: %d | Locked: %d | Absent: %d | Uncertain: %d | Untracked board copper: %d"
+        % (c["tracked"], c["unchanged"], c["changed"], c["locked"], c["absent"], c["uncertain"], c["untracked_board_copper"]),
+    ]
+    for bucket_name in PROVENANCE_BUCKETS:
+        entries = report["buckets"][bucket_name]
+        if not entries:
+            continue
+        lines.append("%s (%d):" % (bucket_name.capitalize(), len(entries)))
+        for e in entries:
+            lines.append("  [%s] %s %s (%s): %s" % (
+                bucket_name.upper(), e["kind"], e["id"] or "<no-id>", e["net"], e["reason"]
+            ))
+    return "\n".join(lines)

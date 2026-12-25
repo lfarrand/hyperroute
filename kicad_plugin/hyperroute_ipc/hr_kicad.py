@@ -10,6 +10,9 @@ Footprints are read as raw protobuf messages: kicad-python 0.8.0 cannot unwrap e
 inside a KiCad 10.0.8 footprint (it raises on kiapi.board.types.ReferencePoint), so
 `board.get_footprints()` and a selection holding a footprint fail on ordinary boards.
 """
+import copy
+import hashlib
+import json
 import os
 
 # Existing copper comes back from KiCad's DSN export rounded to about six significant digits:
@@ -70,11 +73,100 @@ def _via_span(v):
         return None
 
 
+_VIA_TYPE_NAMES = {
+    1: "through",
+    2: "blind_buried",
+    3: "micro",
+    4: "blind",
+    5: "buried",
+}
+
+
+def _via_type_name(v):
+    """Return the via type name for a kipy Via."""
+    return _VIA_TYPE_NAMES.get(int(getattr(v, "type", 0)), "unknown")
+
+
+def _canonical_layer_name(layer, board=None):
+    """Return the canonical KiCad copper layer name for a kipy layer id."""
+    from kipy.util import board_layer
+    name = board_layer.canonical_name(layer)
+    if name:
+        return str(name)
+    return str(board.get_layer_name(layer)) if board is not None else ""
+
+
+def _board_anchor_digest(footprint_ids, pad_ids, edge_cut_ids):
+    """Return a deterministic SHA-256 digest of persisted non-copper board UUIDs."""
+    payload = {
+        "edge_cuts": sorted({str(u) for u in edge_cut_ids if u}),
+        "footprints": sorted({str(u) for u in footprint_ids if u}),
+        "pads": sorted({str(u) for u in pad_ids if u}),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest(), payload
+
+
+def _copper_record_from_item(item, *, layer_name_fn, default_span=(), copper_order=()):
+    """Read a Track or Via object from kipy into a plain provenance dict, or None."""
+    kind_name = type(item).__name__
+    if kind_name not in ("Track", "Via"):
+        return None
+    id_obj = getattr(item, "id", None)
+    uid = str(getattr(id_obj, "value", "") or "")
+    net_obj = getattr(item, "net", None)
+    net = str(getattr(net_obj, "name", "") or "")
+    locked = bool(getattr(item, "locked", False))
+
+    if kind_name == "Track":
+        sx, sy = int(item.start.x), int(item.start.y)
+        ex, ey = int(item.end.x), int(item.end.y)
+        if (sx, sy) > (ex, ey):
+            sx, sy, ex, ey = ex, ey, sx, sy
+        return {
+            "kind": "track",
+            "id": uid,
+            "net": net,
+            "layer": str(layer_name_fn(item.layer) or ""),
+            "start": [sx, sy],
+            "end": [ex, ey],
+            "width": int(item.width),
+            "locked": locked,
+        }
+
+    px, py = int(item.position.x), int(item.position.y)
+    dia = int(item.diameter) if item.padstack.copper_layers else None
+    drill = int(item.drill_diameter)
+    via_type = _via_type_name(item)
+    sl = layer_name_fn(item.padstack.drill.start_layer)
+    el = layer_name_fn(item.padstack.drill.end_layer)
+    span = [sl, el] if (sl and el) else []
+    if not span and via_type == "through" and len(default_span) == 2:
+        span = list(default_span)
+    if len(span) == 2 and copper_order:
+        rank = {name: idx for idx, name in enumerate(copper_order)}
+        if span[0] in rank and span[1] in rank and rank[span[0]] > rank[span[1]]:
+            span = [span[1], span[0]]
+    return {
+        "kind": "via",
+        "id": uid,
+        "net": net,
+        "pos": [px, py],
+        "diameter": dia,
+        "drill": drill,
+        "layer_span": span,
+        "via_type": via_type,
+        "locked": locked,
+    }
+
+
 class LiveBoard:
     def __init__(self, kicad):
         self.kicad = kicad
         self.board = kicad.get_board()
         self._footprints = None
+        self._last_created_items = []
+        self._last_created_complete = True
 
     # --- where it is -------------------------------------------------------------------
 
@@ -331,15 +423,19 @@ class LiveBoard:
     def apply(self, create, remove, message):
         """Remove and create the items as one commit: one step in the editor's undo history.
         If anything fails the commit is dropped and the board is as it was; the error is
-        raised. Returns (created, removed)."""
+        raised. Captures the actual KiCad item IDs returned by create_items.
+        Returns (created, removed)."""
+        self._last_created_items = []
+        self._last_created_complete = True
         if not create and not remove:
             return 0, 0
         commit = self.board.begin_commit()
+        created_raw = None
         try:
             if remove:
                 self.board.remove_items(remove)
             if create:
-                self.board.create_items(create)
+                created_raw = self.board.create_items(create)
             self.board.push_commit(commit, message)
         except Exception as e:
             try:
@@ -347,7 +443,126 @@ class LiveBoard:
             except Exception as drop:
                 e.rollback_error = drop  # the first error is the one raised; the caller warns
             raise
+        self._capture_created_items(create, created_raw)
         return len(create), len(remove)
+
+    def _copper_layer_order(self):
+        """Return enabled copper layer canonical names in stack order."""
+        from kipy.util import board_layer
+        cu = [l for l in self.board.get_enabled_layers() if board_layer.is_copper_layer(l)]
+        return tuple(n for n in (_canonical_layer_name(l, self.board) for l in cu) if n)
+
+    def _capture_created_items(self, planned_create, created_raw):
+        """Store normalized records for every item that KiCad created in apply()."""
+        if not planned_create:
+            self._last_created_items = []
+            self._last_created_complete = True
+            return
+        cu_order = self._copper_layer_order()
+        default_span = (cu_order[0], cu_order[-1]) if cu_order else ()
+        layer_fn = lambda l: _canonical_layer_name(l, self.board)
+        if not created_raw:
+            # KiCad did not return created items. Keep geometry with empty IDs so reload marks them uncertain.
+            records = []
+            for item in planned_create:
+                rec = _copper_record_from_item(item, layer_name_fn=layer_fn, default_span=default_span,
+                                               copper_order=cu_order)
+                if rec is not None:
+                    rec["id"] = ""
+                    records.append(rec)
+            self._last_created_items = records
+            self._last_created_complete = False
+            return
+        records = []
+        complete = (len(created_raw) == len(planned_create))
+        for item in created_raw:
+            rec = _copper_record_from_item(item, layer_name_fn=layer_fn, default_span=default_span,
+                                           copper_order=cu_order)
+            if rec is None:
+                complete = False
+                continue
+            if not rec["id"]:
+                complete = False
+            records.append(rec)
+        self._last_created_items = records
+        self._last_created_complete = complete
+
+    def last_created_records(self):
+        """Return the items created by the last apply() call with their KiCad UUIDs."""
+        return {
+            "items": copy.deepcopy(self._last_created_items),
+            "ids_complete": bool(self._last_created_complete),
+            "id_source": "kicad_ipc_create_items",
+        }
+
+    def edge_cut_ids(self):
+        """Return sorted unique UUIDs of graphic shapes on Edge.Cuts."""
+        from kipy.proto.board import board_types_pb2
+        from kipy.proto.common.commands import editor_commands_pb2
+        from kipy.proto.common.types import KiCadObjectType
+        command = editor_commands_pb2.GetItems()
+        command.types.append(KiCadObjectType.KOT_PCB_SHAPE)
+        ids = []
+        for item in self._raw(command, editor_commands_pb2.GetItemsResponse):
+            if _type_name(item) != "BoardGraphicShape":
+                continue
+            shape = board_types_pb2.BoardGraphicShape()
+            item.Unpack(shape)
+            if shape.layer == board_types_pb2.BL_Edge_Cuts and shape.id.value:
+                ids.append(str(shape.id.value))
+        return sorted(set(ids))
+
+    def board_identity(self):
+        """Return persisted non-copper identity anchors for this open board.
+
+        KiCad 10.0.9 does not persist a board-level UUID in .kicad_pcb files.
+        This method uses persisted footprint, pad, and Edge.Cuts UUIDs instead.
+        """
+        fps = self.footprints()
+        fp_ids = [f["id"] for f in fps if f.get("id")]
+        pad_ids = [p["id"] for f in fps for p in f.get("pads", ()) if p.get("id")]
+        edge_ids = self.edge_cut_ids()
+        digest, payload = _board_anchor_digest(fp_ids, pad_ids, edge_ids)
+        board_path = self.path()
+        board_name = os.path.basename(board_path) if board_path else str(getattr(self.board, "name", "") or "")
+        anchor_count = len(payload["footprints"]) + len(payload["pads"]) + len(payload["edge_cuts"])
+        return {
+            "scheme": "kicad_anchor_uuids_v1",
+            "board_name": board_name,
+            "footprint_count": len(payload["footprints"]),
+            "pad_count": len(payload["pads"]),
+            "edge_cut_count": len(payload["edge_cuts"]),
+            "anchor_count": anchor_count,
+            "anchor_digest": digest,
+            "native_board_uuid_stable": False,
+            "stable": anchor_count > 0,
+        }
+
+    def copper_records(self):
+        """Read current tracks and vias with their KiCad UUIDs, geometry, layer span, and lock state."""
+        cu_order = self._copper_layer_order()
+        default_span = (cu_order[0], cu_order[-1]) if cu_order else ()
+        layer_fn = lambda l: _canonical_layer_name(l, self.board)
+        out = []
+        for t in self.board.get_tracks():
+            rec = _copper_record_from_item(t, layer_name_fn=layer_fn, default_span=default_span,
+                                           copper_order=cu_order)
+            if rec is not None:
+                out.append(rec)
+        for v in self.board.get_vias():
+            rec = _copper_record_from_item(v, layer_name_fn=layer_fn, default_span=default_span,
+                                           copper_order=cu_order)
+            if rec is not None:
+                out.append(rec)
+        return out
+
+    def provenance_snapshot(self):
+        """Read a read-only provenance snapshot (board identity and copper records) from KiCad."""
+        return {
+            "board_identity": self.board_identity(),
+            "copper_items": self.copper_records(),
+            "source": "kicad_ipc_live",
+        }
 
     # --- selecting a pad ---------------------------------------------------------------
 
