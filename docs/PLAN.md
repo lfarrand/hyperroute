@@ -2990,7 +2990,7 @@ item's work can be done on a cloud machine.
 | 249 | Use the surface distance check when the router accepts a path | VM, PC, Lee | router_search, obstacles, router_repair | 247 | open |
 | 250 | Record the construction and refuse credit for an unqualified coating | CI | fab_profile_audit, board model, tests | 246 | open |
 | 251 | Include conductive hardware and package bodies in the insulation checks | CI | board_audit, assembly_placement_audit, tests | 247 | open |
-| 252 | Limit copper overlap at switching nodes and across isolation barriers | CI | commutation_loop, gate_loop, board_audit, tests |  | open |
+| 252 | Limit copper overlap at switching nodes and across isolation barriers | CI | copper_overlap, board_audit, audit_report, routing_plan, cli, tests |  | done 2026-12-25 |
 | 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | open |
 | 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | done 2026-12-25 |
 | 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | open |
@@ -3447,7 +3447,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 251 -->
     - **251** Include conductive hardware and package bodies in the insulation checks (follows 247).
     <!-- 252 -->
-    - **252** Limit copper overlap at switching nodes and across isolation barriers.
     <!-- 253 -->
     - **253** Propose isolation slots and check each one (follows 247).
     <!-- 254 -->
@@ -3892,7 +3891,6 @@ flowchart LR
     %% 251
     i251["251 Include conductive hardware and package bodies in the insulation checks"]
     %% 252
-    i252["252 Limit copper overlap at switching nodes and across isolation barriers"]
     %% 253
     i253["253 Propose isolation slots and check each one"]
     %% 254
@@ -15909,7 +15907,7 @@ The report gives this as a path to the chassis that tools miss.
 
 ### 252. Limit copper overlap at switching nodes and across isolation barriers
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The report cites an application note in which 10 pF from a high-side gate to ground made a GaN stage unstable.
 Items 193 and 196 make loops small. No check stops more copper where it adds capacitance.
@@ -15923,6 +15921,8 @@ Items 193 and 196 make loops small. No check stops more copper where it adds cap
 **Tests.** Add ground copper below a gate net in a fixture. The estimate must increase and must exceed the limit.
 
 **Done when.** The audit never gives a better score only because ground copper was added. The user guide states the formula and its limits.
+
+Implemented in `include/kr/copper_overlap.hpp` and `src/copper_overlap.cpp`, wired through `board_audit`, `audit_report`, `routing_plan`, `finding_order`, `finding_groups`, and `cli` (`--copper-overlap FILE` and plan `"copper_overlap"`). Missing stackup thickness or `epsilon_r` reports `unknown` (`copper-overlap.stackup-missing`); unfilled zones or absent nets report `unknown` (`copper-overlap.not-measured`) unless measured copper already exceeds the limit (`copper-overlap.capacitance-exceeded`). Marked `switching` nets and paired nets are exempt from reference-plane coverage demands so adding ground copper never improves `compute_board_objective` or `grade_kicad_pcb`. Verified in `tests/test_copper_overlap.cpp` and documented with formula and limits in `docs/USER_GUIDE.md`.
 
 ### 253. Propose isolation slots and check each one
 

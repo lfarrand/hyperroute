@@ -31,6 +31,7 @@
 
 #include "kr/board.hpp"
 #include "kr/bypass_reserve.hpp"
+#include "kr/copper_overlap.hpp"
 #include "kr/diff_channel_audit.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/passive_ratings.hpp"
@@ -249,6 +250,7 @@ struct RoutingPlan {
     std::map<std::string, PassiveRailVoltage> rail_voltages;
     std::optional<PassiveMarginPlanConfig> passive_margins;
     std::optional<GroundJoinSpec> ground_joins;
+    CopperOverlapSpec copper_overlap;
 
     bool operator==(const RoutingPlan&) const = default;
 };

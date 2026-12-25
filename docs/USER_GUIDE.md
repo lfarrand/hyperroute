@@ -3240,7 +3240,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `decoupling-review.net-uncoupled`, `net_uncoupled`, `decoupling-review.decoupling-too-far`, `decoupling_too_far` | The supply at the pin falls when the part switches quickly. |
 | `copper_current`, `dc.via_barrel_current`, `vmin.power_track_ampacity`, `vmin.series_pour_neck`, `vmin.via_cluster_ampacity`, `series_track_neck`, `split_pour_bridge`, `pour_constriction`, `power_stage.neck_too_narrow`, `power_stage.transfer_via_shortfall`, `power_stage.load_via_exceeded`, `part_thermal` | The copper or the part becomes too hot, or the voltage loss is too large. |
 | `vmin.kelvin_sense_resistance`, `SenseTapViolation`, `QuietZoneViolation`, `electrical-intent.kelvin-sense-tap` | The measured voltage or current has an error, so the regulation is not correct. |
-| `GateLoopHazard`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
+| `GateLoopHazard`, `copper-overlap.capacitance-exceeded`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
 | `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
 | `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via` | The return current has a long path, so there is more noise and radiation. |
 | `si.impedance-deviation`, `impedance_out_of_band`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
@@ -3251,7 +3251,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
 | `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
-| `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `protection_unassessed`, `ground_join.unassessed` | The check has no result, so a voltage, protection or ground-join fault can stay on the board. |
+| `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `copper-overlap.stackup-missing`, `copper-overlap.not-measured`, `protection_unassessed`, `ground_join.unassessed` | The check has no result, so a voltage, protection or ground-join fault can stay on the board. |
 | `thermal_contact.gap_blocked`, `thermal_contact.zero_overlap`, `thermal_contact.partial_overlap`, `thermal_contact.unconfirmed`, `thermal_contact.uncertain_geometry`, `thermal_contact.curve_extrapolated`, `thermal_contact.airflow_deferred`, `thermal_contact.lumped_chassis_limit`, `thermal_contact.invalid_parameter`, `thermal_contact.invalid_units`, `thermal_contact.missing_target`, `thermal_dc_solver` | The heat path is bad or not known, so a part can become too hot. |
 | `assembly.unassessed`, `position.unassessed`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, position or connection can stay on the board. |
 | `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
@@ -3403,6 +3403,9 @@ or `status` field is an explanation and has no row.
 | [`insulation.input-missing`](troubleshooting/rule-not-supported.md) | The check lacks an input for this pair, so the result is unknown. | Record fields, `min_slot_width_mm` when an opening affects the surface path, and net patterns. | Supply the missing value, or correct the net pattern. |
 | [`insulation.record-conflict`](troubleshooting/rule-not-supported.md) | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
 | [`insulation.not-measured`](troubleshooting/rule-not-supported.md) | The check cannot measure some copper or the board surface, so the result is unknown. | Copper without a measured shape, inner-layer or intermediate copper, or board surface geometry that the model does not cover against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Supply the board outline and thickness, move the copper that the reason names, or measure the path with an independent tool. |
+| [`copper-overlap.capacitance-exceeded`](troubleshooting/more-drc-errors.md) | The parallel-plate capacitance estimate between two nets on different layers exceeds the configured limit. | Unshielded cross-layer overlap area, stackup dielectric thickness and `epsilon_r` against `max_capacitance_pf` in pF. | Remove or cut back overlapping copper under the switching node or across the isolation barrier, move the trace to a different layer, or add an intermediate driven shield. |
+| [`copper-overlap.stackup-missing`](troubleshooting/rule-not-supported.md) | The stackup lacks dielectric thickness or `epsilon_r` between overlapping layers, so the capacitance estimate is unknown. | Stackup copper layer order, dielectric plies, `thickness` and `epsilon_r` (>= 1.0) between each overlapping layer pair. | Enter the physical stackup thicknesses and `epsilon_r` values in Board Setup and save the board. |
+| [`copper-overlap.not-measured`](troubleshooting/rule-not-supported.md) | Some copper on the net pair cannot be measured, or a declared net is absent from the board, so the capacitance estimate is unknown. | Presence of both nets on the board, saved zone fills on every copper layer of each zone, and supported pad, track, arc and via shapes. | Fill all zones and save the board, or correct the net name in the overlap specification. |
 | [`net_name`](troubleshooting/rule-not-supported.md) | The selector specifies a net name. | The check compares the pattern with full board net names. | Check the sheet path and the net name. |
 | [`net_class`](troubleshooting/rule-not-supported.md) | The selector specifies a net class. | The check compares the pattern with the classes of each board net. | Check the class name and the nets in that class. |
 | [`diff_pair`](troubleshooting/rule-not-supported.md) | The selector specifies a differential pair. | The check compares the pattern with the pair name and the names of its two nets. | Check the pair name and the names of both nets. |
@@ -4104,6 +4107,58 @@ An unknown pair gives the verdict `incomplete` and exit code 2. This differs fro
 
 The reader rejects unknown or duplicate keys and impossible values with exit code 64.
 A file that the program cannot open gives exit code 1. Without `--insulation-domains`, the reports omit this section.
+
+### Limit copper overlap capacitance
+
+Supply net roles and per-pair capacitance limits in a UTF-8 JSON file with `--copper-overlap`, or inside a routing plan under the top-level `"copper_overlap"` key. Use `--copper-overlap` with `--pcb-in`.
+
+```bash
+hyperroute --pcb-in converter.kicad_pcb --copper-overlap overlap.json --audit-json audit.json --report-html audit.html
+```
+
+The values in this example are synthetic. Do not use them for a design.
+
+```json
+{
+  "schema_version": 1,
+  "nets": {
+    "HS_GATE": "switching",
+    "SW": "driven_shield",
+    "GND": "quiet"
+  },
+  "pairs": [
+    {
+      "between": ["HS_GATE", "GND"],
+      "max_capacitance_pf": 5.0
+    }
+  ]
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `nets` | Optional object that maps exact net names to one of three roles: `switching`, `quiet` or `driven_shield`. |
+| `pairs` | Optional list of net-pair limits. Each item has `between` (two different exact net names; order has no effect) and `max_capacitance_pf` (a positive number in pF). |
+
+Specify at least one entry in `nets` or `pairs`. The audit exempts every net marked `switching` and every net in `pairs` from ground/power reference-plane coverage demands, so added ground copper never gives a better board objective score.
+
+#### Formula and limits
+
+For each pair of distinct copper layers $(L_a, L_b)$, HyperRoute computes the unshielded vertical overlap area $A_{a,b}$ between the copper of the two nets (tracks, arcs, pads, vias and filled zones, minus plated drill holes and minus any copper on intermediate layers between $L_a$ and $L_b$). It then estimates the parallel-plate capacitance from the physical stackup:
+
+$$C_{\text{est}} = \sum_{L_a \neq L_b} \frac{\varepsilon_0 \cdot A_{a,b}}{\sum_{k} (d_k / \varepsilon_{r,k})}$$
+
+where $\varepsilon_0 = 8.8541878128 \times 10^{-12}\ \text{F/m} = 8.8541878128 \times 10^{-3}\ \text{pF/mm}$, and $d_k$ and $\varepsilon_{r,k}$ are the thickness and relative permittivity of every dielectric ply between $L_a$ and $L_b$ in the KiCad stackup.
+
+Every reported capacitance figure is a **parallel-plate estimate** only. It has these limits:
+
+- It does not include fringing fields, same-layer edge-to-edge coupling, via-barrel-to-plane capacitance, package capacitance or solder-mask capacitance. For narrow tracks ($w \lesssim d$), fringing fields can add substantial capacitance above this estimate.
+- For non-adjacent layers, the dielectric sum uses the declared dielectric plies and omits intermediate copper-thickness resin press-out. It assumes copper on an intermediate layer (such as a `driven_shield`) intercepts vertical parallel-plate field lines over the covered area.
+- It uses the frequency-independent $\varepsilon_r$ values from the KiCad stackup without dispersion or glass-weave variation.
+- If the stackup omits thickness or $\varepsilon_r$ (or has $\varepsilon_r < 1$) on any dielectric ply between overlapping layers, HyperRoute never guesses FR-4 defaults. It reports `unknown` with code `copper-overlap.stackup-missing`.
+- If a net in a pair is absent from the board or has an unfilled copper zone or unsupported copper geometry, HyperRoute reports `unknown` with code `copper-overlap.not-measured` unless the already-measured copper alone exceeds `max_capacitance_pf`.
+
+Read `copper_overlap` in the audit JSON or **Copper Overlap Capacitance Estimate** in the HTML report. A pair above its limit gives verdict `drc-failed` and exit code 3. An unknown pair gives verdict `incomplete` and exit code 2. Without `--copper-overlap` (and without `copper_overlap` in the plan), the reports omit this section and default behavior does not change.
 
 ## Plane antipad slots and same-net etching slivers
 

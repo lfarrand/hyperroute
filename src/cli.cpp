@@ -223,6 +223,8 @@ Options:
   --density-profile FILE  compare saved copper with JSON density limits (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
+  --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
+                         layers from JSON roles and pair limits (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
@@ -930,6 +932,11 @@ void print_audit_summary(std::ostream& out,
         out << ", insulation_passed=" << insulation.count(InsulationResult::Pass)
             << ", insulation_failed=" << insulation.count(InsulationResult::Fail)
             << ", insulation_unknown=" << insulation.count(InsulationResult::Unknown);
+    }
+    if (const auto& overlap = ures.board_audit.copper_overlap; !overlap.empty()) {
+        out << ", copper_overlap_passed=" << overlap.count(CopperOverlapStatus::Pass)
+            << ", copper_overlap_failed=" << overlap.count(CopperOverlapStatus::Fail)
+            << ", copper_overlap_unknown=" << overlap.count(CopperOverlapStatus::Unknown);
     }
     if (const auto& gaps = ures.board_audit.placement_rules; !gaps.empty()) {
         out << ", gap_rule_failures=" << gaps.failed() << ", gap_rules_without_result=" << gaps.not_evaluated();
@@ -2699,6 +2706,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string density_path;
     std::string bounds_path;
     std::string insulation_path;
+    std::string copper_overlap_path;
     std::string tool_access_path;
     AssemblyVariantOptions assembly;
     std::string bom_path;
@@ -2869,9 +2877,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
-        if (a == "--net-bounds" || a == "--insulation-domains" || a == "--density-profile") {
-            auto& path = a == "--density-profile" ? density_path :
-                         a == "--net-bounds" ? bounds_path : insulation_path;
+        if (a == "--net-bounds" || a == "--insulation-domains" || a == "--density-profile" || a == "--copper-overlap") {
+            auto& path = a == "--density-profile"     ? density_path
+                         : a == "--net-bounds"        ? bounds_path
+                         : a == "--insulation-domains" ? insulation_path
+                                                      : copper_overlap_path;
             if (!path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
                 args[i + 1].starts_with("--")) {
                 err << "error: specify one path for " << a << "\n";
@@ -4781,6 +4791,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", insulation_path, e.what());
         }
     }
+    CopperOverlapSpec copper_overlap;
+    if (!copper_overlap_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --copper-overlap requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(copper_overlap_path, "--copper-overlap",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            copper_overlap = parse_copper_overlap_json(read_file(copper_overlap_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --copper-overlap '" << copper_overlap_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --copper-overlap '" << copper_overlap_path << "': " << e.what() << "\n";
+            return fail("input.read", copper_overlap_path, e.what());
+        }
+    }
     std::vector<CommutationLoopSpec> declared_commutation_loops;
     if (!commutation_loops_path.empty()) {
         if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
@@ -6213,6 +6243,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.density_profile = density_profile;
         uopt.board_audit.net_bounds = std::move(net_bounds);
         uopt.board_audit.insulation = std::move(insulation);
+        if (!copper_overlap.empty()) {
+            uopt.board_audit.copper_overlap = std::move(copper_overlap);
+        } else if (parsed_plan && !parsed_plan->copper_overlap.empty()) {
+            uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
+        }
         if (parsed_plan) {
             uopt.board_audit.channels = parsed_plan->channels;
             uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
@@ -7418,6 +7453,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.density_fills_stale = true;
                 uopt.board_audit.net_bounds = std::move(net_bounds);
                 uopt.board_audit.insulation = std::move(insulation);
+                if (!copper_overlap.empty()) {
+                    uopt.board_audit.copper_overlap = std::move(copper_overlap);
+                } else if (parsed_plan && !parsed_plan->copper_overlap.empty()) {
+                    uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
+                }
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 if (parsed_plan) uopt.board_audit.ground_joins = parsed_plan->ground_joins;

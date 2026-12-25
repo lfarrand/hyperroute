@@ -1434,10 +1434,19 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
                            const KiCadDesignRules* rules,
                            const UnifiedAuditOptions& opt) {
     BoardGrade g;
+    SiAuditOptions si_opt = opt.board_audit.si;
+    if (!opt.board_audit.copper_overlap.empty()) {
+        for (const auto& net : copper_overlap_reference_exempt_nets(opt.board_audit.copper_overlap)) {
+            si_opt.skip_reference_plane_nets.insert(net);
+        }
+    }
     const SiAuditReport si = pcb_has_teardrop_zones(pcb)
-                                 ? audit_board_signal_integrity(pcb_without_teardrop_zones(pcb), rules, opt.board_audit.si)
-                                 : audit_board_signal_integrity(pcb, rules, opt.board_audit.si);
+                                 ? audit_board_signal_integrity(pcb_without_teardrop_zones(pcb), rules, si_opt)
+                                 : audit_board_signal_integrity(pcb, rules, si_opt);
     const HygieneAuditReport hy = audit_board_hygiene(pcb, rules, opt.board_audit.hygiene);
+    const CopperOverlapReport overlap = opt.board_audit.copper_overlap.empty()
+                                            ? CopperOverlapReport{}
+                                            : audit_copper_overlap(pcb, opt.board_audit.copper_overlap);
     const std::vector<KiCadSegment> arc_segs = extract_routed_copper_arc_segments(pcb);
     const auto pad_geoms = build_exact_pad_geom_map(pcb);
 
@@ -1451,7 +1460,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
                                      si.reference_splits.size() +
                                      si.return_via_findings.size() +
                                      si.gate_loop_hazards.size());
-    g.objective_score = compute_board_objective(pcb, &si, &hy);
+    g.objective_score = compute_board_objective(pcb, &si, &hy, &overlap);
 
     if (opt.board_audit.verdict_input) {
         g.drc_violations += std::max(0, opt.board_audit.verdict_input->drc_violations);
@@ -1704,6 +1713,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (vi.unread_custom_rules > 0) vi.checks_not_run.push_back("custom_rules");
     vi.insulation_failed = res.board_audit.insulation.count(InsulationResult::Fail);
     vi.insulation_unknown = res.board_audit.insulation.count(InsulationResult::Unknown);
+    vi.copper_overlap_failed = res.board_audit.copper_overlap.count(CopperOverlapStatus::Fail);
+    vi.copper_overlap_unknown = res.board_audit.copper_overlap.count(CopperOverlapStatus::Unknown);
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
         vi.checks_not_run.push_back("impedance");
     }
@@ -2195,6 +2206,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     if (!res.board_audit.insulation.empty())
         o << "  \"insulation\": " << format_insulation_json(res.board_audit.insulation) << ",\n";
+    if (!res.board_audit.copper_overlap.empty())
+        o << "  \"copper_overlap\": " << format_copper_overlap_json(res.board_audit.copper_overlap) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     if (res.board_audit.passive_ratings)
@@ -2970,6 +2983,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             }
         }
         o << "</div>\n";
+    }
+
+    if (!res.board_audit.copper_overlap.empty()) {
+        o << "<h2>Copper Overlap Capacitance Estimate</h2>\n<div class=\"panel\">\n"
+          << render_copper_overlap_html(res.board_audit.copper_overlap) << "</div>\n";
     }
 
     if (!res.board_audit.vmin_signoff.empty()) {
