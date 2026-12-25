@@ -64,8 +64,6 @@ const KiCadRuleSupport* find_kicad_rule_support(std::string_view type);
 struct RuleJob {
     std::vector<RuleStage> stages;
     std::vector<RuleFeature> features;
-    bool router_reads_rules = true;  // false: the router of the placement loop
-    bool adds_partial_vias = false;  // the router can add blind, buried and micro vias
 
     bool runs(RuleStage stage) const;
     bool has(RuleFeature feature) const;
@@ -121,7 +119,7 @@ struct KiCadRuleReport {
     // concern the job, and one line each for the types and the layer clauses that KiCad refuses.
     std::vector<std::string> notes;
 
-    bool empty() const { return rules.empty() && file_error.empty(); }
+    bool empty() const { return rules.empty() && file_error.empty() && ignored.empty(); }
     std::string to_json() const;  // one object; one line for each constraint
 };
 

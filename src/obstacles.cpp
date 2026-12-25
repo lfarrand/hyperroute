@@ -1662,6 +1662,10 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                 }
             }
         }
+        // A routed via can be farther away than any pad or copper clearance. Keep it in
+        // the spatial query until the exact hole rule has seen both objects.
+        ctx.global_max_dru_clearance = std::max({ctx.global_max_dru_clearance, ctx.dru->hole_clearance_bound_um(),
+                                                 ctx.dru->hole_to_hole_bound_um()});
         // Account for netless-pad / mounting-hole clearances in conservative reach.
         for (const auto& obs : ctx.dru->netless_pad_obstacles()) {
             ctx.global_max_dru_clearance =
@@ -2069,7 +2073,8 @@ bool PolicyContext::check_dru_via(int net, Vec2 pos, double diameter_um, double 
     if (dn >= 0 && dl0 >= 0 && dl1 >= 0) {
         const ViaRuleResolution vrr = dru->query_via_rules(dn, dl0, dl1, kpos);
         if ((kind == ViaKind::Through && !vrr.allow_through) ||
-            ((kind == ViaKind::Blind || kind == ViaKind::Buried) && !vrr.allow_blind) ||
+            (kind == ViaKind::Blind && !vrr.allow_blind) ||
+            (kind == ViaKind::Buried && !vrr.allow_buried) ||
             (kind == ViaKind::Micro && !vrr.allow_micro)) {
             if (reason) *reason = "DRU via kind disallowed at location";
             return false;

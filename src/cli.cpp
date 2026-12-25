@@ -5016,7 +5016,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (lower_extension(fs::path(input)) == ".kicad_pcb" && !load_companion_dru_text(input).empty()) {
                 RuleJob rule_job;
                 rule_job.stages = {RuleStage::Routing};
-                rule_job.router_reads_rules = false;
                 check_custom_rules(input, read_kicad_pcb_file(input), rule_job);
             }
             cf_rep = run_cross_format_pipeline(fs::path(input), cf_opts, opt);
@@ -5543,8 +5542,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         KiCadPcb pcb_doc;
         KiCadDesignRules design_rules;
+        std::string placement_dru;
         try {
             pcb_doc = read_board(pcb_in);
+            placement_dru = load_companion_dru_text(pcb_in);
             design_rules = load_kicad_design_rules(pcb_in);
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
@@ -5599,6 +5600,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         lopt.floorplan = std::move(fp_spec);
         lopt.design_rules = std::move(design_rules);
+        lopt.raw_dru_text = std::move(placement_dru);
         lopt.net_currents = opt.net_currents;
         lopt.current_sizing_config.delta_t_c = opt.temp_rise_c;
         lopt.enable_auto_planes = opt.auto_planes;
@@ -5620,7 +5622,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             RuleJob rule_job;
             rule_job.stages = {RuleStage::Placement};
             if (!place_only) rule_job.stages.push_back(RuleStage::Routing);
-            rule_job.router_reads_rules = false;
             if (const auto code = stop_for_custom_rules(pcb_doc, rule_job)) return *code;
         }
         if (place_only) {
@@ -6557,7 +6558,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         warn_small_via_drills(board, pcb_in, err);
         RuleJob rule_job;
         rule_job.stages = {RuleStage::Routing};
-        rule_job.adds_partial_vias = opt.allow_partial_vias;
         if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
         if (add_teardrops) rule_job.features.push_back(RuleFeature::Teardrops);
         if (parsed_plan && uses_channel_gap_rule(*parsed_plan)) rule_job.features.push_back(RuleFeature::Channels);

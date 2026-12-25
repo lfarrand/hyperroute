@@ -16,6 +16,7 @@
 #include <tuple>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/operating_power.hpp"
@@ -927,7 +928,8 @@ CanonicalBoardFacts build_canonical_facts(const Board& board, BoardFormatKind fo
     return facts;
 }
 
-LoadedCrossFormatBoard load_cross_format_file(const fs::path& path, const CrossFormatLoadOptions& opts) {
+static LoadedCrossFormatBoard load_cross_format(const fs::path& path, const CrossFormatLoadOptions& opts,
+                                               std::optional<DruRuleEngine>* engine) {
     const std::string primary_bytes = read_binary_file(path, opts.budget.bytes);
     const std::string_view prefix(primary_bytes.data(), std::min<std::size_t>(primary_bytes.size(), 512));
     const BoardFormatKind kind = detect_board_format(path, prefix);
@@ -962,6 +964,12 @@ LoadedCrossFormatBoard load_cross_format_file(const fs::path& path, const CrossF
 
         const PlacementBoard placement = extract_placement_board(pcb);
         const KiCadDesignRules rules = load_kicad_design_rules(path.string());
+        if (engine && !dru_text.empty()) {
+            DruEngineConfig cfg;
+            cfg.raw_dru_text = dru_text;
+            engine->emplace(DruRuleEngine::compile(pcb, rules, cfg));
+            if (!engine->value().ok()) throw std::invalid_argument(engine->value().errors().front());
+        }
         loaded.board = build_router_board_from_kicad_pcb(pcb, placement, &rules);
         attach_kicad_existing_copper(loaded.board, pcb);
 
@@ -1367,6 +1375,10 @@ LoadedCrossFormatBoard load_cross_format_file(const fs::path& path, const CrossF
     return loaded;
 }
 
+LoadedCrossFormatBoard load_cross_format_file(const fs::path& path, const CrossFormatLoadOptions& opts) {
+    return load_cross_format(path, opts, nullptr);
+}
+
 ExpectedTruthManifest parse_expected_truth_json(std::string_view json_text) {
     JsonValue root;
     std::string err;
@@ -1748,7 +1760,8 @@ TruthComparisonReport compare_facts_against_truth(const CanonicalBoardFacts& fac
 
 CrossFormatRunReport run_cross_format_pipeline(const fs::path& path, const CrossFormatLoadOptions& opts,
                                                const RouterOptions& route_opt) {
-    LoadedCrossFormatBoard loaded = load_cross_format_file(path, opts);
+    std::optional<DruRuleEngine> engine;
+    LoadedCrossFormatBoard loaded = load_cross_format(path, opts, &engine);
     CrossFormatRunReport rep;
     rep.facts = loaded.facts;
 
@@ -1769,6 +1782,7 @@ CrossFormatRunReport run_cross_format_pipeline(const fs::path& path, const Cross
     }
 
     RouterOptions eff_opt = route_opt;
+    if (engine) eff_opt.dru_engine = &*engine;
     for (const auto& pn : loaded.protected_nets) {
         if (std::find(eff_opt.protected_nets.begin(), eff_opt.protected_nets.end(), pn) ==
             eff_opt.protected_nets.end()) {

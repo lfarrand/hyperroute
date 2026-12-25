@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -1027,7 +1028,15 @@ Tri tri_or(Tri a, Tri b) {
     return Tri::Unknown;
 }
 
+bool matches_copper_name(const KiCadPcb& pcb, const std::string& pattern, std::string_view name) {
+    const auto* layer = pcb.find_layer(name);
+    return glob_match(pattern, std::string(name), true) ||
+           (layer && !layer->user_name.empty() && glob_match(pattern, layer->user_name, true));
+}
+
 struct DruEvalContext {
+    explicit DruEvalContext(const KiCadPcb& board) : pcb(board) {}
+    const KiCadPcb& pcb;
     std::string net_name;
     std::vector<std::string> net_classes;
     std::string pair_name;
@@ -1167,9 +1176,9 @@ private:
     }
 
     bool matches_layer(const std::string& pattern) const {
-        if (!ctx_.layer.empty()) return glob_match(pattern, ctx_.layer);
+        if (!ctx_.layer.empty()) return matches_copper_name(ctx_.pcb, pattern, ctx_.layer);
         for (const auto& l : ctx_.candidate_layers) {
-            if (glob_match(pattern, l)) return true;
+            if (matches_copper_name(ctx_.pcb, pattern, l)) return true;
         }
         return false;
     }
@@ -1267,9 +1276,9 @@ LayerFilterScope layer_filter_scope(const KiCadPcb& pcb, std::string_view filter
                                     const std::vector<std::string>& allowed_layers) {
     if (filter.empty()) return LayerFilterScope::All;
     auto check_one = [&](std::string_view l) -> bool {
-        if (filter == "outer" || filter == "outer_layers") return pcb.is_outer_copper_layer(l);
-        if (filter == "inner" || filter == "inner_layers") return pcb.is_inner_copper_layer(l);
-        return glob_match(std::string(filter), std::string(l));
+        if (filter == "outer") return pcb.is_outer_copper_layer(l);
+        if (filter == "inner") return pcb.is_inner_copper_layer(l);
+        return matches_copper_name(pcb, std::string(filter), l);
     };
     if (!layer.empty()) return check_one(layer) ? LayerFilterScope::All : LayerFilterScope::None;
     const std::vector<std::string> copper = allowed_layers.empty() ? pcb.copper_layer_names() : allowed_layers;
@@ -3333,8 +3342,11 @@ std::vector<KiCadDruRule> parse_kicad_dru_rules(std::string_view dru_text,
         if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
         KiCadDruRule rule;
         rule.name = form.atom_at(1);
+        if (const auto* lf = form.find("layer"); lf && (lf->size() == 1 ||
+            (!lf->items[1].is_list && lf->items[1].atom.empty()))) continue;
         if (const auto* lf = form.find("layer"); lf && lf->size() >= 2 && !lf->items[1].is_list) {
             rule.layer_filter = lf->items[1].atom;
+            if (lf->items[1].quoted && (rule.layer_filter == "outer" || rule.layer_filter == "inner")) continue;
         }
         if (const auto* cond = form.find("condition"); cond && cond->size() >= 2 && !cond->items[1].is_list) {
             rule.condition = cond->items[1].atom;
@@ -3373,18 +3385,14 @@ std::vector<KiCadDruRule> parse_kicad_dru_rules(std::string_view dru_text,
 }
 
 KiCadDesignRules load_kicad_design_rules(const std::string& pcb_path) {
-    std::string stem = pcb_path;
-    const std::size_t dot = stem.rfind('.');
-    if (dot != std::string::npos) stem = stem.substr(0, dot);
-
     KiCadDesignRules rules;
-    {
-        std::ifstream f(stem + ".kicad_pro", std::ios::binary);
-        if (f) {
-            std::ostringstream ss;
-            ss << f.rdbuf();
-            rules = parse_kicad_project_rules(ss.str());
-        }
+    const auto project = std::filesystem::path(pcb_path).replace_extension(".kicad_pro");
+    std::error_code ec;
+    const auto type = std::filesystem::status(project, ec).type();
+    if (type != std::filesystem::file_type::not_found) {
+        if (type == std::filesystem::file_type::directory)
+            throw std::runtime_error("cannot read '" + project.string() + "': it is a directory");
+        rules = parse_kicad_project_rules(read_file(project.string()));
     }
     const std::string dru = load_companion_dru_text(pcb_path);
     rules.custom_rules = parse_kicad_dru_rules(dru, &rules.warnings);
@@ -3880,7 +3888,7 @@ ResolvedPairRules resolve_diff_pair_rules(const KiCadPcb& pcb, const DiffPairInt
         }
 
         // 5. Custom .kicad_dru rules
-        DruEvalContext ctx;
+        DruEvalContext ctx{pcb};
         ctx.net_name = net_name;
         ctx.net_classes = leg.net_classes;
         ctx.pair_name = intent.name;

@@ -93,7 +93,7 @@ class TestPluginAgrees(unittest.TestCase):
         # The plugin changes these to board-wide or class minimums. The native path does not read them.
         self.assertEqual(plugin - native, {"edge_clearance", "creepage"})
         # The plugin tells the user that the router does not apply these.
-        self.assertEqual(native - plugin, {"disallow", "via_diameter"})
+        self.assertEqual(native - plugin, {"disallow", "via_diameter", "hole_size"})
 
     def test_the_plugin_names_each_routing_type_that_it_does_not_apply(self):
         for kind, (stages, origin, _) in table().items():

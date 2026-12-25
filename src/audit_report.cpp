@@ -804,8 +804,13 @@ void evaluate_candidate_dru_and_copper_violations(
                 span_mask |= (std::uint64_t{1} << static_cast<unsigned>(li));
             }
         }
+        // Legacy KiCad boards and the session writer use "blind" for both partial spans.
+        std::string_view kind = v.via_type;
+        if (kind == "blind" && !v.span_layers.empty() &&
+            !pcb.is_outer_copper_layer(v.span_layers.front()) && !pcb.is_outer_copper_layer(v.span_layers.back()))
+            kind = "buried";
         if (const DisallowCheck dc = eng.query_disallow(DruItemType::Via, ni, first_li, v.position_um,
-                                                        std::nullopt, {}, span_mask);
+                                                        std::nullopt, {}, span_mask, kind);
             dc.disallowed) {
             add_viol("dru:disallow:via:" + dc.rule_name + ":" + v.net_name + ":" + vkey);
         }

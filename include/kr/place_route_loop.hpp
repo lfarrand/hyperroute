@@ -266,6 +266,7 @@ struct PlaceRouteLoopOptions {
 
     FloorplanSpec floorplan;
     std::optional<KiCadDesignRules> design_rules;
+    std::string raw_dru_text;  // Preserve disallow items and conditions when compiling each placement.
     std::vector<NetCurrentSpec> net_currents;
     std::vector<PlaceRouteLoopNetConstraint> net_constraints;
     std::vector<ThermalPartSpec> part_thermal_specs;

@@ -9,6 +9,13 @@ plan is right: speed and incremental routing now come before the remaining compl
 The [board audit](USER_GUIDE.md#review-copper-density-and-layer-symmetry) shows each copper layer after a zone refill.
 It compares opposite cells, layer totals and dielectric gaps. Use these results for review only.
 
+## KiCad 10 custom rules (item 374)
+
+The placement loop and cross-format router use the native rule engine. The engine
+recognizes board layer names, separates via kinds and checks the minimum via drill.
+See [the user guide](USER_GUIDE.md#custom-rules-in-a-native-job) for unsupported conditions
+and checks that still need KiCad.
+
 ## Done: v0.1, correct CPU baseline
 - Clean-room DSN reader and SES writer; KiCad 10 round trip verified.
 - Grid router with negotiated congestion, through vias and exact clearance enforcement.

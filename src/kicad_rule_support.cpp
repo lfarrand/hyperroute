@@ -37,8 +37,8 @@ constexpr KiCadRuleSupport kTable[] = {
     {"bridged_mask", "", "", RuleOrigin::Manual, {}},
     {"clearance", "min", "PRA", RuleOrigin::Manual,
      {{kNone,
-       Cell{"min|opt", "track", "pad", "", RuleFeature::DiffPairStage, "max"},
-       Cell{"min|opt", "track via pad", "zone", "", RuleFeature::None, ""}}}},
+       Cell{"min", "track", "pad", "", RuleFeature::DiffPairStage, "max"},
+       Cell{"min", "track via pad", "zone", "", RuleFeature::None, ""}}}},
     {"connection_width", "min", "RA", RuleOrigin::Manual, {}},
     {"courtyard_clearance", "min", "PA", RuleOrigin::Manual, {{kCourtyardGap, kNone, kCourtyardGap}}},
     {"creepage", "min", "RA", RuleOrigin::Manual, {}},
@@ -49,15 +49,15 @@ constexpr KiCadRuleSupport kTable[] = {
     {"diff_pair_uncoupled", "max", "RA", RuleOrigin::Manual, {}},
     {"disallow", "track via through_via micro_via blind_via buried_via pad zone text graphic hole footprint",
      "PRA", RuleOrigin::Manual,
-     // The router uses the permission for blind vias also for buried vias: see used_with_others().
-     {{kNone, Cell{"track via through_via blind_via micro_via", "", "", "", RuleFeature::None, ""},
+     {{kNone, Cell{"track via through_via blind_via buried_via micro_via", "", "", "", RuleFeature::None, ""},
        Cell{"track via through_via blind_via buried_via micro_via zone", "", "", "", RuleFeature::None, ""}}}},
     {"edge_clearance", "min", "PRA", RuleOrigin::Manual,
      {{kNone, kNone, Cell{"", "", "", "", RuleFeature::Teardrops, "min"}}}},
     {"hole_clearance", "min", "PRA", RuleOrigin::Manual,
      {{kNone, Cell{"min|opt", "", "", kHoleLimit, RuleFeature::None, ""},
        Cell{"", "", "", "", RuleFeature::Teardrops, "min"}}}},
-    {"hole_size", "min opt max", "RA", RuleOrigin::Manual, {}},
+    {"hole_size", "min opt max", "RA", RuleOrigin::Manual,
+     {{kNone, Cell{"min", "via", "", "it checks only the drills of routed vias", RuleFeature::None, ""}, kNone}}},
     {"hole_to_hole", "min", "PRA", RuleOrigin::Manual,
      {{kNone, Cell{"min|opt", "", "", kHoleLimit, RuleFeature::None, ""}, kNone}}},
     {"length", "min opt max", "RA", RuleOrigin::Manual, {}},
@@ -269,9 +269,7 @@ struct Clauses {
 struct LayerClause {
     std::string error;            // no stage applies the rule: the reason for the rule
     std::string stage_error;      // the same reason for one stage
-    std::string difference;       // the stages use other copper layers than KiCad
     bool selects_nothing = false;  // correct, but not for a copper layer of this board
-    bool refused = false;          // KiCad refuses the file, but the rule engine uses the clause
     bool accepted = true;          // KiCad accepts the clause
     std::vector<std::string> kicad_layers{};  // the names in the file of the layers that KiCad selects
 };
@@ -281,12 +279,11 @@ struct LayerClause {
 // gave the same result for the names in the tests on 2026-12-23.
 LayerClause read_layer_clause(const KiCadSExpr& node, const LayerNames& names, const std::vector<std::string>& copper) {
     const std::string clause = Clauses::value(&node);
-    const std::uint64_t used = dru_layer_mask(clause, copper);
     std::uint64_t kicad = 0;
     LayerClause out;
     bool accepted = (clause == "outer" || clause == "inner") && !node.items[1].quoted;
     if (accepted) {
-        kicad = used;
+        kicad = dru_layer_mask(clause, copper);
     } else {
         for (const auto& [name, shown] : names) {
             if (!glob_match(clause, name, true) && (shown.empty() || !glob_match(clause, shown, true))) continue;
@@ -296,27 +293,12 @@ LayerClause read_layer_clause(const KiCadSExpr& node, const LayerNames& names, c
             if (at < std::min<std::size_t>(copper.size(), 64)) kicad |= std::uint64_t{1} << at;
         }
     }
-    auto list = [&](std::uint64_t mask) {
-        std::vector<std::string> layers;
-        for (std::size_t i = 0; i < copper.size() && i < 64; ++i)
-            if ((mask >> i) & 1U) layers.push_back(copper[i]);
-        return layers.empty() ? std::string("no copper layer") : join_and(layers);
-    };
     out.accepted = accepted;
-    if (used == 0 && kicad != 0) {
-        out.error = "KiCad uses '" + clause + "' for " + list(kicad) +
-                    ", but HyperRoute does not read the layer names that the board gives";
-        out.stage_error = "it does not read this layer name";
-    } else if (used == 0 && accepted) {
-        out.selects_nothing = true;
-    } else if (used == 0) {
+    out.selects_nothing = accepted && kicad == 0;
+    if (!accepted) {
         out.error = "KiCad 10 and this board have no layer with the name '" + clause +
                     "', and KiCad refuses a rule file that contains it";
         out.stage_error = "the layer does not exist";
-    } else if (!accepted) {
-        out.refused = true;
-    } else if (used != kicad) {
-        out.difference = "for this layer clause it uses " + list(used) + ", but KiCad uses " + list(kicad);
     }
     return out;
 }
@@ -362,6 +344,27 @@ ParsedCondition read_condition(const std::string& condition, const KiCadPcb& lay
     return out;
 }
 
+// The engine checks netless pads. It cannot certify the other unassigned copper.
+bool has_unassigned_copper(const KiCadPcb& pcb) {
+    auto unassigned = [](const auto& item) { return item.net_id <= 0 && item.net_name.empty(); };
+    if (std::any_of(pcb.segments.begin(), pcb.segments.end(), unassigned) ||
+        std::any_of(pcb.arcs.begin(), pcb.arcs.end(), unassigned) ||
+        std::any_of(pcb.vias.begin(), pcb.vias.end(), unassigned)) return true;
+    auto graphic = [](const KiCadSExpr& item) {
+        if (!item.is_list || (!item.head().starts_with("gr_") && !item.head().starts_with("fp_"))) return false;
+        const auto* layer = item.find("layer");
+        if (!layer || layer->size() < 2 || !layer->atom_at(1).ends_with(".Cu")) return false;
+        const auto* net = item.find("net");
+        return !net || net->size() < 2 || net->atom_at(1).empty() || net->atom_at(1) == "0";
+    };
+    for (const auto& item : pcb.root.items) {
+        if (graphic(item)) return true;
+        if (item.is_list && item.head() == "footprint" &&
+            std::any_of(item.items.begin(), item.items.end(), graphic)) return true;
+    }
+    return false;
+}
+
 // The reason why the parser of the engine refuses this constraint; empty if it reads it.
 std::string constraint_error(std::string_view text, const KiCadSExpr& node) {
     std::vector<std::string> errors;
@@ -373,28 +376,10 @@ std::string constraint_error(std::string_view text, const KiCadSExpr& node) {
     return errors.front().starts_with(prefix) ? errors.front().substr(prefix.size()) : errors.front();
 }
 
-// An item of `disallow` that has its effect through another item of the same rule.
-bool used_with_others(RuleStage stage, const KiCadRuleSupport& row, const std::string& item,
-                      const std::vector<std::string>& used) {
-    if (stage != RuleStage::Routing || row.type != "disallow" || item != "buried_via") return false;
-    return contains(used, "via") || contains(used, "blind_via");
-}
-
-// The audit does not read the type of a via. A rule for some types thus gives findings for each via.
-// `via_items` has the types of the vias that the audit can find.
-bool audit_mixes_vias(const std::vector<std::string>& arguments, const std::set<std::string>& via_items) {
-    if (contains(arguments, "via")) return false;
-    if (contains(arguments, "through_via"))
-        return std::any_of(via_items.begin(), via_items.end(),
-                           [&](const std::string& item) { return !contains(arguments, item); });
-    // Almost each board has through vias.
-    return contains(arguments, "blind_via") || contains(arguments, "buried_via") || contains(arguments, "micro_via");
-}
-
 RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleConstraintResult& con,
                       const std::string& error, const ParsedCondition& cond, const LayerClause& layer,
-                      const std::vector<std::string>& clauses, bool engine_ignores,
-                      const std::set<std::string>& via_items, const RuleJob& job) {
+                      const std::vector<std::string>& clauses, bool engine_ignores, bool unassigned,
+                      const RuleJob& job) {
     RuleStageResult out;
     out.ignored_arguments = con.arguments;
     if (!row) {
@@ -405,10 +390,6 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
     const bool feature_on = cell.feature != RuleFeature::None && job.has(cell.feature);
     if (cell.applied.empty() && cell.feature_applied.empty()) {
         out.reason = "it does not use this type";
-        return out;
-    }
-    if (stage == RuleStage::Routing && !job.router_reads_rules) {
-        out.reason = "the router of this job does not read the rule file";
         return out;
     }
     if (cell.applied.empty() && !feature_on) {
@@ -448,7 +429,7 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
     std::vector<std::string> not_used, not_kicad;
     out.ignored_arguments.clear();
     for (const auto& arg : con.arguments) {
-        if (contains(used, arg) || used_with_others(stage, *row, arg, used)) continue;
+        if (contains(used, arg)) continue;
         out.ignored_arguments.push_back(arg);
         (contains(documented, arg) ? not_used : not_kicad).push_back(arg);
     }
@@ -460,12 +441,12 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
     }
 
     std::vector<std::string> reasons = clauses;
+    if (unassigned && row->type == "clearance")
+        reasons.emplace_back("it does not fully check tracks, vias or copper graphics without a net");
     if (!not_used.empty()) reasons.push_back("it does not use " + join_and(not_used));
     for (const auto& arg : used)
         if (!contains(documented, arg))
             reasons.push_back("it uses " + arg + ", but KiCad does not use " + arg + " for this type");
-    if (stage == RuleStage::Audit && row->type == "disallow" && audit_mixes_vias(con.arguments, via_items))
-        reasons.emplace_back("it does not read the via type, and also gives findings for vias of other types");
     if (!cell.objects.empty()) {
         const auto objects = words(cell.objects), part = words(cell.part_objects);
         for (const auto& type : cond.object_types) {
@@ -484,7 +465,6 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
         }
     }
     if (!cell.limit.empty()) reasons.emplace_back(cell.limit);
-    if (!layer.difference.empty()) reasons.push_back(layer.difference);
     if (!cond.error.empty()) reasons.emplace_back("a part of the condition cannot be read");
     out.state = reasons.empty() ? RuleState::Applied : RuleState::AppliedInPart;
     out.reason = join(reasons, "; ");
@@ -635,7 +615,7 @@ void write_messages(KiCadRuleReport& report, const RuleJob& job) {
     for (const auto& rule : report.rules) {
         for (const auto& con : rule.constraints) {
             const KiCadRuleSupport* row = find_kicad_rule_support(con.type);
-            if (row && row->origin == RuleOrigin::HyperRoute) ++not_in_kicad[con.type];
+            if (!row || row->origin == RuleOrigin::HyperRoute) ++not_in_kicad[con.type];
         }
         const std::string head = "rule '" + rule.name + "' (line " + std::to_string(rule.line) + ")";
         std::vector<std::string> parts;
@@ -746,11 +726,9 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
     std::vector<std::string> copper = pcb.copper_layer_names();
     if (copper.empty()) copper = {"F.Cu", "B.Cu"};  // the same default as the rule engine
     const LayerNames layer_names = kicad_layer_names(pcb);
+    const bool unassigned = has_unassigned_copper(pcb);
     std::map<std::string, int> refused_clauses;
     std::vector<std::string> refused_rules;
-    std::set<std::string> via_items;
-    for (const auto& via : pcb.vias) via_items.insert(via.via_type + "_via");
-    if (job.adds_partial_vias) via_items.insert({"blind_via", "buried_via", "micro_via"});
     // Only the classes of the project and the text have an effect on the reader of the gap rules.
     KiCadDesignRules gap_rules;
     gap_rules.placement_rules = parse_placement_rules(dru_text);
@@ -761,6 +739,13 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
         gap_uses = placement_rule_uses(extract_placement_board(pcb), gap_rules, job.runs(RuleStage::Placement));
     std::size_t next_gap = 0;
     for (const auto& form : forms) {
+        // Assignments are top-level forms. Do not advance the rule index used for net selectors.
+        if (form.is_list && form.head() == "assign_component_class") {
+            const std::string name = form.size() > 1 && !form.items[1].is_list ? form.atom_at(1) : "";
+            report.ignored.push_back("assign_component_class '" + name + "' (line " + std::to_string(form.line) +
+                                     "): KiCad 10 refuses this rule file; HyperRoute ignores this assignment");
+            continue;
+        }
         // The same test as parse_dru_rules(), so that the rule numbers agree.
         if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
         KiCadRuleResult rule;
@@ -841,11 +826,10 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
             for (const RuleStage stage : kStages)
                 con.stages[static_cast<std::size_t>(stage)] =
                     judge(stage, row, con, error, cond, layer, engine_clauses,
-                          engine_severity == "ignore" && !rule.disabled, via_items, job);
+                          engine_severity == "ignore" && !rule.disabled, unassigned, job);
             rule.constraints.push_back(std::move(con));
         }
         std::set<const KiCadSExpr*> not_accepted;
-        if (layer.refused) not_accepted.insert(layers.first);
         if (!gap_layer.accepted && gap_uses_layer) not_accepted.insert(layers.last);
         for (const auto* l : not_accepted)
             ++refused_clauses[std::string(dru_text.substr(l->byte_start, l->byte_end - l->byte_start))];

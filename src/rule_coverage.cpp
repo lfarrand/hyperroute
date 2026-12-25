@@ -362,12 +362,12 @@ RuleCoverageReport analyze_rule_coverage(const KiCadPcb& pcb,
         for (const auto& dp : read_pair_intents_from_pcb(pcb, nullptr)) register_pair(dp);
     }
 
-    for (std::size_t r_idx = 0; r_idx < dru_rules.size(); ++r_idx) {
-        const auto& dru_rule = dru_rules[r_idx];
+    for (const auto& dru_rule : dru_rules) {
         const auto selectors = extract_dru_condition_net_selectors(dru_rule.condition);
         for (const auto& sel : selectors) {
             DruSelectorCoverage cov;
-            cov.rule_index = r_idx;
+            // The parser may skip a rule with an invalid layer. Keep the index in the source file.
+            cov.rule_index = static_cast<std::size_t>(dru_rule.source_order);
             cov.rule_name = dru_rule.name;
             cov.side = sel.side;
             cov.negated = sel.negated;
