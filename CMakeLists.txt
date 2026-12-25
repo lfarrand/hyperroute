@@ -29,6 +29,7 @@ add_library(kr_core STATIC
   src/sexpr.cpp
   src/geometry.cpp
   src/exact_geometry.cpp
+  src/free_angle_window.cpp
   src/board.cpp
   src/board_input.cpp
   src/cross_format.cpp

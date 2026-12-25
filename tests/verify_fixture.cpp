@@ -4,8 +4,10 @@
 // With `replay`, check supplied paths on a DSN board for tools/designer_replay.py.
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/free_angle_window.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_reader.hpp"
 #include "obstacles.hpp"
 
 #include <iomanip>
@@ -133,9 +135,119 @@ int replay(Board board, const RouterOptions& opt, std::istream& in) {
     }
     return 0;
 }
+
+int free_angle_mode(Board board, const RouterOptions& opt, const WindowSearchOptions& sopt,
+                    const std::string& ses_path, std::istream& in) {
+    SesData ses_storage;
+    const SesData* ses_ptr = nullptr;
+    if (!ses_path.empty()) {
+        ses_storage = read_ses_file(ses_path);
+        ses_ptr = &ses_storage;
+    }
+
+    auto find_pad = [&](int net, const std::string& ref, const std::string& pin, double x, double y) -> int {
+        int best_match = -1;
+        double best_match_d = 1e300;
+        int best_any = -1;
+        double best_any_d = 1e300;
+        for (int pi = 0; pi < static_cast<int>(board.pads.size()); ++pi) {
+            const Pad& p = board.pads[static_cast<std::size_t>(pi)];
+            if (p.net != net) continue;
+            const double d = norm(p.pos - Vec2{x, y});
+            if (p.ref == ref && p.pin == pin && d < best_match_d) {
+                best_match_d = d;
+                best_match = pi;
+            }
+            if (d < best_any_d) {
+                best_any_d = d;
+                best_any = pi;
+            }
+        }
+        return best_match >= 0 ? best_match : best_any;
+    };
+
+    std::vector<WindowConnectionSpec> specs;
+    std::map<std::string, std::size_t> by_id;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        std::vector<std::string> f;
+        std::istringstream fields(line);
+        for (std::string v; std::getline(fields, v, '\t');) f.push_back(v);
+        if (f.empty()) continue;
+        if (f[0] == "conn") {
+            if (f.size() != 3 && f.size() != 7) throw std::runtime_error("bad conn line: " + line);
+            WindowConnectionSpec c;
+            c.id = f[1];
+            c.net = board.net_index(f[2]);
+            if (f.size() == 7) {
+                c.anchor_a = {std::stod(f[3]), std::stod(f[4])};
+                c.anchor_b = {std::stod(f[5]), std::stod(f[6])};
+                c.has_anchors = true;
+            }
+            by_id[c.id] = specs.size();
+            specs.push_back(std::move(c));
+        } else if (f[0] == "pad_a" || f[0] == "pad_b") {
+            if (f.size() != 6) throw std::runtime_error("bad pad line: " + line);
+            auto it = by_id.find(f[1]);
+            if (it == by_id.end()) throw std::runtime_error("unknown conn id: " + f[1]);
+            auto& c = specs[it->second];
+            if (c.net >= 0) {
+                const int pi = find_pad(c.net, f[2], f[3], std::stod(f[4]), std::stod(f[5]));
+                if (pi >= 0) {
+                    if (f[0] == "pad_a") c.group_a_pads.push_back(pi);
+                    else c.group_b_pads.push_back(pi);
+                }
+            }
+        } else if (f[0] == "cu_a" || f[0] == "cu_b") {
+            if (f.size() != 5) throw std::runtime_error("bad cu line: " + line);
+            auto it = by_id.find(f[1]);
+            if (it == by_id.end()) throw std::runtime_error("unknown conn id: " + f[1]);
+            auto& c = specs[it->second];
+            const int layer = (f[2] == "*") ? -1 : board.layer_index(f[2]);
+            if (f[2] == "*" || layer >= 0) {
+                WindowTerminalPoint pt{layer, {std::stod(f[3]), std::stod(f[4])}};
+                if (f[0] == "cu_a") c.group_a_copper.push_back(pt);
+                else c.group_b_copper.push_back(pt);
+            }
+        } else {
+            throw std::runtime_error("unknown free-angle request: " + line);
+        }
+    }
+
+    const auto results = analyze_free_angle_windows(board, opt, sopt, specs, ses_ptr);
+    for (const auto& r : results) {
+        std::cout << window_search_result_to_json(r) << '\n';
+    }
+    return 0;
+}
 }  // namespace
 
 int main(int argc, char** argv) try {
+    if (argc >= 3 && std::string_view(argv[2]) == "free-angle") {
+        RouterOptions opt;
+        WindowSearchOptions sopt;
+        std::string ses_path;
+        for (int i = 3; i < argc; i += 2) {
+            if (i + 1 == argc) throw std::runtime_error(std::string("missing value for: ") + argv[i]);
+            const std::string_view key(argv[i]);
+            const std::string val(argv[i + 1]);
+            if (key == "--ses") ses_path = val;
+            else if (key == "--grid-um") sopt.grid_um = std::stod(val);
+            else if (key == "--phase-x") sopt.grid_phase.x = std::stod(val);
+            else if (key == "--phase-y") sopt.grid_phase.y = std::stod(val);
+            else if (key == "--routed") sopt.include_routed_copper = (val != "0" && val != "false");
+            else if (key == "--edge-clearance-um") opt.edge_clearance_um = std::stod(val);
+            else if (key == "--min-clearance-um") opt.min_clearance_um = std::stod(val);
+            else if (key == "--hole-clearance-um") opt.hole_clearance_um = std::stod(val);
+            else if (key == "--hole-to-hole-um") opt.hole_to_hole_um = std::stod(val);
+            else if (key == "--max-grid-exp") sopt.max_grid_expansions = std::stoi(val);
+            else if (key == "--max-off45-exp") sopt.max_offgrid45_expansions = std::stoi(val);
+            else if (key == "--max-free-exp") sopt.max_free_angle_expansions = std::stoi(val);
+            else throw std::runtime_error(std::string("bad free-angle option: ") + argv[i]);
+        }
+        return free_angle_mode(read_dsn(read_file(argv[1])), opt, sopt, ses_path, std::cin);
+    }
     if (argc >= 3 && std::string_view(argv[2]) == "replay") {
         RouterOptions opt;
         const std::map<std::string, double*> rules{{"--edge-clearance-um", &opt.edge_clearance_um},
