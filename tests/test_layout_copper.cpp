@@ -797,21 +797,26 @@ TEST_CASE("item388: the command line reads the templates and writes the result",
     CHECK_THAT(err, ContainsSubstring("datasheet copper U1: path IN: kept"));
     CHECK_THAT(read("r.json"), ContainsSubstring("\"datasheet_copper\":["));
 
-    // The placer stops on a board with two parts of one name. The report gives the reason.
-    std::string same_name = board_text();
-    const auto second = same_name.find("\"J2\"");
-    REQUIRE(second != std::string::npos);
-    same_name.replace(second, 4, "\"J1\"");
-    const std::string bad_board = write("same_name.kicad_pcb", same_name);
-    for (const std::string& mode : {"--place-only", "--place-rounds"}) {
-        std::vector<std::string> bad_args = {"--pcb-in", bad_board, "--place", "all", mode};
-        if (mode == "--place-rounds") bad_args.push_back("1");
-        bad_args.insert(bad_args.end(), {"--layout-templates", templates, "--place-report", report});
-        INFO(mode);
-        CHECK(run(bad_args) == kExitDrcFailed);
-        CHECK_THAT(err, ContainsSubstring("datasheet layout U1: matched, LX330PDR") &&
-                            ContainsSubstring("datasheet layout: not used, because the placer stopped: duplicate part refdes 'J1'"));
-        CHECK_THAT(read("r.json"), ContainsSubstring("\"stopped\":\"duplicate part refdes 'J1'\""));
+    // If the placer stops during validation (for example, an invalid outline on PlacerBoard),
+    // the layout report records the stop reason and formats it for stderr and JSON.
+    {
+        const KiCadPcb pcb = read_kicad_pcb(board_text());
+        const PlacementBoard pb = extract_placement_board(pcb);
+        PlacerBoard bad_pb = build_placer_board_from_placement(pb, pcb);
+        FloorplanSpec fp;
+        fp.layout = build_layout_plan(bad_pb, layout_part_facts(pcb, pb), {ldo({})});
+        REQUIRE(fp.layout.enabled);
+        bad_pb.outline_um.clear();
+        PlacerOptions popt;
+        popt.mode = PlacerMode::All;
+        const PlacerResult pres = place_board(bad_pb, fp, popt);
+        CHECK_FALSE(pres.ok);
+        REQUIRE(pres.report.layout.has_value());
+        CHECK_THAT(layout_placement_messages(*pres.report.layout),
+                   ContainsSubstring("datasheet layout U1: matched, LX330PDR") &&
+                       ContainsSubstring("datasheet layout: not used, because the placer stopped: board outline must have at least 3 finite vertices with positive area"));
+        CHECK_THAT(pres.report.to_json(),
+                   ContainsSubstring("\"stopped\":\"board outline must have at least 3 finite vertices with positive area\""));
     }
 
     // The limit of the source is possible, but not with the gap rule of the board (item 332).

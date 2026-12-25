@@ -1459,6 +1459,8 @@ TEST_CASE("fab_profile_audit: teardrop and pointed pour corners give no finding"
         const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(gbr_region(tri)), 90.0);
         CHECK(er.passed());
         CHECK(er.sliver_findings.empty());
+    }
+}
 
 TEST_CASE("fab_profile_audit: plated slot width and length-to-width ratio boundaries (item 399)",
           "[fab_profile_audit][item399]") {

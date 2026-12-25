@@ -457,6 +457,7 @@ jobs:
           run_bg test_heldout_corpus 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_heldout_corpus.py || rc=1'
           run_bg test_corpus_large 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_corpus_large.py || rc=1'
           run_bg test_hard_regions 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hard_regions.py || rc=1'
+          run_bg test_other_routers_238 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_other_routers_238.py || rc=1'
           run_bg test_copperhead 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead.py || rc=1'
           run_bg test_ulx3s_drc_repros 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1'
           run_bg test_escape_dangling 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_escape_dangling.py || rc=1'

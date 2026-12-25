@@ -397,7 +397,22 @@ void write_stage_report_json(std::ostringstream& os, const StageExecutionReport&
            << ", \"net_p\": " << json_escape(p.net_p)
            << ", \"net_n\": " << json_escape(p.net_n)
            << ", \"ok\": " << (p.ok ? "true" : "false")
-           << ", \"reason\": " << json_escape(p.reason) << "}";
+           << ", \"reason\": " << json_escape(p.reason);
+        if (!p.length_by_width_layer.empty()) {
+            os << ", \"length_by_width_layer\": [";
+            for (std::size_t k = 0; k < p.length_by_width_layer.size(); ++k) {
+                if (k) os << ", ";
+                const auto& wl = p.length_by_width_layer[k];
+                os << "{\"layer\": " << json_escape(wl.layer)
+                   << ", \"width_um\": " << json_double(wl.width_um)
+                   << ", \"leg_p_length_mm\": " << json_double(wl.leg_p_length_mm)
+                   << ", \"leg_n_length_mm\": " << json_double(wl.leg_n_length_mm)
+                   << ", \"total_length_mm\": " << json_double(wl.total_length_mm)
+                   << ", \"narrow\": " << (wl.narrow ? "true" : "false") << "}";
+            }
+            os << "]";
+        }
+        os << "}";
     }
     os << "], \"violations\": [";
     for (std::size_t i = 0; i < s.violations.size(); ++i) {
@@ -467,7 +482,9 @@ bool parse_stage_report_json(const JsonValue& v, const std::string& path, StageE
         if (!error.size()) error = "Expected array at '" + path + ".pairs' in checkpoint JSON.";
         return false;
     }
-    static const std::set<std::string> kPairKeys = {"name", "net_p", "net_n", "ok", "reason"};
+    static const std::set<std::string> kPairKeys = {"name", "net_p", "net_n", "ok", "reason", "length_by_width_layer"};
+    static const std::set<std::string> kWlKeys = {"layer", "width_um", "leg_p_length_mm", "leg_n_length_mm",
+                                                  "total_length_mm", "narrow"};
     for (std::size_t i = 0; i < pairs->arr_val.size(); ++i) {
         const std::string pp = path + ".pairs[" + std::to_string(i) + "]";
         const auto& pv = pairs->arr_val[i];
@@ -481,6 +498,29 @@ bool parse_stage_report_json(const JsonValue& v, const std::string& path, StageE
         if (!(f = req_field(pv, "net_n", pp, error)) || !read_string(*f, pp + ".net_n", sp.net_n, error)) return false;
         if (!(f = req_field(pv, "ok", pp, error)) || !read_bool(*f, pp + ".ok", sp.ok, error)) return false;
         if (!(f = req_field(pv, "reason", pp, error)) || !read_string(*f, pp + ".reason", sp.reason, error)) return false;
+        if (const auto wlit = pv.obj_val.find("length_by_width_layer"); wlit != pv.obj_val.end()) {
+            const std::string wlp = pp + ".length_by_width_layer";
+            if (wlit->second.kind != JsonValue::Kind::Array) {
+                error = "Expected array at '" + wlp + "' in checkpoint JSON.";
+                return false;
+            }
+            for (std::size_t k = 0; k < wlit->second.arr_val.size(); ++k) {
+                const std::string itemp = wlp + "[" + std::to_string(k) + "]";
+                const auto& wv = wlit->second.arr_val[k];
+                if (wv.kind != JsonValue::Kind::Object || !check_only_keys(wv, kWlKeys, itemp, error)) {
+                    if (error.empty()) error = "Expected object at '" + itemp + "' in checkpoint JSON.";
+                    return false;
+                }
+                StagePairWidthLayer wl;
+                if (!(f = req_field(wv, "layer", itemp, error)) || !read_string(*f, itemp + ".layer", wl.layer, error)) return false;
+                if (!(f = req_field(wv, "width_um", itemp, error)) || !read_double(*f, itemp + ".width_um", wl.width_um, error)) return false;
+                if (!(f = req_field(wv, "leg_p_length_mm", itemp, error)) || !read_double(*f, itemp + ".leg_p_length_mm", wl.leg_p_length_mm, error)) return false;
+                if (!(f = req_field(wv, "leg_n_length_mm", itemp, error)) || !read_double(*f, itemp + ".leg_n_length_mm", wl.leg_n_length_mm, error)) return false;
+                if (!(f = req_field(wv, "total_length_mm", itemp, error)) || !read_double(*f, itemp + ".total_length_mm", wl.total_length_mm, error)) return false;
+                if (!(f = req_field(wv, "narrow", itemp, error)) || !read_bool(*f, itemp + ".narrow", wl.narrow, error)) return false;
+                sp.length_by_width_layer.push_back(std::move(wl));
+            }
+        }
         s.pairs.push_back(std::move(sp));
     }
 
@@ -1432,6 +1472,9 @@ std::string serialize_native_checkpoint_json(const NativeCheckpointInputs& input
     os << "    \"protected_nets\": ";
     write_string_array(os, std::vector<std::string>(state.protected_nets.begin(), state.protected_nets.end()));
     os << ",\n";
+    os << "    \"selected_nets\": ";
+    write_string_array(os, std::vector<std::string>(state.selected_nets.begin(), state.selected_nets.end()));
+    os << ",\n";
     os << "    \"any_rolled_back\": " << (state.any_rolled_back ? "true" : "false") << ",\n";
     os << "    \"any_escalated\": " << (state.any_escalated ? "true" : "false") << ",\n";
     os << "    \"any_stopped_early\": " << (state.any_stopped_early ? "true" : "false") << ",\n";
@@ -1819,7 +1862,7 @@ bool load_and_verify_native_checkpoint(const fs::path& checkpoint_json_path,
         return false;
     }
     static const std::set<std::string> kRsKeys = {
-        "has_routed", "via_pass", "protected_nets", "any_rolled_back", "any_escalated", "any_stopped_early",
+        "has_routed", "via_pass", "protected_nets", "selected_nets", "any_rolled_back", "any_escalated", "any_stopped_early",
         "any_verify_failed", "any_stage_failed_unrecovered", "aborted_early", "halted_fast",
         "required_min_routed_ratio", "active_options_state", "result",
     };
@@ -1835,6 +1878,11 @@ bool load_and_verify_native_checkpoint(const fs::path& checkpoint_json_path,
         !read_string_array(*f, "$.runner_state.protected_nets", prot_vec, out_error))
         return false;
     out_state.protected_nets.insert(prot_vec.begin(), prot_vec.end());
+    if (const auto sit = rs->obj_val.find("selected_nets"); sit != rs->obj_val.end()) {
+        std::vector<std::string> sel_vec;
+        if (!read_string_array(sit->second, "$.runner_state.selected_nets", sel_vec, out_error)) return false;
+        out_state.selected_nets.insert(sel_vec.begin(), sel_vec.end());
+    }
     if (!(f = req_field(*rs, "any_rolled_back", "$.runner_state", out_error)) ||
         !read_bool(*f, "$.runner_state.any_rolled_back", out_state.any_rolled_back, out_error))
         return false;

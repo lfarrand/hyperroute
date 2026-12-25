@@ -3090,7 +3090,7 @@ item's work can be done on a cloud machine.
 | 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | done 2026-12-25 |
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
 | 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | done 2026-12-23 |
-| 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
+| 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | done 2026-12-25 |
 | 353 | Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly | CI | dru_rules, kicad_pcb, tests | 56, 67 | done 2026-12-23 |
 | 354 | Find and remove the search cost of the native rule queries | CI, PC | dru_rules, obstacles, bench sweeps, tests | 353 | done 2026-12-24 |
 | 355 | Read a filled board with more than four million records | CI | kicad_pcb, tests, fuzz | 56 | done 2026-12-23 |
@@ -3555,7 +3555,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 349 -->
     <!-- 351 -->
     <!-- 352 -->
-    - **352** Place a board where parts share a reference or have none.
     <!-- 373 -->
     <!-- 374 -->
     <!-- 377 -->
@@ -4002,7 +4001,6 @@ flowchart LR
     %% 350
     i350["350 Try a crossing term and a pin-side term in the placement refiner"]
     %% 352
-    i352["352 Place a board where parts share a reference or have none"]
   end
   %% Lane: inputs and verification
   subgraph inputs_and_verification ["Lane: inputs and verification"]
@@ -15374,7 +15372,16 @@ Record the window sizes.
 
 ### 229. Name the obstacle class behind each bare-board proof
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (25 December 2026).** `GridRouter::explain_bare_board_obstacles()` (`src/router_repair.cpp`) and `include/kr/unrouted_explain.hpp` / `src/unrouted_explain.cpp` compute an inclusion-minimal set of static objects or rules for every bare-board proof (`bare_board_proven == true`), classify each entry into `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`, and emit `bare_board_obstacles` in JSON and text reports.
+`tools/gap_report.py` summarizes bare-board obstacle classes and compares them with the item 227 designer-copper ledger.
+Synthetic Catch2 fixtures in `tests/test_unrouted_explain.cpp` cover all seven classes and verify that removing the named object or relaxing the named rule opens a valid bare-board path (`1t == 4t`, zero route change).
+
+On the [29 benchmark boards](../bench/sweeps/2026-12-25_item229-bare-board-obstacles/README.md) with KiCad `10.0.9` (`PC in use`, zero speed claims):
+- All 29 boards match the default baselines (`pc/0037` and `krt-boards/0031`) in routed count (`6,729/7,523`), new DRC (`0`), vias, track length and routing expansions.
+- All `261/261` bare-board proofs name their blocking objects (`0` missing, `0` wording violations): `same_part_pad` in `250` proofs (`347` objects) and `other_part_pad` in `18` proofs (`20` objects); `keepout`, `hole`, `board_edge`, `via_rule` and `layer_limit` each have `0`.
+- All `261/261` proofs match item 227's ledger (`168` with a designer path, `93` without). Of the `168` designer paths, `151` (`89.9%`) use a narrower track, a smaller via or a smaller clearance than the default rules the router received, and only `3` on `glasgow_revC` are clean under the active rules.
 
 **Why.** 261 open connections have no path on the bare board, with all other nets ignored. OrangeCrab has 102, Haasoscope has 97 and Glasgow has 49.
 Item 127 shows that only 58 pads are walled. The other proofs fail at some other static object.
@@ -15553,7 +15560,25 @@ The report names patents to review before a release. Item 241 includes that revi
 
 ### 238. Add Topola and GridLess to the other-router benchmark on public boards
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.**
+`tools/other_routers.py`, `tools/kicad_roundtrip.py`, `tools/benchmark_graph.py`, and
+`.github/workflows/benchmark.yml` now include `topola` and `gridless`.
+Each adapter reports a build failure (`build_failure`), a crash (`crash`), and a time limit
+(`time_limit`) as separate outcomes in provenance and error labels, and `check_repeatability`
+compares two runs of each board.
+Both routers built from source outside the clone (`cargo build --release -p topola-cli` at commit
+`2d92f8d9`, MIT; `cargo build --release -p gridless-cli` at commit `22e9a10a` / `v0.2.0`, MIT).
+In the [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md)
+(8 KiCad `10.0.9` demos and 21 public KRT boards; no private boards; 120 s cap; PC in use, no speed
+claims; each board run twice):
+- **Topola:** 7/29 scored, 0/29 clean, 14/7,523 net connections, at least 1,530 new DRC violations,
+  16 DSN-parse crashes, and 6 time limits; 7/7 scored boards were byte-identical across two runs.
+- **GridLess:** 10/29 scored, 6/29 clean, 463/7,523 connections, 15 new DRC violations, 10 crashes,
+  and 9 time limits; 9/10 scored boards were byte-identical across two runs, while
+  `splitflap_driver` wrote the same 1,435 copper items in a different order.
+No result was copied from an author's page. Default HyperRoute routing did not change.
 
 **Why.** Two open-source routers with free-angle geometry are not in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 Topola reads a DSN and writes a session without a display. GridLess routes a KiCad 10 board from a command line.
@@ -15924,16 +15949,7 @@ Item 306 (`check_via_currents`) is 2.4x to 5.9x conservative across all four cou
 
 ### 255. Admit public power boards to the corpus with a full record
 
-**Status:** done 2026-12-25
-
-**Completed (25 December 2026).** `GridRouter::explain_bare_board_obstacles()` (`src/router_repair.cpp`) and `include/kr/unrouted_explain.hpp` / `src/unrouted_explain.cpp` compute an inclusion-minimal set of static objects or rules for every bare-board proof (`bare_board_proven == true`), classify each entry into `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`, and emit `bare_board_obstacles` in JSON and text reports.
-`tools/gap_report.py` summarizes bare-board obstacle classes and compares them with the item 227 designer-copper ledger.
-Synthetic Catch2 fixtures in `tests/test_unrouted_explain.cpp` cover all seven classes and verify that removing the named object or relaxing the named rule opens a valid bare-board path (`1t == 4t`, zero route change).
-
-On the [29 benchmark boards](../bench/sweeps/2026-12-25_item229-bare-board-obstacles/README.md) with KiCad `10.0.9` (`PC in use`, zero speed claims):
-- All 29 boards match the default baselines (`pc/0037` and `krt-boards/0031`) in routed count (`6,729/7,523`), new DRC (`0`), vias, track length and routing expansions.
-- All `261/261` bare-board proofs name their blocking objects (`0` missing, `0` wording violations): `same_part_pad` in `250` proofs (`347` objects) and `other_part_pad` in `18` proofs (`20` objects); `keepout`, `hole`, `board_edge`, `via_rule` and `layer_limit` each have `0`.
-- All `261/261` proofs match item 227's ledger (`168` with a designer path, `93` without). Of the `168` designer paths, `151` (`89.9%`) use a narrower track, a smaller via or a smaller clearance than the default rules the router received, and only `3` on `glasgow_revC` are clean under the active rules.
+**Status:** open
 
 **Why.** The power results come from private boards and synthetic boards. No one outside can repeat them.
 The report lists public candidates and warns that an open repository is not a hardware licence.
@@ -16135,25 +16151,7 @@ The report shows one supplier whose service stackup overrides the stackup in the
 
 ### 264. Report test access for each net
 
-**Status:** done 2026-12-25
-
-**Result.**
-`tools/other_routers.py`, `tools/kicad_roundtrip.py`, `tools/benchmark_graph.py`, and
-`.github/workflows/benchmark.yml` now include `topola` and `gridless`.
-Each adapter reports a build failure (`build_failure`), a crash (`crash`), and a time limit
-(`time_limit`) as separate outcomes in provenance and error labels, and `check_repeatability`
-compares two runs of each board.
-Both routers built from source outside the clone (`cargo build --release -p topola-cli` at commit
-`2d92f8d9`, MIT; `cargo build --release -p gridless-cli` at commit `22e9a10a` / `v0.2.0`, MIT).
-In the [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md)
-(8 KiCad `10.0.9` demos and 21 public KRT boards; no private boards; 120 s cap; PC in use, no speed
-claims; each board run twice):
-- **Topola:** 7/29 scored, 0/29 clean, 14/7,523 net connections, at least 1,530 new DRC violations,
-  16 DSN-parse crashes, and 6 time limits; 7/7 scored boards were byte-identical across two runs.
-- **GridLess:** 10/29 scored, 6/29 clean, 463/7,523 connections, 15 new DRC violations, 10 crashes,
-  and 9 time limits; 9/10 scored boards were byte-identical across two runs, while
-  `splitflap_driver` wrote the same 1,435 copper items in a different order.
-No result was copied from an author's page. Default HyperRoute routing did not change.
+**Status:** open
 
 **Why.** No audit tells the designer which nets a test fixture can reach.
 The report states that fixture suppliers publish different pad sizes and distances, so the check needs a named test profile.
@@ -19488,7 +19486,22 @@ Repeated reports agree and the input files keep their hashes.
 
 ### 398. Show changes to design rules and affected nets in the review record
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Record, 25 December 2026.** Base `6bd19235`. `tools/review_record.py` and `tools/review_record.schema.json`
+now accept a separate hash-identified baseline (`--baseline-project` for `.kicad_pro` or `.run.json`,
+`--baseline-custom-rules`, `--baseline-audit-json`) and optional `--rule-approvals`. Both JSON and
+self-contained offline HTML reports compare board minima, net classes, assignments, patterns, ordered
+custom rules (priority, reverse file order, conditions, layers, bounds and `severity ignore`), DRC
+severities and exclusions, separate from `drc` and item 173's tier checks. Effective clearance and
+all five seeded changes (class clearance `0.20` to `0.15 mm`, net reassignment, reversed overlapping
+custom rules, DRC severity `ignore`, and a UUID-matched DRC exclusion) were verified against live
+KiCad `10.0.9` with fixed copper (`tests/python/test_review_record.py`: 73 tests pass, 2 `KR_ROUTER`
+tests skipped; `tools/review_record.py` 94% total line coverage, 93.4% changed-line coverage). Deleted
+or unreadable snapshot files fail cleanly, malformed rules mark `rule_changes.status` as `incomplete`
+(`all_clear: false`), formatting-only edits report no rule change, stale or missing approvals are
+flagged, and board approval alone leaves every specific rule change unapproved. No C++ source or
+default route changed.
 
 **Why.** Item 277 records one project's rules. Item 321 covers board differences. A project can relax a clearance or hide a
 violation without moving any copper. A clean check under the new settings does not establish compliance with the old ones.
@@ -20181,22 +20194,7 @@ BoardRepo's `DrawingChangeRequestCommentAnchor` schema (`view`, `document`, sche
 
 ### 413. Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing
 
-**Status:** done 2026-12-25
-
-**Record, 25 December 2026.** Base `6bd19235`. `tools/review_record.py` and `tools/review_record.schema.json`
-now accept a separate hash-identified baseline (`--baseline-project` for `.kicad_pro` or `.run.json`,
-`--baseline-custom-rules`, `--baseline-audit-json`) and optional `--rule-approvals`. Both JSON and
-self-contained offline HTML reports compare board minima, net classes, assignments, patterns, ordered
-custom rules (priority, reverse file order, conditions, layers, bounds and `severity ignore`), DRC
-severities and exclusions, separate from `drc` and item 173's tier checks. Effective clearance and
-all five seeded changes (class clearance `0.20` to `0.15 mm`, net reassignment, reversed overlapping
-custom rules, DRC severity `ignore`, and a UUID-matched DRC exclusion) were verified against live
-KiCad `10.0.9` with fixed copper (`tests/python/test_review_record.py`: 73 tests pass, 2 `KR_ROUTER`
-tests skipped; `tools/review_record.py` 94% total line coverage, 93.4% changed-line coverage). Deleted
-or unreadable snapshot files fail cleanly, malformed rules mark `rule_changes.status` as `incomplete`
-(`all_clear: false`), formatting-only edits report no rule change, stale or missing approvals are
-flagged, and board approval alone leaves every specific rule change unapproved. No C++ source or
-default route changed.
+**Status:** open
 
 **Why.** `tools/visual_report.py` (extended in item 321) writes static side-by-side crops for a small number of changed nets, and the local browser viewer (`src/live_view.cpp` and `src/live_scene.cpp`, items 85 and 378) offers 2D/3D canvas controls with layer and net dropdowns only.
 BoardRepo's visual comparison view and product walkthrough demonstrate two high-value local inspection flows that are missing from HyperRoute:

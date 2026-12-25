@@ -89,6 +89,7 @@ struct NativeCheckpointRunnerState {
     bool has_routed = false;
     bool via_pass = false;
     std::set<std::string> protected_nets;
+    std::set<std::string> selected_nets;
     bool any_rolled_back = false;
     bool any_escalated = false;
     bool any_stopped_early = false;

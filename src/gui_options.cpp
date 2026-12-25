@@ -216,6 +216,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("initial_session", "--initial-session", "Resume Initial Session", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
             .adv().filter("Specctra Session (*.ses)").hint("best.ses")
             .desc("Load wires and vias from an existing .ses file as starting copper to resume routing."));
+    add(SpecBuilder("resume", "--resume", "Resume Native Plan Checkpoint", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
+            .adv().filter("Checkpoint JSON (*.json)").hint("out.kicad_pcb.checkpoint.json")
+            .desc("Resume a native routing plan from a verified stage-boundary checkpoint file."));
     add(SpecBuilder("cancel_file", "--cancel-file", "Cancel Sentinel File", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
             .adv().hint("stop.flag")
             .desc("Stop routing gracefully (keeping best copper) as soon as this file path exists."));
@@ -465,6 +468,23 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("swap_permutation", "--swap-permutation", "Swap Permutation Moves JSON", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
             .adv().filter("Swap Moves JSON (*.json)").hint("moves.json")
             .desc("Verify a JSON list of swap moves against --swap-contract without editing the board."));
+    add(SpecBuilder("swap_channels", "--swap-channels", "Swap Equal Channels", C::DiffPairsLength, "Pin & Channel Swaps", T::BoolFlag)
+            .adv().desc("Select or apply complete-channel swaps from --swap-contract while keeping shared pins fixed."));
+    add(SpecBuilder("swap_change_record", "--swap-change-record", "Write Swap Change Record", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
+            .adv().out_path().filter("Change Record JSON (*.json)").hint("change.json")
+            .desc("Write a KiCad 10.0.9 forward and inverse swap change record JSON to FILE."));
+    add(SpecBuilder("apply_swap_record", "--apply-swap-record", "Apply Swap Change Record", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
+            .adv().filter("Change Record JSON (*.json)").hint("change.json")
+            .desc("Apply the forward swap in change record FILE to --input and write --output."));
+    add(SpecBuilder("revert_swap_record", "--revert-swap-record", "Revert Swap Change Record", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
+            .adv().filter("Change Record JSON (*.json)").hint("change.json")
+            .desc("Apply the inverse swap in change record FILE to --input and write --output."));
+    add(SpecBuilder("compare_schematic_netlist", "--compare-schematic-netlist", "Compare Schematic Netlist", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
+            .adv().filter("KiCad Netlist (*.net)").hint("netlist.net")
+            .desc("Compare a KiCad schematic netlist (.net) against --input board.kicad_pcb."));
+    add(SpecBuilder("swap_was_is", "--swap-was-is", "Emit Specctra was_is Block", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
+            .adv().filter("Swap Record JSON (*.json)").hint("change.json")
+            .desc("Emit Specctra (was_is (pins ...)) in the routed .ses from a verified swap record or moves file."));
 
     // -----------------------------------------------------------------------
     // 4. Power Planes & Pours
@@ -642,6 +662,15 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("hole_head_clear_mm", "--hole-head-clear-mm", "Mounting Screw-Head Clearance", C::FabAssembly, "Fabrication Limits", T::Double)
             .adv().unit("mm").def_dbl(3.3, 0.0, 1000.0)
             .desc("Screw-head clearance radius around mounting holes (0 = off; implies --audit-board)."));
+    add(SpecBuilder("cap_stress_mm", "--cap-stress-mm", "Capacitor Stress Clearance", C::FabAssembly, "Fabrication Limits", T::Double)
+            .adv().unit("mm").def_dbl(5.0, 0.0, 1000.0)
+            .desc("Clearance distance for ceramic capacitor flex-stress audit near break lines, screws, and connectors (0 = off)."));
+    add(SpecBuilder("cap_stress_angle_deg", "--cap-stress-angle-deg", "Capacitor Stress Min Angle", C::FabAssembly, "Fabrication Limits", T::Double)
+            .adv().unit("deg").def_dbl(45.0, 0.0, 90.0)
+            .desc("Minimum capacitor-to-edge angle (degrees) reported by the ceramic capacitor flex-stress audit."));
+    add(SpecBuilder("cap_stress_min_size_mm", "--cap-stress-min-size-mm", "Capacitor Stress Min Body Size", C::FabAssembly, "Fabrication Limits", T::Double)
+            .adv().unit("mm").def_dbl(0.0, 0.0, 100.0)
+            .desc("Smallest chip capacitor body length (mm) checked by the ceramic capacitor flex-stress audit."));
 
     add(SpecBuilder("inspect_gerber", "--inspect-gerber", "Inspect Gerber / Drill Output", C::FabAssembly, "Gerber & Cross-Format", T::DirPath)
             .hint("gerbers/ or board.gbrjob")
@@ -649,6 +678,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("cross_format_report", "--cross-format-report", "Cross-Format Inspection Report", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("cross_format.json")
             .desc("Run headless cross-format inspection, routing, and SES round-trip checks on --input."));
+    add(SpecBuilder("check_ses_target", "--check-ses-target", "Check SES Import Target", C::FabAssembly, "Gerber & Cross-Format", T::EnumChoice)
+            .adv().choices({"", "altium", "allegro"}, "")
+            .desc("Check --input .ses compatibility against documented Altium Designer or Cadence Allegro import limits."));
     add(SpecBuilder("input_supplement", "--input-supplement", "Format Supplement File", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
             .adv().filter("Supplement (*.json;*.txt)").hint("supplement.json")
             .desc("Attach a Gerber JSON supplement or Allegro Extracta file with SHA-256 verification."));

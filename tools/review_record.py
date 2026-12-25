@@ -61,6 +61,7 @@ AUDITS = {
     "antipad_sliver_audit": ("Plane slots and copper slivers",
                              ("merged_plane_antipad_slots", "same_net_etch_slivers")),
     "assembly_placement": ("Assembly placement", ("findings",)),
+    "connector_mating": ("Connector mating access", ("findings",)),
     "assembly_variant": ("Assembly variant", ("findings",)),
     "decoupling_review": ("Decoupling capacitors", ("findings",)),
     "drill_aspect": ("Drill depth", ("findings",)),
