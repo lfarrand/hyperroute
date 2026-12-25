@@ -1,0 +1,178 @@
+===GERBER_PKG===
+===FILE:b_cu.gbl===
+%FSLAX46Y46*%
+%MOMM*%
+%TF.FileFunction,Copper,L2,Bot*%
+%TF.FilePolarity,Positive*%
+%TF.SameCoordinates,ROUTABLE1*%
+%ADD10R,1.200000X1.200000*%
+%ADD11C,1.600000*%
+%LPD*%
+D10*
+X25000000Y10000000D03*
+D11*
+X3000000Y3000000D03*
+M02*
+===FILE:board.gbrjob===
+{
+  "Header": {
+    "GenerationSoftware": {
+      "Vendor": "HyperRoute",
+      "Application": "RoutableFixture",
+      "Version": "1.0"
+    }
+  },
+  "GeneralSpecs": {
+    "LayerNumber": 2,
+    "Size": {
+      "X": 30.0,
+      "Y": 16.0
+    }
+  },
+  "MaterialStackup": [
+    {"Type": "Copper", "Name": "F.Cu", "Thickness": 0.035},
+    {"Type": "Dielectric", "Name": "Core", "Thickness": 1.6, "Material": "FR4", "EpsilonR": 4.5},
+    {"Type": "Copper", "Name": "B.Cu", "Thickness": 0.035}
+  ],
+  "FilesAttributes": [
+    {"Path": "f_cu.gtl", "FileFunction": "Copper,L1,Top", "FilePolarity": "Positive"},
+    {"Path": "b_cu.gbl", "FileFunction": "Copper,L2,Bot", "FilePolarity": "Positive"},
+    {"Path": "profile.gm1", "FileFunction": "Profile,NP", "FilePolarity": "Positive"},
+    {"Path": "pth.drl", "FileFunction": "Plated,1,2,PTH"},
+    {"Path": "npth.drl", "FileFunction": "NonPlated,1,2,NPTH"}
+  ]
+}
+===FILE:f_cu.gtl===
+%FSLAX46Y46*%
+%MOMM*%
+%TF.FileFunction,Copper,L1,Top*%
+%TF.FilePolarity,Positive*%
+%TF.SameCoordinates,ROUTABLE1*%
+%ADD10R,1.200000X1.200000*%
+%ADD11C,1.600000*%
+%LPD*%
+D10*
+X5000000Y6000000D03*
+X25000000Y6000000D03*
+X5000000Y10000000D03*
+D11*
+X3000000Y3000000D03*
+G36*
+X13000000Y4000000D02*
+X17000000Y4000000D01*
+X17000000Y8000000D01*
+X13000000Y8000000D01*
+X13000000Y4000000D01*
+G37*
+M02*
+===FILE:npth.drl===
+M48
+;#@! TF.FileFunction,NonPlated,1,2,NPTH
+;#@! TF.SameCoordinates,ROUTABLE1
+METRIC,TZ
+T01C1.2000
+%
+G90
+G05
+T01
+X26.00Y12.00
+M30
+===FILE:profile.gm1===
+%FSLAX46Y46*%
+%MOMM*%
+%TF.FileFunction,Profile,NP*%
+%TF.SameCoordinates,ROUTABLE1*%
+%ADD10C,0.100000*%
+D10*
+G01*
+X0Y0D02*
+X30000000Y0D01*
+X30000000Y16000000D01*
+X0Y16000000D01*
+X0Y0D01*
+X13000000Y11000000D02*
+X17000000Y11000000D01*
+X17000000Y14000000D01*
+X13000000Y14000000D01*
+X13000000Y11000000D01*
+M02*
+===FILE:pth.drl===
+M48
+;#@! TF.FileFunction,Plated,1,2,PTH
+;#@! TF.SameCoordinates,ROUTABLE1
+METRIC,TZ
+T01C0.8000
+%
+G90
+G05
+T01
+X3.00Y3.00
+M30
+===FILE:supplement.json===
+{
+  "version": 1,
+  "terminals": [
+    {
+      "component": "U1",
+      "pin": "1",
+      "net": "SIG1",
+      "source_id": "u1-p1",
+      "x_um": 5000,
+      "y_um": 6000,
+      "layers": ["F.Cu"],
+      "size_um": [1200, 1200]
+    },
+    {
+      "component": "U2",
+      "pin": "1",
+      "net": "SIG1",
+      "source_id": "u2-p1",
+      "x_um": 25000,
+      "y_um": 6000,
+      "layers": ["F.Cu"],
+      "size_um": [1200, 1200]
+    },
+    {
+      "component": "U1",
+      "pin": "2",
+      "net": "SIG2",
+      "source_id": "u1-p2",
+      "x_um": 5000,
+      "y_um": 10000,
+      "layers": ["F.Cu"],
+      "size_um": [1200, 1200]
+    },
+    {
+      "component": "U2",
+      "pin": "2",
+      "net": "SIG2",
+      "source_id": "u2-p2",
+      "x_um": 25000,
+      "y_um": 10000,
+      "layers": ["B.Cu"],
+      "size_um": [1200, 1200]
+    }
+  ],
+  "nets": [
+    {"name": "SIG1", "terminals": ["U1-1", "U2-1"], "width_um": 250, "clearance_um": 200, "class": "default", "via": "Via[0-1]_600:300_um"},
+    {"name": "SIG2", "terminals": ["U1-2", "U2-2"], "width_um": 250, "clearance_um": 200, "class": "default", "via": "Via[0-1]_600:300_um"}
+  ],
+  "keepouts": [
+    {
+      "kind": "wire",
+      "layer": "B.Cu",
+      "name": "bottom_keepout",
+      "shape": {"kind": "rect", "x0_um": 19000, "y0_um": 2000, "x1_um": 22000, "y1_um": 4000}
+    }
+  ],
+  "keepouts_supplied": true,
+  "rules": {
+    "default_width_um": 250,
+    "default_clearance_um": 200,
+    "edge_clearance_um": 300,
+    "hole_clearance_um": 300,
+    "vias": [
+      {"name": "Via[0-1]_600:300_um", "diameter_um": 600, "drill_um": 300, "layer_from": 0, "layer_to": 1}
+    ]
+  }
+}

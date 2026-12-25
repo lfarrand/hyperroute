@@ -773,3 +773,56 @@ TEST_CASE("allegro: negative and refusal cases emit zero partial copper and exac
     // 8. Missing file path throws std::runtime_error.
     CHECK_THROWS_AS(read_allegro_file("/nonexistent/allegro_missing_166.brd"), std::runtime_error);
 }
+
+TEST_CASE("allegro reader: fuzz hardening and refusal codes (item 314)", "[allegro][fuzz]") {
+    SECTION("truncated shape or padstack polygon claiming huge vertex count refuses without over-allocation") {
+        krtest::AllegroBrdBuilder b;
+        krtest::AllegroBrdBuilder::HeaderFields hf;
+        // One copper ply
+        std::string ply;
+        b.put_u32(ply, 0u);
+        b.put_u32(ply, b.add_string("TOP"));
+        b.put_u8(ply, static_cast<std::uint8_t>(AllegroPlyKind::Conductor));
+        b.put_u8(ply, 0); b.put_u8(ply, 0); b.put_u8(ply, 0);
+        b.put_i64(ply, 350);
+        b.put_u32(ply, 0);
+        b.put_u32(ply, 58000);
+        b.put_u32(ply, b.add_string("COPPER"));
+        const std::uint32_t ply_id = b.alloc_id();
+        b.add_record(ply_id, AllegroRecordType::LayerPly, kAllegroFlagNone, std::move(ply));
+        hf.head_stackup = ply_id;
+
+        // Shape claiming 3,999,999 vertices in a 32-byte payload
+        std::string sh;
+        b.put_u32(sh, 0u);
+        b.put_u8(sh, static_cast<std::uint8_t>(AllegroShapeRole::BoardOutline));
+        b.put_u8(sh, 0); b.put_u8(sh, 0); b.put_u8(sh, 0);
+        b.put_i32(sh, 0);
+        b.put_u32(sh, 0u);
+        b.put_i64(sh, 0);
+        b.put_u32(sh, 0u);
+        b.put_u32(sh, 3999999u);
+        const std::uint32_t sh_id = b.alloc_id();
+        b.add_record(sh_id, AllegroRecordType::Shape, kAllegroFlagNone, std::move(sh));
+        hf.head_shape = sh_id;
+
+        const AllegroInput res = read_allegro_input(b.build(hf), "huge_shape_vcount.brd");
+        REQUIRE(res.board.input.has_value());
+        CHECK(res.board.layers.empty());
+        REQUIRE_FALSE(res.board.input->issues.empty());
+        CHECK(res.board.input->issues.front().fact == InputFact::Geometry);
+        CHECK_THAT(res.board.input->issues.front().message, ContainsSubstring("Truncated Allegro shape vertices"));
+        CHECK_FALSE(eligibility(*res.board.input, InputOperation::Route).allowed());
+    }
+
+    SECTION("budget exhaustion during arc discretization returns refusal without uncaught throw") {
+        auto spec = krtest::make_asymmetric_multilayer_allegro_spec();
+        const std::string bytes = krtest::encode_allegro_brd(spec);
+        InputBudget tiny;
+        tiny.primitives = 80;  // enough for directory/pins, exhausted on arc chords
+        AllegroInput res;
+        REQUIRE_NOTHROW(res = read_allegro_input(bytes, "tight_arc_budget.brd", tiny));
+        REQUIRE(res.board.input.has_value());
+        CHECK_FALSE(eligibility(*res.board.input, InputOperation::Route).allowed());
+    }
+}

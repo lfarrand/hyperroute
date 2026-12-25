@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 276.
+- Done: 277.
 
-- Not done: 138.
+- Not done: 137.
 
 - In progress: 26.
 
-- Open: 112.
+- Open: 111.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 314 is `done 2026-12-25`. Three structure-aware libFuzzer targets (`fuzz/fuzz_altium_reader.cpp`, `fuzz/fuzz_allegro_reader.cpp`, `fuzz/fuzz_gerber_reader.cpp`), dictionaries, and fixture-seeded corpora now test the Altium, Allegro and Gerber readers and enforce `input.*` or `preflight.*` refusal codes on malformed inputs.
+The [one-hour ASan and UBSan campaign](bench/sweeps/2026-12-25_item314-reader-fuzzing/README.md) finished with zero findings after correcting five fault classes in `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, and `src/fab_profile_audit.cpp`.
+All three targets now run in `.github/workflows/ci.yml`'s `fuzz` job and compile under `gcc-werror`.
 
 **25 December 2026.** Item 250 is `done 2026-12-25`. `--insulation-domains` now records the board and pair construction (`outer_surface`, `inner_layer`, `coating_type` and `qualifying_document`), refuses credit for ordinary solder mask or an unqualified coating (`insulation.unqualified-coating`), names the qualifying document beside every reduced distance, and reports inner-layer copper distances separately from outer-surface distances (`insulation.inner-clearance-low`). The presence of `F.Mask` or `B.Mask` layers changes zero distances. Default routing did not change.
 
@@ -1663,7 +1667,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 313 -->
     - **313** Return a routed session to Altium and Allegro through their Specctra import.
     <!-- 314 -->
-    - **314** Add structure-aware fuzzing for the Altium, Allegro and Gerber readers.
     <!-- 315 -->
     <!-- 316 -->
     - **316** Make the release binaries reproducible (follows 137).

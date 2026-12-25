@@ -1326,3 +1326,74 @@ TEST_CASE("altium: alternate stream formats, DIFAT/MiniFAT guards, standalone va
         }
     }
 }
+
+TEST_CASE("altium reader: fuzz regressions and refusal codes (item 314)", "[altium][fuzz]") {
+    std::map<std::string, std::string> base;
+    base["FileHeader"] = file_header_stream();
+    base["Board6/Data"] = pipe_record(
+        "|ORIGINX=0mil|ORIGINY=0mil|VX0=0mil|VY0=0mil|VX1=500mil|VY1=0mil|VX2=500mil|VY2=500mil"
+        "|STACKPLY0_NAME=TopLayer|STACKPLY0_TYPE=Copper|STACKPLY1_NAME=BottomLayer|STACKPLY1_TYPE=Copper|");
+    base["Nets6/Header"] = u32_header(1);
+    base["Nets6/Data"] = pipe_record("|NAME=SIG1|");
+    base["Rules6/Header"] = u32_header(2);
+    base["Rules6/Data"] =
+        pipe_record("|NAME=C|RULEKIND=Clearance|ENABLED=TRUE|PRIORITY=1|SCOPE1EXPRESSION=All|SCOPE2EXPRESSION=All|GAP=6mil|") +
+        pipe_record("|NAME=W|RULEKIND=Width|ENABLED=TRUE|PRIORITY=1|SCOPE1EXPRESSION=All|PREFLIMIT=8mil|");
+
+    SECTION("huge finite arc angles terminate in O(1) without infinite loop") {
+        auto st = base;
+        st["Arcs6/Header"] = u32_header(1);
+        st["Arcs6/Data"] = encode_arc(1u, 0x0004u, 0, 100.0, 100.0, 50.0, 1e200, -1e200, 10.0);
+        const BoardInput bi = read_altium_input(build_cfb(st), "huge_arc_angle.PcbDoc");
+        REQUIRE(bi.board.input.has_value());
+        CHECK(bi.board.fixed_wires.size() == 1);
+    }
+
+    SECTION("pipe Pads6 missing X or Y refuses with input.geometry code") {
+        auto st = base;
+        st["Pads6/Header"] = u32_header(1);
+        st["Pads6/Data"] = pipe_record("|NAME=1|LAYER=TopLayer|XSIZE=20mil|YSIZE=20mil|");
+        CHECK_THROWS_WITH(read_altium_input(build_cfb(st), "missing_xy.PcbDoc"),
+                          ContainsSubstring("input.geometry"));
+    }
+
+    SECTION("FullStack Pads6 sub5 missing XSIZE or YSIZE refuses with input.geometry code") {
+        auto st = base;
+        PadSpec ps;
+        ps.name = "1";
+        ps.layer = 74;
+        ps.mode = 2;  // FullStack
+        ps.hole_mil = 12.0;
+        ps.sub5 = "|L0_LAYER=TopLayer|";
+        st["Pads6/Header"] = u32_header(1);
+        st["Pads6/Data"] = encode_pad(ps);
+        CHECK_THROWS_WITH(read_altium_input(build_cfb(st), "missing_fs_size.PcbDoc"),
+                          ContainsSubstring("input.geometry"));
+    }
+
+    SECTION("Arcs6 center exceeding range after origin subtraction refuses with input.geometry") {
+        auto st = base;
+        st["Board6/Data"] = pipe_record(
+            "|ORIGINX=-900000000um|ORIGINY=0um|VX0=0mil|VY0=0mil|VX1=500mil|VY1=0mil|VX2=500mil|VY2=500mil"
+            "|STACKPLY0_NAME=TopLayer|STACKPLY0_TYPE=Copper|");
+        st["Arcs6/Header"] = u32_header(1);
+        st["Arcs6/Data"] = encode_arc(1u, 0x0004u, 0, 5000000.0, 0.0, 50.0, 0.0, 90.0, 10.0);
+        CHECK_THROWS_WITH(read_altium_input(build_cfb(st), "arc_origin_overflow.PcbDoc"),
+                          ContainsSubstring("input.geometry"));
+    }
+
+    SECTION("saved fuzz regression fixture replays without hanging") {
+        const std::filesystem::path repro =
+            std::filesystem::path(KR_SOURCE_DIR) / "fuzz" / "regressions" / "altium-arc-huge-angle.PcbDoc";
+        std::ifstream ifs(repro, std::ios::binary);
+        REQUIRE(ifs.good());
+        const std::string bytes((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        try {
+            const BoardInput bi = read_altium_input(bytes, repro.string());
+            CHECK(bi.board.input.has_value());
+        } catch (const std::exception& e) {
+            const std::string_view msg(e.what());
+            CHECK((msg.starts_with("input.") || msg.starts_with("preflight.")));
+        }
+    }
+}

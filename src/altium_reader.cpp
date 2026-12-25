@@ -435,11 +435,11 @@ Shape make_pad_layer_shape(const AltiumPad& pad, const AltiumPadLayerGeom& g) {
 }
 
 std::vector<Vec2> discretize_arc(const AltiumArc& arc, double& error_um) {
-    double a0 = arc.start_angle_deg;
-    double a1 = arc.end_angle_deg;
-    double sweep = a1 - a0;
-    while (sweep <= 0.0) sweep += 360.0;
-    if (sweep > 360.0) sweep = std::fmod(sweep, 360.0);
+    const double a0 = std::fmod(arc.start_angle_deg, 360.0);
+    const double a1 = std::fmod(arc.end_angle_deg, 360.0);
+    double sweep = std::fmod(a1 - a0, 360.0);
+    if (!std::isfinite(sweep)) sweep = 360.0;
+    if (sweep <= 0.0) sweep += 360.0;
     if (sweep <= 1e-6) sweep = 360.0;
     const double sweep_rad = sweep * kPi / 180.0;
     const int steps = arc_chord_count(arc.radius_um, sweep_rad, kArcChordErrorUm, 4);
@@ -894,8 +894,13 @@ void decode_altium_streams(const AltiumCfbArchive& cfb, AltiumBoard& ab, InputFa
                 const std::string raw_net_name = r.count("NET") ? r.at("NET") : "";
                 std::tie(pad.net_index, pad.net) = resolve_net_index(raw_net, raw_net_name,
                                                                      pad.unique_id.empty() ? pad.designator : pad.unique_id);
-                pad.pos_um.x = parse_altium_length_um(r.at("X"), true, "Pads6 X") - ab.origin_um.x;
-                pad.pos_um.y = parse_altium_length_um(r.at("Y"), true, "Pads6 Y") - ab.origin_um.y;
+                const auto ix = r.find("X");
+                const auto iy = r.find("Y");
+                if (ix == r.end() || iy == r.end()) {
+                    throw std::invalid_argument("input.geometry: missing required X or Y in Pads6");
+                }
+                pad.pos_um.x = parse_altium_length_um(ix->second, true, "Pads6 X") - ab.origin_um.x;
+                pad.pos_um.y = parse_altium_length_um(iy->second, true, "Pads6 Y") - ab.origin_um.y;
                 check_coord_um(pad.pos_um.x, true, "Pads6 X");
                 check_coord_um(pad.pos_um.y, true, "Pads6 Y");
                 if (auto it = r.find("ROTATION"); it != r.end()) pad.rotation_deg = parse_finite_double(it->second, "Pads6 ROTATION");
@@ -1030,8 +1035,13 @@ void decode_altium_streams(const AltiumCfbArchive& cfb, AltiumBoard& ab, InputFa
                             if (il == fs.end()) break;
                             AltiumPadLayerGeom g;
                             g.layer = canonicalize_altium_layer(il->second);
-                            g.x_size_um = parse_altium_length_um(fs.at(pfx + "XSIZE"), false, "Pads6 FullStack XSIZE");
-                            g.y_size_um = parse_altium_length_um(fs.at(pfx + "YSIZE"), false, "Pads6 FullStack YSIZE");
+                            const auto ixs = fs.find(pfx + "XSIZE");
+                            const auto iys = fs.find(pfx + "YSIZE");
+                            if (ixs == fs.end() || iys == fs.end()) {
+                                throw std::invalid_argument("input.geometry: missing XSIZE or YSIZE in Pads6 FullStack");
+                            }
+                            g.x_size_um = parse_altium_length_um(ixs->second, false, "Pads6 FullStack XSIZE");
+                            g.y_size_um = parse_altium_length_um(iys->second, false, "Pads6 FullStack YSIZE");
                             g.shape = fs.count(pfx + "SHAPE") ? parse_pad_shape_name(fs.at(pfx + "SHAPE")) : top_sh;
                             g.offset_um = pad_off;
                             g.corner_radius_pct = corner_pct;
@@ -1237,6 +1247,8 @@ void decode_altium_streams(const AltiumCfbArchive& cfb, AltiumBoard& ab, InputFa
             std::tie(arc.net_index, arc.net) = resolve_net_index(net_idx, {}, arc.unique_id.empty() ? ("Arc#" + std::to_string(arc.index)) : arc.unique_id);
             arc.center_um.x = internal_i32_to_um(rd_i32(rec, 13), true, "Arcs6 cx") - ab.origin_um.x;
             arc.center_um.y = internal_i32_to_um(rd_i32(rec, 17), true, "Arcs6 cy") - ab.origin_um.y;
+            check_coord_um(arc.center_um.x, true, "Arcs6 cx");
+            check_coord_um(arc.center_um.y, true, "Arcs6 cy");
             arc.radius_um = internal_i32_to_um(rd_i32(rec, 21), false, "Arcs6 radius");
             arc.start_angle_deg = rd_f64(rec, 25);
             arc.end_angle_deg = rd_f64(rec, 33);
@@ -2265,34 +2277,47 @@ AltiumCfbArchive read_altium_cfb(std::string_view bytes, InputBudget budget) {
         return out;
     };
 
-    // Walk directory red-black trees recursively (already verified acyclic).
+    // Walk directory red-black trees iteratively (already verified acyclic) so deep chains never overflow the stack.
     std::vector<std::uint8_t> seen_dir(dir_count, 0u);
-    auto walk = [&](auto& self, std::uint32_t node_id, const std::string& prefix) -> void {
-        if (node_id == kCfbNoStream || static_cast<std::size_t>(node_id) >= dir_count) return;
-        if (seen_dir[node_id]) throw std::invalid_argument("input.cycle: duplicate CFB directory visit");
-        seen_dir[node_id] = 1u;
-        const DirNode& n = dirs[node_id];
-        if (n.left != kCfbNoStream) self(self, n.left, prefix);
-        if (n.obj_type == 1u || n.obj_type == 2u) {
-            const std::string full_path = prefix.empty() ? n.name : (prefix + "/" + n.name);
-            archive.entries.push_back({full_path, n.stream_size, n.obj_type == 1u});
-            if (n.obj_type == 1u) {
-                self(self, n.child, full_path);
-            } else {
-                std::string content;
-                if (n.stream_size == 0u) {
-                    content.clear();
-                } else if (n.stream_size < mini_cutoff && !minifat.empty()) {
-                    content = read_mini_chain(n.start_sector, n.stream_size);
+    struct WalkFrame {
+        std::uint32_t node_id;
+        std::string prefix;
+        std::uint8_t stage;  // 0 = descend left, 1 = emit node + descend child + right
+    };
+    std::vector<WalkFrame> stack;
+    if (dirs[0].child != kCfbNoStream) stack.push_back({dirs[0].child, {}, 0u});
+    while (!stack.empty()) {
+        WalkFrame fr = std::move(stack.back());
+        stack.pop_back();
+        if (fr.node_id == kCfbNoStream || static_cast<std::size_t>(fr.node_id) >= dir_count) continue;
+        const DirNode& n = dirs[fr.node_id];
+        if (fr.stage == 0u) {
+            if (seen_dir[fr.node_id]) throw std::invalid_argument("input.cycle: duplicate CFB directory visit");
+            seen_dir[fr.node_id] = 1u;
+            std::string pfx = fr.prefix;
+            stack.push_back({fr.node_id, std::move(fr.prefix), 1u});
+            if (n.left != kCfbNoStream) stack.push_back({n.left, std::move(pfx), 0u});
+        } else {
+            if (n.right != kCfbNoStream) stack.push_back({n.right, fr.prefix, 0u});
+            if (n.obj_type == 1u || n.obj_type == 2u) {
+                const std::string full_path = fr.prefix.empty() ? n.name : (fr.prefix + "/" + n.name);
+                archive.entries.push_back({full_path, n.stream_size, n.obj_type == 1u});
+                if (n.obj_type == 1u) {
+                    if (n.child != kCfbNoStream) stack.push_back({n.child, full_path, 0u});
                 } else {
-                    content = read_regular_chain(n.start_sector, n.stream_size);
+                    std::string content;
+                    if (n.stream_size == 0u) {
+                        content.clear();
+                    } else if (n.stream_size < mini_cutoff && !minifat.empty()) {
+                        content = read_mini_chain(n.start_sector, n.stream_size);
+                    } else {
+                        content = read_regular_chain(n.start_sector, n.stream_size);
+                    }
+                    archive.streams[full_path] = std::move(content);
                 }
-                archive.streams[full_path] = std::move(content);
             }
         }
-        if (n.right != kCfbNoStream) self(self, n.right, prefix);
-    };
-    if (dirs[0].child != kCfbNoStream) walk(walk, dirs[0].child, {});
+    }
 
     return archive;
 }

@@ -969,3 +969,76 @@ TEST_CASE("gerber: physical connectivity and --inspect-gerber JSON export (item 
         CHECK(phys.physical_groups.size() == 1);
     }
 }
+
+TEST_CASE("gerber reader: fuzz regressions and refusal codes (item 314)", "[gerber][fuzz]") {
+    SECTION("malformed supplement JSON returns input.geometry refusal code instead of raw map::at") {
+        CHECK_THROWS_WITH(parse_gerber_supplement(R"({"version":1,"terminals":[{}]})"),
+                          ContainsSubstring("input.geometry"));
+        CHECK_THROWS_WITH(parse_gerber_supplement(R"({"version":1,"terminals":[{"component":123,"pin":"1","x_um":0,"y_um":0}]})"),
+                          ContainsSubstring("input.geometry"));
+        CHECK_THROWS_WITH(parse_gerber_supplement(R"({"version":1,"nets":[{}]})"),
+                          ContainsSubstring("input.geometry"));
+        CHECK_THROWS_WITH(parse_gerber_supplement(R"({"version":1,"keepouts":[{"shape":{"kind":"polygon","pts_um":[[1]]}}]})"),
+                          ContainsSubstring("input.geometry"));
+        CHECK_THROWS_WITH(parse_gerber_supplement(R"({"version":1e30})"),
+                          ContainsSubstring("input.geometry"));
+    }
+
+    SECTION("huge LayerNumber or copper_index refuses with preflight.stack without OOM") {
+        CHECK_THROWS_WITH(
+            parse_gerber_job(R"({"GeneralSpecs":{"LayerNumber":2000000000},"FilesAttributes":[]})"),
+            ContainsSubstring("preflight.stack"));
+        CHECK_THROWS_WITH(
+            parse_gerber_job(R"({"manifest_version":1,"files":[{"path":"a.gtl","role":"copper","copper_index":2000000000}]})"),
+            ContainsSubstring("preflight.stack"));
+    }
+
+    SECTION("out-of-range Excellon FILE_FORMAT refuses with input.units without hang or OOM") {
+        InputBudget budget;
+        CHECK_THROWS_WITH(
+            parse_excellon_drill("M48\n;FILE_FORMAT=1:1000000000\nMETRIC,TZ\nT01C0.5\n%\nX10Y10\nM30\n",
+                                 "bad_fmt.drl", budget, 2),
+            ContainsSubstring("input.units"));
+        CHECK_THROWS_WITH(
+            parse_excellon_drill("M48\n;FILE_FORMAT=-5:-5\nMETRIC,LZ\nT01C0.5\n%\nX10Y10\nM30\n",
+                                 "neg_fmt.drl", budget, 2),
+            ContainsSubstring("input.units"));
+    }
+
+    SECTION("deeply nested macro expression and huge polygon aperture vertex count fail safely") {
+        InputBudget budget;
+        std::string deep = "%FSLAX46Y46*%\n%MOMM*%\n%AMDEEP*1,1,";
+        deep.append(2000, '(');
+        deep += "1.0";
+        deep.append(2000, ')');
+        deep += ",0,0*%\n%ADD10DEEP*%\nD10*\nX0Y0D03*\nM02*\n";
+        REQUIRE_NOTHROW(parse_gerber_layer(deep, "deep_macro.gtl", budget));
+
+        CHECK_THROWS_WITH(
+            parse_gerber_layer("%FSLAX46Y46*%\n%MOMM*%\n%ADD10P,1.0X1000000000*%\nD10*\nX0Y0D03*\nM02*\n",
+                               "huge_poly.gtl", budget),
+            ContainsSubstring("input.geometry"));
+        CHECK_THROWS_WITH(
+            parse_gerber_layer("%FSLAX46Y46*%\n%MOMM*%\n%LS1e200*%\nM02*\n", "huge_ls.gtl", budget),
+            ContainsSubstring("input.geometry"));
+    }
+
+    SECTION("saved sliver bottleneck fuzz regression finishes cleanly under gerber_inspect_json") {
+        const std::filesystem::path repro =
+            std::filesystem::path(KR_SOURCE_DIR) / "fuzz" / "regressions" / "gerber-sliver-bottleneck-timeout.gtl";
+        std::ifstream ifs(repro, std::ios::binary);
+        REQUIRE(ifs.good());
+        const std::string gtl((std::istreambuf_iterator<char>(ifs)), std::istreambuf_iterator<char>());
+        GerberPackage pkg;
+        pkg.job_path = "manifest.json";
+        pkg.job_text =
+            R"({"manifest_version":1,"unit":"mm","drills_not_required":true,"copper_layers":["F.Cu"],"files":[{"path":"fuzz.gtl","role":"copper","layer":"F.Cu","copper_index":0},{"path":"profile.gm1","role":"profile"}]})";
+        pkg.files["fuzz.gtl"] = gtl;
+        pkg.files["profile.gm1"] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\n"
+            "X0Y0D02*\nX50000000Y0D01*\nX50000000Y50000000D01*\nX0Y50000000D01*\nX0Y0D01*\nM02*\n";
+        const GerberReadResult res = read_gerber_package(pkg);
+        const std::string json = gerber_inspect_json(res);
+        CHECK_THAT(json, ContainsSubstring("\"schema_version\":1"));
+    }
+}

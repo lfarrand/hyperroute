@@ -460,10 +460,16 @@ if(KR_BUILD_TESTS OR KR_FUZZ)
   target_link_libraries(fuzz_kicad_pcb PRIVATE kr_core)
 endif()
 if(KR_BUILD_TESTS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  # The DSN harness links with Clang's libFuzzer only. Compile it with GCC, so that its
-  # diagnostics are seen (plan item 220).
+  # The libFuzzer harnesses link with Clang's libFuzzer only. Compile them with GCC, so that
+  # their diagnostics are seen (plan items 220 and 314).
   add_library(fuzz_dsn_compile OBJECT fuzz/fuzz_dsn.cpp)
   target_link_libraries(fuzz_dsn_compile PRIVATE kr_core)
+  add_library(fuzz_altium_reader_compile OBJECT fuzz/fuzz_altium_reader.cpp)
+  target_link_libraries(fuzz_altium_reader_compile PRIVATE kr_core)
+  add_library(fuzz_allegro_reader_compile OBJECT fuzz/fuzz_allegro_reader.cpp)
+  target_link_libraries(fuzz_allegro_reader_compile PRIVATE kr_core)
+  add_library(fuzz_gerber_reader_compile OBJECT fuzz/fuzz_gerber_reader.cpp)
+  target_link_libraries(fuzz_gerber_reader_compile PRIVATE kr_core)
 endif()
 
 if(KR_BUILD_TESTS)
