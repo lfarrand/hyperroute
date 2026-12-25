@@ -5941,7 +5941,8 @@ TEST_CASE("A failed zone refill rollback restores the net selection of the last 
         CHECK(rep.result.nets_not_selected == 0);
         CHECK(std::none_of(rep.result.notes.begin(), rep.result.notes.end(),
                            [](const std::string& n) { return n.find("nets not selected") != std::string::npos; }));
-        const auto sig_segs = read_kicad_pcb(rep.native_pcb_text).segments_on_net("SIG");
+        const KiCadPcb final_pcb = read_kicad_pcb(rep.native_pcb_text);
+        const auto sig_segs = final_pcb.segments_on_net("SIG");
         CHECK(std::any_of(sig_segs.begin(), sig_segs.end(), [](const KiCadSegment* s) { return s->layer == "B.Cu"; }));
     }
 }
