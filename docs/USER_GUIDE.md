@@ -140,6 +140,23 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+### Reproducible release builds
+
+To reproduce a release binary and its zip archives from the same Git commit and toolchain:
+
+```bash
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+COMMIT=$(git rev-parse HEAD)
+ZERO_AR_DATE=1 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DKR_REPRODUCIBLE_BUILD=ON -DKR_BUILD_COMMIT="$COMMIT"
+ZERO_AR_DATE=1 cmake --build build --target hyperroute --parallel
+python3 tools/package_release.py --binary build/hyperroute --tag "v$(python3 tools/check_version.py)" \
+  --platform linux-x86_64 --out-dir dist --source-date-epoch "$SOURCE_DATE_EPOCH"
+python3 tools/check_reproducible.py dist-a dist-b
+```
+
+`-DKR_REPRODUCIBLE_BUILD=ON` removes build directory paths, timestamps, and non-deterministic linker metadata on Linux, macOS, and Windows MSVC. `tools/package_release.py` writes sorted zip entries with fixed permissions and the `SOURCE_DATE_EPOCH` UTC timestamp. `tools/check_reproducible.py` compares two binaries or archive folders bit for bit and prints the first differing ELF, PE, Mach-O, or ZIP location when they differ.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes all 230 CLI options with live validation, real-time command preview, and streaming execution output.

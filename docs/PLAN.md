@@ -3054,7 +3054,7 @@ item's work can be done on a cloud machine.
 | 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | in progress |
 | 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | done 2026-12-25 |
 | 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
-| 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | open |
+| 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | in progress |
 | 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | in progress |
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | done 2026-12-25 |
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | open |
@@ -3409,7 +3409,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 314 -->
     <!-- 315 -->
     <!-- 316 -->
-    - **316** Make the release binaries reproducible (follows 137).
+    - **316** Make the release binaries reproducible (in progress; follows 137).
     <!-- 317 -->
     - **317** Add Linux aarch64 to the golden-session matrix (in progress).
 
@@ -4003,7 +4003,7 @@ flowchart LR
     %% 314
     %% 315
     %% 316
-    i316["316 Make the release binaries reproducible"]
+    i316["316 Make the release binaries reproducible (in progress)"]
     %% 317
     i317["317 Add Linux aarch64 to the golden-session matrix (in progress)"]
     %% 318
@@ -17252,7 +17252,15 @@ No test gives the largest clearance error that a chord causes at a given radius.
 
 ### 316. Make the release binaries reproducible
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25).** `CMakeLists.txt` now sorts the `docs/troubleshooting/*.md` glob before generating `generated/kr/troubleshooting.inc` and adds `-DKR_REPRODUCIBLE_BUILD=ON` (Linux: `-ffile-prefix-map`, `ar qcD` / `ranlib -D`, `-Wl,--build-id=none`; macOS: `-ffile-prefix-map`, `ZERO_AR_DATE=1`, `-Wl,-no_uuid`, `-Wl,-oso_prefix`; Windows MSVC: `/experimental:deterministic`, `/pathmap:`, `/Brepro`, `/NOCOFFGRPINFO`, `/PDBALTPATH:`).
+`tools/package_release.py` writes deterministic CLI and KiCad plugin zip archives from `SOURCE_DATE_EPOCH` with sorted POSIX entry paths, fixed Unix modes, empty extra fields, and fixed deflate compression level.
+`tools/check_reproducible.py` compares binaries and zip archive folders bit for bit and prints exact SHA-256 digests and the first differing ELF, PE, Mach-O, or ZIP location when they differ.
+`.github/workflows/release.yml` builds every platform twice on independent runners (`attempt: a` and `attempt: b`, different source and build paths, different wall-clock times) and runs `tools/check_reproducible.py` in `verify` before publishing.
+Local two-path builds at `dcdda265` (two distinct source directories, two distinct build directories, and different wall-clock times) produced bit-identical binaries and bit-identical CLI and plugin zip archives on Linux GCC 13.3.0 (`hyperroute` `d1903f3c...`), Linux Clang 18.1.3 (`hyperroute` `14ea54d6...`), and Windows MSVC 19.52.37032.0 (`hyperroute.exe` `9cbc879b...`).
+`tests/python/test_reproducible_release.py` runs in CTest and `.github/workflows/ci.yml` (`kicad-roundtrip`).
+Item 316 stays `in progress` until a GitHub Actions `release.yml` dry run confirms bit-identical `macos-arm64` archives across two macOS runners.
 
 **Why.** Item 137 signs the packages and records their origin. A signature shows who made the file, not that the file matches the source.
 
