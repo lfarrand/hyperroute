@@ -896,6 +896,10 @@ void print_audit_summary(std::ostream& out,
     if (const auto& gaps = ures.board_audit.placement_rules; !gaps.empty()) {
         out << ", gap_rule_failures=" << gaps.failed() << ", gap_rules_without_result=" << gaps.not_evaluated();
     }
+    if (!ures.unread_custom_rules.empty()) {
+        out << ", drc_violations=" << ures.drc_violations
+            << ", unread_custom_rules=" << ures.unread_custom_rules.size();
+    }
     if (ures.board_audit.pick_and_place) {
         const auto& pos = *ures.board_audit.pick_and_place;
         out << ", positions=" << pos.status << ", position_findings=" << pos.findings.size();
@@ -924,6 +928,9 @@ void print_audit_summary(std::ostream& out,
     if (!audit_json_path.empty()) out << ", audit_json=" << audit_json_path;
     if (!report_html_path.empty()) out << ", report_html=" << report_html_path;
     out << "\n";
+    for (const auto& u : ures.unread_custom_rules) {
+        out << "unread custom rule: " << detail::single_line(format_unread_custom_rule_text(u)) << "\n";
+    }
 }
 
 std::string json_str(const std::string& s) {

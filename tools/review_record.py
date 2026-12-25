@@ -74,7 +74,8 @@ AUDITS = {
 }
 # Parts of the audit file that are not an audit of the board, or that the record gives elsewhere.
 NOT_AUDITS = {
-    "board_name", "drc_counts", "finding_order", "finding_witnesses", "gate_history", "input_board_sha256",
+    "board_name", "drc_counts", "drc_violations", "finding_order", "finding_witnesses", "gate_history",
+    "input_board_sha256",
     "output_board_sha256", "pcb_modified", "read_only", "report_meta", "rule_coverage",
     "schema_version", "stackup_impedances", "teardrops", "unverified_pad_shapes", "verdict",
 }

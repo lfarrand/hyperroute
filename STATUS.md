@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 227.
+- Done: 228.
 
-- Not done: 172.
+- Not done: 171.
 
 - In progress: 20.
 
-- Open: 152.
+- Open: 151.
 
 - Blocked: 0.
 
@@ -30,6 +30,11 @@ Item 399 checks plated slot dimensions in the drill files. These checks are plan
 **24 December 2026.** Item 375 is `done 2026-12-24`. `tools/board_fact_verify.py` reads the net form of KiCad 10, `(net "GND")`. Before, a board in this form had no net on its pads, tracks and vias.
 The 80 files without this form give the same result as before, and 51 files have new facts. Four other tools read a quoted name such as `"0"` or `"42"` incorrectly, and they are corrected.
 The [sweep](bench/sweeps/2026-12-24_item375-kicad10-nets/README.md) has the boards. Item 389 is for the false open connections that the tool still gave.
+
+**24 December 2026.** Item 383 is `done 2026-12-24`. The board audit now names each custom rule it cannot read.
+The verdict is `incomplete` (exit 2) unless a check fails. A real violation still gives `drc-failed` (exit 3).
+The violation count excludes reader errors. An audit that stopped at exit 3 only because of an unread rule now gives exit 2.
+All 29 benchmark boards have the same audit reports, verdicts and default routes.
 
 **24 December 2026.** Item 388 is new, and it is open: look up example circuits from IC datasheets and replicate the manufacturer's suggested layout in placement and routing.
 
@@ -83,7 +88,7 @@ The option stays off by default. Default routing did not change, and item 41 sta
 **24 December 2026.** Lee confirmed that the shadow flicker in item 378 is gone.
 The viewer now gives KiCad a private copy of the board that HyperRoute writes from the records that it read, and it checks each model path in this copy. It also retries temporary folder removal on Windows.
 
-**24 December 2026.** Items 383, 384 and 385 are new, and they are open. Item 383 separates a rule that the audit cannot read from a violation of the board.
+**24 December 2026.** Items 383, 384 and 385 were added to the plan.
 Items 384 and 385 have nine faults that the external benchmark runs of item 133 found in the board readers, the DSN export and the router.
 
 **23 December 2026.** Items 355, 356 and 357 are done. The native reader loads a filled board with more than four million records, and its limit follows the size of the file.
@@ -1675,7 +1680,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 40. **Wave 40.** Phase AY, follow-ups of the audit and of the external benchmark runs.
     <!-- 383 -->
-    - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
     <!-- 384 -->
     - **384** Correct seven faults in the board readers and the DSN export (in progress; follows 133).
     <!-- 385 -->

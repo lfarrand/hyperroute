@@ -411,8 +411,11 @@ void evaluate_candidate_dru_and_copper_violations(
     auto add_viol = [&](std::string id) { viol_set.insert(std::move(id)); };
 
     if (!eng.ok()) {
-        for (const auto& e : eng.errors()) {
-            add_viol("dru:compile_error:" + e);
+        // Only custom-rule diagnostics move out of the board checks. Keep failures
+        // such as an invalid rule area or too many copper layers fail-closed.
+        for (const auto& error : eng.errors()) {
+            if (error.starts_with("rule '")) grade.dru_reader_errors.push_back(error);
+            else add_viol("dru:compile_error:" + error);
         }
     }
 
@@ -1657,6 +1660,16 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     (void)extract_connectivity_partition(state.pcb, &any_unverified_pads);
     res.unverified_pad_shapes = any_unverified_pads;
     const BoardGrade final_grade = grade_kicad_pcb(state.pcb, rules, opt);
+    if (!final_grade.dru_reader_errors.empty()) {
+        const KiCadDesignRules empty_rules;
+        const KiCadDesignRules& eff_rules = rules ? *rules : empty_rules;
+        res.unread_custom_rules = find_unread_kicad_rules(opt.raw_dru_text, state.pcb, eff_rules);
+        // Never report a clean board if the engine gains a diagnostic that the support report lacks.
+        if (res.unread_custom_rules.empty()) {
+            for (const auto& error : final_grade.dru_reader_errors)
+                res.unread_custom_rules.push_back({"", 0, "", error});
+        }
+    }
 
     BoardVerdictInput vi;
     if (opt.board_audit.verdict_input.has_value()) {
@@ -1685,6 +1698,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     vi.drc_violations += res.board_audit.placement_rules.failed();
     vi.gap_rules_unknown = res.board_audit.placement_rules.not_evaluated();
     if (vi.gap_rules_unknown > 0) vi.checks_not_run.push_back("placement_rules");
+    vi.unread_custom_rules = static_cast<int>(res.unread_custom_rules.size());
+    if (vi.unread_custom_rules > 0) vi.checks_not_run.push_back("custom_rules");
     vi.insulation_failed = res.board_audit.insulation.count(InsulationResult::Fail);
     vi.insulation_unknown = res.board_audit.insulation.count(InsulationResult::Unknown);
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
@@ -1706,6 +1721,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
         if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
     }
+    res.drc_violations = vi.drc_violations;
     res.verdict = classify_board_verdict(vi);
     // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
     // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
@@ -2319,6 +2335,21 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  },\n";
     }
 
+    if (!res.unread_custom_rules.empty()) {
+        o << "  \"drc_violations\": " << res.drc_violations << ",\n";
+        o << "  \"unread_custom_rules\": [";
+        for (std::size_t i = 0; i < res.unread_custom_rules.size(); ++i) {
+            const auto& u = res.unread_custom_rules[i];
+            if (i) o << ",";
+            o << "\n    {"
+              << "\"constraint_type\":" << json_escape(u.constraint_type) << ","
+              << "\"line\":" << u.line << ","
+              << "\"reason\":" << json_escape(u.reason) << ","
+              << "\"rule\":" << json_escape(u.rule_name)
+              << "}";
+        }
+        o << "\n  ],\n";
+    }
     o << "  \"unverified_pad_shapes\": " << (res.unverified_pad_shapes ? "true" : "false") << ",\n";
 
     // verdict
@@ -2761,6 +2792,20 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td>" << html_escape(diag.severity) << "</td>"
               << "<td><code>" << html_escape(diag.object) << "</code></td>"
               << "<td>" << html_escape(diag.message) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
+    }
+
+    if (!res.unread_custom_rules.empty()) {
+        o << "<h2>Custom rules that the audit could not read</h2>\n<div class=\"panel\">\n"
+          << "<p>Board violations: " << res.drc_violations
+          << ". The count excludes the rules below.</p>\n"
+          << "<table><thead><tr><th>Rule</th><th>Line</th><th>Constraint</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& u : res.unread_custom_rules) {
+            o << "<tr><td><code>" << html_escape(u.rule_name) << "</code></td>"
+              << "<td>" << (u.line > 0 ? std::to_string(u.line) : std::string("-")) << "</td>"
+              << "<td><code>" << html_escape(u.constraint_type) << "</code></td>"
+              << "<td>" << html_escape(u.reason) << "</td></tr>\n";
         }
         o << "</tbody></table>\n</div>\n";
     }

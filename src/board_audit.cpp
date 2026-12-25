@@ -5345,15 +5345,18 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
     } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked ||
-               input.insulation_unknown > 0 || input.gap_rules_unknown > 0) {
+               input.insulation_unknown > 0 || input.gap_rules_unknown > 0 ||
+               input.unread_custom_rules > 0) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
         out.exit_code_policy = "incomplete routing or checks exit 1";
         out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
                       std::to_string(input.connections_not_attempted) + " not attempted)";
-        if (effective_unrouted == 0 && input.connections_not_attempted <= 0)
-            out.summary = input.insulation_unknown > 0 ? "Insulation requirements have unknown results"
-                                                       : "Gap rules of the board have no result";
+        if (effective_unrouted == 0 && input.connections_not_attempted <= 0) {
+            if (input.insulation_unknown > 0) out.summary = "Insulation requirements have unknown results";
+            else if (input.unread_custom_rules > 0) out.summary = "Custom rules could not be read";
+            else out.summary = "Gap rules of the board have no result";
+        }
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
@@ -5393,6 +5396,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         out.reasons.push_back("insulation_unknown=" + std::to_string(input.insulation_unknown));
     if (input.gap_rules_unknown > 0)
         out.reasons.push_back("gap_rules_without_result=" + std::to_string(input.gap_rules_unknown));
+    if (input.unread_custom_rules > 0)
+        out.reasons.push_back("unread_custom_rules=" + std::to_string(input.unread_custom_rules));
     out.verdict_name = board_verdict_name(out.verdict);
     if (!input.checks_not_run.empty()) {
         std::set<std::string> dedup(input.checks_not_run.begin(), input.checks_not_run.end());

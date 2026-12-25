@@ -466,7 +466,22 @@ class Audits(Run):
         # These have no common list of findings. The record keeps them whole.
         self.assertEqual(sections - set(rr.AUDITS) - rr.NOT_AUDITS,
                          {"commutation_loop_audit", "diff_channels", "insulation", "kicad_rules", "net_bounds",
-                          "placement_intent", "protection_checks", "sense_tap_audit", "via_currents", "vmin_signoff"})
+                          "placement_intent", "protection_checks", "sense_tap_audit", "unread_custom_rules", "via_currents",
+                          "vmin_signoff"})
+
+    def test_a_rule_that_the_audit_could_not_read(self):
+        rule = {"constraint_type": "hole_size", "line": 3, "reason": "the condition cannot be read", "rule": "<b>Gap</b>"}
+        audit = self.load("audit.json")
+        audit.update(drc_violations=0, unread_custom_rules=[rule])
+        self.put("audit.json", audit)
+        record = self.record()
+        rows = {s["key"]: s for s in record["audit"]["sections"]}
+        self.assertEqual(rows["unread_custom_rules"]["data"], [rule])
+        self.assertNotIn("drc_violations", rows)
+        self.assertEqual(schema_errors(json.loads(rr.record_json(record)), SCHEMA), [])
+        page = rr.record_html(record)
+        self.assertIn("&lt;b&gt;Gap&lt;/b&gt;", page)
+        self.assertNotIn("<b>Gap</b>", page)
 
     def test_what_the_record_does_not_show(self):
         record = self.record()
