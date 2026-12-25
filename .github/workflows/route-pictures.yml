@@ -1,0 +1,88 @@
+name: route-pictures
+# Make before and after route pictures for one pull request (docs/PLAN.md item 323).
+# A person starts this workflow by hand (Actions > route-pictures > Run workflow).
+# It builds the merge base and the head commit, routes the five small demos of the
+# kicad-roundtrip job with KiCad 10.0.9, runs tools/visual_report.py for each board
+# whose Specctra session differs, names every unchanged board, and keeps the offline
+# HTML and JSON pages as an artifact. Token permission is contents: read only; it
+# creates no branch, pushes no image, and never uses pull_request_target.
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number (leave empty to compare head_ref with base_ref)"
+        required: false
+        type: string
+        default: ""
+      base_ref:
+        description: "Base branch or commit used to compute the merge base"
+        required: false
+        type: string
+        default: "main"
+      head_ref:
+        description: "Head branch or commit when pr_number is empty (defaults to this run commit)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  route-pictures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install KiCad 10
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.9"
+          packages: kicad kicad-demos
+      - name: KiCad's Python module
+        run: python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: route-pictures-ubuntu
+          max-size: 500M
+      - name: Resolve merge base and head commits
+        env:
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_BASE_REF: ${{ inputs.base_ref }}
+          INPUT_HEAD_REF: ${{ inputs.head_ref }}
+          DEFAULT_HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 tools/route_pictures.py prepare-worktrees \
+            --repo . \
+            --work-dir "$RUNNER_TEMP/route-pictures-work" \
+            --fetch
+      - name: Clear git credentials before building
+        run: git config --local --unset-all "http.${GITHUB_SERVER_URL}/.extraheader" || true
+      - name: Build, route five small demos, and make pictures
+        run: |
+          python3 tools/route_pictures.py run-prepared \
+            --work-dir "$RUNNER_TEMP/route-pictures-work" \
+            --out route-pictures-out \
+            --ccache \
+            --jobs 4 \
+            --route-timeout 600
+      - name: Report
+        if: always()
+        run: |
+          if [ -f route-pictures-out/summary.md ]; then
+            cat route-pictures-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Route pictures did not complete." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep the pages
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: route-pictures
+          path: route-pictures-out/
+          if-no-files-found: ignore

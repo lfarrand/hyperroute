@@ -4099,6 +4099,45 @@ session byte by byte, and compares the per-net results. It exits with code 1 and
 mismatched board. Pass `--allow-legacy` for count-only verification of older records that
 predate item 283.
 
+### Make before and after pictures for a pull request
+
+Use the manual workflow `.github/workflows/route-pictures.yml` when a pull request changes a route.
+In GitHub, open **Actions**, select **route-pictures**, and click **Run workflow**.
+
+- Set `pr_number` to the pull request number, and keep `base_ref` as `main` (or name another base branch).
+- Leave `pr_number` empty and set `base_ref` and `head_ref` to compare two branches or commits directly.
+- If both `pr_number` and `head_ref` are empty, the workflow compares `base_ref` with the commit that started the run.
+
+The workflow uses `contents: read` only. It creates no branch, pushes no image, and never runs on `pull_request_target`.
+It computes the merge base, builds `hyperroute` for the merge base and for the head commit, and prepares each of the five small demo boards of `kicad-roundtrip` (`ecc83-pp`, `complex_hierarchy`, `pic_programmer`, `StickHub`, `interf_u`) once with KiCad 10.0.9.
+It routes the same exported DSN with both binaries.
+For each board whose Specctra session differs, it imports both sessions, runs KiCad DRC, and runs `tools/visual_report.py`.
+If a build, a route, an import, or a comparison fails, the workflow exits with an error and names the board.
+
+Download the `route-pictures` artifact from the workflow run and open `index.html` offline in a browser.
+The artifact holds only local files and no scripts or web links:
+
+| File | Contents |
+|---|---|
+| `index.html` | Offline summary page. Links to each changed board, names every unchanged board, and lists the two commits and the SHA-256 hashes of every input and session. |
+| `index.json` | Machine-readable record of the commits, KiCad version, elapsed time, changed and unchanged boards, and all input and session SHA-256 hashes. |
+| `summary.md` | Markdown table shown in the GitHub step summary. |
+| `<board>.diff.html` | Offline before and after copper diff page from `tools/visual_report.py` with a provenance panel that gives both commits and the input and session SHA-256 hashes. Written only when the board session differs. |
+| `<board>.diff.json` | JSON summary for the changed board, including the final HTML SHA-256 and provenance block. |
+
+You can run the same comparison locally against two built `hyperroute` binaries:
+
+```bash
+python3 tools/route_pictures.py compare \
+  --base-router build-base/hyperroute --head-router build-head/hyperroute \
+  --base-commit BASE_SHA --head-commit HEAD_SHA \
+  --out route-pictures-out
+```
+
+Pass `--head-arg=--via-cost --head-arg=200` to test changed-route output with one binary.
+On WSL2 Ubuntu with KiCad 10.0.9 at `6bd19235` (PC in use, no speed claims), the five small demos took 19.36 s with the same commit on both sides (0 changed, 5 unchanged) and 95.47 s with `--via-cost 200` on head (4 changed, 1 unchanged).
+The GitHub Actions `workflow_dispatch` run time will be filed after the workflow merges to `main`.
+
 ### Check foreign copper in a power pour
 
 Run a read-only audit on the saved board.
