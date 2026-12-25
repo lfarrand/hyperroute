@@ -5,6 +5,7 @@
 #include "kr/bus_guidance.hpp"
 #include "kr/thermal_dc.hpp"
 #include "kr/copperhead_parity.hpp"
+#include "kr/part_data.hpp"
 #include "kr/placement_io.hpp"
 
 #include <algorithm>
@@ -1243,6 +1244,78 @@ struct AuditedNetSpec {
     std::optional<double> coplanar_gap_um;
 };
 
+// Parse capacitance in Farads for a stitching capacitor value string (plan item 308).
+// Reuses parse_passive_value() and also normalizes decimal commas ("4,7uF") and a space
+// before the capacitance unit ("100 pF", "100 nF 16V"). Returns nullopt when absent or invalid.
+std::optional<double> parse_stitching_capacitance_f(std::string_view value_text,
+                                                    std::string_view ref_hint) {
+    std::size_t b = 0;
+    while (b < value_text.size() && std::isspace(static_cast<unsigned char>(value_text[b]))) ++b;
+    std::size_t e = value_text.size();
+    while (e > b && std::isspace(static_cast<unsigned char>(value_text[e - 1]))) --e;
+    if (b >= e) return std::nullopt;
+    std::string norm(value_text.substr(b, e - b));
+
+    std::size_t num_end = 0;
+    while (num_end < norm.size() && std::isdigit(static_cast<unsigned char>(norm[num_end]))) ++num_end;
+    if (num_end > 0 && num_end + 1 < norm.size() && norm[num_end] == ',' &&
+        std::isdigit(static_cast<unsigned char>(norm[num_end + 1]))) {
+        norm[num_end] = '.';
+        ++num_end;
+        while (num_end < norm.size() && std::isdigit(static_cast<unsigned char>(norm[num_end]))) ++num_end;
+    } else if (num_end > 0 && num_end < norm.size() && norm[num_end] == '.') {
+        ++num_end;
+        while (num_end < norm.size() && std::isdigit(static_cast<unsigned char>(norm[num_end]))) ++num_end;
+    }
+
+    if (num_end > 0 && num_end < norm.size() &&
+        (norm[num_end] == ' ' || norm[num_end] == '\t')) {
+        std::size_t ustart = num_end;
+        while (ustart < norm.size() && (norm[ustart] == ' ' || norm[ustart] == '\t')) ++ustart;
+        if (ustart < norm.size()) {
+            std::size_t uend = ustart;
+            const unsigned char c0 = static_cast<unsigned char>(norm[ustart]);
+            bool valid_unit = false;
+            if ((c0 == 0xC2u && ustart + 1 < norm.size() && static_cast<unsigned char>(norm[ustart + 1]) == 0xB5u) ||
+                (c0 == 0xCEu && ustart + 1 < norm.size() && static_cast<unsigned char>(norm[ustart + 1]) == 0xBCu)) {
+                uend = ustart + 2;
+                if (uend < norm.size() && (norm[uend] == 'f' || norm[uend] == 'F')) ++uend;
+                valid_unit = true;
+            } else {
+                const char lc = static_cast<char>(std::tolower(c0));
+                if (lc == 'p' || lc == 'n' || lc == 'u') {
+                    uend = ustart + 1;
+                    if (uend < norm.size() && (norm[uend] == 'f' || norm[uend] == 'F')) ++uend;
+                    valid_unit = true;
+                } else if (lc == 'm' && ustart + 1 < norm.size() &&
+                           (norm[ustart + 1] == 'f' || norm[ustart + 1] == 'F')) {
+                    uend = ustart + 2;
+                    valid_unit = true;
+                } else if (lc == 'f') {
+                    uend = ustart + 1;
+                    valid_unit = true;
+                }
+            }
+            if (valid_unit) {
+                const bool at_delim =
+                    (uend == norm.size()) ||
+                    norm[uend] == ' ' || norm[uend] == '\t' || norm[uend] == ',' || norm[uend] == ';' ||
+                    (norm[uend] == '/' && uend + 1 < norm.size() &&
+                     std::isdigit(static_cast<unsigned char>(norm[uend + 1])));
+                if (at_delim) {
+                    norm.erase(num_end, ustart - num_end);
+                }
+            }
+        }
+    }
+
+    const auto parsed = parse_passive_value(norm, ref_hint);
+    if (!parsed || parsed->role != PartRole::Capacitor || !parsed->capacitance_f) return std::nullopt;
+    const double c = *parsed->capacitance_f;
+    if (!std::isfinite(c) || c <= 0.0) return std::nullopt;
+    return c;
+}
+
 }  // namespace
 
 SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
@@ -1326,7 +1399,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             }
         };
         for (const auto& seg : pcb.segments) register_signal_net(seg.net_name);
-        for (const auto& seg : arc_segs) register_signal_net(seg.net_name);
+        for (const auto& arc : pcb.arcs) register_signal_net(arc.net_name);
         for (const auto& via : pcb.vias) {
             if (audited.count(via.net_name)) continue;
             register_signal_net(via.net_name);
@@ -1480,13 +1553,22 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         ref_spatial_by_layer.emplace(layer, RefPolySpatialIndex::build(layer_polys));
     }
 
-    // Index segments (straight + routed copper arc chords) and pads per net for fast lookup.
+    // Index segments (straight + arc chords for impedance/split scans), straight segments only,
+    // exact copper arcs, and pads per net.
     std::map<std::string, std::vector<const KiCadSegment*>> segs_by_net;
+    std::map<std::string, std::vector<const KiCadSegment*>> straight_segs_by_net;
+    std::map<std::string, std::vector<const KiCadArc*>> arcs_by_net;
     for (const auto& seg : pcb.segments) {
-        if (!seg.net_name.empty()) segs_by_net[seg.net_name].push_back(&seg);
+        if (!seg.net_name.empty()) {
+            segs_by_net[seg.net_name].push_back(&seg);
+            straight_segs_by_net[seg.net_name].push_back(&seg);
+        }
     }
     for (const auto& seg : arc_segs) {
         if (!seg.net_name.empty()) segs_by_net[seg.net_name].push_back(&seg);
+    }
+    for (const auto& arc : pcb.arcs) {
+        if (!arc.net_name.empty()) arcs_by_net[arc.net_name].push_back(&arc);
     }
     std::map<std::string, std::vector<const KiCadPad*>> pads_by_net;
     for (const auto& fp : pcb.footprints) {
@@ -1575,15 +1657,18 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
     // Per-(ref_layer, ref_net) connected copper island graph so return anchors must stitch the exact
     // reference-plane island under the signal transition (not a disconnected island or their own pad).
+    // Uses exact arc and circle/shape geometry for contact between pours, tracks, arcs, and pads.
     struct RefLayerNetGraph {
         std::vector<const KiCadFilledPolygon*> polys;
         std::vector<Shape> poly_shapes;
         std::vector<Box> poly_bboxes;
         std::vector<const KiCadSegment*> segs;
+        std::vector<const KiCadArc*> arcs;
         std::vector<const KiCadPad*> pads;
         std::vector<Shape> pad_shapes;
         Dsu dsu{0};
         std::size_t off_seg = 0;
+        std::size_t off_arc = 0;
         std::size_t off_pad = 0;
 
         int poly_comp(const KiCadFilledPolygon* poly) {
@@ -1610,9 +1695,14 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 }
             }
         }
-        if (auto sit_r = segs_by_net.find(ref_net); sit_r != segs_by_net.end()) {
+        if (auto sit_r = straight_segs_by_net.find(ref_net); sit_r != straight_segs_by_net.end()) {
             for (const KiCadSegment* seg : sit_r->second) {
                 if (seg->layer == ref_layer) g.segs.push_back(seg);
+            }
+        }
+        if (auto ait_r = arcs_by_net.find(ref_net); ait_r != arcs_by_net.end()) {
+            for (const KiCadArc* arc : ait_r->second) {
+                if (arc->layer == ref_layer) g.arcs.push_back(arc);
             }
         }
         if (auto pad_r = pads_by_net.find(ref_net); pad_r != pads_by_net.end()) {
@@ -1625,10 +1715,12 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         }
         const std::size_t np = g.polys.size();
         const std::size_t ns = g.segs.size();
+        const std::size_t na = g.arcs.size();
         const std::size_t nd = g.pads.size();
         g.off_seg = np;
-        g.off_pad = np + ns;
-        g.dsu = Dsu(np + ns + nd);
+        g.off_arc = np + ns;
+        g.off_pad = np + ns + na;
+        g.dsu = Dsu(np + ns + na + nd);
 
         constexpr double kRefLinkTol = 2.0;
         for (std::size_t a = 0; a < np; ++a) {
@@ -1660,6 +1752,31 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 }
             }
         }
+        std::vector<double> arc_crossings;
+        for (std::size_t ai = 0; ai < na; ++ai) {
+            const auto* arc = g.arcs[ai];
+            const double ar = 0.5 * arc->width_um + kRefLinkTol;
+            for (std::size_t pi = 0; pi < np; ++pi) {
+                if (arc->distance_to_shape_um(g.poly_shapes[pi]) <= ar) {
+                    g.dsu.unite(static_cast<int>(g.off_arc + ai), static_cast<int>(pi));
+                }
+            }
+            for (std::size_t si = 0; si < ns; ++si) {
+                const auto* s = g.segs[si];
+                arc_crossings.clear();
+                if (arc->edge_intersections(s->start_um, s->end_um, arc_crossings) <=
+                    0.5 * (arc->width_um + s->width_um) + kRefLinkTol) {
+                    g.dsu.unite(static_cast<int>(g.off_arc + ai), static_cast<int>(g.off_seg + si));
+                }
+            }
+            for (std::size_t aj = ai + 1; aj < na; ++aj) {
+                const auto* other = g.arcs[aj];
+                if (arc->arc_distance_um(*other) <=
+                    0.5 * (arc->width_um + other->width_um) + kRefLinkTol) {
+                    g.dsu.unite(static_cast<int>(g.off_arc + ai), static_cast<int>(g.off_arc + aj));
+                }
+            }
+        }
         for (std::size_t di = 0; di < nd; ++di) {
             for (std::size_t pi = 0; pi < np; ++pi) {
                 if (dist_shape_shape(g.pad_shapes[di], g.poly_shapes[pi]) <= kRefLinkTol) {
@@ -1671,6 +1788,13 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 if (dist_segment_shape(s->start_um, s->end_um, g.pad_shapes[di]) <=
                     0.5 * s->width_um + kRefLinkTol) {
                     g.dsu.unite(static_cast<int>(g.off_pad + di), static_cast<int>(g.off_seg + si));
+                }
+            }
+            for (std::size_t ai = 0; ai < na; ++ai) {
+                const auto* arc = g.arcs[ai];
+                if (arc->distance_to_shape_um(g.pad_shapes[di]) <=
+                    0.5 * arc->width_um + kRefLinkTol) {
+                    g.dsu.unite(static_cast<int>(g.off_pad + di), static_cast<int>(g.off_arc + ai));
                 }
             }
             for (std::size_t dj = di + 1; dj < nd; ++dj) {
@@ -1690,9 +1814,9 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
     auto resolve_ref_at = [&](const std::string& ref_layer, Vec2 pos, double via_size_um,
                               const std::vector<const KiCadSegment*>* sig_segs,
+                              const std::vector<const KiCadArc*>* sig_arcs,
                               const std::string& sig_layer,
-                              const std::vector<const KiCadArc*>* advisory_arcs = nullptr) -> RefCopperHit {
-        const bool advisory = advisory_arcs != nullptr;
+                              bool advisory) -> RefCopperHit {
         auto it = ref_polys_by_layer.find(ref_layer);
         if (it == ref_polys_by_layer.end() || it->second.empty()) return {};
         auto hit_for_poly = [&](const KiCadFilledPolygon* poly) -> RefCopperHit {
@@ -1714,7 +1838,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         };
         sample(pos);
         if (!advisory && local.comp_id >= 0) return local;
-        // 2. Probe slightly outside the signal via's antipad along departing signal segments.
+        // 2. Probe slightly outside the signal via's antipad along departing signal segments and exact arcs.
         const double probe_dist = std::max(500.0, via_size_um + 250.0);
         if (sig_segs) {
             for (const KiCadSegment* seg : *sig_segs) {
@@ -1744,15 +1868,18 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 if (local.comp_id >= 0) return local;
             }
         }
-        if (advisory) {
-            // Chord ends are tessellation points, not the ends of a routed track.
-            for (const auto* arc : *advisory_arcs) {
+        if (sig_arcs) {
+            // Follow the exact circular arc centerline rather than chord tessellation points.
+            for (const auto* arc : *sig_arcs) {
                 if (arc->layer != sig_layer ||
                     arc->distance_um(pos) > 0.5 * (via_size_um + arc->width_um) + 5.0) continue;
-                for (Vec2 point : arc->probe_points_um(pos, probe_dist)) sample(point);
+                for (Vec2 point : arc->probe_points_um(pos, probe_dist)) {
+                    sample(point);
+                    if (!advisory && local.comp_id >= 0) return local;
+                }
             }
-            return local;
         }
+        if (advisory) return local;
         // 3. Nearest filled reference polygon within return-via neighborhood (handles antipads cleanly).
         const double search_limit = std::max(1000.0, options.return_via_max_distance_um);
         double best_d = search_limit;
@@ -1787,6 +1914,14 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             const KiCadSegment* seg = g.segs[si];
             if (dist_segment_shape(seg->start_um, seg->end_um, ra.copper_shape) <=
                 0.5 * seg->width_um + 2.0) {
+                return true;
+            }
+        }
+        for (std::size_t ai = 0; ai < g.arcs.size(); ++ai) {
+            if (!comp_ok(static_cast<int>(g.off_arc + ai))) continue;
+            const KiCadArc* arc = g.arcs[ai];
+            if (arc->distance_to_shape_um(ra.copper_shape) <=
+                0.5 * arc->width_um + 2.0) {
                 return true;
             }
         }
@@ -1855,7 +1990,24 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
     };
 
     auto find_capacitor = [&](ReferenceTransition& row, const RefCopperHit& from, const RefCopperHit& to) {
+        struct CapCandidate {
+            double dist_um = 0.0;
+            std::string ref;
+            std::optional<double> capacitance_f;
+            std::optional<double> impedance_ohm;
+        };
+        auto better = [](const std::optional<CapCandidate>& cur, double d, const std::string& ref) {
+            return !cur || std::tie(d, ref) < std::tie(cur->dist_um, cur->ref);
+        };
+        std::optional<CapCandidate> best_valid;
+        std::optional<CapCandidate> best_unknown;
+        std::optional<CapCandidate> best_rejected;
+
+        const double freq_hz = options.return_cap_frequency_hz;
+        const double max_z_ohm = options.return_cap_max_impedance_ohm;
+
         for (const auto& fp : pcb.footprints) {
+            if (fp.dnp) continue;
             if (fp.pads.size() != 2 || fp.reference.size() < 2 || fp.reference.front() != 'C' ||
                 fp.reference.find_first_not_of("0123456789", 1) != std::string::npos) continue;
             if (fp.top_level_index < pcb.root.size()) {
@@ -1872,12 +2024,59 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             const auto& second = a.net_name == from.net_name ? b : a;
             if (first.net_name != from.net_name || second.net_name != to.net_name) continue;
             const double d = norm((a.position_um + b.position_um) * 0.5 - row.via_pos_um);
-            if (row.nearest_return_um && std::tie(d, fp.reference) >=
-                                         std::tie(*row.nearest_return_um, row.capacitor_ref)) continue;
+            const auto cap_f = parse_stitching_capacitance_f(fp.value, fp.reference);
+            std::optional<double> z_ohm;
+            bool is_valid = false;
+            if (cap_f) {
+                z_ohm = 1.0 / (2.0 * kPi * freq_hz * (*cap_f));
+                is_valid = std::isfinite(*z_ohm) && (*z_ohm <= max_z_ohm + 1e-9);
+            }
+            if (cap_f && is_valid) {
+                if (!better(best_valid, d, fp.reference)) continue;
+            } else if (!cap_f) {
+                if (!better(best_unknown, d, fp.reference)) continue;
+            } else {
+                if (!better(best_rejected, d, fp.reference)) continue;
+            }
             if (!pad_reaches(first, row.from_ref_layer, from) || !pad_reaches(second, row.to_ref_layer, to))
                 continue;
-            row.nearest_return_um = d;
-            row.capacitor_ref = fp.reference;
+            CapCandidate cand{d, fp.reference, cap_f, z_ohm};
+            if (cap_f && is_valid) {
+                best_valid = std::move(cand);
+            } else if (!cap_f) {
+                best_unknown = std::move(cand);
+            } else {
+                best_rejected = std::move(cand);
+            }
+        }
+
+        if (best_valid && best_valid->dist_um <= row.max_allowed_um + kEpsUm) {
+            row.nearest_return_um = best_valid->dist_um;
+            row.capacitor_ref = best_valid->ref;
+            row.capacitance_f = best_valid->capacitance_f;
+            row.impedance_ohm = best_valid->impedance_ohm;
+            row.status = CheckStatus::Pass;
+            row.reason = "The return is within the distance and impedance limits.";
+        } else if (best_unknown && (!best_valid || best_unknown->dist_um <= row.max_allowed_um + kEpsUm)) {
+            row.capacitor_ref = best_unknown->ref;
+            row.status = CheckStatus::Unavailable;
+            row.reason = "The stitching capacitor has no parseable capacitance value.";
+        } else if (best_valid) {
+            row.nearest_return_um = best_valid->dist_um;
+            row.capacitor_ref = best_valid->ref;
+            row.capacitance_f = best_valid->capacitance_f;
+            row.impedance_ohm = best_valid->impedance_ohm;
+            row.status = CheckStatus::Fail;
+            row.reason = "The nearest return exceeds the distance limit.";
+        } else if (best_rejected) {
+            row.capacitor_ref = best_rejected->ref;
+            row.capacitance_f = best_rejected->capacitance_f;
+            row.impedance_ohm = best_rejected->impedance_ohm;
+            row.status = CheckStatus::Fail;
+            row.reason = "The stitching capacitor reactance exceeds the impedance limit.";
+        } else {
+            row.status = CheckStatus::Fail;
+            row.reason = "No stitching capacitor connects the reference nets.";
         }
     };
 
@@ -1948,8 +2147,10 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
     // Keep this advisory independent of the legacy via-only score. In particular,
     // a nearby polygon outside both track probes does not establish a reference.
-    auto audit_transition = [&](const std::string& net, Vec2 pos, double size, const auto* segs,
-                                const auto& arcs, const std::string& from, const std::string& to,
+    auto audit_transition = [&](const std::string& net, Vec2 pos, double size,
+                                const std::vector<const KiCadSegment*>* segs,
+                                const std::vector<const KiCadArc*>* arcs,
+                                const std::string& from, const std::string& to,
                                 const auto& from_refs, const auto& to_refs) {
         ReferenceTransition row;
         row.net_name = net;
@@ -1967,7 +2168,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 RefCopperHit selected;
                 if (refs.size() == 1) layer = refs.front();
                 for (const auto& ref : refs) {
-                    const auto hit = resolve_ref_at(ref, pos, size, segs, signal, &arcs);
+                    const auto hit = resolve_ref_at(ref, pos, size, segs, arcs, signal, true);
                     if (hit.ambiguous || (hit.comp_id >= 0 && selected.comp_id >= 0)) {
                         layer.clear();
                         name.clear();
@@ -1991,21 +2192,31 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 return;  // Both sides use one continuous plane.
             } else {
                 const bool same_net = a.net_name == b.net_name;
-                if (same_net)
+                if (same_net) {
                     row.nearest_return_um = nearest_via(pos, row.from_ref_layer, row.to_ref_layer,
                                                         a.net_name, a, b);
-                else
-                    find_capacitor(row, a, b);
-                if (!row.nearest_return_um) {
-                    row.status = CheckStatus::Fail;
-                    row.reason = same_net ? "No return via connects the reference islands."
-                                          : "No stitching capacitor connects the reference nets.";
-                } else if (*row.nearest_return_um > row.max_allowed_um + kEpsUm) {
-                    row.status = CheckStatus::Fail;
-                    row.reason = "The nearest return exceeds the distance limit.";
+                    if (!row.nearest_return_um) {
+                        row.status = CheckStatus::Fail;
+                        row.reason = "No return via connects the reference islands.";
+                    } else if (*row.nearest_return_um > row.max_allowed_um + kEpsUm) {
+                        row.status = CheckStatus::Fail;
+                        row.reason = "The nearest return exceeds the distance limit.";
+                    } else {
+                        row.status = CheckStatus::Pass;
+                        row.reason = "The return is within the distance limit.";
+                    }
+                } else if (!std::isfinite(options.return_cap_frequency_hz) ||
+                           options.return_cap_frequency_hz <= 0.0) {
+                    row.status = CheckStatus::Unavailable;
+                    row.reason = "The stitching capacitor frequency must be positive and finite.";
+                } else if (!std::isfinite(options.return_cap_max_impedance_ohm) ||
+                           options.return_cap_max_impedance_ohm <= 0.0) {
+                    row.status = CheckStatus::Unavailable;
+                    row.reason = "The stitching capacitor impedance limit must be positive and finite.";
                 } else {
-                    row.status = CheckStatus::Pass;
-                    row.reason = "The return is within the distance limit.";
+                    row.frequency_hz = options.return_cap_frequency_hz;
+                    row.max_impedance_ohm = options.return_cap_max_impedance_ohm;
+                    find_capacitor(row, a, b);
                 }
             }
         }
@@ -2529,12 +2740,16 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                                               : board_copper.size();
         };
 
-        // Group electrically connected stacked same-net barrels (e.g. stacked blind vias sharing In1.Cu).
+        // Group electrically connected stacked same-net barrels (e.g. stacked blind vias sharing In1.Cu)
+        // using exact barrel copper shapes (circle for via, pad copper shape for PTH pad).
+        auto barrel_copper_shape = [](const SignalBarrel& b) -> Shape {
+            return b.is_pth_pad ? b.pad_shape : Shape::circle(b.pos_um, 0.5 * b.size_um);
+        };
         Dsu barrel_dsu(barrels.size());
         for (std::size_t a = 0; a < barrels.size(); ++a) {
+            const Shape shape_a = barrel_copper_shape(barrels[a]);
             for (std::size_t b = a + 1; b < barrels.size(); ++b) {
-                if (norm(barrels[a].pos_um - barrels[b].pos_um) >
-                    0.5 * (barrels[a].size_um + barrels[b].size_um) + 2.0) {
+                if (dist_shape_shape(shape_a, barrel_copper_shape(barrels[b])) > 2.0) {
                     continue;
                 }
                 for (const auto& l : barrels[a].span_layers) {
@@ -2550,10 +2765,13 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
             barrel_groups[barrel_dsu.find(static_cast<int>(bi))].push_back(bi);
         }
 
-        // Keep the chord representation for the existing score and layer contact checks.
-        const auto arcs = pcb.arcs_on_net(net_name);
-        const auto straight = arcs.empty() ? std::vector<const KiCadSegment*>{} : pcb.segments_on_net(net_name);
-        const auto* advisory_segs = arcs.empty() ? net_segs_ptr : &straight;
+        // Use exact straight segments and exact circular arcs for barrel layer contacts and probes.
+        const auto s_it = straight_segs_by_net.find(net_name);
+        const std::vector<const KiCadSegment*>* straight_segs_ptr =
+            (s_it != straight_segs_by_net.end()) ? &s_it->second : nullptr;
+        const auto a_it = arcs_by_net.find(net_name);
+        const std::vector<const KiCadArc*>* net_arcs_ptr =
+            (a_it != arcs_by_net.end()) ? &a_it->second : nullptr;
         for (const auto& [group_root, group_idxs] : barrel_groups) {
             (void)group_root;
             std::vector<std::string> touched_layers;
@@ -2564,8 +2782,8 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 group_pos = group_pos + barrel.pos_um;
                 group_size = std::max(group_size, barrel.size_um);
                 const double hit_r = std::max(5.0, 0.5 * barrel.size_um + 5.0);
-                if (net_segs_ptr) {
-                    for (const KiCadSegment* seg : *net_segs_ptr) {
+                if (straight_segs_ptr) {
+                    for (const KiCadSegment* seg : *straight_segs_ptr) {
                         if (!barrel.spans(seg->layer)) continue;
                         const bool hit = barrel.is_pth_pad
                                              ? (dist_segment_shape(seg->start_um, seg->end_um, barrel.pad_shape) <=
@@ -2573,6 +2791,17 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                                              : (dist_point_segment(barrel.pos_um, seg->start_um, seg->end_um) <=
                                                 hit_r + 0.5 * seg->width_um);
                         if (hit) push_unique(touched_layers, seg->layer);
+                    }
+                }
+                if (net_arcs_ptr) {
+                    for (const KiCadArc* arc : *net_arcs_ptr) {
+                        if (!barrel.spans(arc->layer)) continue;
+                        const bool hit = barrel.is_pth_pad
+                                             ? (arc->distance_to_shape_um(barrel.pad_shape) <=
+                                                0.5 * arc->width_um + 5.0)
+                                             : (arc->distance_um(barrel.pos_um) <=
+                                                hit_r + 0.5 * arc->width_um);
+                        if (hit) push_unique(touched_layers, arc->layer);
                     }
                 }
                 // Include same-net pad contacts on standalone vias (e.g. via-in-pad on F.Cu -> B.Cu track).
@@ -2603,7 +2832,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 const std::string& to_l = touched_layers[ti + 1];
                 const auto from_refs = active_reference_layers_for(from_l);
                 const auto to_refs = active_reference_layers_for(to_l);
-                audit_transition(net_name, group_pos, group_size, advisory_segs, arcs,
+                audit_transition(net_name, group_pos, group_size, straight_segs_ptr, net_arcs_ptr,
                                  from_l, to_l, from_refs, to_refs);
                 if (only_transitions || from_refs.empty() || to_refs.empty()) continue;
 
@@ -2614,8 +2843,10 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                 bool had_unresolved_shared_ref = false;
                 for (const auto& fr : from_refs) {
                     if (std::find(to_refs.begin(), to_refs.end(), fr) == to_refs.end()) continue;
-                    const RefCopperHit hf = resolve_ref_at(fr, group_pos, group_size, net_segs_ptr, from_l);
-                    const RefCopperHit ht = resolve_ref_at(fr, group_pos, group_size, net_segs_ptr, to_l);
+                    const RefCopperHit hf = resolve_ref_at(fr, group_pos, group_size, straight_segs_ptr,
+                                                           net_arcs_ptr, from_l, false);
+                    const RefCopperHit ht = resolve_ref_at(fr, group_pos, group_size, straight_segs_ptr,
+                                                           net_arcs_ptr, to_l, false);
                     if (!hf.net_name.empty() && hf.comp_id >= 0 &&
                         hf.net_name == ht.net_name && hf.comp_id == ht.comp_id) {
                         shares_continuous_ref = true;
@@ -2654,9 +2885,9 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
                 ++report.audited_transition_count;
                 const RefCopperHit from_hit =
-                    resolve_ref_at(from_ref, group_pos, group_size, net_segs_ptr, from_l);
+                    resolve_ref_at(from_ref, group_pos, group_size, straight_segs_ptr, net_arcs_ptr, from_l, false);
                 const RefCopperHit to_hit =
-                    resolve_ref_at(to_ref, group_pos, group_size, net_segs_ptr, to_l);
+                    resolve_ref_at(to_ref, group_pos, group_size, straight_segs_ptr, net_arcs_ptr, to_l, false);
 
                 if (!from_hit.net_name.empty() && !to_hit.net_name.empty() &&
                     from_hit.net_name != to_hit.net_name) {
@@ -6151,17 +6382,28 @@ const char* transition_status_name(CheckStatus status) {
 
 std::string format_reference_transitions_json(const SiAuditReport& report) {
     auto label = [](const std::string& s) { return s.empty() ? "null" : json_escape(s); };
+    auto sci_opt = [](const std::optional<double>& v) -> std::string {
+        if (!v || !std::isfinite(*v)) return "null";
+        std::ostringstream s;
+        s.imbue(std::locale::classic());
+        s << std::setprecision(9) << *v;
+        return s.str();
+    };
     std::ostringstream o;
     o.imbue(std::locale::classic());
     o << "[";
     for (const auto& r : report.reference_transitions) {
         if (&r != &report.reference_transitions.front()) o << ",";
         o << "\n      {"
+          << "\"capacitance_f\":" << sci_opt(r.capacitance_f) << ","
           << "\"capacitor_ref\":" << label(r.capacitor_ref) << ","
+          << "\"frequency_hz\":" << sci_opt(r.frequency_hz) << ","
           << "\"from_layer\":" << json_escape(r.from_layer) << ","
           << "\"from_ref_layer\":" << label(r.from_ref_layer) << ","
           << "\"from_ref_net\":" << label(r.from_ref_net) << ","
+          << "\"impedance_ohm\":" << json_opt_num(r.impedance_ohm, 1.0, 6) << ","
           << "\"max_allowed_mm\":" << net_bound_number(r.max_allowed_um / 1000.0) << ","
+          << "\"max_impedance_ohm\":" << sci_opt(r.max_impedance_ohm) << ","
           << "\"nearest_return_mm\":" << json_opt_num(r.nearest_return_um, 0.001, 6) << ","
           << "\"net\":" << json_escape(r.net_name) << ","
           << "\"pos_mm\":[" << json_num(r.via_pos_um.x / 1000.0, 6) << ","

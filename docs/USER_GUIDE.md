@@ -3695,7 +3695,7 @@ A shorter path can still have a flag. Check the imported board with KiCad.
 ### Check the return path at a signal via
 
 Use a native board with a copper stackup and saved zone fills. For example, run
-`hyperroute --pcb-in board.kicad_pcb --return-via-mm 1 --audit-json audit.json --report-html audit.html`.
+`hyperroute --pcb-in board.kicad_pcb --return-via-mm 1 --return-cap-mhz 10 --return-cap-max-ohm 10 --audit-json audit.json --report-html audit.html`.
 This command reads the existing copper. It does not route the board or fill zones.
 
 Read `signal_integrity.reference_transitions` in the JSON report or **Reference transitions**
@@ -3703,15 +3703,19 @@ in the HTML report. The audit checks consecutive signal layers in stack order at
 group of vias or plated pins. It omits a change that uses the same continuous reference island.
 The two reference fields give the layer and net on each side.
 
-- `pass` means the nearest connected return is at or below the limit (default 2.5 mm).
-- `fail` means the return is too far away or the audit found no connected return.
+- `pass` means the nearest accepted return is at or below the distance limit (default 2.5 mm),
+  and any stitching capacitor meets the reactance limit.
+- `fail` means no accepted return is within the distance limit, no connected return exists,
+  or every connected stitching capacitor has reactance above the impedance limit.
   A missing distance is `null`. It does not mean zero.
-- `unknown` means the stackup is incomplete, a probe found no reference fill on
-  one side, or the probes found more than one possible reference. Read the reason.
-  Check the layer order and saved fills. If there are several possible planes or
-  islands, examine each return path.
+- `unknown` means the stackup is incomplete, a probe found no reference fill on one side,
+  the probes found more than one possible reference, the frequency or impedance limit is not
+  positive and finite, or a candidate stitching capacitor has no parseable capacitance value.
+  Read the reason. Check the layer order, saved fills and capacitor values. If there are several
+  possible planes or islands, examine each return path.
 
-The advisory checks the barrel group centre and the tracks at the transition.
+The advisory uses exact circular arc and circle geometry for contact between a via, a track,
+a pad and a pour. It checks the barrel group centre and the tracks at the transition.
 It starts at the nearest point on a straight segment or arc. It follows the track
 in both directions to the end or the probe limit, whichever comes first.
 The limit is the barrel diameter plus 0.25 mm, with a minimum of 0.5 mm.
@@ -3719,11 +3723,16 @@ On an arc, the distance follows the curve. A nearby fill beside the track does
 not establish the reference.
 
 For one reference net, the distance is to the nearest via or plated pin that connects
-both islands. For different nets, it is to the midpoint of the two pads of a capacitor.
-The audit checks two-pad parts with a C reference followed by digits. It excludes parts
-marked DNP. Each pad must reach its reference island directly or through copper on the
-pad layer and a connected group of barrels. Check the part value, assembly and return
-impedance separately.
+both islands. For different nets, the audit checks two-pad parts with a C reference
+followed by digits and excludes parts marked DNP. Each pad must reach its reference
+island directly or through copper on the pad layer and a connected group of barrels.
+The audit reads the capacitor value in Farads (`capacitance_f`) and calculates the
+capacitive reactance `|X_C| = 1 / (2 * pi * f * C)` (`impedance_ohm`) at `--return-cap-mhz`
+(`frequency_hz`, default `10` MHz). It accepts a stitching capacitor only when
+`|X_C| <= --return-cap-max-ohm` (`max_impedance_ohm`, default `10` ohm). A connected
+stitching capacitor with no parseable value (missing, empty, `DNP`, `C`, `CAP`) gives
+status `unknown` when no valid low-impedance capacitor already satisfies the distance limit.
+Check parasitic inductance, assembly and board-level impedance separately.
 
 These results are advisory. The existing via-only check uses its own limit and can still
 flag a change between different nets when a capacitor connects them. The advisory does

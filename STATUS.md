@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 256.
+- Done: 257.
 
-- Not done: 158.
+- Not done: 157.
 
 - In progress: 26.
 
-- Open: 132.
+- Open: 131.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 308 is `done 2026-12-25`. The return-path checks in `board_audit.cpp` now use exact circular arc and circle/shape geometry for contacts between vias, pads, tracks, arcs, and pours (`KiCadArc::distance_to_shape_um`). Stitching capacitors are checked for parseable capacitance and capacitive reactance `|X_C| = 1 / (2 * pi * f * C)` at `--return-cap-mhz` (default `10` MHz) against `--return-cap-max-ohm` (default `10` ohm), with `capacitance_f`, `frequency_hz`, `impedance_ohm`, and `max_impedance_ohm` in JSON and HTML; a capacitor without a parseable value reports `unknown`. Across all 29 benchmark boards (`KiCad 10.0.9`, [sweep record](bench/sweeps/2026-12-25_item308-return-path-arcs-caps/README.md)), `0` of `1,310` transitions changed (`0` differences against `pcbnew 10.0.9`) because all `443` stitching capacitors (`100 nF`, `4.7 uF`, `220 uF`) have reactance `<= 0.159 ohm` at `10 MHz` and no arc lies in the concave chord-sagitta band.
 
 **25 December 2026.** Item 242 is `done 2026-12-25`. Opt-in `--taut-corridor` shortens single-ended routes inside a rule-aware free corridor after exact verification, using `kr::exact` homotopy and candidate ordering (item 239) and the protected-intent and connectivity guards (item 139).
 On all 15 complete benchmark boards with KiCad 10.0.9 ([sweep record](bench/sweeps/2026-12-25_item242-taut-corridor/README.md), PC in use, zero wall-clock speed claims), total track length decreased by 3.44% (`20,526.900 mm` to `19,821.709 mm`, passing the 2% Kill bar), segments decreased from 5,842 to 4,541 (-22.27%), bends decreased from 3,360 to 1,976 (-41.19%), vias stayed at 631, and KiCad counted the same 1,701 of 1,701 connections with 0 new DRC violations.
@@ -1577,7 +1579,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 306 -->
     <!-- 307 -->
     <!-- 308 -->
-    - **308** Use exact arcs and capacitor values in the return-path checks.
 
 21. **Wave 21.** Phase AN, inputs and verification.
     <!-- 309 -->

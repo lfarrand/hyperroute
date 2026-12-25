@@ -279,6 +279,10 @@ struct ReferenceTransition {
     std::string to_ref_net;
     std::optional<double> nearest_return_um;
     std::string capacitor_ref;  // Empty for a conductive return or no known path.
+    std::optional<double> capacitance_f;
+    std::optional<double> frequency_hz;
+    std::optional<double> impedance_ohm;
+    std::optional<double> max_impedance_ohm;
     double max_allowed_um = 0.0;
     CheckStatus status = CheckStatus::Unavailable;
     std::string reason;
@@ -300,6 +304,9 @@ struct SiAuditOptions {
     bool model_solder_mask = false;
     // Override only the advisory limit. By default use return_via_max_distance_um.
     std::optional<double> reference_transition_max_distance_um;
+    // Stitching capacitor reactance check (plan item 308): accept when |X_C| <= limit.
+    double return_cap_frequency_hz = 10.0e6;
+    double return_cap_max_impedance_ohm = 10.0;
     // Plan item 193: gate-drive and switching-return loop audit contracts.
     std::vector<GateLoopSpec> gate_loops;
 };

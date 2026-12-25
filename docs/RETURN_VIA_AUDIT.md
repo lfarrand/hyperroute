@@ -137,10 +137,8 @@ c++ -std=c++20 -ffp-contract=off -Iinclude "-I$out/generated" docs/return_via_ch
 & "$bin/python.exe" docs/return_via_check/check.py "$out/saved.exe" "$bin/../share/kicad/demos"
 ```
 
-The audit still uses short chords to find the signal contact layers. The
-KiCad check used the arc copper shapes for these 11 transitions. Agreement
-on these boards does not rule out a difference at a tangential contact.
-This is a geometry check. It does not validate return current on hardware.
+The audit now uses exact circular arc and circle/shape geometry for signal and reference copper contacts and checks stitching capacitor reactance at frequency (item 308, 25 December 2026; [29-board record](../bench/sweeps/2026-12-25_item308-return-path-arcs-caps/README.md)). Across all 29 boards with KiCad `10.0.9`, `0` of `1,310` transitions changed (`0` differences in `check.py`), and all `443` stitching capacitors (`100 nF`, `4.7 uF`, and `220 uF`) have reactance `<= 0.159 ohm` at `10 MHz`.
+This is a geometry and capacitive reactance check. It does not validate parasitic inductance or return current on hardware.
 This advisory audit touches no router search files. Release builds (`clang++-18`, `-DKR_WERROR=ON`)
 confirmed byte-identical `1t == 4t` audit JSON and HTML outputs, unchanged `[golden]` hashes,
 and byte-identical default `.ses` sessions on 8 synthetic DSN fixtures against `origin/main` (`e59f0390`).

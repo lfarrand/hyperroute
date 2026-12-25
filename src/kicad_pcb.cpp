@@ -1702,6 +1702,95 @@ double KiCadArc::arc_distance_um(const KiCadArc& other) const {
     return gap;
 }
 
+double KiCadArc::distance_to_shape_um(const Shape& shape) const {
+    auto dist_to_solid = [&](const Shape& solid) -> double {
+        switch (solid.kind) {
+            case Shape::Kind::Circle:
+                return std::max(0.0, distance_um(solid.a) - solid.r);
+            case Shape::Kind::Capsule: {
+                std::vector<double> crossings;
+                return std::max(0.0, edge_intersections(solid.a, solid.b, crossings) - solid.r);
+            }
+            case Shape::Kind::Polygon: {
+                const std::size_t n = solid.pts.size();
+                if (n == 0) return std::numeric_limits<double>::infinity();
+                if (n == 1) return distance_um(solid.pts[0]);
+                if (n >= 3 && point_in_polygon(start_um, solid.pts)) return 0.0;
+                double best = std::numeric_limits<double>::infinity();
+                std::vector<double> crossings;
+                const std::size_t edges = (n == 2) ? 1 : n;
+                for (std::size_t i = 0; i < edges; ++i) {
+                    crossings.clear();
+                    best = std::min(best, edge_intersections(solid.pts[i], solid.pts[(i + 1) % n], crossings));
+                    if (best <= 0.0) return 0.0;
+                }
+                return best;
+            }
+        }
+        return std::numeric_limits<double>::infinity();
+    };
+
+    if (shape.holes.empty()) return dist_to_solid(shape);
+    if (point_in_shape(start_um, shape) || point_in_shape(end_um, shape)) return 0.0;
+
+    // For a shape with holes, collect exact crossings with polygon boundaries to check interior spans.
+    std::vector<double> cuts = {0.0, 1.0};
+    auto collect_poly_cuts = [&](const Shape& poly) {
+        if (poly.kind != Shape::Kind::Polygon || poly.pts.size() < 2) return;
+        const std::size_t n = poly.pts.size();
+        const std::size_t edges = (n == 2) ? 1 : n;
+        for (std::size_t i = 0; i < edges; ++i) {
+            edge_intersections(poly.pts[i], poly.pts[(i + 1) % n], cuts);
+        }
+    };
+    collect_poly_cuts(shape);
+    for (const auto& h : shape.holes) collect_poly_cuts(h);
+    std::sort(cuts.begin(), cuts.end());
+    for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
+        const double mid = 0.5 * (cuts[i] + cuts[i + 1]);
+        if (point_in_shape(point_at(mid), shape)) return 0.0;
+    }
+
+    // Arc never enters the punctured shape; nearest boundary is either the outer rim or a hole rim.
+    Shape outer = shape;
+    outer.holes.clear();
+    if (!point_in_shape(start_um, outer)) return dist_to_solid(outer);
+    double best = std::numeric_limits<double>::infinity();
+    for (const auto& h : shape.holes) {
+        if (h.kind == Shape::Kind::Polygon) {
+            const std::size_t n = h.pts.size();
+            const std::size_t edges = (n == 2) ? 1 : n;
+            std::vector<double> crossings;
+            for (std::size_t i = 0; i < edges; ++i) {
+                crossings.clear();
+                best = std::min(best, edge_intersections(h.pts[i], h.pts[(i + 1) % n], crossings));
+            }
+        } else if (h.kind == Shape::Kind::Circle) {
+            // Distance to the circle rim when the arc lies inside the hole.
+            const auto g = arc_geometry(*this);
+            auto consider_pt = [&](Vec2 p) { best = std::min(best, std::abs(norm(p - h.a) - h.r)); };
+            consider_pt(start_um);
+            consider_pt(end_um);
+            if (g.radius > 0.0) {
+                const Vec2 c = start_um + g.offset;
+                const Vec2 dv = c - h.a;
+                const double d = norm(dv);
+                if (d > kZeroGap) {
+                    const Vec2 u = dv * (1.0 / d);
+                    for (double sgn : {1.0, -1.0}) {
+                        const Vec2 p = c + u * (sgn * g.radius);
+                        if (distance_um(p) <= kZeroGap) consider_pt(p);
+                    }
+                }
+            }
+        } else {
+            best = std::min(best, dist_point_shape(start_um, shape));
+            best = std::min(best, dist_point_shape(end_um, shape));
+        }
+    }
+    return best;
+}
+
 std::vector<Vec2> KiCadArc::probe_points_um(Vec2 point, double reach_um) const {
     const auto g = arc_geometry(*this);
     const double length = g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();
