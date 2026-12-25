@@ -4,19 +4,28 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 408.
+- Items in the plan: 414.
 
 - Done: 250.
 
-- Not done: 158.
+- Not done: 164.
 
 - In progress: 23.
 
-- Open: 135.
+- Open: 141.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Wave 45 (Phase BD) adds six open items (409 to 414) from [primary-source research on BoardRepo](docs/research/boardrepo-2026-12-25/NOTES.md).
+Item 409 adds a read-only local MCP server, bounded design queries and claim checks.
+Item 410 compares hardware-to-firmware interfaces across revisions and assembly variants.
+Item 411 adds a local browser Gerber and Excellon visual inspector with audit overlays.
+Item 412 adds stable semantic review anchors and stale-decision checks across revisions.
+Item 413 adds an interactive dimmed-overlay revision diff and local BOM and 3D cross-probing.
+Item 414 adds user-supplied fabrication limit files, unchecked-limit reporting and saved-fill vs refilled zone DRC checks.
+Lee already assigned the bottom-to-top 3D layer, trace, via and component fly-through video to the 3D viewer agent, so it is not duplicated here. No route or benchmark changed.
 
 **25 December 2026.** Phase BC (Wave 44) adds nine open items (400 to 408) from Lee's 11-item audit and [notes on `ngspice-cuda` and Vulkan compute SPICE](docs/research/ngspice-cuda-2026-12-25/NOTES.md).
 Items 400 to 402 cover schematic authoring, IPC-7351 footprints and STEP/GLB 3D packages.
@@ -1832,6 +1841,20 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **407** Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (follows 343, 403, 404).
     <!-- 408 -->
     - **408** Support first-class named xSignals through series passives and differential pairs (follows 312).
+
+45. **Wave 45.** Phase BD, BoardRepo local query, review and inspection ideas.
+    <!-- 409 -->
+    - **409** Read-only local MCP server, bounded design queries and claim verification (follows 277).
+    <!-- 410 -->
+    - **410** Compare hardware-to-firmware interfaces across revisions and assembly variants (follows 277).
+    <!-- 411 -->
+    - **411** Local browser Gerber and Excellon visual inspector with audit overlay.
+    <!-- 412 -->
+    - **412** Stable semantic review anchors and stale-decision detection across revisions (follows 277, 398).
+    <!-- 413 -->
+    - **413** Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing (follows 321, 378).
+    <!-- 414 -->
+    - **414** User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC (follows 263, 277, 329, 373).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->

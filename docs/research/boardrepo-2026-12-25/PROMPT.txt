@@ -1,0 +1,47 @@
+CONTEXT
+
+We maintain an open-source, deterministic local toolkit for KiCad printed circuit boards, written in C++20 with Python tooling and a local browser 3D viewer (Windows, Linux, macOS). Today is 25 December 2026.
+
+What the local toolkit already has or has planned:
+- Native `.kicad_pcb`, `.kicad_pro`, and `.kicad_dru` reading/writing alongside Specctra DSN/SES; planned direct Altium, Allegro, and Gerber/drill readers.
+- Deterministic analytical placement, negotiated-congestion routing, escape planning, differential pairs, length matching, power plane and priority-nested pour synthesis, DC/thermal/loop-inductance/impedance/SI/DFM audits, and an exact continuous-geometry clearance verifier (zero new KiCad DRC violations gate).
+- Canonical text board-facts diff (`--board-facts`), 2D SVG visual diff and cropped change pictures, per-finding SVG pages, a self-contained deterministic JSON+HTML review record with explicit human approval fields and input hashes, a rule-change diff showing affected nets, fabrication release packages with SHA-256 manifests and Gerber-vs-IPC-D-356 connectivity verification, variant BOM and pick-and-place checks, a KiCad IPC-API plugin with route preview, an out-of-process tool/agent adapter, and a local browser photorealistic 3D board viewer (including a bottom-to-top layer, traces/vias, and component-placement 3D fly-through animation already underway).
+
+OUTPUT RULES
+- Prefer primary sources: official product pages, documentation, integration/API references, blog/news posts, legal/security pages, founder/team posts, public GitHub repositories/packages, Hacker News / forum / X discussions, and public demos. Give an exact URL and date for every claim.
+- Distinguish clearly between: (a) directly observed primary-source facts, (b) vendor claims, (c) independent third-party reports or measurements, and (d) hypotheses. If a source is inaccessible or a technical detail is undisclosed, state the gap explicitly. Do not infer undisclosed implementation details from other products.
+- Do not repeat capabilities already listed in CONTEXT unless BoardRepo exposes a concrete mechanism, data model, viewer technique, review workflow, integration interface, diff/merge primitive, or verification check that goes beyond what is already built or planned.
+- Every recommendation must fit a clean-room, deterministic local toolkit with zero cloud dependencies, zero vendor lock-in, and zero non-deterministic LLM calls inside placement, routing, pour, or verification loops.
+- For each recommendation give: what it is, the primary-source evidence from BoardRepo (URL and date), the problem or failure mode it addresses, what it requires in a local C++/Python/browser toolkit, expected benefit, implementation cost (small, medium, or large), risk (technical and licensing), and the cheapest falsification experiment that would confirm or kill it.
+- End with a ranked table of at most 12 recommendations and a list of what you searched for and did not find.
+
+RESEARCH QUESTION
+
+Perform comprehensive technical research on BoardRepo (`https://boardrepo.com`) as of 25 December 2026:
+
+1. Product provenance, team, company, business model, and public ecosystem:
+   - Who built BoardRepo (`https://boardrepo.com`), what company operates it, when did it launch, what is the YC W27 announcement (`https://boardrepo.com/news/boardrepo-joins-yc`), and what founder/author write-ups, changelogs, X/Twitter threads, Hacker News posts, KiCad forum threads, or public GitHub organizations/repositories/npm/PyPI packages exist?
+   - What are its pricing tiers, open-source vs proprietary split, licensing, security/privacy/data-retention terms (`/security`, `/privacy`, `/terms`, `/copyright`), and local/self-hosted vs cloud execution model?
+   - What is the public board directory (`/browse`, `/component/*`, indexed open-hardware repositories like Modos Glider, ThunderScope, Antmicro boards, etc.) — how are projects indexed, parsed, categorized by component/layer/footprint metadata, and licensed/attributed?
+
+2. Browser viewers, visualization, and file parsing:
+   - Inspect every viewer surface on BoardRepo: `Schematic`, `Layout` (2D PCB), `BOM`, `3D`, and `Gerber` (`/tools/gerber-viewer`).
+   - How does BoardRepo parse KiCad schematics (`.kicad_sch`), PCBs (`.kicad_pcb`), projects (`.kicad_pro`), custom rules (`.kicad_dru`), symbols/footprints, 3D STEP/WRL models, and Gerber/Excellon fabrication files? Does it support Altium, Eagle, or other EDA formats, or KiCad only?
+   - What rendering architecture and UX techniques does it use (e.g., WebGL/WebGPU/Three.js, KiCanvas or custom engine, layer visibility/stack controls, cross-probing between schematic/layout/BOM/3D, board-detail summaries, 3D layer build-up / fly-through visualization, smooth 3D-to-2D transitions, Gerber layer inspection)?
+
+3. Version control, branching, merge/change requests, diffs, and design-review workflows:
+   - Analyze BoardRepo's revision model (`Branches`, `Merge requests` / `Change requests`, `History`, `Releases`, sequential revision numbers `#N`, `Clones`, `Push changes`, `boardrepo.com/sync`, and the news posts `clean-git-merge-pcb-review`, `pcb-design-review-from-a-link`, and `one-link-for-every-board-revision`).
+   - How does BoardRepo handle Git synchronization, clean Git merges of KiCad S-expression files, visual/structural PCB and schematic diffs, BOM diffs, Gerber diffs, coordinate-pinned or object-anchored review comments, approval states, and permanent revision links?
+   - How does it compare technically with KiCanvas, AllSpice, Altium 365, CADLAB.io, Kitspace, pcb-diff-action, KiRI, KiDiff, and KiCad's own diff/git features?
+
+4. Manufacturing checks, BOM/supply-chain workflows, and release packaging:
+   - What sits behind `Checks`, `Rules & pricing`, `BOM` grouping/MPN enrichment/stock/replacement, and `Releases`?
+   - Which deterministic DRC/ERC/DFM/BOM/fabrication checks run server-side or client-side (e.g. `kicad-cli` vs custom parsers), how are design rules and supplier pricing/stock rules modeled, and what artifacts are bundled in a BoardRepo `Release`?
+
+5. AI assistant, CLI, and integration surface (`connect`, `docs/integrations`, `docs/integrations/reference`):
+   - Inspect `https://boardrepo.com/connect`, `https://boardrepo.com/docs/integrations`, `https://boardrepo.com/docs/integrations/reference`, and `https://boardrepo.com/news/connect-ai-assistant-to-pcb-designs`.
+   - Document the exact integration protocol (MCP server, REST API, CLI, webhooks, OAuth/tokens), every documented tool/endpoint/resource, how external agents (Claude, Codex, Gemini, etc.) read board state, propose or commit edits (like BOM/MPN fills, part replacements, silkscreen labels, track edits), how agent revisions are attributed, validated, diffed, and gated before merge, and what guardrails prevent silent electrical/mechanical corruption.
+
+6. Clean-room local engineering ideas:
+   - Identify the strongest genuinely novel, concrete, non-duplicate ideas from BoardRepo (or from gaps exposed in BoardRepo's model) that fit a deterministic, local, zero-cloud KiCad placement, routing, verification, review, and 3D-viewing toolkit.
+   - Include a ranked table (up to 12 ideas) and an explicit list of what was searched for and not found.
