@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "description": "Primary-source forced-air wind-tunnel board fixtures for HyperRoute Plan Item 304 (1, 2, 4 and 5 m/s).",
+  "licence": "Creative Commons Attribution-NonCommercial-No Derivative Works 3.0 License (CC BY-NC-ND 3.0) via DCU DORAS open-access repository (https://doras.dcu.ie/17432/). Only published factual test dimensions, boundary conditions, and measured temperatures are cited; no thesis text, tables, or figures are reproduced.",
+  "forced_air_note": "Forced-air predictions exceed the 15% temperature-rise limit at 4 m/s on all PQFP-160 boards (+22.3% to +68.9%) and at 2 m/s on the 233 mm Stage 1/2/3 boards (+16.3% to +24.4%). Forced-air results are not validated.",
+  "cases": [
+    {
+      "id": "eveloy_semi_g42_88_pqfp160_forced",
+      "title": "Eveloy (2003) single 3 W PQFP-160 Design II on SEMI G42-88 vertical PCB at 1, 2 and 4 m/s",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_semi_g42_88_pqfp160_forced.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Rodgers, and M. R. D. Davies)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository; CC BY-NC-ND 3.0)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 37, 42-43, 53-55, 120, 141",
+        "tables_and_figures": "Figure 3.9 (SEMI PCB 116 x 78 x 1.6 mm), Table 3.13 (Design II, 1.0/2.0/4.0 m/s, 3 W, 17.0 C), Figures 3.20-3.21, Table 4.16, Table 4.23"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Source licence: CC BY-NC-ND 3.0 (DCU DORAS record 17432); factual geometry and measured temperatures only.",
+        "Reuses the Item 155 still-air (0 m/s) PQFP-160 resistances (theta_jb = 5.63 C/W, theta_jc = 0.5 C/W) with zero fitting to any forced-air velocity.",
+        "Streamwise airflow crosses the 78 mm board width (air_angle_deg = 90 deg, matching Figure 3.20, Figure 3.21, and Table 4.23 streamwise domain 57.5 + 78 + 100 = 235.5 mm).",
+        "Half-channel capture height 0.062 m (125 x 125 mm reproducibility wind tunnel in Table 4.23; sensitivity checked at 0.245 m diffuser and 0.010 m default, within 0.2 K).",
+        "Board fixture stores the 1.0 m/s probe (67.3 C); tests sweep 1.0 m/s (67.3 C), 2.0 m/s (58.8 C), and 4.0 m/s (48.2 C) from Table 3.13."
+      ]
+    },
+    {
+      "id": "eveloy_stage1_pqfp160_h_forced",
+      "title": "Eveloy (2003) Stage 1 single 3 W PQFP-160 at position H on 233 x 178 mm vertical PCB at 2 and 4 m/s (plus Stage 2 wake reference)",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_stage1_pqfp160_h_forced.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan and M. R. D. Davies)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository; CC BY-NC-ND 3.0)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 34-39, 48, 70-73, 121, 131",
+        "tables_and_figures": "Figure 3.6, Figure 3.8 (233 x 178 x 1.6 mm), Table 3.5 (Stage 1 and Stage 2 at 2.0 and 4.0 m/s, 3 W, 19.6 C), Table 4.16, Table 4.20"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Source licence: CC BY-NC-ND 3.0 (DCU DORAS record 17432); factual geometry and measured temperatures only.",
+        "Out-of-sample board: reuses PQFP-160 theta_jb = 5.63 C/W and theta_jc = 0.5 C/W from the SEMI still-air hold-out with zero refitting.",
+        "Streamwise airflow along the 233 mm board length (air_angle_deg = 0 deg, matching Table 4.20 streamwise domain 80 + 233 + 150 = 463 mm).",
+        "Half-channel capture height 0.245 m (490 x 490 mm wind-tunnel diffuser outlet, Figure 3.10; sensitivity checked at 0.050 m and 0.010 m).",
+        "Board fixture stores the Stage 1 2.0 m/s probe (65.6 C); tests compare Stage 1 (65.6 C at 2 m/s, 58.2 C at 4 m/s) and Stage 2 upstream-wake control (62.6 C at 2 m/s, 54.2 C at 4 m/s)."
+      ]
+    },
+    {
+      "id": "eveloy_stage3_15pqfp_array_forced",
+      "title": "Eveloy (2003) Stage 3 fifteen 3 W PQFP-160 array on 233 x 178 mm non-insulated vertical PCB at 2 and 4 m/s",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_stage3_15pqfp_array_forced.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan and M. R. D. Davies)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository; CC BY-NC-ND 3.0)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 34-39, 49-50, 74, 121, 131, 193-195",
+        "tables_and_figures": "Figure 3.6, Figure 3.8, Table 3.6 (individually powered 2 m/s, 15.8 C), Table 3.7 (individually powered 4 m/s, 15.8 C), Table 3.8 (simultaneously powered 4 m/s, 14 junction probes A-L and N-O, 13.2 C)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Source licence: CC BY-NC-ND 3.0 (DCU DORAS record 17432); factual geometry and measured temperatures only.",
+        "Streamwise airflow along +X (air_angle_deg = 0 deg) from leading-edge column A, F, K (x = 32.5 mm) to trailing-edge column E, J, O (x = 200.5 mm).",
+        "All 15 packages use identical PQFP-160 Design II resistances (theta_jb = 5.63 C/W, theta_jc = 0.5 C/W) while the physical outer rows (B-E, L-O) used Design III with ~10% lower R_ja; central row F-I used Design I.",
+        "Board fixture stores the 14 Table 3.8 probes at 4.0 m/s (M has no diode junction reading in Table 3.8); tests also sweep individually powered A, F, G, H, I, J, K at 2.0 m/s (Table 3.6) and 4.0 m/s (Table 3.7)."
+      ]
+    },
+    {
+      "id": "eveloy_so8_jesd51_3_1s0p_forced",
+      "title": "Eveloy (2003) SO-8 on EIA/JESD51-3 (1s0p) test PCB at 2 and 5 m/s",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_so8_jesd51_3_1s0p_forced.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Tiilikka, C.-M. Fager, and J. Rantala)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository; CC BY-NC-ND 3.0)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 83-86, 113, 120, 144-145",
+        "tables_and_figures": "Figure 3.50 (FR-4 #1, 114.3 x 76.2 x 1.6 mm), Table 3.18, Table 3.19 (2 and 5 m/s, 0.5 W, 20.0 C), Table 4.7 (SO-8 CTM), Tables 4.26-4.27"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Source licence: CC BY-NC-ND 3.0 (DCU DORAS record 17432); factual geometry and measured temperatures only.",
+        "Un-fitted Table 4.7 SO-8 resistances (theta_jb = 70.66 C/W, theta_jc = 131.11 C/W).",
+        "Streamwise airflow crosses the 76.2 mm board width (air_angle_deg = 90 deg, matching Figure 3.50(a) and Table 4.26/4.27 streamwise domain 30 + 76.2 + 43.8 = 150 mm).",
+        "Half-channel capture height 0.150 m (JEDEC EIA/JESD51-6 300 x 300 mm wind-tunnel test section, p. 83).",
+        "Board fixture stores the 2.0 m/s probe (100.2 C); tests sweep 2.0 m/s (100.2 C) and 5.0 m/s (88.6 C)."
+      ]
+    },
+    {
+      "id": "eveloy_so8_jesd51_7_2s2p_forced",
+      "title": "Eveloy (2003) SO-8 on EIA/JESD51-7 (2s2p) test PCB at 2 and 5 m/s",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_so8_jesd51_7_2s2p_forced.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Tiilikka, C.-M. Fager, and J. Rantala)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository; CC BY-NC-ND 3.0)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 83-86, 113, 120, 144-145",
+        "tables_and_figures": "Figure 3.50 (FR-4 #2, 114.3 x 76.2 x 1.6 mm), Table 3.18, Table 3.19 (2 and 5 m/s, 0.5 W, 20.0 C), Table 4.7 (SO-8 CTM), Tables 4.26-4.27"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Source licence: CC BY-NC-ND 3.0 (DCU DORAS record 17432); factual geometry and measured temperatures only.",
+        "Un-fitted Table 4.7 SO-8 resistances (theta_jb = 70.66 C/W, theta_jc = 131.11 C/W).",
+        "Streamwise airflow crosses the 76.2 mm board width (air_angle_deg = 90 deg, matching Figure 3.50(a) and Table 4.26/4.27).",
+        "Half-channel capture height 0.150 m (JEDEC EIA/JESD51-6 300 x 300 mm wind-tunnel test section, p. 83).",
+        "Board fixture stores the 2.0 m/s probe (77.2 C); tests sweep 2.0 m/s (77.2 C) and 5.0 m/s (74.3 C)."
+      ]
+    }
+  ]
+}

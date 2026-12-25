@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 251.
+- Done: 252.
 
-- Not done: 163.
+- Not done: 162.
 
 - In progress: 26.
 
-- Open: 137.
+- Open: 136.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 304 is `done 2026-12-25`. Forced-air cooling is **not validated** across 1, 2 and 4 m/s.
+Five fixtures in `tests/fixtures/thermal_forced_air/` and `tests/test_thermal_forced_air.cpp` compare the laminar flat-plate model against wind-tunnel measurements from Eveloy (2003, DCU DORAS record `17432`, `CC BY-NC-ND 3.0`) in the [forced-air sweep](bench/sweeps/2026-12-25_item304-forced-air/README.md).
+Errors stay within 15% of the measured rise on SEMI G42-88 at 1 and 2 m/s (`+0.22%`, `+6.43%`) and on SO-8 1s0p and 2s2p at 2 and 5 m/s (`-11.55%` to `-2.74%`), but exceed 15% at 4 m/s on all PQFP-160 boards (`+22.31%` to `+68.93%`) and at 2 m/s on the 233 mm Stage 1, Stage 2 and Stage 3 boards (`+16.29%` to `+24.41%`).
+No wake model was added because single-part boards already exceed 15% and upstream unpowered parts in Stage 2 cooled the downstream part by 3.0 K and 4.0 K. The [user guide](docs/USER_GUIDE.md#forced-air-cooling-limits) states that forced-air results are not validated. No route or still-air thermal result changed.
 
 **25 December 2026.** Item 317 is `in progress`. `.github/workflows/ci.yml` adds the optional `golden-aarch64` job on `ubuntu-24.04-arm`, and `AGENTS.md` names Linux aarch64 as the fourth golden-session platform.
 A local cross-build (`aarch64-linux-gnu-g++` 13.3.0, `-O3`, warnings as errors, `-ffp-contract=off`) and `qemu-aarch64` 8.2.2 passed `kr_tests "[golden],[item220]"` with the same three golden hashes.
@@ -1547,7 +1552,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 303 -->
     - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->
-    - **304** Validate forced-air cooling at 1, 2 and 4 m/s.
     <!-- 305 -->
     - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->

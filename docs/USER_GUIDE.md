@@ -2531,6 +2531,21 @@ and their signed errors in still air. A positive error means that the simulation
 The model gave a junction temperature 17.72 K below the measurement on the SO-8 1s0p board.
 In the [still-air tests](../bench/sweeps/2026-12-25_item303-still-air/README.md), six of 18 errors exceeded 10% of the measured rise above ambient.
 This comparison does not certify the temperature of a part on your board.
+
+### Forced-air cooling limits
+
+Forced-air cooling results are not validated. Do not use forced-air temperatures to certify a board or a part against a thermal limit.
+
+In the [forced-air comparison](../bench/sweeps/2026-12-25_item304-forced-air/README.md) against published wind-tunnel measurements from Eveloy (2003) at 1, 2, 4 and 5 m/s, the laminar flat-plate model stays within 15% of the measured temperature rise only on the short SEMI G42-88 board at 1 and 2 m/s (`+0.22%` and `+6.43%`) and on the SO-8 boards at 2 and 5 m/s (`-11.55%` to `-2.74%`, which are below the measurements).
+It exceeds 15% at 4 m/s on every PQFP-160 board (`+22.31%` to `+68.93%`) and at 2 m/s on the 233 mm Stage 1, Stage 2 and Stage 3 boards (`+16.29%` to `+24.41%`).
+
+The forced-air model has these limits:
+
+- It applies the laminar flat-plate equation from the board leading edge. It does not model turbulent transition, unheated starting length, or boundary layers on tall packages.
+- It has no wake model behind a tall part. In Eveloy (2003), Table 3.5, upstream unpowered PQFP-160 parts cooled a downstream part by 3.0 K at 2 m/s and 4.0 K at 4 m/s through turbulent mixing.
+- Package case nodes use the board-mean film coefficient at ambient air temperature, and case heat does not enter the streamwise air-warming sum.
+- Every forced-air report carries the scope limits `"laminar flow over a flat board"`, `"no wake behind a tall part"` and `"simulation, not validated against a measurement"`.
+
 Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
 For an unknown field, the reader suggests a name if only one field differs by one edit.
 In this case, `--report` gives a JSON error with code `input.invalid`.
