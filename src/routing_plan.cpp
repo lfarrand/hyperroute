@@ -1729,6 +1729,142 @@ void validate_protection_checks(const std::vector<ProtectionCheckSpec>& checks,
     }
 }
 
+void parse_parallel_runs(const JsonValue& obj, ParallelRunSpec& out, std::vector<PlanValidationError>& errors) {
+    using Kind = JsonValue::Kind;
+    if (obj.kind != Kind::Object) {
+        push_err(errors, "parallel_runs", "expected an object", &obj);
+        return;
+    }
+    for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+        const std::string& k = obj.obj_keys[i];
+        const JsonValue& v = obj.obj_vals[i];
+        const std::string kp = join_path("parallel_runs", k);
+        if (k == "aggressors") {
+            read_string_array(v, kp, out.aggressors, errors);
+        } else if (k == "victims") {
+            read_string_array(v, kp, out.victims, errors);
+        } else if (k == "permitted_groups") {
+            parse_object_array(v, kp, "permitted group", {"name", "net_patterns"}, errors, [&] {
+                out.permitted_groups.emplace_back();
+                return [&](const std::string& gk, const JsonValue& gv, const std::string& gkp) {
+                    if (gk == "name") read_string(gv, gkp, out.permitted_groups.back().name, errors);
+                    else if (gk == "net_patterns")
+                        read_string_array(gv, gkp, out.permitted_groups.back().net_patterns, errors);
+                    else return false;
+                    return true;
+                };
+            });
+        } else if (k == "class_rules") {
+            parse_object_array(v, kp, "class parallel rule", {"net_class", "limits"}, errors, [&] {
+                out.class_rules.emplace_back();
+                return [&](const std::string& ck, const JsonValue& cv, const std::string& ckp) {
+                    if (ck == "net_class") {
+                        read_string(cv, ckp, out.class_rules.back().net_class, errors);
+                    } else if (ck == "limits") {
+                        parse_object_array(cv, ckp, "parallel gap limit", {"max_gap_mm", "max_length_mm"}, errors, [&] {
+                            out.class_rules.back().limits.emplace_back();
+                            return [&](const std::string& lk, const JsonValue& lv, const std::string& lkp) {
+                                double d = 0.0;
+                                if (lk == "max_gap_mm") {
+                                    if (read_double(lv, lkp, d, errors))
+                                        out.class_rules.back().limits.back().max_gap_um = d * 1000.0;
+                                } else if (lk == "max_length_mm") {
+                                    if (read_double(lv, lkp, d, errors))
+                                        out.class_rules.back().limits.back().max_length_um = d * 1000.0;
+                                } else {
+                                    return false;
+                                }
+                                return true;
+                            };
+                        });
+                    } else {
+                        return false;
+                    }
+                    return true;
+                };
+            });
+        } else if (k == "max_length_mm") {
+            double d = 0.0;
+            if (read_double(v, kp, d, errors)) out.max_length_mm = d;
+        } else if (k == "max_gap_mm") {
+            double d = 0.0;
+            if (read_double(v, kp, d, errors)) out.max_gap_mm = d;
+        } else if (k == "max_backward_coupling") {
+            double d = 0.0;
+            if (read_double(v, kp, d, errors)) out.max_backward_coupling = d;
+        } else if (k == "exempt_diff_pairs") {
+            read_bool(v, kp, out.exempt_diff_pairs, errors);
+        } else if (k == "exempt_length_groups") {
+            read_bool(v, kp, out.exempt_length_groups, errors);
+        } else {
+            push_unknown_key(errors, kp, v, "parallel_runs key", k,
+                             {"aggressors", "victims", "permitted_groups", "class_rules",
+                              "max_length_mm", "max_gap_mm", "max_backward_coupling",
+                              "exempt_diff_pairs", "exempt_length_groups"});
+        }
+    }
+}
+
+void validate_parallel_runs(const ParallelRunSpec& spec, std::vector<PlanValidationError>& errors) {
+    auto check_non_empty = [&](const std::vector<std::string>& items, const std::string& path) {
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (items[i].empty()) push_err(errors, index_path(path, i), "expected a non-empty string");
+        }
+    };
+    check_non_empty(spec.aggressors, "parallel_runs.aggressors");
+    check_non_empty(spec.victims, "parallel_runs.victims");
+    std::set<std::string> group_names;
+    for (std::size_t i = 0; i < spec.permitted_groups.size(); ++i) {
+        const auto& g = spec.permitted_groups[i];
+        const std::string gp = index_path("parallel_runs.permitted_groups", i);
+        if (g.name.empty()) {
+            push_err(errors, join_path(gp, "name"), "group name must not be empty");
+        } else if (!group_names.insert(g.name).second) {
+            push_err(errors, join_path(gp, "name"), "duplicate group name '" + g.name + "'");
+        }
+        if (g.net_patterns.empty()) {
+            push_err(errors, join_path(gp, "net_patterns"), "net_patterns must not be empty");
+        } else {
+            check_non_empty(g.net_patterns, join_path(gp, "net_patterns"));
+        }
+    }
+    for (std::size_t i = 0; i < spec.class_rules.size(); ++i) {
+        const auto& cr = spec.class_rules[i];
+        const std::string cp = index_path("parallel_runs.class_rules", i);
+        if (cr.net_class.empty()) {
+            push_err(errors, join_path(cp, "net_class"), "net_class must not be empty");
+        }
+        if (cr.limits.empty()) {
+            push_err(errors, join_path(cp, "limits"), "at least one (max_gap_mm, max_length_mm) pair is required");
+        } else if (cr.limits.size() > kMaxParallelGapPairs) {
+            push_err(errors, join_path(cp, "limits"),
+                     "at most " + std::to_string(kMaxParallelGapPairs) + " (gap, length) pairs per net class");
+        }
+        for (std::size_t j = 0; j < cr.limits.size(); ++j) {
+            const auto& lim = cr.limits[j];
+            const std::string lp = index_path(join_path(cp, "limits"), j);
+            if (!std::isfinite(lim.max_gap_um) || lim.max_gap_um < 0.0) {
+                push_err(errors, join_path(lp, "max_gap_mm"), "max_gap_mm must be finite and >= 0");
+            }
+            if (!std::isfinite(lim.max_length_um) || lim.max_length_um <= 0.0) {
+                push_err(errors, join_path(lp, "max_length_mm"), "max_length_mm must be finite and > 0");
+            }
+        }
+    }
+    if (spec.max_length_mm && (!std::isfinite(*spec.max_length_mm) || *spec.max_length_mm <= 0.0)) {
+        push_err(errors, "parallel_runs.max_length_mm", "max_length_mm must be finite and > 0");
+    }
+    if (spec.max_gap_mm && (!std::isfinite(*spec.max_gap_mm) || *spec.max_gap_mm < 0.0)) {
+        push_err(errors, "parallel_runs.max_gap_mm", "max_gap_mm must be finite and >= 0");
+    }
+    if (spec.max_backward_coupling &&
+        (!std::isfinite(*spec.max_backward_coupling) || *spec.max_backward_coupling <= 0.0 ||
+         *spec.max_backward_coupling > 0.5)) {
+        push_err(errors, "parallel_runs.max_backward_coupling",
+                 "max_backward_coupling must be finite and within (0, 0.5]");
+    }
+}
+
 void parse_decoupling_loops(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
     using Kind = JsonValue::Kind;
     if (array.kind != Kind::Array) {
@@ -3851,6 +3987,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_passive_plan_fields(plan, errors);
     validate_ground_joins(plan.ground_joins, errors);
     validate_copper_overlap(plan.copper_overlap, errors);
+    validate_parallel_runs(plan.parallel_runs, errors);
     validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -4694,6 +4831,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_ground_joins(v, res.plan.ground_joins, res.errors);
         } else if (k == "copper_overlap") {
             parse_copper_overlap(v, res.plan.copper_overlap, res.errors);
+        } else if (k == "parallel_runs") {
+            parse_parallel_runs(v, res.plan.parallel_runs, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
@@ -4710,7 +4849,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
                               "no_neckdown_classes", "gate_loops", "protection_checks", "ground_joins",
-                              "copper_overlap", "rail_voltages", "passive_margins", "fail_fast", "stages"});
+                              "copper_overlap", "parallel_runs", "rail_voltages", "passive_margins", "fail_fast", "stages"});
         }
     }
 
@@ -5155,6 +5294,67 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         }
         os << (plan.copper_overlap.pairs.empty() ? "]" : "\n    ]") << "\n  },\n";
     }
+    if (!plan.parallel_runs.empty()) {
+        const auto& pr = plan.parallel_runs;
+        os << "  \"parallel_runs\": {\n";
+        bool need_comma = false;
+        auto sep = [&]() {
+            if (need_comma) os << ",\n";
+            need_comma = true;
+        };
+        if (!pr.aggressors.empty()) {
+            sep();
+            os << "    \"aggressors\": ";
+            write_string_array(os, pr.aggressors);
+        }
+        if (!pr.victims.empty()) {
+            sep();
+            os << "    \"victims\": ";
+            write_string_array(os, pr.victims);
+        }
+        if (!pr.permitted_groups.empty()) {
+            sep();
+            os << "    \"permitted_groups\": [\n";
+            for (std::size_t i = 0; i < pr.permitted_groups.size(); ++i) {
+                os << "      {\"name\": " << json_escape(pr.permitted_groups[i].name) << ", \"net_patterns\": ";
+                write_string_array(os, pr.permitted_groups[i].net_patterns);
+                os << "}" << (i + 1 < pr.permitted_groups.size() ? "," : "") << "\n";
+            }
+            os << "    ]";
+        }
+        if (!pr.class_rules.empty()) {
+            sep();
+            os << "    \"class_rules\": [\n";
+            for (std::size_t i = 0; i < pr.class_rules.size(); ++i) {
+                const auto& cr = pr.class_rules[i];
+                os << "      {\"net_class\": " << json_escape(cr.net_class) << ", \"limits\": [";
+                for (std::size_t j = 0; j < cr.limits.size(); ++j) {
+                    if (j) os << ", ";
+                    os << "{\"max_gap_mm\": " << json_double(cr.limits[j].max_gap_um / 1000.0)
+                       << ", \"max_length_mm\": " << json_double(cr.limits[j].max_length_um / 1000.0) << "}";
+                }
+                os << "]}" << (i + 1 < pr.class_rules.size() ? "," : "") << "\n";
+            }
+            os << "    ]";
+        }
+        if (pr.max_length_mm) {
+            sep();
+            os << "    \"max_length_mm\": " << json_double(*pr.max_length_mm);
+        }
+        if (pr.max_gap_mm) {
+            sep();
+            os << "    \"max_gap_mm\": " << json_double(*pr.max_gap_mm);
+        }
+        if (pr.max_backward_coupling) {
+            sep();
+            os << "    \"max_backward_coupling\": " << json_double(*pr.max_backward_coupling);
+        }
+        sep();
+        os << "    \"exempt_diff_pairs\": " << (pr.exempt_diff_pairs ? "true" : "false");
+        sep();
+        os << "    \"exempt_length_groups\": " << (pr.exempt_length_groups ? "true" : "false") << "\n";
+        os << "  },\n";
+    }
     if (!plan.gate_loops.empty()) {
         os << "  \"gate_loops\": [\n";
         for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
@@ -5405,6 +5605,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent ground_joins");
     if (!plan.copper_overlap.empty())
         throw std::invalid_argument("the plugin plan cannot represent copper_overlap");
+    if (!plan.parallel_runs.empty())
+        throw std::invalid_argument("the plugin plan cannot represent parallel_runs");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
     AutoPlanesStageParams ap;

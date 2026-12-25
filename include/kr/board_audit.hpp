@@ -25,6 +25,7 @@
 
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/copper_overlap.hpp"
+#include "kr/parallel_runs.hpp"
 #include "kr/open_pin_audit.hpp"
 #include "kr/panel.hpp"
 #include "kr/tool_access_audit.hpp"
@@ -698,6 +699,7 @@ struct BoardAuditOptions {
     SiAuditOptions si{};
     HygieneAuditOptions hygiene{};
     AntipadSliverAuditOptions antipad_sliver{};
+    ParallelRunAuditOptions parallel_runs{};
     CommutationLoopAuditOptions commutation_loops{};
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     DensityProfile density_profile{};
@@ -752,6 +754,7 @@ struct BoardAuditReport {
     HygieneAuditReport hygiene;
     SemanticSilkscreenReport semantic_silkscreen;
     AntipadSliverAuditReport antipad_sliver;
+    ParallelRunReport parallel_runs;
     CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;

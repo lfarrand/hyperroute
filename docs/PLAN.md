@@ -3076,7 +3076,7 @@ item's work can be done on a cloud machine.
 | 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | in progress |
 | 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | open |
 | 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | done 2026-12-25 |
-| 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | board_audit, audit_report, routing_plan, tests | 71, 142 | open |
+| 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | parallel_runs, board_audit, audit_report, routing_plan, tests | 71, 142 | done 2026-12-25 |
 | 339 | Add a cost for long parallel runs to the search | CI, PC | router_search, router_negotiate, routing_plan, tests | 338 | open |
 | 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | done 2026-12-25 |
 | 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | open |
@@ -3559,7 +3559,6 @@ than a wave has items, take them in the order the wave lists them.
     - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->
     <!-- 338 -->
-    - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
     <!-- 340 -->
     <!-- 341 -->
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.
@@ -4067,7 +4066,6 @@ flowchart LR
     %% 334
     i334["334 Report ceramic capacitors that a board break or a screw can crack"]
     %% 338
-    i338["338 Report long parallel runs between nets on the same layer and on adjacent layers"]
     %% 339
     i339["339 Add a cost for long parallel runs to the search"]
     %% 340
@@ -4374,7 +4372,6 @@ flowchart LR
   %% 336 follows 328
   %% 338 follows 142
   %% 339 follows 338
-  i338 --> i339
   %% 340 follows 142
   %% 342 follows 204
   %% 343 follows 205
@@ -4459,7 +4456,6 @@ flowchart LR
   %% 405 follows 404
   i404 --> i405
   %% 406 follows 338
-  i338 --> i406
   %% 406 follows 340
   %% 406 follows 341
   i341 --> i406
@@ -17834,7 +17830,10 @@ The audit reports text below a body and text lower than 0.8 mm. It does not corr
 
 ### 338. Report long parallel runs between nets on the same layer and on adjacent layers
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (25 December 2026).** `include/kr/parallel_runs.hpp` and `src/parallel_runs.cpp` measure total parallel-run length per net pair across same-layer segments, diagonals, concentric arcs and adjacent signal-layer overlaps, noting whether a filled reference plane sits between adjacent layers. The measurement is invariant when a track is divided into shorter segments. `--max-parallel CLASS:GAP1=LEN1[,...]` accepts up to four `(gap, length)` pairs per net class, and `parallel_runs` in a routing plan declares aggressors, victims, permitted groups, class rules, length limits and backward-coupling limits (`parallel-run.length-exceeded`, `parallel-run.coupling-exceeded`, `parallel-run.unassessed`). Differential pairs and length groups are exempt by default. Without limits, the audit reports `list_only` with no findings and no verdict change.
+The 2D quasi-TEM electrostatic Method of Moments backward-coupling model (`Kb = 0.25 * (kC + kL)`) agrees with an independent 2D finite-volume Laplace solver within 5.1% on microstrip (-3.67%), symmetric stripline (-5.07%) and broadside dual-stripline (+1.67%). On 20 listed pairs across the benchmark boards, the model ranking agrees with the field solver on all pairs (Spearman `rho = 1.00000`, Kendall `tau = 1.00000`, 190 concordant, 0 discordant, maximum relative error `3.75%`). The [29-board record](../bench/sweeps/2026-12-25_item338-parallel-runs/README.md) lists designer and routed copper with KiCad 10.0.9. No route or default verdict changed.
 
 **Why.** The TI, Sierra Circuits, Analog Devices and Jones guides all give a rule for crosstalk, and HyperRoute has no check for single nets. `src/diff_pair_inspector.cpp:1662` defers it, and the ledger of item 142 confirms the gap with a fixture.
 KiCad 10 has no rule for it. The guides disagree on the number: 2 to 3 track widths (TI SCAA082A), 5 widths between pairs and 1.27 mm for clocks (Sierra Circuits).

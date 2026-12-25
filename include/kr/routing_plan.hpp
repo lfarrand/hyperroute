@@ -36,6 +36,7 @@
 #include "kr/gate_loop.hpp"
 #include "kr/passive_ratings.hpp"
 #include "kr/ground_join_audit.hpp"
+#include "kr/parallel_runs.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
@@ -251,6 +252,7 @@ struct RoutingPlan {
     std::optional<PassiveMarginPlanConfig> passive_margins;
     std::optional<GroundJoinSpec> ground_joins;
     CopperOverlapSpec copper_overlap;
+    ParallelRunSpec parallel_runs;
 
     bool operator==(const RoutingPlan&) const = default;
 };

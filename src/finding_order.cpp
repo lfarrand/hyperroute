@@ -277,6 +277,15 @@ private:
             at(f, s.point_a_um, s.point_b_um);
             judge(f, s.gap_um, s.min_etch_gap_um, "um");
         }
+        for (const auto& p : board_.parallel_runs.findings) {
+            auto& f = add(parallel_run_finding_kind_name(p.kind), "parallel_runs", p.severity, p.message);
+            f.net = p.net_a;
+            f.other = p.net_b;
+            f.layer = p.same_layer ? p.layer_a : (p.layer_a + " / " + p.layer_b);
+            f.object = "nets " + p.net_a + " and " + p.net_b + (f.layer.empty() ? "" : " on " + f.layer);
+            at(f, p.pos_um, p.end_um);
+            if (p.kind != ParallelRunFindingKind::Unassessed) judge(f, p.measured_value, p.limit_value, p.units);
+        }
         for (const auto& channel : board_.diff_channels) {
             for (const auto& c : channel.findings) {
                 auto& f = add(c.kind, "diff_channels", c.severity, c.summary);

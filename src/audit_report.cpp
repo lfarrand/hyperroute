@@ -1829,6 +1829,10 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
             "same_net_etch_sliver=" +
             std::to_string(res.board_audit.antipad_sliver.same_net_etch_slivers.size()));
     }
+    if (res.board_audit.parallel_runs.has_limits && !res.board_audit.parallel_runs.findings.empty()) {
+        res.verdict.reasons.push_back(
+            "parallel_run_findings=" + std::to_string(res.board_audit.parallel_runs.findings.size()));
+    }
 
     res.finding_order = build_finding_order(res, state.pcb, vi.unrouted_connections, final_grade.drc_violations);
     res.pcb_modified = state.modified;
@@ -2068,6 +2072,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(res.board_audit.fab_profile) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
     o << "  \"open_pins\": " << format_open_pins_json(res.board_audit.open_pins) << ",\n";
+    o << "  \"parallel_runs\": " << format_parallel_runs_json(res.board_audit.parallel_runs) << ",\n";
 
     // fab_drills
     o << "  \"fab_drills\": {\n";
@@ -3325,6 +3330,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     // 4b. Plane Antipad Slots & Same-Net Etching Slivers
     o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
+
+    // 4b2. Parallel Runs and Backward Coupling (plan item 338)
+    o << render_parallel_runs_html(res.board_audit.parallel_runs);
 
     // 4c. Switching Commutation-Loop Copper Geometry & Partial Inductance
     o << render_commutation_loop_audit_html(res.board_audit.commutation_loops, &res.finding_witnesses.geometry);

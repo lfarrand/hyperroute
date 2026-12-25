@@ -3244,6 +3244,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
 | `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via` | The return current has a long path, so there is more noise and radiation. |
 | `si.impedance-deviation`, `impedance_out_of_band`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
+| `parallel-run.length-exceeded`, `parallel-run.coupling-exceeded`, `parallel-run.unassessed` | Two nets run together for too long or with high coupling, or the stackup data is absent for a coupling limit. |
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
 | `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
@@ -3440,6 +3441,9 @@ or `status` field is an explanation and has no row.
 | [`board-probe.location`](troubleshooting/more-drc-errors.md) | A coordinate probe checks for a linked board object on one layer. | Distance in mm from the probe point to the matched object, or an explicit unavailable reason when off-board or absent. | Keep the probe inside the closed board outline and on a valid layer. |
 | [`si.impedance-deviation`](troubleshooting/more-drc-errors.md) | A controlled-impedance track deviates from its target impedance. | Calculated impedance in ohm against the target and tolerance. | Adjust the track width, spacing or stackup layer. |
 | [`si.return-via-proximity`](troubleshooting/more-drc-errors.md) | A signal layer transition has no return via within the distance limit. | Distance in mm to the nearest return via on the matching reference net. | Add a return via near the signal transition. |
+| [`parallel-run.length-exceeded`](troubleshooting/more-drc-errors.md) | Two nets run in parallel for more than a declared class or plan length limit. | Total unshielded parallel length in mm within the rule gap, across segments, arcs and adjacent layers without a plane between them. | Increase the gap between the two nets, shorten the parallel run or add a reference plane between the layers. |
+| [`parallel-run.coupling-exceeded`](troubleshooting/more-drc-errors.md) | Estimated backward coupling between two nets exceeds the declared plan limit. | Saturated backward coupling coefficient `Kb = 0.25 * (kC + kL)` from the 2D quasi-TEM electrostatic model against the limit. | Increase the gap, move the traces closer to a reference plane or place a reference plane between adjacent layers. |
+| [`parallel-run.unassessed`](troubleshooting/rule-not-supported.md) | The check cannot evaluate a declared backward-coupling limit. | Stackup dielectric thickness, permittivity, copper thickness and reference plane presence. | Add complete stackup data and reference plane fills to the board, then run the audit again. |
 | [`electrical-intent.power-stage-bridge`](troubleshooting/more-drc-errors.md) | A power-stage copper bridge contract is verified, violated or unassessed. | Bridge copper width in mm against the contract minimum, or the missing assumptions. | Supply operating current loads and keep bridge copper at or above the minimum width. |
 | [`electrical-intent.gate-return-loop`](troubleshooting/more-drc-errors.md) | A gate-drive and switching-return loop contract is verified, violated or unassessed. | Routed gate-return length in mm against the contract limit, or the missing assumptions. | Shorten the gate-return path and keep the return copper close to the gate track. |
 | [`electrical-intent.kelvin-sense-tap`](troubleshooting/more-drc-errors.md) | A Kelvin sense-tap contract is verified, violated or unassessed. | Distance in mm from the sense copper to the target tap pad, or the missing assumptions. | Tap the sense net directly at the target pad outside the high-current path. |
@@ -4291,3 +4295,59 @@ For a `GateLoopHazard`, check the loop area (`loop_area_mm2`) and maximum separa
 (`max_separation_mm`). The audit uses a pour only between contacts on the return path.
 If the drive changes layers, check `driver_return_via_mm` and `fet_return_via_mm`.
 A return via must connect the applicable layers at each end.
+
+## Parallel runs and backward coupling
+
+The board audit (`--audit-board`, `--audit-json`, `--report-html`) measures parallel
+runs between every pair of nets on the same layer and on adjacent signal layers.
+The measurement includes straight segments, diagonal tracks and arcs. The total does
+not change when a track is divided into shorter segments. For adjacent signal layers,
+the report states whether a filled reference plane sits between the two layers
+(`reference_plane_between`). Overlaps with a reference plane between them stay in the
+shielded total and do not trigger length or coupling findings.
+
+Without user limits, `parallel_runs.status` is `list_only`. The report lists each net
+pair by layer, gap, height above the reference plane and estimated backward coupling,
+with no findings and no change to the board verdict.
+
+To set net-class limits from the command line, pass `--max-parallel`:
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-board \
+  --max-parallel "CLK:0.2=5,0.4=12,0.8=25,1.2=40" \
+  --audit-json audit.json --report-html audit.html
+```
+
+Each `--max-parallel` entry gives one net class (or `*` for all classes) and up to
+four `GAP=LENGTH` pairs in mm, as in Allegro `Max Parallel` rules. You can also place
+a `parallel_runs` object in a routing plan (`--plan`):
+
+```json
+"parallel_runs": {
+  "aggressors": ["CLK*"],
+  "victims": ["ADC_*"],
+  "permitted_groups": [{"name": "spi_bus", "net_patterns": ["SPI_*"]}],
+  "class_rules": [
+    {"net_class": "CLK", "limits": [{"max_gap_mm": 0.2, "max_length_mm": 5.0}]}
+  ],
+  "max_length_mm": 10.0,
+  "max_gap_mm": 0.5,
+  "max_backward_coupling": 0.05,
+  "exempt_diff_pairs": true,
+  "exempt_length_groups": true
+}
+```
+
+By default, the two sides of a differential pair and two nets in the same length
+group are exempt (`exempt: true`) and produce no error.
+
+When the board has a complete stackup and a filled reference plane, the audit
+estimates the saturated near-end crosstalk coefficient `Kb = 0.25 * (kC + kL)` with
+a 2D quasi-TEM electrostatic Method of Moments model (dielectric-slab image series
+for microstrip; parallel-plate conformal Green's function for stripline and broadside
+dual-stripline). The estimate is an upper bound for matched lossless lines whose
+parallel length reaches or exceeds the saturation length `v * tr / 2`. It assumes
+infinite reference planes and ignores solder mask and nearby shielding tracks.
+Without a stackup or reference plane, `Kb` is `null`. If you declare
+`max_backward_coupling` on a board without a stackup, the check emits
+`parallel-run.unassessed` and never gives a pass.

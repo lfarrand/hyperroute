@@ -6409,6 +6409,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
     report.semantic_silkscreen = audit_semantic_silkscreen(pcb, options.semantic_silkscreen);
     report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
+    report.parallel_runs = audit_parallel_runs(pcb, rules, options.parallel_runs);
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
@@ -7085,6 +7086,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
+    o << "  \"parallel_runs\": " << format_parallel_runs_json(report.parallel_runs) << ",\n";
     if (report.pick_and_place)
         o << "  \"pick_and_place\": " << format_pick_and_place_json(*report.pick_and_place) << ",\n";
     if (report.tool_access)

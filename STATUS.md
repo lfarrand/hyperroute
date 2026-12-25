@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 263.
+- Done: 264.
 
-- Not done: 151.
+- Not done: 150.
 
 - In progress: 26.
 
-- Open: 125.
+- Open: 124.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 338 is `done 2026-12-25`. The board audit now measures parallel runs per net pair on the same layer and on adjacent signal layers, including arcs, diagonals and whether a reference plane sits between adjacent layers.
+`--max-parallel` sets up to four `(gap, length)` limits per net class, and `parallel_runs` in a routing plan sets aggressors, victims, permitted groups and length or backward-coupling limits. Differential pairs and length groups are exempt by default, and without limits the audit lists pairs with no verdict change.
+The 2D quasi-TEM backward-coupling estimate (`Kb = 0.25 * (kC + kL)`) agrees with a 2D Laplace field solver within 5.1% on three canonical cross sections and matches the rank order of 20 listed benchmark pairs (Spearman `1.00000`, Kendall `1.00000`, maximum error `3.75%`; [29-board record](bench/sweeps/2026-12-25_item338-parallel-runs/README.md)). No route or default verdict changed.
 
 **25 December 2026.** Item 252 is `done 2026-12-25`. Opt-in `--copper-overlap FILE` and the `"copper_overlap"` routing plan object let the user mark nets as `switching`, `quiet` or `driven_shield` and set a parallel-plate capacitance limit (pF) for each net pair.
 The audit estimates capacitance from unshielded cross-layer overlap area (tracks, arcs, pads, vias and filled zones), physical stackup dielectric thickness and `epsilon_r`, and explicitly marks every figure as a parallel-plate estimate in JSON and HTML reports.
@@ -1760,7 +1764,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->
     <!-- 338 -->
-    - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
     <!-- 340 -->
     <!-- 341 -->
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.

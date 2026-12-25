@@ -560,6 +560,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--passive-cap-margin N` | `2.0` | Set the rated-to-working voltage margin factor (`1 <= N <= 1000`) for capacitors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
 | `--passive-res-margin N` | `2.0` | Set the rated-to-operating power margin factor (`1 <= N <= 1000`) for resistors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
 | `--passive-ind-margin N` | `2.0` | Set the rated-to-operating current margin factor (`1 <= N <= 1000`) for inductors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
+| `--max-parallel SPEC` | off | Set up to 4 `(gap, length)` limits in mm for one net class (`CLASS:GAP1=LEN1[,GAP2=LEN2...]`, repeatable). Starts the read-only board audit. Without limits, the audit lists parallel runs with no verdict. See docs/USER_GUIDE.md. |
 | `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
 | `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. This is an assumed limit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
