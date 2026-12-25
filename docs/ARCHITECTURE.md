@@ -2203,3 +2203,13 @@ Before it writes a file, the tool checks each word of the case against the keywo
 ## Optional mode qualification (item 182)
 
 `tools/qualify_optional_modes.py` qualifies optional routing modes (partial vias, native rules, bus corridors, layer guides, QFN escape, permitted swaps, audit repairs, and saved plan replay) and audit verdicts across all 29 boards without SWIG (`pcbnew`). `tests/test_optional_modes_182.cpp` and `tests/python/test_qualify_optional_modes.py` verify negative checks, ECO membership, thread-count equality, disabled-mode byte identity, rollback, and Item 173 strict versus escalated separation.
+
+## Structure-aware reader fuzzing (item 314)
+
+Three libFuzzer targets in `fuzz/` test the Altium, Allegro and Gerber readers under AddressSanitizer and UndefinedBehaviorSanitizer:
+
+- `fuzz/fuzz_altium_reader.cpp` with `fuzz/altium.dict` and `fuzz/altium_corpus/` unpacks and repacks MS-CFB v3 and v4 archives, mutates stream records and `.PrjPcb` text, and checks that every failure returns an `input.*` or `preflight.*` refusal code.
+- `fuzz/fuzz_allegro_reader.cpp` with `fuzz/allegro.dict` and `fuzz/allegro_corpus/` unpacks and repacks little-endian and big-endian Allegro binary containers, mutates record lists and Extracta supplements, and verifies that `read_allegro_input()` returns refusal facts without uncaught exceptions.
+- `fuzz/fuzz_gerber_reader.cpp` with `fuzz/gerber.dict` and `fuzz/gerber_corpus/` mutates RS-274X Gerber layers, aperture macros, Excellon drill files, JSON manifests, supplements and multi-file packages, and runs `build_gerber_physical_connectivity()` and `gerber_inspect_json()`.
+
+`CMakeLists.txt` compiles all three harnesses as GCC object targets so `gcc-werror` checks them at `-O3 -Werror`. The `fuzz` job in `.github/workflows/ci.yml` replays `fuzz/regressions/` and runs fixed-seed mutations on all three corpora.

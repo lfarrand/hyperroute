@@ -1,0 +1,9 @@
+[Design]
+Version=1.0
+[Document1]
+DocumentPath=hr_crossfmt_4l.PcbDoc
+[ProjectVariant1]
+Description=DNP_Build
+UniqueID=VAR1
+Variation1=Designator=R1|Kind=1|
+ParamVariation1=Designator=U1|ParameterName=Comment|VariantValue=MCU_REV2|

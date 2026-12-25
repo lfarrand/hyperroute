@@ -3052,7 +3052,7 @@ item's work can be done on a cloud machine.
 | 311 | Resolve the three open differences in the KiCad 11 report | VM, Lee | bench sweeps, tools/kicad_roundtrip.py, docs |  | open |
 | 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | done 2026-12-25 |
 | 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | open |
-| 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | open |
+| 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | done 2026-12-25 |
 | 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
 | 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | open |
 | 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | in progress |
@@ -3410,7 +3410,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 313 -->
     - **313** Return a routed session to Altium and Allegro through their Specctra import.
     <!-- 314 -->
-    - **314** Add structure-aware fuzzing for the Altium, Allegro and Gerber readers.
     <!-- 315 -->
     <!-- 316 -->
     - **316** Make the release binaries reproducible (follows 137).
@@ -4029,7 +4028,6 @@ flowchart LR
     %% 313
     i313["313 Return a routed session to Altium and Allegro through their Specctra import"]
     %% 314
-    i314["314 Add structure-aware fuzzing for the Altium, Allegro and Gerber readers"]
     %% 315
     %% 316
     i316["316 Make the release binaries reproducible"]
@@ -17208,7 +17206,13 @@ Both tools can import a session file, so a native writer is possibly not necessa
 
 ### 314. Add structure-aware fuzzing for the Altium, Allegro and Gerber readers
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** Added three structure-aware libFuzzer targets (`fuzz/fuzz_altium_reader.cpp`, `fuzz/fuzz_allegro_reader.cpp`, `fuzz/fuzz_gerber_reader.cpp`), three dictionaries (`fuzz/altium.dict`, `fuzz/allegro.dict`, `fuzz/gerber.dict`), and three fixture-seeded corpora (`fuzz/altium_corpus/`, `fuzz/allegro_corpus/`, `fuzz/gerber_corpus/`).
+Each mutator keeps the container header valid so mutations reach deep parser logic, and each target verifies that malformed inputs return an `input.*` or `preflight.*` refusal code.
+Fixed five fault classes across `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, and `src/fab_profile_audit.cpp` (infinite arc angle loop, unchecked `.at()` calls without refusal codes, deep CFB directory recursion, pre-bounds `reserve()` and uncaught arc budget errors, unbounded layer/format/macro limits, and repeated sliver-bottleneck searches), saved the two screen timeout reproducers in `fuzz/regressions/`, and added Catch2 regression tests.
+In the [one-hour ASan and UBSan campaign](../bench/sweeps/2026-12-25_item314-reader-fuzzing/README.md) with Clang 18, all three targets completed 3,601 to 3,603 s with zero findings (`fuzz_altium_reader`: 6,299,422 runs, 4,613 edges; `fuzz_allegro_reader`: 7,281,886 runs, 4,136 edges; `fuzz_gerber_reader`: 37,963 runs, 9,999 edges).
+Wired all three targets into the `fuzz` job in `.github/workflows/ci.yml` and added GCC object compile targets in `CMakeLists.txt` for `gcc-werror`.
 
 **Why.** The fuzz targets cover the DSN and KiCad readers. The three newer readers take binary or record data from files that a user downloads.
 

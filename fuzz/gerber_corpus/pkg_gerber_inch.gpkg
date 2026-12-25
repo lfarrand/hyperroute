@@ -1,0 +1,222 @@
+===GERBER_PKG===
+===FILE:b_cu.gbl===
+%FSLAX24Y24*%
+%MOIN*%
+%TF.FileFunction,Copper,L4,Bot*%
+%TF.FilePolarity,Positive*%
+%TF.SameCoordinates,REG1*%
+%ADD13O,0.1600X0.0800*%
+%ADD14C,0.0600*%
+%ADD15C,0.0800*%
+%LPD*%
+%TO.N,SLOT_NET*%
+D13*
+X4500Y6000D03*
+%TD*%
+%TO.N,BOT_ISOLATED*%
+D14*
+X8000Y6000D03*
+%TD*%
+%TO.N,NPTH_BOT*%
+D15*
+X12000Y6000D03*
+%TD*%
+M02*
+===FILE:blind_1_2.drl===
+M48
+;#@! TF.FileFunction,Plated,1,2,PTH,Blind
+;#@! TF.SameCoordinates,REG1
+INCH,TZ,00.0000
+T01C0.0200
+%
+G90
+G05
+T01
+X8000Y6000
+M30
+===FILE:buried_2_3.drl===
+M48
+;#@! TF.FileFunction,Plated,2,3,PTH,Buried
+;#@! TF.SameCoordinates,REG1
+INCH,TZ,00.0000
+T01C0.0200
+%
+G90
+G05
+T01
+X10000Y6000
+M30
+===FILE:f_cu.gtl===
+%FSLAX24Y24*%
+%MOIN*%
+%TF.FileFunction,Copper,L1,Top*%
+%TF.FilePolarity,Positive*%
+%TF.SameCoordinates,REG1*%
+%AMHOLED_PAD*21,1,$1,$2,0,0,0*1,0,$3,0,0*%
+%TA.AperFunction,Conductor*%
+%ADD10C,0.0200*%
+%TA.AperFunction,SMDPad,CuDef*%
+%ADD11C,0.0400*%
+%ADD12HOLED_PAD,0.1000X0.1000X0.0400*%
+%ADD13O,0.1600X0.0800*%
+%ADD14C,0.0600*%
+%ADD15C,0.0800*%
+%TD.AperFunction*%
+%LPD*%
+%TO.C,U1*%
+%TO.P,U1,1*%
+%TO.N,ARC_NET*%
+D11*
+X3000Y2000D03*
+X2000Y3000D03*
+D10*
+G75*
+G03*
+X3000Y2000D02*
+X2000Y3000I-1000J0D01*
+G01*
+%TD*%
+%TO.N,POUR_NET*%
+G36*
+X5000Y1000D02*
+X9000Y1000D01*
+X9000Y4000D01*
+X5000Y4000D01*
+X5000Y1000D01*
+G37*
+%LPC*%
+G36*
+X6000Y2000D02*
+X8000Y2000D01*
+X8000Y3000D01*
+X6000Y3000D01*
+X6000Y2000D01*
+G37*
+%LPD*%
+%TD*%
+%TO.C,M1*%
+%TO.N,MACRO_NET*%
+D12*
+X11000Y2000D03*
+%TD*%
+%TO.N,SLOT_NET*%
+D13*
+X4500Y6000D03*
+%TD*%
+%TO.N,BLIND_NET*%
+D14*
+X8000Y6000D03*
+%TD*%
+%TO.N,NPTH_TOP*%
+D15*
+X12000Y6000D03*
+%TD*%
+M02*
+===FILE:in1_cu.g2===
+%FSLAX24Y24*%
+%MOIN*%
+%TF.FileFunction,Copper,L2,Inr*%
+%TF.FilePolarity,Positive*%
+%TF.SameCoordinates,REG1*%
+%ADD14C,0.0600*%
+%LPD*%
+%TO.N,IN1_PATCH*%
+G36*
+X3000Y5000D02*
+X6000Y5000D01*
+X6000Y7000D01*
+X3000Y7000D01*
+X3000Y5000D01*
+G37*
+%LPC*%
+G36*
+X3600Y5500D02*
+X5400Y5500D01*
+X5400Y6500D01*
+X3600Y6500D01*
+X3600Y5500D01*
+G37*
+%LPD*%
+%TD*%
+%TO.N,BLIND_NET*%
+D14*
+X8000Y6000D03*
+%TD*%
+%TO.N,BURIED_NET*%
+D14*
+X10000Y6000D03*
+%TD*%
+M02*
+===FILE:in2_cu.g3===
+%FSLAX24Y24*%
+%MOIN*%
+%TF.FileFunction,Copper,L3,Inr*%
+%TF.FilePolarity,Positive*%
+%TF.SameCoordinates,REG1*%
+%ADD14C,0.0600*%
+%LPD*%
+%TO.N,BURIED_NET*%
+D14*
+X10000Y6000D03*
+%TD*%
+M02*
+===FILE:manifest.json===
+{
+  "manifest_version": 1,
+  "unit": "in",
+  "copper_layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+  "files": [
+    {"path": "f_cu.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+    {"path": "in1_cu.g2", "role": "copper", "layer": "In1.Cu", "copper_index": 1},
+    {"path": "in2_cu.g3", "role": "copper", "layer": "In2.Cu", "copper_index": 2},
+    {"path": "b_cu.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 3},
+    {"path": "profile.gm1", "role": "profile"},
+    {"path": "pth.drl", "role": "drill", "plating": "plated", "span": [0, 3]},
+    {"path": "npth.drl", "role": "drill", "plating": "non_plated", "span": [0, 3]},
+    {"path": "blind_1_2.drl", "role": "drill", "plating": "plated", "span": [0, 1]},
+    {"path": "buried_2_3.drl", "role": "drill", "plating": "plated", "span": [1, 2]}
+  ]
+}
+===FILE:npth.drl===
+M48
+;#@! TF.FileFunction,NonPlated,1,4,NPTH
+;#@! TF.SameCoordinates,REG1
+INCH,TZ,00.0000
+T01C0.0400
+%
+G90
+G05
+T01
+X12000Y6000
+M30
+===FILE:profile.gm1===
+%FSLAX24Y24*%
+%MOIN*%
+%TF.FileFunction,Profile,NP*%
+%TF.SameCoordinates,REG1*%
+%ADD10C,0.0040*%
+D10*
+G01*
+X0Y0D02*
+X16000Y0D01*
+X16000Y8000D01*
+X0Y8000D01*
+X0Y0D01*
+X13000Y5000D02*
+X15000Y5000D01*
+X15000Y7000D01*
+X13000Y7000D01*
+X13000Y5000D01*
+M02*
+===FILE:pth.drl===
+M48
+;#@! TF.FileFunction,Plated,1,4,PTH
+;#@! TF.SameCoordinates,REG1
+INCH,TZ,00.0000
+T01C0.0320
+%
+G90
+G05
+T01
+X4000Y6000G85X5000Y6000
+M30

@@ -229,12 +229,14 @@ Shape make_hole_shape(const AllegroPadstack& ps, Vec2 pos_um, double pin_rot_deg
     return Shape::circle(pos_um, hw);
 }
 
-std::vector<Vec2> discretize_arc_um(Vec2 start, Vec2 end, Vec2 center, bool clockwise, InputBudget& budget) {
+std::vector<Vec2> discretize_arc_um(Vec2 start, Vec2 end, Vec2 center, bool clockwise, InputBudget& budget,
+                                    const std::string& ctx) {
     const double r = 0.5 * (norm(start - center) + norm(end - center));
-    if (!(r > kZeroGap)) return {start, end};
+    if (!std::isfinite(r) || !(r > kZeroGap)) return {start, end};
     const double a0 = std::atan2(start.y - center.y, start.x - center.x);
     const double a1 = std::atan2(end.y - center.y, end.x - center.x);
     double sweep = a1 - a0;
+    if (!std::isfinite(sweep)) return {start, end};
     if (clockwise) {
         while (sweep >= 0.0) sweep -= 2.0 * kPi;
         if (std::abs(sweep) < 1e-9) sweep = -2.0 * kPi;
@@ -243,7 +245,11 @@ std::vector<Vec2> discretize_arc_um(Vec2 start, Vec2 end, Vec2 center, bool cloc
         if (std::abs(sweep) < 1e-9) sweep = 2.0 * kPi;
     }
     const int steps = arc_chord_count(r, sweep, kArcChordErrorUm, 2);
-    budget.expand(static_cast<std::size_t>(steps) + 1u, 1u);
+    try {
+        budget.expand(static_cast<std::size_t>(steps) + 1u, 1u);
+    } catch (const std::exception& e) {
+        throw AllegroDecodeError{InputFact::Geometry, InputState::Unsupported, ctx, e.what()};
+    }
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(steps) + 1u);
     pts.push_back(start);
@@ -1027,6 +1033,10 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                 pl.antipad.offset_um = {static_cast<double>(aox) * dbu_to_um, static_cast<double>(aoy) * dbu_to_um};
 
                 if (poly_n > 0) {
+                    if (poly_n > pc.remaining() / 16u) {
+                        throw AllegroDecodeError{F::Geometry, S::Unknown, ps.name,
+                                                 "Truncated Allegro padstack polygon vertices"};
+                    }
                     charge_expand(poly_n, ps.name);
                     pl.regular.polygon_um.reserve(poly_n);
                     for (std::uint32_t k = 0; k < poly_n; ++k) {
@@ -1379,6 +1389,10 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                 throw AllegroDecodeError{F::Geometry, S::Unsupported, "shape:" + std::to_string(ent.id),
                                          "Unsupported Allegro shape role"};
             }
+            if (vcount > c.remaining() / 16u) {
+                throw AllegroDecodeError{F::Geometry, S::Unknown, "shape:" + std::to_string(ent.id),
+                                         "Truncated Allegro shape vertices"};
+            }
             charge_expand(vcount, "shape:" + std::to_string(ent.id));
 
             AllegroShape sh;
@@ -1405,6 +1419,10 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                 BinCursor vc = make_cursor(vent);
                 const std::uint32_t vnext = vc.u32();
                 const std::uint32_t vvcount = vc.u32();
+                if (vvcount > vc.remaining() / 16u) {
+                    throw AllegroDecodeError{F::Geometry, S::Unknown, "void:" + std::to_string(vent.id),
+                                             "Truncated Allegro shape void vertices"};
+                }
                 charge_expand(vvcount, "void:" + std::to_string(vent.id));
                 AllegroShapeVoid sv;
                 sv.object_id = vent.id;
@@ -1564,7 +1582,9 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                 seg.copper_layer = cl;
                 seg.width_um = static_cast<double>(w_dbu) * dbu_to_um;
                 seg.fixed = cline_fixed || (sent.flags & kAllegroFlagFixed) != 0;
+                bool geom_ok = true;
                 if (!to_src_pt(x0, y0, seg.start_um) || !to_src_pt(x1, y1, seg.end_um)) {
+                    geom_ok = false;
                     add_issue(F::Geometry, S::Unknown, "seg:" + std::to_string(sent.id), "Segment endpoint out of range");
                 }
                 if (sent.type == AllegroRecordType::ArcSeg) {
@@ -1573,6 +1593,7 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                     const std::int64_t cx_dbu = sc.i64();
                     const std::int64_t cy_dbu = sc.i64();
                     if (!to_src_pt(cx_dbu, cy_dbu, seg.center_um)) {
+                        geom_ok = false;
                         add_issue(F::Geometry, S::Unknown, "seg:" + std::to_string(sent.id), "Arc center out of range");
                     }
                 }
@@ -1580,7 +1601,7 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                     add_issue(F::Layers, S::Unknown, "seg:" + std::to_string(sent.id), "Track layer out of bounds");
                 } else if (!valid_positive_um(seg.width_um)) {
                     add_issue(F::Geometry, S::Unknown, "seg:" + std::to_string(sent.id), "Invalid track width");
-                } else if (board_net >= 0) {
+                } else if (board_net >= 0 && geom_ok) {
                     FixedWire fw;
                     fw.net = board_net;
                     fw.layer = cl;
@@ -1588,7 +1609,8 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                     if (seg.is_arc) {
                         const bool cw = rec.y_down ? !seg.clockwise : seg.clockwise;
                         fw.pts = discretize_arc_um(to_board_pt(seg.start_um), to_board_pt(seg.end_um),
-                                                   to_board_pt(seg.center_um), cw, budget);
+                                                   to_board_pt(seg.center_um), cw, budget,
+                                                   "seg:" + std::to_string(sent.id));
                     } else {
                         fw.pts = {to_board_pt(seg.start_um), to_board_pt(seg.end_um)};
                     }

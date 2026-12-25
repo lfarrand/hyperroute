@@ -1048,33 +1048,58 @@ struct BottleneckPoint {
     double width_um = 0.0;
 };
 
-BottleneckPoint locate_sliver_bottleneck(const GerberCopperIsland& isl, const ErodedIslandDecomp& coarse_dec,
-                                         int comp_a, int comp_b, double min_track_width_um) {
-    const double er_r = 0.5 * min_track_width_um;
-    const BoundaryEdgeIndex bidx(isl);
-    const auto& ea = coarse_dec.components[static_cast<std::size_t>(comp_a)];
-    const auto& eb = coarse_dec.components[static_cast<std::size_t>(comp_b)];
-
-    // Phase 2: build a fine BFS quadtree including eroded interior cells ONLY for islands
-    // that genuinely split, then run widest-path Dijkstra between comp_a and comp_b.
-    const ErodedIslandDecomp fine = decompose_island_eroded(isl, er_r, true);
+// Map each surviving fine leaf to its enclosing coarse component ID in O(N log N)
+// using the sorted coarse leaf array instead of per-leaf polygon scans.
+std::vector<int> map_fine_leaves_to_coarse_comp(const ErodedIslandDecomp& coarse_dec,
+                                                const ErodedIslandDecomp& fine) {
     const std::size_t nl = fine.leaves.size();
+    std::vector<int> comp(nl, -1);
+    if (coarse_dec.leaves.empty() || nl == 0) return comp;
+    std::int64_t max_step = 1;
+    for (const auto& cl : coarse_dec.leaves) max_step = std::max(max_step, cl.step);
 
-    auto leaf_center = [&](const QLeaf& lf) -> Vec2 {
-        return {fine.ox + (static_cast<double>(lf.ix0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell,
-                fine.oy + (static_cast<double>(lf.iy0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell};
-    };
-
-    std::vector<int> role(nl, 0);
     for (std::size_t i = 0; i < nl; ++i) {
-        if (!fine.leaves[i].surviving) continue;
-        const Vec2 c = leaf_center(fine.leaves[i]);
-        if (point_in_island_rings(c, ea.outer_um, ea.holes_um, ea.bbox_um)) role[i] = 1;
-        else if (point_in_island_rings(c, eb.outer_um, eb.holes_um, eb.bbox_um)) role[i] = 2;
+        const auto& fl = fine.leaves[i];
+        if (!fl.surviving) continue;
+        const double wx = fine.ox + (static_cast<double>(fl.ix0) + 0.5 * static_cast<double>(fl.step)) * fine.min_cell;
+        const double wy = fine.oy + (static_cast<double>(fl.iy0) + 0.5 * static_cast<double>(fl.step)) * fine.min_cell;
+        const double cx = (wx - coarse_dec.ox) / coarse_dec.min_cell;
+        const double cy = (wy - coarse_dec.oy) / coarse_dec.min_cell;
+        const std::int64_t min_ix = static_cast<std::int64_t>(std::floor(cx)) - max_step;
+        auto it = std::lower_bound(coarse_dec.leaves.begin(), coarse_dec.leaves.end(), min_ix,
+                                   [](const QLeaf& lf, std::int64_t v) { return lf.ix0 < v; });
+        for (; it != coarse_dec.leaves.end() && static_cast<double>(it->ix0) <= cx; ++it) {
+            if (cx < static_cast<double>(it->ix0 + it->step) &&
+                static_cast<double>(it->iy0) <= cy && cy < static_cast<double>(it->iy0 + it->step)) {
+                const std::size_t idx = static_cast<std::size_t>(it - coarse_dec.leaves.begin());
+                if (coarse_dec.leaves[idx].surviving) comp[i] = coarse_dec.leaf_comp[idx];
+                break;
+            }
+        }
     }
+    return comp;
+}
+
+struct SliverWidestTree {
+    std::vector<int> parent;
+    std::vector<int> goal_for_comp;
+};
+
+SliverWidestTree build_sliver_widest_tree(const ErodedIslandDecomp& fine, const std::vector<int>& fine_comp,
+                                          int comp_a, std::size_t num_comps,
+                                          const std::vector<std::uint8_t>& wanted_comp) {
+    const std::size_t nl = fine.leaves.size();
+    SliverWidestTree tree;
+    tree.parent.assign(nl, -1);
+    tree.goal_for_comp.assign(num_comps, -1);
+
+    std::size_t remaining_targets = 0;
+    for (std::size_t c = 0; c < num_comps; ++c) {
+        if (wanted_comp[c]) ++remaining_targets;
+    }
+    if (remaining_targets == 0 || nl == 0) return tree;
 
     std::vector<double> cap(nl, -1.0);
-    std::vector<int> parent(nl, -1);
     struct HeapEntry {
         double c;
         double local_d;
@@ -1087,35 +1112,53 @@ BottleneckPoint locate_sliver_bottleneck(const GerberCopperIsland& isl, const Er
     };
     std::priority_queue<HeapEntry> pq;
     for (std::size_t i = 0; i < nl; ++i) {
-        if (role[i] == 1) {
+        if (fine.leaves[i].surviving && fine_comp[i] == comp_a) {
             cap[i] = fine.leaves[i].dist_um;
             pq.push({cap[i], fine.leaves[i].dist_um, static_cast<int>(i)});
         }
     }
 
-    int goal = -1;
-    while (!pq.empty()) {
+    while (!pq.empty() && remaining_targets > 0) {
         const auto cur = pq.top();
         pq.pop();
         if (cur.c < cap[static_cast<std::size_t>(cur.u)] - 1e-12) continue;
-        if (role[static_cast<std::size_t>(cur.u)] == 2) {
-            goal = cur.u;
-            break;
+        const int fc = fine_comp[static_cast<std::size_t>(cur.u)];
+        if (fc >= 0 && static_cast<std::size_t>(fc) < num_comps && wanted_comp[static_cast<std::size_t>(fc)] &&
+            tree.goal_for_comp[static_cast<std::size_t>(fc)] < 0) {
+            tree.goal_for_comp[static_cast<std::size_t>(fc)] = cur.u;
+            if (--remaining_targets == 0) break;
         }
         for (int v : fine.adj[static_cast<std::size_t>(cur.u)]) {
             const double vd = fine.leaves[static_cast<std::size_t>(v)].dist_um;
             const double nc = std::min(cur.c, vd);
             if (nc > cap[static_cast<std::size_t>(v)] + 1e-12) {
                 cap[static_cast<std::size_t>(v)] = nc;
-                parent[static_cast<std::size_t>(v)] = cur.u;
+                tree.parent[static_cast<std::size_t>(v)] = cur.u;
                 pq.push({nc, vd, v});
             }
         }
     }
+    return tree;
+}
+
+BottleneckPoint locate_sliver_bottleneck(const BoundaryEdgeIndex& bidx, const ErodedIslandDecomp& coarse_dec,
+                                         const ErodedIslandDecomp& fine, const SliverWidestTree& tree,
+                                         int comp_a, int comp_b, double er_r) {
+    const auto& ea = coarse_dec.components[static_cast<std::size_t>(comp_a)];
+    const auto& eb = coarse_dec.components[static_cast<std::size_t>(comp_b)];
+
+    auto leaf_center = [&](const QLeaf& lf) -> Vec2 {
+        return {fine.ox + (static_cast<double>(lf.ix0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell,
+                fine.oy + (static_cast<double>(lf.iy0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell};
+    };
+
+    const int goal = (comp_b >= 0 && static_cast<std::size_t>(comp_b) < tree.goal_for_comp.size())
+                         ? tree.goal_for_comp[static_cast<std::size_t>(comp_b)]
+                         : -1;
 
     if (goal >= 0) {
         std::vector<int> path;
-        for (int u = goal; u >= 0; u = parent[static_cast<std::size_t>(u)]) path.push_back(u);
+        for (int u = goal; u >= 0; u = tree.parent[static_cast<std::size_t>(u)]) path.push_back(u);
         std::reverse(path.begin(), path.end());
         double min_d = std::numeric_limits<double>::infinity();
         for (int u : path) {
@@ -1715,14 +1758,27 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
         if (group_to_first_comp.size() < 2) continue;
 
         std::vector<std::pair<int, int>> group_comps(group_to_first_comp.begin(), group_to_first_comp.end());
+        // Phase 2: build the fine BFS quadtree and single-source widest-path tree ONCE per split island.
+        const BoundaryEdgeIndex bidx(res.islands[ii]);
+        const ErodedIslandDecomp fine = decompose_island_eroded(res.islands[ii], out.erosion_radius_um, true);
+        const std::vector<int> fine_comp = map_fine_leaves_to_coarse_comp(decomps[ii], fine);
+        const int ga = group_comps[0].first;
+        const int ca = group_comps[0].second;
+        std::vector<std::uint8_t> wanted_comp(decomps[ii].components.size(), 0u);
+        for (std::size_t k = 1; k < group_comps.size(); ++k) {
+            const int cb = group_comps[k].second;
+            if (cb >= 0 && static_cast<std::size_t>(cb) < wanted_comp.size()) {
+                wanted_comp[static_cast<std::size_t>(cb)] = 1u;
+            }
+        }
+        const SliverWidestTree tree =
+            build_sliver_widest_tree(fine, fine_comp, ca, decomps[ii].components.size(), wanted_comp);
         // Report one fragile_sliver_connection per disconnected eroded-group split on this island.
         for (std::size_t k = 1; k < group_comps.size(); ++k) {
-            const int ga = group_comps[0].first;
-            const int ca = group_comps[0].second;
             const int gb = group_comps[k].first;
             const int cb = group_comps[k].second;
-            const BottleneckPoint bn = locate_sliver_bottleneck(res.islands[ii], decomps[ii], ca, cb,
-                                                                out.min_track_width_um);
+            const BottleneckPoint bn = locate_sliver_bottleneck(bidx, decomps[ii], fine, tree, ca, cb,
+                                                                out.erosion_radius_um);
             // If fine widest-path verification proves width >= min_track_width_um, do not flag.
             if (bn.width_um >= out.min_track_width_um - 1e-2) continue;
             FabSliverFinding sf;

@@ -549,6 +549,7 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         return a < b;
     });
     std::size_t extra_splits = 0;
+    std::size_t pair_checks = 0;
     for (std::size_t oi = 0; oi < ns; ++oi) {
         const std::size_t i = seg_order[oi];
         const Vec2 a = raw_segs[i].a;
@@ -560,6 +561,10 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         for (std::size_t oj = oi + 1; oj < ns; ++oj) {
             const std::size_t j = seg_order[oj];
             if (raw_segs[j].bbox.x0 > max_x) break;
+            if (++pair_checks >= 4096) {
+                budget.expand(1, 1);
+                pair_checks = 0;
+            }
             if (raw_segs[i].bbox.y1 + kWeldEpsUm < raw_segs[j].bbox.y0 ||
                 raw_segs[j].bbox.y1 + kWeldEpsUm < raw_segs[i].bbox.y0)
                 continue;
@@ -1142,12 +1147,13 @@ public:
 
     bool eval(double& out) {
         skip_ws();
-        if (!parse_add(out)) return false;
+        if (!parse_add(out, 0)) return false;
         skip_ws();
         return pos_ == text_.size() && std::isfinite(out);
     }
 
 private:
+    static constexpr int kMaxDepth = 64;
     std::string_view text_;
     const std::map<int, double>& vars_;
     std::size_t pos_ = 0;
@@ -1156,8 +1162,9 @@ private:
         while (pos_ < text_.size() && std::isspace(static_cast<unsigned char>(text_[pos_]))) ++pos_;
     }
 
-    bool parse_add(double& out) {
-        if (!parse_mul(out)) return false;
+    bool parse_add(double& out, int depth) {
+        if (depth > kMaxDepth) return false;
+        if (!parse_mul(out, depth + 1)) return false;
         for (;;) {
             skip_ws();
             if (pos_ >= text_.size()) break;
@@ -1165,14 +1172,15 @@ private:
             if (c != '+' && c != '-') break;
             ++pos_;
             double rhs = 0.0;
-            if (!parse_mul(rhs)) return false;
+            if (!parse_mul(rhs, depth + 1)) return false;
             out = (c == '+') ? (out + rhs) : (out - rhs);
         }
         return true;
     }
 
-    bool parse_mul(double& out) {
-        if (!parse_unary(out)) return false;
+    bool parse_mul(double& out, int depth) {
+        if (depth > kMaxDepth) return false;
+        if (!parse_unary(out, depth + 1)) return false;
         for (;;) {
             skip_ws();
             if (pos_ >= text_.size()) break;
@@ -1180,7 +1188,7 @@ private:
             if (c != 'x' && c != 'X' && c != '*' && c != '/') break;
             ++pos_;
             double rhs = 0.0;
-            if (!parse_unary(rhs)) return false;
+            if (!parse_unary(rhs, depth + 1)) return false;
             if (c == '/') {
                 if (rhs == 0.0) return false;
                 out /= rhs;
@@ -1191,27 +1199,29 @@ private:
         return true;
     }
 
-    bool parse_unary(double& out) {
+    bool parse_unary(double& out, int depth) {
+        if (depth > kMaxDepth) return false;
         skip_ws();
         if (pos_ < text_.size() && text_[pos_] == '+') {
             ++pos_;
-            return parse_unary(out);
+            return parse_unary(out, depth + 1);
         }
         if (pos_ < text_.size() && text_[pos_] == '-') {
             ++pos_;
-            if (!parse_unary(out)) return false;
+            if (!parse_unary(out, depth + 1)) return false;
             out = -out;
             return true;
         }
-        return parse_primary(out);
+        return parse_primary(out, depth + 1);
     }
 
-    bool parse_primary(double& out) {
+    bool parse_primary(double& out, int depth) {
+        if (depth > kMaxDepth) return false;
         skip_ws();
         if (pos_ >= text_.size()) return false;
         if (text_[pos_] == '(') {
             ++pos_;
-            if (!parse_add(out)) return false;
+            if (!parse_add(out, depth + 1)) return false;
             skip_ws();
             if (pos_ >= text_.size() || text_[pos_] != ')') return false;
             ++pos_;
@@ -1348,6 +1358,7 @@ std::vector<Shape> instantiate_macro(const MacroDef& macro, const std::vector<do
         } else if (code == 4 && p.size() >= 5) {
             // Outline: exposure, n_verts, x0, y0, ..., xn, yn, rot
             const bool expose = p[0] != 0.0;
+            if (!std::isfinite(p[1]) || p[1] < 3.0 || p[1] > 4096.0) continue;
             const int nverts = static_cast<int>(std::llround(p[1]));
             if (nverts < 3 || p.size() < static_cast<std::size_t>(2 + 2 * (nverts + 1) + 1)) continue;
             budget.expand(static_cast<std::size_t>(nverts), 1);
@@ -1360,6 +1371,7 @@ std::vector<Shape> instantiate_macro(const MacroDef& macro, const std::vector<do
         } else if (code == 5 && p.size() >= 6) {
             // Regular polygon: exposure, n_verts, cx, cy, outer_dia, rot
             const bool expose = p[0] != 0.0;
+            if (!std::isfinite(p[1]) || p[1] < 3.0 || p[1] > 4096.0) continue;
             const int nverts = static_cast<int>(std::llround(p[1]));
             const Vec2 c{p[2], p[3]};
             const double r = p[4] * 0.5;
@@ -1497,6 +1509,7 @@ std::vector<Shape> aperture_flash_shapes(const Aperture& ap, double scale, Mirro
             break;
         }
         case Aperture::Kind::Polygon: {
+            if (!std::isfinite(ap.d2) || ap.d2 < 3.0 || ap.d2 > 4096.0) return {};
             const int nv = static_cast<int>(std::llround(ap.d2));
             if (ap.d1 <= 0.0 || nv < 3) return {};
             const double r = ap.d1 * 0.5;
@@ -1533,9 +1546,10 @@ ArcSpec resolve_gerber_arc(Vec2 p0, Vec2 p1, double i_off, double j_off, bool cc
     if (multi_quadrant) {
         spec.center = {p0.x + i_off, p0.y + j_off};
         spec.radius = norm(p0 - spec.center);
-        if (spec.radius <= kWeldEpsUm) return spec;
+        if (!std::isfinite(spec.radius) || spec.radius <= kWeldEpsUm) return spec;
         spec.start_angle = std::atan2(p0.y - spec.center.y, p0.x - spec.center.x);
         const double end_angle = std::atan2(p1.y - spec.center.y, p1.x - spec.center.x);
+        if (!std::isfinite(spec.start_angle) || !std::isfinite(end_angle)) return spec;
         if (norm(p1 - p0) <= kWeldEpsUm) {
             spec.sweep = ccw ? kTwoPi : -kTwoPi;
         } else if (ccw) {
@@ -1547,7 +1561,7 @@ ArcSpec resolve_gerber_arc(Vec2 p0, Vec2 p1, double i_off, double j_off, bool cc
             while (da >= -1e-12) da -= kTwoPi;
             spec.sweep = da;
         }
-        spec.valid = true;
+        spec.valid = std::isfinite(spec.sweep);
         return spec;
     }
 
@@ -1877,11 +1891,19 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
 
     const auto& obj = root.obj_val;
 
+    constexpr int kMaxGerberCopperLayers = 256;
+    auto parse_bounded_int = [](double v, int lo, int hi, const char* msg) -> int {
+        if (!std::isfinite(v) || v < static_cast<double>(lo) || v > static_cast<double>(hi))
+            throw std::invalid_argument(msg);
+        return static_cast<int>(std::llround(v));
+    };
+
     // Versioned explicit manifest mode.
     if (auto it_ver = obj.find("manifest_version"); it_ver != obj.end()) {
         if (it_ver->second.kind != JsonValue::Kind::Number)
             throw std::invalid_argument("input.geometry: manifest_version must be a number");
-        spec.manifest_version = static_cast<unsigned>(std::llround(it_ver->second.num_val));
+        spec.manifest_version = static_cast<unsigned>(
+            parse_bounded_int(it_ver->second.num_val, 0, 1000, "input.geometry: unsupported manifest_version"));
         if (spec.manifest_version != 1)
             throw std::invalid_argument("input.geometry: unsupported manifest_version");
 
@@ -1932,7 +1954,8 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
                 if (auto l = fo.find("layer"); l != fo.end() && l->second.kind == JsonValue::Kind::String)
                     mf.name = l->second.str_val;
                 if (auto ci = fo.find("copper_index"); ci != fo.end() && ci->second.kind == JsonValue::Kind::Number)
-                    mf.copper_index = static_cast<int>(std::llround(ci->second.num_val));
+                    mf.copper_index = parse_bounded_int(ci->second.num_val, -1, kMaxGerberCopperLayers - 1,
+                                                        "preflight.stack: copper_index out of range");
                 if (mf.role == GerberFileRole::Copper && mf.copper_index < 0 && !mf.name.empty()) {
                     for (std::size_t idx = 0; idx < spec.copper_layer_names.size(); ++idx)
                         if (spec.copper_layer_names[idx] == mf.name) mf.copper_index = static_cast<int>(idx);
@@ -1947,8 +1970,10 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
                     sp != fo.end() && sp->second.kind == JsonValue::Kind::Array && sp->second.arr_val.size() == 2 &&
                     sp->second.arr_val[0].kind == JsonValue::Kind::Number &&
                     sp->second.arr_val[1].kind == JsonValue::Kind::Number) {
-                    const int a = static_cast<int>(std::llround(sp->second.arr_val[0].num_val));
-                    const int b = static_cast<int>(std::llround(sp->second.arr_val[1].num_val));
+                    const int a = parse_bounded_int(sp->second.arr_val[0].num_val, -1, kMaxGerberCopperLayers - 1,
+                                                    "input.spans: manifest drill span out of range");
+                    const int b = parse_bounded_int(sp->second.arr_val[1].num_val, -1, kMaxGerberCopperLayers - 1,
+                                                    "input.spans: manifest drill span out of range");
                     mf.span_from = std::min(a, b);
                     mf.span_to = std::max(a, b);
                 }
@@ -1991,7 +2016,8 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
     if (auto it_gs = obj.find("GeneralSpecs"); it_gs != obj.end() && it_gs->second.kind == JsonValue::Kind::Object) {
         const auto& gs = it_gs->second.obj_val;
         if (auto ln = gs.find("LayerNumber"); ln != gs.end() && ln->second.kind == JsonValue::Kind::Number)
-            spec.copper_layer_count = static_cast<int>(std::llround(ln->second.num_val));
+            spec.copper_layer_count = parse_bounded_int(ln->second.num_val, 0, kMaxGerberCopperLayers,
+                                                        "preflight.stack: LayerNumber out of range");
         if (auto sz = gs.find("Size"); sz != gs.end() && sz->second.kind == JsonValue::Kind::Object) {
             const auto& so = sz->second.obj_val;
             auto ix = so.find("X"), iy = so.find("Y");
@@ -2270,7 +2296,9 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
             while (!body.empty() && (body.back() == '*' || std::isspace(static_cast<unsigned char>(body.back()))))
                 body.pop_back();
 
-            if (cmd2 == "FS" && body.size() >= 10) {
+            if (cmd2 == "FS") {
+                if (body.size() < 10)
+                    throw std::invalid_argument("input.units: malformed Gerber %FS command");
                 // %FSLA...% or %FSTA...%
                 const char zs = body[2];
                 const char mode = body[3];
@@ -2322,7 +2350,7 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
                 rot_deg = deg;
             } else if (cmd2 == "LS" && body.size() >= 3) {
                 double sc = 0.0;
-                if (!parse_double_strict(body.substr(2), sc) || sc <= 0.0)
+                if (!parse_double_strict(body.substr(2), sc) || sc <= 0.0 || sc > 1e6)
                     throw std::invalid_argument("input.geometry: invalid %LS scale");
                 scale = sc;
             } else if (cmd2 == "TF" && body.size() >= 3) {
@@ -2425,23 +2453,43 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
                 if (tname == "C" && !params.empty()) {
                     ap.kind = Aperture::Kind::Circle;
                     ap.d1 = snap_um(params[0] * unit_um);
-                    if (params.size() >= 2) ap.hole_dia = snap_um(params[1] * unit_um);
+                    check_coord_um(ap.d1);
+                    if (params.size() >= 2) {
+                        ap.hole_dia = snap_um(params[1] * unit_um);
+                        check_coord_um(ap.hole_dia);
+                    }
                 } else if (tname == "R" && params.size() >= 2) {
                     ap.kind = Aperture::Kind::Rect;
                     ap.d1 = snap_um(params[0] * unit_um);
                     ap.d2 = snap_um(params[1] * unit_um);
-                    if (params.size() >= 3) ap.hole_dia = snap_um(params[2] * unit_um);
+                    check_coord_um(ap.d1);
+                    check_coord_um(ap.d2);
+                    if (params.size() >= 3) {
+                        ap.hole_dia = snap_um(params[2] * unit_um);
+                        check_coord_um(ap.hole_dia);
+                    }
                 } else if (tname == "O" && params.size() >= 2) {
                     ap.kind = Aperture::Kind::Obround;
                     ap.d1 = snap_um(params[0] * unit_um);
                     ap.d2 = snap_um(params[1] * unit_um);
-                    if (params.size() >= 3) ap.hole_dia = snap_um(params[2] * unit_um);
+                    check_coord_um(ap.d1);
+                    check_coord_um(ap.d2);
+                    if (params.size() >= 3) {
+                        ap.hole_dia = snap_um(params[2] * unit_um);
+                        check_coord_um(ap.hole_dia);
+                    }
                 } else if (tname == "P" && params.size() >= 2) {
                     ap.kind = Aperture::Kind::Polygon;
                     ap.d1 = snap_um(params[0] * unit_um);
+                    check_coord_um(ap.d1);
+                    if (!std::isfinite(params[1]) || params[1] < 3.0 || params[1] > 4096.0)
+                        throw std::invalid_argument("input.geometry: polygon aperture vertex count out of range");
                     ap.d2 = params[1];
                     if (params.size() >= 3) ap.rot_deg = params[2];
-                    if (params.size() >= 4) ap.hole_dia = snap_um(params[3] * unit_um);
+                    if (params.size() >= 4) {
+                        ap.hole_dia = snap_um(params[3] * unit_um);
+                        check_coord_um(ap.hole_dia);
+                    }
                 } else if (auto it_m = macros.find(tname); it_m != macros.end()) {
                     ap.kind = Aperture::Kind::Macro;
                     ap.macro_shapes = instantiate_macro(it_m->second, params, unit_um, budget);
@@ -2562,12 +2610,15 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
             if (in_region) {
                 if (region_pts.empty()) region_pts.push_back(cur_pos);
                 if (interp == Interp::Linear) {
+                    budget.expand(1, 1);
                     region_pts.push_back(target);
                 } else {
                     if (arc.valid) {
                         auto pts = sample_arc_points(arc, cur_pos, target);
+                        budget.expand(pts.size(), 1);
                         for (std::size_t k = 1; k < pts.size(); ++k) region_pts.push_back(pts[k]);
                     } else {
+                        budget.expand(1, 1);
                         region_pts.push_back(target);
                     }
                 }
@@ -2783,6 +2834,8 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                 if (colon != std::string::npos) {
                     int id = 0, dd = 0;
                     if (parse_int_strict(fmt.substr(0, colon), id) && parse_int_strict(fmt.substr(colon + 1), dd)) {
+                        if (id < 1 || id > 6 || dd < 1 || dd > 6)
+                            throw std::invalid_argument("input.units: out-of-range Excellon FILE_FORMAT");
                         int_digits = id;
                         dec_digits = dd;
                         has_explicit_format = true;
@@ -2969,11 +3022,42 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text, std::
         throw std::invalid_argument("input.geometry: invalid supplement JSON: " + err);
     const auto& obj = root.obj_val;
 
+    auto req_num = [](const std::map<std::string, JsonValue>& m, const char* key) -> double {
+        auto it = m.find(key);
+        if (it == m.end() || it->second.kind != JsonValue::Kind::Number || !std::isfinite(it->second.num_val))
+            throw std::invalid_argument(std::string("input.geometry: supplement missing numeric field '") + key + "'");
+        return it->second.num_val;
+    };
+    auto req_str = [](const std::map<std::string, JsonValue>& m, const char* key) -> const std::string& {
+        auto it = m.find(key);
+        if (it == m.end() || it->second.kind != JsonValue::Kind::String)
+            throw std::invalid_argument(std::string("input.geometry: supplement missing string field '") + key + "'");
+        return it->second.str_val;
+    };
+    auto req_arr = [](const std::map<std::string, JsonValue>& m, const char* key) -> const std::vector<JsonValue>& {
+        auto it = m.find(key);
+        if (it == m.end() || it->second.kind != JsonValue::Kind::Array)
+            throw std::invalid_argument(std::string("input.geometry: supplement missing array field '") + key + "'");
+        return it->second.arr_val;
+    };
+    auto req_val = [](const std::map<std::string, JsonValue>& m, const char* key) -> const JsonValue& {
+        auto it = m.find(key);
+        if (it == m.end())
+            throw std::invalid_argument(std::string("input.geometry: supplement missing field '") + key + "'");
+        return it->second;
+    };
+    auto bounded_int = [](double v, int lo, int hi, const char* msg) -> int {
+        if (!std::isfinite(v) || v < static_cast<double>(lo) || v > static_cast<double>(hi))
+            throw std::invalid_argument(msg);
+        return static_cast<int>(std::llround(v));
+    };
+
     if (auto it = obj.find("version"); it != obj.end() && it->second.kind == JsonValue::Kind::Number)
-        sup.version = static_cast<unsigned>(std::llround(it->second.num_val));
+        sup.version = static_cast<unsigned>(
+            bounded_int(it->second.num_val, 0, 1000, "input.geometry: unsupported supplement version"));
     if (sup.version != 1) throw std::invalid_argument("input.geometry: unsupported supplement version");
 
-    auto parse_shape = [](const JsonValue& sv) -> Shape {
+    auto parse_shape = [&](const JsonValue& sv) -> Shape {
         if (sv.kind != JsonValue::Kind::Object)
             throw std::invalid_argument("input.geometry: shape must be an object");
         const auto& so = sv.obj_val;
@@ -2982,26 +3066,30 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text, std::
             throw std::invalid_argument("input.geometry: shape missing kind");
         const std::string k = to_upper(it_k->second.str_val);
         if (k == "CIRCLE") {
-            const double x = so.at("x_um").num_val;
-            const double y = so.at("y_um").num_val;
-            const double r = so.at("r_um").num_val;
+            const double x = req_num(so, "x_um");
+            const double y = req_num(so, "y_um");
+            const double r = req_num(so, "r_um");
             check_point_um({x, y});
             check_coord_um(r);
             return Shape::circle(snap_vec({x, y}), snap_um(r));
         }
         if (k == "RECT") {
-            const double x0 = so.at("x0_um").num_val;
-            const double y0 = so.at("y0_um").num_val;
-            const double x1 = so.at("x1_um").num_val;
-            const double y1 = so.at("y1_um").num_val;
+            const double x0 = req_num(so, "x0_um");
+            const double y0 = req_num(so, "y0_um");
+            const double x1 = req_num(so, "x1_um");
+            const double y1 = req_num(so, "y1_um");
             check_point_um({x0, y0});
             check_point_um({x1, y1});
             return Shape::rect(snap_um(x0), snap_um(y0), snap_um(x1), snap_um(y1));
         }
         if (k == "POLYGON") {
             std::vector<Vec2> pts;
-            for (const auto& pv : so.at("pts_um").arr_val) {
-                const Vec2 p = snap_vec({pv.arr_val.at(0).num_val, pv.arr_val.at(1).num_val});
+            for (const auto& pv : req_arr(so, "pts_um")) {
+                if (pv.kind != JsonValue::Kind::Array || pv.arr_val.size() < 2 ||
+                    pv.arr_val[0].kind != JsonValue::Kind::Number ||
+                    pv.arr_val[1].kind != JsonValue::Kind::Number)
+                    throw std::invalid_argument("input.geometry: invalid polygon vertex in supplement");
+                const Vec2 p = snap_vec({pv.arr_val[0].num_val, pv.arr_val[1].num_val});
                 check_point_um(p);
                 pts.push_back(p);
             }
@@ -3012,38 +3100,52 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text, std::
 
     if (auto it = obj.find("terminals"); it != obj.end() && it->second.kind == JsonValue::Kind::Array) {
         for (const auto& tv : it->second.arr_val) {
+            if (tv.kind != JsonValue::Kind::Object)
+                throw std::invalid_argument("input.geometry: terminal entry must be an object");
             const auto& to = tv.obj_val;
             GerberDesignSupplement::Terminal term;
-            term.component = to.at("component").str_val;
-            term.pin = to.at("pin").str_val;
+            term.component = req_str(to, "component");
+            term.pin = req_str(to, "pin");
             if (auto itn = to.find("net"); itn != to.end() && itn->second.kind == JsonValue::Kind::String)
                 term.net = itn->second.str_val;
             if (auto id = to.find("source_id"); id != to.end() && id->second.kind == JsonValue::Kind::String)
                 term.source_id = id->second.str_val;
-            term.pos_um = snap_vec({to.at("x_um").num_val, to.at("y_um").num_val});
+            term.pos_um = snap_vec({req_num(to, "x_um"), req_num(to, "y_um")});
             check_point_um(term.pos_um);
             if (auto itl = to.find("layers"); itl != to.end() && itl->second.kind == JsonValue::Kind::Array) {
-                for (const auto& lv : itl->second.arr_val) term.layers.push_back(lv.str_val);
+                for (const auto& lv : itl->second.arr_val) {
+                    if (lv.kind != JsonValue::Kind::String)
+                        throw std::invalid_argument("input.geometry: terminal layer must be a string");
+                    term.layers.push_back(lv.str_val);
+                }
             }
             if (auto itc = to.find("copper"); itc != to.end() && itc->second.kind == JsonValue::Kind::Array) {
                 for (const auto& cv : itc->second.arr_val) {
+                    if (cv.kind != JsonValue::Kind::Object)
+                        throw std::invalid_argument("input.geometry: terminal copper entry must be an object");
                     const auto& co = cv.obj_val;
                     int lidx = -1;
                     if (auto il = co.find("layer_index"); il != co.end() && il->second.kind == JsonValue::Kind::Number)
-                        lidx = static_cast<int>(std::llround(il->second.num_val));
-                    term.copper.push_back({lidx, parse_shape(co.at("shape"))});
+                        lidx = bounded_int(il->second.num_val, -1, 255, "input.geometry: copper layer_index out of range");
+                    term.copper.push_back({lidx, parse_shape(req_val(co, "shape"))});
                 }
             } else if (auto it_sz = to.find("size_um");
                        it_sz != to.end() && it_sz->second.kind == JsonValue::Kind::Array &&
-                       it_sz->second.arr_val.size() == 2) {
+                       it_sz->second.arr_val.size() == 2 &&
+                       it_sz->second.arr_val[0].kind == JsonValue::Kind::Number &&
+                       it_sz->second.arr_val[1].kind == JsonValue::Kind::Number) {
                 const double w = snap_um(it_sz->second.arr_val[0].num_val);
                 const double h = snap_um(it_sz->second.arr_val[1].num_val);
+                check_coord_um(w);
+                check_coord_um(h);
                 term.copper.push_back(
                     {-1, Shape::rect(term.pos_um.x - w * 0.5, term.pos_um.y - h * 0.5, term.pos_um.x + w * 0.5,
                                      term.pos_um.y + h * 0.5)});
             }
-            if (auto itd = to.find("drill_um"); itd != to.end() && itd->second.kind == JsonValue::Kind::Number)
+            if (auto itd = to.find("drill_um"); itd != to.end() && itd->second.kind == JsonValue::Kind::Number) {
                 term.drill_um = snap_um(itd->second.num_val);
+                check_coord_um(term.drill_um);
+            }
             if (auto itp = to.find("plated"); itp != to.end() && itp->second.kind == JsonValue::Kind::Bool)
                 term.plated = itp->second.bool_val;
             sup.terminals.push_back(std::move(term));
@@ -3052,16 +3154,26 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text, std::
 
     if (auto it = obj.find("nets"); it != obj.end() && it->second.kind == JsonValue::Kind::Array) {
         for (const auto& nv : it->second.arr_val) {
+            if (nv.kind != JsonValue::Kind::Object)
+                throw std::invalid_argument("input.geometry: net entry must be an object");
             const auto& no = nv.obj_val;
             GerberDesignSupplement::NetRule nr;
-            nr.name = no.at("name").str_val;
+            nr.name = req_str(no, "name");
             if (auto itt = no.find("terminals"); itt != no.end() && itt->second.kind == JsonValue::Kind::Array) {
-                for (const auto& t : itt->second.arr_val) nr.terminals.push_back(t.str_val);
+                for (const auto& t : itt->second.arr_val) {
+                    if (t.kind != JsonValue::Kind::String)
+                        throw std::invalid_argument("input.geometry: net terminal must be a string");
+                    nr.terminals.push_back(t.str_val);
+                }
             }
-            if (auto itw = no.find("width_um"); itw != no.end() && itw->second.kind == JsonValue::Kind::Number)
+            if (auto itw = no.find("width_um"); itw != no.end() && itw->second.kind == JsonValue::Kind::Number) {
                 nr.width_um = snap_um(itw->second.num_val);
-            if (auto itc = no.find("clearance_um"); itc != no.end() && itc->second.kind == JsonValue::Kind::Number)
+                check_coord_um(nr.width_um);
+            }
+            if (auto itc = no.find("clearance_um"); itc != no.end() && itc->second.kind == JsonValue::Kind::Number) {
                 nr.clearance_um = snap_um(itc->second.num_val);
+                check_coord_um(nr.clearance_um);
+            }
             if (auto itcl = no.find("class"); itcl != no.end() && itcl->second.kind == JsonValue::Kind::String)
                 nr.class_name = itcl->second.str_val;
             if (auto itv = no.find("via"); itv != no.end() && itv->second.kind == JsonValue::Kind::String)
@@ -3073,6 +3185,8 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text, std::
     if (auto it = obj.find("keepouts"); it != obj.end() && it->second.kind == JsonValue::Kind::Array) {
         sup.keepouts_supplied = true;
         for (const auto& kv : it->second.arr_val) {
+            if (kv.kind != JsonValue::Kind::Object)
+                throw std::invalid_argument("input.geometry: keepout entry must be an object");
             const auto& ko = kv.obj_val;
             GerberDesignSupplement::KeepoutSpec ks;
             if (auto itk = ko.find("kind"); itk != ko.end() && itk->second.kind == JsonValue::Kind::String) {
@@ -3085,9 +3199,11 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text, std::
                 ks.layer = itl->second.str_val;
             if (auto itn = ko.find("name"); itn != ko.end() && itn->second.kind == JsonValue::Kind::String)
                 ks.name = itn->second.str_val;
-            if (auto itc = ko.find("clearance_um"); itc != ko.end() && itc->second.kind == JsonValue::Kind::Number)
+            if (auto itc = ko.find("clearance_um"); itc != ko.end() && itc->second.kind == JsonValue::Kind::Number) {
                 ks.clearance_um = snap_um(itc->second.num_val);
-            ks.shape = parse_shape(ko.at("shape"));
+                check_coord_um(ks.clearance_um);
+            }
+            ks.shape = parse_shape(req_val(ko, "shape"));
             sup.keepouts.push_back(std::move(ks));
         }
     }
@@ -3097,25 +3213,37 @@ GerberDesignSupplement parse_gerber_supplement(std::string_view json_text, std::
     if (auto it = obj.find("rules"); it != obj.end() && it->second.kind == JsonValue::Kind::Object) {
         const auto& ro = it->second.obj_val;
         sup.rules.supplied = true;
-        if (auto w = ro.find("default_width_um"); w != ro.end() && w->second.kind == JsonValue::Kind::Number)
+        if (auto w = ro.find("default_width_um"); w != ro.end() && w->second.kind == JsonValue::Kind::Number) {
             sup.rules.default_width_um = snap_um(w->second.num_val);
-        if (auto c = ro.find("default_clearance_um"); c != ro.end() && c->second.kind == JsonValue::Kind::Number)
+            check_coord_um(sup.rules.default_width_um);
+        }
+        if (auto c = ro.find("default_clearance_um"); c != ro.end() && c->second.kind == JsonValue::Kind::Number) {
             sup.rules.default_clearance_um = snap_um(c->second.num_val);
-        if (auto e = ro.find("edge_clearance_um"); e != ro.end() && e->second.kind == JsonValue::Kind::Number)
+            check_coord_um(sup.rules.default_clearance_um);
+        }
+        if (auto e = ro.find("edge_clearance_um"); e != ro.end() && e->second.kind == JsonValue::Kind::Number) {
             sup.rules.edge_clearance_um = snap_um(e->second.num_val);
-        if (auto h = ro.find("hole_clearance_um"); h != ro.end() && h->second.kind == JsonValue::Kind::Number)
+            check_coord_um(sup.rules.edge_clearance_um);
+        }
+        if (auto h = ro.find("hole_clearance_um"); h != ro.end() && h->second.kind == JsonValue::Kind::Number) {
             sup.rules.hole_clearance_um = snap_um(h->second.num_val);
+            check_coord_um(sup.rules.hole_clearance_um);
+        }
         if (auto itv = ro.find("vias"); itv != ro.end() && itv->second.kind == JsonValue::Kind::Array) {
             for (const auto& vv : itv->second.arr_val) {
+                if (vv.kind != JsonValue::Kind::Object)
+                    throw std::invalid_argument("input.geometry: via entry must be an object");
                 const auto& vo = vv.obj_val;
                 GerberDesignSupplement::ViaSpec vs;
-                vs.name = vo.at("name").str_val;
-                vs.diameter_um = snap_um(vo.at("diameter_um").num_val);
-                vs.drill_um = snap_um(vo.at("drill_um").num_val);
+                vs.name = req_str(vo, "name");
+                vs.diameter_um = snap_um(req_num(vo, "diameter_um"));
+                vs.drill_um = snap_um(req_num(vo, "drill_um"));
+                check_coord_um(vs.diameter_um);
+                check_coord_um(vs.drill_um);
                 if (auto sf = vo.find("layer_from"); sf != vo.end() && sf->second.kind == JsonValue::Kind::Number)
-                    vs.layer_from = static_cast<int>(std::llround(sf->second.num_val));
+                    vs.layer_from = bounded_int(sf->second.num_val, -1, 255, "input.spans: via layer_from out of range");
                 if (auto st = vo.find("layer_to"); st != vo.end() && st->second.kind == JsonValue::Kind::Number)
-                    vs.layer_to = static_cast<int>(std::llround(st->second.num_val));
+                    vs.layer_to = bounded_int(st->second.num_val, -1, 255, "input.spans: via layer_to out of range");
                 sup.rules.vias.push_back(std::move(vs));
             }
         }
