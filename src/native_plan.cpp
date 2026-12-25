@@ -432,6 +432,8 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
         return open_nets.count(ctx.board.net_index(pair.net_p)) || open_nets.count(ctx.board.net_index(pair.net_n));
     });
     DiffPairRouteOptions opt;
+    opt.routing_board = &ctx.board;
+    opt.routing_options = &ctx.options;
     opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;
     opt.static_margin_um = std::max(opt.static_margin_um, ctx.options.clearance_margin_um);
     auto routed = route_diff_pairs(pcb, {pairs.begin(), connected}, inputs.rules, opt);
@@ -642,6 +644,76 @@ bool needs_native_board(const RoutingPlan& plan) {
         return s.kind == PlanStageKind::DiffPairs || s.kind == PlanStageKind::LengthMatch ||
                (cleanup && cleanup->teardrops);
     });
+}
+
+void match_rule_areas(Board& board, const KiCadPcb& pcb) {
+    const auto layers = pcb.copper_layer_names();
+    if (layers.size() != board.layers.size()) return;
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+        const auto* layer = pcb.find_layer(layers[i]);
+        if (board.layers[i].name != layers[i] && (!layer || layer->user_name != board.layers[i].name)) return;
+    }
+    // Match in KiCad's integer nanometres. Do not snap a rounded DSN export to
+    // a nearby native outline. Keep the vertex order and every window.
+    using Ring = std::vector<std::pair<double, double>>;
+    using Rings = std::vector<Ring>;
+    auto rings = [](const Shape& shape, double y_sign) {
+        Rings out;
+        auto append = [&](const Shape& polygon) {
+            if (polygon.kind != Shape::Kind::Polygon || polygon.pts.size() < 3) return false;
+            auto& ring = out.emplace_back();
+            for (const Vec2 p : polygon.pts) {
+                const double x = p.x * 1000, y = p.y * y_sign * 1000;
+                if (std::abs(x - std::round(x)) > 1e-6 || std::abs(y - std::round(y)) > 1e-6) return false;
+                ring.emplace_back(std::round(x), std::round(y));
+            }
+            return true;
+        };
+        if (!append(shape)) return Rings{};
+        for (const auto& hole : shape.holes)
+            if (!append(hole) || !hole.holes.empty()) return Rings{};
+        return out;
+    };
+    struct Match {
+        Keepout* copy = nullptr;
+        Keepout::Kind kind = Keepout::Kind::All;
+        int copies = 0, areas = 0;
+    };
+    std::map<std::pair<int, Rings>, Match> matches;
+    for (auto& ko : board.keepouts) {
+        if (ko.layer < 0 || ko.shape.kind != Shape::Kind::Polygon) continue;
+        auto key = rings(ko.shape, 1);
+        if (key.empty()) continue;
+        auto& m = matches[{ko.layer, std::move(key)}];
+        ++m.copies;
+        if (ko.source == Keepout::Source::DsnPolygon) m.copy = &ko;
+    }
+    for (const auto& z : pcb.zones) {
+        if (!z.is_keepout) continue;
+        const auto& node = pcb.root.items.at(z.top_level_index);
+        const auto* flags = node.find("keepout");
+        if (!flags) continue;
+        const auto* tr = flags->find("tracks");
+        const auto* vi = flags->find("vias");
+        if (!tr || !vi) continue;
+        const bool tracks = tr->atom_at(1) == "not_allowed", vias = vi->atom_at(1) == "not_allowed";
+        if ((!tracks && tr->atom_at(1) != "allowed") || (!vias && vi->atom_at(1) != "allowed")) continue;
+        if (!tracks && !vias) continue;
+        const auto key = rings(z.area(), -1);
+        for (const auto& layer : z.layers) {
+            const auto idx = std::find(layers.begin(), layers.end(), layer);
+            if (idx == layers.end()) continue;
+            auto it = matches.find({static_cast<int>(idx - layers.begin()), key});
+            if (it == matches.end()) continue;
+            auto& m = it->second;
+            ++m.areas;
+            m.kind = tracks && vias ? Keepout::Kind::All : tracks ? Keepout::Kind::Wire : Keepout::Kind::Via;
+        }
+    }
+    // A duplicate or conflicting restriction is ambiguous. Keep the DSN distance.
+    for (const auto& [key, m] : matches)
+        if (m.copies == 1 && m.areas == 1 && m.copy && m.copy->kind == m.kind)
+            m.copy->source = Keepout::Source::RuleArea;
 }
 
 namespace {

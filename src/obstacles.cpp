@@ -194,19 +194,8 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
     for (const auto& ko : b.keepouts) {
         if (ko.kind == Keepout::Kind::Mask && ko.claimable && !claimable_masks) continue;
         StaticItem it;
-        it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
-                  : ko.kind == Keepout::Kind::Wire ? StaticItem::Kind::WireKeepout
-                  : ko.kind == Keepout::Kind::Mask ? StaticItem::Kind::MaskKeepout
-                  : ko.allowed_net >= 0 ? StaticItem::Kind::FixedCopper
-                                                   : StaticItem::Kind::Keepout;
+        set_keepout(it, ko, b, opt);
         it.layer = ko.layer;
-        it.net = ko.allowed_net;
-        if (ko.kind == Keepout::Kind::Mask) {
-            it.mask_via_clearance = std::max(ko.via_clearance, ko.clearance) + opt.clearance_margin_um;
-            it.clearance = std::max(0.0, ko.clearance) + opt.clearance_margin_um;
-        } else if (it.net >= 0)
-            it.clearance = net_clearance(b, it.net, opt);
-        it.shape = ko.shape;
         it.name = ko.name;
         items.push_back(std::move(it));
     }
@@ -1051,15 +1040,15 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                 need = opt.edge_clearance_um;
                 break;
             case StaticItem::Kind::Keepout:
-                need = c;
+                need = s.rule_area ? s.clearance : c;
                 break;
             case StaticItem::Kind::WireKeepout:
                 if (via) return;
-                need = c;
+                need = s.rule_area ? s.clearance : c;
                 break;
             case StaticItem::Kind::ViaKeepout:
                 if (!via) return;
-                need = c;
+                need = s.rule_area ? s.clearance : c;
                 break;
             case StaticItem::Kind::MaskKeepout:
                 if (s.net == net && s.net >= 0) return;
@@ -1101,7 +1090,7 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
             std::ostringstream ss;
             ss << "clearance " << d << " um < " << need << " um";
             out.push_back({describe_static(b, ss.str(), net, s.net), net, s.net, shape.a});
-        } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
+        } else if (via && drill > 0 && !s.rule_area && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
                    s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout &&
                    dist_point_shape(shape.a, s.shape) < drill / 2 + std::max(opt.hole_clearance_um, s.pad_floor) - kTol) {
             out.push_back({describe_static(b, "via hole too close to copper", net, s.net), net, s.net, shape.a});

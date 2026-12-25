@@ -2756,7 +2756,7 @@ bool GridRouter::plan_no_terminal_pad_access() {
                             const StaticItem& it = items_[static_cast<std::size_t>(i)];
                             double need = c_stat;
                             if (it.kind == StaticItem::Kind::Edge) need = opt_.edge_clearance_um;
-                            else if (it.kind == StaticItem::Kind::MaskKeepout) need = it.clearance;
+                            else if (it.rule_area || it.kind == StaticItem::Kind::MaskKeepout) need = it.clearance;
                             else if (it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper)
                                 need = std::max(c_stat, it.clearance);
                             const double d = dist_point_shape(q, it.shape) - (w * 0.5 + need);
@@ -3036,6 +3036,12 @@ void GridRouter::build_static() {
     }
     for (const auto& it : items_) {
         double r = 0;
+        if (it.rule_area) {
+            // Via sites use their own copper diameter in build_via_classes().
+            if (it.kind != StaticItem::Kind::ViaKeepout)
+                stamp_wire_block(it.shape, it.layer, it.clearance + w_def_ / 2);
+            continue;
+        }
         switch (it.kind) {
             case StaticItem::Kind::Edge:
                 r = opt_.edge_clearance_um + w_def_ / 2;
@@ -3421,7 +3427,8 @@ void GridRouter::build_via_classes() {
             if (cell_owner(static_cell_[l * layer_cells + c]) != kCellFree) free2d[c] = 0;
     std::vector<const StaticItem*> masks;
     for (const auto& it : items_)
-        if (it.kind == StaticItem::Kind::MaskKeepout) masks.push_back(&it);
+        if (it.kind == StaticItem::Kind::MaskKeepout || (it.rule_area && it.kind != StaticItem::Kind::WireKeepout))
+            masks.push_back(&it);
     const bool has_exact_vias = !boxed_via_cells_.empty() || !fine_pitch_via_cells_.empty();
     detail::QueryScratch qs;
     for (auto& p : plans_) {
@@ -3641,7 +3648,7 @@ std::string GridRouter::terminal_blocker(Ctx& cx, int net, const Pad& pad, doubl
             if (it.kind != StaticItem::Kind::Keepout && it.kind != StaticItem::Kind::WireKeepout &&
                 it.kind != StaticItem::Kind::MaskKeepout)
                 return;
-            const double need = it.kind == StaticItem::Kind::MaskKeepout ? it.clearance + w / 2 : p.c + sx_ + w / 2;
+            const double need = (it.rule_area || it.kind == StaticItem::Kind::MaskKeepout) ? it.clearance + w / 2 : p.c + sx_ + w / 2;
             const Box& ib = index_.box(i);
             if (ib.x1 < pt.x - need || ib.x0 > pt.x + need || ib.y1 < pt.y - need || ib.y0 > pt.y + need) return;
             if (segment_closer_than(pt, pt, it.shape, need - 1e-6)) names.insert(it.name);
@@ -4066,20 +4073,8 @@ void GridRouter::build_partial_via_tables() {
     for (const auto& ko : b_.keepouts) {
         if (ko.kind == Keepout::Kind::Mask && ko.claimable) continue;
         SpanStaticItem it;
-        it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
-                  : ko.kind == Keepout::Kind::Wire ? StaticItem::Kind::WireKeepout
-                  : ko.kind == Keepout::Kind::Mask ? StaticItem::Kind::MaskKeepout
-                  : ko.allowed_net >= 0            ? StaticItem::Kind::FixedCopper
-                                                   : StaticItem::Kind::Keepout;
+        detail::set_keepout(it, ko, b_, opt_);
         it.span = layer_to_span(ko.layer);
-        it.net = ko.allowed_net;
-        if (ko.kind == Keepout::Kind::Mask) {
-            it.mask_via_clearance = std::max(ko.via_clearance, ko.clearance) + opt_.clearance_margin_um;
-            it.clearance = std::max(0.0, ko.clearance) + opt_.clearance_margin_um;
-        } else if (it.net >= 0) {
-            it.clearance = detail::net_clearance(b_, it.net, opt_);
-        }
-        it.shape = ko.shape;
         partial_statics_.push_back(std::move(it));
     }
     for (const auto& w : b_.fixed_wires) {
@@ -4409,6 +4404,12 @@ bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const 
         // Finding #7: check physical obstacles over `raw_span` (matching verify_routes(), where a
         // backdrilled via still has a physical drill hole across its full raw span).
         if (!spans_overlap(pv.raw_span, s.span)) return true;
+        if (s.rule_area) {
+            if (s.kind != StaticItem::Kind::WireKeepout &&
+                dist_point_shape(pos, s.shape) < r_via + s.clearance - 1e-6)
+                ok = false;
+            return ok;
+        }
         switch (s.kind) {
             case StaticItem::Kind::WireKeepout:
                 return true;

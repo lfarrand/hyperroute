@@ -1,0 +1,1849 @@
+{
+  "date": "2026-12-25",
+  "baseline": "0b88c95d4dbc529b9ed4a4e601cf24b07775dff2",
+  "reused_baseline": "c1cbf41b0a40939ac05c935d213e665e48497614",
+  "candidate": "7e416a596f87639064c197febcac08bae998c9f1",
+  "host": "AMD Ryzen 9 9950X3D2, Ubuntu 24.04 WSL, in use",
+  "compiler": "Clang 18.1.3, Release, -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -ffp-contract=off -Werror",
+  "kicad": "10.0.9",
+  "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1",
+  "threads": 4,
+  "pages": "ordinary",
+  "boards": [
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "dsn": "ab593ef49120836a85f834bd13e9533cd8b95fa2a0515c13c6ab331c24394e58",
+      "source": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "flags": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "74e0822791af87efc2e669e0e5fe6c5b9d702c5c86cb590bbcad11aeaeecb6ee",
+        "vias": 50,
+        "connections": 226,
+        "warnings": 94,
+        "routed": 222,
+        "expansions": 8840897,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 4
+      },
+      "candidate": {
+        "sha256": "74e0822791af87efc2e669e0e5fe6c5b9d702c5c86cb590bbcad11aeaeecb6ee",
+        "vias": 50,
+        "connections": 226,
+        "warnings": 94,
+        "routed": 222,
+        "expansions": 8840897,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 4
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 553,
+        "via": 50
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "cap_chain",
+      "suite": "krt",
+      "dsn": "ffc429901b7ef6e0ec7cf2211f980e3311c0a7f39db24eae9391326b830f40d9",
+      "source": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "0221983e2987d3b572ea5ccc3357b33567baff1bdc09378ce2bf33749e802b66",
+        "vias": 0,
+        "connections": 4,
+        "warnings": 0,
+        "routed": 4,
+        "expansions": 3252,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "0221983e2987d3b572ea5ccc3357b33567baff1bdc09378ce2bf33749e802b66",
+        "vias": 0,
+        "connections": 4,
+        "warnings": 0,
+        "routed": 4,
+        "expansions": 3252,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 8
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demos",
+      "dsn": "71c1f6ae983cf0d1cc960b013dd170378ef97af523487a198e88891834b3ffb6",
+      "source": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "flags": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "58640dc18396e3f5e2afcd7d24edd06a1481d4ec43aec31635d80874471c92d4",
+        "vias": 1,
+        "connections": 112,
+        "warnings": 4,
+        "routed": 112,
+        "expansions": 1029658,
+        "errors": 1,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "58640dc18396e3f5e2afcd7d24edd06a1481d4ec43aec31635d80874471c92d4",
+        "vias": 1,
+        "connections": 112,
+        "warnings": 4,
+        "routed": 112,
+        "expansions": 1029658,
+        "errors": 1,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 1,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 289,
+        "via": 1
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "ecc83-pp",
+      "suite": "demos",
+      "dsn": "2b4e34eefbe0ee85be2a4ac760e89061b695fb7afe73d947b14222984c2d77bc",
+      "source": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "flags": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "16bb1aa51fcd78ace67f11c82ab432739b9dc88f2e445eefa23040da594ed87e",
+        "vias": 0,
+        "connections": 20,
+        "warnings": 17,
+        "routed": 20,
+        "expansions": 51955,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "16bb1aa51fcd78ace67f11c82ab432739b9dc88f2e445eefa23040da594ed87e",
+        "vias": 0,
+        "connections": 20,
+        "warnings": 17,
+        "routed": 20,
+        "expansions": 51955,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 36
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "esp_prog",
+      "suite": "krt",
+      "dsn": "e57dca7166e096caf174784fe7f06131f692edddb3560e2ad7c676b709f04ae4",
+      "source": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "flags": [],
+      "rules": {},
+      "reused": false,
+      "base": {
+        "sha256": "a5f0f214f3a850740e566d1765764050c2abdcd2af5eb4a67ebc54d25928e078",
+        "vias": 14,
+        "connections": 46,
+        "warnings": 95,
+        "routed": 45,
+        "expansions": 882569,
+        "errors": 1,
+        "new_errors": 0,
+        "open": 1
+      },
+      "candidate": {
+        "sha256": "a5f0f214f3a850740e566d1765764050c2abdcd2af5eb4a67ebc54d25928e078",
+        "vias": 14,
+        "connections": 46,
+        "warnings": 95,
+        "routed": 45,
+        "expansions": 882569,
+        "errors": 1,
+        "new_errors": 0,
+        "open": 1
+      },
+      "stripped_errors": 1,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 132,
+        "via": 14
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "suite": "krt",
+      "dsn": "bd53993dd5fe717fe49dfba046767e67f54f3baa0e266e61f6eacaf2440ce3f8",
+      "source": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "flags": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "rules": {
+        ".kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "85394c7c044b795dd058a2945bd92b69f60d4276709c25a85b878a3b91c97ba1",
+        "vias": 124,
+        "connections": 139,
+        "warnings": 20,
+        "routed": 115,
+        "expansions": 155665937,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 24
+      },
+      "candidate": {
+        "sha256": "85394c7c044b795dd058a2945bd92b69f60d4276709c25a85b878a3b91c97ba1",
+        "vias": 124,
+        "connections": 139,
+        "warnings": 20,
+        "routed": 115,
+        "expansions": 155665937,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 24
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 786,
+        "via": 124
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt",
+      "dsn": "52902601b25044b74e7d6c8e1f77ebf390a5d7023ee5c46e176d0100dd82cb47",
+      "source": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "flags": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "rules": {
+        ".kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "5decab5ad66208da79c9dee54b9362731382aa4f9d741862704c2bd64878ade6",
+        "vias": 115,
+        "connections": 139,
+        "warnings": 38,
+        "routed": 118,
+        "expansions": 127439869,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 21
+      },
+      "candidate": {
+        "sha256": "5decab5ad66208da79c9dee54b9362731382aa4f9d741862704c2bd64878ade6",
+        "vias": 115,
+        "connections": 139,
+        "warnings": 38,
+        "routed": 118,
+        "expansions": 127439869,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 21
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 751,
+        "via": 115
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "dsn": "dbbbd3993fe162146747fb0cd8b57514f0c66ca17ea7199801c4ca8657c16e1b",
+      "source": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "flags": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "rules": {
+        ".kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "bf64fae3388fe39947a5649cf34c7d0a6223d79ec45057cbeaecbe61853de891",
+        "vias": 124,
+        "connections": 139,
+        "warnings": 20,
+        "routed": 115,
+        "expansions": 155665937,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 24
+      },
+      "candidate": {
+        "sha256": "bf64fae3388fe39947a5649cf34c7d0a6223d79ec45057cbeaecbe61853de891",
+        "vias": 124,
+        "connections": 139,
+        "warnings": 20,
+        "routed": 115,
+        "expansions": 155665937,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 24
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 786,
+        "via": 124
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt",
+      "dsn": "63e071ac509e1400aeb4f5340612912e44a64c8fa22ca5a8bcdd4893742848b4",
+      "source": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "flags": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "rules": {
+        ".kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "dd667a61a7e293f6d11f2f6179fe6c755a69de37b54f3cbd31902e7a1020d8ad",
+        "vias": 103,
+        "connections": 139,
+        "warnings": 20,
+        "routed": 118,
+        "expansions": 117590150,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 21
+      },
+      "candidate": {
+        "sha256": "dd667a61a7e293f6d11f2f6179fe6c755a69de37b54f3cbd31902e7a1020d8ad",
+        "vias": 103,
+        "connections": 139,
+        "warnings": 20,
+        "routed": 118,
+        "expansions": 117590150,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 21
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 661,
+        "via": 103
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "flat_hierarchy",
+      "suite": "krt",
+      "dsn": "4ec94f6980567570ce368ff126bb25f7203b0e0047416470a75a18594cc7c247",
+      "source": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "flags": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6"
+      },
+      "reused": false,
+      "base": {
+        "sha256": "dae17bd1b357b9b4d76c4215b2170a9318b32a645ccee654e379b85b85a0f386",
+        "vias": 2,
+        "connections": 127,
+        "warnings": 66,
+        "routed": 127,
+        "expansions": 5283367,
+        "errors": 2,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "dae17bd1b357b9b4d76c4215b2170a9318b32a645ccee654e379b85b85a0f386",
+        "vias": 2,
+        "connections": 127,
+        "warnings": 66,
+        "routed": 127,
+        "expansions": 5283367,
+        "errors": 2,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 2,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 330,
+        "via": 2
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "dsn": "23aee20a7578b3139bf0f755f7574395044f4397817302435a93233f718d219f",
+      "source": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "flags": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714"
+      },
+      "reused": false,
+      "base": {
+        "sha256": "45c9014364c6b802ffa7c78ff2e480cc61c0582ad6419e6fa8e43b5a66fbb392",
+        "vias": 266,
+        "connections": 879,
+        "warnings": 261,
+        "routed": 807,
+        "expansions": 229017623,
+        "errors": 74,
+        "new_errors": 0,
+        "open": 72
+      },
+      "candidate": {
+        "sha256": "45c9014364c6b802ffa7c78ff2e480cc61c0582ad6419e6fa8e43b5a66fbb392",
+        "vias": 266,
+        "connections": 879,
+        "warnings": 261,
+        "routed": 807,
+        "expansions": 229017623,
+        "errors": 74,
+        "new_errors": 0,
+        "open": 72
+      },
+      "stripped_errors": 74,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 2271,
+        "via": 266
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "dsn": "dcc01806a168ca5909725a338d227c6f312a2f2890bf8c6dcdd8ca6c2f59974e",
+      "source": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "fde30616977cd2a3064434fed7b6c34e7a4c2bdbe6a7a6da2f110bf6fd29f02f",
+        "vias": 173,
+        "connections": 544,
+        "warnings": 8,
+        "routed": 336,
+        "expansions": 2043978323,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 208
+      },
+      "candidate": {
+        "sha256": "fde30616977cd2a3064434fed7b6c34e7a4c2bdbe6a7a6da2f110bf6fd29f02f",
+        "vias": 173,
+        "connections": 544,
+        "warnings": 8,
+        "routed": 336,
+        "expansions": 2043978323,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 208
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 984,
+        "via": 173
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "dsn": "dbe04b59e60e56627d7f1b3b8104eebb086999ed7365cfe3bb2a6d94bd275fc9",
+      "source": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "flags": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "138e300a52d1e8f543216a2bfbb30c5cb5e03cec7d68ace374d912041db1fa94",
+        "vias": 86,
+        "connections": 200,
+        "warnings": 25,
+        "routed": 198,
+        "expansions": 32889047,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 2
+      },
+      "candidate": {
+        "sha256": "138e300a52d1e8f543216a2bfbb30c5cb5e03cec7d68ace374d912041db1fa94",
+        "vias": 86,
+        "connections": 200,
+        "warnings": 25,
+        "routed": 198,
+        "expansions": 32889047,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 2
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 1048,
+        "via": 86
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demos",
+      "dsn": "a92e0b9d77e3060ea4eaa201e20b9899d3b6ed12aa1fe6fd3ca7e14ee54a9ff7",
+      "source": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "flags": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "2147f8793aef80761342547df30aa22721138c21b8b7bc063a582d199e9a3795",
+        "vias": 359,
+        "connections": 534,
+        "warnings": 20,
+        "routed": 534,
+        "expansions": 251654514,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "2147f8793aef80761342547df30aa22721138c21b8b7bc063a582d199e9a3795",
+        "vias": 359,
+        "connections": 534,
+        "warnings": 20,
+        "routed": 534,
+        "expansions": 251654514,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 2550,
+        "via": 359
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "suite": "krt",
+      "dsn": "273dd92a2e0845126f14dcd890070e0feed0108fed3c2b5f968148a645b2e9e3",
+      "source": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "5b6e1b606b4f965f68f8e3f9b998c5550733bd7aa60a24568b7aa71b53169f0c",
+        "vias": 17,
+        "connections": 54,
+        "warnings": 3,
+        "routed": 54,
+        "expansions": 1547820,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "5b6e1b606b4f965f68f8e3f9b998c5550733bd7aa60a24568b7aa71b53169f0c",
+        "vias": 17,
+        "connections": 54,
+        "warnings": 3,
+        "routed": 54,
+        "expansions": 1547820,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 158,
+        "via": 17
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demos",
+      "dsn": "b9de348adf04b536ff43c20f218de13a21a078fcf6b2da113288cad44a8324cc",
+      "source": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "e143913ed2bf27138fa5f544ef2ef90270d5c20f57d16c98586b9d58f40b478a",
+        "vias": 38,
+        "connections": 160,
+        "warnings": 98,
+        "routed": 160,
+        "expansions": 4342918,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 40
+      },
+      "candidate": {
+        "sha256": "e143913ed2bf27138fa5f544ef2ef90270d5c20f57d16c98586b9d58f40b478a",
+        "vias": 38,
+        "connections": 160,
+        "warnings": 98,
+        "routed": 160,
+        "expansions": 4342918,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 40
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 424,
+        "via": 38
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "dsn": "715941f593d1211bb3852f58794dbfea33642337caea05e214aa99320c1d50d7",
+      "source": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "flags": [],
+      "rules": {},
+      "reused": false,
+      "base": {
+        "sha256": "a8e549f17a64521ede71bf60921da1ac1ec93c7562ecb104c7d2128916bed19e",
+        "vias": 124,
+        "connections": 740,
+        "warnings": 158,
+        "routed": 547,
+        "expansions": 220168196,
+        "errors": 205,
+        "new_errors": 0,
+        "open": 193
+      },
+      "candidate": {
+        "sha256": "a8e549f17a64521ede71bf60921da1ac1ec93c7562ecb104c7d2128916bed19e",
+        "vias": 124,
+        "connections": 740,
+        "warnings": 158,
+        "routed": 547,
+        "expansions": 220168196,
+        "errors": 205,
+        "new_errors": 0,
+        "open": 193
+      },
+      "stripped_errors": 205,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 1402,
+        "via": 124
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": false,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demos",
+      "dsn": "ac2d104273bc0c8dc752f642f35e17cb47b34131156872b4afca68f4fa2b987e",
+      "source": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "flags": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "00530721225159f57ff09e52cde9f8416a6b2b5cf69f273048997502977d8803",
+        "vias": 4,
+        "connections": 125,
+        "warnings": 5,
+        "routed": 125,
+        "expansions": 3247439,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "00530721225159f57ff09e52cde9f8416a6b2b5cf69f273048997502977d8803",
+        "vias": 4,
+        "connections": 125,
+        "warnings": 5,
+        "routed": 125,
+        "expansions": 3247439,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 334,
+        "via": 4
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "suite": "krt",
+      "dsn": "3a34babbe8542f933388ef510797514df5df5d4b98b84d1e0719f1ed6f27ce8f",
+      "source": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "adcf86cb13f58dee8c42100362cd2b7e0c0aa14a1a94048005b5c5746780ca59",
+        "vias": 3,
+        "connections": 4,
+        "warnings": 0,
+        "routed": 4,
+        "expansions": 1511886,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "adcf86cb13f58dee8c42100362cd2b7e0c0aa14a1a94048005b5c5746780ca59",
+        "vias": 3,
+        "connections": 4,
+        "warnings": 0,
+        "routed": 4,
+        "expansions": 1511886,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 16,
+        "via": 3
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "suite": "krt",
+      "dsn": "46129aaabbe2a2c1458c4f3ac1ec7a67f59851ac5b5cc6682d17c631e6c40c4e",
+      "source": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "bc7dd3161f1aadf43fc24b99ae11aa8d45336814f4b2c88869aa4a2a2c530064",
+        "vias": 0,
+        "connections": 1,
+        "warnings": 0,
+        "routed": 1,
+        "expansions": 4,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "bc7dd3161f1aadf43fc24b99ae11aa8d45336814f4b2c88869aa4a2a2c530064",
+        "vias": 0,
+        "connections": 1,
+        "warnings": 0,
+        "routed": 1,
+        "expansions": 4,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 1
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "qfn_interior_pads",
+      "suite": "krt",
+      "dsn": "49eaf1e1b4964148415d221650a64a09d070278c2531ce5a5144e35e388a1f27",
+      "source": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "b9ea4a002fa83f59a26192ec2d95df79dcb5ea520675cf61255e8ce6fd0696ce",
+        "vias": 0,
+        "connections": 3,
+        "warnings": 0,
+        "routed": 3,
+        "expansions": 38,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "b9ea4a002fa83f59a26192ec2d95df79dcb5ea520675cf61255e8ce6fd0696ce",
+        "vias": 0,
+        "connections": 3,
+        "warnings": 0,
+        "routed": 3,
+        "expansions": 38,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 3
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "suite": "krt",
+      "dsn": "a7026300c9777ef8feb850fa3ae8f1ba1bfdbbda4b75cfa05e69d0396bc9ab60",
+      "source": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "09450265fdc5996333947fcb344077d6611c333d9471378534223556b9af17a2",
+        "vias": 0,
+        "connections": 0,
+        "warnings": 0,
+        "routed": 0,
+        "expansions": 0,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "09450265fdc5996333947fcb344077d6611c333d9471378534223556b9af17a2",
+        "vias": 0,
+        "connections": 0,
+        "warnings": 0,
+        "routed": 0,
+        "expansions": 0,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {},
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "dsn": "d9212bccbff7a02abe7b52f84597d73ddb18810c66b5fb444002e6b0a8ada3c4",
+      "source": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "flags": [],
+      "rules": {},
+      "reused": false,
+      "base": {
+        "sha256": "a6b82d724d51d44183096d718031c5c681579423367df0c288013d9ea6e07e3e",
+        "vias": 79,
+        "connections": 241,
+        "warnings": 46,
+        "routed": 193,
+        "expansions": 98788999,
+        "errors": 104,
+        "new_errors": 0,
+        "open": 48
+      },
+      "candidate": {
+        "sha256": "a6b82d724d51d44183096d718031c5c681579423367df0c288013d9ea6e07e3e",
+        "vias": 79,
+        "connections": 241,
+        "warnings": 46,
+        "routed": 193,
+        "expansions": 98788999,
+        "errors": 104,
+        "new_errors": 0,
+        "open": 48
+      },
+      "stripped_errors": 104,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 668,
+        "via": 79
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "sonde_u",
+      "suite": "krt",
+      "dsn": "64cdaaa2e2062e619ef2e961c1bcb5fdd0af9c14c2ae7b8e86b5fb2e3bac3578",
+      "source": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "flags": [],
+      "rules": {},
+      "reused": true,
+      "base": {
+        "sha256": "404dd6921d480c9fe2fb59dad73146bdc9cfbd93a0a8ae54b4bb815a67527ff1",
+        "vias": 3,
+        "connections": 66,
+        "warnings": 25,
+        "routed": 66,
+        "expansions": 1221785,
+        "errors": 35,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "404dd6921d480c9fe2fb59dad73146bdc9cfbd93a0a8ae54b4bb815a67527ff1",
+        "vias": 3,
+        "connections": 66,
+        "warnings": 25,
+        "routed": 66,
+        "expansions": 1221785,
+        "errors": 35,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 35,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 156,
+        "via": 3
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "splitflap_driver",
+      "suite": "krt",
+      "dsn": "a04fa67a7a9ddafc14e7e2f5d849f90f5ae290ef32063c13fbc22d149842e869",
+      "source": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "flags": [],
+      "rules": {},
+      "reused": false,
+      "base": {
+        "sha256": "6e9506f483eb0aed79b7aa35a077b7d4565a327d04034c7a313102475e96b9e2",
+        "vias": 96,
+        "connections": 201,
+        "warnings": 72,
+        "routed": 201,
+        "expansions": 9764432,
+        "errors": 5,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "6e9506f483eb0aed79b7aa35a077b7d4565a327d04034c7a313102475e96b9e2",
+        "vias": 96,
+        "connections": 201,
+        "warnings": 72,
+        "routed": 201,
+        "expansions": 9764432,
+        "errors": 5,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 5,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 649,
+        "via": 96
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "tigard",
+      "suite": "krt",
+      "dsn": "5f946a0e8e4dd57ca99f1a60ebd54d5c92b4f28f31ef380b9f6d68a632c7dc54",
+      "source": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "flags": [],
+      "rules": {},
+      "reused": false,
+      "base": {
+        "sha256": "48a6fa8dcc96d12a0a40cc0a879027886406ab0282dada11b05ff7a48d064b93",
+        "vias": 108,
+        "connections": 311,
+        "warnings": 90,
+        "routed": 311,
+        "expansions": 16395620,
+        "errors": 48,
+        "new_errors": 0,
+        "open": 0
+      },
+      "candidate": {
+        "sha256": "48a6fa8dcc96d12a0a40cc0a879027886406ab0282dada11b05ff7a48d064b93",
+        "vias": 108,
+        "connections": 311,
+        "warnings": 90,
+        "routed": 311,
+        "expansions": 16395620,
+        "errors": 48,
+        "new_errors": 0,
+        "open": 0
+      },
+      "stripped_errors": 48,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 888,
+        "via": 108
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "dsn": "517b5957588ea4f4f88d5a0b663017f4d03a630410451273e4e5c5f3c7e5a073",
+      "source": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "flags": [],
+      "rules": {},
+      "reused": false,
+      "base": {
+        "sha256": "ee41cfdac639a177c6392d335b8b109026df615cad07da04ea0de7159166ad0b",
+        "vias": 256,
+        "connections": 831,
+        "warnings": 400,
+        "routed": 693,
+        "expansions": 502891487,
+        "errors": 283,
+        "new_errors": 0,
+        "open": 138
+      },
+      "candidate": {
+        "sha256": "ee41cfdac639a177c6392d335b8b109026df615cad07da04ea0de7159166ad0b",
+        "vias": 256,
+        "connections": 831,
+        "warnings": 400,
+        "routed": 693,
+        "expansions": 502891487,
+        "errors": 283,
+        "new_errors": 0,
+        "open": 138
+      },
+      "stripped_errors": 283,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 1969,
+        "via": 256
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": false,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "video",
+      "suite": "demos",
+      "dsn": "ee83c2d928917d449daee1cce7d2ce31d5fc905a7d23556a74a57703f1290255",
+      "source": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "flags": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "rules": {
+        ".kicad_pro": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+      },
+      "reused": true,
+      "base": {
+        "sha256": "2c7bf6383fdcbee1d05d0439ccdb8bf5eb6a162ae8b4c454a58b94c0c9880eb5",
+        "vias": 927,
+        "connections": 1458,
+        "warnings": 30,
+        "routed": 1434,
+        "expansions": 1003230893,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 24
+      },
+      "candidate": {
+        "sha256": "2c7bf6383fdcbee1d05d0439ccdb8bf5eb6a162ae8b4c454a58b94c0c9880eb5",
+        "vias": 927,
+        "connections": 1458,
+        "warnings": 30,
+        "routed": 1434,
+        "expansions": 1003230893,
+        "errors": 0,
+        "new_errors": 0,
+        "open": 24
+      },
+      "stripped_errors": 0,
+      "identical": true,
+      "same_violation_uuids_and_open_count": false,
+      "imported_copper_counts": {
+        "segment": 7218,
+        "via": 927
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": false,
+      "same_open_net_counts": true
+    },
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "dsn": "5965154c2518152cc265b1908d5a9773a3e9dc0155d885f38c2887fc295162ec",
+      "source": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "flags": [],
+      "rules": {},
+      "reused": false,
+      "base": {
+        "sha256": "b0fe1a0c8fe993e8fb1fbdfc6a11578f9a8b94cbdffe2f7df356f04e7ae8037d",
+        "vias": 73,
+        "connections": 192,
+        "warnings": 82,
+        "routed": 178,
+        "expansions": 7190299,
+        "errors": 219,
+        "new_errors": 0,
+        "open": 14
+      },
+      "candidate": {
+        "sha256": "b0fe1a0c8fe993e8fb1fbdfc6a11578f9a8b94cbdffe2f7df356f04e7ae8037d",
+        "vias": 73,
+        "connections": 192,
+        "warnings": 82,
+        "routed": 178,
+        "expansions": 7190299,
+        "errors": 219,
+        "new_errors": 0,
+        "open": 14
+      },
+      "stripped_errors": 219,
+      "identical": true,
+      "same_violation_uuids_and_open_count": true,
+      "imported_copper_counts": {
+        "segment": 495,
+        "via": 73
+      },
+      "same_fixed_board": true,
+      "same_copper": true,
+      "same_violation_items_by_copper": true,
+      "same_open_witnesses": true,
+      "same_open_net_counts": true
+    }
+  ],
+  "channel_threads": 1,
+  "channels": [
+    {
+      "half_mm": 0.3,
+      "mode": "joint",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 114 um < 160 um between PAIR_P and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.3,
+      "mode": "joint",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.3,
+      "mode": "lead_and_follow",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 114 um < 160 um between PAIR_P and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.3,
+      "mode": "lead_and_follow",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.34,
+      "mode": "joint",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 154 um < 160 um between PAIR_P and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.34,
+      "mode": "joint",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.34,
+      "mode": "lead_and_follow",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 154 um < 160 um between PAIR_P and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.34,
+      "mode": "lead_and_follow",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.38,
+      "mode": "joint",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 114 um < 160 um between PAIR_N and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.38,
+      "mode": "joint",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.38,
+      "mode": "lead_and_follow",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 43 um < 160 um between PAIR_P and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.38,
+      "mode": "lead_and_follow",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.4,
+      "mode": "joint",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 134 um < 160 um between PAIR_N and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.4,
+      "mode": "joint",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.4,
+      "mode": "lead_and_follow",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 63 um < 160 um between PAIR_P and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.4,
+      "mode": "lead_and_follow",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.45,
+      "mode": "joint",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.45,
+      "mode": "joint",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    },
+    {
+      "half_mm": 0.45,
+      "mode": "lead_and_follow",
+      "arm": "base",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": false,
+        "reason": "clearance 113 um < 160 um between PAIR_P and <obstacle>"
+      },
+      "errors": [],
+      "open": 6
+    },
+    {
+      "half_mm": 0.45,
+      "mode": "lead_and_follow",
+      "arm": "candidate",
+      "rc": 2,
+      "pair": {
+        "name": "PAIR",
+        "net_p": "PAIR_P",
+        "net_n": "PAIR_N",
+        "ok": true,
+        "reason": ""
+      },
+      "errors": [],
+      "open": 4
+    }
+  ],
+  "control_gaps_um": [
+    -50,
+    -10,
+    -6,
+    -5,
+    -4,
+    -1,
+    0,
+    1,
+    5,
+    9,
+    10,
+    11,
+    149
+  ],
+  "controls": [
+    {
+      "block_tracks": true,
+      "block_vias": true,
+      "reported_positions_mm": [
+        {
+          "x": 2,
+          "y": 5.025
+        },
+        {
+          "x": 2,
+          "y": 8.25
+        },
+        {
+          "x": 4,
+          "y": 5.065
+        },
+        {
+          "x": 4,
+          "y": 8.29
+        },
+        {
+          "x": 6,
+          "y": 5.069
+        },
+        {
+          "x": 6,
+          "y": 8.294
+        },
+        {
+          "x": 8,
+          "y": 5.07
+        },
+        {
+          "x": 8,
+          "y": 8.295
+        },
+        {
+          "x": 10,
+          "y": 5.071
+        },
+        {
+          "x": 10,
+          "y": 8.296
+        },
+        {
+          "x": 12,
+          "y": 5.074
+        },
+        {
+          "x": 12,
+          "y": 8.299
+        }
+      ],
+      "open": 25,
+      "counts": {
+        "error items_not_allowed": 12,
+        "warning track_dangling": 13,
+        "warning via_dangling": 13
+      }
+    },
+    {
+      "block_tracks": false,
+      "block_vias": true,
+      "reported_positions_mm": [
+        {
+          "x": 2,
+          "y": 8.25
+        },
+        {
+          "x": 4,
+          "y": 8.29
+        },
+        {
+          "x": 6,
+          "y": 8.294
+        },
+        {
+          "x": 8,
+          "y": 8.295
+        },
+        {
+          "x": 10,
+          "y": 8.296
+        },
+        {
+          "x": 12,
+          "y": 8.299
+        }
+      ],
+      "open": 25,
+      "counts": {
+        "error items_not_allowed": 6,
+        "warning track_dangling": 13,
+        "warning via_dangling": 13
+      }
+    },
+    {
+      "block_tracks": true,
+      "block_vias": false,
+      "reported_positions_mm": [
+        {
+          "x": 2,
+          "y": 5.025
+        },
+        {
+          "x": 4,
+          "y": 5.065
+        },
+        {
+          "x": 6,
+          "y": 5.069
+        },
+        {
+          "x": 8,
+          "y": 5.07
+        },
+        {
+          "x": 10,
+          "y": 5.071
+        },
+        {
+          "x": 12,
+          "y": 5.074
+        }
+      ],
+      "open": 25,
+      "counts": {
+        "error items_not_allowed": 6,
+        "warning track_dangling": 13,
+        "warning via_dangling": 13
+      }
+    }
+  ]
+}

@@ -30,6 +30,7 @@ struct StaticItem {
     int layer = -1;        // -1 = all layers
     int net = -1;          // owning/allowed net, -1 = none (blocks every net)
     double clearance = 0;  // clearance of the owning net or MaskKeepout (0 for edge/ordinary keepout)
+    bool rule_area = false;  // KiCad tests copper overlap, so only the static margin applies.
     bool multilayer = false;
     double drill = 0;      // > 0: this item is the drilled hole of an existing via
     Shape shape;
@@ -49,6 +50,27 @@ inline const char* via_on_pad_reason(const Board& b) {
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
 double net_clearance(const Board& b, int net, const RouterOptions& opt);
+
+// Both the flat and span-aware indexes use the same distances.
+template <typename Item>
+void set_keepout(Item& it, const Keepout& ko, const Board& b, const RouterOptions& opt) {
+    it.kind = ko.kind == Keepout::Kind::Via    ? StaticItem::Kind::ViaKeepout
+              : ko.kind == Keepout::Kind::Wire ? StaticItem::Kind::WireKeepout
+              : ko.kind == Keepout::Kind::Mask ? StaticItem::Kind::MaskKeepout
+              : ko.allowed_net >= 0            ? StaticItem::Kind::FixedCopper
+                                               : StaticItem::Kind::Keepout;
+    it.net = ko.allowed_net;
+    it.shape = ko.shape;
+    it.rule_area = ko.source == Keepout::Source::RuleArea;
+    if (it.rule_area) {
+        it.clearance = opt.clearance_margin_um;
+    } else if (ko.kind == Keepout::Kind::Mask) {
+        it.mask_via_clearance = std::max(ko.via_clearance, ko.clearance) + opt.clearance_margin_um;
+        it.clearance = std::max(0.0, ko.clearance) + opt.clearance_margin_um;
+    } else if (it.net >= 0) {
+        it.clearance = net_clearance(b, it.net, opt);
+    }
+}
 
 // Options with the safety margin folded into the edge and hole rules. Copper clearances get
 // it inside net_clearance(); apply this exactly once at each public entry point.

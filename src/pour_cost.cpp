@@ -682,6 +682,7 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     break;
                 case StaticItem::Kind::Keepout:
                 case StaticItem::Kind::WireKeepout:
+                    if (st.rule_area) need = st.clearance;
                     break;
                 case StaticItem::Kind::MaskKeepout:
                     if (st.net == net_id && net_id >= 0) return;

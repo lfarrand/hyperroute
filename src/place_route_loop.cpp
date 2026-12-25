@@ -1271,13 +1271,13 @@ static Board build_native_board(
         board.keepouts.push_back(std::move(ko));
     }
     for (const auto& ko : placement.keepouts) {
-        if (!ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) continue;
+        if (!ko.forbid_tracks && !ko.forbid_vias) continue;
         if (ko.outline_um.size() < 3) continue;
         Shape poly = Shape::polygon(flip_poly_y(ko.outline_um));
         for (const auto& ring : ko.cutouts_um) poly.holes.push_back(Shape::polygon(flip_poly_y(ring)));
         Keepout::Kind kind = Keepout::Kind::All;
-        if (ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Wire;
-        else if (!ko.forbid_tracks && ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Via;
+        if (ko.forbid_tracks && !ko.forbid_vias) kind = Keepout::Kind::Wire;
+        else if (!ko.forbid_tracks && ko.forbid_vias) kind = Keepout::Kind::Via;
 
         bool all_layers = ko.layers.empty();
         std::vector<int> layer_ids;
@@ -1292,6 +1292,7 @@ static Board build_native_board(
         if (all_layers) {
             Keepout out_ko;
             out_ko.kind = kind;
+            out_ko.source = Keepout::Source::RuleArea;
             out_ko.layer = -1;
             out_ko.shape = poly;
             out_ko.name = ko.name;
@@ -1300,6 +1301,7 @@ static Board build_native_board(
             for (int li : layer_ids) {
                 Keepout out_ko;
                 out_ko.kind = kind;
+                out_ko.source = Keepout::Source::RuleArea;
                 out_ko.layer = li;
                 out_ko.shape = poly;
                 out_ko.name = ko.name;
