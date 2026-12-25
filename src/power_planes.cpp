@@ -18,6 +18,7 @@
 #include <tuple>
 
 #include "kr/current_sizing.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/router.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
@@ -617,6 +618,53 @@ std::vector<Vec2> extract_rectilinear_polygon(const std::vector<uint8_t>& mask, 
     return best_poly;
 }
 
+struct PourExclusion {
+    std::vector<const Shape*> shapes;
+    std::vector<Box> bboxes;
+    const DruRuleEngine* dru = nullptr;
+    int dru_layer = -1;
+    int dru_net = -1;
+    double gap_um = 0.0;
+
+    bool active() const { return !shapes.empty() || dru != nullptr; }
+
+    bool blocks(Vec2 p, double pad_um) const {
+        const double req = gap_um + pad_um;
+        for (std::size_t i = 0; i < shapes.size(); ++i) {
+            if (!bboxes[i].inflated(req).contains(p)) continue;
+            if (point_in_shape(p, *shapes[i]) || dist_point_shape(p, *shapes[i]) < req) return true;
+        }
+        if (dru && dru->is_pour_blocked_at({p.x, -p.y}, req, dru_layer, dru_net)) return true;
+        return false;
+    }
+};
+
+PourExclusion build_pour_exclusion(const Board& board, const RouterOptions& opt, int layer_idx, int net_idx,
+                                   double gap_um) {
+    PourExclusion ex;
+    ex.gap_um = std::max(0.0, gap_um);
+    if (layer_idx < 0 || layer_idx >= static_cast<int>(board.layers.size())) return ex;
+    for (const Keepout& ko : board.keepouts) {
+        if (ko.kind != Keepout::Kind::All) continue;
+        if (ko.allowed_net < 0 || ko.allowed_net == net_idx) continue;
+        if (ko.layer >= 0 && ko.layer != layer_idx) continue;
+        ex.shapes.push_back(&ko.shape);
+        ex.bboxes.push_back(ko.shape.bbox());
+    }
+    if (opt.dru_engine) {
+        int dl = opt.dru_engine->layer_index(board.layers[static_cast<std::size_t>(layer_idx)].name);
+        if (dl < 0 && static_cast<int>(board.layers.size()) == opt.dru_engine->num_layers()) dl = layer_idx;
+        if (dl >= 0 && opt.dru_engine->has_pour_restrictions(dl)) {
+            ex.dru = opt.dru_engine;
+            ex.dru_layer = dl;
+            ex.dru_net = (net_idx >= 0 && static_cast<std::size_t>(net_idx) < board.nets.size())
+                             ? opt.dru_engine->net_index(board.nets[static_cast<std::size_t>(net_idx)].name)
+                             : -1;
+        }
+    }
+    return ex;
+}
+
 std::vector<Vec2> build_whole_board_outline(const Board& board, double edge_inset) {
     Box bb = board.outline_bbox();
     if (bb.empty()) {
@@ -672,11 +720,13 @@ std::vector<Vec2> on_board_pad_positions(const Board& board, int net_idx) {
 }
 
 // Build a local pour around `pad_pts`, clipped to the inset board outline and kept at least
-// `sep_gap_um` away from `sibling_polys` on the same layer.
+// `sep_gap_um` away from `sibling_polys` and any foreign protected areas on the same layer.
 std::vector<Vec2> build_local_pour_outline(const Board& board, const std::vector<Vec2>& pad_pts,
                                            double edge_inset, double pad_margin_um,
-                                           const std::vector<Shape>& sibling_polys, double sep_gap_um) {
+                                           const std::vector<Shape>& sibling_polys, double sep_gap_um,
+                                           const PourExclusion* excl = nullptr) {
     if (pad_pts.empty()) return {};
+    const bool has_excl = (excl != nullptr && excl->active());
     Box board_bb = board.outline_bbox();
     Box pbb;
     for (const Vec2& p : pad_pts) pbb.add(p);
@@ -689,9 +739,9 @@ std::vector<Vec2> build_local_pour_outline(const Board& board, const std::vector
     }
     if (local_bb.x1 - local_bb.x0 < 400.0 || local_bb.y1 - local_bb.y0 < 400.0) return {};
 
-    // Fast exact rectangle when board is rectangular, no cutouts, and no sibling zones on this layer.
+    // Fast exact rectangle when board is rectangular, no cutouts, no sibling zones, and no foreign exclusions.
     Box rect;
-    if (sibling_polys.empty() && board.cutouts.empty() &&
+    if (!has_excl && sibling_polys.empty() && board.cutouts.empty() &&
         (board.boundaries.empty() || (board.boundaries.size() == 1 && is_axis_aligned_rect(board.boundaries[0], rect)))) {
         return {{local_bb.x0, local_bb.y0}, {local_bb.x1, local_bb.y0},
                 {local_bb.x1, local_bb.y1}, {local_bb.x0, local_bb.y1}};
@@ -711,14 +761,14 @@ std::vector<Vec2> build_local_pour_outline(const Board& board, const std::vector
                 continue;
             }
             const Vec2 c = pg.cell_center(x, y);
-            bool near_sibling = false;
+            bool blocked = has_excl && excl->blocks(c, cell_half_diag);
             for (const Shape& sp : sibling_polys) {
+                if (blocked) break;
                 if (point_in_shape(c, sp) || dist_point_shape(c, sp) < sep_gap_um + cell_half_diag) {
-                    near_sibling = true;
-                    break;
+                    blocked = true;
                 }
             }
-            if (near_sibling) {
+            if (blocked) {
                 forbid[ci] = 1;
                 continue;
             }
@@ -807,6 +857,45 @@ std::vector<std::vector<Vec2>> extract_split_component_polygons(
     return out;
 }
 
+std::vector<std::vector<Vec2>> build_whole_board_outlines_excluding(
+    const Board& board, double edge_inset, const std::vector<Vec2>& pad_pts, const PourExclusion& excl) {
+    if (!excl.active()) {
+        auto poly = build_whole_board_outline(board, edge_inset);
+        if (poly.size() >= 3) return {std::move(poly)};
+        return {};
+    }
+    Box bb = board.outline_bbox();
+    if (bb.empty()) {
+        for (const Pad& pad : board.pads) bb.add(pad.pos);
+        if (bb.empty()) return {};
+        bb = bb.inflated(1000.0);
+    }
+    const double max_dim = std::max(bb.x1 - bb.x0, bb.y1 - bb.y0);
+    const PlaneGrid pg = make_plane_grid(bb, max_dim / 140.0, 22000);
+    const std::size_t n = static_cast<std::size_t>(pg.nx) * static_cast<std::size_t>(pg.ny);
+    const double cell_half_diag = pg.cell_um * 0.7071067811865476;
+    std::vector<uint8_t> mask(n, 0);
+    std::vector<uint8_t> forbid(n, 0);
+    for (int y = 0; y < pg.ny; ++y) {
+        for (int x = 0; x < pg.nx; ++x) {
+            const std::size_t ci = pg.cidx(x, y);
+            if (!cell_inside_inset_board(board, pg, x, y, edge_inset)) {
+                forbid[ci] = 1;
+                continue;
+            }
+            if (excl.blocks(pg.cell_center(x, y), cell_half_diag)) {
+                forbid[ci] = 1;
+                continue;
+            }
+            mask[ci] = 1;
+        }
+    }
+    fill_mask_holes(mask, pg.nx, pg.ny, &forbid);
+    open_forbidden_holes(mask, pg, pad_pts);
+    remove_diagonal_pinches(mask, pg.nx, pg.ny);
+    return extract_split_component_polygons(mask, pg, pad_pts, edge_inset + 800.0);
+}
+
 // Build K >= 2 non-overlapping, clearance-separated geodesic Voronoi split-plane polygon sets
 // on one layer. Multi-source 8-connected Dijkstra routes ownership around concave board cutouts
 // and slots rather than leaping across voids, snaps castellated edge pins inside the edge-inset
@@ -815,7 +904,9 @@ std::vector<std::vector<std::vector<Vec2>>> build_split_plane_outlines_multi(
     const Board& board,
     const std::vector<int>& rail_nets,
     double edge_inset,
-    double split_gap_um) {
+    double split_gap_um,
+    int layer_idx = -1,
+    const RouterOptions* opt = nullptr) {
     const std::size_t k_rails = rail_nets.size();
     std::vector<std::vector<std::vector<Vec2>>> result(k_rails);
     if (k_rails < 2) return result;
@@ -989,14 +1080,23 @@ std::vector<std::vector<std::vector<Vec2>>> build_split_plane_outlines_multi(
     }
 
     const double near_pad_rad = edge_inset + 800.0;
+    const double cell_half_diag = pg.cell_um * 0.7071067811865476;
     for (std::size_t r = 0; r < k_rails; ++r) {
+        PourExclusion excl;
+        if (opt && layer_idx >= 0) {
+            excl = build_pour_exclusion(board, *opt, layer_idx, rail_nets[r], split_gap_um);
+        }
         std::vector<uint8_t> mask(n, 0);
         std::vector<uint8_t> forbid(n, 0);
-        for (std::size_t i = 0; i < n; ++i) {
-            if (kept_owner[i] == static_cast<int16_t>(r)) {
-                mask[i] = 1;
-            } else {
-                forbid[i] = 1;
+        for (int y = 0; y < ny; ++y) {
+            for (int x = 0; x < nx; ++x) {
+                const std::size_t i = pg.cidx(x, y);
+                if (kept_owner[i] == static_cast<int16_t>(r) &&
+                    (!excl.active() || !excl.blocks(pg.cell_center(x, y), cell_half_diag))) {
+                    mask[i] = 1;
+                } else {
+                    forbid[i] = 1;
+                }
             }
         }
         fill_mask_holes(mask, nx, ny, &forbid);
@@ -1137,6 +1237,13 @@ PowerRailKind classify_power_rail(const Board& board, int net_idx, int on_board_
 }
 
 PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& opt) {
+    if (!opt.protected_areas.empty()) {
+        Board protected_board = board;
+        apply_protected_areas(protected_board, opt.protected_areas);
+        RouterOptions clean = opt;
+        clean.protected_areas.clear();
+        return plan_power_planes(protected_board, clean);
+    }
     PowerPlanePlanReport report;
     if (!opt.auto_planes && opt.plane_specs.empty() && !opt.power_stage_pours && opt.zone_families.empty()) return report;
     report.enabled = true;
@@ -1440,7 +1547,8 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             bool pruned = true;
             while (pruned && nets_on_layer.size() > 1) {
                 pruned = false;
-                auto test_polys = build_split_plane_outlines_multi(board, nets_on_layer, edge_inset, pre_gap);
+                auto test_polys =
+                    build_split_plane_outlines_multi(board, nets_on_layer, edge_inset, pre_gap, layer_idx, &opt);
                 std::vector<int> kept_nets;
                 for (std::size_t r = 0; r < nets_on_layer.size(); ++r) {
                     const int ni = nets_on_layer[r];
@@ -1498,8 +1606,10 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                                     (on_board[static_cast<std::size_t>(ni)] <= 6) &&
                                     (local_area < 0.20 * board_area_um2) &&
                                     (is_outer || nl >= 6);
+            const double excl_gap = net_raw_clearance(board, ni, opt) + opt.clearance_margin_um;
+            const PourExclusion excl = build_pour_exclusion(board, opt, layer_idx, ni, excl_gap);
             if (want_local) {
-                auto poly = build_local_pour_outline(board, pad_pts, edge_inset, pad_margin, {}, 0.0);
+                auto poly = build_local_pour_outline(board, pad_pts, edge_inset, pad_margin, {}, 0.0, &excl);
                 if (poly.size() >= 3 && std::abs(polygon_signed_area_um2(poly)) >= 2.5e5) {
                     PlannedPlaneZone pz = make_zone_record(layer_idx, ni, PlaneTopology::Local, 1, std::move(poly));
                     pz.auto_outer_pour = (layer_idx == auto_outer_layer && ni == auto_outer_net);
@@ -1507,12 +1617,17 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                     continue;
                 }
             }
-            auto poly = build_whole_board_outline(board, edge_inset);
-            if (poly.size() >= 3 && std::abs(polygon_signed_area_um2(poly)) >= 2.5e5) {
-                PlannedPlaneZone pz = make_zone_record(layer_idx, ni, PlaneTopology::Whole, 0, std::move(poly));
-                pz.auto_outer_pour = (layer_idx == auto_outer_layer && ni == auto_outer_net);
-                report.zones.push_back(std::move(pz));
-            } else {
+            auto polys = build_whole_board_outlines_excluding(board, edge_inset, pad_pts, excl);
+            bool any_emitted = false;
+            for (auto& poly : polys) {
+                if (poly.size() >= 3 && std::abs(polygon_signed_area_um2(poly)) >= 2.5e5) {
+                    PlannedPlaneZone pz = make_zone_record(layer_idx, ni, PlaneTopology::Whole, 0, std::move(poly));
+                    pz.auto_outer_pour = (layer_idx == auto_outer_layer && ni == auto_outer_net);
+                    report.zones.push_back(std::move(pz));
+                    any_emitted = true;
+                }
+            }
+            if (!any_emitted) {
                 report.notes.push_back("power planes: board too small for plane on " +
                                        board.layers[static_cast<std::size_t>(layer_idx)].name);
             }
@@ -1522,7 +1637,8 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             for (int ni : nets_on_layer) max_clr = std::max(max_clr, net_raw_clearance(board, ni, opt));
             const double split_gap_um = max_clr + opt.clearance_margin_um + 100.0;
 
-            auto polys_multi = build_split_plane_outlines_multi(board, nets_on_layer, edge_inset, split_gap_um);
+            auto polys_multi =
+                build_split_plane_outlines_multi(board, nets_on_layer, edge_inset, split_gap_um, layer_idx, &opt);
             std::vector<std::pair<int, Shape>> placed_shapes;  // (net_idx, shape)
             auto try_local_fallback = [&](int ni) -> bool {
                 const auto pad_pts = on_board_pad_positions(board, ni);
@@ -1531,8 +1647,9 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                 for (const auto& [pni, psh] : placed_shapes) {
                     if (pni != ni) foreign_shapes.push_back(psh);
                 }
+                const PourExclusion excl = build_pour_exclusion(board, opt, layer_idx, ni, split_gap_um);
                 auto local = build_local_pour_outline(board, pad_pts, edge_inset, pad_margin,
-                                                      foreign_shapes, split_gap_um);
+                                                      foreign_shapes, split_gap_um, &excl);
                 if (local.size() < 3 || std::abs(polygon_signed_area_um2(local)) < 2.5e5) return false;
                 const Shape lcand = Shape::polygon(local);
                 for (const auto& [pni, prev] : placed_shapes) {
@@ -2380,12 +2497,32 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             }
         }
 
-        // 4. Hard board keepouts (Kind::All, foreign net) and sibling planned zones on this layer.
+        // 4. Hard board keepouts (Kind::All, foreign net), DRU pour restrictions, and sibling planned zones on this layer.
         for (const Keepout& ko : board.keepouts) {
             if (ko.kind != Keepout::Kind::All) continue;
             if (ko.allowed_net == ni) continue;
             if (ko.layer >= 0 && ko.layer != layer) continue;
             clear_shape(ko.shape, pz.clearance_um + half_min_w + cell_pad);
+        }
+        if (opt_with_margin.dru_engine && layer >= 0 && layer < nl) {
+            int dl = opt_with_margin.dru_engine->layer_index(board.layers[static_cast<std::size_t>(layer)].name);
+            if (dl < 0 && nl == opt_with_margin.dru_engine->num_layers()) dl = layer;
+            if (dl >= 0 && opt_with_margin.dru_engine->has_pour_restrictions(dl)) {
+                const int dn = (ni >= 0 && static_cast<std::size_t>(ni) < board.nets.size())
+                                   ? opt_with_margin.dru_engine->net_index(board.nets[static_cast<std::size_t>(ni)].name)
+                                   : -1;
+                const double req = pz.clearance_um + half_min_w + cell_pad;
+                for (int y = 0; y < pg.ny; ++y) {
+                    for (int x = 0; x < pg.nx; ++x) {
+                        const std::size_t ci = pg.cidx(x, y);
+                        if (!zr.surviving[ci]) continue;
+                        const Vec2 c = pg.cell_center(x, y);
+                        if (opt_with_margin.dru_engine->is_pour_blocked_at({c.x, -c.y}, req, dl, dn)) {
+                            zr.surviving[ci] = 0;
+                        }
+                    }
+                }
+            }
         }
         for (std::size_t ozi = 0; ozi < report.zones.size(); ++ozi) {
             if (ozi == zi) continue;

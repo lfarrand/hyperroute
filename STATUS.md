@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 265.
+- Done: 266.
 
-- Not done: 149.
+- Not done: 148.
 
 - In progress: 26.
 
-- Open: 123.
+- Open: 122.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 359 is `done 2026-12-25`. `--protect-area ZONE=NET` and the routing plan key `protected_areas` protect a named DSN keepout or KiCad zone on its layer(s) so only the permitted net can enter it. Tracks, vias and generated pours of all other nets stay out of the area on that layer, other layers do not change, and unknown zone or net names are refused cleanly. `DruRuleEngine` also enforces copper-edge clearance on custom `.kicad_dru` `intersectsArea` disallow rules and excludes disallowed areas from generated pours. Default routing does not change.
 
 **25 December 2026.** Item 341 is `done 2026-12-25`. The board audit now checks fast signals near reference-plane edges (`si.plane-edge-proximity`) and board edges (`si.board-edge-proximity`) in units of stackup dielectric height `H` (default `3 H`, options `--plane-edge-h` and `--board-edge-h`), and checks signals that cross a foreign functional region (`si.foreign-region-crossing`) without a pin in that region. Each finding cites its limit and source, and each region crossing states that it is a review point and not an error. Tier-4 `netlist_cluster` regions stay excluded by default under the kill criterion until item 301 is done (9 of 10 top crossings came from wrong netlist clusters); explicit designer regions (`floorplan`, `kicad_group`, and schematic `sheet`) remain checked. The [29-board list](bench/sweeps/2026-12-25_item341-signal-boundaries/README.md) files designer copper (72 plane-edge, 27 board-edge, 9 region) and routed copper with KiCad 10.0.9 refilled zones (74 plane-edge, 28 board-edge, 11 region). No route, verdict, or exit code changed.
 
@@ -1808,7 +1810,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 358 -->
     - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->
-    - **359** Protect an area of a layer from other nets.
     <!-- 360 -->
     - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->

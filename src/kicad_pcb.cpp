@@ -5037,4 +5037,270 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
     return v;
 }
 
+namespace {
+
+struct NamedKiCadZoneRef {
+    std::string name;
+    std::vector<std::string> layers;
+    std::vector<Vec2> outline_um;
+    std::vector<std::vector<Vec2>> cutouts_um;
+};
+
+std::vector<NamedKiCadZoneRef> collect_named_kicad_zones(const KiCadPcb& pcb) {
+    std::vector<NamedKiCadZoneRef> out;
+    const auto board_copper = pcb.copper_layer_names();
+    for (const auto& z : pcb.zones) {
+        if (!z.name.empty()) {
+            out.push_back({z.name, z.layers, z.outline_um, z.cutouts_um});
+        }
+    }
+    if (pcb.root.is_list) {
+        for (std::size_t idx = 1; idx < pcb.root.size(); ++idx) {
+            const auto& item = pcb.root.items[idx];
+            if (!item.is_list) continue;
+            const std::string& h = item.head();
+            if (h != "footprint" && h != "module") continue;
+            for (const auto* zn : item.find_all("zone")) {
+                std::string name;
+                if (const auto* nm = zn->find("name"); nm && nm->size() >= 2 && !nm->items[1].is_list) {
+                    name = nm->items[1].atom;
+                }
+                if (name.empty()) continue;
+                NamedKiCadZoneRef ref;
+                ref.name = std::move(name);
+                if (const auto* ln = zn->find("layer"); ln && ln->size() >= 2 && !ln->items[1].is_list) {
+                    const auto expanded = expand_pad_copper_layers(ln, board_copper);
+                    if (!expanded.empty()) {
+                        for (const auto& c : expanded) {
+                            if (std::find(ref.layers.begin(), ref.layers.end(), c) == ref.layers.end())
+                                ref.layers.push_back(c);
+                        }
+                    } else {
+                        ref.layers.push_back(ln->items[1].atom);
+                    }
+                }
+                if (const auto* lns = zn->find("layers")) {
+                    for (const auto& c : expand_pad_copper_layers(lns, board_copper)) {
+                        if (std::find(ref.layers.begin(), ref.layers.end(), c) == ref.layers.end())
+                            ref.layers.push_back(c);
+                    }
+                }
+                auto rings = read_zone_rings(*zn);
+                ref.outline_um = std::move(rings.outline_um);
+                ref.cutouts_um = std::move(rings.cutouts_um);
+                out.push_back(std::move(ref));
+            }
+        }
+    }
+    return out;
+}
+
+bool rings_approx_equal(const std::vector<Vec2>& a, const std::vector<Vec2>& b, double tol_um = 2.0) {
+    auto trim = [](const std::vector<Vec2>& r) -> std::size_t {
+        std::size_t n = r.size();
+        if (n >= 2 && norm(r.front() - r.back()) <= 1e-3) --n;
+        return n;
+    };
+    const std::size_t na = trim(a);
+    const std::size_t nb = trim(b);
+    if (na != nb || na < 3) return false;
+    for (std::size_t off = 0; off < na; ++off) {
+        bool fwd = true;
+        for (std::size_t i = 0; i < na; ++i) {
+            if (norm(a[i] - b[(off + i) % na]) > tol_um) {
+                fwd = false;
+                break;
+            }
+        }
+        if (fwd) return true;
+        bool rev = true;
+        for (std::size_t i = 0; i < na; ++i) {
+            if (norm(a[i] - b[(off + na - i) % na]) > tol_um) {
+                rev = false;
+                break;
+            }
+        }
+        if (rev) return true;
+    }
+    return false;
+}
+
+bool shape_matches_polygon(const Shape& s, const std::vector<Vec2>& outline,
+                           const std::vector<std::vector<Vec2>>& cutouts) {
+    if (s.kind != Shape::Kind::Polygon) return false;
+    if (!rings_approx_equal(s.pts, outline)) return false;
+    if (s.holes.size() != cutouts.size()) return false;
+    std::vector<bool> used(cutouts.size(), false);
+    for (const auto& h : s.holes) {
+        if (h.kind != Shape::Kind::Polygon) return false;
+        bool matched = false;
+        for (std::size_t i = 0; i < cutouts.size(); ++i) {
+            if (!used[i] && rings_approx_equal(h.pts, cutouts[i])) {
+                used[i] = true;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) return false;
+    }
+    return true;
+}
+
+std::vector<int> resolve_board_layers(const Board& board, const KiCadPcb& pcb,
+                                      const std::vector<std::string>& layer_names) {
+    std::vector<int> out;
+    auto push_unique = [&](int li) {
+        if (li >= 0 && li < static_cast<int>(board.layers.size()) &&
+            std::find(out.begin(), out.end(), li) == out.end()) {
+            out.push_back(li);
+        }
+    };
+    const int nl = static_cast<int>(board.layers.size());
+    if (layer_names.empty()) {
+        for (int l = 0; l < nl; ++l) push_unique(l);
+        return out;
+    }
+    for (const auto& ln : layer_names) {
+        if (ln == "*.Cu" || ln == "*" || ln == "all") {
+            for (int l = 0; l < nl; ++l) push_unique(l);
+            continue;
+        }
+        if (ln == "F&B.Cu") {
+            if (nl > 0) push_unique(0);
+            if (nl > 1) push_unique(nl - 1);
+            continue;
+        }
+        int li = board.layer_index(ln);
+        if (li < 0) {
+            if (const auto* kl = pcb.find_layer(ln); kl && !kl->user_name.empty()) {
+                li = board.layer_index(kl->user_name);
+            }
+        }
+        if (li >= 0) push_unique(li);
+    }
+    return out;
+}
+
+}  // namespace
+
+bool kicad_pcb_has_zone_named(const KiCadPcb& pcb, std::string_view zone_name) {
+    if (zone_name.empty()) return false;
+    for (const auto& z : collect_named_kicad_zones(pcb)) {
+        if (z.name == zone_name) return true;
+    }
+    return false;
+}
+
+void apply_protected_areas(Board& board, const std::vector<ProtectedArea>& areas, const KiCadPcb& pcb) {
+    if (areas.empty()) return;
+    const auto pcb_zones = collect_named_kicad_zones(pcb);
+
+    struct PendingZone {
+        std::string name;
+        int net = -1;
+        int layer = -1;
+        std::vector<Vec2> outline_dsn;
+        std::vector<std::vector<Vec2>> cutouts_dsn;
+    };
+    std::map<std::string, int> resolved;
+    std::vector<PendingZone> pending;
+
+    for (const auto& area : areas) {
+        if (area.zone.empty()) throw std::invalid_argument("protected area zone name must not be empty");
+        if (area.net.empty()) throw std::invalid_argument("protected area '" + area.zone + "': net name must not be empty");
+        const int ni = board.net_index(area.net);
+        if (ni < 0) throw std::invalid_argument("protected area '" + area.zone + "': unknown net '" + area.net + "'");
+        auto [it, inserted] = resolved.emplace(area.zone, ni);
+        if (!inserted) {
+            if (it->second != ni) {
+                throw std::invalid_argument("protected area '" + area.zone + "' permits conflicting nets '" +
+                                            board.nets[static_cast<std::size_t>(it->second)].name + "' and '" +
+                                            area.net + "'");
+            }
+            continue;
+        }
+
+        bool found_pcb = false;
+        bool added_pcb_geometry = false;
+        for (const auto& z : pcb_zones) {
+            if (z.name != area.zone) continue;
+            found_pcb = true;
+            if (z.outline_um.size() < 3) continue;
+            const auto layers = resolve_board_layers(board, pcb, z.layers);
+            if (layers.empty()) continue;
+            std::vector<Vec2> outline_dsn;
+            outline_dsn.reserve(z.outline_um.size());
+            for (const Vec2& p : z.outline_um) outline_dsn.push_back({p.x, -p.y});
+            std::vector<std::vector<Vec2>> cutouts_dsn;
+            cutouts_dsn.reserve(z.cutouts_um.size());
+            for (const auto& c : z.cutouts_um) {
+                if (c.size() < 3) continue;
+                std::vector<Vec2> ring;
+                ring.reserve(c.size());
+                for (const Vec2& p : c) ring.push_back({p.x, -p.y});
+                cutouts_dsn.push_back(std::move(ring));
+            }
+            for (int li : layers) {
+                pending.push_back({area.zone, ni, li, outline_dsn, cutouts_dsn});
+                added_pcb_geometry = true;
+            }
+        }
+
+        bool found_dsn = false;
+        for (const auto& ko : board.keepouts) {
+            if (ko.kind != Keepout::Kind::Mask && ko.name == area.zone) {
+                found_dsn = true;
+                break;
+            }
+        }
+        if (!found_pcb && !found_dsn) {
+            throw std::invalid_argument("unknown zone '" + area.zone + "'");
+        }
+        if (found_pcb && !added_pcb_geometry && !found_dsn) {
+            throw std::invalid_argument("zone '" + area.zone + "' has no valid copper area on this board");
+        }
+    }
+
+    for (auto& ko : board.keepouts) {
+        if (ko.kind == Keepout::Kind::Mask) continue;
+        auto it = resolved.find(ko.name);
+        if (it == resolved.end()) continue;
+        ko.kind = Keepout::Kind::All;
+        ko.allowed_net = it->second;
+    }
+
+    for (auto& pz : pending) {
+        bool already_named = false;
+        for (const auto& ko : board.keepouts) {
+            if (ko.kind != Keepout::Kind::Mask && ko.name == pz.name && (ko.layer < 0 || ko.layer == pz.layer) &&
+                shape_matches_polygon(ko.shape, pz.outline_dsn, pz.cutouts_dsn)) {
+                already_named = true;
+                break;
+            }
+        }
+        if (already_named) continue;
+
+        bool matched_unnamed = false;
+        for (auto& ko : board.keepouts) {
+            if (ko.kind != Keepout::Kind::Mask && ko.name.empty() && ko.allowed_net == -1 && ko.layer == pz.layer &&
+                shape_matches_polygon(ko.shape, pz.outline_dsn, pz.cutouts_dsn)) {
+                ko.kind = Keepout::Kind::All;
+                ko.allowed_net = pz.net;
+                ko.name = pz.name;
+                matched_unnamed = true;
+                break;
+            }
+        }
+        if (matched_unnamed) continue;
+
+        Keepout ko;
+        ko.kind = Keepout::Kind::All;
+        ko.layer = pz.layer;
+        ko.shape = Shape::polygon(pz.outline_dsn, pz.cutouts_dsn);
+        ko.allowed_net = pz.net;
+        ko.name = pz.name;
+        board.keepouts.push_back(std::move(ko));
+    }
+}
+
 }  // namespace kr

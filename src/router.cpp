@@ -3180,6 +3180,13 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     require_routing_input(board);
+    if (!opt.protected_areas.empty()) {
+        Board protected_board = board;
+        apply_protected_areas(protected_board, opt.protected_areas);
+        RouterOptions clean = opt;
+        clean.protected_areas.clear();
+        return route_board(protected_board, clean);
+    }
     if (opt.wave_capture) grid_router::check_wave_options(opt);
     if (!opt.initial_session.empty()) {
         throw std::invalid_argument(

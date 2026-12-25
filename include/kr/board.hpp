@@ -220,9 +220,20 @@ struct Board {
 // Return the number of nets that dropped from at least two on-board pads to fewer than two.
 int exclude_part_terminals(Board& board, const std::set<std::string>& refs);
 
+// Protect a named zone or rule area on its layer(s) from every net other than `net` (plan item 359).
+struct ProtectedArea {
+    std::string zone;
+    std::string net;
+    bool operator==(const ProtectedArea&) const = default;
+};
+
 // Raise the matched nets' width and clearance to each floor (never lowers them). Returns a
 // warning per floor that matches no net. An invalid length throws std::invalid_argument.
 std::vector<std::string> apply_rule_floors(Board& board, const std::vector<RuleFloor>& floors);
+
+// Protect each named DSN keepout in `areas` so only its permitted net may enter it on its layer(s).
+// Throws std::invalid_argument if a zone name or net name is empty, unknown, or conflicting.
+void apply_protected_areas(Board& board, const std::vector<ProtectedArea>& areas);
 
 // Unit name -> micrometres per unit (um, mm, cm, mil, inch). Returns 0 if unknown.
 double unit_to_um(const std::string& unit);

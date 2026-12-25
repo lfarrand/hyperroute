@@ -3097,7 +3097,7 @@ item's work can be done on a cloud machine.
 | 356 | Do not use the fill of a zone as a fixed obstacle for pairs | CI, PC | diff_pair_router, tests | 57 | done 2026-12-23 |
 | 357 | Keep each good pair and name each violation of a pair stage | CI | native_plan, routing_plan, tests | 174 | done 2026-12-23 |
 | 358 | Apply one hole distance for one net and a different distance for two nets in the search | CI, PC | dru_rules, router_grid, router_negotiate, router_search, obstacles, tests | 353 | open |
-| 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | open |
+| 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | done 2026-12-25 |
 | 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | open |
 | 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | done 2026-12-24 |
 | 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | done 2026-12-24 |
@@ -3601,7 +3601,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 358 -->
     - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->
-    - **359** Protect an area of a layer from other nets.
     <!-- 360 -->
     - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->
@@ -4083,7 +4082,6 @@ flowchart LR
     %% 358
     i358["358 Apply one hole distance for one net and a different distance for two nets in the search"]
     %% 359
-    i359["359 Protect an area of a layer from other nets"]
     %% 360
     i360["360 Include each phase in --time-limit-s"]
     %% 361
@@ -18369,7 +18367,7 @@ The search uses that value, and the final check then removes nets for the distan
 
 ### 359. Protect an area of a layer from other nets
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** A supply island can need free space around it on one layer. `--net-layers` can only close the full layer.
 `Keepout` in `include/kr/board.hpp` has an `allowed_net` field, but the user cannot set it for an area.
@@ -18381,6 +18379,11 @@ The search uses that value, and the final check then removes nets for the distan
 **Tests.** A net that crosses the area, the permitted net in the area, and an unknown zone name.
 
 **Done when.** No other net enters the area on that layer, and other layers do not change.
+
+**Result.** Checked against KiCad 10.0.9: a KiCad rule area has no per-net exemption field, and a custom `.kicad_dru` rule with `A.intersectsArea('ZONE') && A.NetName != 'NET'` and `(constraint disallow track via zone)` only applies with a companion `.kicad_dru` file and silently ignores an unknown zone name.
+Added `--protect-area ZONE=NET` (and the top-level `protected_areas` array in a routing plan) to set `Keepout::allowed_net` for any named DSN keepout or KiCad zone on its layer(s), refusing an unknown zone, unknown net or conflicting net.
+`power_planes` now excludes foreign protected areas and `.kicad_dru` pour disallow rules from generated whole, local and split pours, and `DruRuleEngine` checks the copper radius on custom `intersectsArea` disallow rules.
+Default routing does not change when no protected area is configured.
 
 ### 360. Include each phase in `--time-limit-s`
 

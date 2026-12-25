@@ -859,6 +859,14 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
                                              const DiffPairIntent& intent,
                                              bool load_companion_rules = true);
 
+// Return true if `pcb` has a top-level or footprint-nested zone with the exact name `zone_name`.
+bool kicad_pcb_has_zone_named(const KiCadPcb& pcb, std::string_view zone_name);
+
+// Protect each named zone or rule area in `areas` (resolved from `pcb` and/or DSN `board.keepouts`)
+// on its layer(s) so only its permitted net may enter it. Throws std::invalid_argument on an empty,
+// unknown, layerless, or conflicting zone/net specification.
+void apply_protected_areas(Board& board, const std::vector<ProtectedArea>& areas, const KiCadPcb& pcb);
+
 // Verify that every routed span of both legs meets the resolved width floor.
 std::vector<std::string> verify_routed_legs_meet_floor(const RoutedPairView& view,
                                                        const ResolvedPairRules& resolved);

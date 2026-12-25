@@ -279,6 +279,8 @@ Options:
                          (manual costs take priority). A report can require a second route.
   --net-layers SPEC      per-net/class allowed copper layers PATTERN:L1,L2,... (repeatable,
                          e.g. CLK*:F.Cu,B.Cu or class:RF:F.Cu)
+  --protect-area ZONE=NET  protect a named keepout or KiCad zone on its layer(s) so only NET
+                         may enter it (tracks, vias and generated pours; repeatable)
   --keep-away SPEC       symmetric pairwise keep-away GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]
                          (repeatable, e.g. class:HV:class:LV:1.5 or net:SW:net:FB:0.8)
   --no-neckdown-classes LIST  comma-separated net-class globs forbidden from track neckdown/narrowing
@@ -705,6 +707,7 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     plan.name = has_planes ? "power-plane-autoroute" : "default-autoroute";
     plan.fab_tier = opt.escalation.fab_tier;
     plan.no_neckdown_classes = opt.no_neckdown_classes;
+    plan.protected_areas = opt.protected_areas;
     plan.description = "Whole-board deterministic routing pipeline";
 
     if (has_planes) {
@@ -4286,6 +4289,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             policy_flag_set = true;
             continue;
         }
+        if (a == "--protect-area") {
+            const std::string spec = i + 1 < args.size() ? args[i + 1] : std::string();
+            const std::size_t eq = spec.find('=');
+            if (eq == std::string::npos || eq == 0 || eq + 1 >= spec.size()) {
+                err << "error: --protect-area needs ZONE=NET\n";
+                return kExitUsage;
+            }
+            ++i;
+            opt.protected_areas.push_back({spec.substr(0, eq), spec.substr(eq + 1)});
+            continue;
+        }
         if (a == "--keep-away") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --keep-away needs GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]\n";
@@ -4619,7 +4633,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --normalize-existing needs --pcb-in.\n";
         return kExitUsage;
     }
-    if ((normalize || yield_set || opt.self_check || opt.edge_pad_windows || !via_spans.empty() || !protection.protected_nets.empty()) &&
+    if ((normalize || yield_set || opt.self_check || opt.edge_pad_windows || !via_spans.empty() ||
+         !protection.protected_nets.empty() || !opt.protected_areas.empty()) &&
         (input.empty() || output.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
          !floorplan_file.empty() || place_mode != PlacementMode::Off)) {
         err << "error: The routing options need a DSN input and a session output.\n";
@@ -4643,6 +4658,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             policy_flag_set = true;
         }
         plan.no_neckdown_classes = opt.no_neckdown_classes;
+        for (const auto& area : plan.protected_areas) {
+            auto& areas = opt.protected_areas;
+            for (const auto& existing : areas) {
+                if (existing.zone == area.zone && existing.net != area.net) {
+                    err << "error: protected area '" << area.zone << "' permits conflicting nets '" << existing.net
+                        << "' and '" << area.net << "'\n";
+                    return false;
+                }
+            }
+            if (std::find(areas.begin(), areas.end(), area) == areas.end()) areas.push_back(area);
+        }
+        plan.protected_areas = opt.protected_areas;
         return true;
     };
     if (strict_sizes_set && fab_tier_set) {
@@ -6672,6 +6699,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return fail("input.invalid", name, "--reroute-box names an unknown net.");
     }
     for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
+    if (!opt.protected_areas.empty()) {
+        try {
+            if (pcb_in_doc) {
+                apply_protected_areas(board, opt.protected_areas, *pcb_in_doc);
+            } else {
+                apply_protected_areas(board, opt.protected_areas);
+            }
+        } catch (const std::exception& e) {
+            err << "error: --protect-area: " << e.what() << "\n";
+            if (!report.empty()) return fail("input.invalid", input, e.what());
+            return kExitUsage;
+        }
+    }
     if (!via_spans.empty() && !add_via_spans(board, via_spans, err)) return kExitUsage;
     if (!protection.protected_nets.empty()) {
         for (const auto& error : protection.validate()) {
@@ -6839,6 +6879,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             dcfg.net_layer_restrictions = opt.net_layer_restrictions;
             dcfg.keep_away_rules = opt.keep_away_rules;
             dcfg.no_neckdown_classes = opt.no_neckdown_classes;
+            for (const auto& pa : opt.protected_areas) {
+                if (kicad_pcb_has_zone_named(*pcb_in_doc, pa.zone)) dcfg.protected_areas.push_back(pa);
+            }
             dcfg.escalation = opt.escalation;
             try {
                 KiCadDesignRules design_rules = load_kicad_design_rules(pcb_in);
@@ -6882,6 +6925,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
+    route_opt.protected_areas.clear();
     if (!replay_wave_file.empty()) {
         try {
             const WaveRecord wave = decode_wave(read_file(replay_wave_file));

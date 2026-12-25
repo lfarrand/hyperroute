@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <stdexcept>
 
 namespace kr {
@@ -197,6 +198,37 @@ std::vector<std::string> apply_rule_floors(Board& board, const std::vector<RuleF
         if (matched == 0) warnings.push_back(std::string(cls ? "net class '" : "net '") + f.pattern + "' matches no net; its rule floor is unused");
     }
     return warnings;
+}
+
+void apply_protected_areas(Board& board, const std::vector<ProtectedArea>& areas) {
+    if (areas.empty()) return;
+    std::map<std::string, int> resolved;
+    for (const auto& area : areas) {
+        if (area.zone.empty()) throw std::invalid_argument("protected area zone name must not be empty");
+        if (area.net.empty()) throw std::invalid_argument("protected area '" + area.zone + "': net name must not be empty");
+        const int ni = board.net_index(area.net);
+        if (ni < 0) throw std::invalid_argument("protected area '" + area.zone + "': unknown net '" + area.net + "'");
+        auto [it, inserted] = resolved.emplace(area.zone, ni);
+        if (!inserted && it->second != ni) {
+            throw std::invalid_argument("protected area '" + area.zone + "' permits conflicting nets '" +
+                                        board.nets[static_cast<std::size_t>(it->second)].name + "' and '" + area.net + "'");
+        }
+        bool found = false;
+        for (const auto& ko : board.keepouts) {
+            if (ko.kind != Keepout::Kind::Mask && ko.name == area.zone) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) throw std::invalid_argument("unknown zone '" + area.zone + "'");
+    }
+    for (auto& ko : board.keepouts) {
+        if (ko.kind == Keepout::Kind::Mask) continue;
+        auto it = resolved.find(ko.name);
+        if (it == resolved.end()) continue;
+        ko.kind = Keepout::Kind::All;
+        ko.allowed_net = it->second;
+    }
 }
 
 double unit_to_um(const std::string& unit) {

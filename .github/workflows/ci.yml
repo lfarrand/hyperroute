@@ -490,6 +490,7 @@ jobs:
           run_bg test_bench_repeat 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_bench_repeat.py || rc=1'
           run_bg test_golden_aarch64 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_golden_aarch64.py || rc=1'
           run_bg test_zone_fill_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_fill_check.py || rc=1'
+          run_bg test_protected_areas 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_protected_areas.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

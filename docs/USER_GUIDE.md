@@ -587,6 +587,16 @@ hyperroute --input board.dsn --output trial.ses --via-span F.Cu:In1.Cu:micro:250
   expression. Do not combine protection with session replacement, teardrops or hygiene repair.
   This restriction also applies to `protect_nets` in an enabled route stage.
   Wire normalization keeps the vertices of nets that these stages protect.
+- `--protect-area ZONE=NET` protects a named DSN keepout or KiCad zone on its copper
+  layer(s) so only `NET` may enter it. Repeat the option for several areas, or list
+  `{"zone": "ZONE", "net": "NET"}` objects in the top-level `protected_areas` array
+  of a version 1 routing plan. Tracks, vias and generated pours of every other net stay
+  out of the area on that layer, and other layers do not change. The program refuses an
+  unknown zone name, an unknown net name or conflicting nets for the same zone.
+  In KiCad, a rule area cannot set a permitted net directly; use `--protect-area` with a
+  named rule area (with `allowed` flags) or a named zone, and optionally add a matching
+  `.kicad_dru` rule `(condition "A.intersectsArea('ZONE') && A.NetName != 'NET'")` with
+  `(constraint disallow track via zone)` so KiCad DRC enforces the same rule.
 - `--normalize-existing` requires `--pcb-in`. It aligns nearby wire ends on the same
   net and adds vertices at T-junctions before routing. With `--pcb-in`, `--protect-nets`
   also starts this step for unprotected wires. A standard run keeps the input vertices.

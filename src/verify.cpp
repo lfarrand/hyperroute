@@ -571,6 +571,13 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
 }  // namespace
 
 std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const RouterOptions& opt) {
+    if (!opt.protected_areas.empty()) {
+        Board protected_board = b;
+        apply_protected_areas(protected_board, opt.protected_areas);
+        RouterOptions clean = opt;
+        clean.protected_areas.clear();
+        return verify_routes(protected_board, r, clean);
+    }
     // Existing copper the result removed (incremental routing) is not on the board any more.
     if (!r.fixed_wire_removed.empty() || !r.fixed_via_removed.empty())
         return detail::verify_routes_raw(detail::board_as_written(b, r), r, detail::with_margin(opt));

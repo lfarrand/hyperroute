@@ -1905,6 +1905,54 @@ void parse_decoupling_loops(const JsonValue& array, RoutingPlan& plan, std::vect
 void check_non_empty_strings(const std::vector<std::string>& items, const std::string& path,
                              std::vector<PlanValidationError>& errors);
 
+void parse_protected_areas(const JsonValue& v, std::vector<ProtectedArea>& out,
+                           std::vector<PlanValidationError>& errors) {
+    out.clear();
+    if (v.kind != JsonValue::Kind::Array) {
+        push_err(errors, "protected_areas", "expected array of protected area objects", &v);
+        return;
+    }
+    for (std::size_t i = 0; i < v.arr_val.size(); ++i) {
+        const std::string ap = index_path("protected_areas", i);
+        const JsonValue& av = v.arr_val[i];
+        if (av.kind != JsonValue::Kind::Object) {
+            push_err(errors, ap, "expected protected area object", &av);
+            continue;
+        }
+        ProtectedArea area;
+        for (std::size_t oi = 0; oi < av.obj_keys.size(); ++oi) {
+            const std::string& k = av.obj_keys[oi];
+            const JsonValue& val = av.obj_vals[oi];
+            const std::string kp = join_path(ap, k);
+            if (k == "zone") {
+                read_string(val, kp, area.zone, errors);
+            } else if (k == "net") {
+                read_string(val, kp, area.net, errors);
+            } else {
+                push_unknown_key(errors, kp, val, "protected_areas entry", k, {"zone", "net"});
+            }
+        }
+        out.push_back(std::move(area));
+    }
+}
+
+void validate_protected_areas(const std::vector<ProtectedArea>& areas, std::vector<PlanValidationError>& errors) {
+    std::map<std::string, std::string> by_zone;
+    for (std::size_t i = 0; i < areas.size(); ++i) {
+        const auto& area = areas[i];
+        const std::string ap = index_path("protected_areas", i);
+        if (area.zone.empty()) push_err(errors, join_path(ap, "zone"), "zone must not be empty");
+        if (area.net.empty()) push_err(errors, join_path(ap, "net"), "net must not be empty");
+        if (!area.zone.empty() && !area.net.empty()) {
+            auto [it, inserted] = by_zone.emplace(area.zone, area.net);
+            if (!inserted && it->second != area.net) {
+                push_err(errors, join_path(ap, "net"),
+                         "zone '" + area.zone + "' permits conflicting nets '" + it->second + "' and '" + area.net + "'");
+            }
+        }
+    }
+}
+
 void validate_zone_families(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
     std::set<std::string> seen_fam_ids;
     for (std::size_t fi = 0; fi < plan.zone_families.size(); ++fi) {
@@ -3989,6 +4037,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_copper_overlap(plan.copper_overlap, errors);
     validate_parallel_runs(plan.parallel_runs, errors);
     validate_zone_families(plan, errors);
+    validate_protected_areas(plan.protected_areas, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
                  "unsupported schema_version " + std::to_string(plan.schema_version) +
@@ -4837,6 +4886,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
             read_trimmed_non_empty_array(v, k, res.plan.no_neckdown_classes, res.errors);
+        } else if (k == "protected_areas") {
+            parse_protected_areas(v, res.plan.protected_areas, res.errors);
         } else if (k == "gate_loops") {
             parse_gate_loops_array(v, k, res.plan.gate_loops, res.errors);
         } else if (k == "fail_fast") {
@@ -4848,7 +4899,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
-                              "no_neckdown_classes", "gate_loops", "protection_checks", "ground_joins",
+                              "no_neckdown_classes", "protected_areas", "gate_loops", "protection_checks", "ground_joins",
                               "copper_overlap", "parallel_runs", "rail_voltages", "passive_margins", "fail_fast", "stages"});
         }
     }
@@ -5130,6 +5181,15 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         emit_pm("resistor_power_margin", pm.resistor_power_margin);
         emit_pm("inductor_current_margin", pm.inductor_current_margin);
         os << "},\n";
+    }
+    if (!plan.protected_areas.empty()) {
+        os << "  \"protected_areas\": [\n";
+        for (std::size_t i = 0; i < plan.protected_areas.size(); ++i) {
+            const auto& pa = plan.protected_areas[i];
+            os << "    {\"zone\": " << json_escape(pa.zone) << ", \"net\": " << json_escape(pa.net) << "}"
+               << (i + 1 < plan.protected_areas.size() ? ",\n" : "\n");
+        }
+        os << "  ],\n";
     }
     if (!plan.sense_taps.empty()) {
         os << "  \"sense_taps\": [\n";
@@ -5609,6 +5669,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent parallel_runs");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
+    if (!plan.protected_areas.empty())
+        throw std::invalid_argument("the plugin plan cannot represent protected_areas");
     AutoPlanesStageParams ap;
     ap.auto_detect = false;
     bool planes_enabled = false;
@@ -6115,6 +6177,10 @@ void add_plan_rules(const RoutingPlan& plan, RouterOptions& options) {
         auto& classes = options.no_neckdown_classes;
         if (std::find(classes.begin(), classes.end(), pattern) == classes.end()) classes.push_back(pattern);
     }
+    for (const auto& area : plan.protected_areas) {
+        auto& areas = options.protected_areas;
+        if (std::find(areas.begin(), areas.end(), area) == areas.end()) areas.push_back(area);
+    }
     if (!plan.sense_taps.empty()) {
         options.sense_taps = plan.sense_taps;
     }
@@ -6201,8 +6267,11 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                                                   const BypassCopper* held) const {
     const auto t_start = std::chrono::steady_clock::now();
     Board work;
-    if (held) work = detail::board_with_held(input, *held);
-    const Board& board = held ? work : input;
+    bool using_work = false;
+    if (held) {
+        work = detail::board_with_held(input, *held);
+        using_work = true;
+    }
     PlanExecutionReport report;
     report.schema_version = kPlanReportSchemaVersion;
     report.plan_name = plan.name;
@@ -6210,9 +6279,6 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     RouterOptions active_options = options_.base_options;
     if (active_options.reroute_box)
         push_err(report.validation_errors, "reroute_box", "A box requires direct incremental routing.");
-    const auto bound = detail::bind_pins(board, plan, active_options, report.validation_errors);
-    // Stage handlers can replace the options. Audit against the original requirement.
-    const auto pin_trees = active_options.pin_trees;
     if (plan.fab_tier) {
         auto& policy = active_options.escalation;
         if (policy.mode == EscalationMode::Disclosed && policy.fab_tier != *plan.fab_tier)
@@ -6224,6 +6290,26 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         }
     }
     add_plan_rules(plan, active_options);
+    if (!active_options.protected_areas.empty()) {
+        if (!using_work) {
+            work = input;
+            using_work = true;
+        }
+        try {
+            if (options_.native) {
+                apply_protected_areas(work, active_options.protected_areas, options_.native->pcb);
+            } else {
+                apply_protected_areas(work, active_options.protected_areas);
+            }
+            active_options.protected_areas.clear();
+        } catch (const std::exception& e) {
+            push_err(report.validation_errors, "protected_areas", e.what());
+        }
+    }
+    const Board& board = using_work ? work : input;
+    const auto bound = detail::bind_pins(board, plan, active_options, report.validation_errors);
+    // Stage handlers can replace the options. Audit against the original requirement.
+    const auto pin_trees = active_options.pin_trees;
     if (wants_bypass_reserve(plan.decoupling_loops)) {
         if (needs_native_board(plan))
             push_err(report.validation_errors, "decoupling_loops",
