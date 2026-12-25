@@ -2031,7 +2031,7 @@ item's work can be done on a cloud machine.
 | 358 | Apply one hole distance for one net and a different distance for two nets in the search | CI, PC | dru_rules, router_grid, router_negotiate, router_search, obstacles, tests | 353 | open |
 | 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | open |
 | 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | open |
-| 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | open |
+| 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | done 2026-12-24 |
 | 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | open |
 | 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | done 2026-12-23 |
 | 364 | Permit native stages with skipped nets and existing copper | CI, PC | native_plan, routing_plan, CLI, tests | 356, 357, 363 | done 2026-12-23 |
@@ -2548,7 +2548,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 360 -->
     - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->
-    - **361** Do not leave dangling tracks from escape lanes.
     <!-- 362 -->
     - **362** Give the commit of the build in `--version` and in the report.
 
@@ -3028,7 +3027,6 @@ flowchart LR
     %% 360
     i360["360 Include each phase in --time-limit-s"]
     %% 361
-    i361["361 Do not leave dangling tracks from escape lanes"]
     %% 362
     i362["362 Give the commit of the build in --version and in the report"]
     %% 363
@@ -3345,7 +3343,6 @@ flowchart LR
   i358 --> i391
   %% 392 follows 373
   %% 395 follows 361
-  i361 --> i395
   %% 396 follows 365
   i365 --> i396
   %% 396 follows 387
@@ -17057,7 +17054,7 @@ The search uses that value, and the final check then removes nets for the distan
 
 ### 361. Do not leave dangling tracks from escape lanes
 
-**Status:** open
+**Status:** done 2026-12-24
 
 **Why.** On a large board, escape lanes left tracks that do not connect to other copper. KiCad reports them as dangling.
 
@@ -17066,6 +17063,11 @@ The search uses that value, and the final check then removes nets for the distan
 **Tests.** A lane whose net did not route, a lane that the route joins in its middle, and a lane of kept copper.
 
 **Done when.** A job with escape lanes has zero new dangling tracks in KiCad 10.0.9 and does not lose a connection. Default sessions do not change.
+
+**Closeout (24 December 2026).** The lanes that no route used were already removed. The dangling tracks were used lanes that went one track width past the last join, so that their end met no copper.
+`trim_lane_copper()` in `src/router_escape.cpp` now ends each lane at the last copper that it joins, and removes a piece that joins nothing. It keeps each contact with other copper, and it does not change copper of the board.
+With `--escape-lanes`, KiCad 10.0.9 finds 142 dangling tracks on the 29 boards before the change and 0 after it. The routed connections, the open connections in KiCad and the expansions of each board are the same, and no board has a new error. The default sessions of the 29 boards are byte-identical.
+The default route has one dangling via of its own on coldfire, which is not from a lane. The [record](../bench/sweeps/2026-12-24_item361-escape-dangling/README.md) has the counts for each board.
 
 ### 362. Give the commit of the build in `--version` and in the report
 

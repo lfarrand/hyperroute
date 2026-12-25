@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 231.
+- Done: 232.
 
-- Not done: 168.
+- Not done: 167.
 
 - In progress: 18.
 
-- Open: 150.
+- Open: 149.
 
 - Blocked: 0.
 
@@ -35,6 +35,8 @@ The [sweep](bench/sweeps/2026-12-24_item375-kicad10-nets/README.md) has the boar
 The verdict is `incomplete` (exit 2) unless a check fails. A real violation still gives `drc-failed` (exit 3).
 The violation count excludes reader errors. An audit that stopped at exit 3 only because of an unread rule now gives exit 2.
 All 29 benchmark boards have the same audit reports, verdicts and default routes.
+
+**24 December 2026.** Item 361 is `done 2026-12-24`. Escape lanes (`--escape-lanes`) leave no dangling track. On the 29 boards, KiCad 10.0.9 found 142 before the change and finds 0 now, with the same routed connections. The default sessions do not change. The [record](bench/sweeps/2026-12-24_item361-escape-dangling/README.md) has each board.
 
 **24 December 2026.** Item 388 is new, and it is open: look up example circuits from IC datasheets and replicate the manufacturer's suggested layout in placement and routing.
 
@@ -1656,7 +1658,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 360 -->
     - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->
-    - **361** Do not leave dangling tracks from escape lanes.
     <!-- 362 -->
     - **362** Give the commit of the build in `--version` and in the report.
 

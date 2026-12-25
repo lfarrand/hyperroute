@@ -1906,6 +1906,11 @@ even if fewer than half the pads have an exit. When one such BGA has guides,
 all connector lanes on the board also become guides. A fixed connector exit
 can block a route at the other end of a BGA net.
 
+After the tracks are made straight, `trim_lane_copper()` (`src/router_escape.cpp`) cuts each used lane
+at the last copper that it joins. KiCad reports a track end that does not overlap other copper, so
+the lane ends at the nearest point to that copper, not at the last point where the edges meet. A piece
+that joins nothing is removed. Each other contact stays, and copper of the board does not change.
+
 With `--allow-partial-vias`, the planner
 also checks the permitted blind vias and microvias. Each guide includes only the
 cells on its pad layer and its exit layer.
