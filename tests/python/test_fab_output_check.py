@@ -628,13 +628,51 @@ class TestFabOutputFiveFaults(unittest.TestCase):
                         btxt = bf.read().replace("%TF.FileFunction,Copper,L2,Bot*%", "%TF.FileFunction,Copper,L8,Bot*%")
                     with open(bpath, "w", encoding="utf-8", newline="\n") as bf:
                         bf.write(btxt)
+                    for dname, old_hdr, new_hdr in (
+                        ("board-PTH.drl", "Plated,1,2,PTH", "Plated,1,8,PTH"),
+                        ("board-NPTH.drl", "NonPlated,1,2,NPTH", "NonPlated,1,8,NPTH"),
+                    ):
+                        dpath = os.path.join(gdir, dname)
+                        with open(dpath, encoding="utf-8") as df:
+                            dtxt = df.read().replace(old_hdr, new_hdr)
+                        with open(dpath, "w", encoding="utf-8", newline="\n") as df:
+                            df.write(dtxt)
+                    inner_files = []
                     for idx in range(2, 8):
-                        ipath = os.path.join(gdir, f"in{idx - 1}.g{idx - 1}")
+                        fname = f"in{idx - 1}.g{idx - 1}"
+                        ipath = os.path.join(gdir, fname)
                         with open(ipath, "w", encoding="utf-8", newline="\n") as inf:
                             inf.write(
                                 "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,FIX147*%\n"
                                 f"%TF.FileFunction,Copper,L{idx},Inr*%\nM02*\n"
                             )
+                        inner_files.append({"path": fname, "role": "copper", "layer": f"In{idx - 1}.Cu", "copper_index": idx - 1})
+                    mpath = os.path.join(gdir, "manifest.json")
+                    with open(mpath, encoding="utf-8") as mf:
+                        man = json.load(mf)
+                    man["copper_layers"] = ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"]
+                    new_files = []
+                    for entry in man["files"]:
+                        if entry["path"] == "f.gtl":
+                            new_files.append(entry)
+                            new_files.extend(inner_files)
+                        elif entry["path"] == "b.gbl":
+                            e = dict(entry)
+                            e["copper_index"] = 7
+                            new_files.append(e)
+                        elif entry.get("role") == "drill":
+                            e = dict(entry)
+                            e["span"] = [0, 7]
+                            new_files.append(e)
+                        else:
+                            new_files.append(entry)
+                    man["files"] = new_files
+                    with open(mpath, "w", encoding="utf-8", newline="\n") as mf:
+                        json.dump(man, mf, indent=2)
+                    with open(ipc, encoding="utf-8") as ipcf:
+                        ipctxt = ipcf.read().replace("A02", "A08")
+                    with open(ipc, "w", encoding="utf-8", newline="\n") as ipcf:
+                        ipcf.write(ipctxt)
                 path = os.path.join(gdir, "f.gtl")
                 with open(path, encoding="utf-8") as f:
                     text = f.read()
