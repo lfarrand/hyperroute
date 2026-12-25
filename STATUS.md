@@ -6,17 +6,26 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 278.
+- Done: 279.
 
-- Not done: 136.
+- Not done: 135.
 
 - In progress: 29.
 
-- Open: 107.
+- Open: 106.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 398 is `done 2026-12-25`. `tools/review_record.py` now compares a separate
+hash-identified baseline project and candidate across board minima, net classes, assignments, patterns,
+ordered custom rules, DRC severities and exclusions in JSON and offline HTML, separate from `drc` and
+disclosed fabrication tiers. It distinguishes proven effective-limit changes, possible matches and
+unresolved scopes, flags missing or stale hash-bound human approvals (board approval alone leaves
+rule changes unapproved), reports formatting-only edits as unchanged, fails cleanly on deleted or
+unreadable snapshots, and marks malformed rules `incomplete`. All five seeded changes and effective
+clearances passed against live KiCad 10.0.9. No C++ source or default route changed.
 
 **25 December 2026.** Item 313 is `in progress`. HyperRoute now checks a Specctra `.ses` file against the documented import feature list of Altium Designer or Cadence Allegro through `--check-ses-target altium|allegro` (`include/kr/ses_import_compat.hpp`, `src/ses_import_compat.cpp`) and reports each dropped, altered, or rejected feature with its finding code (`ses.import_*`), line number, and object. `docs/USER_GUIDE.md` and `docs/CROSS_FORMAT.md` now give the documented import paths, feature matrix, and step-by-step verification procedures. Live import and native DRC verification in licensed Altium Designer and Cadence Allegro have not been run yet and remain open. Default routing did not change.
 
@@ -1923,7 +1932,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 397 -->
     - **397** Check programming and recovery access for each fitted variant (follows 264, 345).
     <!-- 398 -->
-    - **398** Show changes to design rules and affected nets in the review record (follows 277, 351, 374).
     <!-- 399 -->
     - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
 

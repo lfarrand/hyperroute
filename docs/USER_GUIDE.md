@@ -3893,6 +3893,24 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 python3 tools/review_record.py out/my_board.run.json --router build/hyperroute
 ```
 
+To compare design rules against a baseline project (plan item 398), pass `--baseline-project` with
+a baseline `.kicad_pro` file or a baseline `NAME.run.json` file. Use `--baseline-custom-rules` to
+supply a separate baseline `.kicad_dru` file, `--baseline-audit-json` to supply a pre-computed
+baseline audit JSON, and `--rule-approvals` to bind human-authored reasons and approvals to exact
+change and input hashes:
+
+```bash
+python3 tools/review_record.py out/my_board.run.json --router build/hyperroute \
+    --baseline-project base/my_board.kicad_pro --rule-approvals approvals.json
+```
+
+The comparison is separate from the DRC difference and from disclosed fabrication tier checks. Zero
+new DRC violations do not prove compliance with the baseline rules. Formatting-only edits give no
+rule change. A deleted or unreadable baseline file stops the tool with an error, and a malformed
+custom rule sets `rule_changes.status` to `incomplete` with `all_clear` set to `false`. Approval of
+the board alone does not approve any specific rule change. The tool never grants approval or
+rewrites a rule.
+
 The tool writes `out/my_board.review.json` and `out/my_board.review.html`. Use `--json` and `--html`
 to select other names. The tool runs the board audit (`--audit-board`) on the routed board. For an audit
 with more options, such as `--plan` or `--net-bounds`, make the audit file first. Then use
@@ -3937,6 +3955,12 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `rules.custom_rules` | Each custom rule and its constraints. `ignored` is true if its severity is ignore. |
 | `rules.not_supported` | Custom rules that the router did not apply, or applied as a different limit. KiCad still checks them. |
 | `rules.without_effect` | Patterns and selectors that agree with no net, and other possible errors in the rules. |
+| `rule_changes` | Comparison of baseline and candidate design rules (plan item 398), or null when no baseline was given. |
+| `rule_changes.status`, `rule_changes.all_clear`, `rule_changes.formatting_only` | `unchanged`, `changed` or `incomplete`. `all_clear` is true only when `status` is `unchanged` with no stale approval. |
+| `rule_changes.baseline`, `rule_changes.candidate` | Hash-identified snapshot files (`present` or `absent`), audit source, and item 187/351/374 diagnostics. |
+| `rule_changes.changes` | Additions, removals, changes and order changes across board minima, net classes, assignments, patterns, ordered custom rules, DRC severities and exclusions, with old/new values, sources, scope status, proven/possible nets, effective limit changes and hash-bound approval status. |
+| `rule_changes.affected_nets` | Per-net summary of baseline/candidate classes, proven effective limit changes, status and reasons. |
+| `rule_changes.approval_summary`, `rule_changes.stale_approvals` | Approval counts (`board_approval_covers_rule_changes` is always false) and unmatched stale approvals. |
 | `result.router_exit`, `result.timed_out` | The exit code of the router, and if the time limit stopped it. |
 | `result.router_connections`, `result.router_connected` | The counts in the router report. Null if there is no report. |
 | `result.kicad_connections`, `result.kicad_connected`, `result.kicad_open` | The counts of KiCad's connectivity, without pads off the board. |
