@@ -119,8 +119,8 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
              [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N]
              [--return-cap-mhz N] [--return-cap-max-ohm N] [--solder-heat-near-mm N]
-             [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--audit-json out.json] [--report-html out.html]
-             [--finding-page N=page.svg]...
+             [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--max-parallel SPEC]...
+             [--audit-json out.json] [--report-html out.html] [--finding-page N=page.svg]...
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
@@ -256,6 +256,8 @@ Options:
                          implies --passive-ratings)
   --passive-ind-margin N rated-to-operating current margin factor for inductors (assumed 2.0, >= 1.0;
                          implies --passive-ratings)
+  --max-parallel SPEC    net-class parallel-run limits CLASS:GAP1=LEN1[,GAP2=LEN2...] in mm,
+                         up to 4 (gap, length) pairs per class (repeatable, implies --audit-board)
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
@@ -2766,6 +2768,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<double> passive_res_margin;
     std::optional<double> passive_ind_margin;
     std::string audit_part_data_path;
+    std::vector<NetClassParallelRule> cli_max_parallel_rules;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -3365,6 +3368,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (a == "--audit-board") {
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--max-parallel") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --max-parallel needs CLASS:GAP1=LEN1[,GAP2=LEN2...] in mm\n";
+                return kExitUsage;
+            }
+            NetClassParallelRule rule;
+            std::string parse_err;
+            if (!parse_max_parallel_spec(args[++i], rule, parse_err)) {
+                err << "error: invalid --max-parallel: " << parse_err << "\n";
+                return kExitUsage;
+            }
+            cli_max_parallel_rules.push_back(std::move(rule));
             audit_board_flag = true;
             continue;
         }
@@ -6253,6 +6271,25 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
             uopt.board_audit.protection_checks = parsed_plan->protection_checks;
             uopt.board_audit.ground_joins = parsed_plan->ground_joins;
+            uopt.board_audit.parallel_runs.spec = parsed_plan->parallel_runs;
+            for (const auto& st : parsed_plan->stages) {
+                if (st.kind == PlanStageKind::LengthMatch) {
+                    const auto& lp = std::get<LengthMatchStageParams>(st.params);
+                    for (const auto& g : lp.groups) {
+                        uopt.board_audit.parallel_runs.length_groups.push_back({g.name, g.net_patterns});
+                    }
+                }
+            }
+            for (const auto& ch : parsed_plan->channels) {
+                for (const auto& leg : ch.legs) {
+                    if (!leg.net_p.empty() && !leg.net_n.empty()) {
+                        uopt.board_audit.parallel_runs.explicit_diff_pairs.emplace_back(leg.net_p, leg.net_n);
+                    }
+                }
+            }
+        }
+        for (const auto& cr : cli_max_parallel_rules) {
+            uopt.board_audit.parallel_runs.spec.class_rules.push_back(cr);
         }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
         uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
@@ -7461,6 +7498,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 if (parsed_plan) uopt.board_audit.ground_joins = parsed_plan->ground_joins;
+                if (parsed_plan) {
+                    uopt.board_audit.parallel_runs.spec = parsed_plan->parallel_runs;
+                    for (const auto& st : parsed_plan->stages) {
+                        if (st.kind == PlanStageKind::LengthMatch) {
+                            const auto& lp = std::get<LengthMatchStageParams>(st.params);
+                            for (const auto& g : lp.groups) {
+                                uopt.board_audit.parallel_runs.length_groups.push_back({g.name, g.net_patterns});
+                            }
+                        }
+                    }
+                    for (const auto& ch : parsed_plan->channels) {
+                        for (const auto& leg : ch.legs) {
+                            if (!leg.net_p.empty() && !leg.net_n.empty()) {
+                                uopt.board_audit.parallel_runs.explicit_diff_pairs.emplace_back(leg.net_p, leg.net_n);
+                            }
+                        }
+                    }
+                }
+                for (const auto& cr : cli_max_parallel_rules) {
+                    uopt.board_audit.parallel_runs.spec.class_rules.push_back(cr);
+                }
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
                 std::optional<PartDataCache> post_part_cache;
