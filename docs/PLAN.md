@@ -3136,7 +3136,7 @@ item's work can be done on a cloud machine.
 | 395 | Do not let `--route-tidy` leave dangling tracks | CI, PC | router_cleanup, tests | 361 | open |
 | 396 | Distinguish estimated pour connections from verified connections | CI, PC | native_plan, routing_plan, CLI, tests | 365, 387 | open |
 | 397 | Check programming and recovery access for each fitted variant | CI | assembly_variant, tool_access_audit, board_audit, audit_report, tests | 199, 201, 264, 345 | open |
-| 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | open |
+| 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | done 2026-12-25 |
 | 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | open |
 | 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | open |
 | 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | open |
@@ -3651,7 +3651,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 397 -->
     - **397** Check programming and recovery access for each fitted variant (follows 264, 345).
     <!-- 398 -->
-    - **398** Show changes to design rules and affected nets in the review record (follows 277, 351, 374).
     <!-- 399 -->
     - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
 
@@ -3938,7 +3937,6 @@ flowchart LR
     %% 323
     i323["323 Make before and after pictures when a pull request changes a route"]
     %% 398
-    i398["398 Show changes to design rules and affected nets in the review record"]
   end
   %% Lane: evaluation and record
   subgraph evaluation_and_record ["Lane: evaluation and record"]
@@ -4437,7 +4435,6 @@ flowchart LR
   %% 410 follows 277
   %% 412 follows 277
   %% 412 follows 398
-  i398 --> i412
   %% 413 follows 321
   i321 --> i413
   %% 413 follows 378
@@ -20151,7 +20148,22 @@ BoardRepo's `DrawingChangeRequestCommentAnchor` schema (`view`, `document`, sche
 
 ### 413. Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Record, 25 December 2026.** Base `6bd19235`. `tools/review_record.py` and `tools/review_record.schema.json`
+now accept a separate hash-identified baseline (`--baseline-project` for `.kicad_pro` or `.run.json`,
+`--baseline-custom-rules`, `--baseline-audit-json`) and optional `--rule-approvals`. Both JSON and
+self-contained offline HTML reports compare board minima, net classes, assignments, patterns, ordered
+custom rules (priority, reverse file order, conditions, layers, bounds and `severity ignore`), DRC
+severities and exclusions, separate from `drc` and item 173's tier checks. Effective clearance and
+all five seeded changes (class clearance `0.20` to `0.15 mm`, net reassignment, reversed overlapping
+custom rules, DRC severity `ignore`, and a UUID-matched DRC exclusion) were verified against live
+KiCad `10.0.9` with fixed copper (`tests/python/test_review_record.py`: 73 tests pass, 2 `KR_ROUTER`
+tests skipped; `tools/review_record.py` 94% total line coverage, 93.4% changed-line coverage). Deleted
+or unreadable snapshot files fail cleanly, malformed rules mark `rule_changes.status` as `incomplete`
+(`all_clear: false`), formatting-only edits report no rule change, stale or missing approvals are
+flagged, and board approval alone leaves every specific rule change unapproved. No C++ source or
+default route changed.
 
 **Why.** `tools/visual_report.py` (extended in item 321) writes static side-by-side crops for a small number of changed nets, and the local browser viewer (`src/live_view.cpp` and `src/live_scene.cpp`, items 85 and 378) offers 2D/3D canvas controls with layer and net dropdowns only.
 BoardRepo's visual comparison view and product walkthrough demonstrate two high-value local inspection flows that are missing from HyperRoute:

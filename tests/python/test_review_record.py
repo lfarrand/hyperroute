@@ -947,5 +947,798 @@ class Live(unittest.TestCase):
                 self.assertEqual((record["result"]["kicad_open"], record["drc"]["new"]), (open_connections, []))
 
 
+def fixed_copper_board():
+    """Two-layer board with fixed copper: SIG and GND tracks at 0.17 mm edge gap (0.37 mm center - 0.20 mm width)."""
+    return """(kicad_pcb (version 20260206) (generator "test")
+  (general (thickness 1.6)) (paper "A4")
+  (layers (0 "F.Cu" signal) (4 "In1.Cu" signal "GND_PLANE") (6 "In2.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (net 0 "") (net 1 "SIG") (net 2 "GND") (net 3 "CLK") (net 4 "USB_P") (net 5 "USB_N")
+  (gr_rect (start 0 0) (end 30 30) (stroke (width 0.05) (type solid)) (fill no) (layer "Edge.Cuts"))
+  (footprint "X" (layer "F.Cu") (at 3 20) (uuid "00000000-0000-4000-8000-000000000010")
+    (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "SIG") (uuid "00000000-0000-4000-8000-000000000011"))
+    (pad "2" smd rect (at 0 2) (size 0.5 0.5) (layers "F.Cu") (net 2 "GND") (uuid "00000000-0000-4000-8000-000000000012"))
+    (pad "3" smd rect (at 0 4) (size 0.5 0.5) (layers "F.Cu") (net 3 "CLK") (uuid "00000000-0000-4000-8000-000000000013"))
+    (pad "4" smd rect (at 0 6) (size 0.5 0.5) (layers "F.Cu") (net 4 "USB_P") (uuid "00000000-0000-4000-8000-000000000014"))
+    (pad "5" smd rect (at 0 8) (size 0.5 0.5) (layers "F.Cu") (net 5 "USB_N") (uuid "00000000-0000-4000-8000-000000000015")))
+  (footprint "X" (layer "F.Cu") (at 25 20) (uuid "00000000-0000-4000-8000-000000000020")
+    (property "Reference" "U2")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "SIG") (uuid "00000000-0000-4000-8000-000000000021"))
+    (pad "2" smd rect (at 0 2) (size 0.5 0.5) (layers "F.Cu") (net 2 "GND") (uuid "00000000-0000-4000-8000-000000000022"))
+    (pad "3" smd rect (at 0 4) (size 0.5 0.5) (layers "F.Cu") (net 3 "CLK") (uuid "00000000-0000-4000-8000-000000000023"))
+    (pad "4" smd rect (at 0 6) (size 0.5 0.5) (layers "F.Cu") (net 4 "USB_P") (uuid "00000000-0000-4000-8000-000000000024"))
+    (pad "5" smd rect (at 0 8) (size 0.5 0.5) (layers "F.Cu") (net 5 "USB_N") (uuid "00000000-0000-4000-8000-000000000025")))
+  (segment (start 5 10) (end 15 10) (width 0.2) (layer "F.Cu") (net 1) (uuid "00000000-0000-4000-8000-000000000001"))
+  (segment (start 5 10.37) (end 15 10.37) (width 0.2) (layer "F.Cu") (net 2) (uuid "00000000-0000-4000-8000-000000000002"))
+)
+"""
+
+
+def base_project_398():
+    return {
+        "board": {
+            "design_settings": {
+                "rules": {
+                    "min_clearance": 0.1,
+                    "min_track_width": 0.1,
+                    "min_via_diameter": 0.4,
+                    "min_through_hole_diameter": 0.2,
+                },
+                "rule_severities": {"clearance": "error", "track_width": "error", "silk_overlap": "warning"},
+                "drc_exclusions": [],
+            }
+        },
+        "net_settings": {
+            "meta": {"version": 5},
+            "classes": [
+                {"name": "Default", "clearance": 0.2, "track_width": 0.2, "via_diameter": 0.6,
+                 "via_drill": 0.3, "priority": 2147483647},
+                {"name": "Fine", "clearance": 0.15, "track_width": 0.15, "via_diameter": 0.5,
+                 "via_drill": 0.25, "priority": 0},
+                {"name": "UnusedHV", "clearance": 0.8, "track_width": 0.25, "priority": 1},
+            ],
+            "netclass_assignments": {"SIG": ["Default"], "GND": ["Fine"], "CLK": ["Fine"]},
+            "netclass_patterns": [{"pattern": "USB_*", "netclass": "Fine"}],
+        },
+    }
+
+
+class RuleChanges(Run):
+    """Plan item 398: compare baseline and candidate design rules, affected nets, and approvals."""
+
+    def setUp(self):
+        super().setUp()
+        self.base_dir = os.path.join(self.tmp.name, "baseline")
+        self.cand_dir = os.path.join(self.tmp.name, "candidate")
+        os.makedirs(self.base_dir)
+        os.makedirs(self.cand_dir)
+
+    def write_snapshot(self, folder, project, dru=None, *, clean_drc=True, extra_audit=None):
+        """Write a complete run folder with fixed copper and zero new DRC violations by default."""
+        pcb = fixed_copper_board()
+        self.put("source.kicad_pcb", pcb, folder)
+        self.put("router.exe", "a router", folder)
+        for stem in ("demo", "demo.routed"):
+            self.put(stem + ".kicad_pcb", pcb, folder)
+            if project is not None:
+                self.put(stem + ".kicad_pro", project, folder)
+            elif os.path.exists(self.path(stem + ".kicad_pro", folder)):
+                os.remove(self.path(stem + ".kicad_pro", folder))
+            if dru is not None:
+                self.put(stem + ".kicad_dru", dru, folder)
+            elif os.path.exists(self.path(stem + ".kicad_dru", folder)):
+                os.remove(self.path(stem + ".kicad_dru", folder))
+        self.put("demo.ses", "(session demo)", folder)
+        self.put("demo.route.json", {"connections": 2, "connections_routed": 2, "off_board_pads": [],
+                                     "notes": [], "unrouted_details": []}, folder)
+        drc = drc_report([], []) if clean_drc else drc_report([violation("clearance", "u1")], [])
+        self.put("demo.unrouted.drc.json", drc, folder)
+        self.put("demo.routed.drc.json", drc, folder)
+        self.finish(folder)
+        audit = dict(AUDIT, input_board_sha256=kr.file_sha256(self.path("demo.routed.kicad_pcb", folder)))
+        if extra_audit:
+            audit.update(extra_audit)
+        self.put("audit.json", audit, folder)
+
+    def compare(self, base_proj, cand_proj, base_dru=None, cand_dru=None, *,
+                use_run_baseline=False, approvals=None, base_audit=None, cand_audit=None):
+        self.write_snapshot(self.base_dir, base_proj, base_dru, extra_audit=base_audit)
+        self.write_snapshot(self.cand_dir, cand_proj, cand_dru, extra_audit=cand_audit)
+        kwargs = {"audit_path": self.path("audit.json", self.cand_dir)}
+        if use_run_baseline:
+            kwargs["baseline_project"] = self.path("demo.run.json", self.base_dir)
+        elif base_proj is not None:
+            kwargs["baseline_project"] = self.path("demo.kicad_pro", self.base_dir)
+        elif base_dru is not None:
+            kwargs["baseline_custom_rules"] = self.path("demo.kicad_dru", self.base_dir)
+        if base_audit is not None:
+            kwargs["baseline_audit_path"] = self.path("audit.json", self.base_dir)
+        if approvals is not None:
+            app_path = self.path("approvals.json", self.tmp.name)
+            with open(app_path, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(approvals, f)
+            kwargs["rule_approvals_path"] = app_path
+        rec = rr.build_record(self.path("demo.run.json", self.cand_dir), **kwargs)
+        self.assertEqual(schema_errors(json.loads(rr.record_json(rec)), SCHEMA), [])
+        page = rr.record_html(rec)
+        self.assertNotIn("<script", page)
+        self.assertNotRegex(page, r"(?:src|href)=")
+        self.assertNotIn(self.tmp.name, rr.record_json(rec))
+        self.assertNotIn(self.tmp.name, page)
+        return rec, page
+
+    def test_unchanged_control_gives_all_clear(self):
+        proj = base_project_398()
+        dru = '(version 1)\n(rule "sig_min" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.2mm)))\n'
+        rec, page = self.compare(proj, copy.deepcopy(proj), dru, dru, use_run_baseline=True)
+        rc = rec["rule_changes"]
+        self.assertEqual((rc["status"], rc["all_clear"], rc["formatting_only"]), ("unchanged", True, False))
+        self.assertEqual((rc["changes"], rc["affected_nets"]), ([], []))
+        self.assertIn("Comparison status: unchanged. All-clear: yes.", page)
+
+    def test_formatting_only_edit_gives_no_rule_change(self):
+        base_proj = base_project_398()
+        # Write candidate project with different key order, whitespace, and trailing zero (0.2 -> 0.2000).
+        cand_pro_text = json.dumps(base_proj, indent=4, sort_keys=False).replace("0.2,", "0.2000,") + "\n\n"
+        base_dru = '(version 1)\n(rule "sig_min" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n'
+        cand_dru = ('# Formatting comment\n(version 1)\n\n'
+                    '  (rule "sig_min"\n'
+                    '    (severity error)\n'
+                    '    (condition "A.NetName==\'SIG\'")\n'
+                    '    (constraint clearance (min 200um)))\n')
+        rec, page = self.compare(base_proj, cand_pro_text, base_dru, cand_dru)
+        rc = rec["rule_changes"]
+        self.assertEqual((rc["status"], rc["all_clear"], rc["formatting_only"]), ("unchanged", True, True))
+        self.assertEqual((rc["changes"], rc["affected_nets"]), ([], []))
+        self.assertNotEqual(rc["baseline"]["project"]["sha256"], rc["candidate"]["project"]["sha256"])
+        self.assertNotEqual(rc["baseline"]["custom_rules"]["sha256"], rc["candidate"]["custom_rules"]["sha256"])
+        self.assertIn("Formatting-only edit", page)
+
+    def test_seeded_1_reduce_class_clearance_from_0_20_to_0_15(self):
+        base_proj = base_project_398()
+        cand_proj = copy.deepcopy(base_proj)
+        cand_proj["net_settings"]["classes"][0]["clearance"] = 0.15
+        rec, page = self.compare(base_proj, cand_proj)
+        rc = rec["rule_changes"]
+        self.assertEqual(rec["drc"]["new"], [])
+        self.assertEqual((rc["status"], rc["all_clear"]), ("changed", False))
+        self.assertEqual([c["change_id"] for c in rc["changes"]], ["net_class:Default:clearance"])
+        ch = rc["changes"][0]
+        self.assertEqual((ch["old_value"], ch["new_value"], ch["scope_status"]), (0.2, 0.15, "proven"))
+        self.assertEqual(ch["proven_nets"], ["SIG"])
+        self.assertEqual(ch["approval"]["status"], "missing")
+        self.assertTrue(any(e["net"] == "SIG" and e["limit"] == "clearance_mm"
+                            and e["baseline_value"] == 0.2 and e["candidate_value"] == 0.15
+                            and e["direction"] == "relaxed" for e in ch["effective_limit_changes"]))
+        self.assertEqual([n["net"] for n in rc["affected_nets"]], ["SIG"])
+        self.assertEqual(rc["affected_nets"][0]["status"], "proven_limit_change")
+        for text in ("<h2>Changes to design rules</h2>", "Default.clearance", "0.2", "0.15", "SIG", "missing"):
+            self.assertIn(text, page)
+
+    def test_seeded_2_reassign_net_to_looser_class(self):
+        base_proj = base_project_398()
+        cand_proj = copy.deepcopy(base_proj)
+        cand_proj["net_settings"]["netclass_assignments"]["SIG"] = ["Fine"]
+        rec, page = self.compare(base_proj, cand_proj)
+        rc = rec["rule_changes"]
+        self.assertEqual(rec["drc"]["new"], [])
+        self.assertEqual((rc["status"], rc["all_clear"]), ("changed", False))
+        self.assertEqual([c["change_id"] for c in rc["changes"]], ["netclass_assignment:SIG"])
+        ch = rc["changes"][0]
+        self.assertEqual((ch["old_value"], ch["new_value"], ch["proven_nets"]), (["Default"], ["Fine"], ["SIG"]))
+        self.assertTrue(any(e["net"] == "SIG" and e["baseline_value"] == 0.2 and e["candidate_value"] == 0.15
+                            and e["direction"] == "relaxed" for e in ch["effective_limit_changes"]))
+        self.assertIn("netclass_assignment", page)
+        self.assertIn("SIG", page)
+
+    def test_seeded_3_reverse_two_overlapping_custom_rules(self):
+        proj = base_project_398()
+        # KiCad 10 applies later rules first on equal priority: loose then strict -> 0.20 mm; strict then loose -> 0.15 mm.
+        base_dru = (
+            '(version 1)\n'
+            '(rule "loose" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.15mm)))\n'
+            '(rule "strict" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n'
+        )
+        cand_dru = (
+            '(version 1)\n'
+            '(rule "strict" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n'
+            '(rule "loose" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.15mm)))\n'
+        )
+        rec, page = self.compare(proj, copy.deepcopy(proj), base_dru, cand_dru)
+        rc = rec["rule_changes"]
+        self.assertEqual(rec["drc"]["new"], [])
+        self.assertEqual((rc["status"], rc["all_clear"]), ("changed", False))
+        self.assertEqual(len(rc["changes"]), 1)
+        ch = rc["changes"][0]
+        self.assertEqual((ch["category"], ch["change_type"], ch["scope_status"]), ("custom_rule", "order_changed", "proven"))
+        self.assertEqual(ch["proven_nets"], ["SIG"])
+        self.assertTrue(any(e["net"] == "SIG" and e["baseline_value"] == 0.2 and e["candidate_value"] == 0.15
+                            and e["baseline_source"] == "custom_rule:strict"
+                            and e["candidate_source"] == "custom_rule:loose"
+                            and e["direction"] == "relaxed" for e in ch["effective_limit_changes"]))
+        self.assertIn("order_changed", page)
+        self.assertIn("strict", page)
+        self.assertIn("loose", page)
+
+    def test_seeded_3b_later_ignore_rule_mutes_earlier_custom_rule(self):
+        proj = base_project_398()
+        base_dru = '(version 1)\n(rule "strict" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n'
+        cand_dru = (base_dru +
+                    '(rule "mute" (severity ignore) (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n')
+        rec, _ = self.compare(proj, copy.deepcopy(proj), base_dru, cand_dru)
+        rc = rec["rule_changes"]
+        self.assertEqual(rc["status"], "changed")
+        ch = rc["changes"][0]
+        self.assertEqual(ch["proven_nets"], ["SIG"])
+        self.assertTrue(any(e["net"] == "SIG" and e["candidate_value"] == "ignored" and e["direction"] == "muted"
+                            for e in ch["effective_limit_changes"]))
+
+    def test_seeded_4_change_drc_severity_to_ignore(self):
+        base_proj = base_project_398()
+        cand_proj = copy.deepcopy(base_proj)
+        cand_proj["board"]["design_settings"]["rule_severities"]["clearance"] = "ignore"
+        rec, page = self.compare(base_proj, cand_proj)
+        rc = rec["rule_changes"]
+        self.assertEqual(rec["drc"]["new"], [])
+        self.assertEqual((rc["status"], rc["all_clear"]), ("changed", False))
+        ch = rc["changes"][0]
+        self.assertEqual((ch["change_id"], ch["old_value"], ch["new_value"], ch["scope_status"]),
+                         ("drc_severity:clearance", "error", "ignore", "board_wide"))
+        self.assertEqual(ch["proven_nets"], ["CLK", "GND", "SIG", "USB_N", "USB_P"])
+        self.assertEqual(len(rc["affected_nets"]), 5)
+        self.assertTrue(all(n["status"] == "check_weakened" for n in rc["affected_nets"]))
+        self.assertIn("drc_severity", page)
+        self.assertIn("clearance.severity", page)
+
+    def test_seeded_5_add_drc_exclusion_resolves_uuids_and_flags_unknown(self):
+        base_proj = base_project_398()
+        cand_proj = copy.deepcopy(base_proj)
+        excl = "clearance|5000000|10000000|00000000-0000-4000-8000-000000000001|00000000-0000-4000-8000-000000000002"
+        cand_proj["board"]["design_settings"]["drc_exclusions"] = [excl]
+        rec, page = self.compare(base_proj, cand_proj)
+        rc = rec["rule_changes"]
+        self.assertEqual((rc["status"], rc["all_clear"]), ("changed", False))
+        ch = rc["changes"][0]
+        self.assertEqual((ch["category"], ch["change_type"], ch["scope_status"]), ("drc_exclusion", "added", "proven"))
+        self.assertEqual(ch["proven_nets"], ["GND", "SIG"])
+        self.assertIn("drc_exclusion", page)
+        self.assertIn("GND, SIG", page)
+
+        # An exclusion with an unknown UUID must show unresolved scope and never an empty affected set.
+        cand_bad = copy.deepcopy(base_proj)
+        cand_bad["board"]["design_settings"]["drc_exclusions"] = [
+            "clearance|0|0|11111111-1111-4111-8111-111111111111"
+        ]
+        rec_u, _ = self.compare(base_proj, cand_bad)
+        ch_u = rec_u["rule_changes"]["changes"][0]
+        self.assertEqual(ch_u["scope_status"], "unresolved")
+        self.assertEqual(ch_u["possible_nets"], ["CLK", "GND", "SIG", "USB_N", "USB_P"])
+        self.assertIn("11111111-1111-4111-8111-111111111111", ch_u["unresolved_reason"])
+
+        # Footprint UUID resolves as possible_nets (all pads on that footprint).
+        cand_fp = copy.deepcopy(base_proj)
+        cand_fp["board"]["design_settings"]["drc_exclusions"] = [
+            "courtyards_overlap|5000000|10000000|00000000-0000-4000-8000-000000000010"
+        ]
+        rec_fp, _ = self.compare(base_proj, cand_fp)
+        self.assertEqual(rec_fp["rule_changes"]["changes"][0]["scope_status"], "possible")
+        self.assertIn("SIG", rec_fp["rule_changes"]["changes"][0]["possible_nets"])
+
+    def test_deleted_and_unreadable_files_fail_cleanly_while_absent_optional_file_succeeds(self):
+        proj = base_project_398()
+        dru = '(version 1)\n(rule "r1" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n'
+        self.write_snapshot(self.base_dir, proj, dru)
+        self.write_snapshot(self.cand_dir, proj, None)
+
+        # Deleting a .kicad_dru that baseline .run.json recorded fails cleanly.
+        os.remove(self.path("demo.kicad_dru", self.base_dir))
+        with self.assertRaisesRegex(rr.ReviewRecordError, r"demo\.kicad_dru is missing or changed"):
+            rr.build_record(
+                self.path("demo.run.json", self.cand_dir),
+                audit_path=self.path("audit.json", self.cand_dir),
+                baseline_project=self.path("demo.run.json", self.base_dir),
+            )
+
+        # Explicitly requested deleted baseline project fails cleanly.
+        os.remove(self.path("demo.kicad_pro", self.base_dir))
+        code, _, err = self.main(
+            "--audit-json", self.path("audit.json", self.cand_dir),
+            "--baseline-project", self.path("demo.kicad_pro", self.base_dir),
+            folder=self.cand_dir,
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("missing baseline project file", err)
+
+        # A directory in place of a baseline project fails cleanly.
+        dir_pro = os.path.join(self.tmp.name, "dir.kicad_pro")
+        os.makedirs(dir_pro)
+        with self.assertRaisesRegex(rr.ReviewRecordError, "is a directory"):
+            rr.build_record(
+                self.path("demo.run.json", self.cand_dir),
+                audit_path=self.path("audit.json", self.cand_dir),
+                baseline_project=dir_pro,
+            )
+
+        # Intentionally absent optional .kicad_dru beside .kicad_pro succeeds cleanly, and removing
+        # a custom-rules file from baseline -> candidate reports all baseline rules as removed.
+        self.write_snapshot(self.base_dir, proj, None)
+        rec, _ = self.compare(proj, proj, None, None)
+        self.assertEqual(rec["rule_changes"]["baseline"]["custom_rules"]["status"], "absent")
+        self.assertEqual(rec["rule_changes"]["candidate"]["custom_rules"]["status"], "absent")
+        self.assertTrue(rec["rule_changes"]["all_clear"])
+
+        rec_rm, _ = self.compare(proj, proj, dru, None)
+        self.assertEqual(rec_rm["rule_changes"]["status"], "changed")
+        self.assertEqual(rec_rm["rule_changes"]["changes"][0]["change_type"], "removed")
+
+    def test_malformed_rules_and_unsupported_conditions_never_give_all_clear(self):
+        proj = base_project_398()
+        for bad_dru, expected in (
+            ('(version 1)\n(rule "broken" (constraint clearance (min 0.2mm))', "syntax error"),
+            ('(version 1)\n(rule "bad_val" (constraint clearance (min bogus)))', "unrecognized value"),
+            ('(version 1)\n(rule "bad_type" (constraint invented (min 1mm)))', "unknown constraint type"),
+            ('(version 1)\n(rule "bad_layer" (layer "outer") (constraint clearance (min 0.2mm)))', "quoted layer"),
+            ('(version 1)\n(rule "no_layer" (layer bogus_layer) (constraint clearance (min 0.2mm)))', "no layer"),
+            ('(version 1)\n(assign_component_class HV (condition "A.Reference == \'U1\'"))', "assign_component_class"),
+        ):
+            with self.subTest(expected=expected):
+                rec, page = self.compare(proj, proj, None, bad_dru)
+                rc = rec["rule_changes"]
+                self.assertEqual((rc["status"], rc["all_clear"]), ("incomplete", False))
+                self.assertTrue(any(expected in r for r in rc["incomplete_reasons"]), rc["incomplete_reasons"])
+                self.assertTrue(any("design rule comparison is incomplete" in r for r in rec["not_shown"]))
+                self.assertIn("The comparison is incomplete and does not give an all-clear.", page)
+
+        # Unsupported condition (A.fromTo) keeps affected scope unresolved and non-empty.
+        unsup_dru = '(version 1)\n(rule "ft" (condition "A.fromTo(\'U1-1\', \'U2-1\')") (constraint clearance (min 0.3mm)))\n'
+        rec_ft, _ = self.compare(proj, proj, None, unsup_dru)
+        ch_ft = rec_ft["rule_changes"]["changes"][0]
+        self.assertEqual(ch_ft["scope_status"], "unresolved")
+        self.assertIn("fromTo", ch_ft["unresolved_reason"])
+        self.assertEqual(ch_ft["possible_nets"], ["CLK", "GND", "SIG", "USB_N", "USB_P"])
+
+        # Geometric condition (A.insideArea) gives possible match on SIG, distinct from proven limit change.
+        geo_dru = '(version 1)\n(rule "bga" (condition "A.NetName == \'SIG\' && A.insideArea(\'BGA\')") (constraint clearance (min 0.12mm)))\n'
+        rec_geo, _ = self.compare(proj, proj, None, geo_dru)
+        ch_geo = rec_geo["rule_changes"]["changes"][0]
+        self.assertEqual((ch_geo["scope_status"], ch_geo["proven_nets"], ch_geo["possible_nets"]),
+                         ("possible", [], ["SIG"]))
+
+    def test_approvals_stale_valid_incomplete_rejected_and_board_approval_separation(self):
+        base_proj = base_project_398()
+        cand_proj = copy.deepcopy(base_proj)
+        cand_proj["net_settings"]["classes"][0]["clearance"] = 0.15
+        rec0, _ = self.compare(base_proj, cand_proj)
+        ch0 = rec0["rule_changes"]["changes"][0]
+        req = ch0["approval"]["required_hashes"]
+
+        # 1. Board approval alone NEVER approves a specific rule change.
+        board_only = {
+            "board_approval": {"reviewer": "Lee", "date": "2026-12-25", "decision": "approved", "reason": "Board ok"},
+            "approvals": [{"scope": "board", "reviewer": "Lee", "date": "2026-12-25",
+                           "decision": "approved", "reason": "Approve whole board"}],
+        }
+        rec_b, page_b = self.compare(base_proj, cand_proj, approvals=board_only)
+        self.assertFalse(rec_b["rule_changes"]["approval_summary"]["board_approval_covers_rule_changes"])
+        self.assertEqual(rec_b["rule_changes"]["changes"][0]["approval"]["status"], "missing")
+        self.assertEqual(rec_b["reviewer"], {"name": "", "date": "", "decision": "", "comments": ""})
+        self.assertIn("Approval of the board alone does not approve a design rule change.", page_b)
+
+        # 2. Exact hash-tied human approval is accepted (tool never fabricates or modifies reviewer fields).
+        valid_entry = dict(req, change_id=ch0["change_id"], reviewer="Lee Farrand", date="2026-12-25",
+                           decision="approved", reason="Verified 0.15 mm clearance meets fab capability for SIG.")
+        rec_ok, page_ok = self.compare(base_proj, cand_proj, approvals={"approvals": [valid_entry]})
+        self.assertEqual(rec_ok["rule_changes"]["changes"][0]["approval"]["status"], "approved")
+        self.assertTrue(rec_ok["rule_changes"]["approval_summary"]["all_changes_approved"])
+        self.assertFalse(rec_ok["rule_changes"]["all_clear"])
+        self.assertIn("Verified 0.15 mm clearance", page_ok)
+
+        # 3. Stale approval when candidate rule changes further (0.15 -> 0.12 mm).
+        cand_proj2 = copy.deepcopy(base_proj)
+        cand_proj2["net_settings"]["classes"][0]["clearance"] = 0.12
+        rec_stale, page_stale = self.compare(base_proj, cand_proj2, approvals={"approvals": [valid_entry]})
+        app_stale = rec_stale["rule_changes"]["changes"][0]["approval"]
+        self.assertEqual(app_stale["status"], "stale")
+        self.assertTrue(any("change_sha256" in r for r in app_stale["stale_reasons"]))
+        self.assertTrue(any("candidate_project_sha256" in r for r in app_stale["stale_reasons"]))
+        self.assertFalse(rec_stale["rule_changes"]["approval_summary"]["all_changes_approved"])
+        self.assertIn("stale", page_stale)
+
+        # 4. Incomplete approval (missing reason), rejected approval, and unmatched stale approval.
+        incomp = dict(valid_entry, reason="")
+        rec_inc, _ = self.compare(base_proj, cand_proj, approvals={"approvals": [incomp]})
+        self.assertEqual(rec_inc["rule_changes"]["changes"][0]["approval"]["status"], "incomplete")
+
+        rej = dict(valid_entry, decision="rejected", reason="Gap too tight for voltage")
+        unmatched = dict(valid_entry, change_id="net_class:OldClass:clearance")
+        rec_rej, page_rej = self.compare(base_proj, cand_proj, approvals={"approvals": [rej, unmatched]})
+        self.assertEqual(rec_rej["rule_changes"]["changes"][0]["approval"]["status"], "rejected")
+        self.assertEqual(len(rec_rej["rule_changes"]["stale_approvals"]), 1)
+        self.assertIn("Stale or unmatched approvals", page_rej)
+
+    def test_board_minima_patterns_legacy_and_router_baseline_audit(self):
+        # Legacy KiCad 6 net_settings + pattern order + board minima + custom rules with inner/alias/diffpair.
+        base_proj = {
+            "board": {"design_settings": {"rules": {"min_clearance": 0.12, "min_track_width": 0.15,
+                                                    "allow_microvias": False},
+                                          "rule_severities": {"silk_overlap": "warning"}, "drc_exclusions": []}},
+            "net_settings": {
+                "meta": {"version": 2},
+                "classes": [
+                    {"name": "Default", "clearance": 0.2, "track_width": 0.2},
+                    {"name": "BusA", "clearance": 0.18, "nets": ["SIG", "CLK"]},
+                    {"name": "BusB", "clearance": 0.16, "nets": ["CLK", "GND"]},
+                ],
+            },
+        }
+        cand_proj = copy.deepcopy(base_proj)
+        cand_proj["board"]["design_settings"]["rules"]["min_clearance"] = 0.19
+        cand_proj["board"]["design_settings"]["rules"]["allow_microvias"] = True
+        cand_proj["board"]["design_settings"]["rule_severities"]["silk_overlap"] = "ignore"
+        cand_proj["net_settings"]["classes"] = [
+            base_proj["net_settings"]["classes"][0],
+            base_proj["net_settings"]["classes"][2],
+            base_proj["net_settings"]["classes"][1],
+        ]
+        dru_base = (
+            '(version 1)\n'
+            '(rule "dp" (layer GND_PLANE) (condition "A.inDiffPair(\'USB\') && A.Net != B.Net") '
+            '(constraint clearance (min 0.25mm)) (constraint skew (max 5ps) within_diff_pairs))\n'
+            '(rule "spokes" (constraint min_resolved_spokes 2) (constraint disallow blind_via))\n'
+        )
+        dru_cand = (
+            '(version 1)\n'
+            '(rule "dp" (layer inner) (condition "AB.isCoupledDiffPair(\'USB\')") '
+            '(constraint clearance (min 0.30mm)) (constraint track_angle (min 45deg)) '
+            '(constraint solder_paste_rel_margin (opt -10%)) (constraint via_count (max 4)) '
+            '(constraint zone_connection solid) (constraint assertion "A.Width > 0.1mm"))\n'
+        )
+        cov_diag = {
+            "rule_coverage": {
+                "net_classes": [{"name": "Default", "matched_net_count": 5, "matched_nets": ["CLK", "GND", "SIG", "USB_N", "USB_P"]}],
+                "netclass_patterns": [{"pattern": "/SIG", "netclass": "UnusedHV", "near_match_candidates": ["SIG"]}],
+                "diagnostics": [{"code": "preflight.unmatched-netclass-pattern", "severity": "error",
+                                 "object": "/SIG", "message": "matches 0 nets", "candidate_nets": ["SIG"]}],
+            },
+            "kicad_rules": {"file_error": "", "ignored": ["rule 'dp': skew ignored"], "notes": [], "rules": []},
+            "unread_custom_rules": [],
+        }
+        rec, _ = self.compare(base_proj, cand_proj, dru_base, dru_cand, base_audit=cov_diag, cand_audit=cov_diag)
+        ids = {c["change_id"] for c in rec["rule_changes"]["changes"]}
+        self.assertIn("board_minimum:min_clearance", ids)
+        self.assertIn("board_minimum:allow_microvias", ids)
+        self.assertIn("netclass_pattern_order", ids)
+        self.assertIn("custom_rule:dp", ids)
+        self.assertIn("custom_rule:spokes", ids)
+        self.assertIn("drc_severity:silk_overlap", ids)
+
+        # CLI with --router runs baseline audit automatically.
+        self.write_snapshot(self.base_dir, base_project_398(), None)
+        self.write_snapshot(self.cand_dir, base_project_398(), None)
+        fake_audit = self.path("audit.json", self.cand_dir)
+        router = Audits.router(self, f"open(out, 'w').write(open({fake_audit!r}).read())\nsys.exit(0)\n")
+        run_cand = self.load("demo.run.json", self.cand_dir)
+        self.put("demo.run.json", dict(run_cand, router_sha256=kr.file_sha256(router)), self.cand_dir)
+        code, out, err = self.main(
+            "--router", router,
+            "--baseline-project", self.path("demo.kicad_pro", self.base_dir),
+            folder=self.cand_dir,
+        )
+        self.assertEqual(code, 0, err)
+        summary = json.loads(out)
+        self.assertEqual((summary["rule_changes_status"], summary["rule_changes"]), ("unchanged", 0))
+
+        # CLI rejects --rule-approvals without --baseline-project.
+        code, _, err = self.main(
+            "--audit-json", fake_audit,
+            "--rule-approvals", fake_audit,
+            folder=self.cand_dir,
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("require --baseline-project", err)
+
+    def test_condition_operators_and_rule_edge_cases(self):
+        # Condition parser and Kleene 3-valued evaluator coverage: !, ||, (), A.hasNetclass,
+        # A.NetClass, A.Layer, A.NetName == B.NetName, A.NetClass == B.NetClass, L, A.Footprint, errors.
+        proj = base_project_398()
+        dru_base = (
+            '(version 1)\n'
+            '(rule "cls" (layer outer) (condition "(A.hasNetclass(\'Default\') || A.NetClass == \'Fine\') && !(A.NetName == \'CLK\')") '
+            '(constraint clearance (min 0.22mm)))\n'
+            '(rule "lay" (condition "A.Layer == \'F.Cu\' && A.NetName == \'SIG\'") (constraint track_width (min 0.25mm)))\n'
+            '(rule "pair_eq" (condition "A.NetName != B.NetName && A.NetClass != B.NetClass") (constraint clearance (min 0.18mm)))\n'
+            '(rule "unused_r" (condition "A.NetName == \'NO_SUCH_NET\'") (constraint clearance (min 0.5mm)))\n'
+            '(rule "disjoint_a" (condition "A.NetName == \'CLK\'") (constraint clearance (min 0.20mm)))\n'
+            '(rule "disjoint_b" (condition "A.NetName == \'USB_P\'") (constraint clearance (min 0.20mm)))\n'
+        )
+        dru_cand = (
+            '(version 1)\n'
+            '(rule "cls" (layer outer) (condition "(A.hasNetclass(\'Default\') || A.NetClass == \'Fine\') && !(A.NetName == \'CLK\')") '
+            '(constraint clearance (min 0.24mm)))\n'
+            '(rule "lay" (condition "A.Layer == \'F.Cu\' && A.NetName == \'SIG\'") (constraint track_width (min 0.30mm)))\n'
+            '(rule "pair_eq" (condition "A.NetName != B.NetName && A.NetClass != B.NetClass") (constraint clearance (min 0.18mm)))\n'
+            '(rule "unused_r" (condition "A.NetName == \'NO_SUCH_NET\'") (constraint clearance (min 0.6mm)))\n'
+            '(rule "disjoint_b" (condition "A.NetName == \'USB_P\'") (constraint clearance (min 0.20mm)))\n'
+            '(rule "disjoint_a" (condition "A.NetName == \'CLK\'") (constraint clearance (min 0.20mm)))\n'
+            '(rule "chk_l" (condition "L == \'F.Cu\'") (constraint clearance (min 0.2mm)))\n'
+            '(rule "bad_cmp" (condition "A.Net == \'SIG\'") (constraint clearance (min 0.2mm)))\n'
+            '(rule "unk_fn" (condition "A.customFn(\'x\')") (constraint clearance (min 0.2mm)))\n'
+            '(rule "const_f" (condition "false && A.NetName == \'SIG\'") (constraint clearance (min 0.2mm)))\n'
+            '(rule "const_t" (condition "true && A.NetName == \'SIG\'") (constraint via_dangling))\n'
+        )
+        rec, _ = self.compare(proj, copy.deepcopy(proj), dru_base, dru_cand)
+        by_id = {c["change_id"]: c for c in rec["rule_changes"]["changes"]}
+        self.assertEqual(by_id["custom_rule:unused_r"]["scope_status"], "proven_unused")
+        self.assertEqual(by_id["custom_rule_order:disjoint_a<->disjoint_b"]["scope_status"], "proven_no_effective_change")
+        self.assertEqual(by_id["custom_rule:chk_l"]["scope_status"], "unresolved")
+        self.assertEqual(by_id["custom_rule:bad_cmp"]["scope_status"], "unresolved")
+        self.assertEqual(by_id["custom_rule:unk_fn"]["scope_status"], "unresolved")
+
+        # Net classes added/removed/unused/shadowed, unmatched assignments (slash near-match & none),
+        # patterns added/removed/unused, DRC severity warning & exclusion without UUID.
+        bp = base_project_398()
+        bp["net_settings"]["netclass_assignments"]["OLD_NET"] = "Fine"
+        cp = copy.deepcopy(bp)
+        cp["net_settings"]["classes"].append({"name": "NewCls", "clearance": 0.3, "priority": 2, "tuning_profile": "p1"})
+        cp["net_settings"]["classes"][2]["clearance"] = 0.9  # UnusedHV (0 nets)
+        cp["net_settings"]["classes"][1]["tuning_profile"] = "dp50"  # Fine non-scalar field
+        cp["net_settings"]["classes"][0]["via_diameter"] = 0.7
+        cp["net_settings"]["netclass_assignments"]["/SIG"] = ["NewCls"]  # slash near-match to SIG
+        cp["net_settings"]["netclass_assignments"]["GHOST"] = ["Fine"]   # no match at all
+        cp["net_settings"]["netclass_assignments"]["GND"] = ["Fine", "NewCls"]  # membership change, same effective
+        del cp["net_settings"]["netclass_assignments"]["OLD_NET"]
+        cp["net_settings"]["netclass_patterns"].append({"pattern": "NOPE_*", "netclass": "Fine"})
+        cp["net_settings"]["netclass_patterns"].append({"pattern": "CLK", "netclass": "NewCls"})
+        cp["board"]["design_settings"]["rule_severities"]["track_width"] = "warning"
+        cp["board"]["design_settings"]["rule_severities"]["clearance"] = "error"
+        cp["board"]["design_settings"]["drc_exclusions"] = ["clearance|no-uuid-here"]
+        rec2, _ = self.compare(bp, cp)
+        ids2 = {c["change_id"]: c for c in rec2["rule_changes"]["changes"]}
+        self.assertEqual(ids2["net_class:NewCls"]["change_type"], "added")
+        self.assertEqual(ids2["net_class:UnusedHV:clearance"]["scope_status"], "proven_unused")
+        self.assertEqual(ids2["net_class:Fine:tuning_profile"]["scope_status"], "possible")
+        self.assertEqual(ids2["netclass_assignment:/SIG"]["scope_status"], "unresolved")
+        self.assertIn("SIG", ids2["netclass_assignment:/SIG"]["possible_nets"])
+        self.assertEqual(ids2["netclass_assignment:GHOST"]["scope_status"], "proven_unused")
+        self.assertEqual(ids2["netclass_pattern:NOPE_*->Fine"]["scope_status"], "proven_unused")
+        self.assertEqual(ids2["drc_severity:track_width"]["scope_status"], "board_wide")
+        self.assertEqual(ids2["drc_exclusion:" + rr._canonical_sha256({"exclusion": "clearance|no-uuid-here"})[:12]]["scope_status"], "unresolved")
+
+        # When a net class clearance is shadowed by a stricter custom rule, report proven_no_effective_change.
+        strict_dru = '(version 1)\n(rule "all_sig" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.5mm)))\n'
+        cp_sh = copy.deepcopy(base_project_398())
+        cp_sh["net_settings"]["classes"][0]["clearance"] = 0.15
+        rec_sh, _ = self.compare(base_project_398(), cp_sh, strict_dru, strict_dru)
+        self.assertEqual(rec_sh["rule_changes"]["changes"][0]["scope_status"], "proven_no_effective_change")
+
+        # When DRU file is invalid, simultaneous project/rule changes stay unresolved.
+        bad_dru = '(version 1)\n(rule "bad" (constraint via_drill (min 0.3mm)))\n'
+        rec_inv, _ = self.compare(bp, cp, None, bad_dru)
+        self.assertEqual(rec_inv["rule_changes"]["status"], "incomplete")
+        self.assertTrue(all(c["scope_status"] in ("unresolved", "board_wide")
+                            for c in rec_inv["rule_changes"]["changes"]))
+
+    def test_validation_errors_malformed_projects_dru_and_approvals(self):
+        # Malformed DRU constructs (exercises parser diagnostics without crashing).
+        proj = base_project_398()
+        bad_drus = [
+            '(version 1 2)\n(unknown_form x)\n(rule)\n"bare_atom"\n',
+            '(version 1)\n(rule "r" (layer F.Cu) (layer B.Cu) (priority nope) (severity bogus) (condition) '
+            '(constraint) (constraint disallow bogus_item (nested)) (constraint zone_connection bad) '
+            '(constraint assertion) (constraint min_resolved_spokes abc) (constraint via_count (min abc)) '
+            '(constraint track_angle (min bad)) (constraint solder_paste_rel_margin (opt bad)) '
+            '(constraint clearance bare_arg (bad_key 1mm) (min)) (constraint via_span F.Cu B.Cu))\n',
+            '(version 1)\n(rule "r" (condition "A.Footprint == \'U1\' && (A.NetName == \'SIG\'") (constraint clearance (min 0.2mm)))\n',
+            '(version 1)\n(rule "r" (condition "A.NetName == \'SIG\' $") (constraint clearance (min 0.2mm)))\n',
+            '(version 1)\n(rule "r" (layer) (priority) (severity) (constraint clearance (min 0.2mm)))\n',
+            '(version 1)\n(rule "unterminated',
+        ]
+        for idx, bd in enumerate(bad_drus):
+            with self.subTest(idx=idx):
+                rec, _ = self.compare(proj, proj, None, bd)
+                self.assertEqual((rec["rule_changes"]["status"], rec["rule_changes"]["all_clear"]), ("incomplete", False))
+                self.assertTrue(rec["rule_changes"]["incomplete_reasons"])
+
+        # Malformed project JSON / invalid field types raise ReviewRecordError cleanly.
+        self.write_snapshot(self.cand_dir, proj, None)
+        bad_projects = [
+            "{", "[]",
+            {"board": 1},
+            {"board": {"design_settings": 1}},
+            {"board": {"design_settings": {"rules": 1}}},
+            {"board": {"design_settings": {"rule_severities": 1}}},
+            {"board": {"design_settings": {"rule_severities": {"clearance": 1}}}},
+            {"board": {"design_settings": {"drc_exclusions": 1}}},
+            {"board": {"design_settings": {"drc_exclusions": [1]}}},
+            {"net_settings": 1},
+            {"net_settings": {"classes": 1}},
+            {"net_settings": {"classes": [1]}},
+            {"net_settings": {"netclass_patterns": 1}},
+            {"net_settings": {"netclass_patterns": [1]}},
+            {"net_settings": {"netclass_assignments": 1}},
+        ]
+        for idx, bp in enumerate(bad_projects):
+            with self.subTest(bad_project=idx):
+                p = os.path.join(self.tmp.name, f"bad_{idx}.kicad_pro")
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(bp if isinstance(bp, str) else json.dumps(bp))
+                with self.assertRaises(rr.ReviewRecordError):
+                    rr.build_record(self.path("demo.run.json", self.cand_dir),
+                                    audit_path=self.path("audit.json", self.cand_dir),
+                                    baseline_project=p)
+
+        # Invalid option combinations, baseline-custom-rules alone, baseline-audit mismatch, bad approvals,
+        # and failing baseline router audit.
+        dru_only = os.path.join(self.tmp.name, "only.kicad_dru")
+        with open(dru_only, "w", encoding="utf-8") as f:
+            f.write('(version 1)\n(rule "r" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.25mm)))\n')
+        rec_dru = rr.build_record(
+            self.path("demo.run.json", self.cand_dir),
+            audit_path=self.path("audit.json", self.cand_dir),
+            baseline_custom_rules=dru_only,
+        )
+        self.assertEqual(rec_dru["rule_changes"]["baseline"]["project"]["status"], "absent")
+        self.assertEqual(rec_dru["rule_changes"]["baseline"]["custom_rules"]["status"], "present")
+
+        self.write_snapshot(self.base_dir, proj, None)
+        with self.assertRaisesRegex(rr.ReviewRecordError, "cannot be combined"):
+            rr.load_baseline_snapshot(self.path("demo.run.json", self.base_dir), dru_only)
+
+        wrong_audit = os.path.join(self.tmp.name, "wrong_audit.json")
+        with open(wrong_audit, "w", encoding="utf-8") as f:
+            json.dump(dict(AUDIT, input_board_sha256="0" * 64), f)
+        with self.assertRaisesRegex(rr.ReviewRecordError, "baseline audit file is not of this routed board"):
+            rr.build_record(
+                self.path("demo.run.json", self.cand_dir),
+                audit_path=self.path("audit.json", self.cand_dir),
+                baseline_project=self.path("demo.kicad_pro", self.base_dir),
+                baseline_audit_path=wrong_audit,
+            )
+
+        for bad_app in ({"approvals": "bad"}, {"approvals": [1]}):
+            ap = os.path.join(self.tmp.name, "bad_app.json")
+            with open(ap, "w", encoding="utf-8") as f:
+                json.dump(bad_app, f)
+            with self.assertRaises(rr.ReviewRecordError):
+                rr._load_rule_approvals(ap)
+
+        # Approval omitting hash or with mismatched board_sha256 is marked stale.
+        cand_mod = copy.deepcopy(proj)
+        cand_mod["net_settings"]["classes"][0]["clearance"] = 0.15
+        rec_m, _ = self.compare(proj, cand_mod)
+        req = rec_m["rule_changes"]["changes"][0]["approval"]["required_hashes"]
+        rec_om, _ = self.compare(proj, cand_mod, approvals={"approvals": [
+            {"change_id": "net_class:Default:clearance", "reviewer": "A", "date": "2026-12-25",
+             "decision": "approved", "reason": "ok", "board_sha256": "0" * 64}
+        ]})
+        self.assertEqual(rec_om["rule_changes"]["changes"][0]["approval"]["status"], "stale")
+        self.assertTrue(any("board_sha256" in s for s in rec_om["rule_changes"]["changes"][0]["approval"]["stale_reasons"]))
+        rec_unk_dec, _ = self.compare(proj, cand_mod, approvals={"approvals": [
+            dict(req, change_id="net_class:Default:clearance", reviewer="A", date="2026-12-25",
+                 decision="maybe", reason="ok")
+        ]})
+        self.assertEqual(rec_unk_dec["rule_changes"]["changes"][0]["approval"]["status"], "incomplete")
+
+        # Failing baseline router audit surfaces cleanly as incomplete rather than crashing.
+        bad_router = Audits.router(self, "print('bad dru', file=sys.stderr)\nsys.exit(1)\n")
+        aud, err = rr._run_baseline_audit(
+            bad_router, self.path("demo.routed.kicad_pcb", self.cand_dir),
+            {"status": "present", "text": json.dumps(proj)}, {"status": "present", "text": "(version 1)"},
+        )
+        self.assertIsNone(aud)
+        self.assertIn("baseline audit failed", err)
+        with mock.patch.object(kr, "run_hidden", side_effect=OSError("no exe")):
+            aud2, err2 = rr._run_baseline_audit(
+                bad_router, self.path("demo.routed.kicad_pcb", self.cand_dir),
+                {"status": "absent", "text": None}, {"status": "absent", "text": None},
+            )
+        self.assertIsNone(aud2)
+        self.assertIn("cannot run baseline audit", err2)
+
+    def test_rule_changes_deterministic_and_html_escaped(self):
+        base_proj = base_project_398()
+        cand_proj = copy.deepcopy(base_proj)
+        cand_proj["net_settings"]["classes"][0]["clearance"] = 0.15
+        dru_cand = '(version 1)\n(rule "<b>r1</b>" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.15mm)))\n'
+        rec1, page1 = self.compare(base_proj, cand_proj, None, dru_cand)
+        self.assertIn("&lt;b&gt;r1&lt;/b&gt;", page1)
+        self.assertNotIn("<b>r1</b>", page1)
+        # Second independent folder pair produces byte-identical JSON and HTML.
+        b2 = os.path.join(self.tmp.name, "baseline_2")
+        c2 = os.path.join(self.tmp.name, "candidate_2")
+        os.makedirs(b2)
+        os.makedirs(c2)
+        self.write_snapshot(b2, base_proj, None)
+        self.write_snapshot(c2, cand_proj, dru_cand)
+        rec2 = rr.build_record(
+            self.path("demo.run.json", c2),
+            audit_path=self.path("audit.json", c2),
+            baseline_project=self.path("demo.kicad_pro", b2),
+        )
+        self.assertEqual(rr.record_json(rec1), rr.record_json(rec2))
+        self.assertEqual(rr.record_html(rec1), rr.record_html(rec2))
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "needs kicad-cli")
+    def test_live_kicad_10_effective_clearance_and_five_seeded_changes(self):
+        """Verify all five seeded changes and effective clearance boundaries against live KiCad 10.0.9."""
+        kicad_ver = subprocess.check_output(["kicad-cli", "version"], text=True).strip()
+        self.assertEqual(kicad_ver, "10.0.9")
+
+        def run_kicad_drc(proj, dru=None, gap_mm=0.17, severity_all=False):
+            with tempfile.TemporaryDirectory() as td:
+                stem = os.path.join(td, "probe")
+                pcb = fixed_copper_board().replace("10.37", f"{10.0 + 0.2 + gap_mm:.4f}")
+                with open(stem + ".kicad_pcb", "w", encoding="utf-8", newline="\n") as f:
+                    f.write(pcb)
+                with open(stem + ".kicad_pro", "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(proj, f)
+                if dru is not None:
+                    with open(stem + ".kicad_dru", "w", encoding="utf-8", newline="\n") as f:
+                        f.write(dru)
+                out = os.path.join(td, "drc.json")
+                cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--units", "mm",
+                       *(["--severity-all"] if severity_all else []), "-o", out, stem + ".kicad_pcb"]
+                proc = subprocess.run(cmd, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                with open(out, encoding="utf-8") as f:
+                    return json.load(f)
+
+        base_proj = base_project_398()
+        # Baseline: 0.20 mm clearance fails at 0.17 mm gap, passes at 0.21 mm gap.
+        base_drc = run_kicad_drc(base_proj, gap_mm=0.17)
+        self.assertIn("clearance", [v["type"] for v in base_drc["violations"]])
+        self.assertNotIn("clearance", [v["type"] for v in run_kicad_drc(base_proj, gap_mm=0.21)["violations"]])
+
+        # (1) Class clearance 0.20 -> 0.15 mm: KiCad passes at 0.17 mm and fails at 0.14 mm!
+        cand1 = copy.deepcopy(base_proj)
+        cand1["net_settings"]["classes"][0]["clearance"] = 0.15
+        self.assertNotIn("clearance", [v["type"] for v in run_kicad_drc(cand1, gap_mm=0.17)["violations"]])
+        self.assertIn("clearance", [v["type"] for v in run_kicad_drc(cand1, gap_mm=0.14)["violations"]])
+        rec1, _ = self.compare(base_proj, cand1)
+        lim1 = [e for e in rec1["rule_changes"]["changes"][0]["effective_limit_changes"] if e["net"] == "SIG"][0]
+        self.assertEqual((lim1["baseline_value"], lim1["candidate_value"]), (0.2, 0.15))
+
+        # (2) Reassign SIG -> Fine (0.15 mm): KiCad passes at 0.17 mm and fails at 0.14 mm!
+        cand2 = copy.deepcopy(base_proj)
+        cand2["net_settings"]["netclass_assignments"]["SIG"] = ["Fine"]
+        self.assertNotIn("clearance", [v["type"] for v in run_kicad_drc(cand2, gap_mm=0.17)["violations"]])
+        self.assertIn("clearance", [v["type"] for v in run_kicad_drc(cand2, gap_mm=0.14)["violations"]])
+        rec2, _ = self.compare(base_proj, cand2)
+        lim2 = [e for e in rec2["rule_changes"]["changes"][0]["effective_limit_changes"] if e["net"] == "SIG"][0]
+        self.assertEqual((lim2["baseline_value"], lim2["candidate_value"]), (0.2, 0.15))
+
+        # (3) Reverse overlapping custom rules: loose->strict (0.20 mm) fails at 0.17 mm; strict->loose (0.15 mm) passes!
+        dru_base = ('(version 1)\n'
+                    '(rule "loose" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.15mm)))\n'
+                    '(rule "strict" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n')
+        dru_cand = ('(version 1)\n'
+                    '(rule "strict" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.20mm)))\n'
+                    '(rule "loose" (condition "A.NetName == \'SIG\'") (constraint clearance (min 0.15mm)))\n')
+        self.assertIn("clearance", [v["type"] for v in run_kicad_drc(base_proj, dru_base, gap_mm=0.17)["violations"]])
+        self.assertNotIn("clearance", [v["type"] for v in run_kicad_drc(base_proj, dru_cand, gap_mm=0.17)["violations"]])
+        self.assertIn("clearance", [v["type"] for v in run_kicad_drc(base_proj, dru_cand, gap_mm=0.14)["violations"]])
+        rec3, _ = self.compare(base_proj, base_proj, dru_base, dru_cand)
+        lim3 = [e for e in rec3["rule_changes"]["changes"][0]["effective_limit_changes"] if e["net"] == "SIG"][0]
+        self.assertEqual((lim3["baseline_value"], lim3["candidate_value"]), (0.2, 0.15))
+
+        # (4) DRC severity clearance -> ignore: KiCad reports 0 clearance violations at 0.17 mm!
+        cand4 = copy.deepcopy(base_proj)
+        cand4["board"]["design_settings"]["rule_severities"]["clearance"] = "ignore"
+        self.assertNotIn("clearance", [v["type"] for v in run_kicad_drc(cand4, gap_mm=0.17)["violations"]])
+        rec4, _ = self.compare(base_proj, cand4)
+        self.assertEqual(rec4["rule_changes"]["changes"][0]["change_id"], "drc_severity:clearance")
+
+        # (5) DRC exclusion on SIG and GND track UUIDs: KiCad excludes the clearance violation at 0.17 mm!
+        cand5 = copy.deepcopy(base_proj)
+        cand5["board"]["design_settings"]["drc_exclusions"] = [
+            "clearance|5000000|10000000|00000000-0000-4000-8000-000000000001|00000000-0000-4000-8000-000000000002"
+        ]
+        drc5_all = run_kicad_drc(cand5, gap_mm=0.17, severity_all=True)
+        clr5 = [v for v in drc5_all["violations"] if v["type"] == "clearance"]
+        self.assertTrue(clr5 and all(v.get("excluded") for v in clr5), clr5)
+        rec5, _ = self.compare(base_proj, cand5)
+        self.assertEqual(rec5["rule_changes"]["changes"][0]["proven_nets"], ["GND", "SIG"])
+
+
 if __name__ == "__main__":
     unittest.main()

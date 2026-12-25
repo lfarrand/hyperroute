@@ -4,7 +4,7 @@
   "title": "HyperRoute review record",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "result", "nets", "drc",
+  "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "rule_changes", "result", "nets", "drc",
                "finding_order", "open_pins", "stackup", "audit", "not_shown", "reviewer"],
   "properties": {
     "schema": {"const": "hyperroute-review-record"},
@@ -292,6 +292,10 @@
       "description": "The `finding_order` of the audit file. Null if the audit file does not have it.",
       "anyOf": [{"type": "null"}, {"$ref": "#/$defs/finding_order"}]
     },
+    "rule_changes": {
+      "description": "Design rule comparison against a separate baseline snapshot (plan item 398). Null when no baseline was given.",
+      "anyOf": [{"type": "null"}, {"$ref": "#/$defs/rule_changes"}]
+    },
     "not_shown": {"$ref": "#/$defs/strings"},
     "reviewer": {
       "description": "The program writes four empty strings. Only a person completes them.",
@@ -386,6 +390,235 @@
       "properties": {
         "name": {"type": "string"},
         "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "optional_rule_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "name", "sha256"],
+      "properties": {
+        "status": {"enum": ["present", "absent"]},
+        "name": {"type": ["string", "null"]},
+        "sha256": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]}
+      }
+    },
+    "rule_snapshot_side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "project", "custom_rules", "audit_source", "diagnostics"],
+      "properties": {
+        "source": {"enum": ["run_file", "project_files"]},
+        "project": {"$ref": "#/$defs/optional_rule_file"},
+        "custom_rules": {"$ref": "#/$defs/optional_rule_file"},
+        "audit_source": {"enum": ["router", "file", "none"]},
+        "diagnostics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file_error", "kicad_rules_ignored", "kicad_rules_notes",
+                       "unread_custom_rules", "rule_coverage_diagnostics"],
+          "properties": {
+            "file_error": {"type": "string"},
+            "kicad_rules_ignored": {"$ref": "#/$defs/strings"},
+            "kicad_rules_notes": {"$ref": "#/$defs/strings"},
+            "unread_custom_rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["rule", "line", "constraint_type", "reason"],
+                "properties": {
+                  "rule": {"type": "string"},
+                  "line": {"type": "integer", "minimum": 0},
+                  "constraint_type": {"type": "string"},
+                  "reason": {"type": "string"}
+                }
+              }
+            },
+            "rule_coverage_diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["code", "severity", "object", "message", "candidate_nets"],
+                "properties": {
+                  "code": {"type": "string"},
+                  "severity": {"type": "string"},
+                  "object": {"type": "string"},
+                  "message": {"type": "string"},
+                  "candidate_nets": {"$ref": "#/$defs/strings"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "effective_limit_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["net", "peer_net", "layer", "limit", "baseline_value", "candidate_value",
+                   "baseline_source", "candidate_source", "direction"],
+      "properties": {
+        "net": {"type": "string"},
+        "peer_net": {"type": ["string", "null"]},
+        "layer": {"type": ["string", "null"]},
+        "limit": {"type": "string"},
+        "baseline_value": {"type": ["number", "string", "null"]},
+        "candidate_value": {"type": ["number", "string", "null"]},
+        "baseline_source": {"type": ["string", "null"]},
+        "candidate_source": {"type": ["string", "null"]},
+        "direction": {"enum": ["relaxed", "tightened", "muted", "restored", "changed"]}
+      }
+    },
+    "net_effective_limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limit", "peer_net", "layer", "baseline_value", "candidate_value",
+                   "baseline_source", "candidate_source", "direction"],
+      "properties": {
+        "limit": {"type": "string"},
+        "peer_net": {"type": ["string", "null"]},
+        "layer": {"type": ["string", "null"]},
+        "baseline_value": {"type": ["number", "string", "null"]},
+        "candidate_value": {"type": ["number", "string", "null"]},
+        "baseline_source": {"type": ["string", "null"]},
+        "candidate_source": {"type": ["string", "null"]},
+        "direction": {"enum": ["relaxed", "tightened", "muted", "restored", "changed"]}
+      }
+    },
+    "rule_change_approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "reviewer", "date", "decision", "stale_reasons", "required_hashes"],
+      "properties": {
+        "status": {"enum": ["missing", "approved", "stale", "incomplete", "rejected"]},
+        "reason": {"type": "string"},
+        "reviewer": {"type": "string"},
+        "date": {"type": "string"},
+        "decision": {"type": "string"},
+        "stale_reasons": {"$ref": "#/$defs/strings"},
+        "required_hashes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["change_sha256", "baseline_project_sha256", "baseline_custom_rules_sha256",
+                       "candidate_project_sha256", "candidate_custom_rules_sha256"],
+          "properties": {
+            "change_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "baseline_project_sha256": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]},
+            "baseline_custom_rules_sha256": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]},
+            "candidate_project_sha256": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]},
+            "candidate_custom_rules_sha256": {"anyOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]}
+          }
+        }
+      }
+    },
+    "rule_changes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "all_clear", "formatting_only", "separate_from_drc_and_fab_tier",
+                   "incomplete_reasons", "baseline", "candidate", "changes", "affected_nets",
+                   "stale_approvals", "approval_summary"],
+      "properties": {
+        "status": {"enum": ["unchanged", "changed", "incomplete"]},
+        "all_clear": {"type": "boolean"},
+        "formatting_only": {"type": "boolean"},
+        "separate_from_drc_and_fab_tier": {"const": true},
+        "incomplete_reasons": {"$ref": "#/$defs/strings"},
+        "baseline": {"$ref": "#/$defs/rule_snapshot_side"},
+        "candidate": {"$ref": "#/$defs/rule_snapshot_side"},
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["change_id", "change_sha256", "category", "change_type", "name", "field",
+                         "source", "old_value", "new_value", "scope_status", "scope_reason",
+                         "proven_nets", "possible_nets", "unresolved_reason",
+                         "effective_limit_changes", "diagnostics", "approval"],
+            "properties": {
+              "change_id": {"type": "string"},
+              "change_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "category": {"enum": ["board_minimum", "net_class", "netclass_assignment",
+                                    "netclass_pattern", "custom_rule", "drc_severity", "drc_exclusion"]},
+              "change_type": {"enum": ["added", "removed", "changed", "order_changed"]},
+              "name": {"type": "string"},
+              "field": {"type": ["string", "null"]},
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["baseline", "candidate"],
+                "properties": {
+                  "baseline": {"type": ["string", "null"]},
+                  "candidate": {"type": ["string", "null"]}
+                }
+              },
+              "old_value": {},
+              "new_value": {},
+              "scope_status": {"enum": ["proven", "possible", "unresolved", "board_wide",
+                                        "proven_no_effective_change", "proven_unused"]},
+              "scope_reason": {"type": "string"},
+              "proven_nets": {"$ref": "#/$defs/strings"},
+              "possible_nets": {"$ref": "#/$defs/strings"},
+              "unresolved_reason": {"type": "string"},
+              "effective_limit_changes": {"type": "array", "items": {"$ref": "#/$defs/effective_limit_change"}},
+              "diagnostics": {"$ref": "#/$defs/strings"},
+              "approval": {"$ref": "#/$defs/rule_change_approval"}
+            }
+          }
+        },
+        "affected_nets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["net", "status", "baseline_classes", "candidate_classes",
+                         "effective_limits", "change_ids", "reasons"],
+            "properties": {
+              "net": {"type": "string"},
+              "status": {"enum": ["proven_limit_change", "possible_change", "unresolved",
+                                  "membership_only", "check_weakened"]},
+              "baseline_classes": {"$ref": "#/$defs/strings"},
+              "candidate_classes": {"$ref": "#/$defs/strings"},
+              "effective_limits": {"type": "array", "items": {"$ref": "#/$defs/net_effective_limit"}},
+              "change_ids": {"$ref": "#/$defs/strings"},
+              "reasons": {"$ref": "#/$defs/strings"}
+            }
+          }
+        },
+        "stale_approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["change_id", "reviewer", "date", "decision", "reason", "stale_reasons"],
+            "properties": {
+              "change_id": {"type": "string"},
+              "reviewer": {"type": "string"},
+              "date": {"type": "string"},
+              "decision": {"type": "string"},
+              "reason": {"type": "string"},
+              "stale_reasons": {"$ref": "#/$defs/strings"}
+            }
+          }
+        },
+        "approval_summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["total_changes", "approved", "missing", "stale", "incomplete", "rejected",
+                       "unmatched_stale_approvals", "board_approval_covers_rule_changes",
+                       "all_changes_approved"],
+          "properties": {
+            "total_changes": {"type": "integer", "minimum": 0},
+            "approved": {"type": "integer", "minimum": 0},
+            "missing": {"type": "integer", "minimum": 0},
+            "stale": {"type": "integer", "minimum": 0},
+            "incomplete": {"type": "integer", "minimum": 0},
+            "rejected": {"type": "integer", "minimum": 0},
+            "unmatched_stale_approvals": {"type": "integer", "minimum": 0},
+            "board_approval_covers_rule_changes": {"const": false},
+            "all_changes_approved": {"type": "boolean"}
+          }
+        }
       }
     },
     "drc_totals": {

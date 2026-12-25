@@ -2142,6 +2142,16 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
 - **New audits.** A section of the audit file that the tool does not know goes into the record whole.
   `tests/python/test_review_record.py` compares the known sections with `format_unified_audit_json`.
 - **The reviewer.** The tool writes empty fields. It does not replace a record that a person completed.
+- **Design rule changes (item 398).** With `--baseline-project` (`.kicad_pro` or `.run.json`) or
+  `--baseline-custom-rules`, `tools/review_record.py` compares hash-identified baseline and candidate
+  board minima, net classes, assignments, patterns, ordered custom rules, DRC severities and exclusions.
+  It uses KiCad 10 reverse evaluation order, `severity ignore` shadowing, Kleene three-valued condition
+  evaluation, board UUID lookup for exclusions, and item 187/351/374 diagnostics to separate proven
+  effective-limit changes from possible matches and unresolved scopes. Formatting-only edits give no
+  rule change. Missing or unreadable snapshot files fail with an error, and malformed custom rules mark
+  `rule_changes.status` as `incomplete` (`all_clear: false`). Optional `--rule-approvals` binds
+  explicit human reasons and decisions to exact change and rule-file hashes; board approval alone leaves
+  every rule change unapproved.
 
 ## Repository path check (item 161)
 
