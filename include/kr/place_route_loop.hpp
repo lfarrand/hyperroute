@@ -264,6 +264,7 @@ struct PlaceRouteLoopAssumptions {
 
 struct PlaceRouteLoopOptions {
     PlacementMode placement_mode = PlacementMode::Missing;
+    RuleAreasMode rule_areas_mode = RuleAreasMode::Soft;
     int max_rounds = 4;  // clamped to >= 1 in validation; <= 0 returns InvalidInput
     int threads = 1;
 
@@ -404,6 +405,7 @@ struct PlaceRouteLoopResult {
 
     std::optional<PlaceRouteLoopComparison> comparison;
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
+    std::optional<PlacementRuleAreaReport> rule_areas;  // set when the board has active placement rule areas
     std::string floorplan_svg;  // Input poses. Excluded from the loop report.
     std::optional<FloorplanSignals> input_signals;
     std::optional<FloorplanExportResult> floorplan_export;  // Set when capture_floorplan_export is true.
@@ -463,6 +465,14 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     const std::vector<ThermalPartSpec>& explicit_specs,
     double ambient_c,
     PlaceRouteLoopAssumptions& assumptions);
+
+// Evaluate active KiCad placement rule areas on a placement board (plan item 348).
+PlacementRuleAreaReport evaluate_placement_rule_areas(
+    const PlacementBoard& placement,
+    const FloorplanSpec* user_floorplan = nullptr,
+    RuleAreasMode mode = RuleAreasMode::Soft);
+
+std::string placement_rule_area_messages(const PlacementRuleAreaReport& report);
 
 // Standalone placement pass (no routing or thermal-DC solve) using the same setup as the loop.
 struct PlaceOnlyResult {

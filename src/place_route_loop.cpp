@@ -458,12 +458,13 @@ InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp, const Placem
                 bh.member_refs.push_back(placement.parts[m.index].reference);
             }
         }
-        // A block that uses a glob, a sheet or a group has the same members as in the placer.
+        // A block that uses a glob, a sheet, a group or a class has the same members as in the placer.
         FloorplanBlock no_refs = blk;
         no_refs.refs.clear();
         for (const auto& part : placement.parts) {
             if (!part.reference.empty() &&
-                floorplan_block_selects(no_refs, part.reference, part.sheetname, part.group_names)) {
+                floorplan_block_selects(no_refs, part.reference, part.sheetname, part.group_names,
+                                        part.component_classes)) {
                 bh.member_refs.push_back(part.reference);
             }
         }
@@ -614,7 +615,10 @@ void report_region_gaps(PlacerSpacingReport& spacing, const PlaceRouteLoopOption
         auto& group = members[block.name];
         group.clear();
         for (const auto& part : board.parts) {
-            if (floorplan_block_selects(block, part.ref, part.sheet_name, part.group_names)) group.push_back(&part);
+            if (floorplan_block_selects(block, part.ref, part.sheet_name, part.group_names,
+                                        part.component_classes)) {
+                group.push_back(&part);
+            }
         }
     }
     for (const auto& [name, group] : members) {
@@ -1309,6 +1313,7 @@ PlacerBoard build_placer_board_from_placement(
         if (!src.local_body_um.empty()) dst.local_body_um = local_box(src.local_body_um);
         dst.sheet_name = src.sheetname;
         dst.group_names = src.group_names;
+        dst.component_classes = src.component_classes;
         dst.local_courtyard_um = compute_local_courtyard_yup(src);
         dst.pos_um = {src.x_um, -src.y_um};
         dst.angle_deg = src.angle_deg;
@@ -2708,6 +2713,373 @@ CopperCurrentCheckResult check_routed_copper_currents(
 
 namespace {
 
+double polygon_abs_area_kd(const std::vector<Vec2>& poly) {
+    if (poly.size() < 3) return 0.0;
+    double a2 = 0.0;
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        const Vec2& p0 = poly[i];
+        const Vec2& p1 = poly[(i + 1) % poly.size()];
+        a2 += p0.x * p1.y - p1.x * p0.y;
+    }
+    return std::abs(0.5 * a2);
+}
+
+double zone_area_um2_kd(const PlacementKeepout& area) {
+    double a = polygon_abs_area_kd(area.outline_um);
+    for (const auto& cut : area.cutouts_um) a -= polygon_abs_area_kd(cut);
+    return std::max(0.0, a);
+}
+
+bool point_strictly_in_zone_kd(Vec2 p, const PlacementKeepout& area) {
+    if (area.outline_um.size() < 3) return false;
+    if (!point_in_polygon(p, area.outline_um)) return false;
+    if (dist_point_polyline_closed(p, area.outline_um) <= 1e-3) return false;
+    for (const auto& cut : area.cutouts_um) {
+        if (cut.size() >= 3 && point_in_polygon(p, cut)) return false;
+    }
+    return true;
+}
+
+bool segments_strictly_cross_kd(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
+    auto cross = [](Vec2 u, Vec2 v, Vec2 w) {
+        return (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x);
+    };
+    const double o1 = cross(a, b, c);
+    const double o2 = cross(a, b, d);
+    const double o3 = cross(c, d, a);
+    const double o4 = cross(c, d, b);
+    return ((o1 > 1e-6 && o2 < -1e-6) || (o1 < -1e-6 && o2 > 1e-6)) &&
+           ((o3 > 1e-6 && o4 < -1e-6) || (o3 < -1e-6 && o4 > 1e-6));
+}
+
+bool poly_overlaps_zone_kd(const std::vector<Vec2>& poly, const PlacementKeepout& area) {
+    if (poly.size() < 3 || area.outline_um.size() < 3) return false;
+    Box pb;
+    Vec2 cen{0.0, 0.0};
+    for (const Vec2& p : poly) {
+        pb.add(p);
+        cen.x += p.x;
+        cen.y += p.y;
+    }
+    cen.x /= static_cast<double>(poly.size());
+    cen.y /= static_cast<double>(poly.size());
+
+    if (pb.x1 <= area.bbox_um.x0 + 1e-3 || pb.x0 >= area.bbox_um.x1 - 1e-3 ||
+        pb.y1 <= area.bbox_um.y0 + 1e-3 || pb.y0 >= area.bbox_um.y1 - 1e-3) {
+        return false;
+    }
+    if (point_in_polygon(cen, poly) && point_strictly_in_zone_kd(cen, area)) return true;
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        const Vec2& a = poly[i];
+        const Vec2& b = poly[(i + 1) % poly.size()];
+        if (point_strictly_in_zone_kd(a, area)) return true;
+        if (point_strictly_in_zone_kd({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)}, area)) return true;
+    }
+    for (const Vec2& v : area.outline_um) {
+        if (point_in_polygon(v, poly) && dist_point_polyline_closed(v, poly) > 1e-3) return true;
+    }
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        const Vec2& a = poly[i];
+        const Vec2& b = poly[(i + 1) % poly.size()];
+        for (std::size_t j = 0; j < area.outline_um.size(); ++j) {
+            const Vec2& c = area.outline_um[j];
+            const Vec2& d = area.outline_um[(j + 1) % area.outline_um.size()];
+            if (segments_strictly_cross_kd(a, b, c, d)) return true;
+        }
+    }
+    return false;
+}
+
+bool part_inside_rule_area_kd(const PlacementPart& part, const PlacementKeepout& area) {
+    if (!area.applies_to_side(part.side)) return false;
+    if (area.outline_um.size() < 3) return false;
+    const PlacementCourtyard& cy = part.active_courtyard();
+    if (!cy.polygons_world.empty()) {
+        for (const auto& ring : cy.polygons_world) {
+            if (poly_overlaps_zone_kd(ring, area)) return true;
+        }
+        return false;
+    }
+    if (!cy.bbox_um.empty()) {
+        const std::vector<Vec2> ring = {
+            {cy.bbox_um.x0, cy.bbox_um.y0},
+            {cy.bbox_um.x1, cy.bbox_um.y0},
+            {cy.bbox_um.x1, cy.bbox_um.y1},
+            {cy.bbox_um.x0, cy.bbox_um.y1},
+        };
+        return poly_overlaps_zone_kd(ring, area);
+    }
+    return point_strictly_in_zone_kd({part.x_um, part.y_um}, area);
+}
+
+std::string normalize_rule_area_source(PlacementRuleAreaSource type, const std::string& src) {
+    if (type != PlacementRuleAreaSource::Sheet) return src;
+    if (src.empty()) return "/";
+    return src.back() == '/' ? src : (src + "/");
+}
+
+std::string rule_area_label(const PlacementKeepout& area) {
+    if (!area.name.empty()) return area.name;
+    if (!area.uuid.empty()) return area.uuid;
+    return std::string(placement_rule_area_source_name(area.placement_source_type)) + ":" + area.placement_source;
+}
+
+std::vector<const PlacementKeepout*> active_placement_rule_areas(const PlacementBoard& placement) {
+    std::vector<const PlacementKeepout*> out;
+    for (const auto& ko : placement.keepouts) {
+        if (ko.is_placement_rule_area) out.push_back(&ko);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const PlacementKeepout* a, const PlacementKeepout* b) {
+        const std::string na = rule_area_label(*a);
+        const std::string nb = rule_area_label(*b);
+        if (na != nb) return na < nb;
+        if (a->uuid != b->uuid) return a->uuid < b->uuid;
+        if (a->placement_source_type != b->placement_source_type) {
+            return static_cast<int>(a->placement_source_type) < static_cast<int>(b->placement_source_type);
+        }
+        return a->placement_source < b->placement_source;
+    });
+    return out;
+}
+
+bool part_has_thru_hole_pad(const PlacementPart& part) {
+    for (const auto& pad : part.pads) {
+        if (pad.pad_type == "thru_hole") return true;
+    }
+    return false;
+}
+
+std::optional<PlacementRuleAreaReport> compile_placement_rule_areas(
+    const PlacementBoard& placement,
+    const FloorplanSpec& user_fp,
+    RuleAreasMode mode,
+    bool allow_side_flip,
+    FloorplanSpec& out_effective_fp) {
+    out_effective_fp = user_fp;
+    const auto areas = active_placement_rule_areas(placement);
+    if (areas.empty() || mode == RuleAreasMode::Off) return std::nullopt;
+
+    PlacementRuleAreaReport rep;
+    rep.mode = mode;
+
+    // Explicit floorplan blocks have priority over board placement rule areas.
+    std::set<std::string> user_claimed;
+    for (const auto& blk : user_fp.blocks) {
+        for (const auto& part : placement.parts) {
+            if (!part.reference.empty() &&
+                floorplan_block_selects(blk, part.reference, part.sheetname, part.group_names,
+                                        part.component_classes)) {
+                user_claimed.insert(part.reference);
+            }
+        }
+    }
+
+    // Detect duplicate sources across active placement rule areas.
+    std::map<std::pair<PlacementRuleAreaSource, std::string>, std::vector<std::string>> by_source;
+    for (const auto* area : areas) {
+        const std::string norm = normalize_rule_area_source(area->placement_source_type, area->placement_source);
+        by_source[{area->placement_source_type, norm}].push_back(rule_area_label(*area));
+    }
+    for (const auto& [key, names] : by_source) {
+        if (names.size() < 2) continue;
+        std::string joined;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            if (i > 0) joined += ", ";
+            joined += names[i];
+        }
+        PlacementRuleAreaNote note;
+        note.type = "duplicate_source";
+        note.area = joined;
+        note.source_type = placement_rule_area_source_name(key.first);
+        note.source = key.second;
+        note.detail = "two or more placement rule areas share " + note.source_type + " '" + key.second +
+                      "': " + joined;
+        rep.notes.push_back(std::move(note));
+    }
+
+    std::set<std::string> used_block_names;
+    for (const auto& b : out_effective_fp.blocks) used_block_names.insert(b.name);
+
+    for (const auto* area : areas) {
+        PlacementRuleAreaEntry entry;
+        entry.name = rule_area_label(*area);
+        entry.uuid = area->uuid;
+        entry.source_type = placement_rule_area_source_name(area->placement_source_type);
+        entry.source = area->placement_source;
+        entry.mode = rule_areas_mode_name(mode);
+
+        const bool front = area->applies_to_side(PlacementSide::Front);
+        const bool back = area->applies_to_side(PlacementSide::Back);
+        PlacerSidePreference side_pref = PlacerSidePreference::Any;
+        if (front && !back) {
+            side_pref = PlacerSidePreference::Front;
+            entry.side = "front";
+        } else if (!front && back) {
+            side_pref = PlacerSidePreference::Back;
+            entry.side = "back";
+        } else if (front && back) {
+            side_pref = PlacerSidePreference::Any;
+            entry.side = "both";
+        } else {
+            side_pref = PlacerSidePreference::Any;
+            entry.side = "none";
+        }
+
+        const double area_um2 = zone_area_um2_kd(*area);
+        entry.area_mm2 = area_um2 / 1e6;
+
+        std::vector<const PlacementPart*> matched_ptrs;
+        std::set<std::string> matched_refs;
+        std::set<std::string> outside_refs;
+        for (const auto& part : placement.parts) {
+            if (part.reference.empty()) continue;
+            if (!area->matches_placement_part(part)) continue;
+            matched_ptrs.push_back(&part);
+            matched_refs.insert(part.reference);
+            if (!part_inside_rule_area_kd(part, *area)) outside_refs.insert(part.reference);
+        }
+        entry.matched_parts.assign(matched_refs.begin(), matched_refs.end());
+        entry.outside_parts.assign(outside_refs.begin(), outside_refs.end());
+
+        if (entry.matched_parts.empty()) {
+            PlacementRuleAreaNote note;
+            note.type = "no_matching_parts";
+            note.area = entry.name;
+            note.source_type = entry.source_type;
+            note.source = entry.source;
+            note.detail = "placement rule area '" + entry.name + "' (" + entry.source_type + " '" +
+                          entry.source + "') matches no parts";
+            rep.notes.push_back(std::move(note));
+            rep.areas.push_back(std::move(entry));
+            continue;
+        }
+
+        std::vector<std::string> active_refs;
+        for (const std::string& ref : entry.matched_parts) {
+            if (user_claimed.contains(ref)) entry.overridden_parts.push_back(ref);
+            else active_refs.push_back(ref);
+        }
+        if (active_refs.empty()) {
+            entry.overridden_by_floorplan = true;
+            rep.areas.push_back(std::move(entry));
+            continue;
+        }
+
+        // Check area capacity against assigned parts' courtyards.
+        const Box ab = area->bbox_um;
+        const double aw = ab.empty() ? 0.0 : (ab.x1 - ab.x0);
+        const double ah = ab.empty() ? 0.0 : (ab.y1 - ab.y0);
+        double front_req_um2 = 0.0;
+        double back_req_um2 = 0.0;
+        double flex_req_um2 = 0.0;
+        double sum_req_um2 = 0.0;
+        bool single_too_large = false;
+        const std::set<std::string> active_set(active_refs.begin(), active_refs.end());
+        for (const auto* part : matched_ptrs) {
+            if (!active_set.contains(part->reference)) continue;
+            const Box cy = compute_local_courtyard_yup(*part);
+            const double pw = cy.x1 - cy.x0;
+            const double ph = cy.y1 - cy.y0;
+            const double p_area = pw * ph;
+            sum_req_um2 += p_area;
+            const bool fits_0 = (pw <= aw + 1e-3 && ph <= ah + 1e-3);
+            const bool fits_90 = (ph <= aw + 1e-3 && pw <= ah + 1e-3);
+            if ((!fits_0 && !fits_90) || p_area > area_um2 + 1e-3) single_too_large = true;
+            if (part_has_thru_hole_pad(*part)) {
+                front_req_um2 += p_area;
+                back_req_um2 += p_area;
+            } else if (side_pref == PlacerSidePreference::Front) {
+                front_req_um2 += p_area;
+            } else if (side_pref == PlacerSidePreference::Back) {
+                back_req_um2 += p_area;
+            } else if (allow_side_flip && !part->locked) {
+                flex_req_um2 += p_area;
+            } else if (part->side == PlacementSide::Front) {
+                front_req_um2 += p_area;
+            } else {
+                back_req_um2 += p_area;
+            }
+        }
+        entry.required_area_mm2 = sum_req_um2 / 1e6;
+        const double total_cap_um2 =
+            (side_pref == PlacerSidePreference::Any) ? (2.0 * area_um2) : area_um2;
+        const bool too_small =
+            single_too_large || (area_um2 <= 1e-3) ||
+            (front_req_um2 > area_um2 + 1e-3) || (back_req_um2 > area_um2 + 1e-3) ||
+            (front_req_um2 + back_req_um2 + flex_req_um2 > total_cap_um2 + 1e-3);
+        if (too_small) {
+            PlacementRuleAreaNote note;
+            note.type = "area_too_small";
+            note.area = entry.name;
+            note.source_type = entry.source_type;
+            note.source = entry.source;
+            note.detail = "placement rule area '" + entry.name + "' (" + fmt_num(entry.area_mm2, 3) +
+                          " mm^2) is too small for its " + std::to_string(active_refs.size()) +
+                          " assigned part(s) (need at least " + fmt_num(entry.required_area_mm2, 3) +
+                          " mm^2)";
+            rep.notes.push_back(std::move(note));
+        }
+
+        // Convert polygon (KiCad Y-down -> Placer Y-up) and build one FloorplanBlock.
+        std::string bname = "__kr_ra_" + entry.name;
+        for (int suffix = 2; used_block_names.contains(bname); ++suffix) {
+            bname = "__kr_ra_" + entry.name + "_" + std::to_string(suffix);
+        }
+        used_block_names.insert(bname);
+        entry.block_name = bname;
+
+        FloorplanBlock blk;
+        blk.name = bname;
+        blk.domain = "rule_area";
+        blk.refs = active_refs;
+        blk.from_rule_area = true;
+        blk.preferred_side = side_pref;
+        blk.cohesion_weight = 1.0;
+        blk.region_weight = 1.5;
+
+        if (area->outline_um.size() >= 3 && area_um2 > 1e-3) {
+            std::vector<Vec2> poly_yup = flip_poly_y(area->outline_um);
+            std::vector<std::vector<Vec2>> cuts_yup;
+            for (const auto& cut : area->cutouts_um) {
+                if (cut.size() >= 3) cuts_yup.push_back(flip_poly_y(cut));
+            }
+            const Box bb_yup = flip_box_y(area->bbox_um);
+            const FloorplanBox fp_box{bb_yup.x0, bb_yup.y0, bb_yup.x1, bb_yup.y1};
+            if (mode == RuleAreasMode::Soft) {
+                blk.target_polygon_um = std::move(poly_yup);
+                blk.target_cutouts_um = std::move(cuts_yup);
+                blk.target_box_um = fp_box;
+                blk.hard_side = false;
+            } else {
+                blk.hard_fence_polygon_um = std::move(poly_yup);
+                blk.hard_fence_cutouts_um = std::move(cuts_yup);
+                blk.hard_fence_um = fp_box;
+                blk.hard_fence_exclusive = false;
+                blk.hard_side = (side_pref != PlacerSidePreference::Any);
+            }
+        }
+        out_effective_fp.blocks.push_back(std::move(blk));
+        rep.areas.push_back(std::move(entry));
+    }
+
+    return rep;
+}
+
+void refresh_rule_area_outside_parts(const PlacementBoard& placed, PlacementRuleAreaReport& report) {
+    const auto areas = active_placement_rule_areas(placed);
+    for (std::size_t i = 0; i < report.areas.size() && i < areas.size(); ++i) {
+        const auto* area = areas[i];
+        auto& entry = report.areas[i];
+        std::set<std::string> outside;
+        for (const auto& part : placed.parts) {
+            if (part.reference.empty()) continue;
+            if (!area->matches_placement_part(part)) continue;
+            if (!part_inside_rule_area_kd(part, *area)) outside.insert(part.reference);
+        }
+        entry.outside_parts.assign(outside.begin(), outside.end());
+    }
+}
+
 struct PreparedPlacement {
     std::optional<CurrentInferReport> currents;
     std::vector<NetCurrentSpec> net_specs;
@@ -2720,6 +3092,7 @@ struct PreparedPlacement {
 
 PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& placement,
                                     const PlaceRouteLoopOptions& options,
+                                    const FloorplanSpec& active_floorplan,
                                     PlaceRouteLoopAssumptions& assumptions, bool draw,
                                     bool need_regions = false) {
     // 2. Circuit current & power inference (Item 44) + PartDataCache (Item 43).
@@ -2796,7 +3169,7 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
     if ((options.enable_region_inference || options.place_decoupling) &&
         (draw || need_regions || options.placement_mode != PlacementMode::Off)) {
         InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
-        ib.floorplan = to_infer_floorplan_hint(options.floorplan, placement);
+        ib.floorplan = to_infer_floorplan_hint(active_floorplan, placement);
         // Enrich InferBoard with resolved part powers (unique references only) and net currents.
         std::map<std::string, double> pwr_map;
         for (const auto& power : assumptions.operating_power) {
@@ -2821,7 +3194,7 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
         data.regions = discover_functional_regions(ib, options.region_infer_options);
         data.decoupling = data.regions->decoupling_facts;
         data.regions->input_signals = floorplan_signals(placement, ib, &*data.regions);
-        if (draw) data.svg = format_floorplan_svg(placement, ib, *data.regions, options.floorplan,
+        if (draw) data.svg = format_floorplan_svg(placement, ib, *data.regions, active_floorplan,
                                                    options.draw_floorplan_signals);
         data.signals = std::move(data.regions->input_signals);
         if (!options.enable_region_inference) data.regions.reset();
@@ -2834,6 +3207,7 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
 }
 
 void add_decoupling_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& options,
+                         std::size_t protected_block_count,
                          const PlacerBoard& board, const DecouplingFacts& facts,
                          const ResolvedBoardDesignRules& rules) {
     if (!options.place_decoupling || options.placement_mode == PlacementMode::Off) return;
@@ -2843,8 +3217,8 @@ void add_decoupling_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& 
         assign_decoupling_capacitors(board, facts, options.floorplan, options.decoupling_loops, escape_um);
 
     // Move each capacitor to the inferred block of its IC. In a different block, the distance between
-    // the blocks pushes it away from the pin. The blocks of the user come first and do not change.
-    const auto first = floorplan.blocks.begin() + static_cast<std::ptrdiff_t>(options.floorplan.blocks.size());
+    // the blocks pushes it away from the pin. User and rule-area blocks come first and do not change.
+    const auto first = floorplan.blocks.begin() + static_cast<std::ptrdiff_t>(protected_block_count);
     const auto block_of = [&](const std::string& ref) {
         return std::find_if(first, floorplan.blocks.end(), [&](const FloorplanBlock& block) {
             return std::find(block.refs.begin(), block.refs.end(), ref) != block.refs.end();
@@ -3169,16 +3543,59 @@ FloorplanExportResult export_floorplan(const KiCadPcb& pcb, const PlaceRouteLoop
     const ResolvedBoardDesignRules br = resolve_board_design_rules(
         rules_ptr, options.default_width_um, options.default_clearance_um,
         options.default_via_diameter_um, options.default_via_drill_um);
+    FloorplanSpec effective_fp;
+    (void)compile_placement_rule_areas(
+        placement, options.floorplan, options.rule_areas_mode,
+        options.placer_options.allow_side_flip, effective_fp);
     PlaceRouteLoopAssumptions assumptions;
-    auto data = prepare_placement(pcb, placement, options, assumptions, false, true);
+    auto data = prepare_placement(pcb, placement, options, effective_fp, assumptions, false, true);
     return build_editable_floorplan(
         placement, pcb, options, data.regions ? &(*data.regions) : nullptr, data.decoupling, br);
 }
 
+PlacementRuleAreaReport evaluate_placement_rule_areas(
+    const PlacementBoard& placement,
+    const FloorplanSpec* user_floorplan,
+    RuleAreasMode mode) {
+    FloorplanSpec effective;
+    const FloorplanSpec empty_fp;
+    const auto compiled = compile_placement_rule_areas(
+        placement, user_floorplan ? *user_floorplan : empty_fp,
+        mode == RuleAreasMode::Off ? RuleAreasMode::Soft : mode, false, effective);
+    if (!compiled) {
+        PlacementRuleAreaReport empty;
+        empty.mode = mode;
+        return empty;
+    }
+    PlacementRuleAreaReport out = *compiled;
+    out.mode = mode;
+    return out;
+}
+
+std::string placement_rule_area_messages(const PlacementRuleAreaReport& report) {
+    std::ostringstream os;
+    for (const auto& note : report.notes) {
+        os << "rule-areas: " << note.type << ": " << note.detail << "\n";
+    }
+    for (const auto& area : report.areas) {
+        if (area.outside_parts.empty()) continue;
+        os << "rule-areas: " << area.name << " (" << area.source_type << " '" << area.source
+           << "'): outside parts:";
+        for (const auto& ref : area.outside_parts) os << " " << ref;
+        os << "\n";
+    }
+    return os.str();
+}
+
 FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
     if (!options.enable_region_inference) throw std::invalid_argument("Preview requires region inference");
+    const PlacementBoard initial_placement = extract_placement_board(pcb);
+    FloorplanSpec effective_fp;
+    (void)compile_placement_rule_areas(
+        initial_placement, options.floorplan, options.rule_areas_mode,
+        options.placer_options.allow_side_flip, effective_fp);
     PlaceRouteLoopAssumptions assumptions;
-    auto data = prepare_placement(pcb, extract_placement_board(pcb), options, assumptions, true);
+    auto data = prepare_placement(pcb, initial_placement, options, effective_fp, assumptions, true);
     data.regions->input_signals = std::move(data.signals);
     return {std::move(*data.regions), std::move(data.svg)};
 }
@@ -3199,9 +3616,14 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         rules_ptr, options.default_width_um, options.default_clearance_um,
         options.default_via_diameter_um, options.default_via_drill_um);
 
+    FloorplanSpec effective_floorplan;
+    auto rule_areas_rep = compile_placement_rule_areas(
+        initial_placement, options.floorplan, options.rule_areas_mode,
+        options.placer_options.allow_side_flip, effective_floorplan);
+
     PlaceRouteLoopAssumptions assumptions;
     auto data = prepare_placement(
-        pcb, initial_placement, options, assumptions,
+        pcb, initial_placement, options, effective_floorplan, assumptions,
         options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off,
         options.capture_floorplan_export);
     res.floorplan_svg = std::move(data.svg);
@@ -3216,11 +3638,11 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     }
 
     const PlacementIdentityTable init_ids = build_placement_identities(initial_placement);
-    FloorplanSpec base_floorplan = options.floorplan;
+    FloorplanSpec base_floorplan = effective_floorplan;
     if (data.regions) {
         res.region_count = static_cast<int>(data.regions->regions.size());
         res.region_other_parts = data.regions->other_parts;
-        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *data.regions, init_ids, &initial_placement);
+        base_floorplan = merge_region_rules_into_floorplan(effective_floorplan, *data.regions, init_ids, &initial_placement);
     }
 
     PlacerBoard initial_placer_board = build_placer_board_from_placement(
@@ -3249,7 +3671,8 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     } else {
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
-    add_decoupling_plan(base_floorplan, options, initial_placer_board, data.decoupling, br);
+    add_decoupling_plan(base_floorplan, options, effective_floorplan.blocks.size(),
+                        initial_placer_board, data.decoupling, br);
     add_layout_plan(base_floorplan, options, pcb, initial_placement, initial_placer_board);
 
     if (initial_placer_board.has_valid_outline()) {
@@ -3263,9 +3686,9 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         }
     }
 
-    if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+    if (options.placement_mode != PlacementMode::Off && !effective_floorplan.empty()) {
         const FloorplanFeasibilityResult feas =
-            check_floorplan_feasibility(initial_placer_board, options.floorplan, base_placer_opt);
+            check_floorplan_feasibility(initial_placer_board, effective_floorplan, base_placer_opt);
         for (const auto& d : feas.diagnostics) {
             if (d.code == "ambiguous_ref") {
                 append_unique_note(assumptions.ambiguous_rules, d.detail);
@@ -3284,6 +3707,7 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
                             ? fatal_detail
                             : (feas.diagnostics.empty() ? "floorplan feasibility check failed"
                                                         : feas.diagnostics.front().detail);
+            res.placer.report.rule_areas = rule_areas_rep;
             return res;
         }
     }
@@ -3317,7 +3741,8 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         }
         res.placed_pcb_text = placed_text;
         const KiCadPcb placed_pcb = read_kicad_pcb(placed_text);
-        res.kicad_legality = check_placement_legality(extract_placement_board(placed_pcb), rules_ptr);
+        const PlacementBoard placed_board = extract_placement_board(placed_pcb);
+        res.kicad_legality = check_placement_legality(placed_board, rules_ptr);
         for (const auto& v : res.kicad_legality.violations) {
             if (!v.rule.empty()) res.placer.report.spacing.board_rule_findings.push_back(v.detail);
         }
@@ -3326,10 +3751,12 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
             res.placer.report.floorplan_rules =
                 check_floorplan_rules(placed_pcb, options.floorplan, rules_ptr, base_placer_opt);
         }
+        if (rule_areas_rep) refresh_rule_area_outside_parts(placed_board, *rule_areas_rep);
     } else {
         res.placed_pcb_text = pcb.raw_text;
         res.error = pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
     }
+    res.placer.report.rule_areas = std::move(rule_areas_rep);
 
     res.ok = pwr.ok && res.placer.ok && res.placer.report.legality.ok && res.kicad_legality.legal;
     if (!res.ok && res.error.empty()) {
@@ -3442,7 +3869,12 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     res.assumptions.default_temp_rise_c = options.current_sizing_config.delta_t_c;
     res.assumptions.via_plating_um = options.thermal_materials.via_plating_um;
 
-    auto data = prepare_placement(pcb, initial_placement, options, res.assumptions,
+    FloorplanSpec effective_floorplan;
+    auto rule_areas_rep = compile_placement_rule_areas(
+        initial_placement, options.floorplan, options.rule_areas_mode,
+        options.placer_options.allow_side_flip, effective_floorplan);
+
+    auto data = prepare_placement(pcb, initial_placement, options, effective_floorplan, res.assumptions,
                                   options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off,
                                   options.capture_floorplan_export);
     res.floorplan_svg = std::move(data.svg);
@@ -3462,11 +3894,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     const auto& base_part_specs = data.part_specs;
     const auto& region_report = data.regions;
     const PlacementIdentityTable init_ids = build_placement_identities(initial_placement);
-    FloorplanSpec base_floorplan = options.floorplan;
+    FloorplanSpec base_floorplan = effective_floorplan;
     if (region_report) {
         res.region_count = static_cast<int>(region_report->regions.size());
         res.region_other_parts = region_report->other_parts;
-        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *region_report, init_ids, &initial_placement);
+        base_floorplan = merge_region_rules_into_floorplan(effective_floorplan, *region_report, init_ids, &initial_placement);
     }
 
     // Validate caller floorplan feasibility up front when placement is active.
@@ -3499,7 +3931,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     } else {
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
-    add_decoupling_plan(base_floorplan, options, initial_placer_board, data.decoupling, br);
+    add_decoupling_plan(base_floorplan, options, effective_floorplan.blocks.size(),
+                        initial_placer_board, data.decoupling, br);
     add_layout_plan(base_floorplan, options, pcb, initial_placement, initial_placer_board);
     // Keep placed pads safely inside the router's & KiCad's copper-to-edge clearance when the
     // board outline has room for it.
@@ -3514,9 +3947,9 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         }
     }
 
-    if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+    if (options.placement_mode != PlacementMode::Off && !effective_floorplan.empty()) {
         const FloorplanFeasibilityResult feas =
-            check_floorplan_feasibility(initial_placer_board, options.floorplan, base_placer_opt);
+            check_floorplan_feasibility(initial_placer_board, effective_floorplan, base_placer_opt);
         for (const auto& d : feas.diagnostics) {
             if (d.code == "ambiguous_ref") {
                 append_unique_note(res.assumptions.ambiguous_rules, d.detail);
@@ -3536,6 +3969,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                             ? fatal_detail
                             : (feas.diagnostics.empty() ? "floorplan feasibility check failed"
                                                         : feas.diagnostics.front().detail);
+            res.rule_areas = rule_areas_rep;
             for (const auto& d : feas.diagnostics) {
                 res.unmet_requirements.push_back(
                     {unmet_requirement_kind_name(UnmetRequirementKind::Floorplan), d.block_name,
@@ -4211,6 +4645,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             res.recommended_exit_code = 1;
         }
     }
+    if (rule_areas_rep) {
+        refresh_rule_area_outside_parts(current_placement, *rule_areas_rep);
+        res.rule_areas = std::move(rule_areas_rep);
+    }
 
     // 6. Lossless .kicad_pcb write-back with winning poses + winning copper/vias/zones.
     if (options.write_back_pcb && !pcb.raw_text.empty()) {
@@ -4526,6 +4964,8 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
 
     if (!result.floorplan_rules.rules.empty())
         os << ",\"floorplan_rules\":" << result.floorplan_rules.to_json();
+    if (result.rule_areas)
+        os << ",\"rule_areas\":" << result.rule_areas->to_json();
 
     if (!result.notes.empty()) {
         os << ",\"notes\":[";

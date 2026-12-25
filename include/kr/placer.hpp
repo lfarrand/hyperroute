@@ -57,6 +57,14 @@ enum class PlacerMode {
 };
 const char* placer_mode_name(PlacerMode mode);
 
+enum class RuleAreasMode {
+    Off,
+    Soft,
+    Hard,
+};
+const char* rule_areas_mode_name(RuleAreasMode mode);
+std::optional<RuleAreasMode> parse_rule_areas_mode(std::string_view text);
+
 enum class PlacerKeepoutKind {
     FootprintForbid,
     Cutout,
@@ -98,6 +106,7 @@ struct PlacerPart {
     std::string ref;
     std::string sheet_name;
     std::vector<std::string> group_names;
+    std::vector<std::string> component_classes;
 
     // Local courtyard bounding box around the part origin (before mirror/rotate).
     Box local_courtyard_um{-500.0, -500.0, 500.0, 500.0};
@@ -282,10 +291,17 @@ struct FloorplanBlock {
     std::vector<std::string> ref_globs;
     std::vector<std::string> sheet_names;
     std::vector<std::string> group_names;
+    std::vector<std::string> component_classes;
 
     std::optional<FloorplanBox> target_box_um;
     std::optional<FloorplanBox> hard_fence_um;
     bool hard_fence_exclusive = true;
+    std::vector<Vec2> target_polygon_um;                 // optional non-rectangular soft region (Y-up)
+    std::vector<std::vector<Vec2>> target_cutouts_um;    // optional holes in target_polygon_um
+    std::vector<Vec2> hard_fence_polygon_um;             // optional non-rectangular hard fence (Y-up)
+    std::vector<std::vector<Vec2>> hard_fence_cutouts_um;// optional holes in hard_fence_polygon_um
+    bool hard_side = false;                              // require preferred_side when not Any
+    bool from_rule_area = false;                         // generated from a KiCad placement rule area
 
     double cohesion_weight = 1.0;
     double region_weight = 1.0;
@@ -382,10 +398,14 @@ struct FloorplanSpec {
     }
 };
 
-// True if one of the references, globs, sheets or groups of the block selects the part.
+// True if one of the references, globs, sheets, groups, or component classes selects the part.
 bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref,
                              const std::string& sheet_name,
                              const std::vector<std::string>& group_names);
+bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref,
+                             const std::string& sheet_name,
+                             const std::vector<std::string>& group_names,
+                             const std::vector<std::string>& component_classes);
 
 // The state of one rule of a floorplan file on a placed board (plan item 346).
 // This is not a legality result: a legal placement can break a rule.
@@ -655,6 +675,39 @@ LayoutPlacementReport evaluate_layout(const PlacerBoard& board, const FloorplanS
                                       const std::vector<std::string>& unplaced_parts,
                                       const PlacerBoard* reference_board = nullptr);
 
+struct PlacementRuleAreaEntry {
+    std::string name;
+    std::string uuid;
+    std::string source_type;  // "sheet", "component_class", or "group"
+    std::string source;
+    std::string side;         // "front", "back", or "both"
+    std::string mode;         // "off", "soft", or "hard"
+    std::string block_name;
+    bool overridden_by_floorplan = false;
+    std::vector<std::string> overridden_parts;
+    double area_mm2 = 0.0;
+    double required_area_mm2 = 0.0;
+    std::vector<std::string> matched_parts;
+    std::vector<std::string> outside_parts;
+};
+
+struct PlacementRuleAreaNote {
+    std::string type;  // "duplicate_source", "no_matching_parts", or "area_too_small"
+    std::string area;
+    std::string source_type;
+    std::string source;
+    std::string detail;
+};
+
+struct PlacementRuleAreaReport {
+    RuleAreasMode mode = RuleAreasMode::Soft;
+    std::vector<PlacementRuleAreaEntry> areas;
+    std::vector<PlacementRuleAreaNote> notes;
+
+    bool empty() const { return areas.empty() && notes.empty(); }
+    std::string to_json() const;
+};
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -705,6 +758,7 @@ struct PlacerReport {
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
     std::vector<std::string> identity_notes;     // non-empty when missing or duplicate UUIDs used fallback keys
     std::vector<std::string> ambiguous_rules;    // non-empty when rules named a shared reference
+    std::optional<PlacementRuleAreaReport> rule_areas;  // set when the board has active placement rule areas
 
     std::string to_json() const;
 };

@@ -339,6 +339,144 @@ std::vector<PlacerSide> effective_allowed_sides(const PlacerPart& part,
     return {part.side};
 }
 
+bool part_side_matches_pref(PlacerSide side, PlacerSidePreference pref) {
+    if (pref == PlacerSidePreference::Front) return side == PlacerSide::Front;
+    if (pref == PlacerSidePreference::Back) return side == PlacerSide::Back;
+    return true;
+}
+
+bool point_in_region_poly(Vec2 p, const std::vector<Vec2>& poly,
+                          const std::vector<std::vector<Vec2>>& cutouts) {
+    if (poly.size() < 3) return false;
+    if (!point_inside_or_on_polygon(p, poly)) return false;
+    for (const auto& cut : cutouts) {
+        if (cut.size() >= 3 && point_in_polygon(p, cut)) return false;
+    }
+    return true;
+}
+
+bool box_in_region_poly(const Box& b, const std::vector<Vec2>& poly,
+                        const std::vector<std::vector<Vec2>>& cutouts) {
+    if (!box_inside_polygon(b, poly, 0.0)) return false;
+    for (const auto& cut : cutouts) {
+        if (cut.size() >= 3 && box_intersects_polygon(b, cut)) return false;
+    }
+    return true;
+}
+
+bool box_hits_region_poly(const Box& b, const std::vector<Vec2>& poly,
+                          const std::vector<std::vector<Vec2>>& cutouts) {
+    if (!box_intersects_polygon(b, poly)) return false;
+    for (const auto& cut : cutouts) {
+        if (cut.size() >= 3 && box_inside_polygon(b, cut, 0.0)) return false;
+    }
+    return true;
+}
+
+double region_poly_area(const std::vector<Vec2>& poly,
+                        const std::vector<std::vector<Vec2>>& cutouts) {
+    if (poly.size() < 3) return 0.0;
+    double area = std::abs(polygon_signed_area(poly));
+    for (const auto& cut : cutouts) {
+        if (cut.size() >= 3) area -= std::abs(polygon_signed_area(cut));
+    }
+    return std::max(0.0, area);
+}
+
+Vec2 closest_point_on_polyline(Vec2 p, const std::vector<Vec2>& poly) {
+    if (poly.empty()) return p;
+    Vec2 best = poly.front();
+    double best_d2 = std::numeric_limits<double>::infinity();
+    const std::size_t n = poly.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const Vec2 a = poly[i];
+        const Vec2 b = poly[(i + 1) % n];
+        const Vec2 ab = b - a;
+        const double l2 = ab.x * ab.x + ab.y * ab.y;
+        const double t = (l2 > kCoordEps * kCoordEps)
+                             ? std::clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2, 0.0, 1.0)
+                             : 0.0;
+        const Vec2 q{a.x + t * ab.x, a.y + t * ab.y};
+        const double d2 = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            best = q;
+        }
+    }
+    return best;
+}
+
+Vec2 closest_point_on_region_poly(Vec2 p, const std::vector<Vec2>& poly,
+                                  const std::vector<std::vector<Vec2>>& cutouts) {
+    if (poly.size() < 3) return p;
+    if (!point_inside_or_on_polygon(p, poly)) return closest_point_on_polyline(p, poly);
+    for (const auto& cut : cutouts) {
+        if (cut.size() >= 3 && point_in_polygon(p, cut)) return closest_point_on_polyline(p, cut);
+    }
+    return p;
+}
+
+Vec2 region_poly_interior_point(const std::vector<Vec2>& poly,
+                                const std::vector<std::vector<Vec2>>& cutouts) {
+    const Box bb = polygon_bbox(poly);
+    const Vec2 center{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
+    if (point_in_region_poly(center, poly, cutouts)) return center;
+    Vec2 best = center;
+    double best_clear = -1.0;
+    constexpr int kGrid = 17;
+    for (int iy = 1; iy < kGrid; ++iy) {
+        const double y = bb.y0 + (bb.y1 - bb.y0) * (static_cast<double>(iy) / kGrid);
+        for (int ix = 1; ix < kGrid; ++ix) {
+            const double x = bb.x0 + (bb.x1 - bb.x0) * (static_cast<double>(ix) / kGrid);
+            const Vec2 cand{x, y};
+            if (!point_in_region_poly(cand, poly, cutouts)) continue;
+            double clear = dist_point_polyline_closed(cand, poly);
+            for (const auto& cut : cutouts) {
+                if (cut.size() >= 3) clear = std::min(clear, dist_point_polyline_closed(cand, cut));
+            }
+            if (clear > best_clear) {
+                best_clear = clear;
+                best = cand;
+            }
+        }
+    }
+    if (best_clear >= 0.0) return best;
+    return poly.empty() ? center : poly.front();
+}
+
+double region_box_overhang_um(const Box& b, const std::vector<Vec2>& poly,
+                              const std::vector<std::vector<Vec2>>& cutouts) {
+    if (poly.size() < 3 || b.empty()) return 0.0;
+    const Vec2 pts[5] = {
+        {0.5 * (b.x0 + b.x1), 0.5 * (b.y0 + b.y1)},
+        {b.x0, b.y0},
+        {b.x1, b.y0},
+        {b.x1, b.y1},
+        {b.x0, b.y1},
+    };
+    double worst = 0.0;
+    for (const Vec2& pt : pts) {
+        if (!point_in_region_poly(pt, poly, cutouts)) {
+            worst = std::max(worst, norm(pt - closest_point_on_region_poly(pt, poly, cutouts)));
+        }
+    }
+    return worst;
+}
+
+bool rule_area_sheet_matches(std::string_view area_sheet, std::string_view part_sheet) {
+    if (area_sheet.empty()) return false;
+    auto norm_s = [](std::string_view s) {
+        std::string out(s);
+        if (out.empty()) return std::string("/");
+        if (out.back() != '/') out.push_back('/');
+        return out;
+    };
+    const std::string area = norm_s(area_sheet);
+    const std::string part = norm_s(part_sheet);
+    if (area == "/") return part.starts_with('/');
+    return part == area || part.starts_with(area);
+}
+
 double snap_to_grid(double v, double grid) {
     if (grid > kCoordEps) {
         return std::round(v / grid) * grid;
@@ -1279,14 +1417,10 @@ bool floorplan_block_selects_part(const FloorplanBlock& blk, std::size_t orig_id
         if (m.kind == PartMatchKind::Unique && m.index == orig_idx) return true;
     }
     const auto& part = board.parts[orig_idx];
-    const auto matches = [](const std::vector<std::string>& globs, const std::string& text) {
-        return std::any_of(globs.begin(), globs.end(),
-                           [&](const std::string& g) { return glob_match(g, text, false); });
-    };
-    if (!part.ref.empty() && matches(blk.ref_globs, part.ref)) return true;
-    if (!part.sheet_name.empty() && matches(blk.sheet_names, part.sheet_name)) return true;
-    return std::any_of(part.group_names.begin(), part.group_names.end(),
-                       [&](const std::string& name) { return matches(blk.group_names, name); });
+    FloorplanBlock no_refs = blk;
+    no_refs.refs.clear();
+    return floorplan_block_selects(no_refs, part.ref, part.sheet_name, part.group_names,
+                                   part.component_classes);
 }
 
 CanonicalProblem build_canonical_problem(const PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -1446,6 +1580,36 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
     return cp;
 }
 
+std::vector<PlacerSide> allowed_sides_for_part(const CanonicalProblem& cp,
+                                               const FloorplanSpec& floorplan, int ci,
+                                               const PlacerPart& part,
+                                               const PlacerOptions& options) {
+    if (part.locked || !part.allow_side_flip) return {part.side};
+    PlacerSidePreference hard_pref = PlacerSidePreference::Any;
+    PlacerSidePreference soft_rule_pref = PlacerSidePreference::Any;
+    for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
+        const auto& blk = floorplan.blocks[static_cast<std::size_t>(
+            cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
+        if (blk.hard_side && blk.preferred_side != PlacerSidePreference::Any) {
+            hard_pref = blk.preferred_side;
+            break;
+        }
+        if (blk.from_rule_area && blk.preferred_side != PlacerSidePreference::Any &&
+            soft_rule_pref == PlacerSidePreference::Any) {
+            soft_rule_pref = blk.preferred_side;
+        }
+    }
+    if (hard_pref == PlacerSidePreference::Front) return {PlacerSide::Front};
+    if (hard_pref == PlacerSidePreference::Back) return {PlacerSide::Back};
+    if (soft_rule_pref == PlacerSidePreference::Front) {
+        return {PlacerSide::Front, PlacerSide::Back};
+    }
+    if (soft_rule_pref == PlacerSidePreference::Back) {
+        return {PlacerSide::Back, PlacerSide::Front};
+    }
+    return effective_allowed_sides(part, options);
+}
+
 double compute_weighted_hpwl_canon(const PlacerBoard& board, const CanonicalProblem& cp) {
     double total = 0.0;
     for (const auto& net : cp.nets) {
@@ -1520,7 +1684,14 @@ double evaluate_full_objective(
             if (cb.members.size() >= 2 && blk.cohesion_weight > 0.0) {
                 obj += 0.25 * blk.cohesion_weight * norm(part.pos_um - cen);
             }
-            if (blk.target_box_um && blk.region_weight > 0.0) {
+            if (blk.target_polygon_um.size() >= 3 && blk.region_weight > 0.0) {
+                const Vec2 cp_pt =
+                    closest_point_on_region_poly(part.pos_um, blk.target_polygon_um, blk.target_cutouts_um);
+                const double center_d = norm(part.pos_um - cp_pt);
+                const double cy_over = region_box_overhang_um(
+                    placer_part_courtyard_world(part), blk.target_polygon_um, blk.target_cutouts_um);
+                obj += 2.5 * blk.region_weight * (center_d + 0.5 * cy_over);
+            } else if (blk.target_box_um && blk.region_weight > 0.0) {
                 const Box tb = blk.target_box_um->to_box();
                 const double dx = std::max({0.0, tb.x0 - part.pos_um.x, part.pos_um.x - tb.x1});
                 const double dy = std::max({0.0, tb.y0 - part.pos_um.y, part.pos_um.y - tb.y1});
@@ -2177,15 +2348,28 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
         if (part_hits_keepout(part, cw, ko)) return false;
     }
 
-    // 5. Hard fences (member must stay inside; non-member must stay outside exclusive fence).
+    // 5. Hard fences and hard board-side rules (member must stay inside; non-member must stay outside exclusive fence).
     for (const auto& cb : cp.blocks) {
         const auto& blk = floorplan.blocks[static_cast<std::size_t>(cb.spec_idx)];
-        if (!blk.hard_fence_um || cb.members.empty()) continue;
-        const Box fb = blk.hard_fence_um->to_box();
+        const bool has_poly = blk.hard_fence_polygon_um.size() >= 3;
+        if ((!has_poly && !blk.hard_fence_um &&
+             !(blk.hard_side && blk.preferred_side != PlacerSidePreference::Any)) ||
+            cb.members.empty()) {
+            continue;
+        }
         if (cb.is_member[static_cast<std::size_t>(ci)]) {
-            if (!box_inside_box(cw, fb)) return false;
+            if (blk.hard_side && !part_side_matches_pref(part.side, blk.preferred_side)) return false;
+            if (has_poly) {
+                if (!box_in_region_poly(cw, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)) return false;
+            } else if (blk.hard_fence_um) {
+                if (!box_inside_box(cw, blk.hard_fence_um->to_box())) return false;
+            }
         } else if (blk.hard_fence_exclusive) {
-            if (boxes_strictly_overlap(cw, fb)) return false;
+            if (has_poly) {
+                if (box_hits_region_poly(cw, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)) return false;
+            } else if (blk.hard_fence_um) {
+                if (boxes_strictly_overlap(cw, blk.hard_fence_um->to_box())) return false;
+            }
         }
     }
 
@@ -2272,8 +2456,9 @@ Box feasible_search_bounds(const PlacerBoard& board, const FloorplanSpec& floorp
     Box bounds = cp.outline_bbox;
     for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
         const auto& blk = floorplan.blocks[static_cast<std::size_t>(cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
-        if (blk.hard_fence_um) {
-            const Box fb = blk.hard_fence_um->to_box();
+        const bool has_poly = blk.hard_fence_polygon_um.size() >= 3;
+        if (has_poly || blk.hard_fence_um) {
+            const Box fb = has_poly ? polygon_bbox(blk.hard_fence_polygon_um) : blk.hard_fence_um->to_box();
             bounds.x0 = std::max(bounds.x0, fb.x0);
             bounds.y0 = std::max(bounds.y0, fb.y0);
             bounds.x1 = std::min(bounds.x1, fb.x1);
@@ -2555,7 +2740,7 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
     LegalPoseCandidate best;
     const PoseGuard guard(part);
 
-    std::vector<PlacerSide> sides = effective_allowed_sides(part, options);
+    std::vector<PlacerSide> sides = allowed_sides_for_part(cp, floorplan, ci, part, options);
     std::vector<double> angles;
     if (const auto header = cp.connectors.find(static_cast<std::size_t>(ci)); header != cp.connectors.end()) {
         sides = {header->second.side};
@@ -2590,15 +2775,24 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
                           domain.x1 - edge_margin - cw.x1, domain.y1 - edge_margin - cw.y1};
             }
             std::vector<Obstacle> obstacles;
+            std::vector<const std::vector<Vec2>*> fence_polys;
             for (const auto& cb : cp.blocks) {
                 const auto& blk = floorplan.blocks[static_cast<std::size_t>(cb.spec_idx)];
-                if (!blk.hard_fence_um || cb.members.empty()) continue;
-                const Box fence = blk.hard_fence_um->to_box();
+                const bool has_poly = blk.hard_fence_polygon_um.size() >= 3;
+                if ((!has_poly && !blk.hard_fence_um) || cb.members.empty()) continue;
+                const Box fence = has_poly ? polygon_bbox(blk.hard_fence_polygon_um)
+                                           : blk.hard_fence_um->to_box();
                 if (cb.is_member[static_cast<std::size_t>(ci)]) {
                     domain.x0 = std::max(domain.x0, fence.x0 - cw.x0);
                     domain.y0 = std::max(domain.y0, fence.y0 - cw.y0);
                     domain.x1 = std::min(domain.x1, fence.x1 - cw.x1);
                     domain.y1 = std::min(domain.y1, fence.y1 - cw.y1);
+                    if (has_poly) {
+                        fence_polys.push_back(&blk.hard_fence_polygon_um);
+                        for (const auto& ring : blk.hard_fence_cutouts_um) {
+                            if (ring.size() >= 3) fence_polys.push_back(&ring);
+                        }
+                    }
                 } else if (blk.hard_fence_exclusive) {
                     obstacles.push_back({fence, 0.0});
                 }
@@ -2635,6 +2829,7 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
                 add_wall(keepout_polygon(ko), 0.0);
                 for (const auto& ring : ko.cutouts_um) add_wall(ring, 0.0);
             }
+            for (const auto* fpoly : fence_polys) add_wall(*fpoly, 0.0);
             for (const auto& o : obstacles) touch(o.box.y0, o.box.y1, o.margin);
             if (contained) {
                 for_each_edge(board.outline_um, [&](Vec2 a, Vec2 b) {
@@ -2961,7 +3156,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
     const double saved_angle = part.angle_deg;
     const PlacerSide saved_side = part.side;
 
-    const auto sides = effective_allowed_sides(part, options);
+    const auto sides = allowed_sides_for_part(cp, floorplan, ci, part, options);
     auto rots = effective_allowed_rotations(part);
     const int pref_rot = static_cast<int>(std::llround(normalize_angle_deg(target_angle)));
     std::stable_sort(rots.begin(), rots.end(), [&](int a, int b) {
@@ -3017,13 +3212,23 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
         if (side_pref == PlacerSidePreference::Front && side != PlacerSide::Front) side_pen = 5000.0;
         if (side_pref == PlacerSidePreference::Back && side != PlacerSide::Back) side_pen = 5000.0;
         if (side != target_side && side_pref == PlacerSidePreference::Any) side_pen += 50.0;
+        double poly_pen = 0.0;
+        for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
+            const auto& blk = floorplan.blocks[static_cast<std::size_t>(
+                cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
+            if (blk.target_polygon_um.size() >= 3 && blk.region_weight > 0.0) {
+                const double over = region_box_overhang_um(
+                    placer_part_courtyard_world(part), blk.target_polygon_um, blk.target_cutouts_um);
+                if (over > kCoordEps) poly_pen += 2.5 * blk.region_weight * over;
+            }
+        }
         LegalPoseCandidate cand;
         cand.found = true;
         cand.pos = pos;
         cand.angle = ang;
         cand.side = side;
         cand.disp = disp;
-        cand.cost = disp + 0.35 * hpwl + side_pen;
+        cand.cost = disp + 0.35 * hpwl + side_pen + poly_pen;
         if (candidate_better(cand, best)) best = cand;
     };
 
@@ -3201,6 +3406,22 @@ const char* placer_mode_name(PlacerMode mode) {
         case PlacerMode::All: return "all";
     }
     return "all";
+}
+
+const char* rule_areas_mode_name(RuleAreasMode mode) {
+    switch (mode) {
+        case RuleAreasMode::Off: return "off";
+        case RuleAreasMode::Soft: return "soft";
+        case RuleAreasMode::Hard: return "hard";
+    }
+    return "soft";
+}
+
+std::optional<RuleAreasMode> parse_rule_areas_mode(std::string_view text) {
+    if (text == "off") return RuleAreasMode::Off;
+    if (text == "soft") return RuleAreasMode::Soft;
+    if (text == "hard") return RuleAreasMode::Hard;
+    return std::nullopt;
 }
 
 const char* placer_keepout_kind_name(PlacerKeepoutKind kind) {
@@ -3482,15 +3703,40 @@ std::vector<std::uint8_t> classify_movable_mask(const PlacerBoard& board, Placer
 bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref,
                              const std::string& sheet_name,
                              const std::vector<std::string>& group_names) {
+    return floorplan_block_selects(block, ref, sheet_name, group_names, {});
+}
+
+bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref,
+                             const std::string& sheet_name,
+                             const std::vector<std::string>& group_names,
+                             const std::vector<std::string>& component_classes) {
     if (std::find(block.refs.begin(), block.refs.end(), ref) != block.refs.end()) return true;
     const auto matches = [](const std::vector<std::string>& globs, const std::string& text) {
         return std::any_of(globs.begin(), globs.end(),
                            [&](const std::string& g) { return glob_match(g, text, false); });
     };
     if (matches(block.ref_globs, ref)) return true;
-    if (!sheet_name.empty() && matches(block.sheet_names, sheet_name)) return true;
-    return std::any_of(group_names.begin(), group_names.end(),
-                       [&](const std::string& name) { return matches(block.group_names, name); });
+    if (block.from_rule_area) {
+        for (const std::string& sh : block.sheet_names) {
+            if (rule_area_sheet_matches(sh, sheet_name)) return true;
+        }
+    } else if (!sheet_name.empty() && matches(block.sheet_names, sheet_name)) {
+        return true;
+    }
+    if (std::any_of(group_names.begin(), group_names.end(), [&](const std::string& name) {
+            return block.from_rule_area
+                       ? std::find(block.group_names.begin(), block.group_names.end(), name) !=
+                             block.group_names.end()
+                       : matches(block.group_names, name);
+        })) {
+        return true;
+    }
+    return std::any_of(component_classes.begin(), component_classes.end(),
+                       [&](const std::string& cls) {
+                           return std::find(block.component_classes.begin(),
+                                            block.component_classes.end(),
+                                            cls) != block.component_classes.end();
+                       });
 }
 
 bool is_valid_floorplan_source(std::string_view source) {
@@ -4526,6 +4772,21 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
                 return fail("block '" + blk.name + "' has invalid hard_fence_um");
             }
         }
+        auto check_poly = [&](const std::vector<Vec2>& poly, const char* label) -> bool {
+            if (poly.empty()) return true;
+            if (poly.size() < 3) return false;
+            for (const Vec2& pt : poly) {
+                if (!is_finite_vec(pt)) return false;
+            }
+            (void)label;
+            return std::abs(polygon_signed_area(poly)) > kCoordEps;
+        };
+        if (!check_poly(blk.target_polygon_um, "target_polygon_um")) {
+            return fail("block '" + blk.name + "' has invalid target_polygon_um");
+        }
+        if (!check_poly(blk.hard_fence_polygon_um, "hard_fence_polygon_um")) {
+            return fail("block '" + blk.name + "' has invalid hard_fence_polygon_um");
+        }
     }
     for (const auto& ka : spec.keep_away) {
         if (ka.block_a == ka.block_b) {
@@ -4708,7 +4969,10 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             int hits = 0;
             for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
                 const auto& p = board.parts[pi];
-                if (!p.sheet_name.empty() && glob_match(sh, p.sheet_name, false)) {
+                const bool hit = blk.from_rule_area
+                                     ? rule_area_sheet_matches(sh, p.sheet_name)
+                                     : (!p.sheet_name.empty() && glob_match(sh, p.sheet_name, false));
+                if (hit) {
                     block_member_indices[bi].insert(pi);
                     ++hits;
                 }
@@ -4723,7 +4987,7 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
                 const auto& p = board.parts[pi];
                 for (const auto& pg : p.group_names) {
-                    if (glob_match(gn, pg, false)) {
+                    if (blk.from_rule_area ? (gn == pg) : glob_match(gn, pg, false)) {
                         block_member_indices[bi].insert(pi);
                         ++hits;
                         break;
@@ -4733,6 +4997,15 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             if (hits == 0) {
                 add_diag("unresolved_group", blk.name,
                          "block '" + blk.name + "' group_name '" + gn + "' matched no parts");
+            }
+        }
+        for (const auto& cc : blk.component_classes) {
+            for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+                const auto& p = board.parts[pi];
+                if (std::find(p.component_classes.begin(), p.component_classes.end(), cc) !=
+                    p.component_classes.end()) {
+                    block_member_indices[bi].insert(pi);
+                }
             }
         }
         for (std::size_t pi : block_member_indices[bi]) {
@@ -4746,8 +5019,9 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
     // 2. Hard-fence capacity, single-part fit, and fixed-part conflicts.
     for (std::size_t bi = 0; bi < spec.blocks.size(); ++bi) {
         const auto& blk = spec.blocks[bi];
-        if (!blk.hard_fence_um || block_member_indices[bi].empty()) continue;
-        const Box fb = blk.hard_fence_um->to_box();
+        const bool has_poly = blk.hard_fence_polygon_um.size() >= 3;
+        if ((!has_poly && !blk.hard_fence_um) || block_member_indices[bi].empty()) continue;
+        const Box fb = has_poly ? polygon_bbox(blk.hard_fence_polygon_um) : blk.hard_fence_um->to_box();
         if (!boxes_strictly_overlap(fb, ob)) {
             add_diag("fence_outside_outline", blk.name,
                      "hard fence of block '" + blk.name + "' lies outside the board outline");
@@ -4755,11 +5029,15 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         }
         const double fw = fb.x1 - fb.x0;
         const double fh = fb.y1 - fb.y0;
-        const double fence_area = fw * fh;
+        const double fence_area =
+            has_poly ? region_poly_area(blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)
+                     : (fw * fh);
 
         double front_area = 0.0;
         double back_area = 0.0;
         double flex_area = 0.0;
+        const bool block_allows_both =
+            !(blk.hard_side && blk.preferred_side != PlacerSidePreference::Any);
         for (std::size_t pi : block_member_indices[bi]) {
             const auto& part = board.parts[pi];
             const double pw = part.local_courtyard_um.x1 - part.local_courtyard_um.x0;
@@ -4768,7 +5046,7 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             for (int ang : effective_allowed_rotations(part)) {
                 const double rw = (ang == 90 || ang == 270) ? ph : pw;
                 const double rh = (ang == 90 || ang == 270) ? pw : ph;
-                if (rw <= fw + kCoordEps && rh <= fh + kCoordEps) {
+                if (rw <= fw + kCoordEps && rh <= fh + kCoordEps && pw * ph <= fence_area + kCoordEps) {
                     fits_any_rot = true;
                     break;
                 }
@@ -4782,7 +5060,11 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             if (part_has_through_hole(part)) {
                 front_area += eff_area;
                 back_area += eff_area;
-            } else if (options.allow_side_flip && part.allow_side_flip && !part.locked) {
+            } else if (blk.hard_side && blk.preferred_side == PlacerSidePreference::Front) {
+                front_area += eff_area;
+            } else if (blk.hard_side && blk.preferred_side == PlacerSidePreference::Back) {
+                back_area += eff_area;
+            } else if (options.allow_side_flip && part.allow_side_flip && !part.locked && block_allows_both) {
                 flex_area += eff_area;
             } else if (part.side == PlacerSide::Front) {
                 front_area += eff_area;
@@ -4790,7 +5072,8 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
                 back_area += eff_area;
             }
         }
-        const double total_capacity = options.allow_side_flip ? (2.0 * fence_area) : fence_area;
+        const double total_capacity =
+            (options.allow_side_flip && block_allows_both) ? (2.0 * fence_area) : fence_area;
         const bool overfull =
             (front_area > fence_area + kCoordEps) || (back_area > fence_area + kCoordEps) ||
             (front_area + back_area + flex_area > total_capacity + kCoordEps);
@@ -4810,14 +5093,25 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             if (!is_fixed) continue;
             const bool is_mem = block_member_indices[bi].count(pi) > 0;
             const Box pcw = placer_part_courtyard_world(part);
-            if (is_mem && !box_inside_box(pcw, fb)) {
-                add_diag("fixed_part_fence_conflict", blk.name,
-                         "fixed/locked member '" + ids.parts[pi].display +
-                             "' lies outside hard fence of block '" + blk.name + "'");
-            } else if (!is_mem && blk.hard_fence_exclusive && boxes_strictly_overlap(pcw, fb)) {
-                add_diag("fixed_part_fence_conflict", blk.name,
-                         "fixed/locked non-member '" + ids.parts[pi].display +
-                             "' intrudes into exclusive hard fence of block '" + blk.name + "'");
+            if (is_mem) {
+                const bool inside_ok =
+                    has_poly ? box_in_region_poly(pcw, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)
+                             : box_inside_box(pcw, fb);
+                const bool side_ok = !blk.hard_side || part_side_matches_pref(part.side, blk.preferred_side);
+                if (!inside_ok || !side_ok) {
+                    add_diag("fixed_part_fence_conflict", blk.name,
+                             "fixed/locked member '" + ids.parts[pi].display +
+                                 "' lies outside hard fence of block '" + blk.name + "'");
+                }
+            } else if (blk.hard_fence_exclusive) {
+                const bool hits =
+                    has_poly ? box_hits_region_poly(pcw, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)
+                             : boxes_strictly_overlap(pcw, fb);
+                if (hits) {
+                    add_diag("fixed_part_fence_conflict", blk.name,
+                             "fixed/locked non-member '" + ids.parts[pi].display +
+                                 "' intrudes into exclusive hard fence of block '" + blk.name + "'");
+                }
             }
         }
     }
@@ -4831,7 +5125,7 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             const Box fj = spec.blocks[j].hard_fence_um->to_box();
             const bool fences_overlap = boxes_strictly_overlap(fi, fj);
 
-            // Shared member in disjoint fences is impossible.
+            // Shared member in disjoint fences or opposite hard sides is impossible.
             std::vector<std::size_t> shared;
             std::set_intersection(block_member_indices[i].begin(), block_member_indices[i].end(),
                                   block_member_indices[j].begin(), block_member_indices[j].end(),
@@ -4839,6 +5133,14 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             if (!shared.empty() && !fences_overlap) {
                 add_diag("contradictory_hard_fences", spec.blocks[i].name,
                          "part '" + ids.parts[shared.front()].display + "' belongs to disjoint hard fences '" +
+                             spec.blocks[i].name + "' and '" + spec.blocks[j].name + "'");
+            }
+            if (!shared.empty() && spec.blocks[i].hard_side && spec.blocks[j].hard_side &&
+                spec.blocks[i].preferred_side != PlacerSidePreference::Any &&
+                spec.blocks[j].preferred_side != PlacerSidePreference::Any &&
+                spec.blocks[i].preferred_side != spec.blocks[j].preferred_side) {
+                add_diag("contradictory_hard_fences", spec.blocks[i].name,
+                         "part '" + ids.parts[shared.front()].display + "' requires opposite board sides in '" +
                              spec.blocks[i].name + "' and '" + spec.blocks[j].name + "'");
             }
             // Overlapping exclusive fences with non-identical membership contradict exclusivity.
@@ -5308,17 +5610,33 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         }
         for (const auto& cb : cp.blocks) {
             const auto& blk = floorplan.blocks[static_cast<std::size_t>(cb.spec_idx)];
-            if (!blk.hard_fence_um || cb.members.empty()) continue;
-            const Box fb = blk.hard_fence_um->to_box();
+            const bool has_poly = blk.hard_fence_polygon_um.size() >= 3;
+            if ((!has_poly && !blk.hard_fence_um &&
+                 !(blk.hard_side && blk.preferred_side != PlacerSidePreference::Any)) ||
+                cb.members.empty()) {
+                continue;
+            }
             if (cb.is_member[static_cast<std::size_t>(ci)]) {
-                if (!box_inside_box(cw, fb)) {
+                if (blk.hard_side && !part_side_matches_pref(part.side, blk.preferred_side)) {
+                    add_v(PlacerViolationKind::HardFenceViolation, label, blk.name,
+                          "member '" + label + "' is on the wrong side for '" + blk.name + "'");
+                }
+                const bool inside_ok =
+                    has_poly ? box_in_region_poly(cw, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)
+                             : (!blk.hard_fence_um || box_inside_box(cw, blk.hard_fence_um->to_box()));
+                if (!inside_ok) {
                     add_v(PlacerViolationKind::HardFenceViolation, label, blk.name,
                           "member '" + label + "' lies outside hard fence '" + blk.name + "'");
                 }
-            } else if (blk.hard_fence_exclusive && boxes_strictly_overlap(cw, fb)) {
-                add_v(PlacerViolationKind::HardFenceViolation, label, blk.name,
-                      "non-member '" + label + "' intrudes into exclusive hard fence '" +
-                          blk.name + "'");
+            } else if (blk.hard_fence_exclusive) {
+                const bool hits =
+                    has_poly ? box_hits_region_poly(cw, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)
+                             : (blk.hard_fence_um && boxes_strictly_overlap(cw, blk.hard_fence_um->to_box()));
+                if (hits) {
+                    add_v(PlacerViolationKind::HardFenceViolation, label, blk.name,
+                          "non-member '" + label + "' intrudes into exclusive hard fence '" +
+                              blk.name + "'");
+                }
             }
         }
     }
@@ -5522,12 +5840,17 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         const auto rots = effective_allowed_rotations(part);
         part.angle_deg = static_cast<double>(rots.front());
 
-        // Pick deterministic seed center: hard fence -> soft target box -> fixed neighbors -> board centroid.
+        // Pick deterministic seed center: hard fence -> soft target region -> fixed neighbors -> board centroid.
         Vec2 init_pos = cp.outline_centroid;
         bool anchored = false;
         for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
             const auto& blk = floorplan.blocks[static_cast<std::size_t>(
                 cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
+            if (blk.hard_fence_polygon_um.size() >= 3) {
+                init_pos = region_poly_interior_point(blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um);
+                anchored = true;
+                break;
+            }
             if (blk.hard_fence_um) {
                 init_pos = {0.5 * (blk.hard_fence_um->x0_um + blk.hard_fence_um->x1_um),
                             0.5 * (blk.hard_fence_um->y0_um + blk.hard_fence_um->y1_um)};
@@ -5539,6 +5862,11 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
                 const auto& blk = floorplan.blocks[static_cast<std::size_t>(
                     cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
+                if (blk.target_polygon_um.size() >= 3) {
+                    init_pos = region_poly_interior_point(blk.target_polygon_um, blk.target_cutouts_um);
+                    anchored = true;
+                    break;
+                }
                 if (blk.target_box_um) {
                     init_pos = {0.5 * (blk.target_box_um->x0_um + blk.target_box_um->x1_um),
                                 0.5 * (blk.target_box_um->y0_um + blk.target_box_um->y1_um)};
@@ -5576,11 +5904,12 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
         }
 
-        // Apply preferred side if side flip is permitted.
-        if (options.allow_side_flip && part.allow_side_flip) {
+        // Apply preferred side if side flip is permitted (globally or by a placement rule area).
+        if (part.allow_side_flip) {
             for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
                 const auto& blk = floorplan.blocks[static_cast<std::size_t>(
                     cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
+                if (!options.allow_side_flip && !blk.from_rule_area && !blk.hard_side) continue;
                 if (blk.preferred_side == PlacerSidePreference::Front) {
                     part.side = PlacerSide::Front;
                     break;
@@ -5749,7 +6078,29 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                         grad[static_cast<std::size_t>(ci)].x += diff.x * scale;
                         grad[static_cast<std::size_t>(ci)].y += diff.y * scale;
                     }
-                    if (blk.target_box_um && blk.region_weight > 0.0) {
+                    if (blk.target_polygon_um.size() >= 3 && blk.region_weight > 0.0) {
+                        const double rw = 2.0 * blk.region_weight / (0.08 * cp.board_span);
+                        if (!point_in_region_poly(p.pos_um, blk.target_polygon_um, blk.target_cutouts_um)) {
+                            const Vec2 closest = closest_point_on_region_poly(
+                                p.pos_um, blk.target_polygon_um, blk.target_cutouts_um);
+                            const Vec2 diff = p.pos_um - closest;
+                            const double d = norm(diff);
+                            const double unit_scale =
+                                (2.5 * blk.region_weight) / (d + 0.01 * cp.board_span);
+                            grad[static_cast<std::size_t>(ci)].x += diff.x * (rw + unit_scale);
+                            grad[static_cast<std::size_t>(ci)].y += diff.y * (rw + unit_scale);
+                        } else if (!box_in_region_poly(cw[static_cast<std::size_t>(ci)],
+                                                       blk.target_polygon_um, blk.target_cutouts_um)) {
+                            const Vec2 interior = region_poly_interior_point(
+                                blk.target_polygon_um, blk.target_cutouts_um);
+                            const Vec2 to_in = p.pos_um - interior;
+                            const double d = norm(to_in);
+                            if (d > kCoordEps) {
+                                grad[static_cast<std::size_t>(ci)].x += (to_in.x / d) * 1.0 * blk.region_weight;
+                                grad[static_cast<std::size_t>(ci)].y += (to_in.y / d) * 1.0 * blk.region_weight;
+                            }
+                        }
+                    } else if (blk.target_box_um && blk.region_weight > 0.0) {
                         const Box tb = blk.target_box_um->to_box();
                         const double rw = 2.0 * blk.region_weight / (0.08 * cp.board_span);
                         if (p.pos_um.x < tb.x0) {
@@ -6081,6 +6432,15 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 part.pos_um.y = std::clamp(part.pos_um.y, min_y, max_y);
             } else {
                 part.pos_um.y = 0.5 * (bounds.y0 + bounds.y1);
+            }
+            for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
+                const auto& blk = floorplan.blocks[static_cast<std::size_t>(
+                    cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
+                if (blk.hard_fence_polygon_um.size() >= 3 &&
+                    !point_in_region_poly(part.pos_um, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um)) {
+                    part.pos_um = closest_point_on_region_poly(
+                        part.pos_um, blk.hard_fence_polygon_um, blk.hard_fence_cutouts_um);
+                }
             }
         }
 
@@ -6866,7 +7226,7 @@ PlacerRefineStats refine_placement_impl(
             PlacerSide best_side = orig_side;
             double best_obj = cur_obj;
 
-            const auto sides = effective_allowed_sides(part, options);
+            const auto sides = allowed_sides_for_part(cp, floorplan, ci, part, options);
             const auto rots = effective_allowed_rotations(part);
             for (PlacerSide s : sides) {
                 for (int ang : rots) {
@@ -7132,17 +7492,27 @@ void populate_block_and_keepaway_reports(const PlacerBoard& board, const Floorpl
                 const double r = norm(p.pos_um - cen);
                 rad_sum += r;
                 br.max_radius_um = std::max(br.max_radius_um, r);
-                if (blk.target_box_um) {
+                if (blk.target_polygon_um.size() >= 3) {
+                    if (point_in_region_poly(p.pos_um, blk.target_polygon_um, blk.target_cutouts_um)) ++in_target;
+                } else if (blk.target_box_um) {
                     if (blk.target_box_um->to_box().contains(p.pos_um)) ++in_target;
                 }
-                if (blk.hard_fence_um) {
+                if (blk.hard_side && !part_side_matches_pref(p.side, blk.preferred_side)) {
+                    br.hard_fence_satisfied = false;
+                }
+                if (blk.hard_fence_polygon_um.size() >= 3) {
+                    if (!box_in_region_poly(placer_part_courtyard_world(p), blk.hard_fence_polygon_um,
+                                            blk.hard_fence_cutouts_um)) {
+                        br.hard_fence_satisfied = false;
+                    }
+                } else if (blk.hard_fence_um) {
                     if (!box_inside_box(placer_part_courtyard_world(p), blk.hard_fence_um->to_box())) {
                         br.hard_fence_satisfied = false;
                     }
                 }
             }
             br.avg_radius_um = rad_sum / static_cast<double>(cb.members.size());
-            if (blk.target_box_um) {
+            if (blk.target_polygon_um.size() >= 3 || blk.target_box_um) {
                 br.inside_target_ratio =
                     static_cast<double>(in_target) / static_cast<double>(cb.members.size());
             }
@@ -7747,6 +8117,55 @@ std::string DecouplingReport::to_json() const {
     return os.str();
 }
 
+std::string PlacementRuleAreaReport::to_json() const {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    auto write_str_arr = [&](const std::vector<std::string>& vals) {
+        os << "[";
+        for (std::size_t i = 0; i < vals.size(); ++i) {
+            if (i > 0) os << ", ";
+            os << json_escape(vals[i]);
+        }
+        os << "]";
+    };
+    os << "{\"mode\": " << json_escape(rule_areas_mode_name(mode)) << ", \"areas\": [";
+    for (std::size_t i = 0; i < areas.size(); ++i) {
+        const auto& a = areas[i];
+        if (i > 0) os << ", ";
+        os << "{\"name\": " << json_escape(a.name)
+           << ", \"uuid\": " << json_escape(a.uuid)
+           << ", \"source_type\": " << json_escape(a.source_type)
+           << ", \"source\": " << json_escape(a.source)
+           << ", \"side\": " << json_escape(a.side)
+           << ", \"mode\": " << json_escape(a.mode)
+           << ", \"block_name\": " << json_escape(a.block_name)
+           << ", \"overridden_by_floorplan\": " << (a.overridden_by_floorplan ? "true" : "false")
+           << ", \"overridden_parts\": ";
+        write_str_arr(a.overridden_parts);
+        os << ", \"area_mm2\": ";
+        write_json_double(os, a.area_mm2);
+        os << ", \"required_area_mm2\": ";
+        write_json_double(os, a.required_area_mm2);
+        os << ", \"matched_parts\": ";
+        write_str_arr(a.matched_parts);
+        os << ", \"outside_parts\": ";
+        write_str_arr(a.outside_parts);
+        os << "}";
+    }
+    os << "], \"notes\": [";
+    for (std::size_t i = 0; i < notes.size(); ++i) {
+        const auto& n = notes[i];
+        if (i > 0) os << ", ";
+        os << "{\"type\": " << json_escape(n.type)
+           << ", \"area\": " << json_escape(n.area)
+           << ", \"source_type\": " << json_escape(n.source_type)
+           << ", \"source\": " << json_escape(n.source)
+           << ", \"detail\": " << json_escape(n.detail) << "}";
+    }
+    os << "]}";
+    return os.str();
+}
+
 std::string PlacerReport::to_json() const {
     std::ostringstream os;
     os.imbue(std::locale::classic());
@@ -7967,6 +8386,7 @@ std::string PlacerReport::to_json() const {
     }
     if (kicad_rules) os << ",\n  \"kicad_rules\": " << kicad_rules->to_json();
     if (input_signals) os << ",\n  \"input_pin_groups\": " << input_signals->to_json();
+    if (rule_areas) os << ",\n  \"rule_areas\": " << rule_areas->to_json();
     if (!floorplan_rules.rules.empty()) os << ",\n  \"floorplan_rules\": " << floorplan_rules.to_json();
     if (!identity_notes.empty()) {
         os << ",\n  \"identity_notes\": [";

@@ -452,6 +452,9 @@ Options:
                          Exit code 3 also shows that the new board breaks a hard rule of the file.
   --check-floorplan FILE measure each rule of a JSON floorplan on --pcb-in and write no board.
                          Exit code 3: a hard rule is not met. 2: a hard rule has no result.
+  --rule-areas MODE      use KiCad placement rule areas as block regions: off, soft (default), or hard.
+                         A floorplan block has priority. Reports duplicate sources, empty areas, and
+                         undersized areas.
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --place-only           run placement and legality checks without routing or thermal solve
@@ -3261,6 +3264,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string plan_file, save_plan_file, plan_report_path, resume_file;
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
+    RuleAreasMode rule_areas_mode = RuleAreasMode::Soft;
+    bool rule_areas_set = false;
     bool place_only = false;
     bool stop_on_ignored_rule = false;
     bool place_weights_inferred = true;
@@ -3356,10 +3361,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         // Record option names here so a path or a channel name cannot act as a switch.
         if (a != "--input" && a != "--plan" && a != "--report" && a != "--inspect-channel")
             channel_conflict = a;
-        if (a != "--check-floorplan" && a != "--pcb-in" && a != "--report") check_floorplan_conflict = a;
+        if (a != "--check-floorplan" && a != "--pcb-in" && a != "--report" && a != "--rule-areas")
+            check_floorplan_conflict = a;
         if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--floorplan-out" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
-            a != "--threads" && a != "--place" && a != "--place-only" &&
+            a != "--threads" && a != "--place" && a != "--place-only" && a != "--rule-areas" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
             a != "--place-gap-um" && a != "--place-grid-um" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
@@ -4413,6 +4419,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             floorplan_file = args[++i];
+            continue;
+        }
+        if (a == "--rule-areas") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --rule-areas needs off, soft, or hard\n";
+                return kExitUsage;
+            }
+            const std::string ra = to_lower_ascii(args[++i]);
+            const auto parsed = parse_rule_areas_mode(ra);
+            if (!parsed) {
+                err << "error: --rule-areas must be off, soft, or hard (got '"
+                    << detail::single_line(ra) << "')\n";
+                return kExitUsage;
+            }
+            rule_areas_mode = *parsed;
+            rule_areas_set = true;
             continue;
         }
         if (a == "--place-rounds") {
@@ -6079,18 +6101,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
         FloorplanRuleReport result;
+        std::optional<PlacementRuleAreaReport> ra_report;
         try {
             const KiCadPcb board = read_board(pcb_in);
             const KiCadDesignRules rules = load_kicad_design_rules(pcb_in);
             result = check_floorplan_rules(board, floorplan, &rules);
+            if (rule_areas_mode != RuleAreasMode::Off) {
+                auto evaluated = evaluate_placement_rule_areas(
+                    extract_placement_board(board), &floorplan, rule_areas_mode);
+                if (!evaluated.empty()) ra_report = std::move(evaluated);
+            }
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << detail::single_line(pcb_in) << "': " << e.what() << "\n";
             return fail(board_error, pcb_in, e.what());
         }
-        const std::string json = "{\"schema_version\": 1, \"floorplan_rules\": " + result.to_json() + "}\n";
+        std::string json = "{\"schema_version\": 1, \"floorplan_rules\": " + result.to_json();
+        if (ra_report) json += ", \"rule_areas\": " + ra_report->to_json();
+        json += "}\n";
         if (report.empty()) out << json;
         else if (!write_atomic_bytes(report, json, protected_inputs, "report", err)) return kExitError;
         err << floorplan_rule_messages(result);
+        if (ra_report) err << placement_rule_area_messages(*ra_report);
         if (result.hard_rule_broken()) return kExitDrcFailed;
         return result.ok() ? kExitOk : kExitPartial;
     }
@@ -6177,9 +6208,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     const bool place_active = reuse || place_mode != PlacementMode::Off;
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
-         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um)) {
+         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um || (rule_areas_set && !preview_only))) {
         err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, "
-               "--place-designators, --place-seed, --place-gap-um, and --place-grid-um "
+               "--place-designators, --place-seed, --place-gap-um, --place-grid-um, and --rule-areas "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -6403,6 +6434,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         PlaceRouteLoopOptions lopt;
         lopt.placement_mode = place_mode;
+        lopt.rule_areas_mode = rule_areas_mode;
         lopt.max_rounds = place_rounds;
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
@@ -6564,6 +6596,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "place-only: " << found->detail << "\n";
             }
             if (pres.placer.report.layout) err << layout_placement_messages(*pres.placer.report.layout);
+            if (pres.placer.report.rule_areas) err << placement_rule_area_messages(*pres.placer.report.rule_areas);
             print_floorplan_rules(pres.placer.report.floorplan_rules);
             return pres.ok ? kExitOk : kExitDrcFailed;
         }
@@ -6678,6 +6711,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         for (const auto& n : lres.assumptions.identity_notes) err << "place-route: note: " << n << "\n";
         for (const auto& a : lres.assumptions.ambiguous_rules) err << "place-route: ambiguous: " << a << "\n";
+        if (lres.rule_areas) err << placement_rule_area_messages(*lres.rule_areas);
         print_floorplan_rules(lres.floorplan_rules);
         return lres.verdict == LoopVerdict::Converged ? kExitOk : kExitDrcFailed;
     }

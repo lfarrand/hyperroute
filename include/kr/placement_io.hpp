@@ -159,6 +159,22 @@ struct PlacementGroup {
     bool locked = false;
 };
 
+// ---------------------------------------------------------------------------
+// Placement rule area source types (KiCad 10)
+// ---------------------------------------------------------------------------
+
+enum class PlacementRuleAreaSource {
+    None,
+    Sheet,
+    ComponentClass,
+    Group,
+};
+
+const char* placement_rule_area_source_name(PlacementRuleAreaSource source);
+
+// True if `part_sheet` is `area_sheet` or one of its child sheets.
+bool sheet_matches_or_child(std::string_view area_sheet, std::string_view part_sheet);
+
 struct PlacementKeepout {
     std::string name;
     std::string uuid;
@@ -169,12 +185,17 @@ struct PlacementKeepout {
     bool forbid_pads = false;
     bool forbid_copperpour = false;
     bool is_placement_rule_area = false;
+    PlacementRuleAreaSource placement_source_type = PlacementRuleAreaSource::None;
+    std::string placement_source;
     std::string placement_sheetname;
+    std::string placement_component_class;
+    std::string placement_group;
     std::vector<Vec2> outline_um;
     std::vector<std::vector<Vec2>> cutouts_um;
     Box bbox_um;
 
     bool applies_to_side(PlacementSide side) const;
+    bool matches_placement_part(const PlacementPart& part) const;
 };
 
 struct PlacementCopperLayerThickness {

@@ -138,7 +138,19 @@ std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoa
         page.add(boxes.back());
     }
     std::vector<std::pair<std::string, Box>> fences;
+    std::vector<std::pair<std::string, std::vector<Vec2>>> poly_fences;
     for (const auto& block : floorplan.blocks) {
+        if (block.hard_fence_polygon_um.size() >= 3) {
+            std::vector<Vec2> poly;
+            poly.reserve(block.hard_fence_polygon_um.size());
+            for (const Vec2& pt : block.hard_fence_polygon_um) {
+                const Vec2 kd{pt.x, -pt.y};
+                poly.push_back(kd);
+                page.add(kd);
+            }
+            poly_fences.emplace_back(block.name, std::move(poly));
+            continue;
+        }
         if (!block.hard_fence_um) continue;
         const Box b = block.hard_fence_um->to_box();
         // Placer fences use Y-up.
@@ -181,6 +193,12 @@ std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoa
         out << "<g class=\"fence\" fill=\"none\" stroke=\"#20242c\" stroke-width=\"150\""
                " stroke-dasharray=\"800 400\"><title>" << xml(name) << "</title>";
         rect(out, box, "");
+        out << "</g>\n";
+    }
+    for (const auto& [name, poly] : poly_fences) {
+        out << "<g class=\"fence\" fill=\"none\" stroke=\"#20242c\" stroke-width=\"150\""
+               " stroke-dasharray=\"800 400\"><title>" << xml(name) << "</title>";
+        shape(out, Shape::polygon(poly));
         out << "</g>\n";
     }
 

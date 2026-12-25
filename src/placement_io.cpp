@@ -1250,11 +1250,52 @@ const char* placement_violation_kind_to_string(PlacementViolationKind kind) {
 // PlacementKeepout / PlacementBoard query helpers
 // ---------------------------------------------------------------------------
 
+const char* placement_rule_area_source_name(PlacementRuleAreaSource source) {
+    switch (source) {
+        case PlacementRuleAreaSource::None: return "none";
+        case PlacementRuleAreaSource::Sheet: return "sheet";
+        case PlacementRuleAreaSource::ComponentClass: return "component_class";
+        case PlacementRuleAreaSource::Group: return "group";
+    }
+    return "none";
+}
+
+bool sheet_matches_or_child(std::string_view area_sheet, std::string_view part_sheet) {
+    if (area_sheet.empty()) return false;
+    auto normalize = [](std::string_view s) {
+        std::string out(s);
+        if (out.empty()) return std::string("/");
+        if (out.back() != '/') out.push_back('/');
+        return out;
+    };
+    const std::string area = normalize(area_sheet);
+    const std::string part = normalize(part_sheet);
+    if (area == "/") return part.starts_with('/');
+    return part == area || part.starts_with(area);
+}
+
 bool PlacementKeepout::applies_to_side(PlacementSide side) const {
     if (layers.empty()) return true;
     const char* target = (side == PlacementSide::Front) ? "F.Cu" : "B.Cu";
     for (const auto& l : layers) {
         if (l == target || l == "*.Cu" || l == "F&B.Cu") return true;
+    }
+    return false;
+}
+
+bool PlacementKeepout::matches_placement_part(const PlacementPart& part) const {
+    if (!is_placement_rule_area || placement_source.empty()) return false;
+    switch (placement_source_type) {
+        case PlacementRuleAreaSource::None:
+            return false;
+        case PlacementRuleAreaSource::Sheet:
+            return sheet_matches_or_child(placement_source, part.sheetname);
+        case PlacementRuleAreaSource::ComponentClass:
+            return std::find(part.component_classes.begin(), part.component_classes.end(),
+                             placement_source) != part.component_classes.end();
+        case PlacementRuleAreaSource::Group:
+            return std::find(part.group_names.begin(), part.group_names.end(),
+                             placement_source) != part.group_names.end();
     }
     return false;
 }
@@ -1475,9 +1516,15 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             part.pads.push_back(std::move(pp));
         }
 
-        if (const auto* classes = fp_node.find("component_classes")) {
+        for (const auto* classes : fp_node.find_all("component_classes")) {
             for (const auto* cls : classes->find_all("class")) {
-                if (cls->size() >= 2 && !cls->items[1].is_list) part.component_classes.push_back(cls->items[1].atom);
+                if (cls->size() >= 2 && !cls->items[1].is_list && !cls->items[1].atom.empty()) {
+                    const std::string& name = cls->items[1].atom;
+                    if (std::find(part.component_classes.begin(), part.component_classes.end(), name) ==
+                        part.component_classes.end()) {
+                        part.component_classes.push_back(name);
+                    }
+                }
             }
         }
 
@@ -1621,17 +1668,37 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             pk.forbid_copperpour = is_forbidden("copperpour");
         }
         if (pl) {
+            bool enabled = false;
             if (const auto* en = pl->find("enabled"); en && en->size() >= 2 && !en->items[1].is_list) {
-                bool enabled = false;
-                if (read_yes_no_atom(en->items[1].atom, enabled) && enabled) {
-                    pk.is_placement_rule_area = true;
-                }
+                read_yes_no_atom(en->items[1].atom, enabled);
             }
             if (const auto* sn = pl->find("sheetname"); sn && sn->size() >= 2 && !sn->items[1].is_list) {
                 pk.placement_sheetname = sn->items[1].atom;
+                if (!pk.placement_sheetname.empty()) {
+                    pk.placement_source_type = PlacementRuleAreaSource::Sheet;
+                    pk.placement_source = pk.placement_sheetname;
+                }
+            }
+            if (const auto* cc = pl->find("component_class"); cc && cc->size() >= 2 && !cc->items[1].is_list) {
+                pk.placement_component_class = cc->items[1].atom;
+                if (!pk.placement_component_class.empty()) {
+                    pk.placement_source_type = PlacementRuleAreaSource::ComponentClass;
+                    pk.placement_source = pk.placement_component_class;
+                }
+            }
+            if (const auto* gr = pl->find("group"); gr && gr->size() >= 2 && !gr->items[1].is_list) {
+                pk.placement_group = gr->items[1].atom;
+                if (!pk.placement_group.empty()) {
+                    pk.placement_source_type = PlacementRuleAreaSource::Group;
+                    pk.placement_source = pk.placement_group;
+                }
+            }
+            // A keepout that forbids footprints is not a placement rule area.
+            if (enabled && !pk.forbid_footprints &&
+                pk.placement_source_type != PlacementRuleAreaSource::None) {
+                pk.is_placement_rule_area = true;
             }
         }
-        if (pk.forbid_footprints) pk.is_placement_rule_area = true;
         auto rings = read_zone_rings(item);
         pk.outline_um = std::move(rings.outline_um);
         pk.cutouts_um = std::move(rings.cutouts_um);
