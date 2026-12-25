@@ -304,12 +304,13 @@ struct RatingFieldSpec {
     bool forbid_typical_only;
 };
 
-const std::array<RatingFieldSpec, 23>& rating_field_specs() {
+const std::array<RatingFieldSpec, 24>& rating_field_specs() {
     // Sorted lexicographically by JSON key name for canonical JSON emission.
-    static const std::array<RatingFieldSpec, 23> kSpecs = {{
+    static const std::array<RatingFieldSpec, 24> kSpecs = {{
         {"dc_resistance_ohm", "ohm", &PartThermalElectricalRecord::dc_resistance_ohm, true, false, false},
         {"dropout_v", "V", &PartThermalElectricalRecord::dropout_v, true, false, false},
         {"efficiency_typical", "ratio", &PartThermalElectricalRecord::efficiency_typical, true, true, false},
+        {"esl_h", "H", &PartThermalElectricalRecord::esl_h, true, false, false},
         {"max_current_a", "A", &PartThermalElectricalRecord::max_current_a, true, false, true},
         {"max_power_w", "W", &PartThermalElectricalRecord::max_power_w, true, false, true},
         {"nominal_capacitance_f", "F", &PartThermalElectricalRecord::nominal_capacitance_f, true, false, false},

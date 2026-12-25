@@ -62,6 +62,7 @@ add_library(kr_core STATIC
   src/dc_cases.cpp
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
+  src/pdn_impedance.cpp
   src/via_current.cpp
   src/vmin_signoff.cpp
   src/sense_tap.cpp

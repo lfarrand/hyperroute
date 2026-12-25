@@ -1419,6 +1419,74 @@ void validate_passive_plan_fields(const RoutingPlan& plan, std::vector<PlanValid
     }
 }
 
+void parse_pdn_rails(const JsonValue& arr, std::vector<PdnRailTargetSpec>& out,
+                     std::vector<PlanValidationError>& errors) {
+    if (arr.kind != JsonValue::Kind::Array) {
+        push_err(errors, "pdn_rails", "expected an array of PDN rail objects", &arr);
+        return;
+    }
+    for (std::size_t i = 0; i < arr.arr_val.size(); ++i) {
+        const JsonValue& item = arr.arr_val[i];
+        const std::string ip = index_path("pdn_rails", i);
+        if (item.kind != JsonValue::Kind::Object) {
+            push_err(errors, ip, "expected a PDN rail object", &item);
+            continue;
+        }
+        PdnRailTargetSpec spec;
+        bool has_net = false;
+        for (std::size_t j = 0; j < item.obj_keys.size(); ++j) {
+            const std::string& k = item.obj_keys[j];
+            const JsonValue& v = item.obj_vals[j];
+            const std::string fp = join_path(ip, k);
+            double d = 0.0;
+            if (k == "net") {
+                has_net = read_string(v, fp, spec.net_name, errors);
+            } else if (k == "voltage_v") {
+                if (read_double(v, fp, d, errors)) spec.voltage_v = d;
+            } else if (k == "ripple_fraction") {
+                if (read_double(v, fp, d, errors)) spec.ripple_fraction = d;
+            } else if (k == "current_step_a") {
+                if (read_double(v, fp, d, errors)) spec.current_step_a = d;
+            } else if (k == "vrm_r_ohm") {
+                if (read_double(v, fp, d, errors)) spec.vrm_r_ohm = d;
+            } else if (k == "vrm_l_nh") {
+                if (read_double(v, fp, d, errors)) spec.vrm_l_h = d * 1e-9;
+            } else {
+                push_unknown_key(errors, fp, v, "pdn_rails field", k,
+                                 {"net", "voltage_v", "ripple_fraction", "current_step_a", "vrm_r_ohm", "vrm_l_nh"});
+            }
+        }
+        if (!has_net || spec.net_name.empty()) {
+            push_err(errors, join_path(ip, "net"), "missing required non-empty field 'net'", &item);
+        }
+        out.push_back(std::move(spec));
+    }
+}
+
+void validate_pdn_rails(const std::vector<PdnRailTargetSpec>& rails, std::vector<PlanValidationError>& errors) {
+    for (std::size_t i = 0; i < rails.size(); ++i) {
+        const auto& r = rails[i];
+        const std::string ip = index_path("pdn_rails", i);
+        if (r.net_name.empty()) push_err(errors, join_path(ip, "net"), "net must not be empty");
+        if (r.voltage_v && (!std::isfinite(*r.voltage_v) || *r.voltage_v <= 0.0)) {
+            push_err(errors, join_path(ip, "voltage_v"), "voltage_v must be finite and > 0");
+        }
+        if (r.ripple_fraction &&
+            (!std::isfinite(*r.ripple_fraction) || *r.ripple_fraction <= 0.0 || *r.ripple_fraction >= 1.0)) {
+            push_err(errors, join_path(ip, "ripple_fraction"), "ripple_fraction must be in (0, 1)");
+        }
+        if (r.current_step_a && (!std::isfinite(*r.current_step_a) || *r.current_step_a <= 0.0)) {
+            push_err(errors, join_path(ip, "current_step_a"), "current_step_a must be finite and > 0");
+        }
+        if (r.vrm_r_ohm && (!std::isfinite(*r.vrm_r_ohm) || *r.vrm_r_ohm < 0.0)) {
+            push_err(errors, join_path(ip, "vrm_r_ohm"), "vrm_r_ohm must be finite and >= 0");
+        }
+        if (r.vrm_l_h && (!std::isfinite(*r.vrm_l_h) || *r.vrm_l_h < 0.0)) {
+            push_err(errors, join_path(ip, "vrm_l_nh"), "vrm_l_nh must be finite and >= 0");
+        }
+    }
+}
+
 void parse_ground_joins(const JsonValue& obj, std::optional<GroundJoinSpec>& out,
                         std::vector<PlanValidationError>& errors) {
     if (obj.kind != JsonValue::Kind::Object) {
@@ -4102,6 +4170,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_channels(plan.channels, errors);
     validate_protection_checks(plan.protection_checks, errors);
     validate_passive_plan_fields(plan, errors);
+    validate_pdn_rails(plan.pdn_rails, errors);
     validate_ground_joins(plan.ground_joins, errors);
     validate_copper_overlap(plan.copper_overlap, errors);
     validate_parallel_runs(plan.parallel_runs, errors);
@@ -5013,6 +5082,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_rail_voltages(v, res.plan, res.errors);
         } else if (k == "passive_margins") {
             parse_passive_margins(v, res.plan, res.errors);
+        } else if (k == "pdn_rails") {
+            parse_pdn_rails(v, res.plan.pdn_rails, res.errors);
         } else if (k == "ground_joins") {
             parse_ground_joins(v, res.plan.ground_joins, res.errors);
         } else if (k == "copper_overlap") {
@@ -5037,7 +5108,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
                               "no_neckdown_classes", "protected_areas", "gate_loops", "protection_checks", "ground_joins",
-                              "copper_overlap", "parallel_runs", "rail_voltages", "passive_margins", "fail_fast", "stages"});
+                              "copper_overlap", "parallel_runs", "rail_voltages", "passive_margins", "pdn_rails", "fail_fast", "stages"});
         }
     }
 
@@ -5318,6 +5389,21 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         emit_pm("resistor_power_margin", pm.resistor_power_margin);
         emit_pm("inductor_current_margin", pm.inductor_current_margin);
         os << "},\n";
+    }
+    if (!plan.pdn_rails.empty()) {
+        os << "  \"pdn_rails\": [\n";
+        for (std::size_t i = 0; i < plan.pdn_rails.size(); ++i) {
+            const auto& r = plan.pdn_rails[i];
+            if (i) os << ",\n";
+            os << "    {\"net\": " << json_escape(r.net_name);
+            if (r.voltage_v) os << ", \"voltage_v\": " << json_double(*r.voltage_v);
+            if (r.ripple_fraction) os << ", \"ripple_fraction\": " << json_double(*r.ripple_fraction);
+            if (r.current_step_a) os << ", \"current_step_a\": " << json_double(*r.current_step_a);
+            if (r.vrm_r_ohm) os << ", \"vrm_r_ohm\": " << json_double(*r.vrm_r_ohm);
+            if (r.vrm_l_h) os << ", \"vrm_l_nh\": " << json_double(*r.vrm_l_h * 1e9);
+            os << "}";
+        }
+        os << "\n  ],\n";
     }
     if (!plan.protected_areas.empty()) {
         os << "  \"protected_areas\": [\n";
@@ -5830,6 +5916,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent protection_checks");
     if (plan.ground_joins)
         throw std::invalid_argument("the plugin plan cannot represent ground_joins");
+    if (!plan.pdn_rails.empty())
+        throw std::invalid_argument("the plugin plan cannot represent pdn_rails");
     if (!plan.copper_overlap.empty())
         throw std::invalid_argument("the plugin plan cannot represent copper_overlap");
     if (!plan.parallel_runs.empty())

@@ -1,0 +1,188 @@
+{
+  "ngspice_version": "** ngspice-47 : Circuit level simulation program",
+  "networks": {
+    "single_cap_avx_sierra": {
+      "description": "Single 0.1 uF 0603 capacitor (AVX 0.87 nH + Sierra Circuits 1.53 nH via pair, ESR 30 mohm)",
+      "point_count": 285,
+      "max_rel_err": 1.885506253448599e-08,
+      "reference_points": [
+        {
+          "freq_hz": 1000.0,
+          "ngspice_z_ohm": 1591.54942,
+          "model_z_ohm": 1591.549416122052,
+          "rel_err": 2.436586659124135e-09
+        },
+        {
+          "freq_hz": 10077.1979,
+          "ngspice_z_ohm": 157.935563,
+          "model_z_ohm": 157.93556344615052,
+          "rel_err": 2.8248895499735302e-09
+        },
+        {
+          "freq_hz": 101549.918,
+          "ngspice_z_ohm": 15.6710794,
+          "model_z_ohm": 15.671079516230234,
+          "rel_err": 7.416862010410712e-09
+        },
+        {
+          "freq_hz": 1023338.63,
+          "ngspice_z_ohm": 1.54011261,
+          "model_z_ohm": 1.5401126115535013,
+          "rel_err": 1.0086933357496674e-09
+        },
+        {
+          "freq_hz": 4923686.87,
+          "ngspice_z_ohm": 0.250796728,
+          "model_z_ohm": 0.2507967275211638,
+          "rel_err": 1.9092603526471754e-09
+        },
+        {
+          "freq_hz": 9846737.54,
+          "ngspice_z_ohm": 0.0327542326,
+          "model_z_ohm": 0.03275423260571604,
+          "rel_err": 1.7451298042123344e-10
+        },
+        {
+          "freq_hz": 49616967.2,
+          "ngspice_z_ohm": 0.716757624,
+          "model_z_ohm": 0.7167576235011225,
+          "rel_err": 6.960197959711073e-10
+        },
+        {
+          "freq_hz": 99227523.3,
+          "ngspice_z_ohm": 1.48058037,
+          "model_z_ohm": 1.4805803706924519,
+          "rel_err": 4.676894867210658e-10
+        },
+        {
+          "freq_hz": 300770509.0,
+          "ngspice_z_ohm": 4.53032018,
+          "model_z_ohm": 4.5303201808878795,
+          "rel_err": 1.9598594980513593e-10
+        }
+      ]
+    },
+    "two_cap_antiresonance": {
+      "description": "Two capacitors in parallel (10 uF / 10 mohm / 1.25 nH and 0.1 uF / 30 mohm / 0.60 nH)",
+      "point_count": 285,
+      "max_rel_err": 8.810591750546527e-09,
+      "reference_points": [
+        {
+          "freq_hz": 1000.0,
+          "ngspice_z_ohm": 15.7579106,
+          "model_z_ohm": 15.757910566426371,
+          "rel_err": 2.130588891754056e-09
+        },
+        {
+          "freq_hz": 10077.1979,
+          "ngspice_z_ohm": 1.56367365,
+          "model_z_ohm": 1.5636736612335502,
+          "rel_err": 7.1840759300902815e-09
+        },
+        {
+          "freq_hz": 101549.918,
+          "ngspice_z_ohm": 0.154709112,
+          "model_z_ohm": 0.1547091131316173,
+          "rel_err": 7.314483788054081e-09
+        },
+        {
+          "freq_hz": 1023338.63,
+          "ngspice_z_ohm": 0.0124470742,
+          "model_z_ohm": 0.012447074189609544,
+          "rel_err": 8.347709428370864e-10
+        },
+        {
+          "freq_hz": 4923686.87,
+          "ngspice_z_ohm": 0.0414155003,
+          "model_z_ohm": 0.04141550036060917,
+          "rel_err": 1.463441704977986e-09
+        },
+        {
+          "freq_hz": 9846737.54,
+          "ngspice_z_ohm": 0.155043111,
+          "model_z_ohm": 0.1550431105057966,
+          "rel_err": 3.1875224820562863e-09
+        },
+        {
+          "freq_hz": 49616967.2,
+          "ngspice_z_ohm": 0.11264497,
+          "model_z_ohm": 0.11264496985565509,
+          "rel_err": 1.2814146180593025e-09
+        },
+        {
+          "freq_hz": 99227523.3,
+          "ngspice_z_ohm": 0.246042052,
+          "model_z_ohm": 0.24604205148999533,
+          "rel_err": 2.0728354128499657e-09
+        },
+        {
+          "freq_hz": 300770509.0,
+          "ngspice_z_ohm": 0.763935323,
+          "model_z_ohm": 0.7639353236146711,
+          "rel_err": 8.046114282223867e-10
+        }
+      ]
+    },
+    "three_cap_vrm_plane": {
+      "description": "Full lumped PDN: VRM + 1.2 nF plane pair + 3 capacitors (10 uF, 1 uF, 0.1 uF) + pin escape",
+      "point_count": 274,
+      "max_rel_err": 1.0670284451225899e-07,
+      "reference_points": [
+        {
+          "freq_hz": 1000.0,
+          "ngspice_z_ohm": 0.00702862008,
+          "model_z_ohm": 0.007028620084034567,
+          "rel_err": 5.740197795759817e-10
+        },
+        {
+          "freq_hz": 10072.4649,
+          "ngspice_z_ohm": 0.00949163549,
+          "model_z_ohm": 0.009491635507390003,
+          "rel_err": 1.8321397422820634e-09
+        },
+        {
+          "freq_hz": 101454.548,
+          "ngspice_z_ohm": 0.115876827,
+          "model_z_ohm": 0.1158768264294594,
+          "rel_err": 4.923681623454135e-09
+        },
+        {
+          "freq_hz": 1021897.37,
+          "ngspice_z_ohm": 0.0148074929,
+          "model_z_ohm": 0.014807492922284898,
+          "rel_err": 1.5049744073706427e-09
+        },
+        {
+          "freq_hz": 4915181.96,
+          "ngspice_z_ohm": 0.030407239,
+          "model_z_ohm": 0.030407239001266628,
+          "rel_err": 4.1655513761489996e-11
+        },
+        {
+          "freq_hz": 9828343.54,
+          "ngspice_z_ohm": 0.114715281,
+          "model_z_ohm": 0.11471528105573905,
+          "rel_err": 4.858903866133989e-10
+        },
+        {
+          "freq_hz": 49507997.6,
+          "ngspice_z_ohm": 0.29307827,
+          "model_z_ohm": 0.2930782704074149,
+          "rel_err": 1.3901233092289874e-09
+        },
+        {
+          "freq_hz": 98995645.0,
+          "ngspice_z_ohm": 0.697392027,
+          "model_z_ohm": 0.6973920269449922,
+          "rel_err": 7.887640521624661e-11
+        },
+        {
+          "freq_hz": 300000000.0,
+          "ngspice_z_ohm": 0.0900568969,
+          "model_z_ohm": 0.09005689688883889,
+          "rel_err": 1.2393402488314432e-10
+        }
+      ]
+    }
+  }
+}

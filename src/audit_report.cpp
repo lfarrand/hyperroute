@@ -2222,6 +2222,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     if (res.board_audit.passive_ratings)
         o << "  \"passive_ratings\": " << format_passive_ratings_json(*res.board_audit.passive_ratings) << ",\n";
+    if (res.board_audit.pdn_impedance)
+        o << "  \"pdn_impedance\": " << format_pdn_impedance_json(*res.board_audit.pdn_impedance) << ",\n";
     if (!res.board_audit.vmin_signoff.empty()) {
         o << "  \"via_currents\": [";
         for (std::size_t i = 0; i < res.board_audit.vmin_signoff.size(); ++i) {
@@ -3076,6 +3078,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     if (res.board_audit.passive_ratings) {
         o << render_passive_ratings_html(*res.board_audit.passive_ratings);
+    }
+    if (res.board_audit.pdn_impedance) {
+        o << render_pdn_impedance_html(*res.board_audit.pdn_impedance);
     }
     if (!res.board_audit.sense_tap_audit.empty()) {
         o << "<h2>Kelvin Sense-Tap &amp; Decoupling-Loop Audit</h2>\n<div class=\"panel\">\n"

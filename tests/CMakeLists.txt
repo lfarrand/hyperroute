@@ -41,6 +41,7 @@ add_executable(kr_tests
   test_vmin_signoff.cpp
   test_pin_voltage_limits.cpp
   test_passive_ratings.cpp
+  test_pdn_impedance.cpp
   test_sense_tap.cpp
   test_bypass_reserve.cpp
   test_length_match.cpp

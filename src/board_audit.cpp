@@ -6498,6 +6498,16 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
         report.passive_ratings = audit_passive_ratings(pcb, pr_opt);
     }
+    if (options.pdn_impedance) {
+        PdnImpedanceOptions pdn_opt = *options.pdn_impedance;
+        if (pdn_opt.part_cache == nullptr && options.vmin_part_cache != nullptr) {
+            pdn_opt.part_cache = options.vmin_part_cache;
+        }
+        if (pdn_opt.assembly_variant == nullptr && report.assembly_variant) {
+            pdn_opt.assembly_variant = &(*report.assembly_variant);
+        }
+        report.pdn_impedance = audit_pdn_impedance(pcb, pdn_opt);
+    }
     if (!options.sense_taps.empty() || !options.decoupling_loops.empty()) {
         report.sense_tap_audit = audit_sense_taps_kicad(pcb, options.sense_taps, options.decoupling_loops);
     }
@@ -7161,6 +7171,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
     if (report.passive_ratings)
         o << "  \"passive_ratings\": " << format_passive_ratings_json(*report.passive_ratings) << ",\n";
+    if (report.pdn_impedance)
+        o << "  \"pdn_impedance\": " << format_pdn_impedance_json(*report.pdn_impedance) << ",\n";
     if (!report.sense_tap_audit.empty())
         o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(report.sense_tap_audit) << ",\n";
     if (report.power_stage_pours.enabled)
