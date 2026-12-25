@@ -3223,7 +3223,7 @@ If `--gerber-dir` has a `release-manifest.json`, the tool does the same package 
 
 The connectivity check also measures the copper in the Gerber files. It rejects the files for these two findings:
 
-- `fragile_sliver_connection`: a bridge between two copper regions is narrower than the minimum track width.
+- `fragile_sliver_connection`: a bridge between two copper regions is narrower than the minimum track width, or a narrow branch on a wider copper island is narrower than the minimum track width over a length that is more than its width.
 - `below_min_track_width`: a complete copper island is too narrow, for example an isolated thin track.
 
 The key `fragile_sliver_connections` in the JSON report holds the findings of both codes.

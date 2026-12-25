@@ -423,6 +423,7 @@ struct BoundaryEdgeIndex {
 
     const GerberCopperIsland* island = nullptr;
     std::vector<Edge> edges;
+    std::vector<std::pair<std::size_t, std::size_t>> ring_ranges;
     bool use_grid = false;
     int nx = 1;
     int ny = 1;
@@ -440,6 +441,7 @@ struct BoundaryEdgeIndex {
 
     explicit BoundaryEdgeIndex(const GerberCopperIsland& isl) : island(&isl) {
         auto add_ring = [&](const std::vector<Vec2>& ring) {
+            const std::size_t start_ei = edges.size();
             const std::size_t n = ring.size();
             for (std::size_t i = 0; i < n; ++i) {
                 const Vec2 a = ring[i];
@@ -449,6 +451,9 @@ struct BoundaryEdgeIndex {
                 bb.add(a);
                 bb.add(b);
                 edges.push_back({a, b, bb});
+            }
+            if (edges.size() > start_ei) {
+                ring_ranges.emplace_back(start_ei, edges.size());
             }
         };
         add_ring(isl.outer_um);
@@ -605,6 +610,7 @@ struct QLeaf {
     std::int64_t step = 1;
     double dist_um = 0.0;
     bool surviving = false;
+    bool strictly_surviving = false;
 };
 
 struct ErodedIslandDecomp {
@@ -613,6 +619,7 @@ struct ErodedIslandDecomp {
     double min_cell = 5.0;
     std::vector<QLeaf> leaves;
     std::vector<std::vector<int>> adj;
+    std::vector<std::vector<int>> surviving_adj;
     std::vector<int> leaf_comp;  // -1 if ErodedInterior, else 0..num_comps-1
     std::vector<FabErodedIsland> components;
 };
@@ -802,12 +809,252 @@ bool is_convex_ccw_ring(const std::vector<Vec2>& ring) {
     return true;
 }
 
-ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double erosion_r,
-                                           bool include_eroded_interior = false) {
+// The Gerber reader changes a circle to a polygon that is at most 0.2 um smaller on each side.
+constexpr double kPolygonWidthErrorUm = 0.4;
+constexpr double kTouchUm = 1e-6;
+constexpr double kParallelDot = -0.999;  // ~2.56 deg between opposite walls
+
+struct BottleneckPoint {
+    Vec2 pos_um{};
+    double width_um = 0.0;
+};
+
+struct TangentCircle {
+    double r = 0.0;
+    Vec2 center{};
+    std::size_t opp_edge = std::numeric_limits<std::size_t>::max();
+    bool parallel = false;
+};
+
+// Grow the largest inscribed circle tangent to boundary point `from` along inward unit normal `normal`,
+// capped at `max_r`. Also identifies the opposite stopping edge and whether it is parallel.
+TangentCircle grow_tangent_circle(const BoundaryEdgeIndex& index, Vec2 from, Vec2 normal, double max_r) {
+    TangentCircle tc;
+    if (max_r <= 0.0) {
+        tc.center = from;
+        return tc;
+    }
+    const auto fits = [&](double r) { return index.signed_dist(from + normal * r) >= r - kTouchUm; };
+    double lo = fits(max_r) ? max_r : 0.0;
+    double hi = max_r;
+    while (hi - lo > kTouchUm) {
+        const double mid = 0.5 * (lo + hi);
+        (fits(mid) ? lo : hi) = mid;
+    }
+    tc.r = lo;
+    tc.center = from + normal * lo;
+    if (lo > 2.0 * kTouchUm && lo < max_r - kTouchUm) {
+        const double probe_delta = std::min(1e-3, 0.25 * lo);
+        std::size_t opp = 0;
+        index.unsigned_dist(from + normal * (lo + probe_delta), &opp);
+        tc.opp_edge = opp;
+        const Vec2 opp_touch = index.closest_point(opp, tc.center);
+        const Vec2 opp_d = index.edges[opp].b - index.edges[opp].a;
+        const double opp_len = norm(opp_d);
+        const Vec2 u_vec = tc.center - opp_touch;
+        const double u_len = norm(u_vec);
+        if (opp_len > 1e-9 && u_len > 1e-9) {
+            const Vec2 opp_n = Vec2{-opp_d.y, opp_d.x} * (1.0 / opp_len);
+            const Vec2 u = u_vec * (1.0 / u_len);
+            tc.parallel = (dot(normal, opp_n) <= kParallelDot && dot(normal, u) <= kParallelDot);
+        }
+    }
+    return tc;
+}
+
+// Exact branch-and-bound for max_{p in square(box_center, box_half)} signed_dist(p), capped at goal_r.
+// When only_goal is true, stops as soon as any point in the square reaches goal_r - kTouchUm,
+// or as soon as every remaining sub-square has upper bound below goal_r - kTouchUm.
+BottleneckPoint max_dist_in_square(const BoundaryEdgeIndex& index, Vec2 box_center, double box_half,
+                                   double goal_r, bool only_goal, double stop_um, int max_evals = 512) {
+    const double qx0 = box_center.x - box_half;
+    const double qx1 = box_center.x + box_half;
+    const double qy0 = box_center.y - box_half;
+    const double qy1 = box_center.y + box_half;
+    const auto clamp_box = [&](Vec2 p) -> Vec2 {
+        return {std::clamp(p.x, qx0, qx1), std::clamp(p.y, qy0, qy1)};
+    };
+
+    double best_r = -std::numeric_limits<double>::infinity();
+    Vec2 best_pos = box_center;
+    const auto try_pt = [&](Vec2 p, std::size_t* nearest = nullptr) {
+        const double r = index.signed_dist(p, 0, nearest);
+        if (r > best_r) {
+            best_r = r;
+            best_pos = p;
+        }
+        return r;
+    };
+    const auto sq_corners = [](double h) {
+        return std::array{Vec2{-h, -h}, Vec2{h, -h}, Vec2{-h, h}, Vec2{h, h}};
+    };
+
+    const double target = goal_r - kTouchUm;
+    std::size_t near0 = 0;
+    const double r0 = try_pt(box_center, &near0);
+    if (only_goal && best_r >= target) return {best_pos, 2.0 * best_r};
+    double root_bound = r0 + box_half * std::numbers::sqrt2;
+    if (only_goal && root_bound < target) return {best_pos, 2.0 * std::max(0.0, best_r)};
+
+    const auto tighten_two_edge = [&](Vec2 c, double h, double rc, std::size_t near_e, double& bound_io) -> bool {
+        if (rc <= 0.0) return false;
+        const Vec2 touch = index.closest_point(near_e, c);
+        std::size_t opp_e = near_e;
+        index.unsigned_dist(c * 2.0 - touch, &opp_e);
+        if (opp_e == near_e) return false;
+        const Vec2 opp_touch = index.closest_point(opp_e, c);
+        try_pt(clamp_box((touch + opp_touch) * 0.5));
+        if (only_goal && best_r >= target) return true;
+        const Vec2 diff = c - touch;
+        const double dn = norm(diff);
+        if (dn > 1e-9) {
+            const Vec2 n = diff * (1.0 / dn);
+            const double opp_d = dist_point_segment(touch, index.edges[opp_e].a, index.edges[opp_e].b);
+            try_pt(clamp_box(touch + n * (0.5 * opp_d)));
+            if (only_goal && best_r >= target) return true;
+        }
+        double largest = 0.0;
+        for (const Vec2 step : sq_corners(h)) {
+            const Vec2 v = c + step;
+            const double d1 = norm(index.closest_point(near_e, v) - v);
+            const double d2 = norm(index.closest_point(opp_e, v) - v);
+            largest = std::max(largest, 0.5 * (d1 + d2));
+        }
+        bound_io = std::min(bound_io, largest);
+        return false;
+    };
+
+    if (tighten_two_edge(box_center, box_half, r0, near0, root_bound)) {
+        return {best_pos, 2.0 * best_r};
+    }
+    if (only_goal && root_bound < target) return {best_pos, 2.0 * std::max(0.0, best_r)};
+    if (!only_goal && root_bound <= best_r + stop_um) return {best_pos, 2.0 * std::max(0.0, best_r)};
+
+    for (const Vec2 step : sq_corners(box_half)) {
+        try_pt(box_center + step);
+        if (only_goal && best_r >= target) return {best_pos, 2.0 * best_r};
+    }
+    if (!only_goal && root_bound <= best_r + stop_um) return {best_pos, 2.0 * std::max(0.0, best_r)};
+
+    struct Sq {
+        double bound;
+        double half;
+        Vec2 center;
+        bool operator<(const Sq& o) const {
+            if (std::fabs(bound - o.bound) > 1e-12) return bound < o.bound;
+            if (std::fabs(center.x - o.center.x) > 1e-12) return center.x > o.center.x;
+            return center.y > o.center.y;
+        }
+    };
+    std::priority_queue<Sq> pq;
+    pq.push({root_bound, box_half, box_center});
+    int evals = 0;
+    while (!pq.empty() && evals < max_evals) {
+        const Sq sq = pq.top();
+        pq.pop();
+        if (only_goal && sq.bound < target) break;
+        if (!only_goal && sq.bound <= best_r + stop_um) break;
+        if (sq.half <= stop_um * 0.5) continue;
+        const double ch = 0.5 * sq.half;
+        for (const Vec2 step : sq_corners(ch)) {
+            ++evals;
+            const Vec2 cc = sq.center + step;
+            std::size_t ne = 0;
+            const double rc = try_pt(cc, &ne);
+            if (only_goal && best_r >= target) return {best_pos, 2.0 * best_r};
+            double b = rc + ch * std::numbers::sqrt2;
+            if (only_goal && b < target) continue;
+            if (!only_goal && b <= best_r + stop_um) continue;
+            if (tighten_two_edge(cc, ch, rc, ne, b)) return {best_pos, 2.0 * best_r};
+            if (only_goal && b < target) continue;
+            if (!only_goal && b <= best_r + stop_um) continue;
+            pq.push({b, ch, cc});
+        }
+    }
+    return {best_pos, 2.0 * std::max(0.0, best_r)};
+}
+
+// Exact 1D branch-and-bound test: does any point on segment [s0, s1] have signed_dist >= target_r - kTouchUm?
+bool segment_reaches_radius(const BoundaryEdgeIndex& index, Vec2 s0, Vec2 s1, double target_r) {
+    const double target = target_r - kTouchUm;
+    if (index.signed_dist(s0) >= target) return true;
+    if (index.signed_dist(s1) >= target) return true;
+    const Vec2 dseg = s1 - s0;
+    const double seg_len = norm(dseg);
+    if (seg_len <= 1e-9) return false;
+    const double seg_l2 = seg_len * seg_len;
+    const auto project_seg = [&](Vec2 p) -> Vec2 {
+        const double t = std::clamp(dot(p - s0, dseg) / seg_l2, 0.0, 1.0);
+        return s0 + dseg * t;
+    };
+
+    struct Interval {
+        double bound;
+        double t0;
+        double t1;
+        bool operator<(const Interval& o) const {
+            if (std::fabs(bound - o.bound) > 1e-12) return bound < o.bound;
+            return t0 > o.t0;
+        }
+    };
+    auto eval_interval = [&](double t0, double t1, double& out_bound) -> bool {
+        const double tm = 0.5 * (t0 + t1);
+        const Vec2 pm = s0 + dseg * tm;
+        std::size_t near_e = 0;
+        const double rm = index.signed_dist(pm, 0, &near_e);
+        if (rm >= target) return true;
+        out_bound = rm + 0.5 * (t1 - t0) * seg_len;
+        if (out_bound < target) return false;
+        if (rm > 0.0) {
+            const Vec2 touch = index.closest_point(near_e, pm);
+            std::size_t opp_e = near_e;
+            index.unsigned_dist(pm * 2.0 - touch, &opp_e);
+            if (opp_e != near_e) {
+                const Vec2 opp_touch = index.closest_point(opp_e, pm);
+                const Vec2 cand = project_seg((touch + opp_touch) * 0.5);
+                if (index.signed_dist(cand) >= target) return true;
+                const Vec2 p0 = s0 + dseg * t0;
+                const Vec2 p1 = s0 + dseg * t1;
+                const double m0 = 0.5 * (norm(index.closest_point(near_e, p0) - p0) +
+                                         norm(index.closest_point(opp_e, p0) - p0));
+                const double m1 = 0.5 * (norm(index.closest_point(near_e, p1) - p1) +
+                                         norm(index.closest_point(opp_e, p1) - p1));
+                out_bound = std::min(out_bound, std::max(m0, m1));
+            }
+        }
+        return false;
+    };
+
+    double root_b = 0.0;
+    if (eval_interval(0.0, 1.0, root_b)) return true;
+    if (root_b < target) return false;
+
+    std::priority_queue<Interval> pq;
+    pq.push({root_b, 0.0, 1.0});
+    int evals = 0;
+    while (!pq.empty() && evals < 96) {
+        const Interval iv = pq.top();
+        pq.pop();
+        if (iv.bound < target) break;
+        if ((iv.t1 - iv.t0) * seg_len <= 0.01) continue;
+        const double tm = 0.5 * (iv.t0 + iv.t1);
+        double b_lo = 0.0;
+        ++evals;
+        if (eval_interval(iv.t0, tm, b_lo)) return true;
+        if (b_lo >= target) pq.push({b_lo, iv.t0, tm});
+        double b_hi = 0.0;
+        ++evals;
+        if (eval_interval(tm, iv.t1, b_hi)) return true;
+        if (b_hi >= target) pq.push({b_hi, tm, iv.t1});
+    }
+    return false;
+}
+
+ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, const BoundaryEdgeIndex& bidx,
+                                           double erosion_r, bool include_eroded_interior = false) {
     ErodedIslandDecomp dec;
     if (isl.outer_um.size() < 3 || isl.bbox_um.empty()) return dec;
 
-    const BoundaryEdgeIndex bidx(isl);
     // Exact mathematical fast path: erosion of a convex polygon without holes is convex
     // (always either 1 connected component or empty — it can never split across a sliver).
     if (!include_eroded_interior && isl.holes_um.empty() && is_convex_ccw_ring(isl.outer_um)) {
@@ -818,7 +1065,7 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
         }
         centroid.x /= static_cast<double>(isl.outer_um.size());
         centroid.y /= static_cast<double>(isl.outer_um.size());
-        if (bidx.signed_dist(centroid, 0) >= erosion_r - 1e-6) {
+        if (bidx.signed_dist(centroid, 0) >= erosion_r - kTouchUm) {
             FabErodedIsland eisl;
             eisl.nominal_island_id = isl.id;
             eisl.layer_index = isl.layer_index;
@@ -831,8 +1078,9 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
         }
     }
 
-    double min_cell = include_eroded_interior ? std::clamp(erosion_r / 9.0, 2.0, 5.0)
-                                              : std::clamp(erosion_r / 5.0, 4.0, 9.0);
+    const double min_floor = std::min(1.0, std::max(0.25, erosion_r * 0.25));
+    double min_cell = include_eroded_interior ? std::clamp(erosion_r / 9.0, min_floor, 5.0)
+                                              : std::clamp(erosion_r / 5.0, min_floor, 9.0);
     const double raw_span = std::max(isl.bbox_um.x1 - isl.bbox_um.x0, isl.bbox_um.y1 - isl.bbox_um.y0);
     const double max_grid_steps = 16384.0;
     if (raw_span / min_cell > max_grid_steps) {
@@ -880,29 +1128,37 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
 
             const double d = bidx.signed_dist(center, cur.known_inside);
             if (!include_eroded_interior) {
-                if (d + half_diag < erosion_r - 1e-6) continue;
+                if (d + half_diag < erosion_r - kTouchUm) continue;
             } else {
                 if (d + half_diag <= 0.0) continue;
             }
 
             // Provably surviving everywhere inside this cell.
             if (d - half_diag >= erosion_r) {
-                dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, true});
+                dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, true, true});
                 continue;
             }
 
             if (cur.step == 1 || stop_for_budget) {
-                if (d >= erosion_r - 1e-6) {
-                    dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, true});
+                if (d >= erosion_r - kTouchUm) {
+                    dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, true, false});
+                } else if (d + half_diag >= erosion_r - kTouchUm) {
+                    const BottleneckPoint best =
+                        max_dist_in_square(bidx, center, half, erosion_r, true, 0.01);
+                    if (best.width_um >= 2.0 * (erosion_r - kTouchUm)) {
+                        dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, 0.5 * best.width_um, true, false});
+                    } else if (include_eroded_interior && (d > 0.0 || best.width_um > 0.0)) {
+                        dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, std::max(d, 0.5 * best.width_um), false, false});
+                    }
                 } else if (include_eroded_interior && d > 0.0) {
-                    dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, false});
+                    dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, false, false});
                 }
                 continue;
             }
 
             if (include_eroded_interior && d - half_diag > 0.0 && d + half_diag < erosion_r &&
                 size <= eroded_refine_limit) {
-                dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, false});
+                dec.leaves.push_back({cur.ix0, cur.iy0, cur.step, d, false, false});
                 continue;
             }
 
@@ -927,7 +1183,11 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
     });
 
     // Build exact 4-connected leaf adjacency via vertical and horizontal edge sweeps.
+    // For surviving connectivity, two non-strictly-surviving leaves connect only if their shared
+    // boundary segment reaches erosion_r, preventing false merges across narrow gaps while
+    // preserving every continuous path in {p : signed_dist(p) >= erosion_r}.
     dec.adj.assign(nl, {});
+    dec.surviving_adj.assign(nl, {});
     struct EdgeSpan {
         std::int64_t coord;
         std::int64_t lo;
@@ -973,8 +1233,32 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
                 } else if (b.hi <= a.lo) {
                     ++i1;
                 } else {
-                    dec.adj[static_cast<std::size_t>(a.leaf_idx)].push_back(b.leaf_idx);
-                    dec.adj[static_cast<std::size_t>(b.leaf_idx)].push_back(a.leaf_idx);
+                    const std::size_t ua = static_cast<std::size_t>(a.leaf_idx);
+                    const std::size_t ub = static_cast<std::size_t>(b.leaf_idx);
+                    dec.adj[ua].push_back(b.leaf_idx);
+                    dec.adj[ub].push_back(a.leaf_idx);
+                    if (dec.leaves[ua].surviving && dec.leaves[ub].surviving) {
+                        bool surv_linked = dec.leaves[ua].strictly_surviving || dec.leaves[ub].strictly_surviving;
+                        if (!surv_linked) {
+                            const std::int64_t slo = std::max(a.lo, b.lo);
+                            const std::int64_t shi = std::min(a.hi, b.hi);
+                            const Vec2 p0 = vertical
+                                                ? Vec2{dec.ox + static_cast<double>(coord) * dec.min_cell,
+                                                       dec.oy + static_cast<double>(slo) * dec.min_cell}
+                                                : Vec2{dec.ox + static_cast<double>(slo) * dec.min_cell,
+                                                       dec.oy + static_cast<double>(coord) * dec.min_cell};
+                            const Vec2 p1 = vertical
+                                                ? Vec2{dec.ox + static_cast<double>(coord) * dec.min_cell,
+                                                       dec.oy + static_cast<double>(shi) * dec.min_cell}
+                                                : Vec2{dec.ox + static_cast<double>(shi) * dec.min_cell,
+                                                       dec.oy + static_cast<double>(coord) * dec.min_cell};
+                            surv_linked = segment_reaches_radius(bidx, p0, p1, erosion_r);
+                        }
+                        if (surv_linked) {
+                            dec.surviving_adj[ua].push_back(b.leaf_idx);
+                            dec.surviving_adj[ub].push_back(a.leaf_idx);
+                        }
+                    }
                     if (a.hi < b.hi) ++i0;
                     else if (b.hi < a.hi) ++i1;
                     else {
@@ -989,6 +1273,10 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
     connect_axis(true);
     connect_axis(false);
     for (auto& nbrs : dec.adj) {
+        std::sort(nbrs.begin(), nbrs.end());
+        nbrs.erase(std::unique(nbrs.begin(), nbrs.end()), nbrs.end());
+    }
+    for (auto& nbrs : dec.surviving_adj) {
         std::sort(nbrs.begin(), nbrs.end());
         nbrs.erase(std::unique(nbrs.begin(), nbrs.end()), nbrs.end());
     }
@@ -1007,7 +1295,7 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
         for (std::size_t qi = 0; qi < q.size(); ++qi) {
             const int u = q[qi];
             members.push_back(u);
-            for (int v : dec.adj[static_cast<std::size_t>(u)]) {
+            for (int v : dec.surviving_adj[static_cast<std::size_t>(u)]) {
                 if (dec.leaves[static_cast<std::size_t>(v)].surviving &&
                     dec.leaf_comp[static_cast<std::size_t>(v)] < 0) {
                     dec.leaf_comp[static_cast<std::size_t>(v)] = cid;
@@ -1043,10 +1331,27 @@ ErodedIslandDecomp decompose_island_eroded(const GerberCopperIsland& isl, double
     return dec;
 }
 
-struct BottleneckPoint {
-    Vec2 pos_um{};
-    double width_um = 0.0;
-};
+// Measure local copper width at an interior bridge point using the tangent-circle method of item 373.
+BottleneckPoint measure_bridge_width_at(const BoundaryEdgeIndex& bidx, Vec2 pt, double max_r) {
+    std::size_t near_e = 0;
+    const double sd = bidx.signed_dist(pt, 0, &near_e);
+    const Vec2 touch = bidx.closest_point(near_e, pt);
+    const Vec2 ed = bidx.edges[near_e].b - bidx.edges[near_e].a;
+    const double elen = norm(ed);
+    Vec2 dir = pt - touch;
+    const double dlen = norm(dir);
+    Vec2 normal{};
+    if (dlen > 1e-9) {
+        normal = dir * (1.0 / dlen);
+    } else if (elen > 1e-9) {
+        normal = Vec2{-ed.y, ed.x} * (1.0 / elen);
+    } else {
+        return {pt, std::max(0.0, 2.0 * sd)};
+    }
+    const TangentCircle tc = grow_tangent_circle(bidx, touch, normal, max_r);
+    if (tc.r >= sd) return {tc.center, 2.0 * tc.r};
+    return {pt, std::max(0.0, 2.0 * sd)};
+}
 
 // Map each surviving fine leaf to its enclosing coarse component ID in O(N log N)
 // using the sorted coarse leaf array instead of per-leaf polygon scans.
@@ -1083,21 +1388,48 @@ std::vector<int> map_fine_leaves_to_coarse_comp(const ErodedIslandDecomp& coarse
 struct SliverWidestTree {
     std::vector<int> parent;
     std::vector<int> goal_for_comp;
+    std::vector<double> exact_r;
+    std::vector<Vec2> exact_pt;
 };
 
-SliverWidestTree build_sliver_widest_tree(const ErodedIslandDecomp& fine, const std::vector<int>& fine_comp,
-                                          int comp_a, std::size_t num_comps,
-                                          const std::vector<std::uint8_t>& wanted_comp) {
+SliverWidestTree build_sliver_widest_tree(const BoundaryEdgeIndex& bidx, const ErodedIslandDecomp& fine,
+                                          const std::vector<int>& fine_comp, int comp_a, std::size_t num_comps,
+                                          const std::vector<std::uint8_t>& wanted_comp, double min_track_width_um,
+                                          double effective_r) {
+    const double max_r = 0.5 * min_track_width_um;
     const std::size_t nl = fine.leaves.size();
     SliverWidestTree tree;
     tree.parent.assign(nl, -1);
     tree.goal_for_comp.assign(num_comps, -1);
+    tree.exact_r.assign(nl, -1.0);
+    tree.exact_pt.resize(nl);
 
     std::size_t remaining_targets = 0;
     for (std::size_t c = 0; c < num_comps; ++c) {
         if (wanted_comp[c]) ++remaining_targets;
     }
     if (remaining_targets == 0 || nl == 0) return tree;
+
+    auto leaf_center = [&](const QLeaf& lf) -> Vec2 {
+        return {fine.ox + (static_cast<double>(lf.ix0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell,
+                fine.oy + (static_cast<double>(lf.iy0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell};
+    };
+
+    auto leaf_exact_cap = [&](std::size_t idx) -> double {
+        if (tree.exact_r[idx] >= 0.0) return tree.exact_r[idx];
+        const auto& lf = fine.leaves[idx];
+        const Vec2 c = leaf_center(lf);
+        if (lf.surviving) {
+            tree.exact_r[idx] = std::max(lf.dist_um, effective_r);
+            tree.exact_pt[idx] = c;
+            return tree.exact_r[idx];
+        }
+        const double half = 0.5 * static_cast<double>(lf.step) * fine.min_cell;
+        const BottleneckPoint bp = max_dist_in_square(bidx, c, half, max_r, false, 0.05);
+        tree.exact_r[idx] = 0.5 * bp.width_um;
+        tree.exact_pt[idx] = bp.pos_um;
+        return tree.exact_r[idx];
+    };
 
     std::vector<double> cap(nl, -1.0);
     struct HeapEntry {
@@ -1113,8 +1445,9 @@ SliverWidestTree build_sliver_widest_tree(const ErodedIslandDecomp& fine, const 
     std::priority_queue<HeapEntry> pq;
     for (std::size_t i = 0; i < nl; ++i) {
         if (fine.leaves[i].surviving && fine_comp[i] == comp_a) {
-            cap[i] = fine.leaves[i].dist_um;
-            pq.push({cap[i], fine.leaves[i].dist_um, static_cast<int>(i)});
+            const double cr = leaf_exact_cap(i);
+            cap[i] = cr;
+            pq.push({cr, cr, static_cast<int>(i)});
         }
     }
 
@@ -1129,7 +1462,7 @@ SliverWidestTree build_sliver_widest_tree(const ErodedIslandDecomp& fine, const 
             if (--remaining_targets == 0) break;
         }
         for (int v : fine.adj[static_cast<std::size_t>(cur.u)]) {
-            const double vd = fine.leaves[static_cast<std::size_t>(v)].dist_um;
+            const double vd = leaf_exact_cap(static_cast<std::size_t>(v));
             const double nc = std::min(cur.c, vd);
             if (nc > cap[static_cast<std::size_t>(v)] + 1e-12) {
                 cap[static_cast<std::size_t>(v)] = nc;
@@ -1143,14 +1476,10 @@ SliverWidestTree build_sliver_widest_tree(const ErodedIslandDecomp& fine, const 
 
 BottleneckPoint locate_sliver_bottleneck(const BoundaryEdgeIndex& bidx, const ErodedIslandDecomp& coarse_dec,
                                          const ErodedIslandDecomp& fine, const SliverWidestTree& tree,
-                                         int comp_a, int comp_b, double er_r) {
+                                         int comp_a, int comp_b, double min_track_width_um, double effective_r) {
+    const double max_r = 0.5 * min_track_width_um;
     const auto& ea = coarse_dec.components[static_cast<std::size_t>(comp_a)];
     const auto& eb = coarse_dec.components[static_cast<std::size_t>(comp_b)];
-
-    auto leaf_center = [&](const QLeaf& lf) -> Vec2 {
-        return {fine.ox + (static_cast<double>(lf.ix0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell,
-                fine.oy + (static_cast<double>(lf.iy0) + 0.5 * static_cast<double>(lf.step)) * fine.min_cell};
-    };
 
     const int goal = (comp_b >= 0 && static_cast<std::size_t>(comp_b) < tree.goal_for_comp.size())
                          ? tree.goal_for_comp[static_cast<std::size_t>(comp_b)]
@@ -1162,41 +1491,23 @@ BottleneckPoint locate_sliver_bottleneck(const BoundaryEdgeIndex& bidx, const Er
         std::reverse(path.begin(), path.end());
         double min_d = std::numeric_limits<double>::infinity();
         for (int u : path) {
-            const double d = fine.leaves[static_cast<std::size_t>(u)].dist_um;
+            const double d = tree.exact_r[static_cast<std::size_t>(u)];
             if (d < min_d) min_d = d;
         }
-        // If fine widest-path stays >= erosion_r everywhere, this was a coarse-grid artifact, not a sliver.
-        if (min_d >= er_r - 1e-6) {
-            return {leaf_center(fine.leaves[static_cast<std::size_t>(path[path.size() / 2])]),
-                    2.0 * min_d};
+        if (min_d >= effective_r - kTouchUm) {
+            return {tree.exact_pt[static_cast<std::size_t>(path[path.size() / 2])], 2.0 * min_d};
         }
-        const double tie_tol = std::max(1.0, 0.25 * fine.min_cell);
+        const double tie_tol = 0.25;
         std::vector<int> tied;
         for (int u : path) {
             if (!fine.leaves[static_cast<std::size_t>(u)].surviving &&
-                fine.leaves[static_cast<std::size_t>(u)].dist_um <= min_d + tie_tol) {
+                tree.exact_r[static_cast<std::size_t>(u)] <= min_d + tie_tol) {
                 tied.push_back(u);
             }
         }
         const int bot_u = tied.empty() ? path[path.size() / 2] : tied[tied.size() / 2];
-        const auto& lf = fine.leaves[static_cast<std::size_t>(bot_u)];
-        const Vec2 c = leaf_center(lf);
-        const double half = 0.5 * static_cast<double>(lf.step) * fine.min_cell;
-        double best_local_d = lf.dist_um;
-        Vec2 best_pt = c;
-        const double span_ref = half * 0.95;
-        for (int gy = -4; gy <= 4; ++gy) {
-            for (int gx = -4; gx <= 4; ++gx) {
-                const Vec2 p{c.x + (static_cast<double>(gx) / 4.0) * span_ref,
-                             c.y + (static_cast<double>(gy) / 4.0) * span_ref};
-                const double d = bidx.signed_dist(p, 0);
-                if (d > best_local_d) {
-                    best_local_d = d;
-                    best_pt = p;
-                }
-            }
-        }
-        return {best_pt, std::max(0.0, 2.0 * best_local_d)};
+        const Vec2 bot_pt = tree.exact_pt[static_cast<std::size_t>(bot_u)];
+        return measure_bridge_width_at(bidx, bot_pt, max_r);
     }
 
     // Fallback for ultra-thin (< min_cell) slivers: sample segment between closest vertices.
@@ -1229,12 +1540,8 @@ BottleneckPoint locate_sliver_bottleneck(const BoundaryEdgeIndex& bidx, const Er
             best_pt = p;
         }
     }
-    return {best_pt, std::max(0.0, 2.0 * best_sd)};
+    return measure_bridge_width_at(bidx, best_pt, max_r);
 }
-
-// The Gerber reader changes a circle to a polygon that is at most 0.2 um smaller on each side.
-constexpr double kPolygonWidthErrorUm = 0.4;
-constexpr double kTouchUm = 1e-6;
 
 // The widest circle in an island, with a radius of at most goal_r. The search divides the box of the island into squares
 // and ignores a square that cannot contain the center of a circle that is more than kStopUm larger. Thus it finds the
@@ -1301,20 +1608,20 @@ BottleneckPoint widest_circle(const BoundaryEdgeIndex& index, double goal_r, boo
 // of two narrow tracks contains a circle that is wider than the tracks, up to 2 times. Thus an island that consists of
 // narrow tracks has the width of the tracks, if no place is 2 times as wide.
 // To measure a track, a circle touches an edge and grows until it touches another edge. This is exact at each angle.
-// The edge is a side of a track if the circle has the same size at almost all its points. In a pointed shape it has not.
-BottleneckPoint island_width(const GerberCopperIsland& isl, double min_track_width_um, std::int64_t& square_count) {
+// The edge is a side of a track if the circle has the same size at almost all its points, or along a constant-width
+// parallel-facing sub-segment (as on short zigzag legs between 90-degree bends). In a pointed shape it has not.
+BottleneckPoint island_width(const BoundaryEdgeIndex& index, double min_track_width_um, std::int64_t& square_count) {
     constexpr double kSameUm = 0.2;  // for the polygons that replace arcs
     struct Side {
         double r, length;
         Vec2 center;
     };
     const double max_r = 0.5 * min_track_width_um;
-    const BoundaryEdgeIndex index(isl);
     // Most islands have a wide place, and the other steps are not necessary for them.
     if (const auto wide = widest_circle(index, min_track_width_um, true, square_count); wide.width_um >= 2.0 * min_track_width_um)
         return {wide.pos_um, min_track_width_um};
     const auto wider = [](const Side& a, const Side& b) { return a.r > b.r; };
-    std::vector<Side> sides, circles;
+    std::vector<Side> sides, circles, parallel_circles;
     BottleneckPoint largest;
     double total_um = 0.0, sides_um = 0.0;
     for (const auto& edge : index.edges) {
@@ -1322,23 +1629,51 @@ BottleneckPoint island_width(const GerberCopperIsland& isl, double min_track_wid
         const double length = norm(d);
         // The reader gives a counterclockwise outline and clockwise holes, thus the copper is on the left.
         const Vec2 normal = Vec2{-d.y, d.x} * (1.0 / length);
-        const int n = std::max(3, static_cast<int>(length / max_r));
+        const int n = std::max(5, static_cast<int>(length / max_r));
         circles.clear();
+        parallel_circles.clear();
         for (int i = 1; i <= n; ++i) {
             const Vec2 from = edge.a + d * (static_cast<double>(i) / (n + 1));
-            const auto fits = [&](double r) { return index.signed_dist(from + normal * r) >= r - kTouchUm; };
-            double lo = fits(max_r) ? max_r : 0.0, hi = max_r;
-            while (hi - lo > kTouchUm) (fits(0.5 * (lo + hi)) ? lo : hi) = 0.5 * (lo + hi);
-            circles.push_back({lo, length, from + normal * lo});
+            const TangentCircle tc = grow_tangent_circle(index, from, normal, max_r);
+            circles.push_back({tc.r, length, tc.center});
+            if (tc.r < max_r - kTouchUm && tc.parallel) {
+                parallel_circles.push_back({tc.r, length, tc.center});
+            }
         }
         std::stable_sort(circles.begin(), circles.end(), wider);
         if (2.0 * circles[0].r > largest.width_um) largest = {circles[0].center, 2.0 * circles[0].r};
         const Side& middle = circles[circles.size() / 2];
         const auto same = std::count_if(circles.begin(), circles.end(), [&](const Side& c) { return std::fabs(c.r - middle.r) <= kSameUm; });
         total_um += length;
-        if (3 * same <= 2 * n) continue;
-        sides.push_back(middle);
-        sides_um += length;
+        if (3 * same > 2 * n) {
+            sides.push_back(middle);
+            sides_um += length;
+            continue;
+        }
+        if (!parallel_circles.empty()) {
+            std::stable_sort(parallel_circles.begin(), parallel_circles.end(), wider);
+            const Side& pm = parallel_circles[parallel_circles.size() / 2];
+            bool confirmed =
+                parallel_circles.size() >= 2 &&
+                std::all_of(parallel_circles.begin(), parallel_circles.end(),
+                            [&](const Side& c) { return std::fabs(c.r - pm.r) <= kSameUm; });
+            if (!confirmed && parallel_circles.size() == 1) {
+                const double probe_step = std::min(2.0, 0.1 * length);
+                const Vec2 dir = d * (1.0 / length);
+                const Vec2 from0 = pm.center - normal * pm.r;
+                const double flat_tol = 1e-3 * probe_step + 1e-4;
+                const TangentCircle c_plus = grow_tangent_circle(index, from0 + dir * probe_step, normal, max_r);
+                const TangentCircle c_minus = grow_tangent_circle(index, from0 - dir * probe_step, normal, max_r);
+                if ((c_plus.parallel && std::fabs(c_plus.r - pm.r) <= flat_tol) ||
+                    (c_minus.parallel && std::fabs(c_minus.r - pm.r) <= flat_tol)) {
+                    confirmed = true;
+                }
+            }
+            if (confirmed) {
+                sides.push_back(pm);
+                sides_um += length;
+            }
+        }
     }
     if (sides_um < 0.5 * total_um) return widest_circle(index, max_r, false, square_count, largest);
     std::stable_sort(sides.begin(), sides.end(), wider);
@@ -1349,6 +1684,325 @@ BottleneckPoint island_width(const GerberCopperIsland& isl, double min_track_wid
     const auto place = widest_circle(index, std::max(2.0 * track.r, max_r), true, square_count);
     if (place.width_um >= std::max(4.0 * track.r, min_track_width_um)) return {place.pos_um, min_track_width_um};
     return {track.center, 2.0 * track.r};
+}
+
+// Find dead-end narrow branches protruding from an island that has surviving wide copper.
+// A branch is reported only when its opposite sides form a parallel constant-width track narrower
+// than min_track_width_um over a narrow length strictly greater than its width. Pointed corners,
+// triangles, stars, and teardrops have converging sides and produce no finding.
+std::vector<BottleneckPoint> find_narrow_branches(const GerberCopperIsland& isl, const BoundaryEdgeIndex& bidx,
+                                                  double min_track_width_um, double effective_r) {
+    std::vector<BottleneckPoint> findings;
+    if (isl.outer_um.size() < 3 || bidx.edges.empty()) return findings;
+    if (isl.holes_um.empty() && is_convex_ccw_ring(isl.outer_um)) return findings;
+
+    constexpr double kSameUm = 0.2;
+    constexpr double kLengthTolUm = 0.25;
+    constexpr double kSlopeTol = 0.005;
+
+    struct ChainPiece {
+        std::size_t edge_idx = 0;
+        double t0 = 0.0;
+        double t1 = 0.0;
+        bool narrow = false;
+    };
+
+    const auto fits_at = [&](Vec2 p, Vec2 n) -> bool {
+        return bidx.signed_dist(p + n * effective_r) >= effective_r - kTouchUm;
+    };
+
+    for (const auto& [r_begin, r_end] : bidx.ring_ranges) {
+        std::vector<ChainPiece> pieces;
+        pieces.reserve(r_end - r_begin);
+        const double coarse_step = std::max(4.0, 0.5 * effective_r);
+
+        for (std::size_t ei = r_begin; ei < r_end; ++ei) {
+            const auto& edge = bidx.edges[ei];
+            const Vec2 ed = edge.b - edge.a;
+            const double elen = norm(ed);
+            if (elen <= 1e-6) continue;
+            const Vec2 edir = ed * (1.0 / elen);
+            const Vec2 normal = Vec2{-edir.y, edir.x};
+            const double eps_end = std::min(0.05, 0.01 * elen);
+
+            // Fast coarse test: skip edges that stay wide everywhere.
+            const int m_coarse = std::max(2, static_cast<int>(std::ceil(elen / coarse_step)));
+            std::vector<bool> coarse_narrow(static_cast<std::size_t>(m_coarse + 1), false);
+            bool any_narrow = false;
+            const auto sample_t = [&](int j) {
+                return eps_end + (elen - 2.0 * eps_end) * (static_cast<double>(j) / static_cast<double>(m_coarse));
+            };
+            for (int j = 0; j <= m_coarse; ++j) {
+                if (!fits_at(edge.a + edir * sample_t(j), normal)) {
+                    coarse_narrow[static_cast<std::size_t>(j)] = true;
+                    any_narrow = true;
+                }
+            }
+            if (!any_narrow) {
+                pieces.push_back({ei, 0.0, elen, false});
+                continue;
+            }
+
+            // Refine narrow/wide transitions only where coarse samples flip.
+            bool cur_narrow = coarse_narrow[0];
+            double seg_t0 = 0.0;
+            for (int j = 1; j <= m_coarse; ++j) {
+                const bool is_n = coarse_narrow[static_cast<std::size_t>(j)];
+                if (is_n != cur_narrow) {
+                    double lo = sample_t(j - 1);
+                    double hi = sample_t(j);
+                    for (int it = 0; it < 10; ++it) {
+                        const double mid = 0.5 * (lo + hi);
+                        const bool mn = !fits_at(edge.a + edir * mid, normal);
+                        if (mn == cur_narrow) lo = mid;
+                        else hi = mid;
+                    }
+                    const double split_t = 0.5 * (lo + hi);
+                    if (split_t > seg_t0 + 1e-6) pieces.push_back({ei, seg_t0, split_t, cur_narrow});
+                    seg_t0 = split_t;
+                    cur_narrow = is_n;
+                }
+            }
+            if (elen > seg_t0 + 1e-6) pieces.push_back({ei, seg_t0, elen, cur_narrow});
+        }
+
+        if (pieces.empty()) continue;
+
+        // Rotate pieces to start at a wide piece so no narrow chain wraps across index 0.
+        std::size_t first_wide = pieces.size();
+        for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
+            if (!pieces[pi].narrow) {
+                first_wide = pi;
+                break;
+            }
+        }
+        if (first_wide < pieces.size() && first_wide > 0) {
+            std::rotate(pieces.begin(), pieces.begin() + static_cast<std::ptrdiff_t>(first_wide), pieces.end());
+        }
+
+        // Partition into maximal contiguous narrow chains.
+        std::size_t idx = 0;
+        while (idx < pieces.size()) {
+            if (!pieces[idx].narrow) {
+                ++idx;
+                continue;
+            }
+            std::size_t end_idx = idx;
+            while (end_idx < pieces.size() && pieces[end_idx].narrow) ++end_idx;
+
+            std::set<std::size_t> chain_edges;
+            for (std::size_t k = idx; k < end_idx; ++k) chain_edges.insert(pieces[k].edge_idx);
+
+            // Fast exact pre-filter: a chain can contain a parallel branch only if at least two
+            // distinct edges in the chain have opposite inward normals within 2 * effective_r.
+            // This skips 90-degree pad corners, triangles, stars, teardrops, and pointed pour corners.
+            struct ChainEdgeInfo {
+                std::size_t ei = 0;
+                Vec2 normal{};
+                Box bb;
+            };
+            std::vector<ChainEdgeInfo> ce_info;
+            ce_info.reserve(chain_edges.size());
+            for (std::size_t ei : chain_edges) {
+                const auto& edge = bidx.edges[ei];
+                const Vec2 ed = edge.b - edge.a;
+                const double elen = norm(ed);
+                if (elen <= 1e-6) continue;
+                ce_info.push_back({ei, Vec2{-ed.y / elen, ed.x / elen}, edge.bb});
+            }
+            std::set<std::size_t> parallel_capable_edges;
+            const double pair_margin = 2.0 * effective_r + 1.0;
+            for (std::size_t a = 0; a < ce_info.size(); ++a) {
+                for (std::size_t b = a + 1; b < ce_info.size(); ++b) {
+                    if (dot(ce_info[a].normal, ce_info[b].normal) > kParallelDot) continue;
+                    if (!boxes_within(ce_info[a].bb, ce_info[b].bb, pair_margin)) continue;
+                    parallel_capable_edges.insert(ce_info[a].ei);
+                    parallel_capable_edges.insert(ce_info[b].ei);
+                }
+            }
+            if (parallel_capable_edges.empty()) {
+                idx = end_idx;
+                continue;
+            }
+
+            struct ParSeg {
+                double length_um = 0.0;
+                double width_um = 0.0;
+                Vec2 mid_um{};
+            };
+            struct MedSample {
+                Vec2 center{};
+                double r = 0.0;
+                bool parallel = false;
+            };
+            std::vector<ParSeg> par_segs;
+            std::vector<MedSample> med_samples;
+
+            for (std::size_t k = idx; k < end_idx; ++k) {
+                const auto& pc = pieces[k];
+                const auto& edge = bidx.edges[pc.edge_idx];
+                const Vec2 ed = edge.b - edge.a;
+                const double elen = norm(ed);
+                const double plen = pc.t1 - pc.t0;
+                if (elen <= 1e-6 || plen <= 1e-3) continue;
+                const Vec2 edir = ed * (1.0 / elen);
+                const Vec2 normal = Vec2{-edir.y, edir.x};
+
+                const auto is_flat_parallel = [&](double t, TangentCircle& out_tc) -> bool {
+                    out_tc = grow_tangent_circle(bidx, edge.a + edir * t, normal, effective_r);
+                    if (out_tc.r <= kTouchUm || out_tc.r >= effective_r - kTouchUm) return false;
+                    if (!out_tc.parallel || !chain_edges.contains(out_tc.opp_edge)) return false;
+                    const double step = std::min(1.5, 0.25 * plen);
+                    if (step <= 1e-3) return false;
+                    const double t_other = (t + step <= pc.t1 - 1e-4) ? (t + step) : (t - step);
+                    if (t_other < pc.t0 + 1e-4 || t_other > pc.t1 - 1e-4) return false;
+                    const TangentCircle tc2 = grow_tangent_circle(bidx, edge.a + edir * t_other, normal, effective_r);
+                    if (!tc2.parallel || !chain_edges.contains(tc2.opp_edge)) return false;
+                    return std::fabs(tc2.r - out_tc.r) <= kSlopeTol * std::fabs(t_other - t) + 1e-3;
+                };
+
+                const bool edge_can_parallel = parallel_capable_edges.contains(pc.edge_idx);
+                const double sample_step = edge_can_parallel
+                                               ? std::max(1.5, std::min(3.5, 0.15 * effective_r))
+                                               : std::max(4.0, 0.25 * effective_r);
+                const int ns = std::clamp(static_cast<int>(std::ceil(plen / sample_step)), 4, 2000);
+                const double margin = std::min(0.05, 0.02 * plen);
+
+                std::vector<double> ts(static_cast<std::size_t>(ns + 1));
+                std::vector<TangentCircle> tcs(static_cast<std::size_t>(ns + 1));
+                std::vector<bool> ok(static_cast<std::size_t>(ns + 1), false);
+                for (int si = 0; si <= ns; ++si) {
+                    const double t = pc.t0 + margin + (plen - 2.0 * margin) * (static_cast<double>(si) / static_cast<double>(ns));
+                    ts[static_cast<std::size_t>(si)] = t;
+                    if (edge_can_parallel) {
+                        ok[static_cast<std::size_t>(si)] = is_flat_parallel(t, tcs[static_cast<std::size_t>(si)]);
+                    } else {
+                        tcs[static_cast<std::size_t>(si)] =
+                            grow_tangent_circle(bidx, edge.a + edir * t, normal, effective_r);
+                    }
+                }
+
+                // Extract exact parallel sub-intervals and record ordered medial points.
+                int si = 0;
+                while (si <= ns) {
+                    if (!ok[static_cast<std::size_t>(si)]) {
+                        const auto& tc_np = tcs[static_cast<std::size_t>(si)];
+                        if (tc_np.r > kTouchUm) med_samples.push_back({tc_np.center, tc_np.r, false});
+                        ++si;
+                        continue;
+                    }
+                    int sj = si;
+                    while (sj + 1 <= ns && ok[static_cast<std::size_t>(sj + 1)] &&
+                           std::fabs(tcs[static_cast<std::size_t>(sj + 1)].r - tcs[static_cast<std::size_t>(si)].r) <= kSameUm) {
+                        ++sj;
+                    }
+                    const double r_ref = tcs[static_cast<std::size_t>((si + sj) / 2)].r;
+                    const auto matches_ref = [&](double t) -> bool {
+                        TangentCircle tmp;
+                        return is_flat_parallel(t, tmp) && std::fabs(tmp.r - r_ref) <= kSameUm;
+                    };
+
+                    // Binary-search exact start boundary in [prev_t, ts[si]].
+                    double u0 = ts[static_cast<std::size_t>(si)];
+                    if (si == 0) {
+                        u0 = pc.t0;
+                    } else {
+                        double lo = ts[static_cast<std::size_t>(si - 1)];
+                        double hi = ts[static_cast<std::size_t>(si)];
+                        for (int it = 0; it < 10; ++it) {
+                            const double mid = 0.5 * (lo + hi);
+                            if (matches_ref(mid)) hi = mid;
+                            else lo = mid;
+                        }
+                        u0 = 0.5 * (lo + hi);
+                    }
+                    // Binary-search exact end boundary in [ts[sj], next_t].
+                    double u1 = ts[static_cast<std::size_t>(sj)];
+                    if (sj == ns) {
+                        u1 = pc.t1;
+                    } else {
+                        double lo = ts[static_cast<std::size_t>(sj)];
+                        double hi = ts[static_cast<std::size_t>(sj + 1)];
+                        for (int it = 0; it < 10; ++it) {
+                            const double mid = 0.5 * (lo + hi);
+                            if (matches_ref(mid)) lo = mid;
+                            else hi = mid;
+                        }
+                        u1 = 0.5 * (lo + hi);
+                    }
+
+                    const double seg_len = std::max(0.0, u1 - u0);
+                    if (seg_len > 0.05) {
+                        const Vec2 c0 = edge.a + edir * u0 + normal * r_ref;
+                        const Vec2 c1 = edge.a + edir * u1 + normal * r_ref;
+                        par_segs.push_back({seg_len, 2.0 * r_ref, (c0 + c1) * 0.5});
+                        med_samples.push_back({c0, r_ref, true});
+                        med_samples.push_back({c1, r_ref, true});
+                    }
+                    si = sj + 1;
+                }
+            }
+
+            if (!par_segs.empty()) {
+                // Representative branch width: length-weighted median across parallel segments.
+                double total_par_len = 0.0;
+                double longest_len = -1.0;
+                Vec2 best_mid{};
+                for (const auto& ps : par_segs) {
+                    total_par_len += ps.length_um;
+                    if (ps.length_um > longest_len) {
+                        longest_len = ps.length_um;
+                        best_mid = ps.mid_um;
+                    }
+                }
+                std::vector<ParSeg> by_w = par_segs;
+                std::stable_sort(by_w.begin(), by_w.end(),
+                                 [](const ParSeg& a, const ParSeg& b) { return a.width_um < b.width_um; });
+                double acc = 0.0;
+                double branch_w = by_w.front().width_um;
+                for (const auto& ps : by_w) {
+                    acc += ps.length_um;
+                    if (acc >= 0.5 * total_par_len) {
+                        branch_w = ps.width_um;
+                        break;
+                    }
+                }
+
+                if (branch_w < min_track_width_um - kPolygonWidthErrorUm) {
+                    const double par_spine_len = 0.5 * total_par_len;
+                    const double r_min_spine = 0.5 * branch_w - kSameUm;
+                    std::size_t first_par = med_samples.size();
+                    std::size_t last_par = 0;
+                    for (std::size_t mi = 0; mi < med_samples.size(); ++mi) {
+                        if (med_samples[mi].parallel) {
+                            if (first_par == med_samples.size()) first_par = mi;
+                            last_par = mi;
+                        }
+                    }
+                    double medial_poly_len = 0.0;
+                    if (first_par < last_par) {
+                        Vec2 prev_c = med_samples[first_par].center;
+                        for (std::size_t mi = first_par + 1; mi <= last_par; ++mi) {
+                            const auto& ms = med_samples[mi];
+                            if (!ms.parallel && ms.r < r_min_spine) continue;
+                            const double step_d = norm(ms.center - prev_c);
+                            if (step_d >= 0.5 || mi == last_par) {
+                                medial_poly_len += step_d;
+                                prev_c = ms.center;
+                            }
+                        }
+                    }
+                    const double medial_spine_len = 0.5 * medial_poly_len;
+                    const double narrow_length = std::max(par_spine_len, medial_spine_len) + 0.5 * branch_w;
+                    if (narrow_length > branch_w + kLengthTolUm) {
+                        findings.push_back({best_mid, branch_w});
+                    }
+                }
+            }
+            idx = end_idx;
+        }
+    }
+    return findings;
 }
 
 // ---------------------------------------------------------------------------
@@ -1627,11 +2281,22 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
         return out;
     }
 
-    // Decompose every nominal copper island under erosion by 0.5 * min_track_width_um.
+    // Effective erosion radius accounts for the <= 0.2 um per-side circle polygonization error
+    // so that tracks at the limit survive while tracks below min_track_width_um - kPolygonWidthErrorUm break.
+    const double effective_r =
+        out.min_track_width_um > kPolygonWidthErrorUm
+            ? 0.5 * (out.min_track_width_um - kPolygonWidthErrorUm)
+            : out.erosion_radius_um;
+
+    // Build boundary edge indices and decompose every nominal copper island under erosion.
+    std::vector<BoundaryEdgeIndex> indices;
+    indices.reserve(res.islands.size());
+    for (const auto& isl : res.islands) indices.emplace_back(isl);
+
     std::vector<ErodedIslandDecomp> decomps(res.islands.size());
     std::vector<std::vector<int>> nominal_to_eroded_ids(res.islands.size());
     for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
-        decomps[ii] = decompose_island_eroded(res.islands[ii], out.erosion_radius_um);
+        decomps[ii] = decompose_island_eroded(res.islands[ii], indices[ii], effective_r);
         for (auto& comp : decomps[ii].components) {
             comp.id = static_cast<int>(out.eroded_islands.size());
             nominal_to_eroded_ids[ii].push_back(comp.id);
@@ -1723,10 +2388,11 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
     }
     out.eroded_groups = std::move(groups);
 
-    // Find nominal islands that are too narrow, or that split into disconnected eroded physical groups.
+    // Find nominal islands that are too narrow, that split into disconnected eroded physical groups,
+    // or that carry a narrow branch whose narrow length exceeds its width.
     for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
         const auto& eids = nominal_to_eroded_ids[ii];
-        const BottleneckPoint width = island_width(res.islands[ii], out.min_track_width_um, out.width_check_squares);
+        const BottleneckPoint width = island_width(indices[ii], out.min_track_width_um, out.width_check_squares);
         if (width.width_um < out.min_track_width_um - kPolygonWidthErrorUm) {
             FabSliverFinding sf;
             sf.code = fab_finding_code_name(FabFindingCode::BelowMinTrackWidth);
@@ -1747,60 +2413,83 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
             out.sliver_findings.push_back(std::move(sf));
             continue;
         }
-        if (eids.size() < 2) continue;
-
-        // Group local components of this nominal island by their final eroded_group_id.
-        std::map<int, int> group_to_first_comp;
-        for (std::size_t ci = 0; ci < eids.size(); ++ci) {
-            const int gid = out.eroded_islands[static_cast<std::size_t>(eids[ci])].eroded_group_id;
-            group_to_first_comp.try_emplace(gid, static_cast<int>(ci));
-        }
-        if (group_to_first_comp.size() < 2) continue;
-
-        std::vector<std::pair<int, int>> group_comps(group_to_first_comp.begin(), group_to_first_comp.end());
-        // Phase 2: build the fine BFS quadtree and single-source widest-path tree ONCE per split island.
-        const BoundaryEdgeIndex bidx(res.islands[ii]);
-        const ErodedIslandDecomp fine = decompose_island_eroded(res.islands[ii], out.erosion_radius_um, true);
-        const std::vector<int> fine_comp = map_fine_leaves_to_coarse_comp(decomps[ii], fine);
-        const int ga = group_comps[0].first;
-        const int ca = group_comps[0].second;
-        std::vector<std::uint8_t> wanted_comp(decomps[ii].components.size(), 0u);
-        for (std::size_t k = 1; k < group_comps.size(); ++k) {
-            const int cb = group_comps[k].second;
-            if (cb >= 0 && static_cast<std::size_t>(cb) < wanted_comp.size()) {
-                wanted_comp[static_cast<std::size_t>(cb)] = 1u;
+        if (eids.size() >= 2) {
+            // Group local components of this nominal island by their final eroded_group_id.
+            std::map<int, int> group_to_first_comp;
+            for (std::size_t ci = 0; ci < eids.size(); ++ci) {
+                const int gid = out.eroded_islands[static_cast<std::size_t>(eids[ci])].eroded_group_id;
+                group_to_first_comp.try_emplace(gid, static_cast<int>(ci));
+            }
+            if (group_to_first_comp.size() >= 2) {
+                std::vector<std::pair<int, int>> group_comps(group_to_first_comp.begin(), group_to_first_comp.end());
+                // Phase 2: build the fine BFS quadtree and single-source widest-path tree ONCE per split island.
+                const ErodedIslandDecomp fine = decompose_island_eroded(res.islands[ii], indices[ii], effective_r, true);
+                const std::vector<int> fine_comp = map_fine_leaves_to_coarse_comp(decomps[ii], fine);
+                const int ga = group_comps[0].first;
+                const int ca = group_comps[0].second;
+                std::vector<std::uint8_t> wanted_comp(decomps[ii].components.size(), 0u);
+                for (std::size_t k = 1; k < group_comps.size(); ++k) {
+                    const int cb = group_comps[k].second;
+                    if (cb >= 0 && static_cast<std::size_t>(cb) < wanted_comp.size()) {
+                        wanted_comp[static_cast<std::size_t>(cb)] = 1u;
+                    }
+                }
+                const SliverWidestTree tree =
+                    build_sliver_widest_tree(indices[ii], fine, fine_comp, ca, decomps[ii].components.size(),
+                                             wanted_comp, out.min_track_width_um, effective_r);
+                // Report one fragile_sliver_connection per disconnected eroded-group split on this island.
+                for (std::size_t k = 1; k < group_comps.size(); ++k) {
+                    const int gb = group_comps[k].first;
+                    const int cb = group_comps[k].second;
+                    const BottleneckPoint bn =
+                        locate_sliver_bottleneck(indices[ii], decomps[ii], fine, tree, ca, cb,
+                                                 out.min_track_width_um, effective_r);
+                    if (bn.width_um >= out.min_track_width_um - kPolygonWidthErrorUm) continue;
+                    FabSliverFinding sf;
+                    sf.code = fab_finding_code_name(FabFindingCode::FragileSliverConnection);
+                    sf.layer = res.islands[ii].layer_name;
+                    sf.layer_index = res.islands[ii].layer_index;
+                    sf.x_um = bn.pos_um.x;
+                    sf.y_um = bn.pos_um.y;
+                    sf.measured_width_um = bn.width_um;
+                    sf.min_track_width_um = out.min_track_width_um;
+                    sf.nominal_island_id = res.islands[ii].id;
+                    sf.nominal_group_id = nominal_island_group[ii];
+                    sf.eroded_group_a = std::min(ga, gb);
+                    sf.eroded_group_b = std::max(ga, gb);
+                    std::ostringstream msg;
+                    msg.imbue(std::locale::classic());
+                    msg << std::fixed << std::setprecision(1) << "Nominal copper island " << sf.nominal_island_id
+                        << " on " << sf.layer << " disconnects under " << out.erosion_radius_um
+                        << " um erosion (measured sliver width " << sf.measured_width_um << " um < min_track_width "
+                        << sf.min_track_width_um << " um)";
+                    sf.message = msg.str();
+                    out.sliver_findings.push_back(std::move(sf));
+                }
             }
         }
-        const SliverWidestTree tree =
-            build_sliver_widest_tree(fine, fine_comp, ca, decomps[ii].components.size(), wanted_comp);
-        // Report one fragile_sliver_connection per disconnected eroded-group split on this island.
-        for (std::size_t k = 1; k < group_comps.size(); ++k) {
-            const int gb = group_comps[k].first;
-            const int cb = group_comps[k].second;
-            const BottleneckPoint bn = locate_sliver_bottleneck(bidx, decomps[ii], fine, tree, ca, cb,
-                                                                out.erosion_radius_um);
-            // If fine widest-path verification proves width >= min_track_width_um, do not flag.
-            if (bn.width_um >= out.min_track_width_um - 1e-2) continue;
-            FabSliverFinding sf;
-            sf.code = fab_finding_code_name(FabFindingCode::FragileSliverConnection);
-            sf.layer = res.islands[ii].layer_name;
-            sf.layer_index = res.islands[ii].layer_index;
-            sf.x_um = bn.pos_um.x;
-            sf.y_um = bn.pos_um.y;
-            sf.measured_width_um = bn.width_um;
-            sf.min_track_width_um = out.min_track_width_um;
-            sf.nominal_island_id = res.islands[ii].id;
-            sf.nominal_group_id = nominal_island_group[ii];
-            sf.eroded_group_a = std::min(ga, gb);
-            sf.eroded_group_b = std::max(ga, gb);
-            std::ostringstream msg;
-            msg.imbue(std::locale::classic());
-            msg << std::fixed << std::setprecision(1) << "Nominal copper island " << sf.nominal_island_id
-                << " on " << sf.layer << " disconnects under " << out.erosion_radius_um
-                << " um erosion (measured sliver width " << sf.measured_width_um << " um < min_track_width "
-                << sf.min_track_width_um << " um)";
-            sf.message = msg.str();
-            out.sliver_findings.push_back(std::move(sf));
+
+        if (!eids.empty()) {
+            const auto branches = find_narrow_branches(res.islands[ii], indices[ii], out.min_track_width_um, effective_r);
+            for (const auto& br : branches) {
+                FabSliverFinding sf;
+                sf.code = fab_finding_code_name(FabFindingCode::FragileSliverConnection);
+                sf.layer = res.islands[ii].layer_name;
+                sf.layer_index = res.islands[ii].layer_index;
+                sf.x_um = br.pos_um.x;
+                sf.y_um = br.pos_um.y;
+                sf.measured_width_um = br.width_um;
+                sf.min_track_width_um = out.min_track_width_um;
+                sf.nominal_island_id = res.islands[ii].id;
+                sf.nominal_group_id = nominal_island_group[ii];
+                std::ostringstream msg;
+                msg.imbue(std::locale::classic());
+                msg << std::fixed << std::setprecision(1) << "Nominal copper island " << sf.nominal_island_id
+                    << " on " << sf.layer << " has a narrow branch (measured width " << sf.measured_width_um
+                    << " um < min_track_width " << sf.min_track_width_um << " um)";
+                sf.message = msg.str();
+                out.sliver_findings.push_back(std::move(sf));
+            }
         }
     }
 

@@ -1,0 +1,683 @@
+{
+  "plan_item": 392,
+  "date": "2026-12-25",
+  "base_commit": "6bd19235",
+  "kicad_version": "10.0.9",
+  "compiler": "g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "profile": "2026-standard-multilayer (min_track_width_um=90.0)",
+  "environment": {
+    "os": "Ubuntu 24.04 WSL2 x86_64",
+    "slot": "in use",
+    "timing_claims": false,
+    "second_checker": "disabled"
+  },
+  "boards": [
+    {
+      "suite": "demos",
+      "board": "ecc83-pp",
+      "copper_layers": 2,
+      "islands": 46,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "after": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "interf_u",
+      "copper_layers": 2,
+      "islands": 595,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "after": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "pic_programmer",
+      "copper_layers": 2,
+      "islands": 507,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "after": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "StickHub",
+      "copper_layers": 2,
+      "islands": 93,
+      "opens": 1,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 1
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 1
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "multichannel_mixer-unrouted",
+      "copper_layers": 2,
+      "islands": 411,
+      "opens": 61,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 61
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 61
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "complex_hierarchy",
+      "copper_layers": 2,
+      "islands": 260,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "after": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "copper_layers": 4,
+      "islands": 1838,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "after": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "demos",
+      "board": "video",
+      "copper_layers": 4,
+      "islands": 5800,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 28,
+        "eroded_open_count": 2
+      },
+      "after": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "sliver_delta": -28,
+      "eroded_open_delta": -2
+    },
+    {
+      "suite": "krt",
+      "board": "cap_chain",
+      "copper_layers": 2,
+      "islands": 12,
+      "opens": 4,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 4
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 4
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "esp_prog",
+      "copper_layers": 2,
+      "islands": 92,
+      "opens": 17,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 17
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 17
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_fresh",
+      "copper_layers": 2,
+      "islands": 488,
+      "opens": 59,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 59
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 59
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_human",
+      "copper_layers": 2,
+      "islands": 503,
+      "opens": 2,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 1,
+        "eroded_open_count": 3
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 1,
+        "eroded_open_count": 3
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs",
+      "copper_layers": 2,
+      "islands": 488,
+      "opens": 59,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 59
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 59
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs2",
+      "copper_layers": 2,
+      "islands": 490,
+      "opens": 59,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 59
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 59
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "flat_hierarchy",
+      "copper_layers": 2,
+      "islands": 591,
+      "opens": 33,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 33
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 33
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "glasgow_revC",
+      "copper_layers": 4,
+      "islands": 1394,
+      "opens": 226,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 226
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 226
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "haasoscope_pro_max_test",
+      "copper_layers": 10,
+      "islands": 1110,
+      "opens": 228,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 228
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 228
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "lvds_converter_dualclk",
+      "copper_layers": 2,
+      "islands": 92,
+      "opens": 14,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 14
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 14
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "orangecrab_ext_pll",
+      "copper_layers": 6,
+      "islands": 1740,
+      "opens": 151,
+      "shorts": 19,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 152
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 151
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": -1
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_csi_underpad_diff",
+      "copper_layers": 4,
+      "islands": 65,
+      "opens": 4,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 4
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 4
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_diffpair_escape",
+      "copper_layers": 2,
+      "islands": 34,
+      "opens": 1,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 1
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 1
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_interior_pads",
+      "copper_layers": 2,
+      "islands": 38,
+      "opens": 2,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 2
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 2
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_underpad_coupling",
+      "copper_layers": 2,
+      "islands": 34,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "after": {
+        "geometry_ok": true,
+        "geometry_verdict": "pass",
+        "sliver_count": 0,
+        "eroded_open_count": 0
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "rp2350_fpga_eensy_prePlane",
+      "copper_layers": 6,
+      "islands": 790,
+      "opens": 2,
+      "shorts": 1,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 4188,
+        "eroded_open_count": 74
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 73,
+        "eroded_open_count": 51
+      },
+      "sliver_delta": -4115,
+      "eroded_open_delta": -23
+    },
+    {
+      "suite": "krt",
+      "board": "sonde_u",
+      "copper_layers": 2,
+      "islands": 225,
+      "opens": 26,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 26
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 26
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "splitflap_driver",
+      "copper_layers": 2,
+      "islands": 370,
+      "opens": 83,
+      "shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 83
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 83
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "tigard",
+      "copper_layers": 4,
+      "islands": 580,
+      "opens": 85,
+      "shorts": 1,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 85
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 85
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "ulx3s",
+      "copper_layers": 4,
+      "islands": 1478,
+      "opens": 287,
+      "shorts": 6,
+      "unassigned_pin_ambiguities": 0,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 287
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 287
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    },
+    {
+      "suite": "krt",
+      "board": "watchy",
+      "copper_layers": 4,
+      "islands": 295,
+      "opens": 53,
+      "shorts": 1,
+      "unassigned_pin_ambiguities": 4,
+      "before": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 53
+      },
+      "after": {
+        "geometry_ok": false,
+        "geometry_verdict": "fail",
+        "sliver_count": 0,
+        "eroded_open_count": 53
+      },
+      "sliver_delta": 0,
+      "eroded_open_delta": 0
+    }
+  ]
+}

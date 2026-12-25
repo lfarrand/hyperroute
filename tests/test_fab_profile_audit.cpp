@@ -9,6 +9,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <numbers>
 #include <set>
 #include <sstream>
 #include <string>
@@ -1017,4 +1019,390 @@ TEST_CASE("fab_profile_audit: four-layer OSH Park distinguishes plated outer and
     CHECK(partial.copper_assumed);
     CHECK(partial.copper_mismatch);
     CHECK_THAT(partial.limits_not_checked.front().reason, ContainsSubstring("In1.Cu"));
+}
+
+namespace {
+
+kr::GerberReadResult read_single_layer_gerber(const std::string& body) {
+    kr::GerberPackage pkg;
+    pkg.job_path = "manifest.json";
+    pkg.job_text = R"({"manifest_version": 1, "unit": "mm", "copper_layers": ["F.Cu"], "files": [
+        {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0}]})";
+    pkg.files["f.gtl"] = "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n%LPD*%\n" + body + "M02*\n";
+    return kr::read_gerber_package(pkg);
+}
+
+std::string gbr_xy(double x_mm, double y_mm) {
+    std::ostringstream o;
+    o << 'X' << std::llround(x_mm * 1e6) << 'Y' << std::llround(y_mm * 1e6);
+    return o.str();
+}
+
+std::pair<double, double> rot_pt(double x, double y, double rad, double cx = 5.0, double cy = 5.0) {
+    return {cx + x * std::cos(rad) - y * std::sin(rad), cy + x * std::sin(rad) + y * std::cos(rad)};
+}
+
+std::string gbr_region(const std::vector<std::pair<double, double>>& pts) {
+    std::ostringstream o;
+    o << "G36*\nG01*\n";
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        o << gbr_xy(pts[i].first, pts[i].second) << (i == 0 ? "D02*\n" : "D01*\n");
+    }
+    o << gbr_xy(pts[0].first, pts[0].second) << "D01*\nG37*\n";
+    return o.str();
+}
+
+}  // namespace
+
+TEST_CASE("fab_profile_audit: straight, bent, and curved tracks around the limit at five angles",
+          "[fab_profile_audit][item392]") {
+    const double angle_deg = GENERATE(0.0, 17.0, 33.0, 45.0, 71.0);
+    const double rad = angle_deg * std::numbers::pi / 180.0;
+    const double width_um = GENERATE(89.0, 90.0, 91.0, 93.0, 96.0);
+    CAPTURE(angle_deg, width_um);
+
+    const bool below = width_um < 90.0;
+    const auto check_bridge = [&](const std::string& body, const char* kind) {
+        CAPTURE(kind);
+        const auto res = read_single_layer_gerber(body);
+        const auto er = kr::evaluate_gerber_eroded_connectivity(res, 90.0);
+        if (below) {
+            CHECK_FALSE(er.passed());
+            REQUIRE_FALSE(er.sliver_findings.empty());
+            for (const auto& sf : er.sliver_findings) {
+                CHECK(sf.code == "fragile_sliver_connection");
+                CHECK(sf.measured_width_um == Approx(width_um).margin(0.5));
+            }
+        } else {
+            CHECK(er.passed());
+            CHECK(er.sliver_findings.empty());
+            CHECK(er.eroded_islands.size() == 1);
+            CHECK(er.eroded_groups.size() == 1);
+        }
+    };
+
+    const auto check_isolated = [&](const std::string& body, const char* kind) {
+        CAPTURE(kind);
+        const auto res = read_single_layer_gerber(body);
+        const auto er = kr::evaluate_gerber_eroded_connectivity(res, 90.0);
+        if (below) {
+            CHECK_FALSE(er.passed());
+            REQUIRE(er.sliver_findings.size() == 1);
+            CHECK(er.sliver_findings[0].code == "below_min_track_width");
+            CHECK(er.sliver_findings[0].measured_width_um == Approx(width_um).margin(0.5));
+        } else {
+            CHECK(er.passed());
+            CHECK(er.sliver_findings.empty());
+        }
+    };
+
+    std::ostringstream hdr;
+    hdr << std::fixed << std::setprecision(6) << "%ADD10C,0.800000*%\n%ADD11C," << (width_um / 1000.0) << "*%\n";
+
+    // Straight track.
+    {
+        const auto p0 = rot_pt(-1.0, 0.0, rad);
+        const auto p1 = rot_pt(1.0, 0.0, rad);
+        std::ostringstream iso, br;
+        iso << hdr.str() << "D11*\nG01*\n" << gbr_xy(p0.first, p0.second) << "D02*\n"
+            << gbr_xy(p1.first, p1.second) << "D01*\n";
+        br << hdr.str() << "D10*\n" << gbr_xy(p0.first, p0.second) << "D03*\n"
+           << gbr_xy(p1.first, p1.second) << "D03*\n"
+           << "D11*\nG01*\n" << gbr_xy(p0.first, p0.second) << "D02*\n"
+           << gbr_xy(p1.first, p1.second) << "D01*\n";
+        check_isolated(iso.str(), "straight-isolated");
+        check_bridge(br.str(), "straight-bridge");
+    }
+
+    // Bent track (90-degree bend).
+    {
+        const auto p0 = rot_pt(-1.0, 0.0, rad);
+        const auto pm = rot_pt(0.0, 0.0, rad);
+        const auto p1 = rot_pt(0.0, 1.0, rad);
+        std::ostringstream iso, br;
+        iso << hdr.str() << "D11*\nG01*\n" << gbr_xy(p0.first, p0.second) << "D02*\n"
+            << gbr_xy(pm.first, pm.second) << "D01*\n" << gbr_xy(p1.first, p1.second) << "D01*\n";
+        br << hdr.str() << "D10*\n" << gbr_xy(p0.first, p0.second) << "D03*\n"
+           << gbr_xy(p1.first, p1.second) << "D03*\n"
+           << "D11*\nG01*\n" << gbr_xy(p0.first, p0.second) << "D02*\n"
+           << gbr_xy(pm.first, pm.second) << "D01*\n" << gbr_xy(p1.first, p1.second) << "D01*\n";
+        check_isolated(iso.str(), "bent-isolated");
+        check_bridge(br.str(), "bent-bridge");
+    }
+
+    // Curved track (Gerber G03 circular arc of radius 1.2 mm spanning 90 degrees).
+    {
+        const double arc_r = 1.2;
+        const auto pc = rot_pt(0.0, 0.0, rad);
+        const auto p0 = rot_pt(arc_r, 0.0, rad);
+        const auto p1 = rot_pt(0.0, arc_r, rad);
+        const std::int64_t ix = std::llround((pc.first - p0.first) * 1e6);
+        const std::int64_t iy = std::llround((pc.second - p0.second) * 1e6);
+        std::ostringstream iso, br;
+        iso << hdr.str() << "G75*\nD11*\n" << gbr_xy(p0.first, p0.second) << "D02*\nG03*\n"
+            << gbr_xy(p1.first, p1.second) << 'I' << ix << 'J' << iy << "D01*\n";
+        br << hdr.str() << "G75*\nD10*\n" << gbr_xy(p0.first, p0.second) << "D03*\n"
+           << gbr_xy(p1.first, p1.second) << "D03*\n"
+           << "D11*\n" << gbr_xy(p0.first, p0.second) << "D02*\nG03*\n"
+           << gbr_xy(p1.first, p1.second) << 'I' << ix << 'J' << iy << "D01*\n";
+        check_isolated(iso.str(), "curved-isolated");
+        check_bridge(br.str(), "curved-bridge");
+    }
+}
+
+TEST_CASE("fab_profile_audit: 4-point and 5-point stars wider and narrower than the limit",
+          "[fab_profile_audit][item392]") {
+    const double angle_deg = GENERATE(0.0, 17.0, 33.0, 45.0, 71.0);
+    const double rad = angle_deg * std::numbers::pi / 180.0;
+    const int arms = GENERATE(4, 5);
+    CAPTURE(angle_deg, arms);
+
+    const auto run_star = [&](double inner_dia_mm) {
+        std::vector<std::pair<double, double>> pts;
+        for (int i = 0; i < 2 * arms; ++i) {
+            const double r = (i % 2 == 0) ? 0.6 : 0.5 * inner_dia_mm;
+            const double a = std::numbers::pi * i / arms;
+            pts.push_back(rot_pt(r * std::cos(a), r * std::sin(a), rad));
+        }
+        return kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(gbr_region(pts)), 90.0);
+    };
+
+    for (const double wide_mm : {0.095, 0.160, 0.200}) {
+        CAPTURE(wide_mm);
+        const auto er = run_star(wide_mm);
+        CHECK(er.passed());
+        CHECK(er.sliver_findings.empty());
+        CHECK(er.eroded_islands.size() == 1);
+    }
+    for (const double narrow_mm : {0.080, 0.089}) {
+        CAPTURE(narrow_mm);
+        const auto er = run_star(narrow_mm);
+        CHECK_FALSE(er.passed());
+        REQUIRE(er.sliver_findings.size() == 1);
+        CHECK(er.sliver_findings[0].code == "below_min_track_width");
+        CHECK(er.sliver_findings[0].measured_width_um == Approx(1000.0 * narrow_mm).margin(0.5));
+    }
+}
+
+TEST_CASE("fab_profile_audit: isolated zigzag with 90-degree bends and 0.1 to 0.3 mm parts",
+          "[fab_profile_audit][item392]") {
+    const double angle_deg = GENERATE(0.0, 17.0, 33.0, 45.0, 71.0);
+    const double rad = angle_deg * std::numbers::pi / 180.0;
+    const double part_mm = GENERATE(0.10, 0.12, 0.15, 0.20, 0.30);
+    CAPTURE(angle_deg, part_mm);
+
+    const auto run_zigzag = [&](double width_mm) {
+        std::ostringstream body;
+        body << std::fixed << std::setprecision(6) << "%ADD10C," << width_mm << "*%\nD10*\nG01*\n";
+        double x = 0.0;
+        double y = 0.0;
+        const auto emit = [&](double px, double py, bool move) {
+            const auto p = rot_pt(px, py, rad);
+            body << gbr_xy(p.first, p.second) << (move ? "D02*\n" : "D01*\n");
+        };
+        emit(x, y, true);
+        for (int s = 0; s < 6; ++s) {
+            if (s % 2 == 0) x += part_mm;
+            else y += part_mm;
+            emit(x, y, false);
+        }
+        return kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(body.str()), 90.0);
+    };
+
+    const auto narrow = run_zigzag(0.080);
+    CHECK_FALSE(narrow.passed());
+    REQUIRE(narrow.sliver_findings.size() == 1);
+    CHECK(narrow.sliver_findings[0].code == "below_min_track_width");
+    CHECK(narrow.sliver_findings[0].measured_width_um == Approx(80.0).margin(0.5));
+
+    const auto at_limit = run_zigzag(0.090);
+    CHECK(at_limit.passed());
+    CHECK(at_limit.sliver_findings.empty());
+}
+
+TEST_CASE("fab_profile_audit: narrow branch on a wide pad compares narrow length with width",
+          "[fab_profile_audit][item392]") {
+    const double angle_deg = GENERATE(0.0, 17.0, 33.0, 45.0, 71.0);
+    const double rad = angle_deg * std::numbers::pi / 180.0;
+    CAPTURE(angle_deg);
+
+    // Square-ended branch (G36) on a 1.0 x 1.0 mm wide pad.
+    const auto run_rect_branch = [&](double width_um, double length_um) {
+        const double hw = 0.5 * width_um / 1000.0;
+        const double len = length_um / 1000.0;
+        std::vector<std::pair<double, double>> pts = {
+            rot_pt(-1.0, -0.5, rad),
+            rot_pt(0.0, -0.5, rad),
+            rot_pt(0.0, -hw, rad),
+            rot_pt(len, -hw, rad),
+            rot_pt(len, hw, rad),
+            rot_pt(0.0, hw, rad),
+            rot_pt(0.0, 0.5, rad),
+            rot_pt(-1.0, 0.5, rad),
+        };
+        return kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(gbr_region(pts)), 90.0);
+    };
+
+    // Round-capped Gerber track branch on a 1.0 x 1.0 mm wide pad.
+    // The track starts inside the pad and ends at x = (length_um - width_um/2), so the copper extends by length_um.
+    const auto run_round_branch = [&](double width_um, double length_um) {
+        std::vector<std::pair<double, double>> pad = {
+            rot_pt(-1.0, -0.5, rad),
+            rot_pt(0.0, -0.5, rad),
+            rot_pt(0.0, 0.5, rad),
+            rot_pt(-1.0, 0.5, rad),
+        };
+        const auto p0 = rot_pt(-0.5, 0.0, rad);
+        const auto p1 = rot_pt((length_um - 0.5 * width_um) / 1000.0, 0.0, rad);
+        std::ostringstream body;
+        body << std::fixed << std::setprecision(6) << "%ADD11C," << (width_um / 1000.0) << "*%\n"
+             << gbr_region(pad)
+             << "D11*\nG01*\n" << gbr_xy(p0.first, p0.second) << "D02*\n"
+             << gbr_xy(p1.first, p1.second) << "D01*\n";
+        return kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(body.str()), 90.0);
+    };
+
+    for (const double w_um : {60.0, 80.0}) {
+        CAPTURE(w_um);
+        // Just below width: no finding.
+        CHECK(run_rect_branch(w_um, w_um - 2.0).passed());
+        CHECK(run_round_branch(w_um, w_um - 2.0).passed());
+        // Equal to width: no finding.
+        CHECK(run_rect_branch(w_um, w_um).passed());
+        CHECK(run_round_branch(w_um, w_um).passed());
+        // Just above width: finding with accurate width.
+        for (const auto& er : {run_rect_branch(w_um, w_um + 2.0), run_round_branch(w_um, w_um + 2.0)}) {
+            CHECK_FALSE(er.passed());
+            REQUIRE(er.sliver_findings.size() == 1);
+            CHECK(er.sliver_findings[0].code == "fragile_sliver_connection");
+            CHECK(er.sliver_findings[0].measured_width_um == Approx(w_um).margin(0.5));
+        }
+    }
+
+    // A branch at the limit gives no finding regardless of length.
+    CHECK(run_rect_branch(90.0, 400.0).passed());
+    CHECK(run_round_branch(90.0, 400.0).passed());
+
+    // Bent 60 um narrow branch (two 50 um legs with a 90-degree bend, narrow length > 60 um) on a wide pad.
+    {
+        std::vector<std::pair<double, double>> pad = {
+            rot_pt(-1.0, -0.5, rad),
+            rot_pt(0.0, -0.5, rad),
+            rot_pt(0.0, 0.5, rad),
+            rot_pt(-1.0, 0.5, rad),
+        };
+        const auto p0 = rot_pt(-0.5, 0.0, rad);
+        const auto p1 = rot_pt(0.060, 0.0, rad);
+        const auto p2 = rot_pt(0.060, 0.060, rad);
+        std::ostringstream body;
+        body << "%ADD11C,0.060000*%\n" << gbr_region(pad)
+             << "D11*\nG01*\n" << gbr_xy(p0.first, p0.second) << "D02*\n"
+             << gbr_xy(p1.first, p1.second) << "D01*\n"
+             << gbr_xy(p2.first, p2.second) << "D01*\n";
+        const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(body.str()), 90.0);
+        CHECK_FALSE(er.passed());
+        REQUIRE(er.sliver_findings.size() == 1);
+        CHECK(er.sliver_findings[0].code == "fragile_sliver_connection");
+        CHECK(er.sliver_findings[0].measured_width_um == Approx(60.0).margin(0.5));
+    }
+
+    // Curved 60 um narrow branch (90-degree arc of radius 0.30 mm, narrow length > 60 um) on a wide pad.
+    {
+        std::vector<std::pair<double, double>> pad = {
+            rot_pt(-1.0, -0.5, rad),
+            rot_pt(0.0, -0.5, rad),
+            rot_pt(0.0, 0.5, rad),
+            rot_pt(-1.0, 0.5, rad),
+        };
+        const auto pc = rot_pt(0.0, 0.30, rad);
+        const auto p0 = rot_pt(0.0, 0.0, rad);
+        const auto p1 = rot_pt(0.30, 0.30, rad);
+        const std::int64_t ix = std::llround((pc.first - p0.first) * 1e6);
+        const std::int64_t iy = std::llround((pc.second - p0.second) * 1e6);
+        std::ostringstream body;
+        body << "%ADD11C,0.060000*%\nG75*\n" << gbr_region(pad)
+             << "D11*\n" << gbr_xy(p0.first, p0.second) << "D02*\nG03*\n"
+             << gbr_xy(p1.first, p1.second) << 'I' << ix << 'J' << iy << "D01*\n";
+        const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(body.str()), 90.0);
+        CHECK_FALSE(er.passed());
+        REQUIRE(er.sliver_findings.size() == 1);
+        CHECK(er.sliver_findings[0].code == "fragile_sliver_connection");
+        CHECK(er.sliver_findings[0].measured_width_um == Approx(60.0).margin(0.5));
+    }
+}
+
+TEST_CASE("fab_profile_audit: teardrop and pointed pour corners give no finding",
+          "[fab_profile_audit][item392]") {
+    const double angle_deg = GENERATE(0.0, 17.0, 33.0, 45.0, 71.0);
+    const double rad = angle_deg * std::numbers::pi / 180.0;
+    CAPTURE(angle_deg);
+
+    // 1) Teardrop shape: circle pad (diameter 0.8 mm) with two tangent sides meeting at a sharp point.
+    {
+        const double r = 0.4;
+        const double tip_x = 1.2;
+        const double alpha = std::acos(r / tip_x);
+        std::vector<std::pair<double, double>> pts;
+        pts.push_back(rot_pt(tip_x, 0.0, rad));
+        constexpr int kSteps = 32;
+        for (int i = 0; i <= kSteps; ++i) {
+            const double a = alpha + (2.0 * std::numbers::pi - 2.0 * alpha) * (static_cast<double>(i) / kSteps);
+            pts.push_back(rot_pt(r * std::cos(a), r * std::sin(a), rad));
+        }
+        const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(gbr_region(pts)), 90.0);
+        CHECK(er.passed());
+        CHECK(er.sliver_findings.empty());
+    }
+
+    // 2) Wide pad with a teardrop tapering into a 100 um track (at/above 90 um limit).
+    {
+        const double r = 0.4;
+        const auto p0 = rot_pt(0.0, 0.0, rad);
+        const auto p1 = rot_pt(1.6, 0.0, rad);
+        std::vector<std::pair<double, double>> fillet = {
+            rot_pt(0.0, -r, rad),
+            rot_pt(0.9, -0.05, rad),
+            rot_pt(0.9, 0.05, rad),
+            rot_pt(0.0, r, rad),
+        };
+        std::ostringstream body;
+        body << "%ADD10C,0.800000*%\n%ADD11C,0.100000*%\n"
+             << "D10*\n" << gbr_xy(p0.first, p0.second) << "D03*\n"
+             << gbr_region(fillet)
+             << "D11*\nG01*\n" << gbr_xy(p0.first, p0.second) << "D02*\n"
+             << gbr_xy(p1.first, p1.second) << "D01*\n";
+        const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(body.str()), 90.0);
+        CHECK(er.passed());
+        CHECK(er.sliver_findings.empty());
+    }
+
+    // 3) Pour with pointed corners (15 deg, 30 deg, 45 deg, 90 deg).
+    for (const double tip_deg : {15.0, 30.0, 45.0, 90.0}) {
+        CAPTURE(tip_deg);
+        const double half_rad = 0.5 * tip_deg * std::numbers::pi / 180.0;
+        const double base_y = 0.5;
+        const double tip_x = base_y / std::tan(half_rad);
+        std::vector<std::pair<double, double>> pour = {
+            rot_pt(-1.0, -base_y, rad),
+            rot_pt(0.0, -base_y, rad),
+            rot_pt(tip_x, 0.0, rad),
+            rot_pt(0.0, base_y, rad),
+            rot_pt(-1.0, base_y, rad),
+        };
+        const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(gbr_region(pour)), 90.0);
+        CHECK(er.passed());
+        CHECK(er.sliver_findings.empty());
+    }
+
+    // 4) Triangle wide enough in the middle: point gives no finding.
+    {
+        std::vector<std::pair<double, double>> tri = {
+            rot_pt(0.0, 0.0, rad),
+            rot_pt(1.5, 0.0, rad),
+            rot_pt(0.0, 0.4, rad),
+        };
+        const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(gbr_region(tri)), 90.0);
+        CHECK(er.passed());
+        CHECK(er.sliver_findings.empty());
+    }
 }

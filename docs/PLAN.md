@@ -3130,7 +3130,7 @@ item's work can be done on a cloud machine.
 | 389 | Give the board fact tool the correct layers, footprints, arcs and pad shapes | CI | tools/board_fact_verify.py, tests | 375 | done 2026-12-24 |
 | 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | done 2026-12-25 |
 | 391 | Apply hole spacing without a net condition before final verification | CI, PC | dru_rules, router_grid, router_search, verify, tests | 358 | open |
-| 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | open |
+| 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | done 2026-12-25 |
 | 393 | Check that CI runs each Python test file and its live KiCad cases | CI | CMake, CI workflows, tests/python |  | done 2026-12-25 |
 | 394 | Read pad layers and curved copper correctly without SWIG | CI | tools/kicad_noswig.py, tests |  | done 2026-12-25 |
 | 395 | Do not let `--route-tidy` leave dangling tracks | CI, PC | router_cleanup, tests | 361 | open |
@@ -3638,7 +3638,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 391 -->
     - **391** Apply hole spacing without a net condition before final verification (follows 358).
     <!-- 392 -->
-    - **392** Correct the narrow bridge check of the Gerber audit (follows 373).
     <!-- 393 -->
     <!-- 394 -->
     <!-- 395 -->
@@ -4155,7 +4154,6 @@ flowchart LR
     %% 391
     i391["391 Apply hole spacing without a net condition before final verification"]
     %% 392
-    i392["392 Correct the narrow bridge check of the Gerber audit"]
     %% 393
     %% 394
     %% 395
@@ -19370,7 +19368,9 @@ Item 336 covers generic pin-proximity rules for crystals, protection parts, term
 
 ### 392. Correct the narrow bridge check of the Gerber audit
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** `src/fab_profile_audit.cpp` now tests erosion survival and leaf adjacency with exact continuous branch-and-bound distance checks at `0.5 * (min_track_width - 0.4 um)`, measures split bridges with the tangent-circle method of item 373, detects narrow dead-end branches whose narrow length exceeds their width without reporting points of triangles, stars, teardrops or pointed pour corners, and recognizes short constant-width parallel legs in `island_width()` for 80 um zigzags. Synthetic C++ tests (`[item392]`) and Python package tests (`tests/python/test_fab_output_check.py`) cover tracks, stars, zigzags, branches, teardrops and pours. On all 29 plotted KiCad 10.0.9 boards ([bench/sweeps/2026-12-25_item392-gerber-narrow-bridge/README.md](../bench/sweeps/2026-12-25_item392-gerber-narrow-bridge/README.md)), 25 boards are unchanged, `video` moves from fail (28 false slivers, 2 false eroded opens) to pass (0 slivers, 0 opens), `orangecrab_ext_pll` removes 1 false eroded open, `rp2350_fpga_eensy_prePlane` drops from 4,188 slivers and 74 eroded opens to 73 real slivers and 51 opens, and `fb_t2q_human` keeps its 1 real 45.2 um pad pinch. Every clean routed package passes `tools/fab_output_check.py`. Default routing does not change.
 
 **Why.** `fragile_sliver_connection` gives false findings for bent or rotated tracks that are up to 6 um wider than the limit, and `tools/fab_output_check.py` then rejects a good package. A narrow track that ends without a second wide place gives no finding. The check also gives false findings for a wide pointed island, for example a star with 5 points and a circle of 200 um in its middle, at some angles. The width check of item 373 gives no finding for an isolated zigzag of 80 um with bends of 90 degrees and parts of 0.15 mm or shorter.
 
