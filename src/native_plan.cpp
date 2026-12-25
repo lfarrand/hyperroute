@@ -742,6 +742,10 @@ void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const
         if (spec.tolerance_mm) g.tolerance_um = um(*spec.tolerance_mm);
         g.target_delay_ps = spec.target_ps;
         g.tolerance_ps = spec.tolerance_ps;
+        g.driver_pin = spec.driver;
+        g.receiver_pins = spec.receivers;
+        if (spec.max_diff_mm) g.max_diff_um = um(*spec.max_diff_mm);
+        g.max_diff_ps = spec.max_diff_ps;
         opt.groups.push_back(std::move(g));
     }
     const auto result = match_board_lengths(pcb, &inputs.rules, opt);
@@ -749,13 +753,20 @@ void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const
     for (const auto& group : result.groups) {
         out.note += group.name + " meanders=" + std::to_string(group.total_meanders) + " ";
         if (group.members.empty()) throw std::invalid_argument("No members in group " + group.name);
+        const bool time_mode = (group.mode == LengthMatchMode::Time);
         for (const auto& m : group.members) {
             if (m.status == "unrouted" || m.status == "shortfall")
                 throw std::invalid_argument(group.name + ": " + m.name + " " + m.status);
-            const bool outside = p.time_matching
+            const bool outside = time_mode
                 ? std::abs(m.achieved_delay_ps - group.target_delay_ps) > group.tolerance_ps + 1e-6
                 : std::abs(m.achieved_length_um - group.target_length_um) > group.tolerance_um + 1e-3;
             if (outside) throw std::invalid_argument(group.name + ": " + m.name + " outside tolerance");
+        }
+        if (!group.driver_pin.empty()) {
+            const bool spread_bad = time_mode
+                ? (group.achieved_spread_ps > group.tolerance_ps + 1e-6)
+                : (group.achieved_spread_um > group.tolerance_um + 1e-3);
+            if (spread_bad) throw std::invalid_argument(group.name + ": receiver spread exceeds limit");
         }
     }
     if (!result.ok || !result.all_matched)
@@ -1158,7 +1169,8 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
                 reject(path + ".params", "Use the tolerance unit of the matching mode.");
             for (std::size_t j = 0; j < p.groups.size(); ++j) {
                 const auto& g = p.groups[j];
-                if (p.time_matching ? (g.target_mm || g.tolerance_mm) : (g.target_ps || g.tolerance_ps))
+                if (p.time_matching ? (g.target_mm || g.tolerance_mm || g.max_diff_mm)
+                                    : (g.target_ps || g.tolerance_ps || g.max_diff_ps))
                     reject(path + ".params.groups[" + std::to_string(j) + "]",
                            "Use the target and tolerance units of the matching mode.");
             }

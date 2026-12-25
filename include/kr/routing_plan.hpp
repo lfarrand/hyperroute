@@ -168,6 +168,10 @@ struct PlanLengthMatchGroupSpec {
     std::optional<double> target_ps;
     std::optional<double> tolerance_mm;
     std::optional<double> tolerance_ps;
+    std::string driver;
+    std::vector<std::string> receivers;
+    std::optional<double> max_diff_mm;
+    std::optional<double> max_diff_ps;
 
     bool operator==(const PlanLengthMatchGroupSpec&) const = default;
 };

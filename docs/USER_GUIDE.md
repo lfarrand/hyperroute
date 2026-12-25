@@ -1785,11 +1785,18 @@ routes the other nets and adds teardrops. Change the example limit to the design
   into two parts, the router refuses the shape. A small part between the turns of the shape, without a
   pad or a via, does not count. The router does not calculate the new fill, so check DRC after the refill.
 - Put `length_match` after routing and before cleanup. Each entry in `groups` needs
-  `name` and `net_patterns`. Use `target_mm` and `tolerance_mm` for length.
+  `name` and `net_patterns` (or `driver`). Use `target_mm` and `tolerance_mm` for length.
   For delay, set `time_matching` to true and use `target_ps` and `tolerance_ps`.
   Omit the target to match the longest or slowest member. Omit groups to use the
   project profiles and automatic DDR groups. An empty group or an unmet limit
   rejects the stage. The matcher cannot change a protected pair.
+  To tune the path from one driver to each receiver on a net with branches, set
+  `driver` (for example `"U1-1"`), optional `receivers` (omit to use all reachable
+  non-series pads), and `max_diff_mm` or `max_diff_ps` (in `--length-group`, use
+  `driver=...;receivers=...;max_diff=0.25mm` or `max_diff=1.5ps`). The matcher
+  follows two-pad series parts, tunes only the segments exclusive to each short
+  branch, leaves the trunk and other branches unchanged, and uses the physical
+  stackup delay model of item 312 when the limit is a time.
 - Set `via_reduce` in `cleanup_hygiene` to require the via reduction pass of the
   preceding route. Keep route cleanup on. The report rejects the request if the
   router skipped the pass. Only verification can follow teardrops.

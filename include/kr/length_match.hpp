@@ -53,6 +53,7 @@ const char* length_group_source_name(LengthGroupSource source);
 enum class LengthMatchMemberKind {
     SingleEnded,
     DiffPair,
+    PinPair,
 };
 
 const char* length_match_member_kind_name(LengthMatchMemberKind kind);
@@ -68,6 +69,14 @@ struct LengthMatchGroupSpec {
     std::optional<double> tolerance_ps;
     bool include_diff_pairs = true;
     bool trace_series_components = true;
+    // Driver-to-receiver path matching (plan item 366).
+    // When driver_pin is set (for example "U1-1" or "U1"), each path from the
+    // driver pad to each receiver pad is measured across series two-pad parts,
+    // and only exclusive segments of short branches are tuned.
+    std::string driver_pin;
+    std::vector<std::string> receiver_pins;
+    std::optional<double> max_diff_um;
+    std::optional<double> max_diff_ps;
 };
 
 struct LengthMatchOptions {
@@ -170,8 +179,10 @@ struct MeanderRunRecord {
 struct LengthMatchMemberReport {
     std::string name;
     LengthMatchMemberKind kind = LengthMatchMemberKind::SingleEnded;
+    std::string driver_pin;
+    std::string receiver_pin;
 
-    // Populated for SingleEnded; for DiffPair, leg_p and leg_n carry each leg's chain.
+    // Populated for SingleEnded and PinPair; for DiffPair, leg_p and leg_n carry each leg's chain.
     SeriesChainBreakdown chain;
     std::optional<SeriesChainBreakdown> leg_p;
     std::optional<SeriesChainBreakdown> leg_n;
@@ -196,6 +207,7 @@ struct LengthMatchGroupReport {
     std::string name;
     LengthGroupSource source = LengthGroupSource::Explicit;
     LengthMatchMode mode = LengthMatchMode::Length;
+    std::string driver_pin;
 
     double target_length_um = 0.0;
     double target_delay_ps = 0.0;
@@ -205,6 +217,8 @@ struct LengthMatchGroupReport {
     bool all_matched = true;
     double max_shortfall_um = 0.0;
     double max_shortfall_ps = 0.0;
+    double achieved_spread_um = 0.0;
+    double achieved_spread_ps = 0.0;
     int total_meanders = 0;
 
     std::vector<LengthMatchMemberReport> members;
@@ -240,7 +254,7 @@ struct LengthMatchResult {
 };
 
 // Parse one `--length-group` specification:
-//   "NAME:PAT1,PAT2[;tol=0.1mm|1.5ps][;target=25mm|150ps][;pair=PAIR_NAME][;no-series]"
+//   "NAME:PAT1,PAT2[;tol=0.1mm|1.5ps][;target=25mm|150ps][;pair=PAIR_NAME][;driver=REF-PIN][;receivers=P1,P2][;max_diff=0.5mm|5ps][;no-series]"
 // Special keywords "auto" and "profiles" return true with `out.name` set to that keyword
 // and the corresponding `LengthGroupSource`.
 bool parse_length_group_spec(std::string_view spec, LengthMatchGroupSpec& out,

@@ -3104,7 +3104,7 @@ item's work can be done on a cloud machine.
 | 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | done 2026-12-23 |
 | 364 | Permit native stages with skipped nets and existing copper | CI, PC | native_plan, routing_plan, CLI, tests | 356, 357, 363 | done 2026-12-23 |
 | 365 | Refill the zones and check them in a routing plan | CI, PC | routing_plan, native_plan, tools/kicad_roundtrip.py, tests | 364 | done 2026-12-25 |
-| 366 | Tune the length from the driver to each receiver | CI, PC | length_match, routing_plan, tests | 69, 141, 312 | open |
+| 366 | Tune the length from the driver to each receiver | CI, PC | length_match, routing_plan, tests | 69, 141, 312 | done 2026-12-25 |
 | 367 | Use return vias and solid reference planes in the search | CI, PC | router_search, router_negotiate, router_repair, diff_pair_router, tests | 140, 341 | open |
 | 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | done 2026-12-25 |
 | 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | open |
@@ -3600,7 +3600,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 364 -->
     <!-- 365 -->
     <!-- 366 -->
-    - **366** Tune the length from the driver to each receiver (follows 312).
     <!-- 367 -->
     - **367** Use return vias and solid reference planes in the search (follows 341).
     <!-- 368 -->
@@ -4063,7 +4062,6 @@ flowchart LR
     %% 364
     %% 365
     %% 366
-    i366["366 Tune the length from the driver to each receiver"]
     %% 367
     i367["367 Use return vias and solid reference planes in the search"]
     %% 368
@@ -18606,7 +18604,20 @@ The open count leaves out a skipped net, but not a skipped net with a pour, beca
 
 ### 366. Tune the length from the driver to each receiver
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**25 December 2026.** `match_board_lengths`, `--length-group`, JSON group files and the pipeline plan
+`length_match` stage now accept `driver`, optional `receivers`, and `max_diff_mm` or `max_diff_ps`.
+The matcher builds a copper graph across two-pad series parts, measures the unique path from the driver
+pad to each receiver pad, tunes only the segments exclusive to each short branch, and leaves the shared
+trunk and other branches unchanged. When the limit is a time, it uses the physical stackup microstrip,
+stripline and traversed via-barrel delay model of item 312 (with one warning on fallback). An impossible
+group, a zero-length exclusive branch, a copper loop or a disconnected receiver reports cleanly without
+corrupting copper and rolls back in `RoutingPlanRunner`. All synthetic groups (two branches, three
+branches with an unsplit shared trunk, trunk and branch series resistors, time-limit matching and
+impossible groups) passed in `tests/test_length_match.cpp` and `tests/test_routing_plan.cpp` with
+independent copper-graph walks, `verify_routes()`, `krtest::copper_connected()` and unchanged `[golden]`
+hashes (98.27% changed-line coverage across touched C++ files).
 
 **Why.** The length matcher adds all copper of a net. For a net with branches, this is not the length to one receiver.
 Item 141 checks an order and a delay for each pin pair, but it does not tune.

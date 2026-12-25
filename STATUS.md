@@ -6,17 +6,26 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 281.
+- Done: 282.
 
-- Not done: 133.
+- Not done: 132.
 
 - In progress: 29.
 
-- Open: 104.
+- Open: 103.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 366 is `done 2026-12-25`. `match_board_lengths`, `--length-group`, JSON
+length groups and the pipeline plan `length_match` stage now accept `driver`, optional `receivers`,
+and `max_diff_mm` or `max_diff_ps`. The matcher measures each copper path from the driver pad to each
+receiver pad across two-pad series parts, tunes only the exclusive segments of each short branch, and
+leaves the shared trunk and other branches unchanged. Time limits use the physical stackup delay model
+of item 312. All synthetic groups (two and three branches, series resistors, shared trunk, time limits
+and impossible groups) passed with independent copper-graph walks, zero DRC violations, full copper
+connectivity and unchanged `[golden]` hashes. Default routing does not change.
 
 **25 December 2026.** Item 392 is `done 2026-12-25`. `src/fab_profile_audit.cpp` now uses exact continuous erosion survival and adjacency checks, measures bridge width with the tangent-circle method of item 373, reports narrow branches whose narrow length exceeds their width without reporting points of triangles, stars, teardrops or pour corners, and catches isolated 80 um zigzags with 0.1 to 0.3 mm legs. On all 29 plotted KiCad 10.0.9 boards ([bench/sweeps/2026-12-25_item392-gerber-narrow-bridge/README.md](bench/sweeps/2026-12-25_item392-gerber-narrow-bridge/README.md)), 25 boards are unchanged, `video` moves from fail (28 false slivers, 2 false eroded opens) to pass (0 slivers, 0 opens), `orangecrab_ext_pll` removes 1 false eroded open, `rp2350_fpga_eensy_prePlane` drops from 4,188 slivers and 74 opens to 73 real slivers and 51 opens, and `fb_t2q_human` keeps its 1 real 45.2 um pad pinch. Default routing does not change.
 
@@ -1885,7 +1894,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 364 -->
     <!-- 365 -->
     <!-- 366 -->
-    - **366** Tune the length from the driver to each receiver (follows 312).
     <!-- 367 -->
     - **367** Use return vias and solid reference planes in the search (follows 341).
     <!-- 368 -->
