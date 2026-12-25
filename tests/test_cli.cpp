@@ -3323,6 +3323,18 @@ TEST_CASE("cli: item 174 runs native stages from a saved plan with deterministic
     CHECK_THAT(rbad.err, ContainsSubstring("Native stages cannot use"));
     CHECK(read_file(guarded_ses) == "keep ses");
     CHECK(read_file(guarded_pcb) == "keep pcb");
+
+    // Item 369: --checkpoint is accepted for a native plan and writes a verifiable checkpoint.
+    const std::string ck_ses = d.at("ckpt/routed.ses");
+    const std::string ck_pcb = d.at("ckpt/routed.kicad_pcb");
+    fs::create_directories(d.path / "ckpt");
+    const Run rck = cli({"--input", dsn_in, "--output", ck_ses, "--pcb-in", pcb_in, "--pcb-out", ck_pcb, "--plan",
+                         full_plan, "--checkpoint", "--threads", "1"});
+    INFO(rck.err);
+    CHECK(rck.code == kExitOk);
+    CHECK(read_file(ck_pcb) == pcb1_bytes);
+    CHECK(read_file(ck_ses) == ses1_bytes);
+    CHECK(fs::exists(ck_pcb + ".checkpoint.json"));
 }
 
 TEST_CASE("cli: item 72 --autoroute, --plan, --save-plan, --plan-report", "[cli][plan]") {

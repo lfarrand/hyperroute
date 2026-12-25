@@ -3107,7 +3107,7 @@ item's work can be done on a cloud machine.
 | 366 | Tune the length from the driver to each receiver | CI, PC | length_match, routing_plan, tests | 69, 141, 312 | done 2026-12-25 |
 | 367 | Use return vias and solid reference planes in the search | CI, PC | router_search, router_negotiate, router_repair, diff_pair_router, tests | 140, 341 | open |
 | 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | done 2026-12-25 |
-| 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | open |
+| 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | done 2026-12-25 |
 | 370 | Route from the board file without a DSN | CI, PC | kicad_pcb, board_input, CLI, tests | 353, 364 | open |
 | 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | open |
 | 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | done 2026-12-25 |
@@ -3601,7 +3601,6 @@ than a wave has items, take them in the order the wave lists them.
     - **367** Use return vias and solid reference planes in the search (follows 341).
     <!-- 368 -->
     <!-- 369 -->
-    - **369** Write checkpoints for a native plan (follows 364).
     <!-- 370 -->
     - **370** Route from the board file without a DSN (follows 353, 364).
 
@@ -4059,7 +4058,6 @@ flowchart LR
     i367["367 Use return vias and solid reference planes in the search"]
     %% 368
     %% 369
-    i369["369 Write checkpoints for a native plan"]
     %% 370
     i370["370 Route from the board file without a DSN"]
   end
@@ -18667,7 +18665,14 @@ A plan cannot limit where the narrow part is permitted.
 
 ### 369. Write checkpoints for a native plan
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** Native plans (`--plan` or `--autoroute` with `--pcb-in` and `--pcb-out`) now accept `--checkpoint` and `--resume FILE` (`src/native_checkpoint.hpp`, `src/native_checkpoint.cpp`, `src/routing_plan.cpp`, `src/cli.cpp`).
+
+- After each completed stage, HyperRoute writes the updated `.kicad_pcb` board atomically to `--pcb-out` and writes the version 1 state file atomically to `<pcb-out>.checkpoint.json`.
+- The state file stores the next stage index, the per-stage summaries and metrics, the cross-stage runner state, the canonical routing and plan options, and the SHA-256 digests of the checkpoint board, the `.dsn` file, the `.kicad_pcb` file, the companion `.kicad_pro` and `.kicad_dru` files, the plan JSON, and any companion inputs.
+- On `--resume FILE`, HyperRoute checks every input digest, every relevant option field, the checkpoint board digest, and the JSON schema before it executes any stage. Any mismatch or corruption causes a non-zero exit with a message that names the change and leaves output files unchanged.
+- Tests in `tests/test_native_checkpoint.cpp` and `tests/test_cli.cpp` stop after each stage of a 6-stage native plan, resume across single and multiple stops, verify byte-identical `.kicad_pcb`, `.ses`, and canonical plan reports against an uninterrupted run, check `verify_routes` and `copper_connected()`, and verify refusal for every changed input, changed option, and corrupt checkpoint.
 
 **Why.** `src/cli.cpp` refuses checkpoints for a native plan. A long job that stops loses all its work.
 

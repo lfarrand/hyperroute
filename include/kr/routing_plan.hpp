@@ -525,6 +525,7 @@ struct PlanExecutionReport {
 std::string format_plan_report_json(const PlanExecutionReport& report, bool include_timing = true);
 
 struct NativePlanInputs;
+struct NativePlanCheckpointConfig;
 
 struct RoutingPlanRunnerOptions {
     RouterOptions base_options;
@@ -532,6 +533,7 @@ struct RoutingPlanRunnerOptions {
     // deterministic routing output or canonical reports.
     std::optional<int> threads_override;
     const NativePlanInputs* native = nullptr;  // Borrowed for run().
+    const NativePlanCheckpointConfig* checkpoint = nullptr;  // Borrowed for run() (plan item 369).
     bool use_route_via_reduction = false;
     // Optional raw input board bytes and provenance labels (Plan item 115).
     std::string input_board_bytes;
