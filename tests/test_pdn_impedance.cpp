@@ -140,6 +140,8 @@ std::filesystem::path find_usbc_fixture() {
     if (std::filesystem::exists(p)) return p;
     p = "../tests/fixtures/protection_switch/usb_c.kicad_pcb";
     if (std::filesystem::exists(p)) return p;
+    p = std::filesystem::path(__FILE__).parent_path() / "fixtures/protection_switch/usb_c.kicad_pcb";
+    if (std::filesystem::exists(p)) return p;
     return {};
 }
 

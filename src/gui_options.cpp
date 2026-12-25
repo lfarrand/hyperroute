@@ -388,9 +388,6 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("repair_bar_locked", "--repair-bar-locked", "Bar Locked Nets In Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv()
             .desc("Keep repair searches from crossing nets already relocated in the same repair step."));
-    add(SpecBuilder("shove", "--shove", "Local Track Shove", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
-            .adv()
-            .desc("Try moving up to two blocking tracks within remaining repair budget to close opens."));
     add(SpecBuilder("conflict_repair", "--conflict-repair", "Joint SAT Conflict Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Run joint multi-net conflict-zone repair on 5 to 20 nets after cleanup."));
     add(SpecBuilder("no_cleanup", "--no-cleanup", "Skip Cleanup & Pull-Tight", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
@@ -893,6 +890,9 @@ std::vector<GuiOptionSpec> build_catalog() {
             .filter("JSON (*.json)")
             .hint("layout_templates.json")
             .desc("Apply IC datasheet layout templates during --place or --floorplan."));
+    add(SpecBuilder("rule_areas", "--rule-areas", "KiCad Placement Rule Areas", C::PlacementFloorplan, "Placement Controls", T::EnumChoice)
+            .choices({"soft", "hard", "off"}, "soft")
+            .desc("Use KiCad 10 placement rule areas as soft block regions (default), hard fences, or ignore them."));
     add(SpecBuilder("place_designators", "--place-designators", "Place Reference Designators", C::PlacementFloorplan, "Placement Controls", T::EnumChoice)
             .choices({"on", "off"}, "on")
             .desc("Move visible silkscreen reference designators of moved parts to free positions: on (default) or off."));
@@ -1604,9 +1604,16 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                state.value("assembly_list").bool_val ||
                                !state.value("assembly_bom").str_val.empty() ||
                                !state.value("position_csv").str_val.empty() ||
-                               !state.value("tool_access").str_val.empty();
+                               !state.value("tool_access").str_val.empty() ||
+                               !state.value("emc_profile").str_val.empty() ||
+                               !state.value("emc_config").str_val.empty() ||
+                               !state.value("emc_json").str_val.empty() ||
+                               !state.value("emc_html").str_val.empty();
     const bool dc_mode = !state.value("dc_cases").str_val.empty();
     const bool pex_mode = !state.value("extract_pex").str_val.empty();
+    const bool sch_mode = !state.value("sch_create").str_val.empty() ||
+                          !state.value("sch_edit").str_val.empty() ||
+                          !state.value("sch_sync").str_val.empty();
     if (!pex_mode && (state.is_modified("pex_fmax_mhz") || !state.value("pex_nets").list_val.empty() ||
                       state.is_modified("pex_reduce_r_ohm") || state.is_modified("pex_reduce_tau_ps") ||
                       state.value("pex_no_coupling").bool_val)) {
@@ -1635,7 +1642,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !live_board_mode &&
-        !gerber_mode && !gen_footprint_mode && !match_mode && !save_plan_only) {
+        !gerber_mode && !gen_footprint_mode && !sch_mode && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {

@@ -34,7 +34,7 @@ It includes its KiCad 10 board (`.kicad_pcb`), its project rules (`.kicad_pro`),
 | --- | --- | --- | --- | --- | --- |
 | Simple board | `examples/tutorial/01_simple_board` | `simple_board.kicad_pcb`, `simple_board.kicad_pro`, `simple_board.dsn` | `7` | `0` | `fbbf89ff7799f8fca3b40c38c3185504a4721d20ac6e9d70180771a6daf22127` |
 | Two-layer bus | `examples/tutorial/02_two_layer_bus` | `two_layer_bus.kicad_pcb`, `two_layer_bus.kicad_pro`, `two_layer_bus.kicad_dru`, `two_layer_bus.dsn` | `10` | `0` | `2c29119afbbd495e93f63ee51582f48ec782bcb40cdf75acb4fb2012a771bec8` |
-| Array escape | `examples/tutorial/03_array_escape` | `array_escape.kicad_pcb`, `array_escape.kicad_pro`, `array_escape.dsn` | `9` | `1` | `1899168ce8a405eedb34e0ac17924b8585c8de0e321a6181b6aff2d175a27f19` |
+| Array escape | `examples/tutorial/03_array_escape` | `array_escape.kicad_pcb`, `array_escape.kicad_pro`, `array_escape.dsn` | `9` | `1` | `99a6567b443e71b22c7276653d376e1e45244b226dc58e6d3cf860a3fcd3cc84` |
 
 These `.ses` SHA-256 hashes apply to HyperRoute `0.1.0` (the version in `CMakeLists.txt`).
 CI routes all three examples in `tests/python/test_tutorial.py` and compares the hashes, open counts, and explanation text with this page.
@@ -284,7 +284,7 @@ Confirm these results:
 
 - Exit code is `2` (the session was written, and one connection remains open).
 - `connections` is `9` and `connections_routed` is `8` (`1` open connection).
-- The SHA-256 hash of `out/03_array_escape/array_escape.ses` matches `1899168ce8a405eedb34e0ac17924b8585c8de0e321a6181b6aff2d175a27f19`.
+- The SHA-256 hash of `out/03_array_escape/array_escape.ses` matches `99a6567b443e71b22c7276653d376e1e45244b226dc58e6d3cf860a3fcd3cc84`.
 
 ### Read the open connection cause
 

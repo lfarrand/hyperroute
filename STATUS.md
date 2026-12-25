@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 288.
+- Done: 304.
 
-- Not done: 126.
+- Not done: 110.
 
-- In progress: 29.
+- In progress: 32.
 
-- Open: 97.
+- Open: 78.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026 (Merge Train 17).** Landed 18 reviewed changes atop `6d53097a`: completed items **233** (bounded shove Kill-gate removal), **240 / 241 / 245** (free-angle open-connection study and Kill-gate closure), **248** (KiCad 10.0.9 surface-creepage comparison), **301** (region agreement `98.5%` on verification set), **320** (reloaded-board IPC copper provenance), **343** (supply-rail PDN impedance, Kill-gate relative comparison), **348** (KiCad placement rule areas as block regions), **371** (SWIG-free DSN pad corners within `0.0071 um`), **385** (four router-vs-KiCad connectivity/rule/plane faults fixed), **400** (programmatic KiCad 10 schematic authoring and sync), **401** (parametric IPC-7351 footprint generator), **403** (post-layout R/L/C parasitic extraction to SPICE), **406** (unified EMC pre-compliance risk analysis), **413** (interactive dimmed-overlay diff and local BOM/3D cross-probing), and nine KiCad 10 DRU routing, pairwise HV reach, pour-keepout, and plan-runner handover fixes. Advanced partial (`in progress`) items **316** (reproducible release binaries/zips, awaiting macOS runner dry run), **323** (manual `route-pictures.yml` workflow, awaiting post-merge `workflow_dispatch` check), and **409** (read-only local MCP server and claim verification, awaiting coding-agent A/B benchmark).
 
 **25 December 2026.** Item 369 is `done 2026-12-25`. Native plans (`--plan` or `--autoroute` with `--pcb-in` and `--pcb-out`) now support `--checkpoint` and `--resume FILE`.
 After each completed stage, HyperRoute writes the updated `.kicad_pcb` board and `<pcb-out>.checkpoint.json` atomically.
@@ -804,7 +806,7 @@ The router can route the return before the gate drive. The audit measures the ar
 loop and checks the distance to the return copper and the vias at both ends.
 
 **21 December 2026.** [PR #315](https://github.com/lfarrand/hyperroute/pull/315) completes item 129 (`done 2026-12-20`) at its Kill gate.
-`src/router_repair.cpp`, `src/cli.cpp`, `src/router.cpp`, `src/routing_plan.cpp`, and `tests/test_shove.cpp` add the opt-in transactional bounded shove pass (`--shove`, off by default).
+`src/router_repair.cpp`, `src/cli.cpp`, `src/router.cpp`, `src/routing_plan.cpp`, and the shove unit tests (removed in item 233) add the opt-in transactional bounded shove pass (`--shove`, off by default).
 The [29-board evaluation](bench/sweeps/2026-12-20_item129-bounded-shove/README.md) (`PC in use`, ordinary pages, KiCad `10.0.9`) routed `6,745/7,523` connections against `6,745/7,523` by default (`+0` net, `0` losses, `0/29` new DRC violations, `70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions, `29/29` byte-identical `.ses` files; `1t == 4t` verified on `interf_u` and `StickHub`).
 Because `0 < 10`, bounded shove is recorded as not kept for default routing in section 5 of `docs/PLAN.md`, and default routing did not change.
 
@@ -1667,7 +1669,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95, 231).
     <!-- 233 -->
-    - **233** Test bounded shove with its own budget on the large boards (follows 231).
     <!-- 234 -->
     - **234** Repeat the pad-access audit on the large boards (follows 231).
     <!-- 235 -->
@@ -1701,7 +1702,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
-    - **301** Increase region agreement with the designer's groups to 90% (follows 96).
     <!-- 302 -->
     - **302** Apply floorplan part rules as forces in the placer.
     <!-- 303 -->
@@ -1723,7 +1723,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 314 -->
     <!-- 315 -->
     <!-- 316 -->
-    - **316** Make the release binaries reproducible (follows 137).
+    - **316** Make the release binaries reproducible (in progress; follows 137).
     <!-- 317 -->
     - **317** Add Linux aarch64 to the golden-session matrix (in progress).
 
@@ -1731,21 +1731,17 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 238 -->
     <!-- 239 -->
     <!-- 240 -->
-    - **240** Measure how many open connections a free-angle path can close (follows 227, 239).
     <!-- 241 -->
-    - **241** Try free-angle repair for one open connection in a bounded window (follows 240).
     <!-- 242 -->
     <!-- 243 -->
     - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->
     <!-- 245 -->
-    - **245** Give the nets of a two-layer bus a crossing order before detailed routing (follows 131, 240).
 
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
     <!-- 247 -->
     <!-- 248 -->
-    - **248** Compare the surface distance check with KiCad on fixtures at each limit (follows 247).
     <!-- 249 -->
     - **249** Use the surface distance check when the router accepts a path (follows 247).
     <!-- 250 -->
@@ -1827,24 +1823,22 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 319 -->
     - **319** Count paths that a half-cell shift of the grid makes possible (follows 240).
     <!-- 320 -->
-    - **320** Identify copper from a previous job after a board reload (follows 276).
 
 29. **Wave 29.** Phase AP, board comparison.
     <!-- 321 -->
     - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 322 -->
     <!-- 323 -->
-    - **323** Make before and after pictures when a pull request changes a route (follows 321).
+    - **323** Make before and after pictures when a pull request changes a route (in progress; follows 321).
 
 30. **Wave 30.** Phase AQ, inputs of the DC load check. No open items.
     <!-- 324 -->
     <!-- 325 -->
 
-31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
+31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting. No open items.
     <!-- 326 -->
     <!-- 327 -->
     <!-- 371 -->
-    - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
 
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin. No open items.
@@ -1883,12 +1877,10 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 339 -->
     - **339** Add a cost for long parallel runs to the search (follows 338).
     <!-- 343 -->
-    - **343** Report the impedance of each supply rail from the placed capacitors (follows 205, 328, 342).
     <!-- 345 -->
     - **345** Check part heights against height limits (follows 264).
     <!-- 347 -->
     <!-- 348 -->
-    - **348** Use KiCad placement rule areas as block regions (follows 346).
     <!-- 350 -->
     - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
 
@@ -1932,7 +1924,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 384 -->
     - **384** Correct seven faults in the board readers and the DSN export (in progress; follows 133).
     <!-- 385 -->
-    - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
     <!-- 386 -->
     <!-- 387 -->
 
@@ -1960,19 +1951,15 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 44. **Wave 44.** Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals.
     <!-- 400 -->
-    - **400** Author and edit KiCad schematics programmatically with board sync (follows 310).
     <!-- 401 -->
-    - **401** Generate parametric IPC-7351 component footprints verified against KiCad DRC (follows 377).
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
     <!-- 403 -->
-    - **403** Extract post-layout parasitic R, L and C networks to SPICE subcircuits (follows 312).
     <!-- 404 -->
     - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (follows 206, 210, 404).
     <!-- 406 -->
-    - **406** Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 (follows 338, 340, 341, 344).
     <!-- 407 -->
     - **407** Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (follows 343, 403, 404).
     <!-- 408 -->
@@ -1980,7 +1967,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 45. **Wave 45.** Phase BD, BoardRepo local query, review and inspection ideas.
     <!-- 409 -->
-    - **409** Read-only local MCP server, bounded design queries and claim verification (follows 277).
+    - **409** Read-only local MCP server, bounded design queries and claim verification (in progress; follows 277).
     <!-- 410 -->
     - **410** Compare hardware-to-firmware interfaces across revisions and assembly variants (follows 277).
     <!-- 411 -->
@@ -1988,7 +1975,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 412 -->
     - **412** Stable semantic review anchors and stale-decision detection across revisions (follows 277, 398).
     <!-- 413 -->
-    - **413** Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing (follows 321, 378).
     <!-- 414 -->
     - **414** User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC (follows 263, 277, 329, 373).
 

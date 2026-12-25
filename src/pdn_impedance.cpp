@@ -1031,11 +1031,17 @@ PdnResonancePeak classify_antiresonance(const PdnPinNetwork& net,
     }
     std::sort(ind_branches.begin(), ind_branches.end(),
               [](const BranchSusceptance& a, const BranchSusceptance& b) {
-                  return std::abs(a.b_siemens) > std::abs(b.b_siemens);
+                  const double aa = std::abs(a.b_siemens);
+                  const double bb = std::abs(b.b_siemens);
+                  if (aa != bb) return aa > bb;
+                  return a.label < b.label;
               });
     std::sort(cap_branches.begin(), cap_branches.end(),
               [](const BranchSusceptance& a, const BranchSusceptance& b) {
-                  return std::abs(a.b_siemens) > std::abs(b.b_siemens);
+                  const double aa = std::abs(a.b_siemens);
+                  const double bb = std::abs(b.b_siemens);
+                  if (aa != bb) return aa > bb;
+                  return a.label < b.label;
               });
 
     bool dom_vrm = false;

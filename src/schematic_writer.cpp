@@ -2857,7 +2857,7 @@ struct SheetInstanceWork {
 
 }  // namespace
 
-SchematicNetlist extract_schematic_netlist_memory(
+ExtractedSchematicNetlist extract_schematic_netlist_memory(
     const std::string& root_file_name,
     const std::map<std::string, std::string>& sheet_texts) {
     const std::string root_rel = normalize_rel_path(root_file_name);
@@ -2866,7 +2866,7 @@ SchematicNetlist extract_schematic_netlist_memory(
         throw std::invalid_argument("root schematic not found: " + root_rel);
     }
 
-    SchematicNetlist out;
+    ExtractedSchematicNetlist out;
     out.root_file = root_rel;
     out.root_sha256 = input_sha256(root_it->second);
 
@@ -3285,7 +3285,7 @@ SchematicNetlist extract_schematic_netlist_memory(
     return out;
 }
 
-SchematicNetlist extract_schematic_netlist_file(const std::string& root_sch_path) {
+ExtractedSchematicNetlist extract_schematic_netlist_file(const std::string& root_sch_path) {
     const fs::path root_p(root_sch_path);
     const fs::path root_dir = root_p.has_parent_path() ? root_p.parent_path() : fs::path(".");
     const std::string root_name = root_p.filename().string();
@@ -3324,7 +3324,7 @@ SchematicNetlist extract_schematic_netlist_file(const std::string& root_sch_path
 // Forward synchronization: .kicad_sch -> .kicad_pcb
 // ---------------------------------------------------------------------------
 
-BoardSyncReport sync_schematic_to_pcb(const SchematicNetlist& netlist,
+BoardSyncReport sync_schematic_to_pcb(const ExtractedSchematicNetlist& netlist,
                                       const KiCadPcb& pcb,
                                       const BoardSyncOptions& options) {
     BoardSyncReport rep;
@@ -3819,7 +3819,7 @@ BoardSyncReport sync_schematic_to_pcb(const SchematicNetlist& netlist,
 BoardSyncReport sync_pcb_to_schematic(const KiCadPcb& pcb,
                                       const std::string& root_sch_path,
                                       const std::string& output_dir) {
-    const SchematicNetlist netlist = extract_schematic_netlist_file(root_sch_path);
+    const ExtractedSchematicNetlist netlist = extract_schematic_netlist_file(root_sch_path);
 
     BoardSyncReport rep;
     rep.direction = "backward";
