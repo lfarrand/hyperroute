@@ -12,6 +12,7 @@ add_executable(kr_tests
   test_altium_reader.cpp
   test_gerber_reader.cpp
   test_kicad_pcb.cpp
+  test_schematic_writer.cpp
   test_copperhead.cpp
   test_copperhead_parity.cpp
   test_dru_rules.cpp
@@ -386,6 +387,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 260: swap change record, inverse revert, (was_is ...), and live KiCad 10.0.9 netlist parity.
   add_test(NAME python_swap_change_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_swap_change_record.py)
   set_tests_properties(python_swap_change_record PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 400: programmatic KiCad 10 schematic authoring, lossless editing, and board sync.
+  add_test(NAME python_schematic_writer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_schematic_writer.py)
+  set_tests_properties(python_schematic_writer PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
   add_test(NAME python_floorplan_signals COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_floorplan_signals.py)
   set_tests_properties(python_floorplan_signals PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

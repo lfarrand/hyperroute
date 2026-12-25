@@ -4922,3 +4922,47 @@ If a live import drops routed copper or changes a net assignment, stop and file 
    - zero unexpected unconnected pins compared with `out/allegro.json`;
    - zero changed net names or component placements.
 9. Save the Allegro version string, `specctra_in` log, DRC report, and input/output hashes to file live verification evidence for Plan Item 313.
+
+## Create and edit KiCad schematics with board sync
+
+HyperRoute can create deterministic KiCad 10 `.kicad_sch` files from JSON, apply repeatable lossless edits to existing schematics, and synchronize changes between `.kicad_sch` and `.kicad_pcb` (plan item 400).
+
+### Create a schematic project
+
+Write a `schema_version = 1` JSON specification with `project_name`, `root_sheet`, and optional `child_sheets` and `lib_symbols`. Each sheet accepts `symbols`, `wires`, `buses`, `bus_entries`, `junctions`, `no_connects`, `labels`, `global_labels`, `hierarchical_labels`, and `sub_sheets` with hierarchical sheet pins. Built-in library definitions cover `Device:R`, `Device:C`, `Device:L`, `Device:D`, `Connector_Generic:Conn_01x02`, `Connector_Generic:Conn_01x04`, `power:PWR_FLAG`, and `power:<RAIL>`.
+
+```sh
+hyperroute --sch-create spec.json --sch-out out_dir --report create.json
+```
+
+All generated UUIDs use deterministic RFC-4122 UUIDv5 keys. Repeated runs with the same specification produce byte-identical `.kicad_sch` files.
+
+### Edit existing schematics
+
+Use `--sch-edit` with `--sch-in` to add, update, or remove symbols, wires, junctions, buses, bus entries, no-connect flags, labels, or hierarchical sheets. Use `rename_nets` to rename matching local labels, global labels, hierarchical labels, and sheet pins in place.
+
+```sh
+hyperroute --sch-in out_dir/filter.kicad_sch --sch-edit edit.json --sch-out edited_dir --report edit.json
+```
+
+HyperRoute patches only the changed S-expression byte spans. Untouched UUIDs, coordinates, and formatting stay unchanged byte for byte.
+
+### Synchronize schematics and boards
+
+Forward sync extracts the hierarchical schematic netlist and updates `--pcb-in` into `--pcb-out`:
+
+```sh
+hyperroute --sch-in edited_dir/filter.kicad_sch --pcb-in board.kicad_pcb \
+  --sch-sync forward --pcb-out synced.kicad_pcb --report sync.json
+```
+
+Forward sync updates footprint references, values, footprint metadata, pad-to-net assignments, and renamed net names on existing tracks, arcs, vias, and zones. Existing footprint placement and copper coordinates stay unchanged. New components are placed at deterministic collision-free coordinates.
+
+Backward sync reads footprint reference, value, footprint, and renamed net changes from `--pcb-in` and patches the schematic files in place (or into `--sch-out`):
+
+```sh
+hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb \
+  --sch-sync backward --sch-out back_dir --report sync_back.json
+```
+
+Both sync directions write a `schema_version = 1` JSON report listing `added_nets`, `removed_nets`, `renamed_nets`, `modified_nets`, `added_footprints`, `removed_footprints`, `modified_footprints`, `preserved_footprints`, `preserved_copper_items`, and `copper_nets_updated`.

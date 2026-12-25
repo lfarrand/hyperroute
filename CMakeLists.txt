@@ -42,6 +42,7 @@ add_library(kr_core STATIC
   src/via_protection.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
+  src/schematic_writer.cpp
   src/dru_rules.cpp
   src/operating_power.cpp
   src/placement_io.cpp
