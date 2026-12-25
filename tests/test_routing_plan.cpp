@@ -3641,6 +3641,7 @@ TEST_CASE("The report has each violation of a pair one time after a second try",
     for (const int layer : {0, 1}) {
         Keepout ko;
         ko.layer = layer;
+        ko.source = Keepout::Source::RuleArea;
         ko.shape = Shape::polygon({{6000, 0}, {8000, 0}, {8000, -8000}, {6000, -8000}});
         b.board.keepouts.push_back(ko);
     }

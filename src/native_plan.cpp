@@ -696,11 +696,11 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
     out.pairs = done.pairs;
     for (auto& [pair, v] : done.violations) out.violations.push_back(std::move(v));
     auto sort_pairs = [&] {
-        std::sort(done.pairs.begin(), done.pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+        std::sort(out.pairs.begin(), out.pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
     };
     auto failures = [&] {
         std::string text;
-        for (const auto& pair : done.pairs)
+        for (const auto& pair : out.pairs)
             if (!pair.ok) text += (text.empty() ? "" : "; ") + pair.name + ": " + pair.reason;
         return text;
     };
