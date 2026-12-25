@@ -3242,7 +3242,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `vmin.kelvin_sense_resistance`, `SenseTapViolation`, `QuietZoneViolation`, `electrical-intent.kelvin-sense-tap` | The measured voltage or current has an error, so the regulation is not correct. |
 | `GateLoopHazard`, `copper-overlap.capacitance-exceeded`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
 | `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
-| `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via` | The return current has a long path, so there is more noise and radiation. |
+| `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via`, `si.plane-edge-proximity`, `si.board-edge-proximity`, `si.foreign-region-crossing` | The return current has a long path or enters another functional area, so there is more noise and radiation. A foreign region crossing is a review point and not an error. |
 | `si.impedance-deviation`, `impedance_out_of_band`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
 | `parallel-run.length-exceeded`, `parallel-run.coupling-exceeded`, `parallel-run.unassessed` | Two nets run together for too long or with high coupling, or the stackup data is absent for a coupling limit. |
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
@@ -3441,6 +3441,9 @@ or `status` field is an explanation and has no row.
 | [`board-probe.location`](troubleshooting/more-drc-errors.md) | A coordinate probe checks for a linked board object on one layer. | Distance in mm from the probe point to the matched object, or an explicit unavailable reason when off-board or absent. | Keep the probe inside the closed board outline and on a valid layer. |
 | [`si.impedance-deviation`](troubleshooting/more-drc-errors.md) | A controlled-impedance track deviates from its target impedance. | Calculated impedance in ohm against the target and tolerance. | Adjust the track width, spacing or stackup layer. |
 | [`si.return-via-proximity`](troubleshooting/more-drc-errors.md) | A signal layer transition has no return via within the distance limit. | Distance in mm to the nearest return via on the matching reference net. | Add a return via near the signal transition. |
+| [`si.plane-edge-proximity`](troubleshooting/more-drc-errors.md) | A fast signal runs near the edge of its reference copper or beside a slot in it. | Track length below the limit and minimum edge distance in mm and multiples of dielectric height `H` against the limit (default `3 H`; Sierra Circuits 2020 also advises `3 W` of reference plane on each side). | Move the fast track farther inside the reference plane, or extend the reference fill. |
+| [`si.board-edge-proximity`](troubleshooting/more-drc-errors.md) | A fast signal runs near the board edge or a board cutout on `Edge.Cuts`. | Track length below the limit and minimum edge distance in mm and multiples of dielectric height `H` against the limit (default `3 H`). | Move the fast track away from the board edge or cutout. |
+| [`si.foreign-region-crossing`](troubleshooting/more-drc-errors.md) | A signal runs inside an inferred functional region of a different kind without a pin in that region. This crossing is a review point and not an error. | Track length in mm inside the foreign region polygon. | Review the return current path. If the circuit is sensitive to noise, route the track outside the foreign region. |
 | [`parallel-run.length-exceeded`](troubleshooting/more-drc-errors.md) | Two nets run in parallel for more than a declared class or plan length limit. | Total unshielded parallel length in mm within the rule gap, across segments, arcs and adjacent layers without a plane between them. | Increase the gap between the two nets, shorten the parallel run or add a reference plane between the layers. |
 | [`parallel-run.coupling-exceeded`](troubleshooting/more-drc-errors.md) | Estimated backward coupling between two nets exceeds the declared plan limit. | Saturated backward coupling coefficient `Kb = 0.25 * (kC + kL)` from the 2D quasi-TEM electrostatic model against the limit. | Increase the gap, move the traces closer to a reference plane or place a reference plane between adjacent layers. |
 | [`parallel-run.unassessed`](troubleshooting/rule-not-supported.md) | The check cannot evaluate a declared backward-coupling limit. | Stackup dielectric thickness, permittivity, copper thickness and reference plane presence. | Add complete stackup data and reference plane fills to the board, then run the audit again. |
@@ -3929,6 +3932,42 @@ This also applies to an empty zone with no saved fill polygons.
 The audit cannot confirm the date of a saved fill. After routing or a repair, refill the zones and save again.
 Open contours, copper graphics, custom pads, some layer-specific pad and via shapes, and grids above 250000 layer cells
 can also prevent measurement. Read `issue` for the cause.
+
+### Check fast signals near edges and foreign region crossings
+
+Use a native board with a copper stackup and saved zone fills:
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-json audit.json --report-html audit.html
+```
+
+Set `--plane-edge-h N` or `--board-edge-h N` to change the distance limit in multiples
+of dielectric height `H` above the reference plane (default `3`; set `0` to turn off
+the check). Both options start the read-only board audit.
+
+Read `signal_boundaries` in `--audit-json` or **Fast signals near edges and foreign
+region crossings** in `--report-html`:
+
+- **Plane edge (`si.plane-edge-proximity`).** For each fast net (clock, high-speed or
+  differential pair), the audit measures the distance from the track edge to the
+  boundary of its reference copper, including interior slots. It ignores internal
+  keyhole bridges and the net's own touching via antipads. It reports the length below
+  the limit in mm and in units of `H`, the minimum distance in mm, `H` and track widths
+  `W`, and the cited limit source (TI SCAA082A / SZZA009; Sierra Circuits 2020 also
+  advises `3 W` of reference plane on each side). If the stackup omits dielectric
+  height `H`, the check reports `not_run` or `partial` and does not guess a value.
+- **Board edge (`si.board-edge-proximity`).** For each fast net, the audit measures the
+  distance from the track edge to `Edge.Cuts` (outer outline and cutouts) against the
+  limit in units of `H` above the nearest adjacent reference plane.
+- **Foreign region crossing (`si.foreign-region-crossing`).** The audit reads explicit
+  designer regions (`floorplan`, `kicad_group` or schematic `sheet`) of concrete kind
+  (`power`, `digital` or `analog_rf`) and builds each region's convex footprint hull.
+  Tier-4 netlist-clustered regions are excluded by default until plan item 301 raises
+  their agreement with designer groups. For each signal net, the audit measures the
+  track length inside a region of a different kind and skips any net that has a pin in
+  that region. Each crossing is a review point and not an error.
+
+None of these checks adds a routing rule or changes the board verdict or exit code.
 
 ### Check limits for a net
 

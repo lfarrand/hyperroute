@@ -250,6 +250,24 @@ private:
             at(f, v.via_pos_um);
             if (v.nearest_return_via_um) judge(f, *v.nearest_return_via_um, v.max_allowed_um, "um");
         }
+        for (const auto& e : board_.signal_boundaries.edge_findings) {
+            auto& f = add(signal_edge_code_name(e.kind), "signal_boundaries", "warning", e.reason);
+            f.net = e.net_name;
+            f.layer = e.signal_layer;
+            f.other = e.kind == SignalEdgeKind::PlaneEdge ? ("reference layer " + e.reference_layer) : "Edge.Cuts";
+            net_object(f);
+            at(f, e.worst_pos_um, e.worst_edge_pos_um);
+            judge(f, e.min_distance_h, e.limit_h, "H");
+        }
+        for (const auto& r : board_.signal_boundaries.foreign_region_findings) {
+            auto& f = add(foreign_region_code_name(), "signal_boundaries", "advisory", r.reason);
+            f.net = r.net_name;
+            f.layer = r.layers.empty() ? "" : r.layers.front();
+            f.other = r.region_kind + " region " + r.region_name;
+            net_object(f);
+            at(f, r.sample_pos_um, r.sample_end_um);
+            measure(f, r.length_inside_um / 1000.0, "mm");
+        }
         for (const auto& g : si.gate_loop_hazards) {
             auto& f = add(g.finding_code, "signal_integrity", "", g.reason);
             f.net = g.gate_net;

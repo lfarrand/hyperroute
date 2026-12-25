@@ -1916,6 +1916,48 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
         w.message = r.reason;
         push_witness(std::move(w));
     }
+    for (const auto& e : board_audit.signal_boundaries.edge_findings) {
+        FindingWitness w;
+        w.rule_id = signal_edge_code_name(e.kind);
+        w.category = "signal_integrity";
+        w.severity = WitnessSeverity::Warning;
+        w.layer = e.signal_layer;
+        const std::string other_layer = (e.kind == SignalEdgeKind::PlaneEdge) ? e.reference_layer : "Edge.Cuts";
+        w.layer_span = e.signal_layer + ".." + other_layer;
+        w.layers = normalize_layer_list({e.signal_layer, other_layer}, board_copper);
+        w.location_um = e.worst_pos_um;
+        w.end_um = e.worst_edge_pos_um;
+        w.measured_value = e.min_distance_h;
+        w.limit_value = e.limit_h;
+        w.units = "H";
+        w.exceedance_q6 = quantize_q6(std::max(0.0, e.limit_h - e.min_distance_h));
+        w.net_name = e.net_name;
+        w.object_id = make_feature_object_id(
+            e.kind == SignalEdgeKind::PlaneEdge ? "plane_edge" : "board_edge",
+            e.signal_layer, e.net_name, other_layer, e.worst_pos_um, e.worst_edge_pos_um);
+        w.message = e.reason;
+        push_witness(std::move(w));
+    }
+    for (const auto& r : board_audit.signal_boundaries.foreign_region_findings) {
+        FindingWitness w;
+        w.rule_id = foreign_region_code_name();
+        w.category = "signal_integrity";
+        w.severity = WitnessSeverity::Advisory;
+        w.layers = normalize_layer_list(r.layers, board_copper);
+        w.layer = w.layers.empty() ? (r.layers.empty() ? "" : r.layers.front()) : w.layers.front();
+        w.layer_span = canonical_layer_span(w.layers, board_copper);
+        w.location_um = r.sample_pos_um;
+        w.end_um = r.sample_end_um;
+        w.measured_value = r.length_inside_um / 1000.0;
+        w.units = "mm";
+        w.exceedance_q6 = quantize_q6(r.length_inside_um / 1000.0);
+        w.net_name = r.net_name;
+        w.reference = r.region_name;
+        w.object_id = make_feature_object_id("foreign_region", w.layer, r.net_name, r.region_name,
+                                             r.sample_pos_um, r.sample_end_um);
+        w.message = r.reason;
+        push_witness(std::move(w));
+    }
 
     // 5. Decoupling findings
     if (decoupling) {

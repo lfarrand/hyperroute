@@ -57,6 +57,7 @@
 #include "kr/via_stubs.hpp"
 #include "kr/semantic_silkscreen.hpp"
 #include "kr/sense_tap.hpp"
+#include "kr/signal_boundary_audit.hpp"
 #include "kr/vmin_signoff.hpp"
 
 namespace kr {
@@ -697,6 +698,7 @@ std::string format_inside_corners_json(const InsideCornerReport& report);
 struct BoardAuditOptions {
     StackupLayerImpedanceRequest impedance_request{};
     SiAuditOptions si{};
+    SignalBoundaryAuditOptions signal_boundaries{};
     HygieneAuditOptions hygiene{};
     AntipadSliverAuditOptions antipad_sliver{};
     ParallelRunAuditOptions parallel_runs{};
@@ -751,6 +753,7 @@ struct BoardAuditReport {
     bool read_only = true;
     std::vector<StackupLayerImpedanceSummary> stackup_impedances;
     SiAuditReport si;
+    SignalBoundaryAuditReport signal_boundaries;
     HygieneAuditReport hygiene;
     SemanticSilkscreenReport semantic_silkscreen;
     AntipadSliverAuditReport antipad_sliver;

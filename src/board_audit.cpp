@@ -6400,6 +6400,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
     }
     report.si = audit_board_signal_integrity(pcb, rules, si_opt);
+    report.signal_boundaries = audit_signal_boundaries(pcb, rules, options.signal_boundaries);
     {
         const TwoLayerReturnPathMetrics tlrp = audit_two_layer_return_path(pcb, options.si.reference_nets);
         if (tlrp.applicable) {
@@ -7028,6 +7029,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "\n";
     }
     o << "  },\n";
+    o << "  \"signal_boundaries\": " << format_signal_boundary_audit_json(report.signal_boundaries) << ",\n";
 
     // Hygiene audit.
     const auto& c = report.hygiene.counts;

@@ -3079,7 +3079,7 @@ item's work can be done on a cloud machine.
 | 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | parallel_runs, board_audit, audit_report, routing_plan, tests | 71, 142 | done 2026-12-25 |
 | 339 | Add a cost for long parallel runs to the search | CI, PC | router_search, router_negotiate, routing_plan, tests | 338 | open |
 | 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | done 2026-12-25 |
-| 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | open |
+| 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | done 2026-12-25 |
 | 342 | Check the voltage and power rating of each passive part with a stated margin | CI | part_data, pin_voltage_limits, assembly_variant, audit_report, tests | 43, 204 | done 2026-12-25 |
 | 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
 | 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | done 2026-12-25 |
@@ -3561,7 +3561,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 338 -->
     <!-- 340 -->
     <!-- 341 -->
-    - **341** Report fast signals near a plane edge and signals that cross a foreign region.
     <!-- 342 -->
     <!-- 344 -->
     <!-- 346 -->
@@ -4070,7 +4069,6 @@ flowchart LR
     i339["339 Add a cost for long parallel runs to the search"]
     %% 340
     %% 341
-    i341["341 Report fast signals near a plane edge and signals that cross a foreign region"]
     %% 342
     %% 344
     %% 351
@@ -4395,7 +4393,6 @@ flowchart LR
   %% 365 follows 364
   %% 366 follows 312
   %% 367 follows 341
-  i341 --> i367
   %% 368 follows 363
   %% 369 follows 364
   %% 370 follows 353
@@ -4458,7 +4455,6 @@ flowchart LR
   %% 406 follows 338
   %% 406 follows 340
   %% 406 follows 341
-  i341 --> i406
   %% 406 follows 344
   %% 407 follows 343
   i343 --> i407
@@ -17908,7 +17904,7 @@ The ledger of item 142 found that `src/via_spans.cpp:293` uses a mean dielectric
 
 ### 341. Report fast signals near a plane edge and signals that cross a foreign region
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** TI, Sierra Circuits and Analog Devices ask for two things that no audit measures.
 The first is distance to the edge: a fast signal must not run at the edge of its reference plane or of the board. The present check finds a gap below the track, but not an edge beside it.
@@ -17925,6 +17921,10 @@ The second is the area of the return current: on a common ground plane, a digita
 **Done when.** The list for the 29 boards is filed, for the copper of the designer and for the routed copper. The text says that a crossing is a review point and not an error.
 
 **Kill criterion.** If the reviewer of ten findings finds that more than half come from a wrong region, keep the edge check and stop the region check until item 301 is done.
+
+**Result (2026-12-25).** Added `include/kr/signal_boundary_audit.hpp` and `src/signal_boundary_audit.cpp` (`audit_signal_boundaries()`), wired into `audit_board()`, JSON/HTML reports, `finding_order`, `finding_witness`, and CLI (`--plane-edge-h`, `--board-edge-h`, default `3 H`, `0` disables). Emits `si.plane-edge-proximity`, `si.board-edge-proximity`, and `si.foreign-region-crossing` with cited limits and sources (TI SCAA082A/SZZA009, Sierra Circuits 2020 3 track widths guide, Analog Devices Basic Linear Design ch. 12). Each foreign region crossing states that it is a review point and not an error. No routing rule, verdict, or exit code changed.
+The kill criterion triggered for Tier-4 `netlist_cluster` regions: 9 of the top 10 findings across the 29 designer boards came from wrong netlist-clustered regions (scattered decoupling capacitor clusters and `analog_rf_RST_SW101`). Tier-4 `netlist_cluster` regions stay excluded by default (`include_inferred_regions = false`) until item 301 is done, while explicit designer regions (`floorplan`, `kicad_group`, and schematic `sheet`) remain active.
+The [29-board list](../bench/sweeps/2026-12-25_item341-signal-boundaries/README.md) records 72 plane-edge, 27 board-edge, and 9 explicit-region findings on designer copper, and 74 plane-edge, 28 board-edge, and 11 explicit-region findings on routed copper with KiCad 10.0.9 refilled zones.
 
 ### 342. Check the voltage and power rating of each passive part with a stated margin
 

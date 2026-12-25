@@ -237,6 +237,10 @@ Options:
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
   --return-cap-mhz N     set the frequency in MHz for stitching capacitor reactance (default 10, implies --audit-board)
   --return-cap-max-ohm N set the maximum stitching capacitor reactance in ohm (default 10, implies --audit-board)
+  --plane-edge-h N       limit in height multiples H above the reference plane for fast signals near
+                         a reference plane edge (default 3, 0 = no check, implies --audit-board)
+  --board-edge-h N       limit in height multiples H above the reference plane for fast signals near
+                         the board edge (default 3, 0 = no check, implies --audit-board)
   --solder-heat-near-mm N
                          minimum edge clearance in mm from small SMT parts to heavy thermal pads
                          (default 2.7, implies --audit-board)
@@ -2760,6 +2764,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<double> transition_limit_um;
     std::optional<double> return_cap_frequency_hz;
     std::optional<double> return_cap_max_impedance_ohm;
+    std::optional<double> plane_edge_h;
+    std::optional<double> board_edge_h;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
     std::optional<double> converter_input_cap_mm;
@@ -3469,6 +3475,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             return_cap_max_impedance_ohm = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--plane-edge-h") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            plane_edge_h = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--board-edge-h") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            board_edge_h = v;
             audit_board_flag = true;
             continue;
         }
@@ -6255,6 +6273,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (return_cap_frequency_hz) uopt.board_audit.si.return_cap_frequency_hz = *return_cap_frequency_hz;
         if (return_cap_max_impedance_ohm)
             uopt.board_audit.si.return_cap_max_impedance_ohm = *return_cap_max_impedance_ohm;
+        if (plane_edge_h) {
+            uopt.board_audit.signal_boundaries.plane_edge_limit_h = *plane_edge_h;
+            uopt.board_audit.signal_boundaries.plane_edge_limit_user_set = true;
+        }
+        if (board_edge_h) {
+            uopt.board_audit.signal_boundaries.board_edge_limit_h = *board_edge_h;
+            uopt.board_audit.signal_boundaries.board_edge_limit_user_set = true;
+        }
         if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
@@ -7484,6 +7510,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     uopt.board_audit.si.return_cap_frequency_hz = *return_cap_frequency_hz;
                 if (return_cap_max_impedance_ohm)
                     uopt.board_audit.si.return_cap_max_impedance_ohm = *return_cap_max_impedance_ohm;
+                if (plane_edge_h) {
+                    uopt.board_audit.signal_boundaries.plane_edge_limit_h = *plane_edge_h;
+                    uopt.board_audit.signal_boundaries.plane_edge_limit_user_set = true;
+                }
+                if (board_edge_h) {
+                    uopt.board_audit.signal_boundaries.board_edge_limit_h = *board_edge_h;
+                    uopt.board_audit.signal_boundaries.board_edge_limit_user_set = true;
+                }
                 if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
