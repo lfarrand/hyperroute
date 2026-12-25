@@ -5868,13 +5868,50 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     return kExitError;
                 }
             }
+            auto single_line_reason = [](std::string_view text) {
+                std::string clean;
+                clean.reserve(text.size());
+                for (char c : text) {
+                    if (c == '\r' || c == '\n') {
+                        if (!clean.empty() && clean.back() != ' ') clean.push_back(' ');
+                    } else {
+                        clean.push_back(c);
+                    }
+                }
+                while (!clean.empty() && clean.back() == ' ') clean.pop_back();
+                return clean;
+            };
+            std::string stop_reason;
+            if (!pres.ok) {
+                if (!pres.error.empty()) {
+                    stop_reason = pres.error;
+                } else if (!pres.placer.report.error.empty()) {
+                    stop_reason = pres.placer.report.error;
+                } else if (!pres.placer.report.legality.violations.empty()) {
+                    stop_reason = pres.placer.report.legality.violations.front().detail;
+                } else if (const auto* found = pres.kicad_legality.first_error()) {
+                    stop_reason = found->detail;
+                } else {
+                    stop_reason = "placement failed";
+                }
+            }
             out << "place-only " << pcb_in_path.stem().string()
                 << ": ok=" << (pres.ok ? "true" : "false")
                 << ", placed=" << pres.placer.report.placed_parts
                 << "/" << pres.placer.report.movable_parts
                 << ", unplaced=" << pres.placer.report.unplaced_parts.size()
                 << ", weights=" << (place_weights_inferred ? "inferred" : "uniform")
-                << ", seed=" << place_seed << "\n";
+                << ", seed=" << place_seed;
+            if (!stop_reason.empty()) {
+                out << ", reason=" << single_line_reason(stop_reason);
+            }
+            out << "\n";
+            for (const auto& note : pres.placer.report.identity_notes) {
+                err << "place-only: note: " << note << "\n";
+            }
+            for (const auto& amb : pres.placer.report.ambiguous_rules) {
+                err << "place-only: ambiguous: " << amb << "\n";
+            }
             for (const auto& part : pres.placer.report.no_legal_position) {
                 err << "place-only: " << part.ref << ": " << part.reason << "\n";
             }
@@ -5974,12 +6011,28 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!lres.rounds.empty() && lres.rounds.back().layout_copper) {
             err << layout_copper_messages(*lres.rounds.back().layout_copper);
         }
+        std::string loop_stop_reason;
+        if (lres.verdict != LoopVerdict::Converged) {
+            if (!lres.error.empty()) {
+                loop_stop_reason = lres.error;
+            } else if (!lres.unmet_requirements.empty()) {
+                loop_stop_reason = lres.unmet_requirements.front().detail;
+            } else if (!lres.rounds.empty() && !lres.rounds.back().correction_reason.empty()) {
+                loop_stop_reason = lres.rounds.back().correction_reason;
+            } else {
+                loop_stop_reason = loop_verdict_name(lres.verdict);
+            }
+            for (char& c : loop_stop_reason) {
+                if (c == '\r' || c == '\n') c = ' ';
+            }
+        }
         out << "place-route " << pcb_in_path.stem().string()
             << ": verdict=" << loop_verdict_name(lres.verdict)
             << ", rounds=" << lres.rounds_run << "/" << lres.max_rounds
             << ", routed=" << lres.final_route_result.connections_routed
             << "/" << lres.final_route_result.connections
             << ", unmet=" << lres.unmet_requirements.size();
+        if (!loop_stop_reason.empty()) out << ", reason=" << loop_stop_reason;
         if (!pcb_out.empty()) out << ", pcb_out=" << pcb_out;
         if (!place_report_path.empty()) out << ", place_report=" << place_report_path;
         out << "\nnote: " << kPlaceRouteLoopSimulationNote << "\n";
@@ -5998,6 +6051,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << ". " << g.suggestion << "\n";
             }
         }
+        for (const auto& n : lres.assumptions.identity_notes) err << "place-route: note: " << n << "\n";
+        for (const auto& a : lres.assumptions.ambiguous_rules) err << "place-route: ambiguous: " << a << "\n";
         print_floorplan_rules(lres.floorplan_rules);
         return lres.verdict == LoopVerdict::Converged ? kExitOk : kExitDrcFailed;
     }

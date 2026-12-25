@@ -170,6 +170,7 @@ struct PlaceRouteLoopPartThermalCheck {
     double overshoot_c = 0.0;  // max(0, solved_temp_c - *temp_limit_c)
     bool passed = true;
     bool simulated = true;
+    std::string uuid{};
 };
 
 enum class UnmetRequirementKind {
@@ -251,6 +252,8 @@ struct PlaceRouteLoopAssumptions {
     double via_plating_um = 25.0;
     std::string part_data_provenance = "none";
     std::vector<OperatingPower> operating_power;
+    std::vector<std::string> ambiguous_rules;
+    std::vector<std::string> identity_notes;
     std::string correction_policy = "widen_and_reroute_first_then_replace_thermal";
     std::string correction_policy_rationale =
         "Widen-and-reroute is tried first for real-copper ampacity, IR-drop, or trace-heating "

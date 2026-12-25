@@ -1074,10 +1074,20 @@ InferCircuitBoard build_infer_circuit_from_kicad_pcb(const KiCadPcb& pcb) {
         }
     }
 
+    std::vector<std::size_t> fp_order(pcb.footprints.size());
+    for (std::size_t i = 0; i < fp_order.size(); ++i) fp_order[i] = i;
+    std::stable_sort(fp_order.begin(), fp_order.end(), [&](std::size_t a, std::size_t b) {
+        if (pcb.footprints[a].reference != pcb.footprints[b].reference) {
+            return pcb.footprints[a].reference < pcb.footprints[b].reference;
+        }
+        return pcb.footprints[a].uuid < pcb.footprints[b].uuid;
+    });
+
     std::vector<InferCircuitPart> parts;
     parts.reserve(pcb.footprints.size());
 
-    for (const auto& fp : pcb.footprints) {
+    for (std::size_t fi : fp_order) {
+        const auto& fp = pcb.footprints[fi];
         InferCircuitPart part;
         part.ref = fp.reference;
         part.footprint_power = read_footprint_power(pcb, fp);
@@ -1125,10 +1135,10 @@ InferCircuitBoard build_infer_circuit_from_kicad_pcb(const KiCadPcb& pcb) {
         parts.push_back(std::move(part));
     }
 
-    std::sort(parts.begin(), parts.end(),
-              [](const InferCircuitPart& a, const InferCircuitPart& b) {
-                  return a.ref < b.ref;
-              });
+    std::stable_sort(parts.begin(), parts.end(),
+                     [](const InferCircuitPart& a, const InferCircuitPart& b) {
+                         return a.ref < b.ref;
+                     });
     board.parts = std::move(parts);
 
     for (const auto& [net_name, pin_set] : net_pins) {
@@ -1160,10 +1170,10 @@ NormBoard normalize_board(const InferCircuitBoard& input) {
     NormBoard nb;
     nb.name = input.name;
     nb.parts = input.parts;
-    std::sort(nb.parts.begin(), nb.parts.end(),
-              [](const InferCircuitPart& a, const InferCircuitPart& b) {
-                  return a.ref < b.ref;
-              });
+    std::stable_sort(nb.parts.begin(), nb.parts.end(),
+                     [](const InferCircuitPart& a, const InferCircuitPart& b) {
+                         return a.ref < b.ref;
+                     });
 
     std::map<std::string, std::set<PinKey>> net_pins;
     std::map<std::string, std::vector<InferNetTreeEdge>> explicit_trees;

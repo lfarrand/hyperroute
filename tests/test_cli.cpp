@@ -4967,3 +4967,50 @@ TEST_CASE("cli: --pcb-in enforces footprint clearance override and unplated hole
     CHECK(krtest::copper_connected(b, res, b.net_index("A")));
     CHECK(krtest::copper_connected(b, res, b.net_index("B")));
 }
+
+TEST_CASE("cli: --place-only prints the exact stop reason on the summary line and places shared refs",
+          "[cli][item352]") {
+    TempDir d;
+    // 1. Overfull board: ok=false must include reason= directly on the summary line.
+    const std::string tiny = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (39 "F.CrtYd" user) (44 "Edge.Cuts" user))
+        (net 0 "") (net 1 "N1")
+        (gr_rect (start 0 0) (end 4 4) (stroke (width 0.1)) (layer "Edge.Cuts"))
+        (footprint "Big" (layer "F.Cu") (uuid "u-big") (at 20 20) (property "Reference" "U1")
+          (fp_rect (start -10 -10) (end 10 10) (layer "F.CrtYd"))
+          (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "N1")))))";
+    const auto r_stop = cli({"--pcb-in", d.file("tiny352.kicad_pcb", tiny), "--place", "missing", "--place-only"});
+    CHECK(r_stop.code == kExitDrcFailed);
+    CHECK_THAT(r_stop.out, ContainsSubstring("ok=false"));
+    CHECK_THAT(r_stop.out, ContainsSubstring("reason=unable to legally place"));
+
+    // 2. Board with shared refs, padless graphics, and ambiguous floorplan rule succeeds and reports UUIDs.
+    const std::string shared = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (39 "F.CrtYd" user) (44 "Edge.Cuts" user))
+        (net 0 "") (net 1 "N1") (net 2 "N2")
+        (gr_rect (start 0 0) (end 30 20) (stroke (width 0.1)) (layer "Edge.Cuts"))
+        (footprint "TP" (layer "F.Cu") (uuid "u-tp-1") (at 40 5) (property "Reference" "TP4")
+          (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd"))
+          (pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net 1 "N1")))
+        (footprint "TP" (layer "F.Cu") (uuid "u-tp-2") (at 40 10) (property "Reference" "TP4")
+          (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd"))
+          (pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net 2 "N2")))
+        (footprint "Logo" (layer "F.Cu") (uuid "u-logo-1") (at 15 10) (property "Reference" "G***")
+          (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd")))
+        (footprint "Logo" (layer "F.Cu") (uuid "u-logo-2") (at 20 10) (property "Reference" "G***")
+          (fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd")))))";
+    const std::string fp_file = d.file("amb.json", R"({
+        "schema_version": 1,
+        "blocks": [{"name": "b", "refs": ["TP4"]}]
+    })");
+    const auto out_pcb = d.at("shared_out.kicad_pcb");
+    const auto rep_json = d.at("shared_rep.json");
+    const auto r_ok = cli({"--pcb-in", d.file("shared.kicad_pcb", shared), "--place", "all", "--place-only",
+                           "--floorplan", fp_file, "--pcb-out", out_pcb, "--place-report", rep_json});
+    INFO(r_ok.out);
+    INFO(r_ok.err);
+    REQUIRE(r_ok.code == kExitOk);
+    CHECK_THAT(r_ok.out, ContainsSubstring("ok=true, placed=2/2"));
+    CHECK_THAT(r_ok.err, ContainsSubstring("u-tp-1"));
+    CHECK_THAT(r_ok.err, ContainsSubstring("u-tp-2"));
+}

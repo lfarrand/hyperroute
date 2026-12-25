@@ -1579,7 +1579,9 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
     for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
         const KiCadFootprint& fp = pcb.footprints[fi];
         InferPart part;
-        part.refdes = fp.reference.empty() ? ("FP_" + std::to_string(fi)) : fp.reference;
+        part.uuid = fp.uuid;
+        part.refdes = !fp.reference.empty() ? fp.reference
+                    : (!fp.uuid.empty() ? fp.uuid : ("FP_" + std::to_string(fi)));
         part.value = fp.value;
         part.footprint_lib_id = fp.library_id;
         part.pad_count = static_cast<int>(fp.pads.size());
@@ -2744,6 +2746,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
         if (pa.refdes != pb.refdes) return pa.refdes < pb.refdes;
         if (pa.value != pb.value) return pa.value < pb.value;
         if (pa.footprint_lib_id != pb.footprint_lib_id) return pa.footprint_lib_id < pb.footprint_lib_id;
+        if (pa.uuid != pb.uuid) return pa.uuid < pb.uuid;
         return a < b;
     });
 
@@ -2871,9 +2874,9 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             ps.reason = cand.reason;
             report.partition_competition.push_back(std::move(ps));
         }
-        std::map<std::string, std::size_t> ref_to_canon;
+        std::map<std::string, std::vector<std::size_t>> ref_to_canon;
         for (std::size_t cp = 0; cp < n_parts; ++cp) {
-            ref_to_canon[board.parts[canon_to_orig_part[cp]].refdes] = cp;
+            ref_to_canon[board.parts[canon_to_orig_part[cp]].refdes].push_back(cp);
         }
         for (const auto& reg : comp.winning_regions) {
             DraftRegion dr;
@@ -2882,9 +2885,12 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             dr.explicit_domain_label = reg.domain_label;
             for (const auto& r : reg.member_refs) {
                 const auto it = ref_to_canon.find(r);
-                if (it != ref_to_canon.end() && !assigned[it->second]) {
-                    assigned[it->second] = uint8_t{1};
-                    dr.canon_members.push_back(it->second);
+                if (it == ref_to_canon.end()) continue;
+                for (std::size_t cp : it->second) {
+                    if (!assigned[cp]) {
+                        assigned[cp] = uint8_t{1};
+                        dr.canon_members.push_back(cp);
+                    }
                 }
             }
             if (!dr.canon_members.empty()) {

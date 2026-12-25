@@ -16,6 +16,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -122,6 +123,8 @@ struct PlacerPart {
     Box local_copper_um;  // Use the pin disks if there are no pad dimensions.
     bool copper_bounds_complete = true;
     int rule_class = 0;  // class in PlacerBoard::rules
+    std::string uuid{};    // Footprint UUID from KiCad (empty if absent).
+    std::optional<std::size_t> source_order{};  // 0-based file order when read from a board file.
 };
 
 struct PlacerNet {
@@ -155,10 +158,56 @@ struct PlacerBoard {
     std::vector<PlacerNet> nets;
     bool place_connectors = true;  // Layout reuse has its own pose policy.
     std::shared_ptr<const PlacementRuleTable> rules;  // KiCad gap rules. Null if there are none.
+    bool from_kicad_pcb = false;  // True when extracted from a .kicad_pcb file.
 
     Box outline_bbox() const;
     bool has_valid_outline() const;
 };
+
+// Resolved per-part identity for deterministic lookup when references repeat or are empty.
+struct PlacerPartIdentity {
+    std::string key;              // Unique internal key: UUID if unique, else deterministic fallback.
+    std::string display;          // Human label: ref if unique & non-empty, else ref + " [" + key + "]".
+    bool used_fallback = false;   // True when derived from reference and file order.
+    bool shared_or_empty_ref = false;
+    std::string fallback_reason;  // "missing_uuid" or "duplicate_uuid" when used_fallback is true.
+};
+
+struct PlacerIdentityTable {
+    std::vector<PlacerPartIdentity> parts;  // Aligned 1:1 with PlacerBoard::parts.
+    std::map<std::string, std::size_t> key_to_idx;
+    std::map<std::string, std::vector<std::size_t>> ref_to_indices;
+    std::map<std::string, std::vector<std::size_t>> uuid_to_indices;
+    std::vector<std::string> identity_notes;  // Explicit report notes for missing/duplicate UUIDs.
+};
+
+enum class PartMatchKind {
+    Unique,
+    NotFound,
+    Ambiguous,
+};
+
+struct PartMatch {
+    PartMatchKind kind = PartMatchKind::NotFound;
+    std::size_t index = 0;
+    std::vector<std::size_t> matches;
+    std::vector<std::string> match_uuids;  // Conflicting UUIDs (or fallback keys), sorted.
+};
+
+PlacerIdentityTable resolve_placer_identities(const PlacerBoard& board);
+PartMatch resolve_part_selector(const PlacerIdentityTable& table, std::string_view selector);
+bool placer_part_has_connected_pad(const PlacerPart& part);
+bool is_part_explicitly_requested_by_floorplan(const PlacerBoard& board,
+                                               const PlacerIdentityTable& ids,
+                                               std::size_t part_idx,
+                                               const struct FloorplanSpec& floorplan);
+bool is_static_unconnected_part(const PlacerBoard& board,
+                                const PlacerIdentityTable& ids,
+                                std::size_t part_idx,
+                                const struct FloorplanSpec* floorplan = nullptr);
+std::vector<std::uint8_t> classify_movable_mask(const PlacerBoard& board, PlacerMode mode,
+                                                const struct FloorplanSpec* floorplan = nullptr);
+std::string format_uuid_list(const std::vector<std::string>& uuids);
 
 struct PlacerSwapPair {
     std::string ref_a;
@@ -650,6 +699,8 @@ struct PlacerReport {
     std::vector<ChannelArrayReport> channel_arrays;
     std::optional<ChannelArrayComparisonReport> channel_array_comparison;
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
+    std::vector<std::string> identity_notes;     // non-empty when missing or duplicate UUIDs used fallback keys
+    std::vector<std::string> ambiguous_rules;    // non-empty when rules named a shared reference
 
     std::string to_json() const;
 };

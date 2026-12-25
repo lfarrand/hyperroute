@@ -519,16 +519,17 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
     const FloorplanSpec& spec,
     double fixed_point_tolerance_mm) {
     PartFloorplanCheckReport report;
-    std::map<std::string, const PlacerPart*> part_by_ref;
-    for (const auto& p : board.parts) {
-        part_by_ref[p.ref] = &p;
-    }
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
     const Box obb = board.outline_bbox();
 
     for (const auto& rule : spec.part_rules) {
         const auto rule_index = static_cast<std::size_t>(report.rules_checked++);
-        const auto pit = part_by_ref.find(rule.ref);
-        if (pit == part_by_ref.end()) {
+        const PartMatch pm = resolve_part_selector(ids, rule.ref);
+        if (pm.kind == PartMatchKind::Ambiguous) {
+            // Ambiguous shared reference: apply to no part.
+            continue;
+        }
+        if (pm.kind == PartMatchKind::NotFound) {
             PartFloorplanCheckFinding f;
             f.code = "placement.part_rule_violation";
             f.ref = rule.ref;
@@ -537,7 +538,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
             report.ok = false;
             continue;
         }
-        const PlacerPart& part = *pit->second;
+        const PlacerPart& part = board.parts[pm.index];
 
         if (rule.fixed_point_um.has_value()) {
             const double dist_mm = norm(part.pos_um - *rule.fixed_point_um) / 1000.0;
@@ -585,8 +586,12 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
         }
 
         if (!rule.attach_to_part.empty() && rule.max_distance_mm > 0.0) {
-            const auto ait = part_by_ref.find(rule.attach_to_part);
-            if (ait == part_by_ref.end()) {
+            const PartMatch am = resolve_part_selector(ids, rule.attach_to_part);
+            if (am.kind == PartMatchKind::Ambiguous) {
+                // Ambiguous shared reference: apply to no part.
+                continue;
+            }
+            if (am.kind == PartMatchKind::NotFound) {
                 PartFloorplanCheckFinding f;
                 f.code = "placement.part_rule_violation";
                 f.ref = rule.ref;
@@ -595,7 +600,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
                 report.findings.push_back(std::move(f));
                 report.ok = false;
             } else {
-                const PlacerPart& anchor = *ait->second;
+                const PlacerPart& anchor = board.parts[am.index];
                 const auto distance_mm = [&](Vec2 point) {
                     double best = norm(part.pos_um - point) / 1000.0;
                     for (const auto& pp : part.pins) {

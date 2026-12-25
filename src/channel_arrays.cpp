@@ -952,12 +952,12 @@ std::string hard_slot_error(const PlacerPart& part, const ResolvedChannelSlot& s
 
 Box compute_macro_relative_bbox(const PlacerBoard& board, const ResolvedChannelArray& arr,
                                 const PlacerOptions& options,
-                                const std::map<std::string, int>& ref_to_idx) {
+                                const PlacerIdentityTable& ids) {
     Box rel;
     for (const auto& slot : arr.slots) {
-        const auto it = ref_to_idx.find(slot.ref);
-        if (it == ref_to_idx.end()) continue;
-        PlacerPart tmp = board.parts[static_cast<std::size_t>(it->second)];
+        const PartMatch m = resolve_part_selector(ids, slot.ref);
+        if (m.kind != PartMatchKind::Unique) continue;
+        PlacerPart tmp = board.parts[m.index];
         tmp.pos_um = slot.local_slot_offset_um;
         tmp.angle_deg = slot.rotation_deg;
         tmp.side = resolve_slot_side(slot.side, tmp, options);
@@ -972,15 +972,15 @@ Box compute_macro_relative_bbox(const PlacerBoard& board, const ResolvedChannelA
 }
 
 double compute_array_incident_hpwl(const PlacerBoard& board,
-                                   const std::set<std::string>& array_refs) {
+                                   const std::set<std::size_t>& array_part_indices) {
     std::map<std::string, double> net_weight;
     for (const auto& net : board.nets) {
         net_weight[net.name] = net.weight;
     }
     std::set<std::string> touched_nets;
-    for (const auto& part : board.parts) {
-        if (array_refs.count(part.ref) == 0) continue;
-        for (const auto& pin : part.pins) {
+    for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+        if (array_part_indices.count(pi) == 0) continue;
+        for (const auto& pin : board.parts[pi].pins) {
             if (!pin.net_name.empty()) touched_nets.insert(pin.net_name);
         }
     }
@@ -1163,14 +1163,11 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
     if (floorplan.channel_arrays.empty()) return true;
     if (!validate_channel_arrays(floorplan.channel_arrays, error)) return false;
 
-    std::map<std::string, int> ref_to_idx;
-    for (int i = 0; i < static_cast<int>(board.parts.size()); ++i) {
-        ref_to_idx[board.parts[static_cast<std::size_t>(i)].ref] = i;
-    }
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
 
     const double grid = (options.placement_grid_um > kEps) ? options.placement_grid_um : 250.0;
     const double margin = std::max(0.0, options.courtyard_margin_um);
-    std::set<std::string> claimed_refs;
+    std::set<std::size_t> claimed_parts;
 
     // Sort specs canonically by name for deterministic resolution order.
     std::vector<std::size_t> order(floorplan.channel_arrays.size());
@@ -1225,23 +1222,29 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
         }
 
         // Verify all slice refs exist on the board and are not duplicated across arrays.
+        bool skip_ambiguous = false;
         for (const auto& sl : slices) {
             for (const auto& ref : sl.refs) {
-                const auto it = ref_to_idx.find(ref);
-                if (it == ref_to_idx.end()) {
+                const PartMatch m = resolve_part_selector(ids, ref);
+                if (m.kind == PartMatchKind::Ambiguous) {
+                    skip_ambiguous = true;
+                    break;
+                }
+                if (m.kind == PartMatchKind::NotFound) {
                     return fail("channel_array '" + spec.name + "' references unknown part '" +
                                 ref + "'");
                 }
-                if (!claimed_refs.insert(ref).second) {
+                if (!claimed_parts.insert(m.index).second) {
                     return fail("part '" + ref + "' claimed by multiple channel_arrays");
                 }
-                if (res.mode == ChannelArrayMode::Hard &&
-                    board.parts[static_cast<std::size_t>(it->second)].locked) {
+                if (res.mode == ChannelArrayMode::Hard && board.parts[m.index].locked) {
                     return fail("channel_array '" + spec.name + "' hard mode cannot move locked part '" +
                                 ref + "'");
                 }
             }
+            if (skip_ambiguous) break;
         }
+        if (skip_ambiguous) continue;
 
         // Canonicalize slice order by channel_index (tie-break by primary ref).
         std::stable_sort(slices.begin(), slices.end(),
@@ -1276,7 +1279,8 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
         for (int k = 0; k < n_ch; ++k) {
             for (int r = 0; r < n_roles; ++r) {
                 const auto& ref = slices[static_cast<std::size_t>(k)].refs[static_cast<std::size_t>(r)];
-                PlacerPart tmp = board.parts[static_cast<std::size_t>(ref_to_idx[ref])];
+                const PartMatch m = resolve_part_selector(ids, ref);
+                PlacerPart tmp = board.parts[m.index];
                 tmp.pos_um = roles[static_cast<std::size_t>(r)].offset_um;
                 tmp.angle_deg = normalize_angle_deg(roles[static_cast<std::size_t>(r)].rotation_deg);
                 tmp.side = resolve_slot_side(roles[static_cast<std::size_t>(r)].side, tmp, options);
@@ -1317,7 +1321,8 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
                     normalize_angle_deg(res.roles[static_cast<std::size_t>(r)].rotation_deg);
                 slot.side = res.roles[static_cast<std::size_t>(r)].side;
                 if (res.mode == ChannelArrayMode::Hard) {
-                    const auto& part = board.parts[static_cast<std::size_t>(ref_to_idx.at(slot.ref))];
+                    const PartMatch m = resolve_part_selector(ids, slot.ref);
+                    const auto& part = board.parts[m.index];
                     const auto reason = hard_slot_error(part, slot, options);
                     if (!reason.empty()) return fail("channel_array '" + res.name + "': " + reason);
                 }
@@ -1338,12 +1343,9 @@ Vec2 compute_channel_array_default_origin(const PlacerBoard& board,
     const Box ob = board.outline_bbox();
     if (ob.empty() || arr.slots.empty()) return {0.0, 0.0};
 
-    std::map<std::string, int> ref_to_idx;
-    for (int i = 0; i < static_cast<int>(board.parts.size()); ++i) {
-        ref_to_idx[board.parts[static_cast<std::size_t>(i)].ref] = i;
-    }
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
 
-    const Box rel_bb = compute_macro_relative_bbox(board, arr, options, ref_to_idx);
+    const Box rel_bb = compute_macro_relative_bbox(board, arr, options, ids);
     const double grid = (options.placement_grid_um > kEps) ? options.placement_grid_um : 250.0;
     const double edge = std::max(0.0, options.outline_margin_um);
 
@@ -1358,9 +1360,9 @@ Vec2 compute_channel_array_default_origin(const PlacerBoard& board,
     double sx = 0.0, sy = 0.0;
     int on_board_cnt = 0;
     for (const auto& slot : arr.slots) {
-        const auto it = ref_to_idx.find(slot.ref);
-        if (it == ref_to_idx.end()) continue;
-        const auto& p = board.parts[static_cast<std::size_t>(it->second)];
+        const PartMatch m = resolve_part_selector(ids, slot.ref);
+        if (m.kind != PartMatchKind::Unique) continue;
+        const auto& p = board.parts[m.index];
         if (ob.contains(p.pos_um)) {
             sx += p.pos_um.x - slot.local_slot_offset_um.x;
             sy += p.pos_um.y - slot.local_slot_offset_um.y;
@@ -1403,31 +1405,37 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
     };
     if (arr.slots.empty()) return true;
 
-    std::map<std::string, int> ref_to_idx;
-    for (int i = 0; i < static_cast<int>(board.parts.size()); ++i) {
-        ref_to_idx[board.parts[static_cast<std::size_t>(i)].ref] = i;
-    }
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
 
-    std::set<std::string> array_refs;
+    std::set<std::size_t> array_part_indices;
     std::vector<int> slot_part_indices(arr.slots.size(), -1);
     for (std::size_t i = 0; i < arr.slots.size(); ++i) {
-        const auto it = ref_to_idx.find(arr.slots[i].ref);
-        if (it == ref_to_idx.end()) {
+        const PartMatch m = resolve_part_selector(ids, arr.slots[i].ref);
+        if (m.kind != PartMatchKind::Unique) {
             return fail("channel_array '" + arr.name + "' missing part '" + arr.slots[i].ref + "'");
         }
-        const auto& part = board.parts[static_cast<std::size_t>(it->second)];
+        const auto& part = board.parts[m.index];
         const auto reason = hard_slot_error(part, arr.slots[i], options);
         if (!reason.empty()) return fail("channel_array '" + arr.name + "': " + reason);
-        slot_part_indices[i] = it->second;
-        array_refs.insert(arr.slots[i].ref);
+        slot_part_indices[i] = static_cast<int>(m.index);
+        array_part_indices.insert(m.index);
     }
 
     // Collect already-active obstacle part indices (excluding parts inside this array).
     std::vector<int> active_indices;
     for (const auto& r : already_active_refs) {
-        if (array_refs.count(r) > 0) continue;
-        const auto it = ref_to_idx.find(r);
-        if (it != ref_to_idx.end()) active_indices.push_back(it->second);
+        const PartMatch m = resolve_part_selector(ids, r);
+        if (m.kind == PartMatchKind::Unique) {
+            if (array_part_indices.count(m.index) == 0) {
+                active_indices.push_back(static_cast<int>(m.index));
+            }
+        } else if (m.kind == PartMatchKind::Ambiguous) {
+            for (std::size_t idx : m.matches) {
+                if (array_part_indices.count(idx) == 0) {
+                    active_indices.push_back(static_cast<int>(idx));
+                }
+            }
+        }
     }
     std::sort(active_indices.begin(), active_indices.end());
     active_indices.erase(std::unique(active_indices.begin(), active_indices.end()),
@@ -1439,21 +1447,20 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
         if (net.min_clearance_um > 0.0) net_clr[net.name] = net.min_clearance_um;
     }
 
-    // Precompute block membership for hard fences & hard keep_away.
-    std::vector<std::set<std::string>> block_members(floorplan.blocks.size());
+    // Precompute block membership for hard fences & hard keep_away (indexed by board part index).
+    std::vector<std::set<std::size_t>> block_members(floorplan.blocks.size());
     std::map<std::string, std::size_t> block_name_to_idx;
     for (std::size_t bi = 0; bi < floorplan.blocks.size(); ++bi) {
         const auto& blk = floorplan.blocks[bi];
         block_name_to_idx[blk.name] = bi;
-        for (const auto& part : board.parts) {
-            bool match = false;
-            for (const auto& r : blk.refs) {
-                if (part.ref == r) {
-                    match = true;
-                    break;
-                }
-            }
-            if (!match) {
+        for (const auto& r : blk.refs) {
+            const PartMatch m = resolve_part_selector(ids, r);
+            if (m.kind == PartMatchKind::Unique) block_members[bi].insert(m.index);
+        }
+        for (std::size_t pi = 0; pi < board.parts.size(); ++pi) {
+            const auto& part = board.parts[pi];
+            bool match = block_members[bi].count(pi) > 0;
+            if (!match && !part.ref.empty()) {
                 for (const auto& g : blk.ref_globs) {
                     if (glob_match(g, part.ref, false)) {
                         match = true;
@@ -1480,7 +1487,7 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
                     if (match) break;
                 }
             }
-            if (match) block_members[bi].insert(part.ref);
+            if (match) block_members[bi].insert(pi);
         }
     }
 
@@ -1525,8 +1532,9 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
         }
         return false;
     };
-    auto pair_conflict = [&](const PlacerPart& part, const Box& cw,
-                             const std::vector<Box>& part_kos, const PlacerPart& other) -> const char* {
+    auto pair_conflict = [&](std::size_t part_idx, const PlacerPart& part, const Box& cw,
+                             const std::vector<Box>& part_kos, std::size_t other_idx,
+                             const PlacerPart& other) -> const char* {
         const Box other_cw = placer_part_courtyard_world(other);
         if (parts_share_side(part, other)) {
             if (boxes_violate_margin(cw, other_cw, placer_pair_gap_um(board, part, other, options))) {
@@ -1563,10 +1571,10 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
             const auto ib = block_name_to_idx.find(ka.block_b);
             if (ia == block_name_to_idx.end() || ib == block_name_to_idx.end()) continue;
             const bool hit =
-                (block_members[ia->second].count(part.ref) > 0 &&
-                 block_members[ib->second].count(other.ref) > 0) ||
-                (block_members[ib->second].count(part.ref) > 0 &&
-                 block_members[ia->second].count(other.ref) > 0);
+                (block_members[ia->second].count(part_idx) > 0 &&
+                 block_members[ib->second].count(other_idx) > 0) ||
+                (block_members[ib->second].count(part_idx) > 0 &&
+                 block_members[ia->second].count(other_idx) > 0);
             if (hit && box_box_distance(cw, other_cw) < ka.min_distance_um - kEps) {
                 return "block separation";
             }
@@ -1577,12 +1585,14 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
     // Translation cannot change the relative positions of two slots.
     apply_origin({0.0, 0.0});
     for (std::size_t i = 0; i < arr.slots.size(); ++i) {
-        const auto& pa = board.parts[static_cast<std::size_t>(slot_part_indices[i])];
+        const auto idx_a = static_cast<std::size_t>(slot_part_indices[i]);
+        const auto& pa = board.parts[idx_a];
         const Box cw = placer_part_courtyard_world(pa);
         const auto kos = placer_part_keepouts_world(pa);
         for (std::size_t j = i + 1; j < arr.slots.size(); ++j) {
-            const auto& pb = board.parts[static_cast<std::size_t>(slot_part_indices[j])];
-            if (const char* reason = pair_conflict(pa, cw, kos, pb)) {
+            const auto idx_b = static_cast<std::size_t>(slot_part_indices[j]);
+            const auto& pb = board.parts[idx_b];
+            if (const char* reason = pair_conflict(idx_a, pa, cw, kos, idx_b, pb)) {
                 restore_saved();
                 return fail("channel_array '" + arr.name + "' members '" + pa.ref + "' and '" +
                             pb.ref + "' violate " + reason + " (increase pitch or offset)");
@@ -1635,15 +1645,18 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
                 const auto& blk = floorplan.blocks[bi];
                 if (!blk.hard_fence_um) continue;
                 const Box fb = blk.hard_fence_um->to_box();
-                const bool is_mem = block_members[bi].count(part.ref) > 0;
+                const auto part_idx = static_cast<std::size_t>(slot_part_indices[i]);
+                const bool is_mem = block_members[bi].count(part_idx) > 0;
                 if (is_mem && !box_inside_box(cw, fb)) return false;
                 if (!is_mem && blk.hard_fence_exclusive && boxes_strictly_overlap(cw, fb)) {
                     return false;
                 }
             }
             for (int act_idx : active_indices) {
-                const auto& other = board.parts[static_cast<std::size_t>(act_idx)];
-                if (pair_conflict(part, cw, part_kos, other)) return false;
+                const auto part_idx = static_cast<std::size_t>(slot_part_indices[i]);
+                const auto other_idx = static_cast<std::size_t>(act_idx);
+                const auto& other = board.parts[other_idx];
+                if (pair_conflict(part_idx, part, cw, part_kos, other_idx, other)) return false;
             }
         }
         return true;
@@ -1657,7 +1670,7 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
 
     // 3. Search legal origin inside feasible origin box (spiral around target + scan fallback).
     const Box ob = board.outline_bbox();
-    const Box rel_bb = compute_macro_relative_bbox(board, arr, options, ref_to_idx);
+    const Box rel_bb = compute_macro_relative_bbox(board, arr, options, ids);
     const double edge = std::max(0.0, options.outline_margin_um);
     const double min_ox = ob.x0 + edge - rel_bb.x0;
     const double max_ox = ob.x1 - edge - rel_bb.x1;
@@ -1691,7 +1704,7 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
             return;
         }
         if (!is_origin_legal(cand)) return;
-        const double hpwl = compute_array_incident_hpwl(board, array_refs);
+        const double hpwl = compute_array_incident_hpwl(board, array_part_indices);
         const double disp = norm(cand - target_origin);
         const double cost = disp + 0.25 * hpwl;
         if (!found || cost + 1e-6 < best_cost ||
@@ -1759,8 +1772,11 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
 
 std::vector<ChannelArrayReport> evaluate_channel_array_reports(
     const PlacerBoard& board, const std::vector<ResolvedChannelArray>& arrays) {
-    std::map<std::string, const PlacerPart*> by_ref;
-    for (const auto& p : board.parts) by_ref[p.ref] = &p;
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    auto find_part = [&](const std::string& sel) -> const PlacerPart* {
+        const PartMatch m = resolve_part_selector(ids, sel);
+        return (m.kind == PartMatchKind::Unique) ? &board.parts[m.index] : nullptr;
+    };
 
     std::vector<ChannelArrayReport> reports;
     reports.reserve(arrays.size());
@@ -1803,9 +1819,9 @@ std::vector<ChannelArrayReport> evaluate_channel_array_reports(
             for (int k = 0; k < arr.channel_count; ++k) {
                 const auto& ref =
                     arr.slices[static_cast<std::size_t>(k)].refs[static_cast<std::size_t>(r)];
-                const auto it = by_ref.find(ref);
-                if (it == by_ref.end()) continue;
-                const PlacerPart& p = *it->second;
+                const PlacerPart* pp = find_part(ref);
+                if (!pp) continue;
+                const PlacerPart& p = *pp;
 
                 if (angular_diff_deg(p.angle_deg, target_rot) > 1e-4) {
                     rot_ok = false;
@@ -1823,14 +1839,14 @@ std::vector<ChannelArrayReport> evaluate_channel_array_reports(
         // Check fixed intra-channel relative offsets across all slices.
         for (int k = 0; k < arr.channel_count; ++k) {
             const auto& sl = arr.slices[static_cast<std::size_t>(k)];
-            const auto it0 = by_ref.find(sl.refs.front());
-            if (it0 == by_ref.end()) continue;
-            const Vec2 p0 = it0->second->pos_um;
+            const PlacerPart* p0_ptr = find_part(sl.refs.front());
+            if (!p0_ptr) continue;
+            const Vec2 p0 = p0_ptr->pos_um;
             const Vec2 off0 = arr.roles.front().offset_um;
             for (int r = 1; r < arr.roles_per_channel; ++r) {
-                const auto itr = by_ref.find(sl.refs[static_cast<std::size_t>(r)]);
-                if (itr == by_ref.end()) continue;
-                const Vec2 actual_rel = itr->second->pos_um - p0;
+                const PlacerPart* pr_ptr = find_part(sl.refs[static_cast<std::size_t>(r)]);
+                if (!pr_ptr) continue;
+                const Vec2 actual_rel = pr_ptr->pos_um - p0;
                 const Vec2 expected_rel = arr.roles[static_cast<std::size_t>(r)].offset_um - off0;
                 if (norm(actual_rel - expected_rel) > 1e-3) {
                     offset_ok = false;
@@ -1840,10 +1856,10 @@ std::vector<ChannelArrayReport> evaluate_channel_array_reports(
 
         // Check exact slot error against resolved_origin_um.
         for (const auto& slot : arr.slots) {
-            const auto it = by_ref.find(slot.ref);
-            if (it == by_ref.end()) continue;
+            const PlacerPart* ps_ptr = find_part(slot.ref);
+            if (!ps_ptr) continue;
             const Vec2 expected = arr.resolved_origin_um + slot.local_slot_offset_um;
-            const double err = norm(it->second->pos_um - expected);
+            const double err = norm(ps_ptr->pos_um - expected);
             max_err = std::max(max_err, err);
             if (err > 1e-3) pitch_ok = false;
         }

@@ -604,3 +604,40 @@ TEST_CASE("The loop and the layout reuse report the rules of the user", "[floorp
     CHECK_THAT(reused.to_json(), ContainsSubstring("\"floorplan_rules\":{\"ok\": false"));
     CHECK(reuse_layout(pcb, pcb, ReuseVariant::Keep).to_json().find("floorplan_rules") == std::string::npos);
 }
+
+TEST_CASE("Floorplan check lists conflicting UUIDs for shared refs and accepts UUID selectors",
+          "[floorplan_check][item352]") {
+    const std::string pcb_txt =
+        "(kicad_pcb (version 20241229) (generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (39 \"F.CrtYd\" user) (44 \"Edge.Cuts\" user))\n"
+        "\t(net 0 \"\") (net 1 \"A\")\n"
+        "\t(gr_rect (start 0 0) (end 40 30) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n"
+        "\t(footprint \"Test:FP\" (layer \"F.Cu\") (uuid \"uuid-d1-first\") (at 5 5)\n"
+        "\t\t(property \"Reference\" \"D1\")\n"
+        "\t\t(fp_rect (start -1 -1) (end 1 1) (layer \"F.CrtYd\"))\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"A\"))\n"
+        "\t)\n"
+        "\t(footprint \"Test:FP\" (layer \"F.Cu\") (uuid \"uuid-d1-second\") (at 25 15)\n"
+        "\t\t(property \"Reference\" \"D1\")\n"
+        "\t\t(fp_rect (start -1 -1) (end 1 1) (layer \"F.CrtYd\"))\n"
+        "\t\t(pad \"1\" smd rect (at 0 0) (size 0.5 0.5) (layers \"F.Cu\") (net 1 \"A\"))\n"
+        "\t)\n"
+        ")\n";
+    const KiCadPcb pcb = read_kicad_pcb(pcb_txt);
+
+    const FloorplanSpec amb = floorplan(R"("part_rules": [{"ref": "D1", "fixed_point_mm": [5, -5]}])");
+    const auto rep_amb = check_floorplan_rules(pcb, amb);
+    REQUIRE(rep_amb.rules.size() == 1);
+    CHECK(rep_amb.rules[0].state == State::NotChecked);
+    CHECK_THAT(rep_amb.rules[0].reason, ContainsSubstring("ambiguous"));
+    CHECK_THAT(rep_amb.rules[0].reason, ContainsSubstring("uuid-d1-first"));
+    CHECK_THAT(rep_amb.rules[0].reason, ContainsSubstring("uuid-d1-second"));
+
+    const FloorplanSpec by_uuid = floorplan(
+        R"("part_rules": [{"ref": "uuid-d1-first", "fixed_point_mm": [5, -5]}],
+           "blocks": [{"name": "second", "refs": ["uuid-d1-second"],
+                       "hard_fence_um": {"x0": 20000, "y0": -20000, "x1": 30000, "y1": -10000}}])");
+    const auto rep_uuid = check_floorplan_rules(pcb, by_uuid);
+    CHECK(rep_uuid.ok());
+    CHECK(rep_uuid.count(State::Met) == rep_uuid.rules.size());
+}

@@ -242,10 +242,14 @@ void mirror_pad_layers(CopperPad& pad, int layers) {
     }
 }
 
-void place_package_pads(const PlacerPart& part, const ThermalPlacementCopperModel& copper,
+void place_package_pads(const PlacerPart& part, const std::string& part_key,
+                        const ThermalPlacementCopperModel& copper,
                         int layers, std::vector<CopperPad>& pads) {
     const Transform pose{part.pos_um, part.angle_deg, part.side == PlacerSide::Back};
-    const auto origin = copper.pad_poses.find(part.ref);
+    auto origin = copper.pad_poses.find(part_key);
+    if (origin == copper.pad_poses.end() && !part.ref.empty()) {
+        origin = copper.pad_poses.find(part.ref);
+    }
     if (origin != copper.pad_poses.end()) {
         // Compose the new pose with the inverse of the actual routed pose.
         // An X reflection changes the sign of the preceding rotation.
@@ -305,40 +309,42 @@ bool needs_heat_source(const ThermalPartSpec* spec) {
 bool validate_part_specs(const std::vector<ThermalPartSpec>& specs, std::string& err) {
     std::map<std::string, int> seen;
     for (const auto& s : specs) {
-        if (s.ref.empty()) {
+        if (s.ref.empty() && s.uuid.empty()) {
             err = "ThermalPartSpec ref must not be empty";
             return false;
         }
-        if (++seen[s.ref] > 1) {
-            err = "duplicate ThermalPartSpec entry for ref '" + s.ref + "'";
+        const std::string key = !s.uuid.empty() ? ("uuid:" + s.uuid) : ("ref:" + s.ref);
+        const std::string label = !s.ref.empty() ? s.ref : s.uuid;
+        if (++seen[key] > 1) {
+            err = "duplicate ThermalPartSpec entry for ref '" + label + "'";
             return false;
         }
         if (!is_finite_nonneg(s.power_w)) {
-            err = "part '" + s.ref + "' power_w must be finite and non-negative";
+            err = "part '" + label + "' power_w must be finite and non-negative";
             return false;
         }
         if (!is_finite_nonneg(s.margin_c)) {
-            err = "part '" + s.ref + "' margin_c must be finite and non-negative";
+            err = "part '" + label + "' margin_c must be finite and non-negative";
             return false;
         }
         if (s.ambient_temp_c.has_value() && !std::isfinite(*s.ambient_temp_c)) {
-            err = "part '" + s.ref + "' ambient_temp_c must be finite";
+            err = "part '" + label + "' ambient_temp_c must be finite";
             return false;
         }
         if (s.temp_limit_c.has_value() && !std::isfinite(*s.temp_limit_c)) {
-            err = "part '" + s.ref + "' temp_limit_c must be finite";
+            err = "part '" + label + "' temp_limit_c must be finite";
             return false;
         }
         if (s.package_area_mm2.has_value() && !is_finite_pos(*s.package_area_mm2)) {
-            err = "part '" + s.ref + "' package_area_mm2 must be finite and positive";
+            err = "part '" + label + "' package_area_mm2 must be finite and positive";
             return false;
         }
         if (!s.package.valid()) {
-            err = "invalid package thermal data for " + s.ref;
+            err = "invalid package thermal data for " + label;
             return false;
         }
         if (s.theta_ja_c_per_w.has_value() && !is_finite_nonneg(*s.theta_ja_c_per_w)) {
-            err = "part '" + s.ref + "' theta_ja_c_per_w must be finite and non-negative";
+            err = "part '" + label + "' theta_ja_c_per_w must be finite and non-negative";
             return false;
         }
     }
@@ -359,35 +365,58 @@ bool validate_board_area(const PlacerBoard& board, Box& out_domain, std::string&
     return true;
 }
 
-// Canonical ascending refdes mapping: canon_to_orig[canon_i] = index in board.parts.
-std::vector<std::size_t> build_canonical_part_order(const PlacerBoard& board) {
+// Canonical ascending (ref, key) mapping: canon_to_orig[canon_i] = index in board.parts.
+std::vector<std::size_t> build_canonical_part_order(const PlacerBoard& board,
+                                                    const PlacerIdentityTable& ids) {
     std::vector<std::size_t> order(board.parts.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
         if (board.parts[a].ref != board.parts[b].ref) {
             return board.parts[a].ref < board.parts[b].ref;
         }
+        if (ids.parts[a].key != ids.parts[b].key) {
+            return ids.parts[a].key < ids.parts[b].key;
+        }
         return a < b;
     });
     return order;
+}
+
+std::vector<std::size_t> build_canonical_part_order(const PlacerBoard& board) {
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    return build_canonical_part_order(board, ids);
+}
+
+std::vector<const ThermalPartSpec*> match_specs_canonical(
+    const PlacerBoard& board,
+    const PlacerIdentityTable& ids,
+    const std::vector<std::size_t>& canon_to_orig,
+    const std::vector<ThermalPartSpec>& specs) {
+    std::vector<std::size_t> orig_to_canon(board.parts.size(), 0);
+    for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
+        orig_to_canon[canon_to_orig[ci]] = ci;
+    }
+    std::vector<const ThermalPartSpec*> matched(canon_to_orig.size(), nullptr);
+    for (const auto& s : specs) {
+        PartMatch m;
+        if (!s.uuid.empty()) {
+            m = resolve_part_selector(ids, s.uuid);
+        } else {
+            m = resolve_part_selector(ids, s.ref);
+        }
+        if (m.kind == PartMatchKind::Unique) {
+            matched[orig_to_canon[m.index]] = &s;
+        }
+    }
+    return matched;
 }
 
 std::vector<const ThermalPartSpec*> match_specs_canonical(
     const PlacerBoard& board,
     const std::vector<std::size_t>& canon_to_orig,
     const std::vector<ThermalPartSpec>& specs) {
-    std::map<std::string_view, const ThermalPartSpec*> by_ref;
-    for (const auto& s : specs) {
-        by_ref.emplace(s.ref, &s);
-    }
-    std::vector<const ThermalPartSpec*> matched(canon_to_orig.size(), nullptr);
-    for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
-        const auto it = by_ref.find(board.parts[canon_to_orig[ci]].ref);
-        if (it != by_ref.end()) {
-            matched[ci] = it->second;
-        }
-    }
-    return matched;
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    return match_specs_canonical(board, ids, canon_to_orig, specs);
 }
 
 Box part_thermal_footprint(const PlacerPart& part, const ThermalPartSpec* spec, const Box& domain) {
@@ -1165,10 +1194,11 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
         return res;
     }
 
-    const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board);
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board, ids);
     const std::size_t n = canon_to_orig.size();
     const std::vector<const ThermalPartSpec*> matched =
-        match_specs_canonical(board, canon_to_orig, part_specs);
+        match_specs_canonical(board, ids, canon_to_orig, part_specs);
 
     // Precompute per-part footprints, quadrature samples, and residual offsets in canonical order.
     struct PartPrecomp {
@@ -1188,7 +1218,9 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
         const PackageThermalResult* package = nullptr;
     };
 
-    std::map<std::string_view, std::size_t> corr_idx_by_ref;
+    std::map<std::string_view, std::size_t> corr_idx_by_key;
+    const bool use_corr_keys = correction != nullptr &&
+                               correction->canonical_keys.size() == correction->residual_c.size();
     if (correction != nullptr && correction->valid) {
         auto finite = [](const std::vector<double>& values) {
             return std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); });
@@ -1199,14 +1231,16 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
             res.error = "invalid thermal correction";
             return res;
         }
-        for (std::size_t k = 0; k < correction->canonical_refs.size(); ++k) {
-            corr_idx_by_ref.emplace(correction->canonical_refs[k], k);
+        const auto& keys = use_corr_keys ? correction->canonical_keys : correction->canonical_refs;
+        for (std::size_t k = 0; k < keys.size(); ++k) {
+            corr_idx_by_key.emplace(keys[k], k);
         }
     }
 
     std::vector<PartPrecomp> pre(n);
     for (std::size_t i = 0; i < n; ++i) {
-        const auto& part = board.parts[canon_to_orig[i]];
+        const auto orig_i = canon_to_orig[i];
+        const auto& part = board.parts[orig_i];
         const ThermalPartSpec* sp = matched[i];
         pre[i].side = part.side;
         pre[i].pos_um = part.pos_um;
@@ -1223,8 +1257,10 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
             pre[i].margin_c = sp->margin_c;
             pre[i].theta_ja = sp->theta_ja_c_per_w;
         }
-        const auto cit = corr_idx_by_ref.find(part.ref);
-        if (cit != corr_idx_by_ref.end()) {
+        const std::string_view lookup = use_corr_keys ? std::string_view(ids.parts[orig_i].key)
+                                                      : std::string_view(part.ref);
+        const auto cit = corr_idx_by_key.find(lookup);
+        if (cit != corr_idx_by_key.end()) {
             const std::size_t ck = cit->second;
             pre[i].residual_c = correction->residual_c[ck];
             if (ck < correction->packages.size()) {
@@ -1365,6 +1401,7 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
 
             ThermalPartEval ev;
             ev.ref = board.parts[canon_to_orig[i]].ref;
+            ev.uuid = ids.parts[canon_to_orig[i]].key;
             ev.side = pi.side;
             ev.pos_um = pi.pos_um;
             ev.power_w = pi.power_w;
@@ -1479,22 +1516,25 @@ ThermalSolveResult solve_placement_thermal_full(
     const int L = copper.stackup.num_layers();
     auto pads = copper.pads;
     std::vector<PartHeatSource> sources;
-    const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board);
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board, ids);
     const std::vector<const ThermalPartSpec*> matched =
-        match_specs_canonical(board, canon_to_orig, part_specs);
+        match_specs_canonical(board, ids, canon_to_orig, part_specs);
 
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const ThermalPartSpec* sp = matched[ci];
         if (!needs_heat_source(sp)) continue;
-        const auto& part = board.parts[canon_to_orig[ci]];
+        const auto orig_i = canon_to_orig[ci];
+        const auto& part = board.parts[orig_i];
         PartHeatSource hs;
         hs.ref = part.ref;
+        hs.uuid = ids.parts[orig_i].key;
         hs.layer = side_to_layer(part.side, L);
         hs.footprint_um = part_thermal_footprint(part, sp, domain);
         hs.power_w = sp->power_w;
         hs.package = sp->package;
         if (hs.package.theta_jb_c_per_w) {
-            place_package_pads(part, copper, L, pads);
+            place_package_pads(part, ids.parts[orig_i].key, copper, L, pads);
         }
         sources.push_back(std::move(hs));
     }
@@ -1546,13 +1586,15 @@ FullSolveCorrection compute_full_solver_correction(
         evaluate_thermal_superposition(board, part_specs, kernel, options, nullptr);
     if (!bare.ok) return corr;
 
-    const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board);
+    const PlacerIdentityTable ids = resolve_placer_identities(board);
+    const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board, ids);
     const std::vector<const ThermalPartSpec*> matched =
-        match_specs_canonical(board, canon_to_orig, part_specs);
+        match_specs_canonical(board, ids, canon_to_orig, part_specs);
     const std::size_t n = canon_to_orig.size();
     const int L = kernel.num_layers;
 
     corr.canonical_refs.resize(n);
+    corr.canonical_keys.resize(n);
     corr.kernel_rise_c.resize(n, 0.0);
     corr.full_rise_c.resize(n, 0.0);
     corr.packages.resize(n);
@@ -1562,7 +1604,8 @@ FullSolveCorrection compute_full_solver_correction(
     double max_err = 0.0;
     double sum_sq = 0.0;
     for (std::size_t i = 0; i < n; ++i) {
-        const auto& part = board.parts[canon_to_orig[i]];
+        const auto orig_i = canon_to_orig[i];
+        const auto& part = board.parts[orig_i];
         const ThermalPartSpec* sp = matched[i];
         const Box fp = part_thermal_footprint(part, sp, kernel.domain_um);
         const int layer = side_to_layer(part.side, L);
@@ -1574,6 +1617,7 @@ FullSolveCorrection compute_full_solver_correction(
         const double delta = full_rise - kern_rise;
 
         corr.canonical_refs[i] = part.ref;
+        corr.canonical_keys[i] = ids.parts[orig_i].key;
         corr.kernel_rise_c[i] = kern_rise;
         corr.full_rise_c[i] = full_rise;
         corr.residual_c[i] = delta;
@@ -1644,8 +1688,8 @@ ThermalPlacementResult refine_from_start_board(
     out.report.initial_peak_limited_rise_c = init_eval.peak_limited_rise_c;
     out.report.initial_thermal_penalty = init_eval.thermal_penalty;
 
-    const std::vector<std::string> movable_refs =
-        classify_movable_parts(reference_board, placer_options.mode);
+    const std::vector<std::uint8_t> movable_mask =
+        classify_movable_mask(reference_board, placer_options.mode, &floorplan);
     // The parts of a datasheet layout keep their positions.
     std::set<std::string> layout_refs;
     if (const auto& layout = out.report.placer_report.layout; layout && !layout->released) {
@@ -1656,10 +1700,10 @@ ThermalPlacementResult refine_from_start_board(
     }
     std::vector<std::size_t> movable_canon;
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
-        const auto& part = reference_board.parts[canon_to_orig[ci]];
-        if (!part.locked &&
-            std::binary_search(movable_refs.begin(), movable_refs.end(), part.ref) &&
-            !layout_refs.contains(part.ref)) {
+        const std::size_t oi = canon_to_orig[ci];
+        const auto& part = reference_board.parts[oi];
+        if (oi < movable_mask.size() && movable_mask[oi] &&
+            (part.ref.empty() || !layout_refs.contains(part.ref))) {
             movable_canon.push_back(ci);
         }
     }
@@ -2093,12 +2137,15 @@ ThermalPlacementResult place_board_with_thermals(
         out.report.legality = base.report.legality;
         out.report.placer_report = std::move(base.report);
 
+        const PlacerIdentityTable out_ids = resolve_placer_identities(out.board);
         out.report.parts.resize(canon_to_orig.size());
         for (std::size_t i = 0; i < canon_to_orig.size(); ++i) {
-            const auto& part = out.board.parts[canon_to_orig[i]];
+            const auto orig_i = canon_to_orig[i];
+            const auto& part = out.board.parts[orig_i];
             const ThermalPartSpec* sp = matched[i];
             ThermalPartEval ev;
             ev.ref = part.ref;
+            ev.uuid = out_ids.parts[orig_i].key;
             ev.side = part.side;
             ev.pos_um = part.pos_um;
             ev.power_w = (sp != nullptr) ? sp->power_w : 0.0;
@@ -2458,14 +2505,13 @@ ThermalRankingCorrelationResult evaluate_kernel_ranking_correlation(
     const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(baseline);
     const std::vector<const ThermalPartSpec*> matched =
         match_specs_canonical(baseline, canon_to_orig, part_specs);
-    const std::vector<std::string> movable_refs =
-        classify_movable_parts(board, placer_options.mode);
+    const std::vector<std::uint8_t> movable_mask =
+        classify_movable_mask(board, placer_options.mode, &floorplan);
 
     std::vector<std::size_t> movable_orig;
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const std::size_t oi = canon_to_orig[ci];
-        if (!board.parts[oi].locked &&
-            std::binary_search(movable_refs.begin(), movable_refs.end(), board.parts[oi].ref)) {
+        if (oi < movable_mask.size() && movable_mask[oi]) {
             movable_orig.push_back(oi);
         }
     }
