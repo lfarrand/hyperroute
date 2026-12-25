@@ -865,4 +865,107 @@ TEST_CASE("vmin_signoff: extended schema fields, sense via clusters, touching po
     CHECK_THAT(rep.json, ContainsSubstring("\"via_wall_um\":22"));
     CHECK_THAT(rep.html, ContainsSubstring("JsonAllFields"));
     CHECK_THAT(rep.html, ContainsSubstring(kThermalDcDisclaimer));
+    CHECK(rep.json.find("pad_count") == std::string::npos);
+    CHECK(rep.json.find("multi_pad_terminal_assumption") == std::string::npos);
+}
+
+TEST_CASE("vmin_signoff: multi-pad reference, v_min load, sense pin, and return terminals",
+          "[vmin_signoff][item324]") {
+    ThermalDcBoard board;
+    board.stackup = ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
+    board.materials.ambient_c = 20.0;
+    board.domain_um = {0.0, 0.0, 12500.0, 8000.0};
+
+    // Multi-pad supply reference J1-1 (2 pads on 3V3), multi-pad load U1-1 (2 pads on 3V3),
+    // multi-pad sense pin R5-1 (2 pads on 3V3).
+    board.pads.push_back(make_rect_pad("3V3", "J1", "1", 0, {250, 1250}, 500, 500));
+    board.pads.push_back(make_rect_pad("3V3", "J1", "1", 0, {250, 3250}, 500, 500));
+    board.pads.push_back(make_rect_pad("3V3", "U1", "1", 0, {12250, 1250}, 500, 500));
+    board.pads.push_back(make_rect_pad("3V3", "U1", "1", 0, {12250, 3250}, 500, 500));
+    board.pads.push_back(make_rect_pad("3V3", "R5", "1", 0, {2250, 1250}, 500, 500));
+    board.pads.push_back(make_rect_pad("3V3", "R5", "1", 0, {2250, 3250}, 500, 500));
+    board.tracks.push_back({"3V3", 0, {250, 1250}, {12250, 1250}, 500.0, "sup_a"});
+    board.tracks.push_back({"3V3", 0, {250, 3250}, {12250, 3250}, 500.0, "sup_b"});
+
+    // Multi-pad return reference J1-MP (2 pads on GND) and multi-pad return terminal U1-41 (2 pads on GND).
+    board.pads.push_back(make_rect_pad("GND", "J1", "MP", 1, {250, 5250}, 500, 500));
+    board.pads.push_back(make_rect_pad("GND", "J1", "MP", 1, {250, 7250}, 500, 500));
+    board.pads.push_back(make_rect_pad("GND", "U1", "41", 1, {12250, 5250}, 500, 500));
+    board.pads.push_back(make_rect_pad("GND", "U1", "41", 1, {12250, 7250}, 500, 500));
+    board.tracks.push_back({"GND", 1, {250, 5250}, {12250, 5250}, 500.0, "ret_a"});
+    board.tracks.push_back({"GND", 1, {250, 7250}, {12250, 7250}, 500.0, "ret_b"});
+
+    const std::string cases = R"({
+      "schema_version": 1,
+      "grid_pitch_um": 500,
+      "cases": [
+        {
+          "name": "MultiPadAllRoles",
+          "net": "3V3",
+          "reference": {"ref": "J1", "pin": "1"},
+          "v_source_nom": 3.30,
+          "v_source_min": 3.25,
+          "v_min": 2.90,
+          "return_net": "GND",
+          "include_return_drop": true,
+          "terminals": [
+            {"ref": "U1", "pin": "1", "current_a": -2.0, "v_min": 2.95}
+          ],
+          "sense_pins": [
+            {"ref": "R5", "pin": "1", "max_sense_mohm": 500,
+             "kelvin_reference": {"ref": "J1", "pin": "1"}}
+          ]
+        }
+      ]
+    })";
+    const auto rep = simulate_dc_cases(board, cases, true);
+    CHECK_THAT(rep.json, ContainsSubstring(kMultiPadIdealLinkAssumption));
+    CHECK_THAT(rep.json, ContainsSubstring("\"pad_count\":2"));
+    CHECK_THAT(rep.json, ContainsSubstring("\"reference_terminal\""));
+    CHECK_THAT(rep.json, ContainsSubstring("\"return_terminals\""));
+    CHECK_THAT(rep.html, ContainsSubstring(kMultiPadIdealLinkAssumption));
+    CHECK_THAT(rep.html, ContainsSubstring("U1-41"));
+    CHECK_THAT(rep.html, ContainsSubstring("J1-MP"));
+
+    // Verify direct evaluate_vmin_signoff_case fields and pad-order invariance.
+    VminCaseSpec spec;
+    spec.name = "DirectMultiPad";
+    spec.net = "3V3";
+    spec.reference = {"J1", "1"};
+    spec.v_source_min_v = 3.25;
+    spec.include_return_drop = true;
+    spec.return_net = "GND";
+    spec.grid_pitch_um = 500.0;
+    spec.coupled_thermal = false;
+    spec.terminals.push_back({"U1", "1", -2.0, 2.95, false, std::nullopt, std::nullopt, std::nullopt});
+    spec.terminals.push_back({"R5", "1", 0.0, std::nullopt, true, 500.0, PadRef{"J1", "1"}, std::nullopt});
+
+    const auto res_fwd = evaluate_vmin_signoff_case(board, spec);
+    CAPTURE(res_fwd.error);
+    REQUIRE(res_fwd.ok);
+    REQUIRE(res_fwd.reference_terminal.has_value());
+    CHECK(res_fwd.reference_terminal->pad_count == 2);
+    REQUIRE(res_fwd.pins.size() == 2);
+    CHECK(res_fwd.pins[0].pad_count == 2);
+    CHECK(res_fwd.pins[0].pad_shares.size() == 2);
+    CHECK(res_fwd.pins[0].pad_shares[0].current_a == Approx(-1.0).margin(1e-5));
+    CHECK(res_fwd.pins[0].pad_shares[1].current_a == Approx(-1.0).margin(1e-5));
+    CHECK(res_fwd.pins[0].return_pin_used == "41");
+    CHECK(res_fwd.pins[1].pad_count == 2);
+    CHECK(res_fwd.pins[1].sense_resistance_checked);
+    CHECK(res_fwd.pins[1].sense_resistance_passed);
+    REQUIRE(res_fwd.return_terminals.size() == 2);
+    for (const auto& rt : res_fwd.return_terminals) {
+        CHECK(rt.pad_count == 2);
+        REQUIRE(rt.pad_shares.size() == 2);
+        CHECK(rt.pad_shares[0].current_a + rt.pad_shares[1].current_a == Approx(rt.current_a).margin(1e-5));
+    }
+    CHECK(res_fwd.assumptions.multi_pad_terminal_assumption == kMultiPadIdealLinkAssumption);
+
+    ThermalDcBoard rev = board;
+    std::reverse(rev.pads.begin(), rev.pads.end());
+    const auto res_rev = evaluate_vmin_signoff_case(rev, spec);
+    REQUIRE(res_rev.ok);
+    CHECK(format_vmin_signoff_json(res_rev) == format_vmin_signoff_json(res_fwd));
+    CHECK(render_vmin_signoff_html(res_rev) == render_vmin_signoff_html(res_fwd));
 }

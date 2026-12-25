@@ -2436,12 +2436,21 @@ Use this format for `cases.json`. Replace the net, reference designators and pin
 }
 ```
 
-Give each case a unique name. Use one net and one reference pad per case.
+Give each case a unique name. Use one net and one reference terminal per case.
 Use strings for the pin numbers. Positive current enters the copper. Negative current leaves it.
-The reference pad is at 0 V and supplies the balance. Omit it from the terminal list.
-Each pad must occur once and have a path to the reference on the solver grid.
-This includes pads with zero current. A grid can hide a small gap or miss a thin track.
+The reference terminal is at 0 V and supplies the balance. Omit it from the terminal list.
+Each terminal must occur once in the case and have a copper path to the reference on the solver grid.
+This includes terminals with zero current. A grid can hide a small gap or miss a thin track.
 Check connectivity in KiCad and repeat with a finer grid.
+
+A footprint can have several fitted pads with the same reference, pin number and net (for example, a shield pin or a thermal ground array).
+The solver treats all fitted pads with that reference, pin number and net as one terminal.
+It connects them with an ideal zero-resistance link inside the part and calculates each pad's current share.
+The same rule applies to the reference, load terminals, `v_min` pins, sense pins and return terminals.
+Unfitted (`dnp`) pads do not join a fitted multi-pad terminal, and a multi-pad unfitted terminal is refused because no fitted part links its pads.
+If pads with the same reference and pin number are on different nets, the command refuses the terminal and names each net.
+When a case uses a multi-pad terminal, the JSON and HTML reports give `pad_count`, per-pad currents (`pads`) in canonical geometric order, and the ideal-link assumption (`multi_pad_terminal_assumption`).
+A terminal with one pad writes the same JSON and HTML output as before.
 
 The example shows the defaults for the two optional settings `grid_pitch_um` and `thresholds_a_mm`.
 Use a positive pitch. The solver rounds the cell counts and reports the actual X and Y pitch.

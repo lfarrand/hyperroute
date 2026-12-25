@@ -547,30 +547,31 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
     if (spec.via_wall_um) work.materials.via_plating_um = *spec.via_wall_um;
     if (spec.ambient_c) work.materials.ambient_c = *spec.ambient_c;
 
-    // Verify reference and terminals exist uniquely on spec.net.
-    auto find_unique_pad = [&](const std::string& net_name, const std::string& ref,
-                               const std::string& pin, std::size_t& out_idx) -> bool {
-        std::size_t count = 0;
-        for (std::size_t i = 0; i < work.pads.size(); ++i) {
-            const auto& p = work.pads[i];
-            if (p.net == net_name && p.ref == ref && p.pin == pin) {
-                out_idx = i;
-                ++count;
-            }
+    // Resolve reference and terminals (supporting multi-pad terminals on one net).
+    auto collect_part_pins_on_net = [&](const std::string& net_name,
+                                        const std::string& ref) -> std::vector<std::string> {
+        std::set<std::string> fitted_pins;
+        std::set<std::string> unfitted_pins;
+        for (const auto& p : work.pads) {
+            if (p.net != net_name || p.ref != ref) continue;
+            if (p.fitted) fitted_pins.insert(p.pin);
+            else unfitted_pins.insert(p.pin);
         }
-        return count == 1;
+        const auto& chosen = !fitted_pins.empty() ? fitted_pins : unfitted_pins;
+        return std::vector<std::string>(chosen.begin(), chosen.end());
     };
 
-    std::size_t ref_pad_idx = 0;
-    if (!find_unique_pad(spec.net, spec.reference.ref, spec.reference.pin, ref_pad_idx)) {
-        res.error = "missing or ambiguous reference pad " +
-                    pad_key(spec.reference.ref, spec.reference.pin) + " on " + spec.net;
+    const auto ref_resolved =
+        resolve_dc_terminal_pads(work, spec.net, spec.reference.ref, spec.reference.pin);
+    if (!ref_resolved.ok) {
+        res.error = "reference: " + ref_resolved.error;
         return res;
     }
+    const std::vector<std::size_t>& ref_pad_indices = ref_resolved.pad_indices;
 
     std::set<std::pair<std::string, std::string>> seen_pads;
     seen_pads.emplace(spec.reference.ref, spec.reference.pin);
-    std::vector<std::size_t> term_pad_indices;
+    std::vector<std::vector<std::size_t>> term_pad_indices;
     term_pad_indices.reserve(spec.terminals.size());
     std::vector<BranchKind> term_branch;
     term_branch.reserve(spec.terminals.size());
@@ -595,12 +596,12 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
             res.error = "duplicate pad " + pad_key(t.ref, t.pin);
             return res;
         }
-        std::size_t pidx = 0;
-        if (!find_unique_pad(spec.net, t.ref, t.pin, pidx)) {
-            res.error = "missing or ambiguous pad " + pad_key(t.ref, t.pin) + " on " + spec.net;
+        const auto term_resolved = resolve_dc_terminal_pads(work, spec.net, t.ref, t.pin);
+        if (!term_resolved.ok) {
+            res.error = term_resolved.error;
             return res;
         }
-        term_pad_indices.push_back(pidx);
+        term_pad_indices.push_back(term_resolved.pad_indices);
         const bool is_sense = t.is_sense || std::abs(t.current_a) <= spec.sense_current_threshold_a;
         term_branch.push_back(is_sense ? BranchKind::Sense : BranchKind::Power);
         if (!is_sense && t.current_a < 0.0) {
@@ -710,12 +711,18 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
 
     res.via_currents.push_back(check_via_currents(work.stackup, *supply_dc, spec.delta_t_c));
 
-    // Map solved supply pad voltages by (ref, pin).
-    std::map<std::pair<std::string, std::string>, double> supply_pad_v;
+    // Map solved supply pad results by (ref, pin).
+    bool any_multi_pad = !supply_dc->assumptions.multi_pad_terminal_assumption.empty();
+    std::map<std::pair<std::string, std::string>, const DcPadResult*> supply_pad_res;
     for (const auto& pr : supply_dc->pads) {
-        supply_pad_v[{pr.ref, pr.pin}] = pr.voltage_v;
+        supply_pad_res[{pr.ref, pr.pin}] = &pr;
     }
-    const double supply_ref_v = supply_pad_v.at({spec.reference.ref, spec.reference.pin});
+    const DcPadResult* supply_ref_pad = supply_pad_res.at({spec.reference.ref, spec.reference.pin});
+    const double supply_ref_v = supply_ref_pad->voltage_v;
+    if (supply_ref_pad->pad_count > 1) {
+        res.reference_terminal = *supply_ref_pad;
+        any_multi_pad = true;
+    }
 
     // 4. Optional ground/return network solve.
     std::map<std::pair<std::string, std::string>, double> return_pad_v;
@@ -729,28 +736,28 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
         PadRef ret_ref;
         if (spec.return_reference) {
             ret_ref = *spec.return_reference;
-            std::size_t ridx = 0;
-            if (!find_unique_pad(spec.return_net, ret_ref.ref, ret_ref.pin, ridx)) {
-                res.error = "missing or ambiguous return_reference " +
-                            pad_key(ret_ref.ref, ret_ref.pin) + " on " + spec.return_net;
+            const auto rr = resolve_dc_terminal_pads(work, spec.return_net, ret_ref.ref, ret_ref.pin);
+            if (!rr.ok) {
+                res.error = "return_reference: " + rr.error;
                 return res;
             }
         } else {
-            std::vector<std::string> src_ret_pins;
-            for (const auto& p : work.pads) {
-                if (p.net == spec.return_net && p.ref == spec.reference.ref) {
-                    src_ret_pins.push_back(p.pin);
-                }
-            }
+            const auto src_ret_pins = collect_part_pins_on_net(spec.return_net, spec.reference.ref);
             if (src_ret_pins.size() != 1) {
                 res.error = "cannot infer unique return_reference pad for " + spec.reference.ref +
                             " on " + spec.return_net;
                 return res;
             }
+            const auto rr =
+                resolve_dc_terminal_pads(work, spec.return_net, spec.reference.ref, src_ret_pins.front());
+            if (!rr.ok) {
+                res.error = "return_reference: " + rr.error;
+                return res;
+            }
             ret_ref = {spec.reference.ref, src_ret_pins.front()};
         }
 
-        // Accumulate return currents per return pad (positive enters ground copper).
+        // Accumulate return currents per return terminal (positive enters ground copper).
         std::map<std::pair<std::string, std::string>, double> ret_injected;
         if (!spec.return_terminals.empty()) {
             for (const auto& rt : spec.return_terminals) {
@@ -758,10 +765,9 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                     res.error = "non-finite return current for " + pad_key(rt.ref, rt.pin);
                     return res;
                 }
-                std::size_t pidx = 0;
-                if (!find_unique_pad(spec.return_net, rt.ref, rt.pin, pidx)) {
-                    res.error = "missing or ambiguous return terminal " +
-                                pad_key(rt.ref, rt.pin) + " on " + spec.return_net;
+                const auto rr = resolve_dc_terminal_pads(work, spec.return_net, rt.ref, rt.pin);
+                if (!rr.ok) {
+                    res.error = "return terminal: " + rr.error;
                     return res;
                 }
                 ret_injected[{rt.ref, rt.pin}] += rt.current_a;
@@ -773,26 +779,27 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                 if (term_branch[ti] == BranchKind::Sense || !(t.current_a < 0.0)) continue;
                 const double ret_i = -t.current_a;
                 if (t.return_pin) {
-                    std::size_t pidx = 0;
-                    if (!find_unique_pad(spec.return_net, t.ref, *t.return_pin, pidx)) {
-                        res.error = "missing or ambiguous return_pin " +
-                                    pad_key(t.ref, *t.return_pin) + " on " + spec.return_net;
+                    const auto rr =
+                        resolve_dc_terminal_pads(work, spec.return_net, t.ref, *t.return_pin);
+                    if (!rr.ok) {
+                        res.error = "return_pin: " + rr.error;
                         return res;
                     }
                     ret_injected[{t.ref, *t.return_pin}] += ret_i;
                     return_pins_by_ref[t.ref].push_back(*t.return_pin);
                 } else {
-                    std::vector<std::string> part_ret_pins;
-                    for (const auto& p : work.pads) {
-                        if (p.net == spec.return_net && p.ref == t.ref) {
-                            part_ret_pins.push_back(p.pin);
-                        }
-                    }
+                    const auto part_ret_pins = collect_part_pins_on_net(spec.return_net, t.ref);
                     if (part_ret_pins.empty()) {
                         res.error = "no return pad found for " + t.ref + " on " + spec.return_net;
                         return res;
                     }
-                    std::sort(part_ret_pins.begin(), part_ret_pins.end());
+                    for (const auto& rpin : part_ret_pins) {
+                        const auto rr = resolve_dc_terminal_pads(work, spec.return_net, t.ref, rpin);
+                        if (!rr.ok) {
+                            res.error = "return pad: " + rr.error;
+                            return res;
+                        }
+                    }
                     const double share = ret_i / static_cast<double>(part_ret_pins.size());
                     for (const auto& rpin : part_ret_pins) {
                         ret_injected[{t.ref, rpin}] += share;
@@ -800,6 +807,11 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                     }
                 }
             }
+        }
+        for (auto& [ref_name, pins] : return_pins_by_ref) {
+            (void)ref_name;
+            std::sort(pins.begin(), pins.end());
+            pins.erase(std::unique(pins.begin(), pins.end()), pins.end());
         }
 
         double ret_total = 0.0;
@@ -818,6 +830,10 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
         res.via_currents.push_back(check_via_currents(work.stackup, ret_dc, spec.delta_t_c));
         for (const auto& pr : ret_dc.pads) {
             return_pad_v[{pr.ref, pr.pin}] = pr.voltage_v;
+            if (pr.pad_count > 1) {
+                res.return_terminals.push_back(pr);
+                any_multi_pad = true;
+            }
         }
         return_ref_v = return_pad_v.at({ret_ref.ref, ret_ref.pin});
     }
@@ -952,10 +968,14 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
 
     // Mark power pads (reference + non-sense terminals) and prune pure sense branches.
     std::vector<bool> is_power_pad(nP, false);
-    is_power_pad[board_pad_to_net_pad.at(ref_pad_idx)] = true;
+    for (std::size_t idx : ref_pad_indices) {
+        is_power_pad[board_pad_to_net_pad.at(idx)] = true;
+    }
     for (std::size_t ti = 0; ti < spec.terminals.size(); ++ti) {
         if (term_branch[ti] == BranchKind::Power) {
-            is_power_pad[board_pad_to_net_pad.at(term_pad_indices[ti])] = true;
+            for (std::size_t idx : term_pad_indices[ti]) {
+                is_power_pad[board_pad_to_net_pad.at(idx)] = true;
+            }
         }
     }
 
@@ -991,16 +1011,19 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
 
     for (std::size_t ti = 0; ti < spec.terminals.size(); ++ti) {
         const auto& t = spec.terminals[ti];
-        const auto& pad = work.pads[term_pad_indices[ti]];
+        const DcPadResult* solved_pad = supply_pad_res.at({t.ref, t.pin});
         PinVminResult pr;
         pr.ref = t.ref;
         pr.pin = t.pin;
-        pr.layer = pad.layer;
-        pr.center_um = pad.center_um;
+        pr.layer = solved_pad->layer;
+        pr.center_um = solved_pad->center_um;
         pr.branch_kind = term_branch[ti];
         pr.current_a = t.current_a;
+        pr.pad_count = solved_pad->pad_count;
+        pr.pad_shares = solved_pad->pad_shares;
+        if (pr.pad_count > 1) any_multi_pad = true;
 
-        const double v_pad_sup = supply_pad_v.at({t.ref, t.pin});
+        const double v_pad_sup = solved_pad->voltage_v;
         pr.dv_supply_v = std::max(0.0, supply_ref_v - v_pad_sup);
 
         if (spec.include_return_drop && pr.branch_kind == BranchKind::Power) {
@@ -1088,18 +1111,29 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                 res.error = "sense pin " + pad_key(t.ref, t.pin) + " matches its Kelvin reference";
                 return res;
             }
-            std::size_t kref_idx = 0;
-            if (!find_unique_pad(spec.net, kref.ref, kref.pin, kref_idx)) {
+            const auto kref_resolved = resolve_dc_terminal_pads(work, spec.net, kref.ref, kref.pin);
+            if (!kref_resolved.ok) {
                 res.error = "missing Kelvin reference pad " + pad_key(kref.ref, kref.pin) +
-                            " on " + spec.net;
+                            " on " + spec.net + ": " + kref_resolved.error;
                 return res;
             }
-            const auto kref_loaded_it = supply_pad_v.find({kref.ref, kref.pin});
-            if (kref_loaded_it != supply_pad_v.end()) {
-                pr.loaded_sense_offset_mv = std::abs(kref_loaded_it->second - v_pad_sup) * 1000.0;
-            } else if (const auto kv = sample_active_voltage(
-                           *supply_dc, work.pads[kref_idx].layer, work.pads[kref_idx].center_um)) {
-                pr.loaded_sense_offset_mv = std::abs(*kv - v_pad_sup) * 1000.0;
+            if (kref_resolved.pad_indices.size() > 1) any_multi_pad = true;
+            const auto kref_loaded_it = supply_pad_res.find({kref.ref, kref.pin});
+            if (kref_loaded_it != supply_pad_res.end()) {
+                pr.loaded_sense_offset_mv = std::abs(kref_loaded_it->second->voltage_v - v_pad_sup) * 1000.0;
+            } else {
+                double sum_v = 0.0;
+                int cnt_v = 0;
+                for (std::size_t kidx : kref_resolved.pad_indices) {
+                    if (const auto kv = sample_active_voltage(
+                            *supply_dc, work.pads[kidx].layer, work.pads[kidx].center_um)) {
+                        sum_v += *kv;
+                        ++cnt_v;
+                    }
+                }
+                if (cnt_v > 0) {
+                    pr.loaded_sense_offset_mv = std::abs(sum_v / static_cast<double>(cnt_v) - v_pad_sup) * 1000.0;
+                }
             }
 
             const std::optional<double> max_mohm =
@@ -1115,6 +1149,7 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                                 ": " + kdc.error;
                     return res;
                 }
+                if (!kdc.assumptions.multi_pad_terminal_assumption.empty()) any_multi_pad = true;
                 double v_kref = 0.0;
                 double v_ksense = 0.0;
                 for (const auto& kp : kdc.pads) {
@@ -1143,6 +1178,10 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
             }
         }
         res.pins.push_back(std::move(pr));
+    }
+
+    if (any_multi_pad) {
+        res.assumptions.multi_pad_terminal_assumption = kMultiPadIdealLinkAssumption;
     }
 
     res.supply_drop_mv = max_supply_drop_v * 1000.0;
@@ -1541,7 +1580,11 @@ std::string format_vmin_signoff_json(const VminCaseSignoffResult& res) {
           << ",\"copper_source\":" << json_escape(l < a.layer_thickness_source.size() ? a.layer_thickness_source[l] : "unknown")
           << "}";
     }
-    o << "]},";
+    o << "]";
+    if (!a.multi_pad_terminal_assumption.empty()) {
+        o << ",\"multi_pad_terminal_assumption\":" << json_escape(a.multi_pad_terminal_assumption);
+    }
+    o << "},";
 
     // Summary counters.
     o << "\"counts\":{"
@@ -1553,6 +1596,24 @@ std::string format_vmin_signoff_json(const VminCaseSignoffResult& res) {
       << "\"sense_via_clusters_exempt\":" << res.sense_via_clusters_exempt << ","
       << "\"series_neck_count\":" << res.series_neck_count
       << "},";
+
+    auto write_pad_shares_json = [&](const std::vector<DcPadShare>& shares) {
+        o << "[";
+        for (std::size_t k = 0; k < shares.size(); ++k) {
+            const auto& sh = shares[k];
+            if (k) o << ",";
+            const std::string lname =
+                (sh.layer >= 0 && static_cast<std::size_t>(sh.layer) < a.layer_names.size())
+                    ? a.layer_names[static_cast<std::size_t>(sh.layer)]
+                    : "unknown";
+            o << "{\"layer\":" << json_escape(lname)
+              << ",\"x_um\":" << json_num(sh.center_um.x)
+              << ",\"y_um\":" << json_num(sh.center_um.y)
+              << ",\"current_a\":" << json_num(sh.current_a)
+              << ",\"voltage_v\":" << json_num(sh.voltage_v) << "}";
+        }
+        o << "]";
+    };
 
     // Pins.
     o << "\"pins\":[";
@@ -1580,10 +1641,42 @@ std::string format_vmin_signoff_json(const VminCaseSignoffResult& res) {
           << "\"max_sense_mohm\":" << json_opt_num(p.max_sense_mohm) << ","
           << "\"loaded_sense_offset_mv\":" << json_num(p.loaded_sense_offset_mv) << ","
           << "\"sense_resistance_checked\":" << (p.sense_resistance_checked ? "true" : "false") << ","
-          << "\"sense_resistance_passed\":" << (p.sense_resistance_passed ? "true" : "false")
-          << "}";
+          << "\"sense_resistance_passed\":" << (p.sense_resistance_passed ? "true" : "false");
+        if (p.pad_count > 1) {
+            o << ",\"pad_count\":" << p.pad_count << ",\"pads\":";
+            write_pad_shares_json(p.pad_shares);
+        }
+        o << "}";
     }
     o << "],";
+    if (res.reference_terminal) {
+        const auto& rt = *res.reference_terminal;
+        o << "\"reference_terminal\":{"
+          << "\"ref\":" << json_escape(rt.ref) << ","
+          << "\"pin\":" << json_escape(rt.pin) << ","
+          << "\"current_a\":" << json_num(rt.current_a) << ","
+          << "\"voltage_v\":" << json_num(rt.voltage_v) << ","
+          << "\"pad_count\":" << rt.pad_count << ","
+          << "\"pads\":";
+        write_pad_shares_json(rt.pad_shares);
+        o << "},";
+    }
+    if (!res.return_terminals.empty()) {
+        o << "\"return_terminals\":[";
+        for (std::size_t i = 0; i < res.return_terminals.size(); ++i) {
+            const auto& rt = res.return_terminals[i];
+            if (i) o << ",";
+            o << "{\"ref\":" << json_escape(rt.ref) << ","
+              << "\"pin\":" << json_escape(rt.pin) << ","
+              << "\"current_a\":" << json_num(rt.current_a) << ","
+              << "\"voltage_v\":" << json_num(rt.voltage_v) << ","
+              << "\"pad_count\":" << rt.pad_count << ","
+              << "\"pads\":";
+            write_pad_shares_json(rt.pad_shares);
+            o << "}";
+        }
+        o << "],";
+    }
 
     // Track audits.
     o << "\"track_audits\":[";
@@ -1734,6 +1827,37 @@ std::string render_vmin_signoff_html(const VminCaseSignoffResult& res) {
         o << "</td><td>" << (pin_ok ? "PASS" : "FAIL") << "</td></tr>";
     }
     o << "</tbody></table>";
+    if (!a.multi_pad_terminal_assumption.empty()) {
+        o << "<p>" << html_escape(a.multi_pad_terminal_assumption) << "</p>"
+          << "<table><thead><tr><th>Terminal</th><th>Role</th><th>Pads</th><th>Total I (A)</th>"
+          << "<th>Pad layer</th><th>Pad (x, y) &micro;m</th><th>Pad I (A)</th></tr></thead><tbody>";
+        auto emit_rows = [&](const std::string& ref, const std::string& pin, const char* role,
+                             int count, double total_i, const std::vector<DcPadShare>& shares) {
+            for (const auto& sh : shares) {
+                const std::string lname =
+                    (sh.layer >= 0 && static_cast<std::size_t>(sh.layer) < a.layer_names.size())
+                        ? a.layer_names[static_cast<std::size_t>(sh.layer)]
+                        : "unknown";
+                o << "<tr><td><code>" << html_escape(pad_key(ref, pin)) << "</code></td><td>"
+                  << role << "</td><td>" << count << "</td><td>" << total_i << "</td><td>"
+                  << html_escape(lname) << "</td><td>(" << sh.center_um.x << ", " << sh.center_um.y
+                  << ")</td><td>" << sh.current_a << "</td></tr>";
+            }
+        };
+        if (res.reference_terminal) {
+            const auto& rt = *res.reference_terminal;
+            emit_rows(rt.ref, rt.pin, "reference", rt.pad_count, rt.current_a, rt.pad_shares);
+        }
+        for (const auto& p : res.pins) {
+            if (p.pad_count > 1) {
+                emit_rows(p.ref, p.pin, branch_kind_name(p.branch_kind), p.pad_count, p.current_a, p.pad_shares);
+            }
+        }
+        for (const auto& rt : res.return_terminals) {
+            emit_rows(rt.ref, rt.pin, "return", rt.pad_count, rt.current_a, rt.pad_shares);
+        }
+        o << "</tbody></table>";
+    }
     if (!res.via_clusters.empty()) {
         o << "<p>Via clusters: " << res.via_clusters.size()
           << " (failures: " << res.via_cluster_failures

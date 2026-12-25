@@ -1124,8 +1124,12 @@ TEST_CASE("DC cases reject invalid or ambiguous input", "[dc-cases]") {
                                     "\"unknown\":0", "\"name\":\"other\""}) {
         CHECK_THROWS(simulate_dc_cases(board, prefix + c.substr(0, c.size()-1) + "," + field + "}]}", false));
     }
-    board.pads.push_back(board.pads.front());
-    CHECK_THROWS_WITH(simulate_dc_cases(board, prefix + c + "]}", false), ContainsSubstring("ambiguous"));
+    auto mismatched = board.pads.front();
+    mismatched.net = "OTHER";
+    board.pads.push_back(mismatched);
+    CHECK_THROWS_WITH(simulate_dc_cases(board, prefix + c + "]}", false),
+                      ContainsSubstring("different nets") &&
+                          ContainsSubstring("OTHER") && ContainsSubstring("PWR"));
 }
 
 TEST_CASE("A balanced pair on an island does not share the DC reference", "[dc-cases]") {
@@ -2279,4 +2283,293 @@ TEST_CASE("Heat paths and edits stay balanced with packages, forced air and heat
     REQUIRE(with_analysis.analysis->scenarios.size() == 2);
     CHECK(with_analysis.analysis->scenarios[0].parts.at(0).max_delta_c < 0.0);
     CHECK(with_analysis.analysis->scenarios[1].parts.at(0).max_delta_c < 0.0);
+}
+
+TEST_CASE("Multi-pad DC terminal splits current on symmetric and asymmetric copper and is order-independent",
+          "[dc-cases][thermal_dc][item324]") {
+    // Symmetric pair: two equal parallel 500 um strips (length 10 mm) from reference J1-1
+    // to two pads of U1-1. Each pad must carry exactly half of the terminal current.
+    ThermalDcBoard sym;
+    sym.stackup = ThermalDcStackup::make_uniform(1, 35.0, 1600.0);
+    sym.materials.ambient_c = 20.0;
+    sym.domain_um = {0.0, 0.0, 10500.0, 4500.0};
+    sym.pads.push_back({"PWR", "J1", "1", 0, -1, -1, Shape::rect(0, 0, 500, 4500), {250, 2250}, 0, -1, "j1"});
+    sym.pads.push_back({"PWR", "U1", "1", 0, -1, -1, Shape::rect(10000, 500, 10500, 1000), {10250, 750}, 0, -1, "u1a"});
+    sym.pads.push_back({"PWR", "U1", "1", 0, -1, -1, Shape::rect(10000, 3500, 10500, 4000), {10250, 3750}, 0, -1, "u1b"});
+    sym.tracks.push_back({"PWR", 0, {250, 750}, {10250, 750}, 500.0, "strip_a"});
+    sym.tracks.push_back({"PWR", 0, {250, 3750}, {10250, 3750}, 500.0, "strip_b"});
+
+    const std::string sym_cases = R"({"schema_version":1,"grid_pitch_um":500,"cases":[
+        {"name":"sym","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"U1","pin":"1","current_a":-2.0}]}]})";
+    const auto sym_rep = simulate_dc_cases(sym, sym_cases, true);
+    detail::JsonValue sym_parsed;
+    std::string parse_err;
+    REQUIRE(detail::StrictJsonParser(sym_rep.json).parse(sym_parsed, parse_err));
+    const auto& sc = sym_parsed.obj_val.at("cases").arr_val.at(0).obj_val;
+    CHECK(sc.at("multi_pad_terminal_assumption").str_val == kMultiPadIdealLinkAssumption);
+    CHECK_THAT(sym_rep.html, ContainsSubstring(kMultiPadIdealLinkAssumption));
+    const auto& st = sc.at("terminals").arr_val.at(0).obj_val;
+    CHECK(st.at("pad_count").num_val == 2);
+    const auto& spads = st.at("pads").arr_val;
+    REQUIRE(spads.size() == 2);
+    CHECK(spads[0].obj_val.at("current_a").num_val == Approx(-1.0).margin(1e-6));
+    CHECK(spads[1].obj_val.at("current_a").num_val == Approx(-1.0).margin(1e-6));
+    CHECK(spads[0].obj_val.at("voltage_v").num_val == Approx(spads[1].obj_val.at("voltage_v").num_val).margin(1e-12));
+
+    // Reversing pad order must produce byte-identical JSON and HTML.
+    ThermalDcBoard sym_rev = sym;
+    std::reverse(sym_rev.pads.begin(), sym_rev.pads.end());
+    const auto sym_rev_rep = simulate_dc_cases(sym_rev, sym_cases, true);
+    CHECK(sym_rev_rep.json == sym_rep.json);
+    CHECK(sym_rev_rep.html == sym_rep.html);
+
+    // Asymmetric pair vs hand calculation:
+    // Strip A: 10 cells (5.0 mm) long -> R1 = L1 / (sigma * w * t)
+    // Strip B: 20 cells (10.0 mm) long -> R2 = 2 * R1
+    // Connected in parallel by ideal link inside U1-1:
+    //   I_A = (2/3) * I, I_B = (1/3) * I, R_eff = R1 * R2 / (R1 + R2) = (2/3) * R1.
+    ThermalDcBoard asym;
+    asym.stackup = ThermalDcStackup::make_uniform(1, 35.0, 1600.0);
+    asym.materials.ambient_c = 20.0;
+    asym.domain_um = {0.0, 0.0, 10500.0, 4500.0};
+    asym.pads.push_back({"PWR", "J1", "1", 0, -1, -1, Shape::rect(0, 0, 500, 4500), {250, 2250}, 0, -1, "j1"});
+    asym.pads.push_back({"PWR", "U1", "1", 0, -1, -1, Shape::rect(5000, 500, 5500, 1000), {5250, 750}, 0, -1, "u1_short"});
+    asym.pads.push_back({"PWR", "U1", "1", 0, -1, -1, Shape::rect(10000, 3500, 10500, 4000), {10250, 3750}, 0, -1, "u1_long"});
+    asym.tracks.push_back({"PWR", 0, {250, 750}, {5250, 750}, 500.0, "strip_short"});
+    asym.tracks.push_back({"PWR", 0, {250, 3750}, {10250, 3750}, 500.0, "strip_long"});
+
+    asym.pad_currents = {
+        {"PWR", "U1", "1", -3.0, std::nullopt},
+        {"PWR", "J1", "1", 3.0, 0.0},
+    };
+    ThermalDcOptions opt;
+    opt.cell_size_um = 500.0;
+    opt.named_dc_case = true;
+    const auto dc = solve_dc_net(asym, "PWR", opt);
+    INFO(dc.error);
+    REQUIRE(dc.ok);
+    REQUIRE(dc.pads.size() == 2);
+    const auto& u1 = dc.pads[0];
+    REQUIRE(u1.pad_count == 2);
+    REQUIRE(u1.pad_shares.size() == 2);
+    const double sigma = asym.materials.copper_sigma_20c_s_m;
+    const double r1 = 5e-3 / (sigma * 500e-6 * 35e-6);
+    const double r2 = 10e-3 / (sigma * 500e-6 * 35e-6);
+    const double r_par = (r1 * r2) / (r1 + r2);
+    const double expected_v = -3.0 * r_par;
+    CHECK(u1.pad_shares[0].current_a == Approx(-2.0).epsilon(1e-4));
+    CHECK(u1.pad_shares[1].current_a == Approx(-1.0).epsilon(1e-4));
+    CHECK(u1.pad_shares[0].current_a + u1.pad_shares[1].current_a == Approx(-3.0).margin(1e-8));
+    CHECK(u1.voltage_v == Approx(expected_v).epsilon(1e-4));
+    CHECK(dc.total_joule_w == Approx(3.0 * std::abs(expected_v)).epsilon(1e-4));
+    CHECK(dc.assumptions.multi_pad_terminal_assumption == kMultiPadIdealLinkAssumption);
+
+    // Multi-pad reference terminal: reverse roles with ideal-linked multi-pad J1-1 injecting +3 A
+    // and multi-pad U1-1 as the 0 V reference. Both terminals must match the exact 2:1 hand split.
+    ThermalDcBoard asym_ref = asym;
+    asym_ref.pads[0] = {"PWR", "J1", "1", 0, -1, -1, Shape::rect(0, 500, 500, 1000), {250, 750}, 0, -1, "j1a"};
+    asym_ref.pads.push_back({"PWR", "J1", "1", 0, -1, -1, Shape::rect(0, 3500, 500, 4000), {250, 3750}, 0, -1, "j1b"});
+    asym_ref.pad_currents = {
+        {"PWR", "J1", "1", 3.0, std::nullopt},
+        {"PWR", "U1", "1", -3.0, 0.0},
+    };
+    const auto dc_ref = solve_dc_net(asym_ref, "PWR", opt);
+    INFO(dc_ref.error);
+    REQUIRE(dc_ref.ok);
+    const auto& ref_res = dc_ref.pads[1];
+    REQUIRE(ref_res.pad_count == 2);
+    REQUIRE(ref_res.pad_shares.size() == 2);
+    CHECK(ref_res.pad_shares[0].current_a == Approx(-2.0).epsilon(1e-4));
+    CHECK(ref_res.pad_shares[1].current_a == Approx(-1.0).epsilon(1e-4));
+    CHECK(ref_res.pad_shares[0].current_a + ref_res.pad_shares[1].current_a == Approx(-3.0).margin(1e-8));
+
+    // Single-pad terminal gives the exact same JSON/HTML format as before (no multi-pad fields).
+    ThermalDcBoard single = make_uniform_strip_board(6000, 2000, 35, 250, 0);
+    const std::string single_cases = R"({"schema_version":1,"cases":[
+        {"name":"one","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"J2","pin":"1","current_a":-1.0}]}]})";
+    const auto single_rep = simulate_dc_cases(single, single_cases, true);
+    CHECK(single_rep.json.find("pad_count") == std::string::npos);
+    CHECK(single_rep.json.find("multi_pad_terminal_assumption") == std::string::npos);
+    CHECK(single_rep.html.find(kMultiPadIdealLinkAssumption) == std::string::npos);
+    single.pad_currents = {{"PWR", "J1", "1", 1.0, 0.0}, {"PWR", "J2", "1", -1.0, std::nullopt}};
+    const auto single_coupled = solve_coupled_thermal_dc(single);
+    REQUIRE(single_coupled.ok);
+    CHECK(single_coupled.to_json().find("multi_pad_terminal_assumption") == std::string::npos);
+}
+
+TEST_CASE("Multi-pad terminal excludes unfitted pads and refuses mismatched nets or multi-pad DNP",
+          "[dc-cases][thermal_dc][item324]") {
+    // 1. Fitted part U1 has 2 pads on PWR; unfitted (DNP) alternate U1 has 1 pad on PWR.
+    //    Only the 2 fitted pads join the terminal; the unfitted pad is excluded.
+    const auto pcb_mixed = read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "PWR")
+  (net 2 "GND")
+  (footprint "Conn" (layer "F.Cu") (at 0.5 3.0) (property "Reference" "J1")
+    (pad "1" smd rect (at 0 0) (size 0.5 4.5) (layers "F.Cu") (net 1 "PWR")))
+  (footprint "LoadFit" (layer "F.Cu") (at 8.5 1.0) (property "Reference" "U1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR"))
+    (pad "1" smd rect (at 0 2.0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR")))
+  (footprint "LoadDnp" (layer "F.Cu") (at 8.5 5.0) (property "Reference" "U1") (attr dnp)
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR")))
+  (segment (start 0.5 1.0) (end 8.5 1.0) (width 0.5) (layer "F.Cu") (net 1 "PWR"))
+  (segment (start 0.5 3.0) (end 8.5 3.0) (width 0.5) (layer "F.Cu") (net 1 "PWR"))
+  (segment (start 0.5 5.0) (end 8.5 5.0) (width 0.5) (layer "F.Cu") (net 1 "PWR")))
+)");
+    const auto board_mixed = ThermalDcBoard::from_kicad_pcb(pcb_mixed);
+    const auto mixed_cases = case_results(board_mixed, R"({"schema_version":1,"grid_pitch_um":500,"cases":[
+        {"name":"fit_only","net":"PWR","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"U1","pin":"1","current_a":-2.0}]}]})");
+    const auto& u1_term = mixed_cases.arr_val.at(0).obj_val.at("terminals").arr_val.at(0).obj_val;
+    CHECK(u1_term.at("pad_count").num_val == 2);
+    REQUIRE(u1_term.at("pads").arr_val.size() == 2);
+    const double i0 = u1_term.at("pads").arr_val[0].obj_val.at("current_a").num_val;
+    const double i1 = u1_term.at("pads").arr_val[1].obj_val.at("current_a").num_val;
+    CHECK(i0 == Approx(-1.0).margin(0.01));
+    CHECK(i1 == Approx(-1.0).margin(0.01));
+    CHECK(i0 + i1 == Approx(-2.0).margin(1e-6));
+
+    // 2. Multi-pad unfitted (DNP) part cannot link pads inside an unfitted part.
+    const auto pcb_dnp_multi = read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "PWR")
+  (footprint "Conn" (layer "F.Cu") (at 0.5 2.0) (property "Reference" "J1")
+    (pad "1" smd rect (at 0 0) (size 0.5 3.5) (layers "F.Cu") (net 1 "PWR")))
+  (footprint "LoadDnp" (layer "F.Cu") (at 8.5 1.0) (property "Reference" "U2") (attr dnp)
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR"))
+    (pad "1" smd rect (at 0 2.0) (size 0.5 0.5) (layers "F.Cu") (net 1 "PWR")))
+  (segment (start 0.5 1.0) (end 8.5 1.0) (width 0.5) (layer "F.Cu") (net 1 "PWR"))
+  (segment (start 0.5 3.0) (end 8.5 3.0) (width 0.5) (layer "F.Cu") (net 1 "PWR")))
+)");
+    const auto board_dnp_multi = ThermalDcBoard::from_kicad_pcb(pcb_dnp_multi);
+    CHECK_THROWS_WITH(
+        simulate_dc_cases(board_dnp_multi, R"({"schema_version":1,"cases":[
+            {"name":"dnp_multi","net":"PWR","reference":{"ref":"J1","pin":"1"},
+             "terminals":[{"ref":"U2","pin":"1","current_a":-1.0}]}]})", false),
+        ContainsSubstring("unfitted terminal U2-1"));
+
+    // 3. Terminal whose fitted pads span different nets is refused, naming both nets.
+    const auto pcb_split_net = read_kicad_pcb(R"(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+  (net 1 "3V3")
+  (net 2 "GND")
+  (footprint "Conn" (layer "F.Cu") (at 0.5 1.0) (property "Reference" "J1")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "3V3")))
+  (footprint "BadPart" (layer "F.Cu") (at 5.5 1.0) (property "Reference" "U3")
+    (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "3V3"))
+    (pad "1" smd rect (at 0 2.0) (size 0.5 0.5) (layers "F.Cu") (net 2 "GND")))
+  (segment (start 0.5 1.0) (end 5.5 1.0) (width 0.5) (layer "F.Cu") (net 1 "3V3")))
+)");
+    const auto board_split_net = ThermalDcBoard::from_kicad_pcb(pcb_split_net);
+    CHECK_THROWS_WITH(
+        simulate_dc_cases(board_split_net, R"({"schema_version":1,"cases":[
+            {"name":"bad_nets","net":"3V3","reference":{"ref":"J1","pin":"1"},
+             "terminals":[{"ref":"U3","pin":"1","current_a":-1.0}]}]})", false),
+        ContainsSubstring("different nets") && ContainsSubstring("3V3") && ContainsSubstring("GND"));
+}
+
+TEST_CASE("RoyalBlue54L-style 18-pad ground terminal shares current deterministically across overlapping pads",
+          "[dc-cases][thermal_dc][item324]") {
+    // 4-layer board with a QFN ground terminal U5-41 modeled after RoyalBlue54L Feather:
+    // 16 through-hole thermal pads (4x4 array on *.Cu) + 1 F.Cu SMD pad + 1 B.Cu SMD pad.
+    auto make_pcb_text = [](bool reverse_u5_pads) {
+        std::vector<std::string> u5_pads;
+        const double coords[4] = {-1.5, -0.5, 0.5, 1.5};
+        for (double x : coords) {
+            for (double y : coords) {
+                std::ostringstream os;
+                os.imbue(std::locale::classic());
+                os << "    (pad \"41\" thru_hole circle (at " << x << " " << y
+                   << ") (size 0.4 0.4) (drill 0.2) (layers \"*.Cu\") (net 1 \"GND\"))\n";
+                u5_pads.push_back(os.str());
+            }
+        }
+        u5_pads.push_back("    (pad \"41\" smd rect (at 0 0) (size 3.6 3.6) (layers \"F.Cu\") (net 1 \"GND\"))\n");
+        u5_pads.push_back("    (pad \"41\" smd rect (at 0 0) (size 3.6 3.6) (layers \"B.Cu\") (net 1 \"GND\"))\n");
+        if (reverse_u5_pads) std::reverse(u5_pads.begin(), u5_pads.end());
+
+        std::ostringstream pcb;
+        pcb.imbue(std::locale::classic());
+        pcb << R"((kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers
+    (0 "F.Cu" signal)
+    (1 "In1.Cu" signal)
+    (2 "In2.Cu" signal)
+    (31 "B.Cu" signal)
+  )
+  (setup
+    (stackup
+      (layer "F.Cu" (type "copper") (thickness 0.035))
+      (layer "dielectric 1" (type "prepreg") (thickness 0.2) (epsilon_r 4.5))
+      (layer "In1.Cu" (type "copper") (thickness 0.0175))
+      (layer "dielectric 2" (type "core") (thickness 1.1) (epsilon_r 4.5))
+      (layer "In2.Cu" (type "copper") (thickness 0.0175))
+      (layer "dielectric 3" (type "prepreg") (thickness 0.2) (epsilon_r 4.5))
+      (layer "B.Cu" (type "copper") (thickness 0.035))
+    )
+  )
+  (net 0 "")
+  (net 1 "GND")
+  (footprint "Conn" (layer "F.Cu") (at 2 6) (property "Reference" "J1")
+    (pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.6) (layers "*.Cu") (net 1 "GND"))
+  )
+  (footprint "QFN" (layer "F.Cu") (at 14 6) (property "Reference" "U5")
+)";
+        for (const auto& p : u5_pads) pcb << p;
+        pcb << R"(  )
+  (zone (net 1) (net_name "GND") (layer "In1.Cu")
+    (polygon (pts (xy 0 0) (xy 20 0) (xy 20 12) (xy 0 12)))
+    (filled_polygon (layer "In1.Cu") (pts (xy 0 0) (xy 20 0) (xy 20 12) (xy 0 12)))
+  )
+  (zone (net 1) (net_name "GND") (layer "B.Cu")
+    (polygon (pts (xy 0 0) (xy 20 0) (xy 20 12) (xy 0 12)))
+    (filled_polygon (layer "B.Cu") (pts (xy 0 0) (xy 20 0) (xy 20 12) (xy 0 12)))
+  )
+  (segment (start 2 6) (end 14 6) (width 1.0) (layer "F.Cu") (net 1 "GND"))
+)
+)";
+        return pcb.str();
+    };
+
+    const auto board_fwd = ThermalDcBoard::from_kicad_pcb(read_kicad_pcb(make_pcb_text(false)));
+    const auto board_rev = ThermalDcBoard::from_kicad_pcb(read_kicad_pcb(make_pcb_text(true)));
+
+    const std::string cases = R"({"schema_version":1,"grid_pitch_um":500,"cases":[
+        {"name":"u5_load","net":"GND","reference":{"ref":"J1","pin":"1"},
+         "terminals":[{"ref":"U5","pin":"41","current_a":-1.5}]},
+        {"name":"u5_ref","net":"GND","reference":{"ref":"U5","pin":"41"},
+         "terminals":[{"ref":"J1","pin":"1","current_a":1.5}]}]})";
+    const auto rep_fwd = simulate_dc_cases(board_fwd, cases, true);
+    const auto rep_rev = simulate_dc_cases(board_rev, cases, true);
+    CHECK(rep_fwd.json == rep_rev.json);
+    CHECK(rep_fwd.html == rep_rev.html);
+
+    detail::JsonValue parsed;
+    std::string err;
+    REQUIRE(detail::StrictJsonParser(rep_fwd.json).parse(parsed, err));
+    const auto& c_load = parsed.obj_val.at("cases").arr_val.at(0).obj_val;
+    const auto& c_ref = parsed.obj_val.at("cases").arr_val.at(1).obj_val;
+    CHECK(c_load.at("drop_mv").num_val > 0.0);
+    CHECK(c_ref.at("drop_mv").num_val > 0.0);
+    for (const auto& c : {c_load, c_ref}) {
+        CHECK(c.at("multi_pad_terminal_assumption").str_val == kMultiPadIdealLinkAssumption);
+        bool found_u5 = false;
+        for (const auto& t : c.at("terminals").arr_val) {
+            const auto& to = t.obj_val;
+            if (to.at("ref").str_val != "U5") continue;
+            found_u5 = true;
+            CHECK(to.at("pad_count").num_val == 18);
+            const auto& pads = to.at("pads").arr_val;
+            REQUIRE(pads.size() == 18);
+            double sum_i = 0.0;
+            for (const auto& p : pads) sum_i += p.obj_val.at("current_a").num_val;
+            CHECK(sum_i == Approx(-1.5).margin(1e-6));
+        }
+        CHECK(found_u5);
+    }
 }

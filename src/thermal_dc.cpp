@@ -1129,6 +1129,53 @@ double vertical_step_length_m(const ThermalDcStackup& stackup, int l) {
     return (t_diel + 0.5 * (t_top + t_bot)) * kUmToM;
 }
 
+bool pad_canonical_less(const CopperPad& a, const CopperPad& b) {
+    if (a.layer != b.layer) return a.layer < b.layer;
+    if (a.top_layer != b.top_layer) return a.top_layer < b.top_layer;
+    if (a.bot_layer != b.bot_layer) return a.bot_layer < b.bot_layer;
+    if (a.center_um.x != b.center_um.x) return a.center_um.x < b.center_um.x;
+    if (a.center_um.y != b.center_um.y) return a.center_um.y < b.center_um.y;
+    if (a.drill_um != b.drill_um) return a.drill_um < b.drill_um;
+    const Box ba = a.shape_um.bbox();
+    const Box bb = b.shape_um.bbox();
+    if (ba.x0 != bb.x0) return ba.x0 < bb.x0;
+    if (ba.y0 != bb.y0) return ba.y0 < bb.y0;
+    if (ba.x1 != bb.x1) return ba.x1 < bb.x1;
+    if (ba.y1 != bb.y1) return ba.y1 < bb.y1;
+    return a.id < b.id;
+}
+
+std::string join_net_names(const std::set<std::string>& nets) {
+    std::string out;
+    for (const auto& n : nets) {
+        if (!out.empty()) out += ", ";
+        out += n.empty() ? "(unconnected)" : n;
+    }
+    return out;
+}
+
+struct ActiveCellDsu {
+    std::vector<std::size_t> parent;
+    explicit ActiveCellDsu(std::size_t n) : parent(n) {
+        std::iota(parent.begin(), parent.end(), std::size_t{0});
+    }
+    std::size_t find(std::size_t x) {
+        while (parent[x] != x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        return x;
+    }
+    void unite(std::size_t a, std::size_t b) {
+        const std::size_t ra = find(a);
+        const std::size_t rb = find(b);
+        if (ra != rb) {
+            if (ra < rb) parent[rb] = ra;
+            else parent[ra] = rb;
+        }
+    }
+};
+
 DcNetSolveResult solve_dc_net_impl(
     const ThermalDcBoard& board,
     const GridSpec& grid,
@@ -1196,35 +1243,35 @@ DcNetSolveResult solve_dc_net_impl(
 
     // Map net pad currents to board.pads indices and validate Kirchhoff balance.
     struct ResolvedPadLoad {
-        std::size_t pad_index = 0;
+        std::vector<std::size_t> pad_indices;
         NetPadCurrent spec;
     };
     std::vector<ResolvedPadLoad> pad_loads;
     double sum_current = 0.0;
     double pos_current = 0.0;
     bool any_fixed_voltage = false;
+    bool any_multi_pad = false;
 
     for (const auto& nc : net_currents) {
-        std::size_t found = board.pads.size();
-        for (std::size_t pi = 0; pi < board.pads.size(); ++pi) {
-            const auto& pad = board.pads[pi];
-            if (pad.net == net_name && pad.ref == nc.ref && pad.pin == nc.pin) {
-                found = pi;
-                break;
+        const auto resolved = resolve_dc_terminal_pads(board, net_name, nc.ref, nc.pin);
+        if (!resolved.ok) {
+            res.error = resolved.error;
+            return res;
+        }
+        for (std::size_t pi : resolved.pad_indices) {
+            if (rc.pad_cells[pi].empty()) {
+                res.error = "pad " + nc.ref + "-" + nc.pin + " has no active copper cells inside domain";
+                return res;
             }
         }
-        if (found == board.pads.size()) {
-            res.error = "pad " + nc.ref + "-" + nc.pin + " not found on net " + std::string(net_name);
-            return res;
-        }
-        if (rc.pad_cells[found].empty()) {
-            res.error = "pad " + nc.ref + "-" + nc.pin + " has no active copper cells inside domain";
-            return res;
-        }
-        pad_loads.push_back({found, nc});
+        if (resolved.pad_indices.size() > 1) any_multi_pad = true;
+        pad_loads.push_back({resolved.pad_indices, nc});
         sum_current += nc.current_a;
         if (nc.current_a > 0.0) pos_current += nc.current_a;
         if (nc.fixed_voltage_v.has_value()) any_fixed_voltage = true;
+    }
+    if (any_multi_pad) {
+        res.assumptions.multi_pad_terminal_assumption = kMultiPadIdealLinkAssumption;
     }
 
     if (!std::isfinite(sum_current) || !std::isfinite(pos_current)) {
@@ -1249,8 +1296,28 @@ DcNetSolveResult solve_dc_net_impl(
     if (n_act == 0 || (pos_current == 0.0 && !any_fixed_voltage)) {
         res.ok = true;
         for (const auto& pl : pad_loads) {
-            const auto& pad = board.pads[pl.pad_index];
-            res.pads.push_back({pad.ref, pad.pin, pad.layer, pad.center_um, pl.spec.current_a, 0.0});
+            if (pl.pad_indices.size() == 1) {
+                const auto& pad = board.pads[pl.pad_indices.front()];
+                res.pads.push_back({pad.ref, pad.pin, pad.layer, pad.center_um, pl.spec.current_a, 0.0, 1, {}});
+            } else {
+                Vec2 centroid{0.0, 0.0};
+                DcPadResult dpr;
+                dpr.ref = pl.spec.ref;
+                dpr.pin = pl.spec.pin;
+                dpr.layer = board.pads[pl.pad_indices.front()].layer;
+                dpr.current_a = pl.spec.current_a;
+                dpr.voltage_v = 0.0;
+                dpr.pad_count = static_cast<int>(pl.pad_indices.size());
+                dpr.pad_shares.reserve(pl.pad_indices.size());
+                for (std::size_t pi : pl.pad_indices) {
+                    const auto& pad = board.pads[pi];
+                    centroid = centroid + pad.center_um;
+                    dpr.pad_shares.push_back({pad.id, pad.layer, pad.top_layer, pad.bot_layer,
+                                              pad.center_um, 0.0, 0.0});
+                }
+                dpr.center_um = centroid * (1.0 / static_cast<double>(pl.pad_indices.size()));
+                res.pads.push_back(std::move(dpr));
+            }
         }
         return res;
     }
@@ -1367,8 +1434,8 @@ DcNetSolveResult solve_dc_net_impl(
         }
         add_barrel_edges(via.pos_um, area_mm2, 0.0, via.top_layer, via.bot_layer, vidx);
     }
-    for (const auto& pad : board.pads) {
-        if (pad.net != net_name) continue;
+    auto add_pth_pad_barrel = [&](const CopperPad& pad) {
+        if (pad.net != net_name) return;
         if (pad.top_layer >= 0 && pad.bot_layer > pad.top_layer && is_finite_pos(pad.drill_um)) {
             const bool use_lead = opt.model_soldered_pth_leads || pad.soldered_lead;
             const double plating = (pad.plating_um > 0.0)
@@ -1382,25 +1449,87 @@ DcNetSolveResult solve_dc_net_impl(
                                       : 0.0;
             add_barrel_edges(pad.center_um, area_mm2, lead_g, pad.top_layer, pad.bot_layer, -1);
         }
+    };
+    if (any_multi_pad) {
+        std::vector<std::size_t> pth_order;
+        for (std::size_t pi = 0; pi < board.pads.size(); ++pi) {
+            const auto& pad = board.pads[pi];
+            if (pad.net == net_name && pad.top_layer >= 0 && pad.bot_layer > pad.top_layer &&
+                is_finite_pos(pad.drill_um)) {
+                pth_order.push_back(pi);
+            }
+        }
+        std::stable_sort(pth_order.begin(), pth_order.end(), [&](std::size_t a, std::size_t b) {
+            return pad_canonical_less(board.pads[a], board.pads[b]);
+        });
+        for (std::size_t pi : pth_order) add_pth_pad_barrel(board.pads[pi]);
+    } else {
+        for (const auto& pad : board.pads) add_pth_pad_barrel(pad);
     }
 
-    // Connected components over active cells (deterministic BFS).
-    std::vector<std::vector<std::size_t>> adj_act(n_act);
-    for (const auto& e : edges) {
-        adj_act[e.u].push_back(e.v);
-        adj_act[e.v].push_back(e.u);
+    // Contract all active cells belonging to each multi-pad terminal into one ideal equipotential node.
+    // Single-pad cases skip contraction so the matrix and output stay byte-identical.
+    std::vector<std::size_t> act_to_var;
+    std::vector<std::size_t> var_to_grid;
+    std::vector<SymEdge> var_edges;
+    if (any_multi_pad) {
+        ActiveCellDsu dsu(n_act);
+        for (const auto& pl : pad_loads) {
+            if (pl.pad_indices.size() <= 1) continue;
+            std::vector<std::size_t> term_act;
+            for (std::size_t pi : pl.pad_indices) {
+                for (std::size_t g_idx : rc.pad_cells[pi]) {
+                    const int a = grid_to_act[g_idx];
+                    if (a >= 0) term_act.push_back(static_cast<std::size_t>(a));
+                }
+            }
+            std::sort(term_act.begin(), term_act.end());
+            term_act.erase(std::unique(term_act.begin(), term_act.end()), term_act.end());
+            for (std::size_t k = 1; k < term_act.size(); ++k) {
+                dsu.unite(term_act[0], term_act[k]);
+            }
+        }
+        std::vector<std::size_t> root_to_var(n_act, n_act);
+        act_to_var.resize(n_act, 0);
+        var_to_grid.reserve(n_act);
+        for (std::size_t a = 0; a < n_act; ++a) {
+            const std::size_t r = dsu.find(a);
+            if (root_to_var[r] == n_act) {
+                root_to_var[r] = var_to_grid.size();
+                var_to_grid.push_back(act_to_grid[r]);
+            }
+            act_to_var[a] = root_to_var[r];
+        }
+        var_edges.reserve(edges.size());
+        for (const auto& e : edges) {
+            const std::size_t vu = act_to_var[e.u];
+            const std::size_t vv = act_to_var[e.v];
+            if (vu != vv) var_edges.push_back({vu, vv, e.g});
+        }
     }
-    std::vector<int> comp_id(n_act, -1);
+
+    const std::size_t n_vars = any_multi_pad ? var_to_grid.size() : n_act;
+    const std::vector<SymEdge>& solve_edges = any_multi_pad ? var_edges : edges;
+    const std::vector<std::size_t>& solve_grid_map = any_multi_pad ? var_to_grid : act_to_grid;
+    auto var_of = [&](std::size_t a) -> std::size_t { return any_multi_pad ? act_to_var[a] : a; };
+
+    // Connected components over solver variables (deterministic BFS).
+    std::vector<std::vector<std::size_t>> adj_vars(n_vars);
+    for (const auto& e : solve_edges) {
+        adj_vars[e.u].push_back(e.v);
+        adj_vars[e.v].push_back(e.u);
+    }
+    std::vector<int> comp_id(n_vars, -1);
     int n_comps = 0;
     std::vector<std::size_t> q;
-    q.reserve(n_act);
-    for (std::size_t i = 0; i < n_act; ++i) {
+    q.reserve(n_vars);
+    for (std::size_t i = 0; i < n_vars; ++i) {
         if (comp_id[i] >= 0) continue;
         comp_id[i] = n_comps;
         q.clear();
         q.push_back(i);
         for (std::size_t qh = 0; qh < q.size(); ++qh) {
-            for (std::size_t nb : adj_act[q[qh]]) {
+            for (std::size_t nb : adj_vars[q[qh]]) {
                 if (comp_id[nb] < 0) {
                     comp_id[nb] = n_comps;
                     q.push_back(nb);
@@ -1421,18 +1550,23 @@ DcNetSolveResult solve_dc_net_impl(
                 return res;
             }
             reference = &pl.spec;
-            component = comp_id[grid_to_act[rc.pad_cells[pl.pad_index].front()]];
+            const std::size_t a0 = static_cast<std::size_t>(
+                grid_to_act[rc.pad_cells[pl.pad_indices.front()].front()]);
+            component = comp_id[var_of(a0)];
         }
         if (!reference) {
             res.error = "missing reference pad";
             return res;
         }
         for (const auto& pl : pad_loads) {
-            for (const auto idx : rc.pad_cells[pl.pad_index]) {
-                if (comp_id[grid_to_act[idx]] != component) {
-                    res.error = "terminal " + pl.spec.ref + "-" + pl.spec.pin +
-                                " has no copper path to reference " + reference->ref + "-" + reference->pin;
-                    return res;
+            for (std::size_t pi : pl.pad_indices) {
+                for (const auto idx : rc.pad_cells[pi]) {
+                    const std::size_t v_idx = var_of(static_cast<std::size_t>(grid_to_act[idx]));
+                    if (comp_id[v_idx] != component) {
+                        res.error = "terminal " + pl.spec.ref + "-" + pl.spec.pin +
+                                    " has no copper path to reference " + reference->ref + "-" + reference->pin;
+                        return res;
+                    }
                 }
             }
         }
@@ -1441,38 +1575,57 @@ DcNetSolveResult solve_dc_net_impl(
     }
 
     // Assemble RHS currents and Dirichlet voltage references per component.
-    std::vector<double> rhs(n_act, 0.0);
-    std::vector<std::uint8_t> dir_mask(n_act, std::uint8_t{0});
-    std::vector<double> dir_val(n_act, 0.0);
+    std::vector<double> rhs(n_vars, 0.0);
+    std::vector<std::uint8_t> dir_mask(n_vars, std::uint8_t{0});
+    std::vector<double> dir_val(n_vars, 0.0);
     std::vector<double> comp_current(static_cast<std::size_t>(n_comps), 0.0);
     std::vector<double> comp_abs_current(static_cast<std::size_t>(n_comps), 0.0);
     std::vector<std::uint8_t> comp_has_dir(static_cast<std::size_t>(n_comps), std::uint8_t{0});
     std::vector<int> comp_sink_ref(static_cast<std::size_t>(n_comps), -1);
 
     for (const auto& pl : pad_loads) {
-        const auto& cells = rc.pad_cells[pl.pad_index];
-        double sum_w = 0.0;
-        for (std::size_t g_idx : cells) {
-            sum_w += rc.fill[g_idx];
-        }
-        if (!(sum_w > 0.0)) continue;
-        for (std::size_t g_idx : cells) {
-            const int a = grid_to_act[g_idx];
-            if (a < 0) continue;
-            const std::size_t au = static_cast<std::size_t>(a);
-            const int cid = comp_id[au];
-            const double frac = rc.fill[g_idx] / sum_w;
+        if (pl.pad_indices.size() == 1) {
+            const auto& cells = rc.pad_cells[pl.pad_indices.front()];
+            double sum_w = 0.0;
+            for (std::size_t g_idx : cells) {
+                sum_w += rc.fill[g_idx];
+            }
+            if (!(sum_w > 0.0)) continue;
+            for (std::size_t g_idx : cells) {
+                const int a = grid_to_act[g_idx];
+                if (a < 0) continue;
+                const std::size_t vu = var_of(static_cast<std::size_t>(a));
+                const int cid = comp_id[vu];
+                const double frac = rc.fill[g_idx] / sum_w;
+                if (pl.spec.fixed_voltage_v.has_value()) {
+                    dir_mask[vu] = std::uint8_t{1};
+                    dir_val[vu] = *pl.spec.fixed_voltage_v;
+                    comp_has_dir[static_cast<std::size_t>(cid)] = std::uint8_t{1};
+                } else {
+                    const double ci = pl.spec.current_a * frac;
+                    rhs[vu] += ci;
+                    comp_current[static_cast<std::size_t>(cid)] += ci;
+                    comp_abs_current[static_cast<std::size_t>(cid)] += std::abs(ci);
+                    if (pl.spec.current_a < 0.0 && comp_sink_ref[static_cast<std::size_t>(cid)] < 0) {
+                        comp_sink_ref[static_cast<std::size_t>(cid)] = static_cast<int>(vu);
+                    }
+                }
+            }
+        } else {
+            const std::size_t a0 = static_cast<std::size_t>(
+                grid_to_act[rc.pad_cells[pl.pad_indices.front()].front()]);
+            const std::size_t vu = var_of(a0);
+            const int cid = comp_id[vu];
             if (pl.spec.fixed_voltage_v.has_value()) {
-                dir_mask[au] = std::uint8_t{1};
-                dir_val[au] = *pl.spec.fixed_voltage_v;
+                dir_mask[vu] = std::uint8_t{1};
+                dir_val[vu] = *pl.spec.fixed_voltage_v;
                 comp_has_dir[static_cast<std::size_t>(cid)] = std::uint8_t{1};
             } else {
-                const double ci = pl.spec.current_a * frac;
-                rhs[au] += ci;
-                comp_current[static_cast<std::size_t>(cid)] += ci;
-                comp_abs_current[static_cast<std::size_t>(cid)] += std::abs(ci);
+                rhs[vu] += pl.spec.current_a;
+                comp_current[static_cast<std::size_t>(cid)] += pl.spec.current_a;
+                comp_abs_current[static_cast<std::size_t>(cid)] += std::abs(pl.spec.current_a);
                 if (pl.spec.current_a < 0.0 && comp_sink_ref[static_cast<std::size_t>(cid)] < 0) {
-                    comp_sink_ref[static_cast<std::size_t>(cid)] = a;
+                    comp_sink_ref[static_cast<std::size_t>(cid)] = static_cast<int>(vu);
                 }
             }
         }
@@ -1494,7 +1647,7 @@ DcNetSolveResult solve_dc_net_impl(
             }
             int ref_node = comp_sink_ref[c];
             if (ref_node < 0) {
-                for (std::size_t i = 0; i < n_act; ++i) {
+                for (std::size_t i = 0; i < n_vars; ++i) {
                     if (comp_id[i] == cid) {
                         ref_node = static_cast<int>(i);
                         break;
@@ -1508,26 +1661,45 @@ DcNetSolveResult solve_dc_net_impl(
         }
     }
 
-    std::vector<double> diag_shunt(n_act, 0.0);
-    const CsrMatrix A = build_spd_csr(n_act, edges, diag_shunt, dir_mask, dir_val, rhs);
+    std::vector<double> diag_shunt(n_vars, 0.0);
+    const CsrMatrix A = build_spd_csr(n_vars, solve_edges, diag_shunt, dir_mask, dir_val, rhs);
 
-    std::vector<double> v_act;
-    if (warm_active_v != nullptr && warm_active_v->size() == n_act) {
-        v_act = *warm_active_v;
+    std::vector<double> v_var;
+    if (!any_multi_pad) {
+        if (warm_active_v != nullptr && warm_active_v->size() == n_act) {
+            v_var = *warm_active_v;
+        } else {
+            v_var.assign(n_vars, 0.0);
+        }
     } else {
-        v_act.assign(n_act, 0.0);
+        v_var.assign(n_vars, 0.0);
+        if (warm_active_v != nullptr && warm_active_v->size() == n_act) {
+            for (std::size_t a = 0; a < n_act; ++a) {
+                v_var[act_to_var[a]] = (*warm_active_v)[a];
+            }
+        }
     }
-    for (std::size_t i = 0; i < n_act; ++i) {
-        if (dir_mask[i] != 0u) v_act[i] = dir_val[i];
+    for (std::size_t i = 0; i < n_vars; ++i) {
+        if (dir_mask[i] != 0u) v_var[i] = dir_val[i];
     }
 
-    const PcgResult pcg = solve_pcg(A, rhs, v_act, opt, grid, &act_to_grid);
+    const PcgResult pcg = solve_pcg(A, rhs, v_var, opt, grid, &solve_grid_map);
     res.pcg_iters = pcg.iters;
     res.pcg_rel_residual = pcg.rel_residual;
     res.multigrid_levels = pcg.levels;
     if (!pcg.converged) {
         res.error = pcg.cancelled ? "solver canceled" : "DC PCG solver failed to converge on net " + std::string(net_name);
         return res;
+    }
+
+    std::vector<double> v_act;
+    if (!any_multi_pad) {
+        v_act = std::move(v_var);
+    } else {
+        v_act.resize(n_act);
+        for (std::size_t a = 0; a < n_act; ++a) {
+            v_act[a] = v_var[act_to_var[a]];
+        }
     }
     if (warm_active_v != nullptr) {
         *warm_active_v = v_act;
@@ -1545,24 +1717,77 @@ DcNetSolveResult solve_dc_net_impl(
     res.min_voltage_v = min_v;
     res.max_voltage_v = max_v;
 
-    // Pad average voltages and voltage drop.
+    // Extract per-active-cell copper boundary flux for multi-pad current sharing.
+    std::vector<double> cell_net_current;
+    if (any_multi_pad) {
+        cell_net_current.assign(n_act, 0.0);
+        for (const auto& e : edges) {
+            const double i_uv = e.g * (v_act[e.u] - v_act[e.v]);
+            cell_net_current[e.u] += i_uv;
+            cell_net_current[e.v] -= i_uv;
+        }
+    }
+
+    // Pad average voltages, multi-pad current shares, and voltage drop.
     double max_src_v = -std::numeric_limits<double>::infinity();
     double min_snk_v = std::numeric_limits<double>::infinity();
     bool has_src = false;
     bool has_snk = false;
     for (const auto& pl : pad_loads) {
-        const auto& pad = board.pads[pl.pad_index];
-        double num = 0.0;
-        double den = 0.0;
-        for (std::size_t g_idx : rc.pad_cells[pl.pad_index]) {
-            const int a = grid_to_act[g_idx];
-            if (a < 0) continue;
-            const double w = rc.fill[g_idx];
-            num += w * v_act[static_cast<std::size_t>(a)];
-            den += w;
+        double pv = 0.0;
+        if (pl.pad_indices.size() == 1) {
+            const auto& pad = board.pads[pl.pad_indices.front()];
+            double num = 0.0;
+            double den = 0.0;
+            for (std::size_t g_idx : rc.pad_cells[pl.pad_indices.front()]) {
+                const int a = grid_to_act[g_idx];
+                if (a < 0) continue;
+                const double w = rc.fill[g_idx];
+                num += w * v_act[static_cast<std::size_t>(a)];
+                den += w;
+            }
+            pv = (den > 0.0) ? (num / den) : 0.0;
+            res.pads.push_back({pad.ref, pad.pin, pad.layer, pad.center_um, pl.spec.current_a, pv, 1, {}});
+        } else {
+            const std::size_t a0 = static_cast<std::size_t>(
+                grid_to_act[rc.pad_cells[pl.pad_indices.front()].front()]);
+            pv = v_act[a0];
+            if (pv == 0.0) pv = 0.0;
+
+            std::map<std::size_t, int> cell_mult;
+            for (std::size_t pi : pl.pad_indices) {
+                for (std::size_t g_idx : rc.pad_cells[pi]) {
+                    const int a = grid_to_act[g_idx];
+                    if (a >= 0) ++cell_mult[static_cast<std::size_t>(a)];
+                }
+            }
+
+            Vec2 centroid{0.0, 0.0};
+            DcPadResult dpr;
+            dpr.ref = pl.spec.ref;
+            dpr.pin = pl.spec.pin;
+            dpr.layer = board.pads[pl.pad_indices.front()].layer;
+            dpr.current_a = pl.spec.current_a;
+            dpr.voltage_v = pv;
+            dpr.pad_count = static_cast<int>(pl.pad_indices.size());
+            dpr.pad_shares.reserve(pl.pad_indices.size());
+            for (std::size_t pi : pl.pad_indices) {
+                const auto& pad = board.pads[pi];
+                centroid = centroid + pad.center_um;
+                double pad_i = 0.0;
+                for (std::size_t g_idx : rc.pad_cells[pi]) {
+                    const int a = grid_to_act[g_idx];
+                    if (a < 0) continue;
+                    const std::size_t au = static_cast<std::size_t>(a);
+                    pad_i += cell_net_current[au] / static_cast<double>(cell_mult.at(au));
+                }
+                if (pad_i == 0.0) pad_i = 0.0;
+                dpr.pad_shares.push_back({pad.id, pad.layer, pad.top_layer, pad.bot_layer,
+                                          pad.center_um, pad_i, pv});
+            }
+            dpr.center_um = centroid * (1.0 / static_cast<double>(pl.pad_indices.size()));
+            res.pads.push_back(std::move(dpr));
         }
-        const double pv = (den > 0.0) ? (num / den) : 0.0;
-        res.pads.push_back({pad.ref, pad.pin, pad.layer, pad.center_um, pl.spec.current_a, pv});
         if (pl.spec.current_a > 0.0) {
             max_src_v = std::max(max_src_v, pv);
             has_src = true;
@@ -3697,6 +3922,7 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
         inputs.footprint = read_footprint_power(pcb, fp);
         const auto load = resolve_operating_power(fp.reference, std::move(inputs));
         if (load.watts && !fp.reference.empty()) b.load_inputs.emplace(fp.reference, load.inputs);
+        const bool fp_dnp = fp.dnp || load.inputs.footprint.dnp;
         Box pad_bounds;
         for (const auto& pad : fp.pads) {
             if (pad.pad_type == "np_thru_hole") continue;
@@ -3715,6 +3941,7 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
             cp.ref = pad.footprint_ref.empty() ? fp.reference : pad.footprint_ref;
             cp.pin = pad.pad_number;
             cp.exposed = is_exposed_thermal_pad(pad);
+            cp.fitted = !fp_dnp;
             cp.layer = min_l;
             if (max_l > min_l) {
                 cp.top_layer = min_l;
@@ -3728,7 +3955,7 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
             b.pads.push_back(std::move(cp));
         }
         // Keep the pads of unfitted parts in the copper model.
-        if (load.watts && !load.inputs.footprint.dnp) {
+        if (load.watts && !fp_dnp) {
             if (pad_bounds.empty()) {
                 const auto pos = fp.position_um;
                 pad_bounds = {pos.x - 500.0, pos.y - 500.0, pos.x + 500.0, pos.y + 500.0};
@@ -3842,8 +4069,70 @@ const char* bottleneck_primitive_kind_name(BottleneckPrimitiveKind kind) {
 }
 
 // ---------------------------------------------------------------------------
-// Public entry points: solve_dc_net, solve_thermal_steady, solve_coupled_thermal_dc
+// Public entry points: resolve_dc_terminal_pads, solve_dc_net, solve_thermal_steady, solve_coupled_thermal_dc
 // ---------------------------------------------------------------------------
+
+ResolvedTerminalPads resolve_dc_terminal_pads(
+    const ThermalDcBoard& board,
+    std::string_view net_name,
+    std::string_view ref,
+    std::string_view pin) {
+    ResolvedTerminalPads out;
+    std::vector<std::size_t> fitted_idx;
+    std::vector<std::size_t> unfitted_idx;
+    for (std::size_t pi = 0; pi < board.pads.size(); ++pi) {
+        const auto& p = board.pads[pi];
+        if (p.ref != ref || p.pin != pin) continue;
+        if (p.fitted) fitted_idx.push_back(pi);
+        else unfitted_idx.push_back(pi);
+    }
+
+    const std::string term = std::string(ref) + "-" + std::string(pin);
+    std::vector<std::size_t>* active = nullptr;
+    if (!fitted_idx.empty()) {
+        active = &fitted_idx;
+    } else if (unfitted_idx.empty()) {
+        out.error = "missing pad " + term + " on " + std::string(net_name);
+        return out;
+    } else {
+        std::set<std::string> nets;
+        for (std::size_t pi : unfitted_idx) nets.insert(board.pads[pi].net);
+        if (nets.size() > 1) {
+            out.error = "terminal " + term + " has pads on different nets: " + join_net_names(nets);
+            return out;
+        }
+        if (*nets.begin() != net_name) {
+            const std::string actual = nets.begin()->empty() ? "(unconnected)" : *nets.begin();
+            out.error = "pad " + term + " is on net " + actual + ", not " + std::string(net_name);
+            return out;
+        }
+        if (unfitted_idx.size() > 1) {
+            out.error = "unfitted terminal " + term + " has " + std::to_string(unfitted_idx.size()) +
+                        " pads on " + std::string(net_name) + " and no fitted part to link them";
+            return out;
+        }
+        active = &unfitted_idx;
+    }
+
+    std::set<std::string> nets;
+    for (std::size_t pi : *active) nets.insert(board.pads[pi].net);
+    if (nets.size() > 1) {
+        out.error = "terminal " + term + " has pads on different nets: " + join_net_names(nets);
+        return out;
+    }
+    if (*nets.begin() != net_name) {
+        const std::string actual = nets.begin()->empty() ? "(unconnected)" : *nets.begin();
+        out.error = "pad " + term + " is on net " + actual + ", not " + std::string(net_name);
+        return out;
+    }
+
+    std::stable_sort(active->begin(), active->end(), [&](std::size_t a, std::size_t b) {
+        return pad_canonical_less(board.pads[a], board.pads[b]);
+    });
+    out.ok = true;
+    out.pad_indices = std::move(*active);
+    return out;
+}
 
 DcNetSolveResult solve_dc_net(
     const ThermalDcBoard& board,
@@ -3941,22 +4230,17 @@ BottleneckResult find_current_bottleneck(
 
     auto resolve_pad_set = [&](const std::vector<PadRef>& refs,
                                std::vector<std::size_t>& out_cells,
-                               std::string& missing) -> bool {
+                               std::string& err_out) -> bool {
         for (const auto& pr : refs) {
-            std::size_t found = board.pads.size();
-            for (std::size_t pi = 0; pi < board.pads.size(); ++pi) {
-                const auto& p = board.pads[pi];
-                if (p.net == net_name && p.ref == pr.ref && p.pin == pr.pin) {
-                    found = pi;
-                    break;
-                }
-            }
-            if (found == board.pads.size()) {
-                missing = pr.ref + "-" + pr.pin;
+            const auto rp = resolve_dc_terminal_pads(board, net_name, pr.ref, pr.pin);
+            if (!rp.ok) {
+                err_out = rp.error;
                 return false;
             }
-            for (std::size_t c : rc.pad_cells[found]) {
-                out_cells.push_back(c);
+            for (std::size_t pi : rp.pad_indices) {
+                for (std::size_t c : rc.pad_cells[pi]) {
+                    out_cells.push_back(c);
+                }
             }
         }
         std::sort(out_cells.begin(), out_cells.end());
@@ -3966,13 +4250,13 @@ BottleneckResult find_current_bottleneck(
 
     std::vector<std::size_t> src_cells;
     std::vector<std::size_t> dst_cells;
-    std::string missing_pad;
-    if (!resolve_pad_set(source_pads, src_cells, missing_pad)) {
-        res.error = "source pad " + missing_pad + " not found on net " + std::string(net_name);
+    std::string pad_err;
+    if (!resolve_pad_set(source_pads, src_cells, pad_err)) {
+        res.error = "source " + pad_err;
         return res;
     }
-    if (!resolve_pad_set(load_pads, dst_cells, missing_pad)) {
-        res.error = "load pad " + missing_pad + " not found on net " + std::string(net_name);
+    if (!resolve_pad_set(load_pads, dst_cells, pad_err)) {
+        res.error = "load " + pad_err;
         return res;
     }
     if (src_cells.empty() || dst_cells.empty()) {
@@ -4655,6 +4939,13 @@ ThermalDcReport solve_board(const ThermalDcBoard& board, const ThermalDcOptions&
     if (last_th.assumptions.surface_loss) {
         rep.assumptions = last_th.assumptions;
     }
+    for (const auto& dc : last_dc) {
+        if (!dc.assumptions.multi_pad_terminal_assumption.empty()) {
+            rep.assumptions.multi_pad_terminal_assumption =
+                dc.assumptions.multi_pad_terminal_assumption;
+            break;
+        }
+    }
     rep.q_parts_w = thermal_cache.q_parts_w;
     rep.q_joule_w = q_joule;
     rep.q_in_w = last_th.q_in_w;
@@ -5032,6 +5323,10 @@ std::string ThermalDcReport::to_json() const {
         o << json_escape(assumptions.nonstandard_assumptions[i]);
     }
     o << "],\n";
+    if (!assumptions.multi_pad_terminal_assumption.empty()) {
+        o << "    \"multi_pad_terminal_assumption\": "
+          << json_escape(assumptions.multi_pad_terminal_assumption) << ",\n";
+    }
     o << "    \"validation_comparison\": " << recorded_thermal_validation_summary().to_json() << "\n";
     o << "  },\n";
 
