@@ -149,7 +149,7 @@ target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
 if(MINGW)
   target_link_options(kr_scene_cli PRIVATE -municode)
 endif()
-add_dependencies(kr_tests kr_scene_cli kr_scene_decoy)
+add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header)
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
@@ -185,6 +185,7 @@ if(Python3_Interpreter_FOUND)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
   add_test(NAME python_native_gpu_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_gpu_bench.py)
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
+  set_tests_properties(python_checks PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Source archives do not have a Git index.
   if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
     add_test(NAME check_local_paths COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tools/check_local_paths.py")

@@ -7,10 +7,12 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import subprocess
 import sys
 
 import bench
 from bench_history import DRC_TYPE_CAP
+from check_release_zip import reported_version
 import kicad_roundtrip as kr
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +31,10 @@ CONTROLS = {
     "krt": "bench/history/krt-boards/0019_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-krt-boards_69c26b7.json",
 }
 C12 = "bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/c12_29boards_summary.json"
+
+
+class ProgramError(ValueError):
+    """The program is not a build of the --commit value."""
 
 
 def unique_object(pairs):
@@ -108,6 +114,8 @@ def attempt(row):
                                       or sum(vtypes.values()) != cell["new_violations"]))
           or (commit is not None and not valid_commit(commit))):
         cell["status"] = "unverified"
+        if row.get("reason"):
+            cell["reason"] = row["reason"]
     elif cell["new_violations"]:
         cell["status"] = "dirty"
     else:
@@ -161,6 +169,8 @@ def from_bench(row, expected_commit=None):
                vias=as_dict(copper).get("vias"), expansions=report.get("expansions"))
     if row_commit is not None:
         out["commit"] = row_commit
+    if not commit_ok:
+        out["reason"] = f"commit {row_commit} is not {expected_commit or 'one full hash'}"
     return out
 
 
@@ -298,10 +308,33 @@ def fingerprint(router, paths):
     return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
 
 
+def check_program(router, commit):
+    """Stop before the first route if --version gives a commit that is not `commit`."""
+    try:
+        done = kr.run_hidden([str(router), "--version"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise ProgramError(f"Cannot run {router} --version: {e}") from e
+    if done.returncode != 0 or reported_version(done.stdout) is None:
+        raise ProgramError(f"{router} --version gave exit code {done.returncode} and {done.stdout.strip()!r}")
+    lines = done.stdout.strip().splitlines()
+    if len(lines) == 1:
+        return  # A build from before item 362 has no commit to compare.
+    found = lines[1].split(":", 1)[1].strip()
+    if found == commit:
+        return
+    if found == "unknown":
+        raise ProgramError("The program does not know its commit, so the tool cannot confirm its source. "
+                           f"Build it with -DKR_BUILD_COMMIT={commit}")
+    if found.endswith("-dirty"):
+        raise ProgramError(f"The program has local changes ({found}). Build it from a clean checkout of {commit}")
+    raise ProgramError(f"The program gives commit {found}, but --commit is {commit}")
+
+
 def collect(router, out, commit):
     """Call bench.py serially. Keep the raw data for each option in a new directory."""
     if not valid_commit(commit):
         raise ValueError("Specify the full 40-character lowercase hex commit SHA")
+    check_program(router, commit)
     check_kicad()
     boards = development_boards()
     paths = inputs(boards)
@@ -330,7 +363,11 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--screen", action="store_true", help="Read the saved C12 counts without routing")
     mode.add_argument("--router", type=Path, help="Run the fixed matrix on Lee's PC")
-    parser.add_argument("--commit", help="Full source commit of the executable")
+    parser.add_argument("--commit", help="Full source commit of the executable. Before the first route, the tool compares it with "
+                             "the commit from the --version output of the program. It stops for a different commit, a "
+                             "-dirty build and an unknown commit. For an unknown commit, build the program with "
+                             "-DKR_BUILD_COMMIT=<sha>. A program that gives no commit (built before plan item 362) "
+                             "is accepted.")
     parser.add_argument("--out", type=Path, required=True, help="New output directory")
     args = parser.parse_args(argv)
     if args.screen:
@@ -339,7 +376,10 @@ def main(argv=None):
     else:
         if not valid_commit(args.commit):
             parser.error("Specify the full source SHA with --commit")
-        result = collect(args.router.resolve(strict=True), args.out, args.commit)
+        try:
+            result = collect(args.router.resolve(strict=True), args.out, args.commit)
+        except ProgramError as e:
+            parser.error(str(e))
     bench.write_json(str(args.out / "matrix.json"), result)
     print(json.dumps(result["summary"]))
     return int(result["summary"]["excluded"] != 0)

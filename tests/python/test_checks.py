@@ -4,6 +4,8 @@
 import io
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1069,8 +1071,26 @@ class ReleaseZips(unittest.TestCase):
     def test_reported_version(self):
         self.assertEqual(cz.reported_version("hyperroute 0.1.0\n"), "0.1.0")
         self.assertEqual(cz.reported_version("hyperroute 0.1.0\r\n"), "0.1.0")
-        for bad in ("", "0.1.0", "hyperroute", "hyperroute 0.1.0 beta", "usage: hyperroute 0.1.0\nmore"):
+        self.assertEqual(cz.reported_version("hyperroute 0.1.0\ncommit: 0123456789abcdef\n"), "0.1.0")
+        self.assertEqual(cz.reported_version("hyperroute 0.1.0\r\ncommit: 0123456789abcdef-dirty\r\n"), "0.1.0")
+        self.assertEqual(cz.reported_version("hyperroute 0.1.0\ncommit: unknown\n"), "0.1.0")
+        self.assertEqual(cz.reported_commit("hyperroute 0.1.0\ncommit: unknown\n"), "unknown")
+        self.assertEqual(cz.reported_commit("hyperroute 0.1.0\ncommit: 01234567\n"), "01234567")
+        self.assertIsNone(cz.reported_commit("hyperroute 0.1.0\n"))
+        for bad in ("", "0.1.0", "hyperroute", "hyperroute 0.1.0 beta", "usage: hyperroute 0.1.0\nmore",
+                    "hyperroute 0.1.0\nnot-commit: abc\n", "hyperroute 0.1.0\ncommit: \n",
+                    "hyperroute 0.1.0\ncommit: abc\nextra\n"):
             self.assertIsNone(cz.reported_version(bad), bad)
+
+    def test_release_zip_refuses_unknown_commit(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._tree(d)
+            cli_zip = self._good(d)[0]
+            def unknown_runner(cmd, **kw):
+                return Done(stdout="hyperroute 1.2.3\ncommit: unknown\n")
+            probs = cz.zip_problems(cli_zip, "1.2.3", self.SOURCES, run=True, runner=unknown_runner)
+            self.assertEqual(len(probs), 1)
+            self.assertIn("commit: unknown", probs[0])
 
     def test_main_passes_a_complete_set_and_runs_each_binary(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1149,6 +1169,286 @@ class ReleaseZips(unittest.TestCase):
             self.assertEqual(cz.zip_problems(path, "1.2.3", self.SOURCES, run=True), [])
             self.assertEqual(cz.zip_problems(path, "1.2.4", self.SOURCES, run=True)[-1],
                              "hyperroute --version printed 'hyperroute 1.2.3', not hyperroute 1.2.4")
+
+
+class BuildCommit(unittest.TestCase):
+    """Plan item 362: cmake/build_commit.cmake resolution for clean, dirty, archive and override builds."""
+
+    SCRIPT = os.path.join(ROOT, "cmake", "build_commit.cmake")
+    TEMPLATE = os.path.join(ROOT, "include", "kr", "version.hpp.in")
+
+    def _run_script(self, src_dir, out_file, override="", git_exe=None, env=None):
+        cmake = shutil.which("cmake")
+        if not cmake:
+            self.skipTest("cmake not on PATH")
+        cmd = [
+            cmake,
+            f"-DKR_SOURCE_DIR={src_dir}",
+            f"-DKR_VERSION_IN={self.TEMPLATE}",
+            f"-DKR_VERSION_OUT={out_file}",
+            "-DPROJECT_VERSION=0.1.0",
+            f"-DKR_BUILD_COMMIT_OVERRIDE={override}",
+        ]
+        if git_exe is not None:
+            cmd.append(f"-DKR_GIT_EXECUTABLE={git_exe}")
+        cmd += ["-P", self.SCRIPT]
+        return subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, **(env or {})))
+
+    def _commit_of(self, src_dir, **kwargs):
+        """The commit that the script gives for `src_dir`."""
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "version.hpp"
+            res = self._run_script(src_dir, out, **kwargs)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            return self._extract_commit(out)[1]
+
+    def _extract_commit(self, header_path):
+        text = Path(header_path).read_text(encoding="utf-8")
+        m_ver = re.search(r'^#define KR_VERSION "([^"]+)"$', text, re.M)
+        m_com = re.search(r'^#define KR_BUILD_COMMIT "([^"]+)"$', text, re.M)
+        self.assertIsNotNone(m_ver, text)
+        self.assertIsNotNone(m_com, text)
+        return m_ver.group(1), m_com.group(1)
+
+    def _git(self, repo, *args):
+        git = shutil.which("git")
+        if not git:
+            self.skipTest("git not on PATH")
+        # In a hook, GIT_DIR names the repository of the hook. Clear it, or this writes to that repository.
+        local = subprocess.run([git, "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True)
+        env = {k: v for k, v in os.environ.items() if k not in local.stdout.split()}
+        env.update(GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.com",
+                   GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.com",
+                   GIT_CONFIG_NOSYSTEM="1")
+        done = subprocess.run([git, "-C", str(repo), *args], capture_output=True, text=True, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def _repo(self, path, text):
+        """A repository with one commit. Returns the commit."""
+        path.mkdir()
+        self._git(path, "init")
+        (path / "tracked.txt").write_text(text, encoding="utf-8")
+        self._git(path, "add", "tracked.txt")
+        self._git(path, "commit", "-m", text)
+        return self._git(path, "rev-parse", "HEAD")
+
+    def test_git_variables_of_another_repository(self):
+        # Git sets these for a hook, `rebase --exec` or an alias, and `git -C` does not override them.
+        with tempfile.TemporaryDirectory() as d:
+            source, other = Path(d) / "source", Path(d) / "other"
+            head = self._repo(source, "source")
+            self.assertNotEqual(self._repo(other, "another repository"), head)
+            git_dir = str(other / ".git")
+            for env in (dict(GIT_DIR=git_dir), dict(GIT_INDEX_FILE=str(other / ".git" / "index")),
+                        dict(GIT_WORK_TREE=str(other)), dict(GIT_COMMON_DIR=git_dir),
+                        dict(GIT_DIR=git_dir, GIT_WORK_TREE=str(other), GIT_PREFIX=""),
+                        dict(GIT_DIR=str(Path(d) / "missing"))):
+                with self.subTest(env=sorted(env)):
+                    self.assertEqual(self._commit_of(source, env=env), head)
+            (source / "tracked.txt").write_text("a local change", encoding="utf-8")
+            self.assertEqual(self._commit_of(source, env=dict(GIT_DIR=git_dir)), head + "-dirty")
+
+    @unittest.skipIf(os.name == "nt", "uses a shell script in place of Git")
+    def test_unknown_if_git_cannot_list_its_variables(self):
+        with tempfile.TemporaryDirectory() as d:
+            source, other = Path(d) / "source", Path(d) / "other"
+            self._repo(source, "source")
+            self._repo(other, "another repository")
+            stub = Path(d) / "git"
+            stub.write_text('#!/bin/sh\ncase "$*" in *--local-env-vars*) exit 1;; esac\nexec "%s" "$@"\n'
+                            % shutil.which("git"), encoding="utf-8")
+            stub.chmod(0o755)
+            self.assertEqual(self._commit_of(source, git_exe=stub, env=dict(GIT_DIR=str(other / ".git"))), "unknown")
+
+    def test_linked_worktree(self):
+        with tempfile.TemporaryDirectory() as d:
+            main, linked = Path(d) / "main", Path(d) / "linked"
+            head = self._repo(main, "main")
+            self._git(main, "worktree", "add", "-b", "linked", str(linked))
+            self.assertTrue((linked / ".git").is_file())
+            (linked / "tracked.txt").write_text("linked change", encoding="utf-8")
+            self.assertEqual(self._commit_of(linked), head + "-dirty")
+            self._git(linked, "commit", "-am", "linked")
+            linked_head = self._git(linked, "rev-parse", "HEAD")
+            self.assertNotEqual(linked_head, head)
+            self.assertEqual(self._commit_of(linked), linked_head)
+            self.assertEqual(self._commit_of(main), head)
+
+    def test_failed_status_is_dirty(self):
+        # If Git cannot compare the files, the build must not claim a clean commit.
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "repo"
+            head = self._repo(repo, "text")
+            (repo / ".git" / "index").write_bytes(b"not an index")
+            self.assertEqual(self._commit_of(repo), head + "-dirty")
+
+    def test_each_build_checks_the_commit(self):
+        """Build a small project with the commit block of CMakeLists.txt, then change its source tree."""
+        cmake = shutil.which("cmake")
+        if not cmake:
+            self.skipTest("cmake not on PATH")
+        text = Path(ROOT, "CMakeLists.txt").read_text(encoding="utf-8")
+        block = text[text.index("# The version (project() above)"):text.index("find_package(Threads REQUIRED)")]
+        with tempfile.TemporaryDirectory() as d:
+            # Resolve 8.3 short paths (such as Windows RUNNER~1) and keep build outputs out of TEMP:
+            # MSBuild FileTracker drops short-path /OUT writes from .tlog files and relinks every build.
+            root = Path(d).resolve()
+            tmp = root / "tmp"
+            tmp.mkdir()
+            source, build, other = root / "source", root / "build", root / "other"
+            self._repo(other, "another repository")
+            self._repo(source, "text")
+            for path in ("cmake/build_commit.cmake", "include/kr/version.hpp.in"):
+                (source / path).parent.mkdir(parents=True)
+                shutil.copyfile(os.path.join(ROOT, path), source / path)
+            (source / "core.cpp").write_text(
+                '#include "kr/version.hpp"\nconst char* commit() { return KR_BUILD_COMMIT; }\n', encoding="utf-8")
+            (source / "main.cpp").write_text(
+                '#include <cstdio>\nconst char* commit();\nint main() { std::puts(commit()); }\n', encoding="utf-8")
+            (source / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.20)\nproject(small VERSION 0.1.0 LANGUAGES CXX)\n"
+                "set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/bin)\n"
+                "add_library(kr_core STATIC core.cpp)\n" + block +
+                "add_executable(small main.cpp)\ntarget_link_libraries(small PRIVATE kr_core)\n", encoding="utf-8")
+            self._git(source, "add", ".")
+            self._git(source, "commit", "-m", "project")
+            head = self._git(source, "rev-parse", "HEAD")
+            program = build / "bin" / ("small.exe" if os.name == "nt" else "small")
+
+            def run(*cmd, **env):
+                base_env = dict(os.environ)
+                if os.name == "nt":
+                    base_env["TEMP"] = base_env["TMP"] = str(tmp)
+                base_env.update(env)
+                done = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, env=base_env)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                return done.stdout.strip()
+
+            def built(**env):
+                run(cmake, "--build", build, "--config", "Release", **env)
+                return run(program), program.stat().st_mtime_ns
+
+            run(cmake, "-S", source, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
+            clean = built()
+            self.assertEqual(clean[0], head)
+            self.assertEqual(built(), clean)  # no change: the program is not linked again
+            self.assertEqual(built(GIT_DIR=str(other / ".git")), clean)  # as in a hook of another repository
+            (source / "tracked.txt").write_text("a local change", encoding="utf-8")
+            dirty = built()
+            self.assertEqual(dirty[0], head + "-dirty")
+            self.assertEqual(built(), dirty)  # no change while dirty: not linked again
+            self._git(source, "commit", "-am", "change")
+            after = self._git(source, "rev-parse", "HEAD")
+            self.assertNotEqual(after, head)
+            committed = built()
+            self.assertEqual(committed[0], after)
+            self.assertEqual(built(), committed)  # no change after commit: not linked again
+
+    def test_clean_dirty_staged_untracked_and_mtime_stability(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "repo"
+            repo.mkdir()
+            out = Path(d) / "generated" / "kr" / "version.hpp"
+            self._git(repo, "init")
+            (repo / "tracked.txt").write_text("hello\n", encoding="utf-8")
+            self._git(repo, "add", "tracked.txt")
+            self._git(repo, "commit", "-m", "initial")
+            head = self._git(repo, "rev-parse", "HEAD")
+            self.assertRegex(head, r"^[0-9a-f]{40,}$")
+
+            # Clean clone
+            res = self._run_script(repo, out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out), ("0.1.0", head))
+
+            # Untracked file does not mark the build dirty, and unchanged content preserves mtime.
+            (repo / "untracked.tmp").write_text("scratch\n", encoding="utf-8")
+            before_ns = out.stat().st_mtime_ns
+            res = self._run_script(repo, out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out), ("0.1.0", head))
+            self.assertEqual(out.stat().st_mtime_ns, before_ns)
+
+            # Unstaged local modification -> -dirty, and mtime advances to a strictly newer integer second
+            # even when SOURCE_DATE_EPOCH is set, so 1-second Make tools always recompile.
+            before_sec = int(out.stat().st_mtime)
+            (repo / "tracked.txt").write_text("changed\n", encoding="utf-8")
+            res = self._run_script(repo, out, env=dict(SOURCE_DATE_EPOCH="1700000000"))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out), ("0.1.0", head + "-dirty"))
+            self.assertGreater(int(out.stat().st_mtime), before_sec)
+
+            # Revert tracked edit, add a staged new file -> still -dirty, so mtime stays unchanged.
+            dirty_ns = out.stat().st_mtime_ns
+            (repo / "tracked.txt").write_text("hello\n", encoding="utf-8")
+            (repo / "staged.txt").write_text("new\n", encoding="utf-8")
+            self._git(repo, "add", "staged.txt")
+            res = self._run_script(repo, out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out), ("0.1.0", head + "-dirty"))
+            self.assertEqual(out.stat().st_mtime_ns, dirty_ns)
+
+            # Source tree copied without .git (even inside a parent git repo) -> unknown
+            nested_archive = repo / "unpacked_archive"
+            nested_archive.mkdir()
+            (nested_archive / "tracked.txt").write_text("hello\n", encoding="utf-8")
+            out_archive = Path(d) / "archive_version.hpp"
+            res = self._run_script(nested_archive, out_archive)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out_archive), ("0.1.0", "unknown"))
+
+            # Missing git executable -> unknown
+            out_nogit = Path(d) / "nogit_version.hpp"
+            res = self._run_script(repo, out_nogit, git_exe="KR_GIT_EXECUTABLE-NOTFOUND")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out_nogit), ("0.1.0", "unknown"))
+
+    def test_unborn_head_and_override(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "empty_repo"
+            repo.mkdir()
+            out = Path(d) / "version.hpp"
+            self._git(repo, "init")
+            # Unborn HEAD has .git but no commit yet -> unknown
+            res = self._run_script(repo, out)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out), ("0.1.0", "unknown"))
+
+            # Explicit override takes precedence and stays clean/reproducible
+            res = self._run_script(repo, out, override="0123456789abcdef0123456789abcdef01234567")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(self._extract_commit(out), ("0.1.0", "0123456789abcdef0123456789abcdef01234567"))
+
+            # Invalid override characters are rejected cleanly
+            for bad in ('bad"quote', "has space", "line\nbreak", "a/b"):
+                res = self._run_script(repo, out, override=bad)
+                self.assertNotEqual(res.returncode, 0, bad)
+
+    def test_configure_rejects_list_separator_in_override(self):
+        # CMake list expansion must not silently truncate the override at a semicolon.
+        cmake = shutil.which("cmake")
+        if not cmake:
+            self.skipTest("cmake not on PATH")
+        with tempfile.TemporaryDirectory() as d:
+            result = subprocess.run([cmake, "-S", ROOT, "-B", d, "-DKR_BUILD_TESTS=OFF",
+                                     "-DKR_BUILD_COMMIT=abc;invalid"], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("KR_BUILD_COMMIT must match", result.stderr)
+
+    def test_built_binary_version(self):
+        router = os.environ.get("KR_ROUTER")
+        if not router or not os.path.isfile(router):
+            self.skipTest("KR_ROUTER not set")
+        done = subprocess.run([router, "--version"], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        lines = done.stdout.strip().splitlines()
+        self.assertEqual(len(lines), 2, done.stdout)
+        cmake_file = Path(ROOT, "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertEqual(cz.reported_version(done.stdout), cv.cmake_version(cmake_file))
+        self.assertTrue(lines[1].startswith("commit: "), lines[1])
+        commit = lines[1].split("commit: ", 1)[1].strip()
+        self.assertRegex(commit, r"^[A-Za-z0-9._+-]+$")
 
 
 if __name__ == "__main__":

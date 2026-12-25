@@ -458,6 +458,7 @@ struct PlanExecutionReport {
     std::string benchmark_version;
     std::string fab_profile;
     std::map<std::string, std::string> checker_versions;
+    std::string build_commit;
     std::string budget;
 };
 

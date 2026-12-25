@@ -259,7 +259,7 @@ int report_doctor(const DoctorChecks& checks, std::ostream& out, bool json) {
 #else
     const char* mode = "assertions on";
 #endif
-    emit("info", "build", "HyperRoute " KR_VERSION ", " + compiler + ", " + mode + ".");
+    emit("info", "build", "HyperRoute " KR_VERSION " (" KR_BUILD_COMMIT "), " + compiler + ", " + mode + ".");
     const auto count = [](unsigned n) { return n ? std::to_string(n) : "unknown"; };
     emit("info", "cpu", "Hardware threads " + count(checks.threads) + ", NUMA nodes " + count(checks.numa_nodes) +
                         ", L3 groups " + count(checks.l3_groups) + " (CCD estimate only).");

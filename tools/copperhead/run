@@ -68,7 +68,8 @@ async function main() {
     }
     return child;
   }
-  const version = invoke(['--version']).stdout.trim().match(/^hyperroute (\S+)$/);
+  const firstLine = invoke(['--version']).stdout.trim().split(/\r?\n/, 1)[0];
+  const version = firstLine.match(/^hyperroute (\S+)$/);
   if (!version) throw Error('Invalid HyperRoute version.');
   const child = invoke(args, [0, 2]);
   const finished = new Date();

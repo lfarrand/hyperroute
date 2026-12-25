@@ -2032,7 +2032,7 @@ item's work can be done on a cloud machine.
 | 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | open |
 | 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | open |
 | 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | done 2026-12-24 |
-| 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | open |
+| 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | done 2026-12-24 |
 | 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | done 2026-12-23 |
 | 364 | Permit native stages with skipped nets and existing copper | CI, PC | native_plan, routing_plan, CLI, tests | 356, 357, 363 | done 2026-12-23 |
 | 365 | Refill the zones and check them in a routing plan | CI, PC | routing_plan, native_plan, tools/kicad_roundtrip.py, tests | 364 | open |
@@ -2548,7 +2548,6 @@ than a wave has items, take them in the order the wave lists them.
     - **360** Include each phase in `--time-limit-s`.
     <!-- 361 -->
     <!-- 362 -->
-    - **362** Give the commit of the build in `--version` and in the report.
 
 36. **Wave 36.** Phase AU, items that need the first group.
     <!-- 363 -->
@@ -3026,7 +3025,6 @@ flowchart LR
     i360["360 Include each phase in --time-limit-s"]
     %% 361
     %% 362
-    i362["362 Give the commit of the build in --version and in the report"]
     %% 363
     %% 364
     %% 365
@@ -17073,7 +17071,16 @@ The default route has one dangling via of its own on coldfire, which is not from
 
 ### 362. Give the commit of the build in `--version` and in the report
 
-**Status:** open
+**Status:** done 2026-12-24
+
+**Completed (2026-12-24).** CMake checks the full Git hash and tracked changes at configure
+time and on each build. It writes `KR_BUILD_COMMIT` in the generated version header only when
+the contents change. A build without Git data reports `unknown` unless the builder supplies
+`-DKR_BUILD_COMMIT=<id>`. The second line of `--version`, the doctor output and the JSON
+route, preflight, audit and routing plan reports identify the build. The session format is unchanged.
+A build from a Git hook or alias of another repository also gives the commit of its own source.
+`tools/variant_matrix.py` reads the commit of the program before the first route. It stops if the
+commit is not the `--commit` value.
 
 **Why.** `--version` gives only the release version. A result cannot name the build that made it.
 

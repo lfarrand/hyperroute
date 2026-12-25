@@ -6031,6 +6031,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     if (report.checker_versions.find("hyperroute") == report.checker_versions.end()) {
         report.checker_versions["hyperroute"] = KR_VERSION;
     }
+    report.build_commit = KR_BUILD_COMMIT;
     report.budget = options_.budget.empty()
                         ? ("max_iterations=" + std::to_string(options_.base_options.max_iterations) +
                            ";max_expansions=" + std::to_string(options_.base_options.max_expansions))
@@ -6067,6 +6068,7 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
        << "\"benchmark_version\": " << json_escape(report.benchmark_version) << ", "
        << "\"fab_profile\": " << json_escape(report.fab_profile) << ", "
        << "\"budget\": " << json_escape(report.budget) << ", "
+       << "\"commit\": " << json_escape(report.build_commit.empty() ? std::string(KR_BUILD_COMMIT) : report.build_commit) << ", "
        << "\"checker_versions\": {";
     {
         std::size_t ci = 0;

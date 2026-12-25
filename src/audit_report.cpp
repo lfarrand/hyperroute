@@ -1826,6 +1826,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (res.checker_versions.find("hyperroute") == res.checker_versions.end()) {
         res.checker_versions["hyperroute"] = KR_VERSION;
     }
+    res.build_commit = KR_BUILD_COMMIT;
     res.budget = opt.budget.empty() ? "read_only_audit" : opt.budget;
 
     std::vector<DrcFindingRecord> drc_recs;
@@ -2370,6 +2371,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         }
     }
     o << "},\n";
+    o << "    \"commit\": " << json_escape(res.build_commit.empty() ? std::string(KR_BUILD_COMMIT) : res.build_commit)
+      << ",\n";
     o << "    \"fab_profile\": " << json_escape(res.fab_profile) << "\n";
     o << "  },\n";
     o << "  \"drc_counts\": {\n";

@@ -77,6 +77,7 @@ struct UnifiedAuditResult {
     std::string benchmark_version;
     std::string fab_profile;
     std::map<std::string, std::string> checker_versions;
+    std::string build_commit;
     std::string budget;
     int drc_raw_count = 0;
     int drc_unique_count = 0;
