@@ -41,6 +41,10 @@ namespace kr {
 inline constexpr const char* kThermalDcDisclaimer =
     "simulation, not validated against a measurement";
 
+// Mandatory assumption statement when a DC terminal joins several pads with one number (Plan Item 324).
+inline constexpr const char* kMultiPadIdealLinkAssumption =
+    "An ideal zero-resistance link inside the part connects all fitted pads of a multi-pad terminal.";
+
 // ---------------------------------------------------------------------------
 // Cited primary-source material constants
 // ---------------------------------------------------------------------------
@@ -180,6 +184,7 @@ struct CopperPad {
     double soldered_lead_conductance_s = 50.0;
     double soldered_lead_thermal_k_w_mk = 50.0;
     bool exposed = false;
+    bool fitted = true;
 };
 
 struct CopperVia {
@@ -409,8 +414,19 @@ struct ThermalDcAssumptions {
     std::vector<DielectricSublayerRef> dielectric_sublayer_reference;
     std::string grid_pitch_disclosure;
     std::vector<std::string> nonstandard_assumptions;
+    std::string multi_pad_terminal_assumption{};
     std::optional<SurfaceLossReport> surface_loss;
     std::optional<ForcedAirReport> forced_air;
+};
+
+struct DcPadShare {
+    std::string id{};
+    int layer = 0;
+    int top_layer = -1;
+    int bot_layer = -1;
+    Vec2 center_um{};
+    double current_a = 0.0;
+    double voltage_v = 0.0;
 };
 
 struct DcPadResult {
@@ -420,7 +436,24 @@ struct DcPadResult {
     Vec2 center_um;
     double current_a = 0.0;
     double voltage_v = 0.0;
+    int pad_count = 1;
+    std::vector<DcPadShare> pad_shares{};
 };
+
+struct ResolvedTerminalPads {
+    bool ok = false;
+    std::string error{};
+    std::vector<std::size_t> pad_indices{};
+};
+
+// Resolve all fitted pads sharing `(ref, pin)` on `net_name` in canonical geometric order.
+// Refuses when matching pads span different nets (naming the nets) or when an unfitted
+// multi-pad terminal has no fitted part to link its pads.
+ResolvedTerminalPads resolve_dc_terminal_pads(
+    const ThermalDcBoard& board,
+    std::string_view net_name,
+    std::string_view ref,
+    std::string_view pin);
 
 struct DcViaResult {
     std::string id;

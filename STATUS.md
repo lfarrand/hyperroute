@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 242.
+- Done: 243.
 
-- Not done: 157.
+- Not done: 156.
 
 - In progress: 22.
 
-- Open: 135.
+- Open: 134.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 324 is `done 2026-12-25`. `--dc-cases`, `thermal_dc` and `vmin_signoff` now accept a terminal that has several fitted pads with one reference, pin number and net.
+The solver joins those pads with an ideal zero-resistance link inside the part, solves each pad's current share, and applies the same rule to reference, return, sense and `v_min` terminals.
+It refuses a terminal whose pads are on different nets (naming the nets) and leaves single-pad terminal output byte-identical.
+On KiCad 10.0.9 demo boards (WSL2, PC in use, no speed claims): StickHub `J7-MP` (2 pads, 250 µm) completed in 10.721 s (`-0.123360 A` and `-0.876640 A`, sum `-1.000000 A`) and RoyalBlue54L `U5-41` (18 pads, 500 µm) completed in 47.375 s (all 18 pads carrying current, sum `-1.000000 A`). No route changed.
 
 **25 December 2026.** [Item 303](bench/sweeps/2026-12-25_item303-still-air/README.md) remains in progress.
 Six of 18 junctions exceed the 10% limit for error in the measured temperature rise.
@@ -1630,7 +1635,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 30. **Wave 30.** Phase AQ, inputs of the DC load check.
     <!-- 324 -->
-    - **324** Accept a DC terminal that has several pads with one number.
     <!-- 325 -->
     - **325** Check the zone fills before a DC result.
 

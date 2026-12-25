@@ -129,6 +129,10 @@ struct PinVminResult {
     double loaded_sense_offset_mv = 0.0;
     bool sense_resistance_checked = false;
     bool sense_resistance_passed = true;
+
+    // Populated when a terminal joins several fitted pads with one number (Plan Item 324).
+    int pad_count = 1;
+    std::vector<DcPadShare> pad_shares{};
 };
 
 struct TrackBranchAudit {
@@ -221,6 +225,7 @@ struct VminSignoffAssumptions {
     std::vector<std::string> layer_names;
     std::vector<double> layer_thickness_um;
     std::vector<std::string> layer_thickness_source;
+    std::string multi_pad_terminal_assumption{};
 };
 
 struct VminCaseSignoffResult {
@@ -241,6 +246,8 @@ struct VminCaseSignoffResult {
     std::string worst_pin_id;
 
     std::vector<PinVminResult> pins;
+    std::optional<DcPadResult> reference_terminal{};
+    std::vector<DcPadResult> return_terminals{};
     std::vector<TrackBranchAudit> track_audits;
     std::vector<ViaClusterAudit> via_clusters;
     std::vector<ViaCurrentReport> via_currents;  // Supply net, then the optional return net.

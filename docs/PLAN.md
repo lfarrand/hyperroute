@@ -1994,7 +1994,7 @@ item's work can be done on a cloud machine.
 | 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | open |
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | open |
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
-| 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | open |
+| 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | done 2026-12-25 |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | done 2026-12-23 |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
@@ -2462,7 +2462,6 @@ than a wave has items, take them in the order the wave lists them.
 
 30. **Wave 30.** Phase AQ, inputs of the DC load check.
     <!-- 324 -->
-    - **324** Accept a DC terminal that has several pads with one number.
     <!-- 325 -->
     - **325** Check the zone fills before a DC result.
 
@@ -2927,7 +2926,6 @@ flowchart LR
     %% 308
     i308["308 Use exact arcs and capacitor values in the return-path checks"]
     %% 324
-    i324["324 Accept a DC terminal that has several pads with one number"]
     %% 325
     i325["325 Check the zone fills before a DC result"]
     %% 328
@@ -16189,7 +16187,7 @@ Use the ideas only. Write each check independently. No item changes the router o
 
 ### 324. Accept a DC terminal that has several pads with one number
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** `--dc-cases` refuses a terminal when two or more pads share its reference, number and net.
 On 32 public boards, [172 terminals with 522 pads](research/kicad-pcb-workflow-2026-12-22/NOTES.md#test-1-several-pads-with-one-number) have this form.
@@ -16208,6 +16206,19 @@ Change the order of the pads in the file: the result must not change. A terminal
 
 **Done when.** Cases with StickHub `J7-MP` and RoyalBlue54L `U5-41` give a result. The pad currents add up to the terminal current.
 The run time for each board is filed.
+
+**Result (25 December 2026).** `resolve_dc_terminal_pads()` in `src/thermal_dc.cpp` collects all fitted pads that share a reference, a pin number and a net in canonical geometric order.
+It excludes unfitted (`dnp`) pads when fitted pads exist, refuses a multi-pad unfitted terminal, and refuses any terminal whose pads span different nets (naming each net).
+`solve_dc_net()` contracts the active cells of each multi-pad terminal into one equipotential node (an ideal zero-resistance link inside the part) and computes each pad's current share from the solved copper boundary flux.
+Single-pad terminals skip contraction and write the same JSON and HTML bytes as before.
+`src/dc_cases.cpp`, `src/vmin_signoff.cpp` and `find_current_bottleneck()` use the same rule for reference, load, `v_min`, sense and return terminals.
+JSON and HTML reports include `pad_count`, per-pad currents (`pads`) and `multi_pad_terminal_assumption` whenever a case uses a multi-pad terminal.
+Verified with KiCad 10.0.9 demo boards on Lee's PC in WSL2 (PC in use, no speed claims):
+
+- `StickHub.kicad_pcb` (`J1-4` reference, `J7-MP` 2 pads, `-1 A`, 250 µm grid): 10.721 s, `3.3188 mV` drop, pads carry `-0.123360 A` and `-0.876640 A` (sum `-1.000000 A`).
+- `RoyalBlue54L-Feather.kicad_pcb` (`J3-A1` reference, `U5-41` 18 pads, `-1 A`, 500 µm grid): 47.375 s, `0.7390 mV` drop, all 18 pads carry current (sum `-1.000000 A`). At 250 µm on this 8-layer board, both single-pad (`J8-5`, 101.691 s) and `U5-41` (88.156 s) hit the pre-existing 20,000-iteration Jacobi-PCG limit.
+
+No route or placement changed.
 
 ### 325. Check the zone fills before a DC result
 

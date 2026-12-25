@@ -290,11 +290,9 @@ ParsedCaseInputs set_terminals(ThermalDcBoard& board,
                    std::optional<double> voltage) {
         if (!seen.emplace(part, pin).second)
             throw std::invalid_argument("duplicate pad " + part + "-" + pin);
-        const auto count = std::count_if(board.pads.begin(), board.pads.end(), [&](const CopperPad& p) {
-            return p.net == vs.net && p.ref == part && p.pin == pin;
-        });
-        if (count != 1)
-            throw std::invalid_argument("missing or ambiguous pad " + part + "-" + pin + " on " + vs.net);
+        const auto resolved = resolve_dc_terminal_pads(board, vs.net, part, pin);
+        if (!resolved.ok)
+            throw std::invalid_argument(resolved.error);
         board.pad_currents.push_back({vs.net, part, pin, amps, voltage});
     };
     double balance = 0.0;
@@ -514,9 +512,29 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
         if (i) json << ',';
         json << "{\"ref\":" << std::quoted(pad.ref) << ",\"pin\":" << std::quoted(pad.pin)
              << ",\"current_a\":" << pad.current_a << ",\"voltage_v\":" << pad.voltage_v
-             << ",\"source\":\"" << (board.pad_currents[i].fixed_voltage_v ? "reference" : "case") << "\"}";
+             << ",\"source\":\"" << (board.pad_currents[i].fixed_voltage_v ? "reference" : "case") << "\"";
+        if (pad.pad_count > 1) {
+            json << ",\"pad_count\":" << pad.pad_count << ",\"pads\":[";
+            for (std::size_t k = 0; k < pad.pad_shares.size(); ++k) {
+                const auto& sh = pad.pad_shares[k];
+                if (k) json << ',';
+                const auto& lname = grid.layer_names.at(static_cast<std::size_t>(sh.layer));
+                json << "{\"layer\":" << std::quoted(lname)
+                     << ",\"x_um\":" << sh.center_um.x
+                     << ",\"y_um\":" << sh.center_um.y
+                     << ",\"current_a\":" << sh.current_a
+                     << ",\"voltage_v\":" << sh.voltage_v << '}';
+            }
+            json << ']';
+        }
+        json << '}';
     }
-    json << "],\"thresholds\":[";
+    json << ']';
+    if (!dc.assumptions.multi_pad_terminal_assumption.empty()) {
+        json << ",\"multi_pad_terminal_assumption\":"
+             << std::quoted(dc.assumptions.multi_pad_terminal_assumption);
+    }
+    json << ",\"thresholds\":[";
     for (std::size_t j = 0; j < limits.size(); ++j) {
         if (j) json << ',';
         json << "{\"a_mm\":" << limits[j] << ",\"area_above_mm2\":" << areas[j] << '}';
@@ -562,7 +580,27 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     for (int l = 0; l < grid.num_layers; ++l)
         *html << "<li>" << escape(grid.layer_names[l]) << " · " << grid.layer_thickness_um[l]
               << " µm copper (" << thickness_source_name(board.stackup.layer_thickness_source[l]) << ")</li>";
-    *html << "</ul><div>";
+    *html << "</ul>";
+    if (!dc.assumptions.multi_pad_terminal_assumption.empty()) {
+        *html << "<p>" << escape(dc.assumptions.multi_pad_terminal_assumption) << "</p>"
+              << "<table><thead><tr><th>Terminal</th><th>Source</th><th>Pads</th><th>Total I (A)</th>"
+              << "<th>V (V)</th><th>Pad layer</th><th>Pad (x, y) µm</th><th>Pad I (A)</th></tr></thead><tbody>";
+        for (std::size_t i = 0; i < dc.pads.size(); ++i) {
+            const auto& pad = dc.pads[i];
+            if (pad.pad_count <= 1) continue;
+            const char* src = board.pad_currents[i].fixed_voltage_v ? "reference" : "case";
+            for (const auto& sh : pad.pad_shares) {
+                const auto& lname = grid.layer_names.at(static_cast<std::size_t>(sh.layer));
+                *html << "<tr><td>" << escape(pad.ref + "-" + pad.pin) << "</td><td>" << src
+                      << "</td><td>" << pad.pad_count << "</td><td>" << pad.current_a
+                      << "</td><td>" << pad.voltage_v << "</td><td>" << escape(lname)
+                      << "</td><td>(" << sh.center_um.x << ", " << sh.center_um.y << ")</td><td>"
+                      << sh.current_a << "</td></tr>";
+            }
+        }
+        *html << "</tbody></table>";
+    }
+    *html << "<div>";
     for (bool thermal : {false, true}) {
         for (int l = 0; l < grid.num_layers; ++l) {
             if (l != 0 && l != grid.num_layers - 1) continue;
