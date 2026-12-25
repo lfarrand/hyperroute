@@ -524,8 +524,18 @@ private:
                 auto& f = add(insulation_finding_kind_name(*c.finding), "insulation",
                               c.result == InsulationResult::Fail ? "error" : "warning", c.requirement + ": " + text);
                 f.object = pair.a + " to " + pair.b;
-                if (*c.finding == InsulationFindingKind::ClearanceLow && pair.air_distance_mm && c.required_mm)
-                    judge(f, *pair.air_distance_mm, *c.required_mm, "mm");
+                if ((*c.finding == InsulationFindingKind::ClearanceLow ||
+                     *c.finding == InsulationFindingKind::CreepageLow) &&
+                    c.measured_mm && c.required_mm) {
+                    judge(f, *c.measured_mm, *c.required_mm, "mm");
+                }
+                if (!c.witness_path.empty()) {
+                    f.layer = c.witness_path.front().layer;
+                    if (c.witness_path.size() >= 2)
+                        at(f, c.witness_path.front().pos_um, c.witness_path.back().pos_um);
+                    else
+                        at(f, c.witness_path.front().pos_um);
+                }
             }
         for (const auto& check : board_.protection_checks)
             for (const auto& state : check.states)

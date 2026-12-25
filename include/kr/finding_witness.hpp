@@ -154,6 +154,8 @@ struct FindingWitness {
 
     Vec2 location_um;
     std::optional<Vec2> end_um;
+    std::vector<Vec2> path_um;               // Optional multi-point witness path (e.g. insulation surface/air path).
+    std::vector<std::string> path_layers;    // Layer at each waypoint when path_um is non-empty.
 
     std::optional<double> measured_value;
     std::optional<double> limit_value;
@@ -315,7 +317,9 @@ struct EligibilityWithUiState {
 };
 
 // Build a canonical, order-invariant geometry snapshot from a read-only KiCadPcb.
-BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool include_assembly = false);
+BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb,
+                                                    bool include_assembly = false,
+                                                    bool include_zones = false);
 
 // Check whether `pos_um` lies on board material (inside an outer outline and outside cutouts).
 // Returns true when the board has no closed outline.

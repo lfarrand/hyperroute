@@ -354,8 +354,19 @@ void write_witness_json(std::ostringstream& o, const FindingWitness& w) {
       << ",\"measured_value\":" << json_opt_num(w.measured_value, 1.0, 6)
       << ",\"message\":" << json_escape(w.message)
       << ",\"net_name\":" << json_escape(w.net_name)
-      << ",\"object_id\":" << json_escape(w.object_id)
-      << ",\"reference\":" << json_escape(w.reference)
+      << ",\"object_id\":" << json_escape(w.object_id);
+    if (!w.path_um.empty()) {
+        o << ",\"path_mm\":[";
+        for (std::size_t pi = 0; pi < w.path_um.size(); ++pi) {
+            if (pi) o << ",";
+            o << "{\"layer\":"
+              << json_escape(pi < w.path_layers.size() ? w.path_layers[pi] : w.layer)
+              << ",\"x_mm\":" << json_num(w.path_um[pi].x / 1000.0, 6)
+              << ",\"y_mm\":" << json_num(w.path_um[pi].y / 1000.0, 6) << "}";
+        }
+        o << "]";
+    }
+    o << ",\"reference\":" << json_escape(w.reference)
       << ",\"rule_id\":" << json_escape(w.rule_id)
       << ",\"severity\":" << json_escape(witness_severity_str(w.severity))
       << ",\"tie_count\":" << w.tie_count
@@ -772,7 +783,9 @@ bool point_on_board_outline(const BoardGeometrySnapshot& geom, Vec2 pos_um) {
     return true;
 }
 
-BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool include_assembly) {
+BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb,
+                                                    bool include_assembly,
+                                                    bool include_zones) {
     BoardGeometrySnapshot snap;
     const auto board_copper = pcb.copper_layer_names();
     snap.layers = board_copper;
@@ -985,6 +998,33 @@ BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool in
         obj.width_um = arc.width_um;
         obj.object_id = make_track_object_id(arc.layer, arc.net_name, arc.start_um, arc.end_um, arc.width_um);
         add_obj(std::move(obj));
+    }
+
+    // 5. Filled copper zones (registered on demand for zone-to-zone insulation witnesses).
+    if (include_zones) {
+        for (const auto& zone : pcb.zones) {
+            if (zone.is_keepout) continue;
+            for (const auto& fill : zone.filled_polygons) {
+                if (fill.pts_um.size() < 3) continue;
+                Box b;
+                for (const Vec2 p : fill.pts_um) b.add(p);
+                if (b.empty()) continue;
+                const Vec2 center{0.5 * (b.x0 + b.x1), 0.5 * (b.y0 + b.y1)};
+                BoardGeometryObject obj;
+                obj.object_type = "zone";
+                obj.layer = fill.layer;
+                obj.layer_span = fill.layer;
+                obj.layers = {fill.layer};
+                obj.net_name = zone.net_name;
+                obj.reference = zone.name.empty() ? zone.net_name : zone.name;
+                obj.pos_um = center;
+                obj.width_um = std::max(0.0, b.x1 - b.x0);
+                obj.height_um = std::max(0.0, b.y1 - b.y0);
+                obj.object_id = make_feature_object_id("zone", fill.layer, zone.net_name, obj.reference, center);
+                snap.bounds_um.add(b);
+                add_obj(std::move(obj));
+            }
+        }
     }
 
     // Deduplicate and sort canonically by object_id (invariant under input reordering).
@@ -1517,7 +1557,9 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
     FindingWitnessBundle bundle;
     bundle.schema_version = kFindingWitnessSchemaVersion;
     bundle.clean_drc_implies_electrical_signoff = false;
-    bundle.geometry = build_board_geometry_snapshot(pcb, board_audit.assembly_variant.has_value());
+    bundle.geometry = build_board_geometry_snapshot(pcb,
+                                                    board_audit.assembly_variant.has_value(),
+                                                    !board_audit.insulation.empty());
     bundle.board_geometry_digest = bundle.geometry.geometry_digest;
 
     const auto board_copper = pcb.copper_layer_names();
@@ -1956,6 +1998,101 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
         push_witness(std::move(w));
     }
 
+    // 5c. Insulation failures with air or surface witness paths (Items 246 and 247)
+    for (const auto& pair : board_audit.insulation.pairs) {
+        for (const auto& check : pair.checks) {
+            if (check.result != InsulationResult::Fail || !check.finding) continue;
+            FindingWitness w;
+            w.rule_id = insulation_finding_kind_name(*check.finding);
+            w.category = "insulation";
+            w.severity = WitnessSeverity::Error;
+            w.measured_value = check.measured_mm;
+            w.limit_value = check.required_mm;
+            w.units = "mm";
+            if (w.measured_value && w.limit_value) {
+                w.exceedance_q6 = quantize_q6(*w.limit_value - *w.measured_value);
+            }
+            w.reference = pair.a + " / " + pair.b;
+            for (const auto& r : check.reasons) w.message += (w.message.empty() ? "" : " ") + r;
+            for (const auto& pt : check.witness_path) {
+                w.path_um.push_back(pt.pos_um);
+                w.path_layers.push_back(pt.layer);
+                if (!pt.layer.empty() && !contains_string(w.layers, pt.layer)) {
+                    w.layers.push_back(pt.layer);
+                }
+            }
+            w.layers = normalize_layer_list(w.layers, board_copper);
+            if (w.layers.empty()) w.layers = {"F.Cu"};
+            w.layer = !w.path_layers.empty() ? w.path_layers.front() : w.layers.front();
+            w.layer_span = canonical_layer_span(w.layers, board_copper);
+            if (!w.path_um.empty()) {
+                w.location_um = w.path_um.front();
+                if (w.path_um.size() >= 2) w.end_um = w.path_um.back();
+            }
+
+            // Link witness to the nearest copper geometry object (pad, track, via or filled zone)
+            // at the path start (or end).
+            const BoardGeometryObject* linked = nullptr;
+            double best_d = std::numeric_limits<double>::infinity();
+            const std::string end_layer = !w.path_layers.empty() ? w.path_layers.back() : w.layer;
+            const std::pair<Vec2, std::string> anchors[2] = {
+                {w.location_um, w.layer},
+                {w.end_um.value_or(w.location_um), end_layer},
+            };
+            auto zone_anchor_dist = [&](const BoardGeometryObject& obj, Vec2 anchor) {
+                double d = norm(anchor - obj.pos_um);
+                for (const auto& zone : pcb.zones) {
+                    if (zone.is_keepout || zone.net_name != obj.net_name) continue;
+                    const std::string ref = zone.name.empty() ? zone.net_name : zone.name;
+                    if (ref != obj.reference) continue;
+                    for (const auto& fill : zone.filled_polygons) {
+                        if (fill.layer != obj.layer || fill.pts_um.size() < 3) continue;
+                        Box b;
+                        for (const Vec2 p : fill.pts_um) b.add(p);
+                        const Vec2 center{0.5 * (b.x0 + b.x1), 0.5 * (b.y0 + b.y1)};
+                        if (make_feature_object_id("zone", fill.layer, zone.net_name, ref, center) != obj.object_id) {
+                            continue;
+                        }
+                        if (point_in_polygon(anchor, fill.pts_um)) return 0.0;
+                        d = std::min(d, dist_point_polyline_closed(anchor, fill.pts_um));
+                    }
+                }
+                return d;
+            };
+            for (const auto& [anchor, alayer] : anchors) {
+                for (const auto& obj : bundle.geometry.objects) {
+                    if (obj.object_type != "pad" && obj.object_type != "track" && obj.object_type != "via" &&
+                        obj.object_type != "zone") {
+                        continue;
+                    }
+                    if (obj.layer != alayer && !contains_string(obj.layers, alayer)) continue;
+                    const double d = (obj.object_type == "zone")
+                                         ? zone_anchor_dist(obj, anchor)
+                                         : (obj.end_um ? dist_point_segment(anchor, obj.pos_um, *obj.end_um)
+                                                       : norm(anchor - obj.pos_um));
+                    if (d < best_d) {
+                        best_d = d;
+                        linked = &obj;
+                    }
+                }
+                if (linked) {
+                    if (alayer != w.layer) {
+                        w.layer = alayer;
+                        w.location_um = anchor;
+                    }
+                    break;
+                }
+            }
+            if (linked) {
+                w.object_id = linked->object_id;
+            } else {
+                w.object_id = make_board_scope_object_id("insulation:" + pair.a + ":" + pair.b);
+            }
+            w.witness_id = w.rule_id + "|" + pair.a + "|" + pair.b + "|" + w.object_id;
+            push_witness(std::move(w));
+        }
+    }
+
     // 6. Explicit board probes (including off-board probes)
     for (const auto& q : opt.probes) {
         bundle.witnesses.push_back(probe_board_location(pcb, bundle.geometry, q));
@@ -2271,6 +2408,8 @@ std::string render_finding_witness_html_section(const FindingWitnessBundle& bund
         std::string layer_span;
         std::vector<std::string> layers;
         Vec2 location_um;
+        std::vector<Vec2> path_um;
+        std::vector<std::string> path_layers;
         std::optional<double> measured_value;
         std::optional<double> limit_value;
         std::string units;
@@ -2298,6 +2437,8 @@ std::string render_finding_witness_html_section(const FindingWitnessBundle& bund
         r.layer_span = w.layer_span;
         r.layers = w.layers;
         r.location_um = w.location_um;
+        r.path_um = w.path_um;
+        r.path_layers = w.path_layers;
         r.measured_value = w.measured_value;
         r.limit_value = w.limit_value;
         r.units = w.units;
@@ -2476,6 +2617,17 @@ std::string render_finding_witness_html_section(const FindingWitnessBundle& bund
                   << "\" y2=\"" << html_num(obj.end_um->y / 1000.0, 4)
                   << "\" stroke=\"" << color << "\" stroke-width=\""
                   << html_num(std::max(0.15, obj.width_um / 1000.0), 3) << "\" stroke-linecap=\"round\"/>\n";
+            } else if (obj.object_type == "zone") {
+                const double w_mm = std::max(0.2, obj.width_um / 1000.0);
+                const double h_mm = std::max(0.2, obj.height_um / 1000.0);
+                o << "<rect class=\"hr-geom\" data-geom-idx=\"" << oi
+                  << "\" data-object-id=\"" << html_escape(obj.object_id)
+                  << "\" data-layer=\"" << html_escape(lname)
+                  << "\" x=\"" << html_num(obj.pos_um.x / 1000.0 - 0.5 * w_mm, 4)
+                  << "\" y=\"" << html_num(obj.pos_um.y / 1000.0 - 0.5 * h_mm, 4)
+                  << "\" width=\"" << html_num(w_mm, 4)
+                  << "\" height=\"" << html_num(h_mm, 4)
+                  << "\" fill=\"" << color << "\" stroke=\"" << color << "\" stroke-width=\"0.08\"/>\n";
             } else {
                 const double r = std::max(0.2, std::max(obj.diameter_um, obj.width_um) / 2000.0);
                 o << "<circle class=\"hr-geom\" data-geom-idx=\"" << oi
@@ -2498,8 +2650,28 @@ std::string render_finding_witness_html_section(const FindingWitnessBundle& bund
         o << "<g class=\"hr-w-marker\" data-sel-idx=\"" << r.sel_idx
           << "\" data-witness-id=\"" << html_escape(r.id)
           << "\" data-object-id=\"" << html_escape(r.object_id)
-          << "\" data-layer=\"" << html_escape(r.layer) << "\">"
-          << "<circle cx=\"" << html_num(r.location_um.x / 1000.0, 4)
+          << "\" data-layer=\"" << html_escape(r.layer) << "\">";
+        if (r.path_um.size() >= 2) {
+            const bool is_clearance = (r.rule_id == "insulation.clearance-low");
+            o << "<polyline class=\"hr-w-path\" data-rule-id=\"" << html_escape(r.rule_id) << "\" points=\"";
+            for (std::size_t pi = 0; pi < r.path_um.size(); ++pi) {
+                if (pi) o << " ";
+                o << html_num(r.path_um[pi].x / 1000.0, 4) << "," << html_num(r.path_um[pi].y / 1000.0, 4);
+            }
+            o << "\" fill=\"none\" stroke=\"" << (is_clearance ? "#facc15" : "#f97316")
+              << "\" stroke-width=\"" << html_num(std::max(0.15, marker_r * 0.45), 3)
+              << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"";
+            if (is_clearance) o << " stroke-dasharray=\"0.4 0.3\"";
+            o << "/>";
+            for (std::size_t pi = 0; pi < r.path_um.size(); ++pi) {
+                const bool endpoint = (pi == 0 || pi + 1 == r.path_um.size());
+                o << "<circle cx=\"" << html_num(r.path_um[pi].x / 1000.0, 4)
+                  << "\" cy=\"" << html_num(r.path_um[pi].y / 1000.0, 4)
+                  << "\" r=\"" << html_num(endpoint ? marker_r * 0.55 : marker_r * 0.30, 3)
+                  << "\" fill=\"" << (is_clearance ? "#facc15" : "#f97316") << "\"/>";
+            }
+        }
+        o << "<circle cx=\"" << html_num(r.location_um.x / 1000.0, 4)
           << "\" cy=\"" << html_num(r.location_um.y / 1000.0, 4)
           << "\" r=\"" << html_num(marker_r * 1.6, 3)
           << "\" fill=\"none\" stroke=\"#facc15\" stroke-width=\"" << html_num(marker_r * 0.35, 3) << "\"/>"

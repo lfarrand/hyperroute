@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -141,12 +142,15 @@ TEST_CASE("Insulation: a complete record passes at the limit and fails below it"
     CHECK_THAT(low.checks[0].reasons.at(0), ContainsSubstring("pad J1-1 on F.Cu to pad J2-1 on F.Cu is 8 mm"));
     CHECK(low.checks[1].result == InsulationResult::Pass);
 
-    // A slot can make the surface path longer. The check must not fail or pass this value.
+    // On a flat surface with no slot, surface distance equals air distance (8 mm), so 8.000001 fails creepage.
     const auto surface = check("", spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":8.000001)")));
-    CHECK(surface.result == InsulationResult::Unknown);
+    CHECK(surface.result == InsulationResult::Fail);
+    CHECK(surface.surface_distance_mm == 8);
     CHECK(surface.checks[0].result == InsulationResult::Pass);
-    CHECK(surface.checks[1].finding == InsulationFindingKind::NotMeasured);
-    CHECK_THAT(surface.checks[1].reasons.at(0), ContainsSubstring("along the surface"));
+    CHECK(surface.checks[1].result == InsulationResult::Fail);
+    CHECK(surface.checks[1].finding == InsulationFindingKind::CreepageLow);
+    CHECK(surface.checks[1].witness_path.size() == 2);
+    CHECK_THAT(surface.checks[1].reasons.at(0), ContainsSubstring("surface distance"));
 }
 
 TEST_CASE("Insulation: each missing input prevents a pass", "[insulation]") {
@@ -423,7 +427,7 @@ TEST_CASE("Insulation: copper without a measured shape prevents a pass but not a
         check_unknown(check(extra), InsulationFindingKind::NotMeasured, "The check cannot measure 1 copper object(s)");
         const auto row = check(extra, strict);
         CHECK(row.checks[0].result == InsulationResult::Fail);
-        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].result == InsulationResult::Fail);
     }
 
     auto pcb = read_kicad_pcb(board(R"((segment (start 30 30) (end 34 30) (width 1) (layer "F.Cu") (net 2)))"));
@@ -523,15 +527,27 @@ TEST_CASE("Insulation: the reports print each record and the verdict refuses a p
     for (const auto& [code, pairs] : {
              std::pair<std::string, std::string>{"insulation.clearance-low",
                                                  record(fields + R"("min_clearance_mm":9,"min_creepage_mm":8)")},
+             {"insulation.creepage-low", record(fields + R"("min_clearance_mm":8,"min_creepage_mm":9)")},
              {"insulation.input-missing", ""},
-             {"insulation.record-conflict", record(fields + distances) + "," + record(low)},
-             {"insulation.not-measured", record(fields + R"("min_clearance_mm":8,"min_creepage_mm":9)")}}) {
+             {"insulation.record-conflict", record(fields + distances) + "," + record(low)}}) {
         CAPTURE(code);
         const auto result = run(spec(pairs));
         CHECK_THAT(format_unified_audit_json(result), ContainsSubstring("{\"code\":\"" + code + "\""));
         CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("<td>" + code + "</td>"));
         CHECK_THAT(format_unified_audit_json(pass), !ContainsSubstring(code));
         CHECK_THAT(render_unified_audit_html(pass), !ContainsSubstring(code));
+    }
+    // Check insulation.not-measured in both reports using an inner-layer track closer than required.
+    {
+        const auto inner_pcb = read_kicad_pcb(
+            board(R"((segment (start 10 10) (end 16 10) (width 1) (layer "In1.Cu") (net 1)))"));
+        UnifiedAuditOptions uopt;
+        uopt.board_audit.insulation = parse_insulation_json(complete);
+        const auto unmeasured_res = run_unified_board_audit(inner_pcb, nullptr, uopt);
+        CHECK_THAT(format_unified_audit_json(unmeasured_res), ContainsSubstring(R"({"code":"insulation.not-measured")"));
+        CHECK_THAT(render_unified_audit_html(unmeasured_res), ContainsSubstring("<td>insulation.not-measured</td>"));
+        CHECK_THAT(format_unified_audit_json(pass), !ContainsSubstring("insulation.not-measured"));
+        CHECK_THAT(render_unified_audit_html(pass), !ContainsSubstring("insulation.not-measured"));
     }
 
     BoardAuditOptions options;
@@ -541,6 +557,7 @@ TEST_CASE("Insulation: the reports print each record and the verdict refuses a p
     REQUIRE(direct.verdict);
     CHECK(direct.verdict->verdict == BoardVerdict::Incomplete);
 
+    CHECK(std::string(insulation_finding_kind_name(InsulationFindingKind::CreepageLow)) == "insulation.creepage-low");
     CHECK(std::string(insulation_finding_kind_name(InsulationFindingKind::RecordConflict)) == "insulation.record-conflict");
     CHECK(std::string(insulation_finding_kind_name(InsulationFindingKind::NotMeasured)) == "insulation.not-measured");
 }
@@ -595,4 +612,639 @@ TEST_CASE("Insulation: the command gives the same bytes for one and four threads
     CHECK(read("pass.json") == complete);
     CHECK(read("board.kicad_pcb") == board());
     fs::remove_all(dir);
+}
+
+TEST_CASE("Insulation surface: analytical fixtures match hand values within 1 um", "[insulation]") {
+    constexpr double kTolMm = 0.001;  // 1 um
+
+    // 1. Flat surface: 8 mm gap between J1-1 (x=11) and J2-1 (x=19).
+    {
+        const auto flat = check("", spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":9,"min_slot_width_mm":1)")));
+        REQUIRE(flat.air_distance_mm);
+        REQUIRE(flat.surface_distance_mm);
+        CHECK(std::abs(*flat.air_distance_mm - 8.0) < kTolMm);
+        CHECK(std::abs(*flat.surface_distance_mm - 8.0) < kTolMm);
+        CHECK(flat.checks[0].result == InsulationResult::Pass);
+        CHECK(flat.checks[1].result == InsulationResult::Fail);
+        CHECK(flat.checks[1].finding == InsulationFindingKind::CreepageLow);
+        REQUIRE(flat.checks[1].witness_path.size() == 2);
+        CHECK(flat.checks[1].witness_path[0].layer == "F.Cu");
+        CHECK(std::abs(flat.checks[1].witness_path[0].pos_um.x - 11000.0) < 1.0);
+        CHECK(std::abs(flat.checks[1].witness_path[1].pos_um.x - 19000.0) < 1.0);
+    }
+
+    // 2. Around a slot end: 2 mm wide Edge.Cuts rectangular cutout x in [14, 16], y in [6, 14].
+    // Hand solution: (11,9) -> (14,6) -> (16,6) -> (19,9) = 3*sqrt(2) + 2 + 3*sqrt(2) = 2 + 6*sqrt(2) mm.
+    {
+        const std::string slot =
+            R"((gr_rect (start 14 6) (end 16 14) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))";
+        const double hand_mm = 2.0 + 6.0 * std::sqrt(2.0);
+        const auto pass_both =
+            check(slot, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10.4,"min_slot_width_mm":1)")));
+        REQUIRE(pass_both.air_distance_mm);
+        REQUIRE(pass_both.surface_distance_mm);
+        CHECK(std::abs(*pass_both.air_distance_mm - 8.0) < kTolMm);
+        CHECK(std::abs(*pass_both.surface_distance_mm - hand_mm) < kTolMm);
+        CHECK(pass_both.checks[0].result == InsulationResult::Pass);
+        CHECK(pass_both.checks[1].result == InsulationResult::Pass);
+        CHECK(pass_both.result == InsulationResult::Pass);
+
+        // Air check stays independent: a slot does not increase straight air clearance.
+        const auto air_fail =
+            check(slot, spec(record(fields + R"("min_clearance_mm":8.5,"min_creepage_mm":10.4,"min_slot_width_mm":1)")));
+        CHECK(air_fail.checks[0].result == InsulationResult::Fail);
+        CHECK(air_fail.checks[0].finding == InsulationFindingKind::ClearanceLow);
+        CHECK(air_fail.checks[1].result == InsulationResult::Pass);
+
+        // Creepage fails above hand_mm and returns waypoints around the slot end.
+        const auto creep_fail =
+            check(slot, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10.5,"min_slot_width_mm":1)")));
+        CHECK(creep_fail.checks[0].result == InsulationResult::Pass);
+        CHECK(creep_fail.checks[1].result == InsulationResult::Fail);
+        CHECK(creep_fail.checks[1].finding == InsulationFindingKind::CreepageLow);
+        REQUIRE(creep_fail.checks[1].witness_path.size() == 4);
+        CHECK(std::abs(creep_fail.checks[1].witness_path[1].pos_um.x - 14000.0) < 1.0);
+        CHECK(std::abs(creep_fail.checks[1].witness_path[2].pos_um.x - 16000.0) < 1.0);
+
+        // Oval np_thru_hole slot (2 mm x 8 mm vertical at (15, 10)):
+        // Semicircle centers at (15, 7) and (15, 13) with radius 1 mm.
+        // Vector from center (15, 7) to corner (11, 9) is (-4, +2), distance d = sqrt(20).
+        // Tangent length = sqrt(20 - 1) = sqrt(19).
+        // Angle from straight up (0, -1) to (-4, +2) is atan2(4, -2); half-arc = atan2(4, -2) - acos(1 / sqrt(20)).
+        const std::string oval_slot =
+            pad(R"((pad "" np_thru_hole oval (at 0 0) (size 2 8) (drill oval 2 8) (layers "*.Cu" "*.Mask")))");
+        const double d_c = std::sqrt(20.0);
+        const double hand_oval_mm =
+            2.0 * std::sqrt(d_c * d_c - 1.0) + 2.0 * 1.0 * (std::atan2(4.0, -2.0) - std::acos(1.0 / d_c));
+        const auto oval_res =
+            check(oval_slot, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10.5,"min_slot_width_mm":1)")));
+        REQUIRE(oval_res.surface_distance_mm);
+        CHECK(std::abs(*oval_res.surface_distance_mm - hand_oval_mm) < kTolMm);
+        CHECK(oval_res.checks[1].result == InsulationResult::Fail);
+        CHECK(oval_res.checks[1].witness_path.size() >= 4);
+    }
+
+    // 3. Narrow slot below minimum width: 0.8 mm wide cutout x in [14.6, 15.4], y in [6, 14].
+    {
+        const std::string narrow_slot =
+            R"((gr_rect (start 14.6 6) (end 15.4 14) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))";
+        // Below min_slot_width_mm (1.0 mm): bridged straight across -> 8.000 mm, no creepage credit.
+        const auto bridged =
+            check(narrow_slot, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":9,"min_slot_width_mm":1)")));
+        REQUIRE(bridged.surface_distance_mm);
+        CHECK(std::abs(*bridged.surface_distance_mm - 8.0) < kTolMm);
+        CHECK(bridged.checks[0].result == InsulationResult::Pass);
+        CHECK(bridged.checks[1].result == InsulationResult::Fail);
+        CHECK(bridged.checks[1].finding == InsulationFindingKind::CreepageLow);
+        REQUIRE(bridged.checks[1].witness_path.size() == 2);
+
+        // At min_slot_width_mm (0.8 mm): qualifies -> 0.8 + 2*sqrt(3.6^2 + 3^2) = 0.8 + 2*sqrt(21.96) mm.
+        const double hand_open_mm = 0.8 + 2.0 * std::sqrt(3.6 * 3.6 + 3.0 * 3.0);
+        const auto credited =
+            check(narrow_slot, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":9,"min_slot_width_mm":0.8)")));
+        REQUIRE(credited.surface_distance_mm);
+        CHECK(std::abs(*credited.surface_distance_mm - hand_open_mm) < kTolMm);
+        CHECK(credited.checks[1].result == InsulationResult::Pass);
+
+        // Without min_slot_width_mm: unknown when passing depends on slot credit, fail if even open fails.
+        const auto missing_x =
+            check(narrow_slot, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":9)")));
+        CHECK(missing_x.checks[1].result == InsulationResult::Unknown);
+        CHECK(missing_x.checks[1].finding == InsulationFindingKind::InputMissing);
+        CHECK_THAT(missing_x.checks[1].reasons.at(0), ContainsSubstring("min_slot_width_mm"));
+
+        const auto fail_without_x =
+            check(narrow_slot, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":11)")));
+        CHECK(fail_without_x.checks[1].result == InsulationResult::Fail);
+        CHECK(fail_without_x.checks[1].finding == InsulationFindingKind::CreepageLow);
+    }
+
+    // 4. Unplated hole between two pads: np_thru_hole circle at (15, 10).
+    {
+        // Diameter 4 mm (R = 2 mm) >= min_slot_width_mm (1 mm):
+        // Tangent from (11, 9) to circle (15, 10), R=2: d = sqrt(17), t = sqrt(13),
+        // half-arc angle = atan2(4, 1) - acos(2 / sqrt(17)).
+        const std::string hole4 =
+            pad(R"((pad "" np_thru_hole circle (at 0 0) (size 4 4) (drill 4) (layers "*.Cu" "*.Mask")))");
+        const double d = std::sqrt(17.0);
+        const double hand_hole_mm =
+            2.0 * std::sqrt(d * d - 4.0) + 4.0 * (std::atan2(4.0, 1.0) - std::acos(2.0 / d));
+        const auto hole_pass =
+            check(hole4, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":8.2,"min_slot_width_mm":1)")));
+        REQUIRE(hole_pass.air_distance_mm);
+        REQUIRE(hole_pass.surface_distance_mm);
+        CHECK(std::abs(*hole_pass.air_distance_mm - 8.0) < kTolMm);
+        CHECK(std::abs(*hole_pass.surface_distance_mm - hand_hole_mm) < kTolMm);
+        CHECK(hole_pass.checks[0].result == InsulationResult::Pass);
+        CHECK(hole_pass.checks[1].result == InsulationResult::Pass);
+
+        const auto hole_fail =
+            check(hole4, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":8.3,"min_slot_width_mm":1)")));
+        CHECK(hole_fail.checks[1].result == InsulationResult::Fail);
+        CHECK(hole_fail.checks[1].finding == InsulationFindingKind::CreepageLow);
+        CHECK(hole_fail.checks[1].witness_path.size() >= 4);
+
+        // Narrow unplated hole (diameter 0.8 mm < 1.0 mm) gets no credit -> 8.000 mm.
+        const std::string hole08 =
+            pad(R"((pad "" np_thru_hole circle (at 0 0) (size 0.8 0.8) (drill 0.8) (layers "*.Cu" "*.Mask")))");
+        const auto narrow_hole =
+            check(hole08, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":8.1,"min_slot_width_mm":1)")));
+        REQUIRE(narrow_hole.surface_distance_mm);
+        CHECK(std::abs(*narrow_hole.surface_distance_mm - 8.0) < kTolMm);
+        CHECK(narrow_hole.checks[1].result == InsulationResult::Fail);
+    }
+
+    // 5. Board edge wrap-around: opposite outer faces (F.Cu and B.Cu) with board thickness 1.6 mm.
+    {
+        auto wrap_board = [](const std::string& j2_at, const std::string& thickness) {
+            return "(kicad_pcb (version 20260206) (generator \"pcbnew\")" + thickness + R"(
+              (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+              (net 0 "") (net 1 "HV1") (net 2 "LV")
+              (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+              (footprint "Test:Pad" (layer "F.Cu") (at 10 3) (property "Reference" "J1")
+                (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+              (footprint "Test:Pad" (layer "B.Cu") (at )" + j2_at + R"() (property "Reference" "J2")
+                (pad "1" smd rect (at 0 0) (size 2 2) (layers "B.Cu") (net 2 "LV")))
+            ))";
+        };
+        // 5a. Directly opposite near top edge y=0: 2.0 (F.Cu) + 1.6 (edge) + 2.0 (B.Cu) = 5.600 mm.
+        const auto opp_pcb = read_kicad_pcb(wrap_board("10 3", "(general (thickness 1.6))"));
+        const auto opp_pass = audit_insulation(
+            opp_pcb, parse_insulation_json(spec(record(fields + R"("min_clearance_mm":4,"min_creepage_mm":5.5)")))).pairs.at(0);
+        REQUIRE(opp_pass.surface_distance_mm);
+        CHECK(std::abs(*opp_pass.surface_distance_mm - 5.6) < kTolMm);
+        CHECK(opp_pass.checks[0].result == InsulationResult::Unknown);
+        CHECK(opp_pass.checks[1].result == InsulationResult::Pass);
+
+        const auto opp_fail = audit_insulation(
+            opp_pcb, parse_insulation_json(spec(record(fields + R"("min_clearance_mm":4,"min_creepage_mm":6.0)")))).pairs.at(0);
+        CHECK(opp_fail.checks[1].result == InsulationResult::Fail);
+        CHECK(opp_fail.checks[1].finding == InsulationFindingKind::CreepageLow);
+        REQUIRE(opp_fail.checks[1].witness_path.size() == 4);
+        CHECK(opp_fail.checks[1].witness_path.front().layer == "F.Cu");
+        CHECK(opp_fail.checks[1].witness_path.back().layer == "B.Cu");
+
+        // 5b. Offset along top edge y=0: J1 at (10,3) [right-top (11,2)], J2 at (16,3) [left-top (15,2)].
+        // Exact unfolded geodesic: sqrt((15-11)^2 + (2 + 1.6 + 2)^2) = sqrt(16 + 31.36) = sqrt(47.36) mm.
+        const auto off_pcb = read_kicad_pcb(wrap_board("16 3", "(general (thickness 1.6))"));
+        const auto off_res = audit_insulation(
+            off_pcb, parse_insulation_json(spec(record(fields + R"("min_clearance_mm":3,"min_creepage_mm":6.8)")))).pairs.at(0);
+        REQUIRE(off_res.surface_distance_mm);
+        CHECK(std::abs(*off_res.surface_distance_mm - std::sqrt(47.36)) < kTolMm);
+        CHECK(off_res.checks[0].result == InsulationResult::Pass);
+        CHECK(off_res.checks[1].result == InsulationResult::Pass);
+
+        // 5c. Missing board thickness refuses to pass cross-face creepage.
+        const auto no_thick_pcb = read_kicad_pcb(wrap_board("10 3", ""));
+        const auto no_thick = audit_insulation(
+            no_thick_pcb, parse_insulation_json(spec(record(fields + R"("min_clearance_mm":4,"min_creepage_mm":5.5)")))).pairs.at(0);
+        CHECK(no_thick.checks[1].result == InsulationResult::Unknown);
+        CHECK(no_thick.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(no_thick.checks[1].reasons.at(0), ContainsSubstring("Board thickness"));
+    }
+}
+
+TEST_CASE("Insulation surface: uncovered geometries refuse a pass with explicit reasons", "[insulation]") {
+    const auto req = spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10,"min_slot_width_mm":1)"));
+
+    // Missing Edge.Cuts outline.
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (footprint "Test:Pad" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "F.Cu") (at 20 10) (property "Reference" "J2")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 2 "LV")))
+        ))");
+        const auto row = audit_insulation(pcb, parse_insulation_json(req)).pairs.at(0);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_FALSE(row.surface_uncovered.empty());
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("Edge.Cuts"));
+    }
+
+    // Open Edge.Cuts line (unclosed slot).
+    {
+        const auto row = check(
+            R"((gr_line (start 15 6) (end 15 14) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))", req);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("open or non-manifold"));
+    }
+
+    // Overlapping unplated holes.
+    {
+        const auto row = check(
+            pad(R"((pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask")))", "15 10") +
+            pad(R"((pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask")))", "15 11.5"),
+            req);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("overlap"));
+    }
+
+    // Mixed-width stepped cutout (lower arm 0.5 mm < 1.0 mm, upper arm 2.0 mm >= 1.0 mm).
+    {
+        const auto row = check(
+            R"((gr_poly (pts (xy 14 6) (xy 16 6) (xy 16 10) (xy 15.25 10) (xy 15.25 14) (xy 14.75 14) (xy 14.75 10) (xy 14 10))
+               (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))",
+            req);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("narrow and wide"));
+    }
+
+    // Narrow notch in outer board outline (width 0.5 mm < 1.0 mm).
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (gr_poly (pts (xy 0 0) (xy 14.75 0) (xy 14.75 15) (xy 15.25 15) (xy 15.25 0) (xy 40 0) (xy 40 40) (xy 0 40))
+            (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Test:Pad" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "F.Cu") (at 20 10) (property "Reference" "J2")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 2 "LV")))
+        ))");
+        const auto row = audit_insulation(pcb, parse_insulation_json(req)).pairs.at(0);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("notch"));
+    }
+
+    // Copper outside board outline.
+    {
+        const auto row = check(
+            R"((segment (start 10 10) (end -5 10) (width 1) (layer "F.Cu") (net 1)))", req);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("outside the board outline"));
+    }
+
+    // Multiple outer outlines.
+    {
+        const auto row = check(
+            R"((gr_rect (start 50 0) (end 70 20) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))", req);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("multiple outer outlines"));
+    }
+
+    // Nested contour inside a cutout.
+    {
+        const auto row = check(
+            R"((gr_rect (start 13 5) (end 17 15) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+               (gr_rect (start 14 8) (end 16 12) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))", req);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("nested contours"));
+    }
+
+    // Unplated hole crossing the outer board edge.
+    {
+        const auto row = check(
+            pad(R"((pad "" np_thru_hole circle (at 0 0) (size 4 4) (drill 4) (layers "*.Cu" "*.Mask")))", "0 10"), req);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("crosses the board outline"));
+    }
+}
+
+TEST_CASE("Insulation surface: circular cutouts, tracks, vias, multi-hole paths and hole-wall wrap-around", "[insulation]") {
+    constexpr double kTolMm = 0.001;
+    const auto req_10 = spec(record(fields + R"("min_clearance_mm":5,"min_creepage_mm":10,"min_slot_width_mm":1)"));
+
+    // Circular Edge.Cuts cutout (diameter 4 mm at (15, 10)) between two circular vias/pads and tracks.
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (gr_circle (center 15 10) (end 17 10) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Test:Pad" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+            (pad "1" smd circle (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "F.Cu") (at 20 10) (property "Reference" "J2")
+            (pad "1" smd circle (at 0 0) (size 2 2) (layers "F.Cu") (net 2 "LV")))
+        ))");
+        // Radial from circle (10,10) r=1 to hole (15,10) R=2: center dist d=5, tangent from center=sqrt(21),
+        // trimmed by r=1 -> sqrt(21)-1 on each side; half-arc = pi/2 - acos(2/5) = asin(2/5).
+        const double hand_mm = 2.0 * (std::sqrt(21.0) - 1.0) + 4.0 * std::asin(2.0 / 5.0);
+        const auto row = audit_insulation(pcb, parse_insulation_json(req_10)).pairs.at(0);
+        REQUIRE(row.air_distance_mm);
+        REQUIRE(row.surface_distance_mm);
+        CHECK(std::abs(*row.air_distance_mm - 8.0) < kTolMm);
+        CHECK(std::abs(*row.surface_distance_mm - hand_mm) < kTolMm);
+        CHECK(row.checks[1].result == InsulationResult::Fail);
+    }
+
+    // Two unplated holes between two tracks (exercises capsule copper and circle-circle bitangents).
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (segment (start 8 10) (end 10 10) (width 2) (layer "F.Cu") (net 1))
+          (segment (start 22 10) (end 24 10) (width 2) (layer "F.Cu") (net 2))
+          (footprint "Test:H1" (layer "F.Cu") (at 14 10) (property "Reference" "H1")
+            (pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask")))
+          (footprint "Test:H2" (layer "F.Cu") (at 18 10) (property "Reference" "H2")
+            (pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask")))
+        ))");
+        // External bitangent between equal-radius holes at (14,10) and (18,10), R=1.5:
+        // center (10,10) to H1 (14,10): d=4, tangent = sqrt(16-2.25)-1 = sqrt(13.75)-1,
+        // quarter-arc around H1 + 4.0 straight bitangent + quarter-arc around H2 + symmetric exit.
+        const double t_seg = std::sqrt(16.0 - 2.25) - 1.0;
+        const double arc_each = 1.5 * std::asin(1.5 / 4.0);
+        const double hand_mm = 2.0 * t_seg + 2.0 * arc_each + 4.0;
+        const auto row = audit_insulation(pcb, parse_insulation_json(req_10)).pairs.at(0);
+        REQUIRE(row.surface_distance_mm);
+        CHECK(std::abs(*row.surface_distance_mm - hand_mm) < kTolMm);
+    }
+
+    // Opposite-face wrap-around through an unplated hole wall between F.Cu and B.Cu pads.
+    {
+        // Case A: J1 (F.Cu) and J2 (B.Cu) directly opposite at (15, 20), hole R=1 at (20, 20), T=1.6 mm.
+        // Shortest path goes straight to hole rim (19, 20) [3 mm], down hole wall [1.6 mm], back [3 mm] = 7.600 mm.
+        const auto pcb_same = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Test:Pad" (layer "F.Cu") (at 15 20) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "B.Cu") (at 15 20) (property "Reference" "J2")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "B.Cu") (net 2 "LV")))
+          (footprint "Test:Hole" (layer "F.Cu") (at 20 20) (property "Reference" "H1")
+            (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))
+        ))");
+        const auto row_same = audit_insulation(pcb_same, parse_insulation_json(req_10)).pairs.at(0);
+        REQUIRE(row_same.surface_distance_mm);
+        CHECK(std::abs(*row_same.surface_distance_mm - 7.6) < kTolMm);
+        CHECK(row_same.checks[1].result == InsulationResult::Fail);
+
+        // Case B: J1 (F.Cu) at (15, 20) and J2 (B.Cu) at (25, 20) on opposite sides of hole R=1 at (20, 20).
+        // Exact cylinder geodesic minimizes 2*(4 - sin(phi)) + hypot(2*phi, 1.6) over phi in [0, pi/2],
+        // solving cos(phi) = 2*phi / hypot(2*phi, 1.6) -> phi ~= 0.790988 rad, L ~= 8.827936 mm.
+        const auto pcb_opp = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Test:Pad" (layer "F.Cu") (at 15 20) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "B.Cu") (at 25 20) (property "Reference" "J2")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "B.Cu") (net 2 "LV")))
+          (footprint "Test:Hole" (layer "F.Cu") (at 20 20) (property "Reference" "H1")
+            (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))
+        ))");
+        // Solve cos(phi) = 2*phi / hypot(2*phi, 1.6) by bisection to machine precision.
+        double lo = 0.0, hi = 1.5707963267948966;
+        for (int it = 0; it < 60; ++it) {
+            const double mid = 0.5 * (lo + hi);
+            if (std::cos(mid) > (2.0 * mid) / std::hypot(2.0 * mid, 1.6)) lo = mid;
+            else hi = mid;
+        }
+        const double phi = 0.5 * (lo + hi);
+        const double hand_mm = 2.0 * (4.0 - std::sin(phi)) + std::hypot(2.0 * phi, 1.6);
+        const auto row = audit_insulation(pcb_opp, parse_insulation_json(req_10)).pairs.at(0);
+        REQUIRE(row.surface_distance_mm);
+        CHECK(std::abs(*row.surface_distance_mm - hand_mm) < kTolMm);
+        CHECK(row.checks[1].result == InsulationResult::Fail);
+    }
+
+    // Concave outer board outline with wide edge notch (width 4 mm >= 1 mm): path goes around the notch end.
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (gr_poly (pts (xy 0 0) (xy 13 0) (xy 13 14) (xy 17 14) (xy 17 0) (xy 40 0) (xy 40 40) (xy 0 40))
+            (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Test:Pad" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "F.Cu") (at 20 10) (property "Reference" "J2")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 2 "LV")))
+        ))");
+        // Path goes below notch end: (11,11) -> (13,14) -> (17,14) -> (19,11) = 4 + 2*sqrt(4 + 9) = 4 + 2*sqrt(13) mm.
+        const double hand_mm = 4.0 + 2.0 * std::sqrt(13.0);
+        const auto row = audit_insulation(pcb, parse_insulation_json(req_10)).pairs.at(0);
+        REQUIRE(row.surface_distance_mm);
+        CHECK(std::abs(*row.surface_distance_mm - hand_mm) < kTolMm);
+        CHECK(row.checks[1].result == InsulationResult::Pass);
+    }
+}
+
+TEST_CASE("Insulation surface: failure draws path on item 170 board picture and is deterministic", "[insulation][cli]") {
+    const std::string slot =
+        R"((gr_rect (start 14 6) (end 16 14) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))";
+    const auto pcb = read_kicad_pcb(board(slot));
+    const auto fail_json = spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":11,"min_slot_width_mm":1)"));
+    UnifiedAuditOptions uopt;
+    uopt.board_audit.insulation = parse_insulation_json(fail_json);
+    const auto res = run_unified_board_audit(pcb, nullptr, uopt);
+    CHECK(res.verdict.exit_code == kExitDrcFailed);
+
+    // Item 170 witness bundle links the insulation failure and carries exact waypoints.
+    const FindingWitness* creep_w = nullptr;
+    for (const auto& w : res.finding_witnesses.witnesses) {
+        if (w.rule_id == "insulation.creepage-low") {
+            creep_w = &w;
+            break;
+        }
+    }
+    REQUIRE(creep_w != nullptr);
+    CHECK(creep_w->geometry_state == WitnessGeometryState::Linked);
+    CHECK(creep_w->highlight_allowed);
+    CHECK(creep_w->path_um.size() == 4);
+
+    // JSON witness bundle includes path_mm, and HTML draws the path polyline on the item 170 SVG picture.
+    const auto wjson = format_finding_witness_bundle_json(res.finding_witnesses);
+    CHECK_THAT(wjson, ContainsSubstring("\"rule_id\":\"insulation.creepage-low\""));
+    CHECK_THAT(wjson, ContainsSubstring("\"path_mm\":["));
+
+    const auto html = render_unified_audit_html(res);
+    CHECK_THAT(html, ContainsSubstring(R"(<polyline class="hr-w-path" data-rule-id="insulation.creepage-low")"));
+    CHECK_THAT(html, ContainsSubstring("14.0000,6.0000 16.0000,6.0000") ||
+                         ContainsSubstring("14.0000,14.0000 16.0000,14.0000"));
+
+    // Determinism across 1 and 4 threads on the slot board.
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / "kr_insulation_item247";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const auto at = [&](const char* name) { return (dir / name).string(); };
+    {
+        std::ofstream(at("board.kicad_pcb"), std::ios::binary) << board(slot);
+        std::ofstream(at("spec.json"), std::ios::binary) << fail_json;
+    }
+    std::ostringstream out, err;
+    CHECK(run_cli({"--pcb-in", at("board.kicad_pcb"), "--insulation-domains", at("spec.json"),
+                   "--threads", "1", "--audit-json", at("1.json"), "--report-html", at("1.html")},
+                  out, err) == kExitDrcFailed);
+    CHECK(run_cli({"--pcb-in", at("board.kicad_pcb"), "--insulation-domains", at("spec.json"),
+                   "--threads", "4", "--audit-json", at("4.json"), "--report-html", at("4.html")},
+                  out, err) == kExitDrcFailed);
+    auto read = [&](const char* name) {
+        std::ifstream f(at(name), std::ios::binary);
+        std::ostringstream ss;
+        ss << f.rdbuf();
+        return ss.str();
+    };
+    CHECK(read("1.json") == read("4.json"));
+    CHECK(read("1.html") == read("4.html"));
+    fs::remove_all(dir);
+}
+
+TEST_CASE("Insulation surface: review handback regressions (intermediate copper, edge notch, oval NPTH wrap, zone SVG)",
+          "[insulation]") {
+    constexpr double kTolMm = 0.001;
+
+    // Defect 1A: same-face slot bypass by third-net intermediate copper must never return Pass.
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV") (net 3 "MID")
+          (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (gr_rect (start 14 6) (end 16 14) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Test:Pad" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "F.Cu") (at 20 10) (property "Reference" "J2")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 2 "LV")))
+          (footprint "Test:TP" (layer "F.Cu") (at 15 5) (property "Reference" "TP1")
+            (pad "1" smd rect (at 0 0) (size 4 1) (layers "F.Cu") (net 3 "MID")))
+        ))");
+        const auto row = audit_insulation(
+            pcb, parse_insulation_json(spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10,"min_slot_width_mm":1)"))))
+                             .pairs.at(0);
+        CHECK(row.checks[0].result == InsulationResult::Pass);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("net MID"));
+    }
+
+    // Defect 1B: opposite-face bridge by a third-net plated via must never return Pass.
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV") (net 3 "MID")
+          (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (footprint "Test:Pad" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+          (footprint "Test:Pad" (layer "B.Cu") (at 10 10) (property "Reference" "J2")
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "B.Cu") (net 2 "LV")))
+          (via (at 14 10) (size 1) (drill 0.5) (layers "F.Cu" "B.Cu") (net 3))
+        ))");
+        const auto row = audit_insulation(
+            pcb, parse_insulation_json(spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10,"min_slot_width_mm":1)"))))
+                             .pairs.at(0);
+        CHECK(row.checks[1].result == InsulationResult::Unknown);
+        CHECK(row.checks[1].finding == InsulationFindingKind::NotMeasured);
+        CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("net MID"));
+    }
+
+    // Defect 2: narrow outer-edge notch when min_slot_width_mm is omitted (with and without an unrelated opening).
+    {
+        const auto req_no_slot_w = spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10)"));
+        for (const std::string& extra_hole : {
+                 std::string(""),
+                 pad(R"((pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))", "35 35")}) {
+            const auto pcb = read_kicad_pcb(
+                "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+                "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n"
+                "  (net 0 \"\") (net 1 \"HV1\") (net 2 \"LV\")\n"
+                "  (gr_poly (pts (xy 0 0) (xy 14.9 0) (xy 14.9 14) (xy 15.1 14) (xy 15.1 0) (xy 40 0) (xy 40 40) (xy 0 40))\n"
+                "    (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n"
+                "  (footprint \"Test:Pad\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"J1\")\n"
+                "    (pad \"1\" smd rect (at 0 0) (size 2 2) (layers \"F.Cu\") (net 1 \"HV1\")))\n"
+                "  (footprint \"Test:Pad\" (layer \"F.Cu\") (at 20 10) (property \"Reference\" \"J2\")\n"
+                "    (pad \"1\" smd rect (at 0 0) (size 2 2) (layers \"F.Cu\") (net 2 \"LV\")))\n" +
+                extra_hole + ")");
+            const auto row = audit_insulation(pcb, parse_insulation_json(req_no_slot_w)).pairs.at(0);
+            CHECK(row.checks[0].result == InsulationResult::Pass);
+            CHECK(row.checks[1].result == InsulationResult::Unknown);
+            CHECK(row.checks[1].finding == InsulationFindingKind::InputMissing);
+            CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("min_slot_width_mm"));
+        }
+    }
+
+    // Defect 3: opposite-face wrap-around through an oval NPTH semicircular end matches analytical optimum within 1 um.
+    {
+        // Horizontal oval NPTH (6 x 2 mm) at (15, 20): right semicircle center (17, 20), r = 1 mm, T = 1.6 mm.
+        // 1 mm circular pads (r_pad = 0.5 mm) at (17 + 3*cos(+/-45 deg), 20 + 3*sin(+/-45 deg)).
+        // Analytical geodesic minimizes L(phi) = 2*(sqrt(10 - 6*cos(pi/4 - phi)) - 0.5) + hypot(2*phi, 1.6)
+        // over phi in [0, pi/4], giving L ~= 4.999441 mm.
+        const double kPi = 3.14159265358979323846;
+        auto eval_L = [&](double phi) {
+            return 2.0 * (std::sqrt(10.0 - 6.0 * std::cos(0.25 * kPi - phi)) - 0.5) + std::hypot(2.0 * phi, 1.6);
+        };
+        double a = 0.0, b = 0.25 * kPi;
+        for (int it = 0; it < 60; ++it) {
+            const double m1 = a + (b - a) / 3.0;
+            const double m2 = b - (b - a) / 3.0;
+            if (eval_L(m1) < eval_L(m2)) b = m2;
+            else a = m1;
+        }
+        const double hand_mm = eval_L(0.5 * (a + b));
+        const double dx = 3.0 * std::cos(0.25 * kPi);
+        const double dy = 3.0 * std::sin(0.25 * kPi);
+        std::ostringstream pcb_ss;
+        pcb_ss.precision(12);
+        pcb_ss << "(kicad_pcb (version 20260206) (generator \"pcbnew\") (general (thickness 1.6))\n"
+               << "  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n"
+               << "  (net 0 \"\") (net 1 \"HV1\") (net 2 \"LV\")\n"
+               << "  (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n"
+               << "  (footprint \"Test:Slot\" (layer \"F.Cu\") (at 15 20) (property \"Reference\" \"H1\")\n"
+               << "    (pad \"\" np_thru_hole oval (at 0 0) (size 6 2) (drill oval 6 2) (layers \"*.Cu\" \"*.Mask\")))\n"
+               << "  (footprint \"Test:Pad\" (layer \"F.Cu\") (at " << (17.0 + dx) << " " << (20.0 + dy)
+               << ") (property \"Reference\" \"J1\")\n"
+               << "    (pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"HV1\")))\n"
+               << "  (footprint \"Test:Pad\" (layer \"B.Cu\") (at " << (17.0 + dx) << " " << (20.0 - dy)
+               << ") (property \"Reference\" \"J2\")\n"
+               << "    (pad \"1\" smd circle (at 0 0) (size 1 1) (layers \"B.Cu\") (net 2 \"LV\")))\n"
+               << ")";
+        const auto pcb = read_kicad_pcb(pcb_ss.str());
+        const auto row = audit_insulation(
+            pcb, parse_insulation_json(spec(record(fields + R"("min_clearance_mm":3,"min_creepage_mm":5.1,"min_slot_width_mm":1)"))))
+                             .pairs.at(0);
+        REQUIRE(row.surface_distance_mm);
+        CHECK(std::abs(*row.surface_distance_mm - hand_mm) < kTolMm);
+        CHECK(row.checks[1].result == InsulationResult::Fail);
+        CHECK(row.checks[1].finding == InsulationFindingKind::CreepageLow);
+    }
+
+    // Defect 4: zone-to-zone insulation failure links to zone geometry and draws SVG witness path in HTML.
+    {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "HV1") (net 2 "LV")
+          (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+          (zone (net 1) (net_name "HV1") (layer "F.Cu") (name "HV_POUR") (min_thickness 0.25) (fill yes)
+            (polygon (pts (xy 5 8) (xy 11 8) (xy 11 12) (xy 5 12)))
+            (filled_polygon (layer "F.Cu") (pts (xy 5 8) (xy 11 8) (xy 11 12) (xy 5 12))))
+          (zone (net 2) (net_name "LV") (layer "F.Cu") (name "LV_POUR") (min_thickness 0.25) (fill yes)
+            (polygon (pts (xy 19 8) (xy 25 8) (xy 25 12) (xy 19 12)))
+            (filled_polygon (layer "F.Cu") (pts (xy 19 8) (xy 25 8) (xy 25 12) (xy 19 12))))
+        ))");
+        UnifiedAuditOptions uopt;
+        uopt.board_audit.insulation = parse_insulation_json(
+            spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10,"min_slot_width_mm":1)")));
+        const auto res = run_unified_board_audit(pcb, nullptr, uopt);
+        CHECK(res.verdict.exit_code == kExitDrcFailed);
+        const FindingWitness* creep_w = nullptr;
+        for (const auto& w : res.finding_witnesses.witnesses) {
+            if (w.rule_id == "insulation.creepage-low") {
+                creep_w = &w;
+                break;
+            }
+        }
+        REQUIRE(creep_w != nullptr);
+        CHECK(creep_w->geometry_state == WitnessGeometryState::Linked);
+        CHECK(creep_w->highlight_allowed);
+        CHECK(creep_w->path_um.size() == 2);
+        const auto html = render_unified_audit_html(res);
+        CHECK_THAT(html, ContainsSubstring(R"(<polyline class="hr-w-path" data-rule-id="insulation.creepage-low")"));
+        CHECK_THAT(html, ContainsSubstring("11.0000,8.0000 19.0000,8.0000"));
+    }
 }

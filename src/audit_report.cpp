@@ -2939,14 +2939,25 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         for (const auto& row : res.board_audit.insulation.pairs) {
             o << "<h3><code>" << html_escape(row.a) << "</code> / <code>" << html_escape(row.b)
               << "</code> &mdash; " << insulation_result_name(row.result) << "</h3>\n"
-              << "<table><thead><tr><th>Requirement</th><th>Required (mm)</th><th>Result</th>"
+              << "<table><thead><tr><th>Requirement</th><th>Measured (mm)</th><th>Required (mm)</th><th>Result</th>"
               << "<th>Code</th><th>Reason</th></tr></thead><tbody>\n";
             for (const auto& check : row.checks) {
                 o << "<tr><td>" << check.requirement << "</td><td>"
+                  << (check.measured_mm ? net_bound_number(check.measured_mm) : "Unavailable") << "</td><td>"
                   << (check.required_mm ? net_bound_number(check.required_mm) : "Unavailable") << "</td><td>"
                   << insulation_result_name(check.result) << "</td><td>"
                   << (check.finding ? insulation_finding_kind_name(*check.finding) : "") << "</td><td>";
                 for (const auto& reason : check.reasons) o << html_escape(reason) << " ";
+                if (!check.witness_path.empty()) {
+                    o << "Path: ";
+                    for (std::size_t wi = 0; wi < check.witness_path.size(); ++wi) {
+                        if (wi) o << " &rarr; ";
+                        const auto& wp = check.witness_path[wi];
+                        o << "(" << net_bound_number(std::round(wp.pos_um.x) / 1000.0 + 0.0) << ", "
+                          << net_bound_number(std::round(wp.pos_um.y) / 1000.0 + 0.0) << ") ["
+                          << html_escape(wp.layer) << "]";
+                    }
+                }
                 o << "</td></tr>\n";
             }
             o << "</tbody></table>\n";

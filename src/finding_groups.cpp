@@ -53,6 +53,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"passive_rating.power_exceeded", G::CannotWork, "more-drc-errors"},
     {"passive_rating.current_exceeded", G::CannotWork, "more-drc-errors"},
     {"insulation.clearance-low", G::Unreliable, "more-drc-errors"},
+    {"insulation.creepage-low", G::Unreliable, "more-drc-errors"},
     {"protection_bypass_path", G::Unreliable, "more-drc-errors"},
     {"ground_join.extra", G::Unreliable, "more-drc-errors"},
     {"drc_violation", G::Unreliable, "more-drc-errors"},

@@ -2985,7 +2985,7 @@ item's work can be done on a cloud machine.
 | 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | open |
 | 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | open |
 | 246 | Record the insulation requirement for each pair of voltage domains | CI | insulation, board_audit, audit_report, cli, tests |  | done 2026-12-23 |
-| 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | open |
+| 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | done 2026-12-25 |
 | 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | open |
 | 249 | Use the surface distance check when the router accepts a path | VM, PC, Lee | router_search, obstacles, router_repair | 247 | open |
 | 250 | Record the construction and refuse credit for an unqualified coating | CI | fab_profile_audit, board model, tests | 246 | open |
@@ -3438,7 +3438,6 @@ than a wave has items, take them in the order the wave lists them.
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
     <!-- 247 -->
-    - **247** Check surface distance separately from air distance, with a path as evidence (follows 142, 246).
     <!-- 248 -->
     - **248** Compare the surface distance check with KiCad on fixtures at each limit (follows 247).
     <!-- 249 -->
@@ -3884,7 +3883,6 @@ flowchart LR
   subgraph insulation_and_high_current ["Lane: insulation and high current"]
     %% 246
     %% 247
-    i247["247 Check surface distance separately from air distance, with a path as evidence"]
     %% 248
     i248["248 Compare the surface distance check with KiCad on fixtures at each limit"]
     %% 249
@@ -4297,14 +4295,10 @@ flowchart LR
   %% 247 follows 142
   %% 247 follows 246
   %% 248 follows 247
-  i247 --> i248
   %% 249 follows 247
-  i247 --> i249
   %% 250 follows 246
   %% 251 follows 247
-  i247 --> i251
   %% 253 follows 247
-  i247 --> i253
   %% 254 follows 306
   %% 257 follows 256
   %% 258 follows 257
@@ -15824,7 +15818,15 @@ The report shows that the applicable standard changed in 2025 and in 2026. A val
 
 ### 247. Check surface distance separately from air distance, with a path as evidence
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** `src/insulation_surface.hpp` and `src/insulation_surface.cpp` add an exact shortest surface-path solver separate from the straight air-distance check in `src/insulation.cpp`:
+- Builds the outer board surface from `Edge.Cuts` outlines, cutouts and `np_thru_hole` openings (circles, oval slots and polygons), using `min_slot_width_mm` from the user record of item 246. Slots and unplated holes narrower than `min_slot_width_mm` give no creepage credit and are bridged straight across.
+- Computes exact visibility-tangent and circular-arc shortest paths on `F.Cu` and `B.Cu`, plus unfolded board-edge and opening-wall wrap-around paths between opposite outer faces using the board thickness.
+- Keeps straight air distance (`insulation.clearance-low`) and surface creepage (`insulation.creepage-low`) as two independent checks.
+- Returns exact path waypoints as a witness for every failure in `--audit-json` and `FindingWitness`, and draws the path polyline on the item 170 SVG board picture in `--report-html` (`src/finding_witness.cpp`).
+- Refuses a pass and reports explicit reasons (`insulation.not-measured` or `insulation.input-missing`) for every case the surface model does not cover (missing or open `Edge.Cuts`, missing `min_slot_width_mm` when an opening affects the path, missing board thickness for opposite faces, overlapping openings, mixed-width cutouts, narrow outer-edge notches, off-board copper, inner-layer or intermediate copper).
+- Five analytical hand-computed fixtures in `tests/test_insulation.cpp` (flat surface, around a rectangular and oval slot end, narrow slot below minimum width, circular unplated hole between two pads, and opposite-face board edge wrap-around) match the hand values within 1 um. Default routing is unchanged.
 
 **Why.** Item 142 lists creepage on routed copper as a probable gap. The report agrees and names a surface path check as the missing part.
 A larger clearance radius cannot use a slot and cannot tell a wide slot from a narrow one.
