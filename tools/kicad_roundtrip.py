@@ -485,6 +485,21 @@ def _land_covers_hole(pcbnew, pad, layers, margin_nm):
     return True
 
 
+def _pad_local_clearance_nm(pad):
+    """Pad clearance override in nm, inheriting from its parent footprint when unset."""
+    clr = pad.GetLocalClearance()
+    if clr is not None and clr > 0:
+        return clr
+    parent = pad.GetParentFootprint() if hasattr(pad, "GetParentFootprint") else None
+    if parent is None and hasattr(pad, "GetParent"):
+        parent = pad.GetParent()
+    if parent is not None and hasattr(parent, "GetLocalClearance"):
+        fp_clr = parent.GetLocalClearance()
+        if fp_clr is not None and fp_clr > 0:
+            return fp_clr
+    return 0
+
+
 def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     """Standard Specctra parser constants, one per physical pad with a positive local floor.
 
@@ -492,6 +507,8 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     gets a record of its hole only, with the hole clearance as the floor, when copper that is
     legal against the land can be too close to the hole (plan item 231). hole_clearance_um is
     the project's hole clearance with its custom rules; the board's own setting also counts.
+    A pad without its own local clearance inherits the local clearance of its footprint
+    (plan item 235).
 
     Payload coordinates are in KiCad's DSN units (um, y up). The net is UTF-8 hex so even
     spaces and quotes survive the outer DSN string. Layer ordinals follow the copper stack.
@@ -509,7 +526,7 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     hole_margin = hole_floor - _copper_floor(ds)
     records = []
     for pad in board.GetPads():
-        floor = pad.GetLocalClearance()
+        floor = _pad_local_clearance_nm(pad)
         hole_only = floor is None or floor <= 0
         if hole_only:
             if hole_floor <= 0 or not pad.HasHole() or _land_covers_hole(pcbnew, pad, layers, hole_margin):
@@ -1302,7 +1319,7 @@ def _mask_has_nearby_fixed_copper(pcbnew, mask, mask_layer, cu_layer, copper, cl
         if is_pad:
             if not item.CanFlashLayer(cu_layer):
                 continue
-            reach = max(reach, item.GetLocalClearance() or 0)
+            reach = max(reach, _pad_local_clearance_nm(item))
         if not _boxes_overlap(bbox, bounds, reach):
             continue
         shape = (item.GetEffectiveShape(cu_layer, pcbnew.FLASHING_ALWAYS_FLASHED)
@@ -1346,7 +1363,7 @@ def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
             continue
         for pad in fp.Pads():
             on = pad.GetLayerSet().Seq()
-            floor = max(_copper_floor(ds), pad.GetLocalClearance() or 0)
+            floor = max(_copper_floor(ds), _pad_local_clearance_nm(pad))
             if _is_bare_hole(pcbnew, pad):
                 # A bare hole shows no copper, so a track can be in its opening. But KiCad reports a bridge
                 # when the opening of a via that is not tented touches it, also if the pad has no mask layer.

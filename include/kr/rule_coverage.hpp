@@ -70,6 +70,14 @@ struct DruSelectorCoverage {
     std::string near_match_reason;
 };
 
+struct DsnClearanceOverride {
+    std::string scope;          // "footprint" or "pad"
+    std::string footprint_ref;
+    std::string pad_number;
+    std::string pad_uuid;
+    double clearance_um = 0.0;
+};
+
 struct RuleCoverageDiagnostic {
     std::string code;
     std::string severity;  // "error" or "warning"
@@ -87,6 +95,7 @@ struct RuleCoverageReport {
     std::vector<std::string> unused_net_classes;
     std::vector<std::size_t> shadowed_pattern_indices;
     std::vector<DruSelectorCoverage> dru_selectors;
+    std::vector<DsnClearanceOverride> dsn_clearance_overrides;
     std::vector<RuleCoverageDiagnostic> diagnostics;
 
     std::size_t unmatched_netclass_pattern_count = 0;
@@ -94,6 +103,7 @@ struct RuleCoverageReport {
     std::size_t shadowed_pattern_count = 0;
     std::size_t unused_net_class_count = 0;
     std::size_t unmatched_dru_selector_count = 0;
+    std::size_t dsn_clearance_override_count = 0;
 
     bool has_unmatched_rules() const {
         return unmatched_netclass_pattern_count > 0 ||

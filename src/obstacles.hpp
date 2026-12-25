@@ -19,6 +19,10 @@
 #include "kr/board.hpp"
 #include "kr/router.hpp"
 
+namespace kr {
+struct KiCadPcb;
+}
+
 namespace kr::detail {
 
 struct StaticItem {
@@ -94,6 +98,13 @@ double routed_clearance(const Board& b, int net, const RouterOptions& opt);
 // cross it, and verify_routes_raw() keeps one net per aperture. With `claimable_masks` they
 // are included as closed MaskKeepouts, for passes that must not add a new claim (pull_tight).
 std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& opt, bool claimable_masks = false);
+
+// Plan item 235: populate Board::pad_clearances from a native KiCadPcb (--pcb-in) for
+// footprint-level and pad-level (clearance ...) overrides, unplated holes (np_thru_hole),
+// and plated holes whose land does not cover hole_clearance_um. Merges cleanly with any
+// existing HR_PAD_V1 records from the DSN without creating duplicates.
+void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_clearance_um,
+                                 double min_clearance_um = 0.0);
 
 // Routed nets reaching each claimable mask aperture beyond its first claimant, as violations
 // naming only the extra net (net_b = -1), so the verifier's rollback removes it. The claimant

@@ -1563,6 +1563,28 @@ Shape KiCadPad::copper_shape_world() const {
     return Shape::polygon(std::move(corners));
 }
 
+std::optional<Shape> KiCadPad::hole_shape_world() const {
+    const double dx = drill_size_um.x > 0.0 ? drill_size_um.x : drill_um;
+    const double dy = drill_size_um.y > 0.0 ? drill_size_um.y : dx;
+    if (!(dx > 0.0) && !(dy > 0.0)) return std::nullopt;
+    const double w = dx > 0.0 ? dx : dy;
+    const double h = dy > 0.0 ? dy : dx;
+    if (!drill_is_oval || std::abs(w - h) <= 1e-6) {
+        return Shape::capsule(position_um, position_um, std::max(w, h) * 0.5);
+    }
+    const double r = std::min(w, h) * 0.5;
+    const double half_span = std::max(w, h) * 0.5 - r;
+    const Vec2 axis = (w >= h) ? Vec2{half_span, 0.0} : Vec2{0.0, half_span};
+    const Vec2 d = kicad_rotate_point(axis, rotation_deg);
+    return Shape::capsule(position_um - d, position_um + d, r);
+}
+
+std::optional<double> KiCadPad::effective_clearance_um(const KiCadFootprint& fp) const {
+    if (clearance_um && *clearance_um > 0.0) return clearance_um;
+    if (fp.clearance_um && *fp.clearance_um > 0.0) return fp.clearance_um;
+    return std::nullopt;
+}
+
 namespace {
 struct ArcGeometry {
     Vec2 offset;  // Circle center relative to the start point.
@@ -2362,6 +2384,10 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
             }
             fp.uuid = read_uuid_from_node(item);
             fp.locked = node_is_locked(item);
+            if (const auto* clr = item.find("clearance"); clr && clr->size() >= 2 && !clr->items[1].is_list) {
+                double mm = 0.0;
+                if (parse_number(clr->items[1].atom, mm) && mm > 0.0) fp.clearance_um = mm * 1000.0;
+            }
             if (const auto* attr = item.find("attr")) {
                 for (std::size_t ai = 1; ai < attr->size(); ++ai) {
                     if (attr->items[ai].is_list) continue;
@@ -2444,15 +2470,33 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
                 if (const auto* sz = padn->find("size"); sz && sz->size() >= 3) {
                     pad.size_um = {sz->number_at(1) * 1000.0, sz->number_at(2) * 1000.0};
                 }
+                if (const auto* rr = padn->find("roundrect_rratio"); rr && rr->size() >= 2 && !rr->items[1].is_list) {
+                    double rv = 0.0;
+                    if (parse_number(rr->items[1].atom, rv) && rv >= 0.0) pad.roundrect_rratio = rv;
+                }
+                if (const auto* clr = padn->find("clearance"); clr && clr->size() >= 2 && !clr->items[1].is_list) {
+                    double mm = 0.0;
+                    if (parse_number(clr->items[1].atom, mm) && mm > 0.0) pad.clearance_um = mm * 1000.0;
+                }
                 if (const auto* dr = padn->find("drill"); dr && dr->size() >= 2) {
+                    std::vector<double> dims;
                     for (std::size_t k = 1; k < dr->size(); ++k) {
                         if (!dr->items[k].is_list) {
+                            if (dr->items[k].atom == "oval") {
+                                pad.drill_is_oval = true;
+                                continue;
+                            }
                             double dv = 0.0;
                             if (parse_number(dr->items[k].atom, dv)) {
-                                pad.drill_um = dv * 1000.0;
-                                break;
+                                dims.push_back(dv * 1000.0);
                             }
                         }
+                    }
+                    if (!dims.empty()) {
+                        const double dx = dims[0];
+                        const double dy = (dims.size() >= 2) ? dims[1] : dx;
+                        pad.drill_um = dx;
+                        pad.drill_size_um = {dx, dy};
                     }
                     if (const auto* off = dr->find("offset"); off && off->size() >= 3) {
                         pad.drill_offset_um = {off->number_at(1) * 1000.0, off->number_at(2) * 1000.0};

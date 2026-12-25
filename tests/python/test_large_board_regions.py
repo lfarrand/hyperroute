@@ -141,6 +141,29 @@ class RegionExport(unittest.TestCase):
         self.assertEqual({(e["clearance_um"], e["via_clearance_um"]) for e in ns._pad_mask_keepouts(board)},
                          {(102.0, 152.0)})
 
+    def test_footprint_clearance_override_inherits_to_pads(self):
+        pcb = """(kicad_pcb (version 20260206) (generator pcbnew)
+  (general (thickness 1.6))
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (setup (pad_to_mask_clearance 0))
+  (net 0 "")
+  (net 1 "A")
+  (net 2 "B")
+  (gr_rect (start 0 0) (end 20 12) (stroke (width 0.1)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:JP" (layer "F.Cu") (at 10 6)
+    (clearance 0.35)
+    (property "Reference" "JP1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000401"))
+    (pad "2" smd circle (at 3 0) (size 1 1) (layers "F.Cu") (net 2 "B") (clearance 0.5) (uuid "23500000-0000-4000-8000-000000000402"))
+    (pad "3" smd circle (at 6 0) (size 1 1) (layers "F.Cu") (clearance 0.2) (uuid "23500000-0000-4000-8000-000000000403"))
+  )
+)
+"""
+        dsn = ns.export_dsn_text(pcb, "fp_clr.dsn")
+        self.assertIn('(constant HR_PAD_V1_23500000-0000-4000-8000-000000000401 "(350 41 (circle 0 1000 10000 -6000))")', dsn)
+        self.assertIn('(constant HR_PAD_V1_23500000-0000-4000-8000-000000000402 "(500 42 (circle 0 1000 13000 -6000))")', dsn)
+        self.assertIn('(constant HR_PAD_V1_23500000-0000-4000-8000-000000000403 "(200 - (circle 0 1000 16000 -6000))")', dsn)
+
 
 @unittest.skipUnless(LIVE or os.environ.get("KR_REQUIRE_LIVE") == "1", "requires pcbnew and kicad-cli")
 class RegionLive(unittest.TestCase):
@@ -191,6 +214,68 @@ class RegionLive(unittest.TestCase):
                 row = rt.run(str(FIXTURES / (name + ".kicad_pcb")), td, router, [], keep_pours=False)
                 self.assertIsNone(row.get("error"), row.get("router_stderr"))
                 self.assertEqual(row["new_violations"], [])
+
+    def test_item235_footprint_clearance_and_npth_live_drc(self):
+        router = os.environ.get("KR_ROUTER")
+        if not router:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("the live item 235 test requires KR_ROUTER")
+            self.skipTest("requires KR_ROUTER")
+        pcb_text = """(kicad_pcb (version 20260206) (generator pcbnew)
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (2 "B.Cu" signal)
+    (25 "Edge.Cuts" user)
+  )
+  (setup (pad_to_mask_clearance 0))
+  (net 0 "")
+  (net 1 "A")
+  (net 2 "B")
+  (gr_rect (start 0 0) (end 24 14) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:JP" (layer "F.Cu") (at 10 7)
+    (clearance 0.5)
+    (property "Reference" "JP1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.8) (layers "*.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000501"))
+    (pad "2" thru_hole circle (at 0 3.0) (size 1.4 1.4) (drill 0.8) (layers "*.Cu") (net 1 "A") (uuid "23500000-0000-4000-8000-000000000502"))
+  )
+  (footprint "Test:Hole" (layer "F.Cu") (at 15 7)
+    (property "Reference" "H1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "" np_thru_hole circle (at 0 0) (size 1.0 1.0) (drill 1.0) (layers "*.Cu" "*.Mask") (uuid "23500000-0000-4000-8000-000000000503"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 4 7)
+    (property "Reference" "R1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000504"))
+  )
+  (footprint "Test:R" (layer "F.Cu") (at 20 7)
+    (property "Reference" "R2" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 2 "B") (uuid "23500000-0000-4000-8000-000000000505"))
+  )
+)
+"""
+        pro_text = json.dumps({
+            "board": {"design_settings": {"rules": {"min_clearance": 0.15, "min_hole_clearance": 0.4}}},
+            "net_settings": {"classes": [
+                {"name": "Default", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6, "via_drill": 0.3},
+            ]},
+        })
+        with tempfile.TemporaryDirectory() as td:
+            board = Path(td) / "item235.kicad_pcb"
+            board.write_text(pcb_text, encoding="utf-8")
+            board.with_suffix(".kicad_pro").write_text(pro_text, encoding="utf-8")
+            # Both exporters must carry JP1's 0.5 mm footprint clearance and H1's 0.4 mm NPTH hole clearance.
+            _, dsn_path = rt.prepare(str(board), str(Path(td) / "prep"))
+            dsn_swig = Path(dsn_path).read_text(encoding="utf-8")
+            dsn_noswig = ns.export_dsn_text(pcb_text, "item235.dsn", board_path=str(board), hole_clearance_um=400.0)
+            for label, dsn_txt in (("pcbnew", dsn_swig), ("noswig", dsn_noswig)):
+                with self.subTest(exporter=label):
+                    self.assertIn("HR_PAD_V1_23500000-0000-4000-8000-000000000501", dsn_txt)
+                    self.assertIn("HR_PAD_V1_23500000-0000-4000-8000-000000000503", dsn_txt)
+            row = rt.run(str(board), str(Path(td) / "run"), router, [], keep_pours=False)
+            self.assertIsNone(row.get("error"), row.get("router_stderr"))
+            self.assertEqual(row["router_exit"], 0)
+            self.assertEqual(row["new_violations"], [])
+            self.assertEqual(row["drc"]["unconnected"], 0)
 
 
 if __name__ == "__main__":

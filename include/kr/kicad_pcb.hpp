@@ -143,6 +143,8 @@ struct KiCadNet {
     std::string name;
 };
 
+struct KiCadFootprint;
+
 struct KiCadPad {
     std::string footprint_ref;
     std::string pad_number;
@@ -156,7 +158,11 @@ struct KiCadPad {
     double rotation_deg = 0.0;            // board-frame pad rotation in degrees
     Vec2 size_um;
     double drill_um = 0.0;
+    Vec2 drill_size_um;                   // {dx, dy} in um; dx == dy for round drills
+    bool drill_is_oval = false;
     Vec2 drill_offset_um;                 // pad-local copper offset from (drill ... (offset ox oy))
+    std::optional<double> roundrect_rratio;
+    std::optional<double> clearance_um;   // positive local pad (clearance <mm>) override in um
     std::vector<std::string> copper_layers;
     bool has_layer_list = false;          // the file names the layers, so an empty copper_layers means no copper
     std::optional<double> package_length_um;  // from (die_length <mm>)
@@ -178,6 +184,8 @@ struct KiCadPad {
 
     bool on_layer(std::string_view layer) const;
     Shape copper_shape_world() const;
+    std::optional<Shape> hole_shape_world() const;
+    std::optional<double> effective_clearance_um(const KiCadFootprint& fp) const;
 };
 
 struct KiCadFootprint {
@@ -191,6 +199,7 @@ struct KiCadFootprint {
     bool locked = false;
     bool dnp = false;
     bool exclude_from_bom = false;
+    std::optional<double> clearance_um;   // positive local footprint (clearance <mm>) override in um
     std::vector<KiCadPad> pads;
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;

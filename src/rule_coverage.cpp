@@ -461,6 +461,47 @@ RuleCoverageReport analyze_rule_coverage(const KiCadPcb& pcb,
         }
     }
 
+    // 6. Report footprint-level and pad-level clearance overrides that a standard Specctra DSN cannot carry (item 235).
+    auto format_mm = [](double um) {
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%.6f", um / 1000.0);
+        std::string s(buf);
+        if (s.find('.') != std::string::npos) {
+            while (!s.empty() && s.back() == '0') s.pop_back();
+            if (!s.empty() && s.back() == '.') s.pop_back();
+        }
+        return s;
+    };
+    for (const auto& fp : pcb.footprints) {
+        const std::string ref =
+            fp.reference.empty() ? ("footprint " + std::to_string(fp.top_level_index)) : fp.reference;
+        if (fp.clearance_um && *fp.clearance_um > 0.0) {
+            report.dsn_clearance_overrides.push_back({"footprint", ref, {}, {}, *fp.clearance_um});
+            ++report.dsn_clearance_override_count;
+            RuleCoverageDiagnostic diag;
+            diag.code = "preflight.dsn-clearance-override";
+            diag.severity = "warning";
+            diag.object = ref;
+            diag.message = "Footprint '" + ref + "' has a clearance override (" + format_mm(*fp.clearance_um) +
+                           " mm) that a standard Specctra DSN cannot carry. Supply --pcb-in or export HR_PAD_V1 records.";
+            report.diagnostics.push_back(std::move(diag));
+        }
+        for (const auto& pad : fp.pads) {
+            if (pad.clearance_um && *pad.clearance_um > 0.0) {
+                const std::string pin = pad.pad_number.empty() ? ref : (ref + "." + pad.pad_number);
+                report.dsn_clearance_overrides.push_back({"pad", ref, pad.pad_number, pad.uuid, *pad.clearance_um});
+                ++report.dsn_clearance_override_count;
+                RuleCoverageDiagnostic diag;
+                diag.code = "preflight.dsn-clearance-override";
+                diag.severity = "warning";
+                diag.object = pin;
+                diag.message = "Pad '" + pin + "' has a clearance override (" + format_mm(*pad.clearance_um) +
+                               " mm) that a standard Specctra DSN cannot carry. Supply --pcb-in or export HR_PAD_V1 records.";
+                report.diagnostics.push_back(std::move(diag));
+            }
+        }
+    }
+
     return report;
 }
 
@@ -502,6 +543,20 @@ std::string format_rule_coverage_json(const RuleCoverageReport& report) {
           << ",\"rule_index\":" << s.rule_index
           << ",\"rule_name\":" << json_escape(s.rule_name)
           << ",\"side\":" << json_escape(s.side)
+          << "}";
+    }
+    o << "],";
+
+    o << "\"dsn_clearance_override_count\":" << report.dsn_clearance_override_count << ",";
+    o << "\"dsn_clearance_overrides\":[";
+    for (std::size_t i = 0; i < report.dsn_clearance_overrides.size(); ++i) {
+        const auto& ov = report.dsn_clearance_overrides[i];
+        if (i) o << ",";
+        o << "{\"clearance_um\":" << ov.clearance_um
+          << ",\"footprint_ref\":" << json_escape(ov.footprint_ref)
+          << ",\"pad_number\":" << json_escape(ov.pad_number)
+          << ",\"pad_uuid\":" << json_escape(ov.pad_uuid)
+          << ",\"scope\":" << json_escape(ov.scope)
           << "}";
     }
     o << "],";

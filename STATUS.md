@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 268.
+- Done: 269.
 
-- Not done: 146.
+- Not done: 145.
 
 - In progress: 26.
 
-- Open: 120.
+- Open: 119.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 235 is `done 2026-12-25`. Both DSN exporters (`tools/kicad_roundtrip.py` and `tools/kicad_noswig.py`) now inherit footprint `(clearance ...)` overrides into `HR_PAD_V1` records with KiCad 10.0.9 pad-over-footprint precedence. When `--pcb-in` is given on the DSN path, `apply_native_pad_clearances()` (`src/obstacles.cpp`) merges footprint and pad clearance overrides, unplated holes (`np_thru_hole`), and thin-ring plated holes into `Board::pad_clearances`. `--preflight` reports every footprint and pad clearance override that a standard Specctra DSN cannot carry under `preflight.dsn-clearance-override`. The [record](bench/sweeps/2026-12-25_item235-hole-and-footprint-clearance/README.md) verifies zero new KiCad 10.0.9 DRC violations on the synthetic unplated-hole and footprint-clearance fixtures, on the JP1 `pic-programmer` reproduction (125/125 routed on both exporter and plain-DSN + `--pcb-in` paths), and exact expansion parity on the five CI demos (`pic_programmer` stays at 3,247,439 expansions).
 
 **25 December 2026.** Item 360 is `done 2026-12-25`. `--time-limit-s` now starts at the start of the job and gives the remaining time to each phase (`power planes`, `setup`, `escape planning`, `static build`, `global route`, `negotiate`, `endgame`, `second chance`, `repair`, `cleanup`, via reduction, `smoothing`, `narrow-gap recovery`, `route tidy`, `widen kept`, retries and routing-plan stages). `--report` and `--plan-report` record each phase time and `time_limit_phase` (`null` when not reached), and always verify and write a legal result with the standard exit codes. Default runs without `--time-limit-s` stay byte-identical.
 
@@ -1573,7 +1575,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 234 -->
     - **234** Repeat the pad-access audit on the large boards (follows 231).
     <!-- 235 -->
-    - **235** Correct hole clearance and footprint clearance overrides on the DSN path (follows 133).
     <!-- 236 -->
     - **236** Remove the local blockers at the 13 pads that have a bare-board exit.
     <!-- 237 -->

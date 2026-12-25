@@ -252,6 +252,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"preflight.parity", G::Unreliable, "changed-nets-after-import"},
     {"preflight.unmatched-netclass-pattern", G::Unreliable, "rule-not-supported"},
     {"preflight.unmatched-dru-selector", G::Unreliable, "rule-not-supported"},
+    {"preflight.dsn-clearance-override", G::Unreliable, "rule-not-supported"},
     {"rule_coverage.shadowed-netclass-pattern", G::Unreliable, "rule-not-supported"},
     {"dru.fab_profile_layer_mismatch", G::Unreliable, "rule-not-supported"},
     {"dru.fab_profile_unknown", G::Unreliable, "rule-not-supported"},
