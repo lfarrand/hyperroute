@@ -2964,8 +2964,19 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         extract_placement_moves(initial_placement, res.placer.board);
     const PlacementWriteResult pwr = apply_placement_moves_to_pcb_text(pcb.raw_text, moves);
     if (pwr.ok) {
-        res.placed_pcb_text = pwr.pcb_text;
-        const KiCadPcb placed_pcb = read_kicad_pcb(pwr.pcb_text);
+        std::string placed_text = pwr.pcb_text;
+        if (options.place_designators && options.placement_mode != PlacementMode::Off && !moves.empty()) {
+            DesignatorPlacementOptions dopt = options.designator_options;
+            dopt.edge_clearance_um = std::max({dopt.edge_clearance_um, br.edge_clearance_um,
+                                               options.router_options.edge_clearance_um});
+            const DesignatorPlacementResult dpr = place_reference_designators(placed_text, moves, dopt);
+            if (dpr.ok) {
+                placed_text = dpr.pcb_text;
+                res.placer.report.designators = dpr.report;
+            }
+        }
+        res.placed_pcb_text = placed_text;
+        const KiCadPcb placed_pcb = read_kicad_pcb(placed_text);
         res.kicad_legality = check_placement_legality(extract_placement_board(placed_pcb), rules_ptr);
         for (const auto& v : res.kicad_legality.violations) {
             if (!v.rule.empty()) res.placer.report.spacing.board_rule_findings.push_back(v.detail);
@@ -3830,9 +3841,31 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         if (!write_errors.empty() && res.error.empty()) {
             res.error = write_errors.front();
         }
+        if (!res.final_pcb_text.empty() && options.place_designators &&
+            options.placement_mode != PlacementMode::Off && !current_moves.empty()) {
+            DesignatorPlacementOptions dopt = options.designator_options;
+            dopt.edge_clearance_um = std::max({dopt.edge_clearance_um, br.edge_clearance_um,
+                                               options.router_options.edge_clearance_um});
+            const DesignatorPlacementResult dpr =
+                place_reference_designators(res.final_pcb_text, current_moves, dopt);
+            if (dpr.ok) {
+                res.final_pcb_text = dpr.pcb_text;
+                res.designators = dpr.report;
+            }
+        }
         if (!res.final_pcb_text.empty()) {
             for (const auto& f : lost_via_protection(pcb, res.final_pcb_text))
                 res.notes.push_back(f.code + ": " + f.message);
+        }
+    } else if (options.place_designators && options.placement_mode != PlacementMode::Off &&
+               !current_moves.empty() && !current_pcb.raw_text.empty()) {
+        DesignatorPlacementOptions dopt = options.designator_options;
+        dopt.edge_clearance_um = std::max({dopt.edge_clearance_um, br.edge_clearance_um,
+                                           options.router_options.edge_clearance_um});
+        const DesignatorPlacementResult dpr =
+            place_reference_designators(current_pcb.raw_text, current_moves, dopt);
+        if (dpr.ok) {
+            res.designators = dpr.report;
         }
     }
 
@@ -3938,6 +3971,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     os << "\"max_rounds\":" << result.max_rounds << ",";
     if (result.placement_spacing) os << "\"spacing\":" << result.placement_spacing->to_json() << ",";
     if (result.input_signals) os << "\"input_pin_groups\":" << result.input_signals->to_json() << ",";
+    if (result.designators) os << "\"designators\":" << result.designators->to_json() << ",";
     os << "\"region_count\":" << result.region_count << ",";
     os << "\"region_other_parts\":" << result.region_other_parts << ",";
 

@@ -6926,6 +6926,7 @@ std::string PlacerReport::to_json() const {
     os << "  \"connectors\": " << connector_placements_json(connectors) << ",\n";
     if (decoupling) os << "  \"decoupling\": " << decoupling->to_json() << ",\n";
     if (layout) os << "  \"datasheet_layout\": " << layout->to_json() << ",\n";
+    if (designators) os << "  \"designators\": " << designators->to_json() << ",\n";
     os << "  \"unplaced_parts\": [";
     for (std::size_t i = 0; i < unplaced_parts.size(); ++i) {
         if (i > 0) os << ", ";

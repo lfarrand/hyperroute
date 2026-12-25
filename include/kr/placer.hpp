@@ -23,6 +23,7 @@
 
 #include "kr/channel_arrays.hpp"
 #include "kr/floorplan_signals.hpp"
+#include "kr/designator_placement.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/layout_template.hpp"
@@ -642,6 +643,7 @@ struct PlacerReport {
     std::vector<ConnectorPlacement> connectors;
     std::optional<DecouplingReport> decoupling;  // set only if the rule is on
     std::optional<LayoutPlacementReport> layout;  // set only with datasheet layout templates
+    std::optional<DesignatorPlacementReport> designators;  // set by the caller after placement write-back
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;

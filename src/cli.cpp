@@ -427,6 +427,7 @@ Options:
   --layout-templates FILE  with --place or --floorplan, find the ICs of a layout template file on the board and
                          place their supporting parts as the datasheet suggests. The report gives the source,
                          the deviations and the reasons. tools/part_data_fetch.py makes the file from the PDFs.
+  --place-designators V  place reference designators of moved parts on free silkscreen: on (default) or off
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --place-gap-um N       minimum gap between two courtyards for --place (0..10000, default 250).
                          A larger courtyard_clearance or physical_clearance rule of the board applies.
@@ -974,6 +975,9 @@ void print_audit_summary(std::ostream& out,
     out << "\n";
     for (const auto& u : ures.unread_custom_rules) {
         out << "unread custom rule: " << detail::single_line(format_unread_custom_rule_text(u)) << "\n";
+    }
+    if (!ures.board_audit.hygiene.board_id.summary.empty()) {
+        out << "silkscreen board id: " << ures.board_audit.hygiene.board_id.summary << "\n";
     }
 }
 
@@ -2724,6 +2728,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool place_weights_set = false;
     bool place_decoupling = false;
     bool place_decoupling_set = false;
+    bool place_designators = true;
+    bool place_designators_set = false;
     std::uint64_t place_seed = 1;
     bool place_seed_set = false;
     std::optional<double> place_gap_um, place_grid_um;
@@ -2808,7 +2814,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--floorplan-out" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
-            a != "--place-weights" && a != "--place-decoupling" && a != "--place-seed" &&
+            a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
             a != "--place-gap-um" && a != "--place-grid-um" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
             a != "--region-switching-clock-mm" && a != "--region-digital-analog-mm" &&
@@ -3868,6 +3874,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             place_decoupling = value == "on";
             place_decoupling_set = true;
+            continue;
+        }
+        if (a == "--place-designators") {
+            const std::string value = i + 1 < args.size() ? to_lower_ascii(args[++i]) : std::string();
+            if (value != "on" && value != "off") {
+                err << "error: --place-designators must be on or off (got '" << detail::single_line(value) << "')\n";
+                return kExitUsage;
+            }
+            place_designators = value == "on";
+            place_designators_set = true;
             continue;
         }
         if (a == "--place-seed") {
@@ -5432,9 +5448,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     const bool place_active = reuse || place_mode != PlacementMode::Off;
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
-         place_decoupling_set || place_gap_um || place_grid_um)) {
+         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um)) {
         err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, "
-               "--place-seed, --place-gap-um, and --place-grid-um "
+               "--place-designators, --place-seed, --place-gap-um, and --place-grid-um "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -5663,6 +5679,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.enable_region_inference = place_weights_inferred;
         lopt.region_infer_options = region_options;
         lopt.place_decoupling = place_decoupling;
+        lopt.place_designators = place_designators;
         lopt.placer_options.seed = place_seed;
         if (place_gap_um) {
             lopt.placer_options.courtyard_margin_um = *place_gap_um;
@@ -5760,6 +5777,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             for (const auto& finding : pres.placer.report.spacing.board_rule_findings) {
                 err << "place-only: " << finding << "\n";
             }
+            if (pres.placer.report.designators) {
+                const auto& dr = *pres.placer.report.designators;
+                for (const auto& u : dr.unplaced) {
+                    err << "place-only: designator " << u.ref << " (" << u.layer << "): " << u.reason << "\n";
+                }
+                for (const auto& g : dr.dense_groups) {
+                    err << "place-only: dense designator group (" << g.layer << "): ";
+                    for (std::size_t gi = 0; gi < g.refs.size(); ++gi) {
+                        if (gi > 0) err << ", ";
+                        err << g.refs[gi];
+                    }
+                    err << ". " << g.suggestion << "\n";
+                }
+            }
             // An overlap that no rule and no message above explains, for example on the side
             // opposite to the footprint.
             if (const auto* found = pres.kicad_legality.first_error();
@@ -5849,6 +5880,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!place_report_path.empty()) out << ", place_report=" << place_report_path;
         out << "\nnote: " << kPlaceRouteLoopSimulationNote << "\n";
         for (const auto& n : lres.notes) err << "note: " << n << "\n";
+        if (lres.designators) {
+            const auto& dr = *lres.designators;
+            for (const auto& u : dr.unplaced) {
+                err << "place-route: designator " << u.ref << " (" << u.layer << "): " << u.reason << "\n";
+            }
+            for (const auto& g : dr.dense_groups) {
+                err << "place-route: dense designator group (" << g.layer << "): ";
+                for (std::size_t gi = 0; gi < g.refs.size(); ++gi) {
+                    if (gi > 0) err << ", ";
+                    err << g.refs[gi];
+                }
+                err << ". " << g.suggestion << "\n";
+            }
+        }
         print_floorplan_rules(lres.floorplan_rules);
         return lres.verdict == LoopVerdict::Converged ? kExitOk : kExitDrcFailed;
     }

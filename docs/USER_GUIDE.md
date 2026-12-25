@@ -1121,6 +1121,18 @@ If the router rejects the trial, it restores the control and reports zero vias a
 
 An example layout is not a proof that your circuit is correct. Compare the result with the datasheet.
 
+### Place reference designators after placement
+
+By default (`--place-designators on`), `--place` moves the visible silkscreen reference designator of each moved part to a free position from a fixed list of candidates (plan item 337).
+Use `--place-designators off` to keep the original designator offsets. A run without `--place` changes no text.
+
+- Each placed designator avoids pads, solder mask openings, component bodies, courtyards, drilled holes, board edges, cutouts and other silkscreen text or graphics.
+- On `F.SilkS`, designators use `0°` and `90°` (or `270°` if unmoved `F.SilkS` text already uses `270°` and not `90°`). On `B.SilkS`, designators use `0°` and `270°` (or `90°` if unmoved `B.SilkS` text already uses `90°` and not `270°`).
+- HyperRoute keeps the text size, stroke thickness and justification of the board. It never moves a locked or hidden designator, and it never makes text smaller.
+- If no candidate position is free, HyperRoute leaves the designator in place and lists it in `designators.unplaced` in the placement report. When two or more unplaced parts sit within 3 mm on one side, `designators.dense_groups` lists the group so that you can draw a labeled silkscreen box.
+
+`--audit-board` also checks silkscreen text stroke width (`>= 0.15 mm`), graphic line width (`>= 0.12 mm`), at most two non-opposite reading directions per silkscreen side, and reports one line in `hygiene.board_id` (and in the HTML and console reports) when the board name or revision cannot be read on silkscreen.
+
 ### Check each floorplan rule on a placed board
 
 ```bash
@@ -3361,7 +3373,7 @@ or `status` field is an explanation and has no row.
 | [`PolarityLabelMismatch`](troubleshooting/more-drc-errors.md) | A connector label is incorrect or ambiguous. | Terminal polarity and the difference in distance to two pads on different nets (0.5 mm limit). | Check the nets and move the label to the correct terminal. |
 | [`mounting_hole_clearance`](troubleshooting/more-drc-errors.md) | Copper is too close to a mounting hole. | Gap from the hole edge to the copper against the minimum. | Move the copper or increase the zone exclusion around the hole. |
 | [`solder_mask_hazard`](troubleshooting/more-drc-errors.md) | An opening can expose other copper or the strip of mask between openings is too narrow. | Opening clearance or width of the mask strip against the minimum. | Adjust the openings or increase the copper spacing. |
-| [`silkscreen_hazard`](troubleshooting/more-drc-errors.md) | A mark is too close to a pad. | Gap from the mark to the pad against the minimum. | Move the mark away from the pad. |
+| [`silkscreen_hazard`](troubleshooting/more-drc-errors.md) | A silkscreen mark or text is too close to a pad, under a part body, too small, too thin, or uses too many reading directions. | Gap to a pad, text height, line width, position against part bodies, or reading directions per side against the limits. | Move the mark or text away from pads and bodies, increase the text size or line width, or align the text to one or two reading directions. |
 | [`pour_intrusion`](troubleshooting/zone-conflict.md) | A track, arc or via on another net enters a power or ground pour. | Length of the centerline inside the pour. A via or an overlap at the track edge alone gives zero length. | Move the copper clear of the pour. Refill the zone and check the return path. |
 | [`plane_void`](troubleshooting/zone-conflict.md) | A track crosses a gap in its reference plane. | Length of the gap outside antipads against the minimum gap length. | Route over continuous reference copper or restore the fill. |
 | [`plane_net_split`](troubleshooting/zone-conflict.md) | The reference net changes along a track. | Net names on each side and length of the gap, which can be zero. | Keep the track above one continuous reference net. |

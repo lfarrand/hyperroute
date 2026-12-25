@@ -4796,15 +4796,16 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
         if (!b_gen_masks.empty()) check_generated_mask_face("B.Mask", "B.Cu", b_gen_masks, b_cu_copper);
     }
 
-    // 11. Silkscreen text checks: text height < 0.8 mm and visible text under a part body.
-    if (options.check_silkscreen_text_height || options.check_silkscreen_under_body) {
+    // 11. Silkscreen text and graphic checks: height, line width, under-body, two reading directions,
+    // and one summary line for board name and revision readability (plan item 337).
+    {
         struct PartBodyBox {
             std::string ref;
             std::string silk_layer;  // "F.SilkS" or "B.SilkS"
             Box bbox_um;
         };
         std::vector<PartBodyBox> part_bodies;
-        if (options.check_silkscreen_under_body && pcb.root.is_list) {
+        if (pcb.root.is_list) {
             for (const auto& fp : pcb.footprints) {
                 if (fp.top_level_index == 0 || fp.top_level_index >= pcb.root.size()) continue;
                 const KiCadSExpr& fp_node = pcb.root.items[fp.top_level_index];
@@ -4896,63 +4897,200 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
             return eff_mm * 1000.0;
         };
 
+        auto extract_text_thickness_um = [&](const KiCadSExpr& node) -> std::optional<double> {
+            const auto* eff = node.find("effects");
+            if (!eff) return std::nullopt;
+            const auto* font = eff->find("font");
+            if (!font) return std::nullopt;
+            if (const auto* th = font->find("thickness"); th && th->size() >= 2) {
+                const double t_mm = th->number_at(1);
+                if (std::isfinite(t_mm) && t_mm >= 0.0) return t_mm * 1000.0;
+            }
+            if (const auto h_um = extract_text_height_um(node); h_um.has_value()) {
+                return 0.15 * (*h_um);
+            }
+            return std::nullopt;
+        };
+
+        auto extract_text_angle_deg = [](const KiCadSExpr& at) -> int {
+            double rot = 0.0;
+            if (at.size() >= 4 && !at.items[3].is_list &&
+                (at.items[3].quoted || at.items[3].atom != "unlocked")) {
+                rot = at.number_at(3);
+            }
+            if (!std::isfinite(rot)) rot = 0.0;
+            double norm_deg = std::fmod(rot, 360.0);
+            if (norm_deg < 0.0) norm_deg += 360.0;
+            int deg = static_cast<int>(std::llround(norm_deg)) % 360;
+            if (deg < 0) deg += 360;
+            return deg;
+        };
+
+        struct SideDirections {
+            std::set<int> angles;
+            bool has_pos = false;
+            Vec2 first_pos_um{0.0, 0.0};
+        };
+        SideDirections f_dirs;
+        SideDirections b_dirs;
+
+        std::vector<std::string> readable_board_gr_texts;
+        std::vector<std::string> readable_non_ref_silk_texts;
+
         auto check_silk_text_item = [&](const KiCadSExpr& node,
+                                        const KiCadSExpr& at,
                                         const std::string& label,
+                                        const std::string& text_content,
+                                        bool is_board_gr_text,
+                                        bool is_reference_text,
                                         Vec2 world_pos_um,
                                         std::size_t elem_idx) {
             if (is_hidden_text(node)) return;
             const auto* ln = node.find("layer");
             if (!ln || ln->size() < 2) return;
-            const std::string lay = ln->atom_at(1);
+            const std::string lay = normalize_non_copper_layer(ln->atom_at(1));
             if (lay != "F.SilkS" && lay != "B.SilkS") return;
 
-            if (options.check_silkscreen_text_height) {
-                const auto h_um = extract_text_height_um(node);
-                if (h_um.has_value() && *h_um < options.silkscreen_min_text_height_um - kEpsUm) {
-                    HygieneFinding f;
-                    f.kind = HygieneKind::SilkscreenHazard;
-                    f.severity = "warning";
-                    f.layer = lay;
-                    f.pos_um = world_pos_um;
-                    f.measured_value = *h_um;
-                    f.threshold_value = options.silkscreen_min_text_height_um;
-                    f.reference = label;
-                    f.element_index = elem_idx;
-                    f.reason = "silkscreen text " + label + " height is " + format_num(*h_um, 1) +
-                               " um (required >= " + format_num(options.silkscreen_min_text_height_um, 1) + " um)";
-                    record_finding(report, std::move(f));
+            const auto h_um = extract_text_height_um(node);
+            const auto th_um = extract_text_thickness_um(node);
+            const bool height_ok = !h_um.has_value() || *h_um >= options.silkscreen_min_text_height_um - kEpsUm;
+            const bool thick_ok = !th_um.has_value() || *th_um >= options.silkscreen_min_text_thickness_um - kEpsUm;
+
+            if (options.check_silkscreen_text_height && !height_ok) {
+                HygieneFinding f;
+                f.kind = HygieneKind::SilkscreenHazard;
+                f.severity = "warning";
+                f.layer = lay;
+                f.pos_um = world_pos_um;
+                f.measured_value = *h_um;
+                f.threshold_value = options.silkscreen_min_text_height_um;
+                f.reference = label;
+                f.element_index = elem_idx;
+                f.reason = "silkscreen text " + label + " height is " + format_num(*h_um, 1) +
+                           " um (required >= " + format_num(options.silkscreen_min_text_height_um, 1) + " um)";
+                record_finding(report, std::move(f));
+            }
+            if (options.check_silkscreen_line_width && !thick_ok) {
+                HygieneFinding f;
+                f.kind = HygieneKind::SilkscreenHazard;
+                f.severity = "warning";
+                f.layer = lay;
+                f.pos_um = world_pos_um;
+                f.measured_value = *th_um;
+                f.threshold_value = options.silkscreen_min_text_thickness_um;
+                f.reference = label;
+                f.element_index = elem_idx;
+                f.reason = "silkscreen text " + label + " line width is " + format_num(*th_um, 1) +
+                           " um (required >= " + format_num(options.silkscreen_min_text_thickness_um, 1) + " um)";
+                record_finding(report, std::move(f));
+            }
+
+            bool under_body = false;
+            std::string body_ref;
+            for (const auto& body : part_bodies) {
+                if (body.silk_layer != lay) continue;
+                if (world_pos_um.x >= body.bbox_um.x0 + kEpsUm &&
+                    world_pos_um.x <= body.bbox_um.x1 - kEpsUm &&
+                    world_pos_um.y >= body.bbox_um.y0 + kEpsUm &&
+                    world_pos_um.y <= body.bbox_um.y1 - kEpsUm) {
+                    under_body = true;
+                    body_ref = body.ref;
+                    break;
                 }
             }
-            if (options.check_silkscreen_under_body) {
-                for (const auto& body : part_bodies) {
-                    if (body.silk_layer != lay) continue;
-                    if (world_pos_um.x >= body.bbox_um.x0 + kEpsUm &&
-                        world_pos_um.x <= body.bbox_um.x1 - kEpsUm &&
-                        world_pos_um.y >= body.bbox_um.y0 + kEpsUm &&
-                        world_pos_um.y <= body.bbox_um.y1 - kEpsUm) {
-                        HygieneFinding f;
-                        f.kind = HygieneKind::SilkscreenHazard;
-                        f.severity = "warning";
-                        f.layer = lay;
-                        f.pos_um = world_pos_um;
-                        f.reference = label + " under " + body.ref;
-                        f.element_index = elem_idx;
-                        f.reason = "silkscreen text " + label + " lies under part body " + body.ref;
-                        record_finding(report, std::move(f));
-                        break;
-                    }
+            if (options.check_silkscreen_under_body && under_body) {
+                HygieneFinding f;
+                f.kind = HygieneKind::SilkscreenHazard;
+                f.severity = "warning";
+                f.layer = lay;
+                f.pos_um = world_pos_um;
+                f.reference = label + " under " + body_ref;
+                f.element_index = elem_idx;
+                f.reason = "silkscreen text " + label + " lies under part body " + body_ref;
+                record_finding(report, std::move(f));
+            }
+
+            if (options.check_silkscreen_reading_directions && !text_content.empty()) {
+                SideDirections& sd = (lay == "B.SilkS") ? b_dirs : f_dirs;
+                if (!sd.has_pos) {
+                    sd.has_pos = true;
+                    sd.first_pos_um = world_pos_um;
                 }
+                sd.angles.insert(extract_text_angle_deg(at));
+            }
+
+            if (height_ok && thick_ok && !under_body && !text_content.empty()) {
+                if (is_board_gr_text) readable_board_gr_texts.push_back(text_content);
+                if (!is_reference_text) readable_non_ref_silk_texts.push_back(text_content);
             }
         };
 
+        auto check_silk_graphic_width = [&](const KiCadSExpr& node,
+                                            bool in_fp,
+                                            Vec2 fp_pos,
+                                            double fp_rot,
+                                            const std::string& label,
+                                            std::size_t elem_idx) {
+            if (!options.check_silkscreen_line_width) return;
+            const std::string& h = node.head();
+            if (h != "gr_line" && h != "fp_line" && h != "gr_rect" && h != "fp_rect" &&
+                h != "gr_poly" && h != "fp_poly" && h != "gr_circle" && h != "fp_circle" &&
+                h != "gr_arc" && h != "fp_arc") {
+                return;
+            }
+            const auto* ln = node.find("layer");
+            if (!ln || ln->size() < 2) return;
+            const std::string lay = normalize_non_copper_layer(ln->atom_at(1));
+            if (lay != "F.SilkS" && lay != "B.SilkS") return;
+
+            const bool default_filled = (h == "gr_poly" || h == "fp_poly");
+            const bool filled = parse_graphic_is_filled(node, default_filled);
+            if (filled) return;
+            const double w_um = parse_stroke_width_um(node, 120.0);
+            if (w_um >= options.silkscreen_min_line_width_um - kEpsUm) return;
+
+            Vec2 pos = fp_pos;
+            auto to_world = [&](Vec2 p) { return in_fp ? (fp_pos + kicad_rotate(p, fp_rot)) : p; };
+            if (const auto* st = node.find("start"); st && st->size() >= 3) {
+                pos = to_world(parse_xy_mm(st));
+            } else if (const auto* cen = node.find("center"); cen && cen->size() >= 3) {
+                pos = to_world(parse_xy_mm(cen));
+            } else if (const auto* pts = node.find("pts")) {
+                const auto xys = pts->find_all("xy");
+                if (!xys.empty()) pos = to_world(parse_xy_mm(xys.front()));
+            }
+
+            HygieneFinding f;
+            f.kind = HygieneKind::SilkscreenHazard;
+            f.severity = "warning";
+            f.layer = lay;
+            f.pos_um = pos;
+            f.measured_value = w_um;
+            f.threshold_value = options.silkscreen_min_line_width_um;
+            f.reference = label;
+            f.element_index = elem_idx;
+            f.reason = "silkscreen graphic " + label + " line width is " + format_num(w_um, 1) +
+                       " um (required >= " + format_num(options.silkscreen_min_line_width_um, 1) + " um)";
+            record_finding(report, std::move(f));
+        };
+
         std::size_t text_idx = 0;
+        std::size_t gfx_w_idx = 0;
         if (pcb.root.is_list) {
-            for (const auto* gt : pcb.root.find_all("gr_text")) {
-                const auto* at = gt->find("at");
-                if (!at || at->size() < 3) continue;
-                const Vec2 wp{at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
-                const std::string lbl = "gr_text:" + (gt->size() >= 2 ? gt->atom_at(1) : std::string("text"));
-                check_silk_text_item(*gt, lbl, wp, text_idx++);
+            for (std::size_t i = 1; i < pcb.root.size(); ++i) {
+                const KiCadSExpr& item = pcb.root.items[i];
+                if (!item.is_list) continue;
+                const std::string& h = item.head();
+                if (h == "gr_text") {
+                    const auto* at = item.find("at");
+                    if (!at || at->size() < 3) continue;
+                    const Vec2 wp{at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
+                    const std::string tval = (item.size() >= 2) ? item.atom_at(1) : std::string();
+                    const std::string lbl = "gr_text:" + (tval.empty() ? std::string("text") : tval);
+                    check_silk_text_item(item, *at, lbl, tval, true, false, wp, text_idx++);
+                } else if (h == "gr_line" || h == "gr_rect" || h == "gr_poly" || h == "gr_circle" || h == "gr_arc") {
+                    check_silk_graphic_width(item, false, {0.0, 0.0}, 0.0, "board:" + h, gfx_w_idx++);
+                }
             }
             for (const auto& fp : pcb.footprints) {
                 if (fp.top_level_index == 0 || fp.top_level_index >= pcb.root.size()) continue;
@@ -4961,16 +5099,177 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                     const KiCadSExpr& ch = fp_node.items[ci];
                     if (!ch.is_list) continue;
                     const std::string& h = ch.head();
-                    if (h != "fp_text" && h != "property") continue;
-                    const auto* at = ch.find("at");
-                    if (!at || at->size() < 3) continue;
-                    const Vec2 local{at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
-                    const Vec2 wp = fp.position_um + kicad_rotate(local, fp.rotation_deg);
-                    const std::string tkey = (ch.size() >= 2) ? ch.atom_at(1) : h;
-                    const std::string lbl = fp.reference + ":" + tkey;
-                    check_silk_text_item(ch, lbl, wp, text_idx++);
+                    if (h == "fp_text" || h == "property") {
+                        const auto* at = ch.find("at");
+                        if (!at || at->size() < 3) continue;
+                        const Vec2 local{at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
+                        const Vec2 wp = fp.position_um + kicad_rotate(local, fp.rotation_deg);
+                        const std::string tkey = (ch.size() >= 2) ? ch.atom_at(1) : h;
+                        const std::string tval = (ch.size() >= 3) ? ch.atom_at(2) : std::string();
+                        const bool is_ref = (h == "property" && tkey == "Reference") ||
+                                            (h == "fp_text" && tkey == "reference");
+                        const std::string lbl = fp.reference + ":" + tkey;
+                        check_silk_text_item(ch, *at, lbl, tval, false, is_ref, wp, text_idx++);
+                    } else if (h == "fp_line" || h == "fp_rect" || h == "fp_poly" || h == "fp_circle" ||
+                               h == "fp_arc") {
+                        check_silk_graphic_width(ch, true, fp.position_um, fp.rotation_deg,
+                                                 fp.reference + ":" + h, gfx_w_idx++);
+                    }
                 }
             }
+        }
+
+        // Check consistent reading directions (at most 2, and not opposite / upside-down) per silkscreen side.
+        if (options.check_silkscreen_reading_directions) {
+            auto check_side_dirs = [&](const std::string& lay, const SideDirections& sd, std::size_t idx) {
+                if (sd.angles.size() <= 1) return;
+                auto format_angles = [&]() {
+                    std::string s;
+                    bool first = true;
+                    for (int a : sd.angles) {
+                        if (!first) s += ", ";
+                        first = false;
+                        s += std::to_string(a);
+                    }
+                    return s;
+                };
+                if (sd.angles.size() > 2) {
+                    HygieneFinding f;
+                    f.kind = HygieneKind::SilkscreenHazard;
+                    f.severity = "warning";
+                    f.layer = lay;
+                    f.pos_um = sd.first_pos_um;
+                    f.measured_value = static_cast<double>(sd.angles.size());
+                    f.threshold_value = 2.0;
+                    f.reference = lay;
+                    f.element_index = idx;
+                    f.reason = "silkscreen text on " + lay + " uses " + std::to_string(sd.angles.size()) +
+                               " reading directions (" + format_angles() + " deg; maximum 2)";
+                    record_finding(report, std::move(f));
+                } else if (sd.angles.size() == 2) {
+                    auto it = sd.angles.begin();
+                    const int a0 = *it++;
+                    const int a1 = *it;
+                    if (a1 - a0 == 180) {
+                        HygieneFinding f;
+                        f.kind = HygieneKind::SilkscreenHazard;
+                        f.severity = "warning";
+                        f.layer = lay;
+                        f.pos_um = sd.first_pos_um;
+                        f.measured_value = 2.0;
+                        f.threshold_value = 2.0;
+                        f.reference = lay;
+                        f.element_index = idx;
+                        f.reason = "silkscreen text on " + lay + " uses opposite reading directions (" +
+                                   std::to_string(a0) + " and " + std::to_string(a1) + " deg)";
+                        record_finding(report, std::move(f));
+                    }
+                }
+            };
+            check_side_dirs("F.SilkS", f_dirs, text_idx++);
+            check_side_dirs("B.SilkS", b_dirs, text_idx++);
+        }
+
+        // Check board name and revision readability on silkscreen (one summary line).
+        if (pcb.root.is_list) {
+            if (const auto* tb = pcb.root.find("title_block")) {
+                if (const auto* tn = tb->find("title"); tn && tn->size() >= 2 && !tn->items[1].is_list) {
+                    report.board_id.title = tn->atom_at(1);
+                }
+                if (const auto* rn = tb->find("rev"); rn && rn->size() >= 2 && !rn->items[1].is_list) {
+                    report.board_id.revision = rn->atom_at(1);
+                }
+            }
+        }
+        auto contains_ci = [](std::string_view hay, std::string_view needle) -> bool {
+            if (needle.empty()) return false;
+            const std::string hl = to_lower_ascii(hay);
+            const std::string nl = to_lower_ascii(needle);
+            return hl.find(nl) != std::string::npos;
+        };
+        auto contains_token_ci = [](std::string_view hay, std::string_view needle) -> bool {
+            if (needle.empty()) return false;
+            const std::string hl = to_lower_ascii(hay);
+            const std::string nl = to_lower_ascii(needle);
+            std::size_t pos = 0;
+            while ((pos = hl.find(nl, pos)) != std::string::npos) {
+                const bool left_ok = (pos == 0) || !std::isalnum(static_cast<unsigned char>(hl[pos - 1]));
+                const bool right_ok = (pos + nl.size() == hl.size()) ||
+                                      !std::isalnum(static_cast<unsigned char>(hl[pos + nl.size()]));
+                if (left_ok && right_ok) return true;
+                ++pos;
+            }
+            return false;
+        };
+        auto looks_like_revision = [](std::string_view text) -> bool {
+            const std::string low = to_lower_ascii(text);
+            if (low.find("rev") != std::string::npos) return true;
+            for (std::size_t i = 0; i + 1 < low.size(); ++i) {
+                if ((low[i] == 'v' || low[i] == 'r') && std::isdigit(static_cast<unsigned char>(low[i + 1]))) {
+                    if (i == 0 || !std::isalnum(static_cast<unsigned char>(low[i - 1]))) return true;
+                }
+            }
+            return false;
+        };
+
+        if (!report.board_id.title.empty()) {
+            for (const auto& txt : readable_non_ref_silk_texts) {
+                if (contains_ci(txt, report.board_id.title)) {
+                    report.board_id.title_readable = true;
+                    break;
+                }
+            }
+        } else {
+            for (const auto& txt : readable_board_gr_texts) {
+                if (txt.size() >= 2 && !looks_like_revision(txt)) {
+                    report.board_id.title_readable = true;
+                    break;
+                }
+            }
+        }
+
+        if (!report.board_id.revision.empty()) {
+            for (const auto& txt : readable_non_ref_silk_texts) {
+                const bool matched = (report.board_id.revision.size() <= 2)
+                                         ? contains_token_ci(txt, report.board_id.revision)
+                                         : contains_ci(txt, report.board_id.revision);
+                if (matched) {
+                    report.board_id.revision_readable = true;
+                    break;
+                }
+            }
+        } else {
+            for (const auto& txt : readable_board_gr_texts) {
+                if (looks_like_revision(txt)) {
+                    report.board_id.revision_readable = true;
+                    break;
+                }
+            }
+        }
+
+        if (!report.board_id.title_readable && !report.board_id.revision_readable) {
+            if (!report.board_id.title.empty() && !report.board_id.revision.empty()) {
+                report.board_id.summary = "Board name '" + report.board_id.title + "' and revision '" +
+                                          report.board_id.revision + "' are not readable on silkscreen.";
+            } else if (!report.board_id.title.empty()) {
+                report.board_id.summary = "Board name '" + report.board_id.title +
+                                          "' and a board revision are not readable on silkscreen.";
+            } else if (!report.board_id.revision.empty()) {
+                report.board_id.summary = "No board name and revision '" + report.board_id.revision +
+                                          "' are readable on silkscreen.";
+            } else {
+                report.board_id.summary = "No board name or revision is readable on silkscreen.";
+            }
+        } else if (!report.board_id.title_readable) {
+            report.board_id.summary = !report.board_id.title.empty()
+                                          ? ("Board name '" + report.board_id.title +
+                                             "' is not readable on silkscreen.")
+                                          : "No board name is readable on silkscreen.";
+        } else if (!report.board_id.revision_readable) {
+            report.board_id.summary = !report.board_id.revision.empty()
+                                          ? ("Board revision '" + report.board_id.revision +
+                                             "' is not readable on silkscreen.")
+                                          : "No board revision is readable on silkscreen.";
         }
     }
 

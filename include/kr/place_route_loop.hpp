@@ -301,6 +301,9 @@ struct PlaceRouteLoopOptions {
     bool place_decoupling = false;
     // Place the parts of each matched IC as its datasheet suggests (item 388). Empty: off.
     std::optional<std::vector<LayoutTemplate>> layout_templates;
+    // Place reference designators of moved parts after placement (item 337).
+    bool place_designators = true;
+    DesignatorPlacementOptions designator_options;
     bool enable_current_inference = true;
     bool enable_auto_planes = false;
     bool replace_existing_copper = true;
@@ -385,6 +388,7 @@ struct PlaceRouteLoopResult {
     std::vector<LoopRoundRecord> rounds;
     std::vector<PlaceRouteLoopUnmetRequirement> unmet_requirements;
     std::optional<PlacerSpacingReport> placement_spacing;  // of the last placement
+    std::optional<DesignatorPlacementReport> designators;  // of the last placement (item 337)
     FloorplanRuleReport floorplan_rules;  // The rules of the user on the last placement.
 
     PlacementBoard final_placement;

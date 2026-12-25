@@ -302,7 +302,11 @@ private:
             const bool angle = h.kind == HygieneKind::AcuteAcidTrap || h.kind == HygieneKind::AwkwardPadEntry ||
                                (h.kind == HygieneKind::LongOffGridSegment &&
                                 h.reason.find("non-octilinear") != std::string::npos);
-            const Text units = angle ? "deg" : h.kind == HygieneKind::DanglingVia ? "layers" : "um";
+            const bool directions = h.kind == HygieneKind::SilkscreenHazard &&
+                                    h.reason.find("reading direction") != std::string::npos;
+            const Text units = angle ? "deg"
+                                     : (directions ? "directions"
+                                                   : (h.kind == HygieneKind::DanglingVia ? "layers" : "um"));
             if (!h.measured_value) continue;
             if (!h.threshold_value) measure(f, h.measured_value, units);
             // An entry near a corner of a pad has a permitted angle. The angle is not its cause.
