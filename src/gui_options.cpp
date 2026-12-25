@@ -688,6 +688,22 @@ std::vector<GuiOptionSpec> build_catalog() {
             .adv().filter("Manifest JSON (*.json)").hint("expected_truth.json")
             .desc("Compare extracted canonical facts against an independent expected-truth manifest."));
 
+    add(SpecBuilder("sch_create", "--sch-create", "Create KiCad Schematic JSON", C::FabAssembly, "Schematic Authoring & Sync", T::FilePath)
+            .filter("Schematic Spec JSON (*.json)").hint("schematic_spec.json")
+            .desc("Create deterministic KiCad 10 .kicad_sch files from a JSON specification."));
+    add(SpecBuilder("sch_edit", "--sch-edit", "Edit KiCad Schematic JSON", C::FabAssembly, "Schematic Authoring & Sync", T::FilePath)
+            .filter("Schematic Edit JSON (*.json)").hint("schematic_edit.json")
+            .desc("Apply repeatable lossless edits from a JSON file to --sch-in."));
+    add(SpecBuilder("sch_in", "--sch-in", "Root Schematic Input", C::FabAssembly, "Schematic Authoring & Sync", T::FilePath)
+            .filter("KiCad Schematic (*.kicad_sch)").hint("board.kicad_sch")
+            .desc("Root .kicad_sch file for --sch-edit or --sch-sync."));
+    add(SpecBuilder("sch_out", "--sch-out", "Schematic Output Path", C::FabAssembly, "Schematic Authoring & Sync", T::DirPath)
+            .out_path().hint("out_dir/ or edited.kicad_sch")
+            .desc("Output directory for --sch-create or multi-sheet edits, or .kicad_sch file for one sheet."));
+    add(SpecBuilder("sch_sync", "--sch-sync", "Schematic-Board Sync Direction", C::FabAssembly, "Schematic Authoring & Sync", T::EnumChoice)
+            .choices({"", "forward", "backward"}, "")
+            .desc("Synchronize --sch-in and --pcb-in forward (to --pcb-out) or backward (to --sch-out)."));
+
     add(SpecBuilder("assembly_list", "--assembly-list", "Audit Assembly Variant List", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::BoolFlag)
             .desc("List base or selected assembly parts in a read-only audit on --pcb-in."));
     add(SpecBuilder("assembly_variant", "--assembly-variant", "Assembly Variant Name", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::String)

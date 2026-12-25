@@ -45,6 +45,7 @@
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/schematic_writer.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
@@ -148,6 +149,10 @@ Usage:
   hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
              [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
   hyperroute --input board.ses --check-ses-target altium|allegro [--report out.json]
+  hyperroute --sch-create spec.json --sch-out out_dir [--report out.json]
+  hyperroute --sch-in root.kicad_sch --sch-edit edit.json [--sch-out out_path] [--report out.json]
+  hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb --sch-sync forward|backward
+             [--pcb-out synced.kicad_pcb] [--sch-out out_dir] [--report sync.json]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -589,6 +594,16 @@ Options:
                          an independent expected-truth JSON manifest.
   --check-ses-target TARGET  Check a Specctra .ses file against the documented import list for
                          altium or allegro (write JSON to --report or stdout).
+  --sch-create FILE      Create deterministic KiCad 10 .kicad_sch files from a JSON specification.
+                         Write the files to --sch-out DIR and the summary to --report FILE or stdout.
+  --sch-edit FILE        Apply repeatable edits from a JSON file to --sch-in without changing
+                         untouched UUIDs, coordinates or formatting.
+  --sch-in FILE          Root .kicad_sch file for --sch-edit or --sch-sync.
+  --sch-out PATH         Output directory for --sch-create or multi-sheet operations, or output
+                         .kicad_sch file for single-sheet --sch-edit.
+  --sch-sync DIR         Synchronize --sch-in and --pcb-in: forward (schematic to board, writes
+                         --pcb-out) or backward (board to schematic, writes --sch-out or in place).
+                         Write every added, removed or modified net and footprint as JSON.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -3335,6 +3350,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input_supplement;
     std::string truth_manifest;
     std::string check_ses_target;
+    std::string sch_create;
+    std::string sch_edit;
+    std::string sch_in;
+    std::string sch_out;
+    std::string sch_sync;
     bool pour_layer_cost = false;
     std::string query_spec;
     bool query_via = false, query_conflict = false;
@@ -4874,6 +4894,50 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             check_ses_target = args[++i];
             continue;
         }
+        if (a == "--sch-create") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --sch-create needs a JSON specification file\n";
+                return kExitUsage;
+            }
+            sch_create = args[++i];
+            continue;
+        }
+        if (a == "--sch-edit") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --sch-edit needs a JSON edit file\n";
+                return kExitUsage;
+            }
+            sch_edit = args[++i];
+            continue;
+        }
+        if (a == "--sch-in") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --sch-in needs a .kicad_sch file\n";
+                return kExitUsage;
+            }
+            sch_in = args[++i];
+            continue;
+        }
+        if (a == "--sch-out") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --sch-out needs an output file or directory path\n";
+                return kExitUsage;
+            }
+            sch_out = args[++i];
+            continue;
+        }
+        if (a == "--sch-sync") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --sch-sync needs 'forward' or 'backward'\n";
+                return kExitUsage;
+            }
+            sch_sync = args[++i];
+            if (sch_sync != "forward" && sch_sync != "backward") {
+                err << "error: --sch-sync must be 'forward' or 'backward'\n";
+                return kExitUsage;
+            }
+            continue;
+        }
         if (a == "--layer-cost" || a == "--pour-layer-cost") {
             if (a == "--pour-layer-cost") {
                 pour_layer_cost = true;
@@ -5918,6 +5982,119 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (cf_rep.connections_routed < cf_rep.connections) return kExitPartial;
         }
         return kExitOk;
+    }
+
+    const int sch_modes = (!sch_create.empty() ? 1 : 0) + (!sch_edit.empty() ? 1 : 0) +
+                          (!sch_sync.empty() ? 1 : 0);
+    if (sch_modes > 1) {
+        err << "error: specify only one of --sch-create, --sch-edit, or --sch-sync\n";
+        return kExitUsage;
+    }
+    if (sch_modes == 0 && (!sch_in.empty() || !sch_out.empty())) {
+        err << "error: --sch-in and --sch-out require --sch-create, --sch-edit, or --sch-sync\n";
+        return kExitUsage;
+    }
+    if (!sch_create.empty()) {
+        if (sch_out.empty()) {
+            err << "error: --sch-create requires --sch-out <dir>\n";
+            return kExitUsage;
+        }
+        try {
+            std::ifstream is(sch_create, std::ios::binary);
+            if (!is) {
+                err << "error: cannot open schematic specification: " << sch_create << "\n";
+                return kExitError;
+            }
+            std::ostringstream ss;
+            ss << is.rdbuf();
+            is.close();
+            const SchematicProjectSpec spec = parse_schematic_spec_json(ss.str());
+            const auto files = generate_schematic_project(spec);
+            write_schematic_project_files(sch_out, files);
+            const std::string json = schematic_create_report_json(spec.project_name, files);
+            if (!report.empty()) {
+                if (!write_atomic_bytes(fs::path(report), json, {fs::path(sch_create)},
+                                        "schematic create report", err)) {
+                    return kExitError;
+                }
+            } else {
+                out << json;
+            }
+            return kExitOk;
+        } catch (const std::exception& e) {
+            err << "error: --sch-create: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
+    if (!sch_edit.empty()) {
+        if (sch_in.empty()) {
+            err << "error: --sch-edit requires --sch-in <root.kicad_sch>\n";
+            return kExitUsage;
+        }
+        try {
+            std::ifstream is(sch_edit, std::ios::binary);
+            if (!is) {
+                err << "error: cannot open schematic edit file: " << sch_edit << "\n";
+                return kExitError;
+            }
+            std::ostringstream ss;
+            ss << is.rdbuf();
+            is.close();
+            const SchematicEditBatch batch = parse_schematic_edit_json(ss.str());
+            const auto results = apply_schematic_project_edits(sch_in, batch, sch_out);
+            const std::string json = schematic_edit_report_json(results);
+            if (!report.empty()) {
+                if (!write_atomic_bytes(fs::path(report), json,
+                                        {fs::path(sch_in), fs::path(sch_edit)},
+                                        "schematic edit report", err)) {
+                    return kExitError;
+                }
+            } else {
+                out << json;
+            }
+            return kExitOk;
+        } catch (const std::exception& e) {
+            err << "error: --sch-edit: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
+    if (!sch_sync.empty()) {
+        if (sch_in.empty() || pcb_in.empty()) {
+            err << "error: --sch-sync requires --sch-in <root.kicad_sch> and --pcb-in <board.kicad_pcb>\n";
+            return kExitUsage;
+        }
+        if (sch_sync == "forward" && pcb_out.empty()) {
+            err << "error: --sch-sync forward requires --pcb-out <synced.kicad_pcb>\n";
+            return kExitUsage;
+        }
+        try {
+            const KiCadPcb pcb = read_kicad_pcb_file(pcb_in);
+            BoardSyncReport sync_rep;
+            if (sch_sync == "forward") {
+                const SchematicNetlist nl = extract_schematic_netlist_file(sch_in);
+                sync_rep = sync_schematic_to_pcb(nl, pcb);
+                if (!write_atomic_bytes(fs::path(pcb_out), sync_rep.updated_pcb_text,
+                                        {fs::path(sch_in)}, "synced board", err)) {
+                    return kExitError;
+                }
+            } else {
+                sync_rep = sync_pcb_to_schematic(pcb, sch_in, sch_out);
+            }
+            const std::string json = board_sync_report_json(sync_rep);
+            if (!report.empty()) {
+                if (!write_atomic_bytes(fs::path(report), json,
+                                        {fs::path(sch_in), fs::path(pcb_in)},
+                                        "board sync report", err)) {
+                    return kExitError;
+                }
+            } else {
+                out << json;
+            }
+            return kExitOk;
+        } catch (const std::exception& e) {
+            err << "error: --sch-sync: " << e.what() << "\n";
+            return kExitError;
+        }
     }
 
     if (match_lengths_file.empty() && (time_matching || !length_group_args.empty() || !length_report.empty())) {
