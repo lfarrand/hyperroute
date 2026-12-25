@@ -3973,6 +3973,59 @@ TEST_CASE("cli: --place-decoupling places a capacitor at its supply pin only whe
     }
 }
 
+TEST_CASE("cli: report the region gaps on the placed board", "[cli][item335]") {
+    TempDir d;
+    std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (39 "F.CrtYd" user) (44 "Edge.Cuts" user))
+        (gr_rect (start 0 0) (end 50 30) (stroke (width 0.1)) (layer "Edge.Cuts")))";
+    for (int i = 0; i < 4; ++i) {
+        pcb += "(footprint \"SO\" (layer \"F.Cu\") (at " + std::to_string(5 + i * 6) +
+               " 10) (property \"Reference\" \"U" + std::to_string(i + 1) +
+               "\") (fp_rect (start -1 -1) (end 1 1) (layer \"F.CrtYd\"))"
+               " (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\")))";
+    }
+    const auto input = d.file("gap.kicad_pcb", pcb + ")");
+    const std::string blocks = R"({"schema_version":1,"blocks":[{"name":"supply","domain":"power","refs":["U1","U2"]},
+        {"name":"sense","domain":"analog","refs":["U3","U4"]}])";
+    const auto fp = d.file("blocks.json", blocks + "}");
+    const auto forced = d.file("forced.json", blocks +
+        R"(,"keep_away":[{"block_a":"supply","block_b":"sense","min_distance_um":2500,"hard":false}]})");
+    const auto place = [&](const std::string& plan, std::vector<std::string> extra) {
+        std::vector<std::string> args{"--pcb-in", input, "--place", "missing", "--place-only", "--floorplan",
+                                      plan, "--pcb-out", d.at("out.kicad_pcb"), "--place-report", d.at("out.json")};
+        args.insert(args.end(), extra.begin(), extra.end());
+        const auto res = cli(args);
+        INFO(res.err);
+        REQUIRE(res.code == kExitOk);
+        return std::pair{read_file(d.at("out.kicad_pcb")), read_file(d.at("out.json"))};
+    };
+    const auto original = place(fp, {});
+    CHECK_THAT(original.second, ContainsSubstring("\"source\":\"engineering_assumption\""));
+    CHECK_THAT(original.second, ContainsSubstring("\"actual_mm\":4"));
+    CHECK_THAT(original.second, ContainsSubstring("\"min_distance_um\": 5000"));
+    const auto same = place(fp, {"--region-linear-analog-mm", "5"});
+    CHECK(same.first == original.first);
+    CHECK_THAT(same.second, ContainsSubstring("\"linear_analog\":{\"mm\":5,\"source\":\"option\"}"));
+    const auto off = place(fp, {"--region-linear-analog-mm", "0", "--region-switching-clock-mm", "1.5",
+                                "--region-switching-analog-mm", "7", "--region-digital-analog-mm", "2"});
+    CHECK_THAT(off.second, ContainsSubstring("\"keep_away\": []"));
+    CHECK_THAT(off.second, ContainsSubstring("\"actual_mm\":4"));
+    CHECK_THAT(off.second, ContainsSubstring("\"switching_clock\":{\"mm\":1.5"));
+    CHECK_THAT(off.second, ContainsSubstring("\"switching_analog\":{\"mm\":7"));
+    CHECK_THAT(off.second, ContainsSubstring("\"digital_analog\":{\"mm\":2"));
+    const auto stronger = place(forced, {"--region-linear-analog-mm", "10"});
+    CHECK_THAT(stronger.second, ContainsSubstring("\"source\":\"floorplan\",\"minimum_mm\":2.5"));
+    const auto manual = place(forced, {"--region-linear-analog-mm", "0"});
+    CHECK_THAT(manual.second, ContainsSubstring("\"source\":\"floorplan\",\"minimum_mm\":2.5,\"actual_mm\":4"));
+    CHECK_THAT(manual.second, ContainsSubstring("\"min_distance_um\": 2500"));
+    for (const char* value : {"-1", "nan", "inf", "1001", "bad"}) {
+        CHECK(cli({"--pcb-in", input, "--place", "all", "--region-linear-analog-mm", value}).code == kExitUsage);
+    }
+    CHECK(cli({"--pcb-in", input, "--region-linear-analog-mm", "4"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "all", "--place-weights", "uniform",
+               "--region-switching-clock-mm", "4"}).code == kExitUsage);
+}
+
 TEST_CASE("cli: --place-only supports uniform and inferred weights and deterministic seeds", "[cli][item178]") {
     TempDir d;
     const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")

@@ -382,6 +382,41 @@ TEST_CASE("region_infer three-stage synthetic board discovery, weights, keep_awa
     CHECK(has_keep_away(r_u1->name, r_u2->name) != nullptr);
     CHECK(has_keep_away(r_u2->name, r_u3->name) != nullptr);
 
+    // Each number belongs to one pair. A disabled rule must not reach the placer.
+    RegionInferOptions gaps;
+    gaps.switching_to_analog_keep_away_mm = 7.25;
+    gaps.switching_to_clock_keep_away_mm = 0;
+    gaps.high_speed_digital_to_analog_keep_away_mm = 2.5;
+    const auto changed = discover_functional_regions(board, gaps);
+    REQUIRE(changed.placement_rules.keep_away.size() == 2);
+    for (const auto& rule : changed.placement_rules.keep_away) {
+        REQUIRE(rule.gap);
+        if (*rule.gap == RegionGap::SwitchingAnalog) CHECK(rule.min_separation_mm == 7.25);
+        else {
+            CHECK(*rule.gap == RegionGap::DigitalAnalog);
+            CHECK(rule.min_separation_mm == 2.5);
+        }
+    }
+    REQUIRE(changed.placement_rules.disabled_keep_away.size() == 1);
+    CHECK(changed.placement_rules.disabled_keep_away.front().gap == RegionGap::SwitchingClock);
+
+    // A zero setting must also stop the rule from suppressing signal flow.
+    auto connected = board;
+    connected.floorplan.blocks = {{"input", "power", r_u1->member_refs},
+                                  {"logic", "digital", r_u2->member_refs},
+                                  {"sense", "analog", r_u3->member_refs}};
+    InferNet signal;
+    signal.name = "ENABLE";
+    signal.part_indices = {0, 4};  // U1 and U2
+    signal.pad_count = 2;
+    connected.nets.push_back(signal);
+    const auto enabled = discover_functional_regions(connected);
+    CHECK(enabled.placement_rules.adjacency.empty());
+    const auto disabled = discover_functional_regions(connected, gaps);
+    REQUIRE(disabled.placement_rules.adjacency.size() == 1);
+    CHECK(disabled.placement_rules.adjacency.front().region_a == "input");
+    CHECK(disabled.placement_rules.adjacency.front().region_b == "logic");
+
     // Decision 36: Other region uses digital default cohesion/thermal weights
     for (const RegionCohesionRule& cr : rep.placement_rules.region_cohesion) {
         if (cr.region_name == r_h1->name) {

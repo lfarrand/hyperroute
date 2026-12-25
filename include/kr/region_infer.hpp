@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -170,6 +171,8 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
 // Inference options and output report structures
 // ---------------------------------------------------------------------------
 
+enum class RegionGap { SwitchingAnalog, LinearAnalog, SwitchingClock, DigitalAnalog };
+
 struct RegionInferOptions {
     RegionForceMode force_mode = RegionForceMode::Auto;
 
@@ -191,7 +194,7 @@ struct RegionInferOptions {
     // Tier 3 (Sheet) grouping before falling back to Tier 4 netlist clustering.
     std::size_t min_named_sheets = 2;
 
-    // Default inter-region keep-away separations (mm) synthesized automatically.
+    // Engineering assumptions in mm. Zero removes the soft rule for this pair of domains.
     double switching_to_analog_keep_away_mm = 8.0;
     double linear_power_to_analog_keep_away_mm = 5.0;
     double switching_to_clock_keep_away_mm = 5.0;
@@ -205,6 +208,8 @@ struct RegionInferOptions {
     // Opt-in deterministic repeated-channel slice discovery (plan item 195).
     bool discover_channel_arrays = false;
     ChannelArrayDiscoverOptions channel_array_options;
+    // Record explicit choices even when the user specifies the default.
+    std::set<RegionGap> explicit_gaps;
 };
 
 struct InferNetClassification {
@@ -320,6 +325,7 @@ struct RegionKeepAwayRule {
     double penalty_weight = 0.0;
     bool from_floorplan = false;
     std::string reason;
+    std::optional<RegionGap> gap;
 };
 
 struct RegionAdjacencyRule {
@@ -337,6 +343,8 @@ struct PlacementRuleSet {
     std::vector<RegionCohesionRule> region_cohesion;
     std::vector<RegionKeepAwayRule> keep_away;
     std::vector<RegionAdjacencyRule> adjacency;
+    // Keep these pairs for measurement only. They must not suppress signal-flow adjacency.
+    std::vector<RegionKeepAwayRule> disabled_keep_away;
 };
 
 struct BootstrapRelation {

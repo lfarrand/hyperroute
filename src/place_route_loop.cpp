@@ -407,6 +407,81 @@ FloorplanSpec merge_region_rules_into_floorplan(
     return merged;
 }
 
+// Measure the same courtyard boxes as the keep_away objective. Keep disabled
+// and single-part pairs in the report even when no force went into the placer.
+void report_region_gaps(PlacerSpacingReport& spacing, const PlaceRouteLoopOptions& options,
+                        const RegionInferReport& regions, const PlacerBoard& board,
+                        const PlacerReport& placement) {
+    const auto& opt = options.region_infer_options;
+    const RegionInferOptions defaults;
+    std::map<RegionGap, std::size_t> index;
+    auto setting = [&](RegionGap gap, const char* name, double RegionInferOptions::*field) {
+        const double mm = opt.*field;
+        if (!std::isfinite(mm) || mm < 0) throw std::invalid_argument("Invalid region distance");
+        const bool specified = opt.explicit_gaps.contains(gap) || mm != defaults.*field;
+        index.emplace(gap, spacing.region_settings.size());
+        spacing.region_settings.push_back({name, mm, specified ? "option" : "engineering_assumption"});
+    };
+    setting(RegionGap::SwitchingAnalog, "switching_analog", &RegionInferOptions::switching_to_analog_keep_away_mm);
+    setting(RegionGap::LinearAnalog, "linear_analog", &RegionInferOptions::linear_power_to_analog_keep_away_mm);
+    setting(RegionGap::SwitchingClock, "switching_clock", &RegionInferOptions::switching_to_clock_keep_away_mm);
+    setting(RegionGap::DigitalAnalog, "digital_analog", &RegionInferOptions::high_speed_digital_to_analog_keep_away_mm);
+
+    if (regions.placement_rules.keep_away.empty() && regions.placement_rules.disabled_keep_away.empty()) return;
+    // Validation and feasibility errors can return the input board without a placement.
+    const auto& unplaced = placement.unplaced_parts;
+    const bool aborted = !placement.error.empty() && unplaced.empty();
+    using Members = std::vector<const PlacerPart*>;
+    std::map<std::string, Members> by_ref, members;
+    std::set<std::string> incomplete;
+    const std::set<std::string> missing(unplaced.begin(), unplaced.end());
+    for (const auto& part : board.parts) by_ref[part.ref].push_back(&part);
+    std::set<std::string> multi;
+    for (const auto& reg : regions.regions) {
+        if (reg.member_refs.size() >= 2) multi.insert(reg.name);
+        auto& group = members[reg.name];
+        for (const auto& ref : reg.member_refs) {
+            const auto it = by_ref.find(ref);
+            if (it == by_ref.end()) incomplete.insert(reg.name);
+            else group.insert(group.end(), it->second.begin(), it->second.end());
+        }
+    }
+    // A selector can put the same part in more than one explicit block.
+    for (const auto& block : options.floorplan.blocks) {
+        auto& group = members[block.name];
+        group.clear();
+        for (const auto& part : board.parts) {
+            if (floorplan_block_selects(block, part.ref, part.sheet_name, part.group_names)) group.push_back(&part);
+        }
+    }
+    for (const auto& [name, group] : members) {
+        for (const auto* part : group) {
+            if (missing.contains(part->ref)) incomplete.insert(name);
+        }
+    }
+    auto measure = [&](const RegionKeepAwayRule& rule) {
+        const auto* s = rule.gap ? &spacing.region_settings.at(index.at(*rule.gap)) : nullptr;
+        const auto& a = rule.region_a;
+        const auto& b = rule.region_b;
+        const bool applied = !aborted && (rule.from_floorplan ||
+            (rule.min_separation_mm > 0 && multi.contains(a) && multi.contains(b)));
+        RegionGapResult pair{a, b, s ? s->name : "", !s || rule.from_floorplan ? "floorplan" : s->source,
+                             rule.min_separation_mm, std::nullopt, applied};
+        if (!aborted && !incomplete.contains(a) && !incomplete.contains(b)) {
+            double nearest = std::numeric_limits<double>::infinity();
+            for (const auto* pa : members[a]) {
+                for (const auto* pb : members[b]) {
+                    if (pa != pb) nearest = std::min(nearest, placer_courtyard_gap_um(*pa, *pb));
+                }
+            }
+            if (std::isfinite(nearest)) pair.actual_mm = nearest / 1000.0;
+        }
+        spacing.region_pairs.push_back(std::move(pair));
+    };
+    for (const auto& rule : regions.placement_rules.keep_away) measure(rule);
+    for (const auto& rule : regions.placement_rules.disabled_keep_away) measure(rule);
+}
+
 // Compute source and sink PadRef lists for one net given a NetCurrentSpec and optional
 // CurrentInferReport, deterministically picking farthest pads for net-level specs.
 void resolve_net_source_sink_pads(
@@ -2441,6 +2516,10 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     }
 
     res.placer = place_board(initial_placer_board, base_floorplan, base_placer_opt);
+    if (data.regions) {
+        report_region_gaps(res.placer.report.spacing, options, *data.regions,
+                           res.placer.board, res.placer.report);
+    }
     const std::vector<PlacementMove> moves =
         extract_placement_moves(initial_placement, res.placer.board);
     const PlacementWriteResult pwr = apply_placement_moves_to_pcb_text(pcb.raw_text, moves);
@@ -2729,6 +2808,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             current_placer_board = tpr.board;
             rec.connectors = tpr.report.placer_report.connectors;
             res.placement_spacing = tpr.report.placer_report.spacing;
+            if (region_report) {
+                report_region_gaps(*res.placement_spacing, options, *region_report,
+                                   current_placer_board, tpr.report.placer_report);
+            }
             rec.decoupling = tpr.report.placer_report.decoupling;
             current_moves = extract_placement_moves(initial_placement, current_placer_board);
 

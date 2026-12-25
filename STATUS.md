@@ -10,13 +10,18 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 164.
 
-- In progress: 19.
+- In progress: 20.
 
-- Open: 145.
+- Open: 144.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 335 adds [four options for the gaps between regions](docs/USER_GUIDE.md#set-the-gap-between-regions).
+The report gives the source, target and measured gap for each pair.
+All [16 placement outputs](bench/sweeps/2026-12-25_item335-region-gaps/README.md) on eight public calibration boards kept the same bytes.
+Only three pairs matched labels at both ends. The defaults stay. Nine measurements remain open on a board with duplicate references.
 
 **25 December 2026.** Item 376 is done. The placer and the proximity audit now share the tests for supply and ground names, IC pads and capacitor terminals.
 The [29-board comparison](bench/sweeps/2026-12-24_item376-decoupling-names/README.md) lists the pairs added and removed. Only the audit checks the 35 pairs with an unfitted IC or capacitor on the RP2350 board.
@@ -1613,7 +1618,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 334 -->
     - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
     <!-- 335 -->
-    - **335** Give the inferred distances between regions a source and an option.
+    - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->
     - **337** Place reference designators so that a person can read them after assembly.
     <!-- 338 -->

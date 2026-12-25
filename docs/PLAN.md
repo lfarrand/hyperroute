@@ -2005,7 +2005,7 @@ item's work can be done on a cloud machine.
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | done 2026-12-23 |
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
 | 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | open |
-| 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | open |
+| 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | in progress |
 | 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | open |
 | 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | open |
 | 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | board_audit, audit_report, routing_plan, tests | 71, 142 | open |
@@ -2488,7 +2488,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 334 -->
     - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
     <!-- 335 -->
-    - **335** Give the inferred distances between regions a source and an option.
+    - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 337 -->
     - **337** Place reference designators so that a person can read them after assembly.
     <!-- 338 -->
@@ -2943,7 +2943,7 @@ flowchart LR
     %% 328
     %% 332
     %% 335
-    i335["335 Give the inferred distances between regions a source and an option"]
+    i335["335 Give the inferred distances between regions a source and an option (in progress)"]
     %% 336
     i336["336 Place crystals, protection parts and termination resistors at the pins that they serve"]
     %% 337
@@ -16472,11 +16472,18 @@ A rule with the distance only is too wide: 190 capacitors are inside the 10 mm o
 
 ### 335. Give the inferred distances between regions a source and an option
 
-**Status:** open
+**Status:** in progress
 
-**Why.** The placer keeps 8 mm between switching and analog regions and 5 mm for three other pairs (`include/kr/region_infer.hpp:191`).
-Neither the header nor the plan gives a source. A user can change a distance only with a floorplan file.
-The documents recommend separation, but none gives a general distance.
+**25 December 2026.** The four [options](USER_GUIDE.md#set-the-gap-between-regions) and the placement report are in place.
+Zero disables one inferred rule. A distance in the floorplan has priority.
+The [eight public calibration boards](../bench/sweeps/2026-12-25_item335-region-gaps/README.md) kept the same placement bytes as `8df7a18c` in both modes.
+Of 25 inferred pairs, 15 had a measurement on a board that passed full placement.
+Only three pairs matched both labels. This is below ten. Keep the four defaults.
+Nine results on the original `orangecrab_ext_pll` remain open. Three logos have the same reference.
+The separate copy with unique references still failed placement. The verification split was outside this check.
+
+**Why.** The placer uses a soft target of 8 mm between switching power and analog regions and 5 mm for three other pairs.
+The documents recommend separation, but none gives a general distance. The four defaults are engineering assumptions.
 
 **Do.**
 - Call the four values assumptions in the placement report and in the user guide.
