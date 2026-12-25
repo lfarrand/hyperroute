@@ -601,7 +601,7 @@ class _Arc:
         angle = math.radians(self._angle(p))
         return (self.center[0] + self.radius * math.cos(angle), self.center[1] + self.radius * math.sin(angle))
 
-    def meets_segment(self, a, b, r):
+    def _segment_distance(self, a, b):
         dx, dy = b[0] - a[0], b[1] - a[1]
         length = math.hypot(dx, dy)
 
@@ -615,15 +615,26 @@ class _Arc:
             half = math.sqrt(self.radius ** 2 - height ** 2) / length
             places += [t for t in (middle - half, middle + half) if 0 <= t <= 1]
         points = [(a[0] + t * dx, a[1] + t * dy) for t in places]
-        return any(round(self.from_circle(p) if self.spans(p) else min(math.dist(p, self.start),
-                                                                       math.dist(p, self.end))) <= self.r + r
+        return min(round(self.from_circle(p) if self.spans(p) else min(math.dist(p, self.start),
+                                                                       math.dist(p, self.end)))
                    for p in points)
+
+    def meets_segment(self, a, b, r):
+        return self._segment_distance(a, b) <= self.r + r
 
     def meets_ring(self, ring):
         sides = list(zip(ring, ring[1:] + ring[:1]))
         if len(ring) == 4 and all(c[0] == d[0] or c[1] == d[1] for c, d in sides):
-            # For a rectangle that is not turned, KiCad ignores the width of the arc.
-            return any(self.meets_segment(c, d, -self.r) for c, d in sides)
+            # KiCad 10.0.9 keeps the first side with zero clearance, starting at the top.
+            # It then compares the two nearest points. They coincide at a centreline
+            # crossing or exact tangency, but not for a partial overlap of the stroke.
+            x0, y0, x1, y1 = _bbox_of_polys([ring])
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            for a, b in zip(corners, corners[1:] + corners[:1]):
+                distance = self._segment_distance(a, b)
+                if distance <= self.r:
+                    return distance == 0 or distance == self.r
+            return False
         return _point_in_ring(self.start, ring) or any(self.meets_segment(c, d, 0) for c, d in sides)
 
     def meets_circle(self, center, r):
@@ -1212,6 +1223,19 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                         if cpoly:
                             polys.append(cpoly)
                         dsn_shapes.append(("path", max(w, 1000) / 1000.0, ax / 1000.0, -ay / 1000.0, bx / 1000.0, -by / 1000.0))
+                elif pr.head == "gr_arc":
+                    points = [pr.find(k) for k in ("start", "mid", "end")]
+                    if not all(points):
+                        raise ValueError("custom pad arc needs start, mid and end")
+                    local = [(_mm_to_nm(p.num(1)) + off_x, _mm_to_nm(p.num(2)) + off_y) for p in points]
+                    a, mid, b = _transform_local_pts_nm(local, pad_x, pad_y, pad_rot)
+                    width = _stroke_width_nm(pr) or DEFAULT_LINE_NM
+                    arc = _Arc(a, mid, b, width / 2.0)
+                    parts.append(("arc", arc))
+                    for p, q in zip(arc.chords, arc.chords[1:]):
+                        polys.append(_capsule_polygon_nm(p, q, arc.r, max_err_nm))
+                        dsn_shapes.append(("path", width / 1000.0, (p[0] - pad_x) / 1000.0, (pad_y - p[1]) / 1000.0,
+                                           (q[0] - pad_x) / 1000.0, (pad_y - q[1]) / 1000.0))
                 elif pr.head == "gr_circle":
                     c, e = pr.find("center"), pr.find("end")
                     if c and e:
@@ -1313,6 +1337,14 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
         b = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
         c = _capsule_polygon_nm(a, b, half_sw, error_nm)
         return [c] if c else []
+
+    if tag in ("gr_curve", "fp_curve"):
+        pts = node.find("pts")
+        if not pts or len(pts.items) != 5 or len(pts.find_all("xy")) != 4:
+            return []
+        controls = [to_world(x, y) for x, y in _parse_pts_nm(pts)]
+        path = curve_points(*controls, error_nm)
+        return [_capsule_polygon_nm(a, b, half_sw, error_nm) for a, b in zip(path, path[1:])]
 
     if tag in ("gr_arc", "fp_arc"):
         s, m, e = node.find("start"), node.find("mid"), node.find("end")
@@ -1916,7 +1948,9 @@ def parse_board(text, board_path=None):
             ln = pnode.find("layers")
             raw_layers = [c.value for c in ln.items[1:] if not c.is_list] if ln is not None else []
             exp_layers = _expand_layers(raw_layers, copper_canonical)
-            cu_layers = [l for l in exp_layers if l in copper_canonical]
+            # A plated barrel spans the stack even if the file only names the outer layers.
+            # Other pads retain all their physical copper, in stack order.
+            cu_layers = [l for l in copper_canonical if ptype == "thru_hole" or l in exp_layers]
             mask_layers = [l for l in exp_layers if l in ("F.Mask", "B.Mask")]
             net_name = _extract_net_from_node(pnode, nets_by_id, inline_nets)
             if net_name and net_name not in seen_nets:
@@ -2251,7 +2285,7 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
     graphics = []
     root = board["root"]
     for child in root.items[1:]:
-        if child.is_list and child.head in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly", "gr_text", "gr_text_box"):
+        if child.is_list and child.head in ("gr_line", "gr_rect", "gr_arc", "gr_curve", "gr_circle", "gr_poly", "gr_text", "gr_text_box"):
             if _is_hidden(child):
                 continue
             ln = child.find("layer")
@@ -2261,7 +2295,7 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
         for fc in fp["node"].items[1:]:
             if not fc.is_list:
                 continue
-            if fc.head in ("fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly", "fp_text", "property"):
+            if fc.head in ("fp_line", "fp_rect", "fp_arc", "fp_curve", "fp_circle", "fp_poly", "fp_text", "property"):
                 if _is_hidden(fc):
                     continue
                 ln = fc.find("layer")
@@ -2485,6 +2519,13 @@ def _graphic_keepout_id(entry):
     elif entry.get("claimable"):
         label += "|claim"
     return label
+
+
+def _contact_layers(pad):
+    """Without a plated barrel KiCad connects only the first copper layer of the pad."""
+    layers = pad["cu_layers"]
+    # Board facts without a pad node already specify their contact layers.
+    return layers[:1] if pad["type"] in ("smd", "connect", "np_thru_hole") else layers
 
 
 def _land_covers_hole(pad, copper_layers, margin_nm):
@@ -2741,7 +2782,13 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
                         _dsn_token(lname), _nm_to_um_str(dia_nm), _nm_to_um_str(px - fx), _nm_to_um_str(fy - py))
                         for lname in all_dsn_layers)
                 continue
-            ps_name = get_padstack(pad["cu_layers"], pad["shape"]["dsn_shapes"])
+            layers = _contact_layers(pad) if pad["net"] else pad["cu_layers"]
+            # A multilayer DSN pin would join the faces. Keep the other copper as obstacles.
+            for layer in pad["cu_layers"][len(layers):]:
+                for poly in pad["shape"]["polys"]:
+                    local = [(x - fx, y - fy) for x, y in poly]
+                    keepouts.append("  " + _dsn_keepout_line("keepout", canon_to_dsn[layer], local))
+            ps_name = get_padstack(layers, pad["shape"]["dsn_shapes"])
             if ps_name is None:
                 continue
             pin_id = pad["dsn_pin"] or f"__nonum_{len(pins)}"
@@ -3233,7 +3280,7 @@ def _copper_clusters(board, excluded_pad_indices=frozenset(), links=None):
             hole, bare = pad["shape"]["hole_seg"], ()
             if hole and pad["type"] == "thru_hole":
                 hole, bare = (*hole[1:], hole[0] / 2.0), _bare_layers(pad["node"], pad["cu_layers"])
-            add(pad["net"], pad["cu_layers"], "parts", pad["shape"]["parts"], pad["shape"]["bbox"], pad, hole, *bare)
+            add(pad["net"], _contact_layers(pad), "parts", pad["shape"]["parts"], pad["shape"]["bbox"], pad, hole, *bare)
     for tr in board["tracks"]:
         if tr["net"]:
             kind, shape = _track_copper(tr)
