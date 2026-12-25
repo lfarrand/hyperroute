@@ -2971,7 +2971,7 @@ item's work can be done on a cloud machine.
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | open |
 | 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | done 2026-12-22 |
 | 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 231 | open |
-| 233 | Test bounded shove with its own budget on the large boards | PC | router_repair, bench/sweeps | 231 | open |
+| 233 | Test bounded shove with its own budget on the large boards | PC | router_repair, bench/sweeps | 231 | done 2026-12-25 |
 | 234 | Repeat the pad-access audit on the large boards | PC | tools/gap_report.py, bench/sweeps | 128, 231 | open |
 | 235 | Correct hole clearance and footprint clearance overrides on the DSN path | CI, VM | dsn_reader, obstacles, tests | 133 | done 2026-12-25 |
 | 236 | Remove the local blockers at the 13 pads that have a bare-board exit | VM, PC | router_repair, unrouted_explain |  | open |
@@ -3354,7 +3354,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95, 231).
     <!-- 233 -->
-    - **233** Test bounded shove with its own budget on the large boards (follows 231).
     <!-- 234 -->
     - **234** Repeat the pad-access audit on the large boards (follows 231).
     <!-- 235 -->
@@ -3817,7 +3816,6 @@ flowchart LR
     %% 232
     i232["232 Route the six large boards without a cap"]
     %% 233
-    i233["233 Test bounded shove with its own budget on the large boards"]
     %% 234
     i234["234 Repeat the pad-access audit on the large boards"]
     %% 235
@@ -15450,7 +15448,9 @@ Kintex has an open track end on VDC. PolarFire has a solder mask bridge at Y5.
 
 ### 233. Test bounded shove with its own budget on the large boards
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (closed at Kill criterion; `--shove` removed).** Gave `--shove` an independent `2,000,000`-expansion budget (`240,000` per probe, leaving the shared repair budget untouched) and ran all 35 boards (8 KiCad `10.0.9` demos, 21 KRT boards, 6 large boards) with and without `--shove` (`PC in use, functional/expansion counts only`, ordinary pages, no time cap; [sweep](../bench/sweeps/2026-12-25_item233-bounded-shove-budget/README.md)). Across all 35 boards, `--shove` routed `20,150/21,967` connections against `20,150/21,967` by default (`+0` net KiCad-clean connections, `0` losses, `0/35` new KiCad `10.0.9` DRC violations, `430` attempts, `0` verified recoveries, `430` rollbacks, `25,441,811` shove expansions across 17 active boards, `35/35` byte-identical `.ses` files; `1t == 4t` verified on `interf_u` and `StickHub`). Because `0 < 10`, the Kill criterion triggered and `--shove` was removed from the CLI, router, tests, and user docs, and recorded in section 5. Default routing did not change.
 
 **Why.** Item 129 closed at its Kill gate on the 29 boards. On the KRT boards the shared repair budget was empty before shove started.
 The plan keeps the move for larger boards with sparse corridors.
@@ -19731,6 +19731,7 @@ These nine open items come from Lee's 11-item capability audit and the [primary-
 
 ## 5. Findings for later stages, and left out on purpose
 
+- **Bounded shove with its own expansion budget (item 233, 2026-12-25, removed).** Tested `--shove` with a dedicated `2,000,000`-expansion budget (`240,000` per probe, shared repair budget untouched) across all 35 boards (`8` KiCad `10.0.9` demos, `21` KRT boards, and `6` `bench/corpus/large` boards; `PC in use, functional/expansion counts only`, ordinary pages, uncapped runs; [sweep](../bench/sweeps/2026-12-25_item233-bounded-shove-budget/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`192` attempts, `0` recoveries, `192` rollbacks, `2,029,533` shove expansions), `3,924/4,688` -> `3,924/4,688` on KRT (`196` attempts, `0` recoveries, `196` rollbacks, `16,436,199` shove expansions), and `13,421/14,444` -> `13,421/14,444` on the 6 large boards (`42` attempts, `0` recoveries, `42` rollbacks, `6,976,079` shove expansions), total `20,150/21,967` -> `20,150/21,967` (`+0` net KiCad-clean connections, `0` losses, `0/35` new KiCad `10.0.9` DRC violations, `430` attempts, `0` recoveries, `430` rollbacks, `25,441,811` shove expansions, `35/35` byte-identical `.ses` files). Because `0 < 10`, the Kill criterion removed `--shove` cleanly. Fixed-offset lateral slides of 1 or 2 straight runs do not clear the multi-blocker pin-field congestion that stays after negotiation, endgame, rip-up repair, and witnessed repair. Revisit only with a topological push-and-shove engine (or a different board class where single-corridor lateral shifts are shown to close at least 10 clean connections on a full multi-board corpus).
 - **Transactional bounded shove as a default repair move (item 129, 2026-12-20, not kept).** Tested `--shove` across all 29 benchmark boards (`8` KiCad `10.0.9` demos and `21` KRT boards, `PC in use`, ordinary pages; [sweep](../bench/sweeps/2026-12-20_item129-bounded-shove/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions on `interf_u` and `StickHub`) and `3,940/4,688` -> `3,940/4,688` on KRT (`0` attempts because the shared repair allowance was already exhausted or no legal terminal existed), total `6,745/7,523` -> `6,745/7,523` (`+0` net KiCad-clean connections, `0` losses, `0/29` new KiCad `10.0.9` DRC violations, `29/29` byte-identical `.ses`). This triggered the Kill gate (`0 < 10`), so `--shove` stays off by default. Per `AGENTS.md`, this does not rule out bounded shove on larger boards: it targets larger designs with sparse single-open corridors and remaining or dedicated shove budget. Measure it on item 132's large-board corpus or with an independent shove budget before revisiting.
 - **Versioned dirty queue for the endgame and repair (item 149, 2026-12-24, not kept).** On the 29 boards, 0% of the endgame expansions are repeats without a change near them (limit 20%). In the second chance, only 1.27% are repeats that failed again ([sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md)). [PR #383](https://github.com/lfarrand/hyperroute/pull/383) has the code. Measure again if a change of the router gives connections more than one attempt in the endgame.
 - **Curved, any-angle and arc traces.** Left out on purpose (also TopoR gap 1, decision 41;

@@ -2570,8 +2570,8 @@ In `connection_attempts`, each key is the number of attempts. The value is the n
 of connections with that many attempts in the phase. For example, `{"1": 8, "3": 2}`
 means that the router tried eight connections once and two connections three times each.
 An empty object means that the phase made no attempts. `null` means that the phase does not
-count attempts. The endgame, second chance and repair phases count them, and so do the
-`--conflict-repair` and `--shove` phases.
+count attempts. The endgame, second chance and repair phases count them, and so does the
+`--conflict-repair` phase.
 
 `--record-wave FILE` and `--replay-wave FILE` are for the developers of search kernels.
 Negotiation routes the nets in waves. All searches of a wave read the same frozen maps.
@@ -2863,13 +2863,6 @@ The solver subtracts the base rise from the new rise. A negative value means tha
   aside (`--repair-rounds`, 3 by default, 0 = off); a repair is kept only if the board then
   routes more connections and stays conflict-free. It has a work budget, so on big boards
   it stops early (a note says so) rather than doubling the routing time.
-- **Bounded shove.** Use `--shove` to try to close the last open connection on a net.
-  The router can move one or two new tracks by up to four grid cells. Existing copper stays in place.
-  This option is off by default. It uses only the remaining repair budget.
-  In `--report`, `shove.attempts` counts the combinations tried. Each combination adds one to
-  `verified_recoveries` or `rollbacks`. The `expansions` count includes failed searches.
-  These counts include each route stage that the plan keeps. Check the final connections in KiCad.
-  On the 29-board benchmark, `--shove` closed 0 extra connections (`70` attempts, `70` rollbacks, `0/29` new DRC violations), so it stays off by default.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)

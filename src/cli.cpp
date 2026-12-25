@@ -430,7 +430,6 @@ Options:
                          their way aside (default 3, 0 = off)
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
-  --shove                move up to two blocking tracks with the remaining repair budget (default off)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
@@ -4482,10 +4481,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--repair-bar-locked") {
             opt.repair_bar_locked = true;
-            continue;
-        }
-        if (a == "--shove") {
-            opt.shove = true;
             continue;
         }
         if (a == "--conflict-repair") {
@@ -9104,11 +9099,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"taut_corridor\": " << res.taut_corridor_report_json;
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
-        if (opt.shove) {
-            const auto& s = res.shove;
-            r << ",\n  \"shove\": {\"attempts\": " << s.attempts << ", \"verified_recoveries\": " << s.verified_recoveries
-              << ", \"rollbacks\": " << s.rollbacks << ", \"expansions\": " << s.expansions << "}";
-        }
         if (opt.conflict_repair) {
             const auto& s = res.conflict_repair;
             r << ",\n  \"conflict_repair\": {\"probes\": " << s.probes << ", \"zones\": " << s.zones
