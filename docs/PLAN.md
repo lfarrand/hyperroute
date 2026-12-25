@@ -3029,7 +3029,7 @@ item's work can be done on a cloud machine.
 | 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | done 2026-12-25 |
 | 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | open |
 | 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps |  | open |
-| 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps |  | open |
+| 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps |  | in progress |
 | 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | open |
 | 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | open |
 | 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
@@ -3368,7 +3368,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 290 -->
     - **290** Measure and reduce the cost of custom rules for each search edge.
     <!-- 291 -->
-    - **291** Record corridor profiles in the wide-batch path.
+    - **291** Record corridor profiles in the wide-batch path (in progress).
     <!-- 292 -->
     - **292** Compare the memory estimate with measured peaks (follows 123, 148).
     <!-- 293 -->
@@ -3963,7 +3963,7 @@ flowchart LR
     %% 290
     i290["290 Measure and reduce the cost of custom rules for each search edge"]
     %% 291
-    i291["291 Record corridor profiles in the wide-batch path"]
+    i291["291 Record corridor profiles in the wide-batch path (in progress)"]
     %% 292
     i292["292 Compare the memory estimate with measured peaks"]
     %% 293
@@ -16744,7 +16744,26 @@ Pull request #389 records this cost as not measured. A board with many rules can
 
 ### 291. Record corridor profiles in the wide-batch path
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25).** `GridRouter::route_pass` now sets deterministic per-net corridor order
+indices (`wave_order_base + k`) inside wide-batch waves, records worker-local search footprints
+into `Ctx::corr_recs`, and merges them after each wave in fixed `(pass_order, attempt_phase, seq)`
+order (`GridRouter::merge_corridor_batch` into `GridRouter::pass_corr_recs_`). No corridor counter
+enters a routing decision.
+
+Catch2 tests (`[corridors]`, `[profile]`, `[golden]`, `[item220]`, `*profile-corridors*`) pass on
+GCC 13 (`-O3 -DKR_WERROR=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON`), including a new wide-batch test
+in `tests/test_profile.cpp` checking `on == off`, `run1 == run2`, `1t == 4t == 8t`, partial
+negotiation, `verify_routes()`, and `copper_connected()`. Live verification on `glasgow_revC`,
+`lpddr4-test-board`, `video`, and synthetic `video-4x` (`PC in use, screen only`, ordinary pages,
+KiCad 10.0.9, [sweep record](../bench/sweeps/2026-12-25_item291-wide-batch-corridor-profile/README.md))
+confirms 20/20 negotiation pass coverage, byte-identical `.ses` output and expansions (`on == off`),
+exact `run1 == run2` equality, and exact thread-count equality (full 20-pass `1t == 4t == 8t` on
+`glasgow_revC`, full `4t == 8t` on `lpddr4-test-board` and `video`, full `8t == 16t` on `video-4x`,
+and bounded 2-pass `1t == 4t == 8t` on `lpddr4-test-board`, `video`, and `video-4x`). The item
+stays `in progress` pending an exclusive PC timing slot to test the `< 2%` route-time overhead gate
+under the M1/M2 PC timing protocol.
 
 **Why.** `--profile-corridors` records nothing when the wide-batch path routes a pass.
 The wide-batch path routes most connections on the large boards, so the profile is empty where it is most necessary.

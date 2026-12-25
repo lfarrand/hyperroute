@@ -1355,6 +1355,20 @@ geometry (`[...]` adds `--first-pass-at-once`):
 The stop rule applies when each search reserves its whole recorded, clearance-padded 2D domain for all its expansions. With eight workers the ceilings are 4.19x on coldfire and 4.89x on video. Reserving only padded expanded cells gives 4.77x and 5.63x. On video the unordered LPT simulation gives 4.74x for expanded cells. The 5.63x ceiling leaves 5x open with another schedule. The fixed-order DAG figures also describe one list schedule. Determinism alone does not require the original commit order. Per-pass tables and the global-route check follow.
   [bench/sweeps/2026-11-24_item12-corridors/README.md](../bench/sweeps/2026-11-24_item12-corridors/README.md).
 
+## Item 291: wide-batch corridor profiles (2026-12-25; counts, `PC in use, screen only`)
+
+`--profile-corridors` now records all negotiation passes in default `--wide-batch` mode
+(`src/router_negotiate.cpp`, `GridRouter::merge_corridor_batch`). Verification on `glasgow_revC`,
+`lpddr4-test-board`, `video` and synthetic `video-4x` (`PC in use, screen only`, ordinary pages,
+KiCad `10.0.9`, no exclusive speed claims;
+[bench/sweeps/2026-12-25_item291-wide-batch-corridor-profile/README.md](../bench/sweeps/2026-12-25_item291-wide-batch-corridor-profile/README.md))
+confirms 20/20 negotiation pass coverage, byte-identical `.ses` output (`on == off`), exact repeat
+equality and exact thread-count equality (`1t == 4t == 8t`, plus `8t == 16t` on `video-4x`). On
+`video-4x` (5,832 connections, 3,271,902,951 negotiation expansions across 97,682 searches), 100.0%
+of negotiation expansions stay confined on all 20 passes, with 8-worker expanded-footprint oracle
+bounds of 8.00x on passes 1 to 12 and 5.06x to 7.78x on passes 13 to 20. An exclusive PC timing
+slot is still required to measure the `< 2%` route-time overhead gate.
+
 ## Item 40: the 35 reverse-only paths under KiCad DRC, and 8-demo `self_check` (2026-12-13; counts)
 
 The 35 historical default-settings `reverse-only` explanations (`29` on `video`, `6` on

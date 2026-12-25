@@ -984,6 +984,128 @@ TEST_CASE("profile: --profile-corridors leaves routes identical, partitions nego
     CHECK(find_phase(rs_p1, "negotiate 1")->corridors == sp1->corridors);
 }
 
+TEST_CASE("profile: --profile-corridors records wide-batch passes identically across runs and thread counts",
+          "[profile][corridors][wide_batch]") {
+    // 18 crossing nets on a >= 250k-cell grid with a central keepout wall: pass 1 routes all 18
+    // nets in one wide-batch wave, pass 2 conflicts on >= 16 nets to exercise multi-wave K=4
+    // wide-batch merging, and later passes settle through smaller tails.
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 20000;
+    for (int i = 0; i < 18; ++i) {
+        const double y_left = 2000.0 + i * 900.0;
+        const double y_right = 2000.0 + (17 - i) * 900.0;
+        const std::string lref = "L" + std::to_string(i);
+        const std::string rref = "R" + std::to_string(i);
+        const std::string nname = "N" + std::to_string(i);
+        s.comps.push_back({"TP1", lref, 3000.0, y_left});
+        s.comps.push_back({"TP1", rref, 37000.0, y_right});
+        s.nets.push_back({nname, {lref + "-1", rref + "-1"}});
+    }
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  19600 0 20400 0 20400 14000 19600 14000))\n";
+    Board b = read_dsn(make_dsn(s));
+
+    RouterOptions base = opts();
+    base.wide_batch = true;
+    base.max_iterations = 20;
+    base.grid_um = 40;  // 1000 x 500 = 500k cells/layer -> coarse corridors active
+    base.threads = 1;
+    RouteResult r_off = route_board(b, base);
+    CHECK(verify_routes(b, r_off, base).empty());
+    for (int ni = 0; ni < static_cast<int>(b.nets.size()); ++ni)
+        if (r_off.nets[static_cast<std::size_t>(ni)].complete()) CHECK(krtest::copper_connected(b, r_off, ni));
+    for (const auto& p : r_off.phases) CHECK_FALSE(p.corridors.active);
+    CHECK(r_off.iterations >= 2);
+
+    RouterOptions o1 = base;
+    o1.profile_corridors = true;
+    o1.threads = 1;
+    RouteResult r1a = route_board(b, o1);
+    RouteResult r1b = route_board(b, o1);
+
+    RouterOptions o4 = o1;
+    o4.threads = 4;
+    RouteResult r4 = route_board(b, o4);
+
+    RouterOptions o8 = o1;
+    o8.threads = 8;
+    RouteResult r8 = route_board(b, o8);
+
+    const std::string ses_off = session_of(b, r_off);
+    CHECK(session_of(b, r1a) == ses_off);
+    CHECK(session_of(b, r1b) == ses_off);
+    CHECK(session_of(b, r4) == ses_off);
+    CHECK(session_of(b, r8) == ses_off);
+    CHECK(r1a.expansions == r_off.expansions);
+    CHECK(r1b.expansions == r_off.expansions);
+    CHECK(r4.expansions == r_off.expansions);
+    CHECK(r8.expansions == r_off.expansions);
+
+    int neg_passes = 0;
+    int multi_wave_passes = 0;
+    for (std::size_t i = 0; i < r1a.phases.size(); ++i) {
+        const PhaseProfile& p = r1a.phases[i];
+        INFO(p.name);
+        if (p.name.rfind("negotiate ", 0) == 0) {
+            ++neg_passes;
+            if (p.batches >= 2 && p.batched_nets >= 16) ++multi_wave_passes;
+            CHECK(p.corridors.active);
+            CHECK(p.corridors.searches > 0);
+            CHECK(p.corridors.expansions == p.expansions);
+            CHECK(p.corridors.corridor_expansions + p.corridors.window_expansions + p.corridors.full_board_expansions ==
+                  p.expansions);
+            for (const CorridorDomainProfile* d : {&p.corridors.strict_corridor, &p.corridors.confined_domain,
+                                                   &p.corridors.expanded_footprint, &p.corridors.path_footprint}) {
+                CHECK(d->oracle_search_span_8 <= d->oracle_net_span_8);
+                CHECK(d->oracle_search_span_8 <= d->unordered_span_8);
+                CHECK(d->oracle_net_span_8 <= d->net_ordered_span_8);
+                CHECK(d->oracle_net_span_8 <= d->fixed_order_dag_span_8);
+                CHECK(d->fixed_order_dag_span_8 <= d->fixed_order_batch_span_8);
+                CHECK(d->unordered_concurrent_expansions <= p.expansions);
+                CHECK(d->fixed_order_dag_concurrent_expansions <= p.expansions);
+            }
+            CHECK(r1b.phases[i].corridors == p.corridors);
+            CHECK(r4.phases[i].corridors == p.corridors);
+            CHECK(r8.phases[i].corridors == p.corridors);
+        } else {
+            CHECK_FALSE(p.corridors.active);
+        }
+    }
+    CHECK(neg_passes == r1a.iterations);
+    CHECK(multi_wave_passes >= 1);
+    CHECK(find_phase(r1a, "negotiate 1")->corridors.corridor_searches > 0);
+
+    // Partial negotiation in wide-batch (route_net_from) keeps on == off and 1t == 4t exact.
+    RouterOptions po_off = base;
+    po_off.partial_negotiation = true;
+    po_off.threads = 4;
+    RouteResult rp_off = route_board(b, po_off);
+    CHECK(verify_routes(b, rp_off, po_off).empty());
+
+    RouterOptions po_1 = po_off;
+    po_1.profile_corridors = true;
+    po_1.threads = 1;
+    RouteResult rp_1 = route_board(b, po_1);
+
+    RouterOptions po_4 = po_1;
+    po_4.threads = 4;
+    RouteResult rp_4 = route_board(b, po_4);
+
+    CHECK(session_of(b, rp_1) == session_of(b, rp_off));
+    CHECK(session_of(b, rp_4) == session_of(b, rp_off));
+    CHECK(rp_1.expansions == rp_off.expansions);
+    CHECK(rp_4.expansions == rp_off.expansions);
+    for (std::size_t i = 0; i < rp_1.phases.size(); ++i) {
+        const PhaseProfile& p = rp_1.phases[i];
+        if (p.name.rfind("negotiate ", 0) == 0) {
+            CHECK(p.corridors.active);
+            CHECK(p.corridors.expansions == p.expansions);
+            CHECK(rp_4.phases[i].corridors == p.corridors);
+        }
+    }
+}
+
 TEST_CASE("profile: --explain-unrouted runs after pull-tight on post-smoothing copper", "[profile][explain]") {
     // 1. Single-layer crossing: during negotiation both nets bend around each other, endgame drops
     // one, and pull-tight straightens the kept net back across the cleared middle. Running

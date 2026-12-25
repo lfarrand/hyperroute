@@ -1402,6 +1402,7 @@ private:
     bool penalised_ = false;
     bool pass_corr_prof_ = false;
     std::vector<std::vector<int>> corr_pad_hw_;
+    std::vector<detail::CorridorSearchRec> pass_corr_recs_;
     int reach_cells_ = 0;  // farthest any net's stamp reaches from its copper, in cells (+ margin)
     int exact_reach_cells_ = 0;  // max cell reach for exact routed-vs-routed clearance queries
     int threads_ = 1;
@@ -1732,6 +1733,7 @@ private:
     void record_failed_coarse_corridor(Ctx& cx, int net, long long coarse_exp) const;
     void record_corridor_search(Ctx& cx, int net, const std::vector<int>& sources, const std::vector<int>& path, bool found,
                                 int rx0, int ry0, int rx1, int ry1, long long total_exp) const;
+    void merge_corridor_batch();
     void finish_corridor_pass();
 
     // ------------------------------------------------------------ escape planner

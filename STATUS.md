@@ -10,13 +10,17 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 137.
 
-- In progress: 27.
+- In progress: 28.
 
-- Open: 110.
+- Open: 109.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 291 is in progress. `--profile-corridors` now records all negotiation passes in the default `--wide-batch` path and merges worker-local footprints in fixed wave and net order after each wave.
+Live checks on `glasgow_revC`, `lpddr4-test-board`, `video` and synthetic `video-4x` (`PC in use, screen only`, ordinary pages, [record](bench/sweeps/2026-12-25_item291-wide-batch-corridor-profile/README.md)) confirm 20/20 pass coverage, byte-identical `.ses` output (`on == off`), exact repeat identity and exact `1t == 4t == 8t` (`8t == 16t` on `video-4x`) profile equality.
+An exclusive PC timing slot is still required for the `< 2%` overhead gate.
 
 **25 December 2026.** Item 260 is `in progress`. HyperRoute now writes each accepted pin, channel, or differential-pair swap as a reversible KiCad 10.0.9 change record (`--swap-change-record`, `--apply-swap-record`, `--revert-swap-record`), emits Specctra `(was_is (pins ...))` in `.ses` files on request (`--swap-was-is`), and compares a KiCad schematic netlist against a board (`--compare-schematic-netlist`).
 Automated Catch2 (`tests/test_swap_change_record.cpp`) and live KiCad 10.0.9 (`tests/python/test_swap_change_record.py`) tests verify byte-for-byte forward and inverse restoration, `(was_is ...)` import via `pcbnew.ImportSpecctraSES`, `kicad-cli sch export netlist` comparison, and item 198 `--schematic-parity`. Default routing and golden sessions do not change.
@@ -1629,7 +1633,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 290 -->
     - **290** Measure and reduce the cost of custom rules for each search edge.
     <!-- 291 -->
-    - **291** Record corridor profiles in the wide-batch path.
+    - **291** Record corridor profiles in the wide-batch path (in progress).
     <!-- 292 -->
     - **292** Compare the memory estimate with measured peaks (follows 123, 148).
     <!-- 293 -->
