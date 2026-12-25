@@ -15,6 +15,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1351,6 +1352,71 @@ _TO_RING = _track(0, 0, 2.65, 0) + _track(3.35, 0, 6, 0)
 _FILL_TO_RING = _zone((-1, -1, 2.75, 1)) + _track(3, 0, 6, 0)
 _HALF_ARC = _arc(0, 0, 0.87868, 2.12132, 3, 3)
 
+
+def _layer_board(kind, layers, track_layer):
+    drill = "(drill 0.4)" if kind.endswith("thru_hole") else ""
+    pad = _pad("rect", 0, 0, drill, kind, layers)
+    track = _track(0, 0, 6, 0).replace("F.Cu", track_layer)
+    text = _copper_board(pad + track, [(6, 0)]).replace('(layers "F.Cu")', f'(layers "{track_layer}")', 1)
+    return text.replace('(2 "B.Cu"', '(4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu"')
+
+
+def _pad_and_curve_cases():
+    for kind, layers, track, opens in (
+            ("thru_hole", '"F.Cu"', "In1.Cu", 0),
+            ("thru_hole", '"F&B.Cu"', "In2.Cu", 0),
+            ("smd", '"F&B.Cu"', "B.Cu", 1),
+            ("smd", '"F&B.Cu"', "F.Cu", 0),
+            ("smd", '"B.Cu" "In1.Cu"', "In1.Cu", 0),
+            ("smd", '"B.Cu" "In1.Cu"', "B.Cu", 1),
+            ("np_thru_hole", '"*.Cu"', "B.Cu", 1)):
+        yield f"{kind} on {layers}, track on {track}", _layer_board(kind, layers, track), opens
+
+    # The first edge within reach changes as the pad moves. The centreline enters
+    # the pad by 0.30, 0.10 and 0.05 mm. Then only the stroke overlaps.
+    # The last case leaves 0.05 mm of clear space beyond the stroke.
+    for y, opens in ((2.2, 0), (2.4, 1), (2.45, 0), (2.55, 1), (2.65, 1)):
+        yield f"arc at y={y}", _copper_board(_arc(15, 0, 17, 2, 19, 0), [(15, 0), (17, y)]), opens
+
+    arc = _pad("custom", 10, 10, "(options (clearance outline) (anchor rect))"
+               " (primitives (gr_arc (start 0 0) (mid 3 3) (end 6 0) (width 0.3)))")
+    # The pad is turned 30 degrees. Test the bend and the middle of the chord.
+    bend = _copper_board(arc + _track(14.098, 11.098, 19, 11.098), [(19, 11.098)])
+    yield "custom arc", bend, 0
+    # The same bend overlaps the first side of a square, without a centreline crossing there.
+    yield "custom arc at square", _copper_board(arc, [(14.098, 11.098)]), 1
+    yield "custom arc with default width", bend.replace("(width 0.3)", "(width 0)"), 0
+    yield "custom arc chord", _copper_board(arc, [(12.598, 8.5)]), 1
+    upright = arc.replace("0 30)", "0 0)").replace("(mid 3 3) (end 6 0)", "(mid 2 -2) (end 4 0)")
+    yield "custom arc end", _copper_board(upright, [(14, 10)]), 0
+    yield "custom arc stroke", _copper_board(upright + _track(12, 7.8, 12, 5), [(12, 5)]), 0
+    yield "beside custom arc", _copper_board(upright + _track(12, 7.7, 12, 5), [(12, 5)]), 1
+    curve = _graphic("gr_curve", "(pts (xy 0 0) (xy 0 4) (xy 6 4) (xy 6 0))", "")
+    yield "Bezier bend", _copper_board(curve, [(0, 0), (3, 3)]), 0
+    yield "Bezier chord", _copper_board(curve, [(0, 0), (3, 0)]), 1
+    yield "Bezier stroke", _copper_board(curve, [(0, 0), (3, 3.55)]), 0
+    yield "beside Bezier", _copper_board(curve, [(0, 0), (3, 3.65)]), 1
+
+
+def _pad_and_curve_formats():
+    """Exercise each case with both layer numberings, and the curved copper on either face."""
+    for name, text, opens in _pad_and_curve_cases():
+        for face in ("front", "back"):
+            if face == "back":
+                if "In1.Cu" in text:
+                    # Turn over the footprint, keeping the explicit test layers.
+                    text = text.replace('(footprint "Q" (layer "F.Cu")', '(footprint "Q" (layer "B.Cu")')
+                else:
+                    text = text.replace('(layer "F.Cu")', '(layer "B.Cu")').replace('(layers "F.Cu")', '(layers "B.Cu")')
+            yield ("KiCad 10", face, name), text, opens
+            old = (text.replace("20260206", "20240108").replace('(2 "B.Cu"', '(31 "B.Cu"')
+                   .replace('(4 "In1.Cu"', '(1 "In1.Cu"').replace('(6 "In2.Cu"', '(2 "In2.Cu"')
+                   .replace('(25 "Edge.Cuts" user))', '(44 "Edge.Cuts" user)) (net 1 "N")')
+                   .replace('(net "N")', '(net 1)'))
+            old = re.sub(r'(\(layers [^)]*\)) \(net 1\)', r'\1 (net 1 "N")', old)
+            yield ("KiCad 8", face, name), old, opens
+
+
 # (what the copper is, the copper, open connections). Two pads with no copper have one open connection.
 OPEN_CASES = [
     ("nothing", "", 1),
@@ -1436,6 +1502,47 @@ class OpenConnections(unittest.TestCase):
             with self.subTest(what):
                 self.assertEqual(ns.open_connections(ns.parse_board(_copper_board(copper))), opens)
 
+    def test_pad_layers_and_curves(self):
+        for what, text, opens in _pad_and_curve_formats():
+            with self.subTest(what):
+                board = ns.parse_board(text)
+                self.assertEqual(ns.open_connections(board), opens)
+                self.assertEqual(len(ns.pad_components(board)["N"]), opens + 1)
+
+    def test_dsn_pad_layers(self):
+        def geometry(kind, layers):
+            return dsn_geometry(ns.export_dsn_text(_layer_board(kind, layers, "In1.Cu"), "test"))
+
+        plated = geometry("thru_hole", '"F.Cu"')
+        self.assertEqual([l for l, box in plated["pins"]["Q1-1"][1]], [0, 1, 2, 3])
+        surface = geometry("smd", '"B.Cu" "In1.Cu"')
+        self.assertEqual([l for l, box in surface["pins"]["Q1-1"][1]], [1])
+        self.assertEqual([(kind, l) for kind, l, box in surface["keepouts"]], [("keepout", 3)])
+
+    def test_dsn_curves(self):
+        cases = {name: text for name, text, _ in _pad_and_curve_cases()}
+        dsn = ns.export_dsn_text(cases["custom arc"], "test")
+        _, boxes = dsn_geometry(dsn)["pins"]["Q1-1"]
+        # The end of the 0.3 mm stroke is at (15.196, 7) mm before the DSN flips Y.
+        self.assertAlmostEqual(boxes[0][1][3], -6850, delta=1)
+        narrow = ns.export_dsn_text(cases["custom arc with default width"], "test")
+        self.assertAlmostEqual(dsn_geometry(narrow)["pins"]["Q1-1"][1][0][1][3], -6950, delta=1)
+        with self.assertRaisesRegex(ValueError, "custom pad arc"):
+            ns.parse_board(cases["custom arc"].replace("(mid 3 3)", ""))
+        curve = cases["Bezier bend"]
+        keepouts = ns._extract_graphic_keepouts(ns.parse_board(curve))
+        self.assertEqual(len(keepouts), 1)
+        self.assertTrue(any(ns._point_in_ring((3000000, 3000000), p) for p in keepouts[0]["polygons"]))
+        self.assertIn("(keepout", ns.export_dsn_text(curve, "test"))
+
+    def test_turned_footprint_curve(self):
+        graphic = _graphic("fp_curve", "(pts (xy 0 0) (xy 0 4) (xy 6 4) (xy 6 0))", "")
+        text = _copper_board(f'(footprint "Q" (layer "F.Cu") (at 10 20 90) {graphic})', ())
+        keepouts = ns._extract_graphic_keepouts(ns.parse_board(text))
+        self.assertEqual(len(keepouts), 1)
+        self.assertTrue(any(ns._point_in_ring((13000000, 17000000), p) for p in keepouts[0]["polygons"]))
+        self.assertFalse(any(ns._point_in_ring((10000000, 17000000), p) for p in keepouts[0]["polygons"]))
+
     def test_an_excluded_pad_leaves_its_copper(self):
         board = ns.parse_board(_copper_board(_track(6, 0, 6, 5)))
         self.assertEqual(ns.open_connections(board), 1)
@@ -1444,7 +1551,7 @@ class OpenConnections(unittest.TestCase):
         self.assertEqual(ns.open_connections(board, frozenset([1])), 0)
 
     def test_a_shape_that_the_reader_cannot_draw_stops_the_count(self):
-        curve = _graphic("gr_curve", "(pts (xy 0 0) (xy 2 2) (xy 4 2) (xy 6 0))", "")
+        curve = _graphic("gr_curve", "(pts (xy 0 0) (xy 2 2) (xy 6 0))", "")
         with self.assertRaisesRegex(ValueError, "gr_curve on net N"):
             ns.open_connections(ns.parse_board(_copper_board(curve)))
 
@@ -1506,6 +1613,15 @@ class OpenConnectionsLive(unittest.TestCase):
             path = os.path.join(self.tmp.name, f"case{i}.kicad_pcb")
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(_copper_board(copper))
+            with self.subTest(what):
+                counts = kr.connection_counts(path, reader=kr.BoardReader(False))
+                self.assertEqual((counts["unconnected"], counts["unconnected_source"]), (opens, "pcbnew"))
+
+    def test_pad_layers_and_curves_match_kicad(self):
+        for i, (what, text, opens) in enumerate(_pad_and_curve_formats()):
+            path = os.path.join(self.tmp.name, f"pad-curve{i}.kicad_pcb")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
             with self.subTest(what):
                 counts = kr.connection_counts(path, reader=kr.BoardReader(False))
                 self.assertEqual((counts["unconnected"], counts["unconnected_source"]), (opens, "pcbnew"))
