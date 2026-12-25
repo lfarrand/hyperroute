@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 236.
+- Done: 237.
 
-- Not done: 163.
+- Not done: 162.
 
 - In progress: 20.
 
-- Open: 143.
+- Open: 142.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Item 388 is done. Opt-in IC datasheet layouts routed all 160 connections
+on 12 synthetic boards from three real datasheets. KiCad 10.0.9 found only new reference-field
+silkscreen warnings. The two modified public boards retained the control outputs. The [test record](bench/sweeps/2026-12-24_item388-datasheet-layout/README.md)
+separates the synthetic circuits from the public board trials.
 
 **25 December 2026.** Item 349 is done. The floorplan picture shows pin groups and the net count of each visible bus.
 The report gives all groups at the input positions. Use `--no-floorplan-signals` to hide the layer.
@@ -1717,9 +1722,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 386 -->
     <!-- 387 -->
 
-41. **Wave 41.** Phase AZ, datasheet reference layouts.
+41. **Wave 41.** Phase AZ, datasheet reference layouts. No open items.
     <!-- 388 -->
-    - **388** Look up IC datasheet layout examples and replicate the suggested layout (follows 328, 346).
 
 42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
     <!-- 389 -->

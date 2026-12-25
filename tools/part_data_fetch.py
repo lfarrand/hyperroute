@@ -33,6 +33,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 import urllib.error
 import urllib.request
 
+import layout_template
+
 SCHEMA_VERSION = 1
 DEFAULT_NEGATIVE_TTL_DAYS = 30
 DEFAULT_PCBPARTS_URL = "https://pcbparts.dev/mcp"
@@ -923,6 +925,27 @@ class PcbPartsClient:
         return _record_from_pcbparts_item(key, part, now_utc, digikey=digikey)
 
 
+    def datasheet_url(self, mpn: str) -> str:
+        """Ask DigiKey for the datasheet address of one part number. The request has no other data."""
+        mpn = mpn.strip()
+        if not mpn or len(mpn) > 100 or mpn.upper() == "GENERIC":
+            raise ProviderError("a datasheet lookup requires a manufacturer part number (1 to 100 characters)")
+        if self.calls_made >= self.max_calls or self.digikey_calls_made >= self.max_digikey_calls:
+            raise ProviderError("the lookup limit of this run is reached")
+        self.initialize()
+        self.calls_made += 1
+        self.digikey_calls_made += 1
+        body = _extract_mcp_tool_payload(self._rpc(
+            "tools/call", {"name": "digikey_get_part", "arguments": {"part_number": mpn}}))
+        rows = body.get("results")
+        urls = {row["datasheet_url"].strip() for row in (rows if isinstance(rows, list) else [])
+                if isinstance(row, dict) and _same_part_text(row.get("mfr_part_number"), mpn)
+                and isinstance(row.get("datasheet_url"), str) and row["datasheet_url"].strip()}
+        if len(urls) != 1:
+            raise ProviderError(f"the service has {'no' if not urls else 'more than one'} datasheet address for {mpn}")
+        return urls.pop()
+
+
 # ---------------------------------------------------------------------------
 # Provider 2: zenode.ai metered datasheet/citation HTTP adapter
 # ---------------------------------------------------------------------------
@@ -1731,6 +1754,72 @@ def resolve_parts(
     return report
 
 
+@dataclass
+class LayoutReport:
+    made: List[str] = field(default_factory=list)
+    kept: List[str] = field(default_factory=list)
+    unresolved: List[str] = field(default_factory=list)
+    errors: List[str] = field(default_factory=list)
+    provider_calls: int = 0
+
+
+def _layout_files(folder: Path) -> List[Tuple[str, Path]]:
+    return [(_normalize_identity_token(p.stem), p) for p in sorted(folder.iterdir(), key=lambda p: p.name)
+            if p.suffix.lower() == ".pdf" and not p.is_symlink() and p.is_file()]
+
+
+def resolve_layouts(
+    queries: Iterable[Dict[str, Any]],
+    cache: layout_template.LayoutTemplateCache,
+    *,
+    folder: Optional[Path] = None,
+    client: Optional[PcbPartsClient] = None,
+    download_dir: Optional[Path] = None,
+    refresh: bool = False,
+    download: Callable[..., Tuple[Path, str]] = layout_template.download_pdf,
+) -> LayoutReport:
+    """Make one layout template for each part number (plan item 388). Without `client`, use no network."""
+    report = LayoutReport()
+    files = _layout_files(folder) if folder is not None else []
+    seen: set[str] = set()
+    for query in queries:
+        mpn = normalize_part_query_key(query)["mpn"]
+        if not mpn or mpn in seen:
+            continue
+        seen.add(mpn)
+        cached = cache.find(mpn)
+        try:
+            matches = [p for stem, p in files if stem == mpn]
+            if not matches:
+                family = [(s, p) for s, p in files if len(s) >= 5 and any(c.isdigit() for c in s)
+                          and mpn.startswith(re.sub(r"(?<=\d)[A-Z]+$", "", s))]
+                matches = [p for _, p in family]
+            if len(matches) > 1:
+                raise ProviderError("more than one PDF matches: " + ", ".join(p.name for p in matches))
+            if matches:
+                template = layout_template.template_from_pdf(matches[0], mpn, _order_rows)
+            elif cached and not refresh:
+                report.kept.append(mpn)
+                continue
+            elif client is not None and download_dir is not None:
+                before = client.calls_made
+                try:
+                    path, url = download(client.datasheet_url(mpn), download_dir, mpn)
+                finally:
+                    report.provider_calls += client.calls_made - before
+                template = layout_template.template_from_pdf(
+                    path, mpn, _order_rows, provider="network_pdf", source_url=url)
+            else:
+                raise ProviderError("no PDF and no cached layout template")
+        except (ProviderError, layout_template.TemplateError) as exc:
+            report.errors.append(f"{mpn}: {exc}")
+            if not cached:
+                report.unresolved.append(mpn)
+            continue
+        (report.made if cache.put(template) else report.kept).append(mpn)
+    return report
+
+
 def audit_cache_against_reference(
     cache: PartDataCache,
     reference_items: Sequence[Dict[str, Any]],
@@ -1842,6 +1931,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--cache", help="Path to canonical schema_version=1 JSON part data cache.")
     p.add_argument("--queries", help="Path to JSON file containing a list of part query dicts.")
     p.add_argument("--datasheet-dir", type=Path, help="Read local part or family PDFs. This disables network calls.")
+    p.add_argument("--layout-cache", type=Path,
+                   help="Make layout templates from the layout section of each datasheet and keep them in this JSON file.")
+    p.add_argument("--fetch-datasheets", type=Path, metavar="DIR",
+                   help="With --layout-cache: ask pcbparts.dev for each datasheet by part number and save the PDF in DIR.")
     p.add_argument("--offline", action="store_true", help="Strict offline mode: zero network calls.")
     p.add_argument("--refresh", action="store_true", help="Re-query non-user-corrected cache entries.")
     p.add_argument("--allow-defaults", action="store_true",
@@ -1863,6 +1956,34 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help="Print publicly stated terms, rate limits, and auth requirements for both services.")
     p.add_argument("--json", action="store_true", help="Emit structured JSON output.")
     return p
+
+
+def _run_layouts(args: argparse.Namespace, queries: List[Any]) -> int:
+    cache = layout_template.LayoutTemplateCache()
+    client = None
+    if args.fetch_datasheets is not None:
+        client = PcbPartsClient(endpoint=args.pcbparts_url, max_calls=args.max_calls,
+                                max_digikey_calls=args.max_digikey_calls)
+    try:
+        if not all(isinstance(q, dict) for q in queries):
+            raise ProviderError("each query must be an object")
+        if args.layout_cache.exists():
+            cache.load(args.layout_cache)
+        report = resolve_layouts(queries, cache, folder=args.datasheet_dir, client=client,
+                                 download_dir=args.fetch_datasheets, refresh=args.refresh)
+        if report.made:
+            cache.save(args.layout_cache)
+    except (ProviderError, layout_template.TemplateError, OSError) as exc:
+        print(f"error: --layout-cache: {exc}", file=sys.stderr)
+        return 2
+    if args.json and not args.cache:
+        print(json.dumps(vars(report), indent=2, sort_keys=True))
+    else:
+        print(f"layouts: made={len(report.made)} kept={len(report.kept)} unresolved={len(report.unresolved)}",
+              file=sys.stderr if args.json else sys.stdout)
+        for error in report.errors:
+            print(error, file=sys.stderr)
+    return 1 if report.unresolved or report.errors else 0
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -1910,6 +2031,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except Exception as exc:
             print(f"error: failed to read queries file '{args.queries}': {exc}", file=sys.stderr)
             return 2
+
+        if args.fetch_datasheets is not None and (args.offline or args.datasheet_dir is not None
+                                                  or args.layout_cache is None):
+            print("error: --fetch-datasheets needs --layout-cache, without --offline or --datasheet-dir", file=sys.stderr)
+            return 2
+        layout_code = 0
+        if args.layout_cache is not None:
+            layout_code = _run_layouts(args, queries)
+            if layout_code == 2 or not args.cache:
+                return layout_code
 
         datasheets = None
         if args.datasheet_dir is not None:
@@ -1962,7 +2093,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if datasheets is not None:
                 for error in rep.errors:
                     print(error, file=sys.stderr)
-        return 0 if not rep.unresolved else 1
+        return 0 if not rep.unresolved and not layout_code else 1
 
     print("nothing to do: specify --terms-summary, --queries, or --audit", file=sys.stderr)
     return 2

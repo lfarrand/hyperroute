@@ -12,6 +12,7 @@
 #include <locale>
 #include <map>
 #include <numeric>
+#include <set>
 #include <sstream>
 #include <thread>
 #include <utility>
@@ -1645,11 +1646,20 @@ ThermalPlacementResult refine_from_start_board(
 
     const std::vector<std::string> movable_refs =
         classify_movable_parts(reference_board, placer_options.mode);
+    // The parts of a datasheet layout keep their positions.
+    std::set<std::string> layout_refs;
+    if (const auto& layout = out.report.placer_report.layout; layout && !layout->released) {
+        for (const LayoutPartResult& row : layout->parts) {
+            layout_refs.insert(row.target.ic_ref);
+            layout_refs.insert(row.target.part_ref);
+        }
+    }
     std::vector<std::size_t> movable_canon;
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const auto& part = reference_board.parts[canon_to_orig[ci]];
         if (!part.locked &&
-            std::binary_search(movable_refs.begin(), movable_refs.end(), part.ref)) {
+            std::binary_search(movable_refs.begin(), movable_refs.end(), part.ref) &&
+            !layout_refs.contains(part.ref)) {
             movable_canon.push_back(ci);
         }
     }
@@ -1974,6 +1984,11 @@ ThermalPlacementResult refine_from_start_board(
         decoupling = evaluate_decoupling(work, floorplan, placer_options,
                                          base_placer_report.unplaced_parts, &reference_board);
         decoupling->released = released;
+    }
+    if (auto& layout = out.report.placer_report.layout; layout && layout->stopped.empty()) {
+        const bool released = layout->released;
+        layout = evaluate_layout(work, floorplan, placer_options, base_placer_report.unplaced_parts, &reference_board);
+        layout->released = released;
     }
 
     out.board = std::move(work);

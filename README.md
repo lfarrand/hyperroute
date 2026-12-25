@@ -422,6 +422,9 @@ It excludes DNP device heat and keeps the copper.
 Treat inferred currents as estimates. `--part-data` reads a local cache produced by
 `tools/part_data_fetch.py`. Use `--offline` to read the cache. Add `--datasheet-dir DIR`
 to read local PDFs with the optional pypdf package. See docs/USER_GUIDE.md.
+With `--layout-cache FILE`, the tool also writes the example layouts of the IC datasheets
+for `--layout-templates`. Use `--fetch-datasheets DIR` with `--layout-cache FILE` to look up
+PDFs by part number online. Omit `--offline` and `--datasheet-dir` for this option.
 Review missing matches. For the third command, save this example as `limits.json`
 and replace the numbers with the limits for your design.
 
@@ -608,6 +611,7 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--stop-on-ignored-rule` | off | With `--pcb-in` and placement, routing or an audit, stop before the job if it does not apply a copper or placement rule of the `.kicad_dru` file in full. Without this option, the job writes a warning for each such rule. |
 | `--bypass-loops FILE` | | With `--place missing\|all` or `--floorplan`, read `decoupling_loops` from a routing plan or a JSON file (plan item 205). On each legal placement, try each loop that sets `reserve_before_routing` and misses its limit. Keep the ordinary route if the trial fails a check. Do not use this option with `--place-only`. |
 | `--place-weights MODE` | `inferred` | Select net weights for `--place`: `inferred` (default, use region inference) or `uniform` (keep all net weights at `1.0` without inferred region rules). |
+| `--layout-templates FILE` | | With `--place missing\|all` or `--floorplan`, read layout templates of IC datasheets (plan item 388). Find each IC and its supporting parts on the board by the part number, the pins and the nets. Place the parts as the datasheet suggests. The closed loop tries the suggested copper and checks clearance and connectivity. Run KiCad DRC on the result. The placement report gives the source, the parts, the deviations and the reason for each deviation. Make the file with `tools/part_data_fetch.py --layout-cache`. |
 | `--place-decoupling V` | `off` | With `on`, `--place` puts each decoupling capacitor near one supply pin of one IC (items 328 and 376). The placer and the proximity audit also check reference and bias pins such as `VREF` and `VBIAS`. The placement report gives the pin, the distance, the limit and the reason for a missed limit. |
 | `--place-seed N` | `1` | Set the deterministic integer seed (`1..1000000000`) for `--place`. |
 | `--region-switching-analog-mm N` | `8` | Set the soft gap from switching power to analog or RF. All four region gaps are engineering assumptions. Use inferred placement and 0 to 1000 mm. Zero disables one gap. A floorplan distance has priority. |

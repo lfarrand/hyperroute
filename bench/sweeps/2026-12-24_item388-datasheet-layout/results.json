@@ -1,0 +1,2260 @@
+{
+ "kicad": "10.0.9",
+ "control_commit": "c1cbf41b",
+ "router_commit": "a5d25d8b",
+ "router_sha256": "8c633e8ce633d6a17db0f0636aadb8722dd09be8d6cf2f6a1cb6147a287caabd",
+ "cache_sha256": "4894587bcaf7f1e580cceeb3ef2989e4b34a284a34236eec5ed21ffbd5fb85f1",
+ "templates": [
+  {
+   "mpn": "TLV75533PDRVR",
+   "package": "DRV",
+   "document": {
+    "file": "TLV75533PDRVR.pdf",
+    "revision": "SBVS320D \u2013 NOVEMBER 2017 \u2013 REVISED SEPTEMBER 2024",
+    "sha256": "2ff562354571b17bc53c5699f42c369e32980b6bc21ac26765c5be2618a9483e",
+    "source_url": "",
+    "title": "TLV755P 500mA, Low-IQ , Small-Size, Low-Dropout Regulator datasheet (Rev. D)"
+   },
+   "figure": {
+    "figure": "Figure 7-8",
+    "page": 21,
+    "section": "7.4.2 Layout Examples",
+    "text": "Layout Example for the DRV Package"
+   }
+  },
+  {
+   "mpn": "TPS54302DDCR",
+   "package": "DDC",
+   "document": {
+    "file": "TPS54302DDCR.pdf",
+    "revision": "SLVSDG6C \u2013 MAY 2016 \u2013 REVISED MARCH 2026",
+    "sha256": "d81679ba6ba0a366e372ff8184c4e4b6c20383bdad41c90d636b75d097ae51b8",
+    "source_url": "",
+    "title": "TPS54302 4.5V to 28V Input, 3A Output, EMI-Friendly Synchronous Step-Down Converter datasheet (Rev. C)"
+   },
+   "figure": {
+    "figure": "Figure 7-16",
+    "page": 22,
+    "section": "7.4.2 Layout Example",
+    "text": "Board Layout"
+   }
+  },
+  {
+   "mpn": "TPS62162DSGR",
+   "package": "DSG",
+   "document": {
+    "file": "TPS62162DSGR.pdf",
+    "revision": "SLVSAM2E \u2013NOVEMBER 2011\u2013REVISED MAY 2017",
+    "sha256": "35d0028a5860bb3f513ba3cf4c14c5eea490dc344239dda77a046d2cd78d9f0f",
+    "source_url": "",
+    "title": "TPS6216x 3-V to 17-V, 1-A Step-Down Converters with DCS-Control\u2122 datasheet (Rev. E)"
+   },
+   "figure": {
+    "figure": "Figure 42",
+    "page": 26,
+    "section": "11.2 Layout Example",
+    "text": "TPS6216x Board Layout"
+   }
+  }
+ ],
+ "trials": [
+  {
+   "board": "tlv75533_back_0",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "f6214166dba81e28c2da102c014049de33bba83db3d30f9367c5e4071b0b80ef",
+    "report_sha256": "e4068b250e52ab4f6f1e021bee90725ab936cba2545ac06d580037273769a6bc",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 2,
+     "warning:silk_overlap": 1
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "bf0a383a71d5d91934677f733b96945d300aa99b4b0b20a0ae750180c0c0f16e",
+    "report_sha256": "a83eecc37d7c22644e017f24ed0230e4b69237652e0995c5ff2048124747bbc7",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 3
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TLV75533PDRVR",
+      "parts": {
+       "input_capacitor": "C1",
+       "output_capacitor": "C2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.656,
+        2.555
+       ],
+       "output_capacitor": [
+        1.617,
+        1.617
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "pour",
+      "node": "",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 2,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 3
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tlv75533_back_90",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "675625fe846fedcc04d6a1022f682024d5c3ab4eca80e84f214dd406384bc571",
+    "report_sha256": "e8f2f03e275c452eafa69e5ba93fc384203011ed28640072258cb339d4125621",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {}
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "0b90926310b5aaa8b0572b6d1ffe0dab4837b672d8f436017ae44f1426c8824d",
+    "report_sha256": "d4d885a15dc8ab5a81ada706e1778bb1a29690e1af6612d82543461c92d58bcc",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 3
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TLV75533PDRVR",
+      "parts": {
+       "input_capacitor": "C1",
+       "output_capacitor": "C2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.656,
+        2.555
+       ],
+       "output_capacitor": [
+        1.617,
+        1.617
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "pour",
+      "node": "",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 2,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 3
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tlv75533_front_0",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "04d4e70dda28462dff1e0198fdcc19180814827434fdaba98ca0ec5f82f4d978",
+    "report_sha256": "8cb5fe12a02c48110fdadd6bbf650464783d1453b1426325efeef46a339f66e6",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 2
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "91036eabad2f74e1952dee43807ed9866d83c00007c163dd52973a80d02ed01d",
+    "report_sha256": "4199e57f4fd872834ed558f32d1bdd674dca3e2af73c3b6ac6b54ead60d2b444",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 3
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TLV75533PDRVR",
+      "parts": {
+       "input_capacitor": "C1",
+       "output_capacitor": "C2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.656,
+        2.555
+       ],
+       "output_capacitor": [
+        1.617,
+        1.617
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "pour",
+      "node": "",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 2,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 3
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tlv75533_front_90",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "c54054893e4da072508564e3fef8491f47e3db574726d8e2efd351cfe128be8c",
+    "report_sha256": "fa2c3762486ecb1cd0396f70a2eb7a3823e569f65a9f84193e3f188036201fe8",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {}
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "aa0d27b048107f450bd3ea76ea6177db7adf1422eb08e9d6b4f84cdd8c311596",
+    "report_sha256": "ddb6858aabb5451754ad5c9ec6969b8452a3958a741d660df166f64291e0a171",
+    "exit": [
+     0
+    ],
+    "routed": [
+     10,
+     10
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 3
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TLV75533PDRVR",
+      "parts": {
+       "input_capacitor": "C1",
+       "output_capacitor": "C2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.656,
+        2.555
+       ],
+       "output_capacitor": [
+        1.617,
+        1.617
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "pour",
+      "node": "",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 2,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 3
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps54302_back_0",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "032c84a5cbfea9bda48d017abd6d8028f75198511a1592add80e21be4f0949b4",
+    "report_sha256": "5227f30d4ce5ee1147bdf0a0f080d044e501b70aa4bbc77595c969610ac317cd",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 8,
+     "warning:silk_overlap": 6
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "1d7d660bb9dc881a271e65baac8d2cf16404c846054092f8e22ca3d9e66405e1",
+    "report_sha256": "dd911562063cc23f9b9e70cf2fb3250ccb89f047275145cfb8002cb050d860aa",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 5,
+     "warning:silk_overlap": 2
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TPS54302DDCR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "boot_capacitor": "C3",
+       "feedback_top": "R1",
+       "feedback_bottom": "R2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        2.12,
+        2.12
+       ],
+       "inductor": [
+        2.873
+       ],
+       "output_capacitor": [
+        3.194,
+        3.466
+       ],
+       "boot_capacitor": [
+        2.433,
+        3.625
+       ],
+       "feedback_top": [
+        2.783,
+        5.376
+       ],
+       "feedback_bottom": [
+        1.801,
+        3.743
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 3,
+      "vias": 0,
+      "length_mm": 6.9253,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 1.15,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 3,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     },
+     {
+      "type": "path",
+      "node": "SW",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 5.1995,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VOUT",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 5.1971,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 1.6827
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 5,
+    "silk_overlap": 2
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps54302_back_90",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "bb6188a1ef9232a6a34d9e9bcaae938ccfa4bb67b897eeadacd1d8d0d2551904",
+    "report_sha256": "f7ceb602ee86eaf5ca79e1fb07056a09fbd2e6924332835ec312314a46adb07b",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 9,
+     "warning:silk_overlap": 8
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "bc9b9e9f6fb86d83df7fad9427e96c81498c4733ba82e12da3f183c84162aab9",
+    "report_sha256": "206f6d0e5eae4b3d91a4ce121b5b0bc43fc93993af532f6abd08718e52144177",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 5,
+     "warning:silk_overlap": 2
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TPS54302DDCR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "boot_capacitor": "C3",
+       "feedback_top": "R1",
+       "feedback_bottom": "R2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        2.12,
+        2.12
+       ],
+       "inductor": [
+        2.873
+       ],
+       "output_capacitor": [
+        3.194,
+        3.466
+       ],
+       "boot_capacitor": [
+        2.433,
+        3.625
+       ],
+       "feedback_top": [
+        2.783,
+        5.376
+       ],
+       "feedback_bottom": [
+        1.801,
+        3.743
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 3,
+      "vias": 0,
+      "length_mm": 6.9253,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 1.15,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 3,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     },
+     {
+      "type": "path",
+      "node": "SW",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 5.1995,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VOUT",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 5.2385,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 0.3066
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 5,
+    "silk_overlap": 2
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps54302_front_0",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "595e6eea48c5d4cdc84a255968b300ff7223830cc69e287e3777366770dbd3e0",
+    "report_sha256": "01637604633b17989c74fe7628c20cc4f5471a89028faa092696c2d82bf2ffac",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 7,
+     "warning:silk_overlap": 5
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "8c61dbca1b134c840dfbf9dccf3d303550fd482d699a56ebec95388483aa5831",
+    "report_sha256": "e1c2a5d1301707827a5f6f8f5e485ca597cf7cbd98c1c45bcded8b28f7fe1470",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 4,
+     "warning:silk_overlap": 2
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TPS54302DDCR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "boot_capacitor": "C3",
+       "feedback_top": "R1",
+       "feedback_bottom": "R2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        2.12,
+        2.12
+       ],
+       "inductor": [
+        2.873
+       ],
+       "output_capacitor": [
+        3.194,
+        3.466
+       ],
+       "boot_capacitor": [
+        2.433,
+        3.625
+       ],
+       "feedback_top": [
+        2.783,
+        5.376
+       ],
+       "feedback_bottom": [
+        1.801,
+        3.743
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 3,
+      "vias": 0,
+      "length_mm": 6.9253,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 1.15,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 3,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     },
+     {
+      "type": "path",
+      "node": "SW",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 5.1995,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VOUT",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 5.2385,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 1.6767
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 4,
+    "silk_overlap": 2
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps54302_front_90",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "87d654c392ddd300e2d23e971cddc386e53163522be36618599782e531c850d5",
+    "report_sha256": "0730af5340eb0042381d24f3061f5312720f6d48de9d658e87506a6e191ee2a8",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 3,
+     "warning:silk_overlap": 3
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "f2b0190e7aa98323727bc704aeb278b7aac3cd2de3f30e9b6f67f6d7826a05d7",
+    "report_sha256": "d545519f479b020d28ef2847f48b2a5347b5d6805398b56e62b0f0db49e74da3",
+    "exit": [
+     0
+    ],
+    "routed": [
+     16,
+     16
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 4,
+     "warning:silk_overlap": 2
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "matched",
+      "template": "TPS54302DDCR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "boot_capacitor": "C3",
+       "feedback_top": "R1",
+       "feedback_bottom": "R2"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        2.12,
+        2.12
+       ],
+       "inductor": [
+        2.873
+       ],
+       "output_capacitor": [
+        3.194,
+        3.466
+       ],
+       "boot_capacitor": [
+        2.433,
+        3.625
+       ],
+       "feedback_top": [
+        2.783,
+        5.376
+       ],
+       "feedback_bottom": [
+        1.801,
+        3.743
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 3,
+      "vias": 0,
+      "length_mm": 6.9253,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 1.15,
+      "measured_mm": null
+     },
+     {
+      "type": "thermal_vias",
+      "node": "GND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 0,
+      "vias": 3,
+      "length_mm": 0,
+      "measured_mm": null,
+      "requested_vias": null,
+      "omitted_vias": []
+     },
+     {
+      "type": "path",
+      "node": "SW",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 5.1995,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VOUT",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 5.1971,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 1.6883
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 4,
+    "silk_overlap": 2
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps62162_back_0",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "a2637406f19f115459b25273eda27e529092f3ae9b37c14890dbd70f6dcdec07",
+    "report_sha256": "61574915d31be2573c5611c9ece690d59e3484aaf272d742a0756e4856843bf9",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 2
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "817370ddb322a43334aa3bd3b09f038f28fabfcc566850634557b4c0699063f2",
+    "report_sha256": "f9a9d448a4c80ebcb7673b6e50489439175a4fc768a1f095b146232ab9a802f2",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 7,
+     "warning:silk_overlap": 4
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "partial",
+      "template": "TPS62162DSGR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "feedback_top": "",
+       "feedback_bottom": ""
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.636,
+        1.636
+       ],
+       "inductor": [
+        2.797,
+        2.797
+       ],
+       "output_capacitor": [
+        2.506,
+        1.51
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "VOS",
+      "outcome": "rejected",
+      "reason": "The trial loses the connection of U1-7",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 3.8045,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 0.868
+     },
+     {
+      "type": "path",
+      "node": "PGND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 1.8526,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 0.805,
+      "measured_mm": null
+     },
+     {
+      "type": "pour",
+      "node": "EP",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 7,
+    "silk_overlap": 4
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps62162_back_90",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "94d2cd5687f115323626dfc42e17867b7c749d3ee514c2c0a2dc767bd2ddfc91",
+    "report_sha256": "090b2cb508a99fce5dc983e3ac969907fcb95e85ce3404cb5a37e0cca1984b20",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 4
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "6b0e25ac6301ae74aeb0e3f5623859792b2633d10599718e88f7a186974619c5",
+    "report_sha256": "b7d6749a2efb38e20317808412bbb72685b6f2971febf1b21c483cee8dbcca1a",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 7,
+     "warning:silk_overlap": 4
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "partial",
+      "template": "TPS62162DSGR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "feedback_top": "",
+       "feedback_bottom": ""
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.636,
+        1.636
+       ],
+       "inductor": [
+        2.797,
+        2.797
+       ],
+       "output_capacitor": [
+        2.506,
+        1.51
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "VOS",
+      "outcome": "rejected",
+      "reason": "The trial loses the connection of U1-7",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 3.8045,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 0.9162
+     },
+     {
+      "type": "path",
+      "node": "PGND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 1.8526,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 0.805,
+      "measured_mm": null
+     },
+     {
+      "type": "pour",
+      "node": "EP",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 7,
+    "silk_overlap": 4
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps62162_front_0",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "da83ff3214ffb8241792f1d3d156722ea8745b1292afbde2bcbb0cf3980feca1",
+    "report_sha256": "1f102641ee072185a374f54c8efa2bead7197bafa433619a77d2a27a97078e5c",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 3,
+     "warning:silk_overlap": 1
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "535633e7af63653848bb573e8ad63dd647512fbc19f348009915e08f379d5ece",
+    "report_sha256": "61729254ccabc7c50c9baa9dea00fe1dd41869c8061a3be82c83fa78a8336d22",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 6,
+     "warning:silk_overlap": 3
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "partial",
+      "template": "TPS62162DSGR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "feedback_top": "",
+       "feedback_bottom": ""
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.636,
+        1.636
+       ],
+       "inductor": [
+        2.797,
+        2.797
+       ],
+       "output_capacitor": [
+        2.506,
+        1.51
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "VOS",
+      "outcome": "rejected",
+      "reason": "The trial loses the connection of U1-7",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 3.8045,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 0.868
+     },
+     {
+      "type": "path",
+      "node": "PGND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 1.8526,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 0.805,
+      "measured_mm": null
+     },
+     {
+      "type": "pour",
+      "node": "EP",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 6,
+    "silk_overlap": 3
+   },
+   "new_open": 0
+  },
+  {
+   "board": "tps62162_front_90",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "598008aba0e967fb3c45a810d3b3063b3e7dcd0de1021aa01019c3cc3f5c327e",
+    "report_sha256": "9cec76d2e1ebf48d2775a14aed1a713503c4953bd1186a1071919dd7106b34a4",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 2
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "5a0e74fd98816b688419eef1512510f23f30d73d4ff7697c93b298a24d679cf0",
+    "report_sha256": "ea3964987a7d67a8179d47412fd8ea30368f006300843b4db8829fc479d28f78",
+    "exit": [
+     0
+    ],
+    "routed": [
+     14,
+     14
+    ],
+    "kicad": "10.0.9",
+    "open": 0,
+    "findings": {
+     "warning:silk_over_copper": 6,
+     "warning:silk_overlap": 3
+    },
+    "ics": [
+     {
+      "ref": "U1",
+      "state": "partial",
+      "template": "TPS62162DSGR",
+      "parts": {
+       "input_capacitor": "C1",
+       "inductor": "L1",
+       "output_capacitor": "C2",
+       "feedback_top": "",
+       "feedback_bottom": ""
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.636,
+        1.636
+       ],
+       "inductor": [
+        2.797,
+        2.797
+       ],
+       "output_capacitor": [
+        2.506,
+        1.51
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "VOS",
+      "outcome": "rejected",
+      "reason": "The trial loses the connection of U1-7",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 3.8045,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": 0.9162
+     },
+     {
+      "type": "path",
+      "node": "PGND",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 2,
+      "vias": 0,
+      "length_mm": 1.8526,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "kept",
+      "reason": "",
+      "paths": 1,
+      "vias": 0,
+      "length_mm": 0.805,
+      "measured_mm": null
+     },
+     {
+      "type": "pour",
+      "node": "EP",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {
+    "silk_over_copper": 6,
+    "silk_overlap": 3
+   },
+   "new_open": 0
+  },
+  {
+   "board": "glasgow_revC",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "3353f04233bf3dbac36e02a43f4f99889c9d73f1633e2edbc661e78698bf5dfd",
+    "report_sha256": "4508cbb91d3a7812c25fd118e9ee1dcc9b5470055f4cf14983b60e1c45c61caf",
+    "exit": [
+     3
+    ],
+    "routed": [
+     825,
+     879
+    ],
+    "kicad": "10.0.9",
+    "open": 56,
+    "findings": {
+     "error:clearance": 3,
+     "error:copper_edge_clearance": 5,
+     "error:courtyards_overlap": 68,
+     "error:solder_mask_bridge": 2,
+     "warning:lib_footprint_issues": 73,
+     "warning:lib_footprint_mismatch": 178,
+     "warning:silk_edge_clearance": 6,
+     "warning:silk_over_copper": 4,
+     "warning:track_dangling": 2
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "3353f04233bf3dbac36e02a43f4f99889c9d73f1633e2edbc661e78698bf5dfd",
+    "report_sha256": "cb0811fe9309de9abded54afd1075398deb9d273abbf678f82fbdf81f9338093",
+    "exit": [
+     3
+    ],
+    "routed": [
+     825,
+     879
+    ],
+    "kicad": "10.0.9",
+    "open": 56,
+    "findings": {
+     "error:clearance": 3,
+     "error:copper_edge_clearance": 5,
+     "error:courtyards_overlap": 68,
+     "error:solder_mask_bridge": 2,
+     "warning:lib_footprint_issues": 73,
+     "warning:lib_footprint_mismatch": 178,
+     "warning:silk_edge_clearance": 6,
+     "warning:silk_over_copper": 4,
+     "warning:track_dangling": 2
+    },
+    "ics": [
+     {
+      "ref": "U8",
+      "state": "matched",
+      "template": "TLV75533PDRVR",
+      "parts": {
+       "input_capacitor": "C26",
+       "output_capacitor": "C28"
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        1.646,
+        1.706
+       ],
+       "output_capacitor": [
+        1.805,
+        1.805
+       ]
+      }
+     }
+    ],
+    "released": true,
+    "release_reason": "the layout trial routed 812 connections and the control routed 825",
+    "copper": []
+   },
+   "new_findings": {},
+   "new_cosmetic": {},
+   "new_open": 0
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "control": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "4ea453f9c4bb43973a85b6c1d44a3648101f6ca55b33f40cf2d40971a880e75b",
+    "report_sha256": "ef87f29ace72ed33af8c23d83a679dfe2d1b1a9225e4238ad585bb9a61961a1b",
+    "exit": [
+     3
+    ],
+    "routed": [
+     194,
+     235
+    ],
+    "kicad": "10.0.9",
+    "open": 47,
+    "findings": {
+     "error:clearance": 59,
+     "error:copper_edge_clearance": 37,
+     "error:courtyards_overlap": 6,
+     "error:drill_out_of_range": 9,
+     "error:items_not_allowed": 1,
+     "error:npth_inside_courtyard": 2,
+     "error:shorting_items": 1,
+     "error:solder_mask_bridge": 1,
+     "warning:hole_to_hole": 33,
+     "warning:lib_footprint_issues": 10,
+     "warning:lib_footprint_mismatch": 1,
+     "warning:silk_overlap": 2
+    }
+   },
+   "layout": {
+    "same_for_1_and_4_threads": true,
+    "sha256": "4ea453f9c4bb43973a85b6c1d44a3648101f6ca55b33f40cf2d40971a880e75b",
+    "report_sha256": "81faf4c3ca2c91be6fe65c61e5b2e50ba931f65f54d52268abcb588a50e1ace8",
+    "exit": [
+     3
+    ],
+    "routed": [
+     194,
+     235
+    ],
+    "kicad": "10.0.9",
+    "open": 47,
+    "findings": {
+     "error:clearance": 59,
+     "error:copper_edge_clearance": 37,
+     "error:courtyards_overlap": 6,
+     "error:drill_out_of_range": 9,
+     "error:items_not_allowed": 1,
+     "error:npth_inside_courtyard": 2,
+     "error:shorting_items": 1,
+     "error:solder_mask_bridge": 1,
+     "warning:hole_to_hole": 33,
+     "warning:lib_footprint_issues": 10,
+     "warning:lib_footprint_mismatch": 1,
+     "warning:silk_overlap": 2
+    },
+    "ics": [
+     {
+      "ref": "U7",
+      "state": "partial",
+      "template": "TPS62162DSGR",
+      "parts": {
+       "input_capacitor": "C26",
+       "inductor": "L2",
+       "output_capacitor": "C27",
+       "feedback_top": "",
+       "feedback_bottom": ""
+      },
+      "distances_mm": {
+       "input_capacitor": [
+        33.689,
+        34.287
+       ],
+       "inductor": [
+        32.653,
+        32.802
+       ],
+       "output_capacitor": [
+        32.001,
+        31.835
+       ]
+      }
+     }
+    ],
+    "released": false,
+    "release_reason": "",
+    "copper": [
+     {
+      "type": "path",
+      "node": "VOS",
+      "outcome": "not_possible",
+      "reason": "no two pads of the matched parts are on this net",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "separation",
+      "node": "FB",
+      "outcome": "measured",
+      "reason": "the two nets have no tracks on the same layer. the source gives no distance",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "PGND",
+      "outcome": "not_possible",
+      "reason": "no two pads of the matched parts are on this net",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "path",
+      "node": "VIN",
+      "outcome": "not_possible",
+      "reason": "no two pads of the matched parts are on this net",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     },
+     {
+      "type": "pour",
+      "node": "EP",
+      "outcome": "not_given",
+      "reason": "the source gives no outline",
+      "paths": 0,
+      "vias": 0,
+      "length_mm": 0,
+      "measured_mm": null
+     }
+    ]
+   },
+   "new_findings": {},
+   "new_cosmetic": {},
+   "new_open": 0
+  }
+ ],
+ "benchmark": [
+  {
+   "board": "complex_hierarchy",
+   "mode": "place only",
+   "sha256_both": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+   "exit_both": 0,
+   "open_both": 0,
+   "findings_both": 5,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "ecc83-pp",
+   "mode": "place only",
+   "sha256_both": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+   "exit_both": 3,
+   "open_both": 0,
+   "findings_both": 17,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "interf_u",
+   "mode": "place only",
+   "sha256_both": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+   "exit_both": 3,
+   "open_both": 0,
+   "findings_both": 27,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "mode": "place only",
+   "sha256_both": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+   "exit_both": 3,
+   "open_both": 0,
+   "findings_both": 13,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "mode": "place only",
+   "sha256_both": "bd79b0a45a19b9954991a8ba5c8e78a0c9a4a9814a70f4ea0bc0e42bccb94f62",
+   "exit_both": 3,
+   "open_both": 144,
+   "findings_both": 137,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "pic_programmer",
+   "mode": "place only",
+   "sha256_both": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+   "exit_both": 3,
+   "open_both": 0,
+   "findings_both": 5,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "StickHub",
+   "mode": "place only",
+   "sha256_both": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+   "exit_both": 3,
+   "open_both": 0,
+   "findings_both": 94,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "video",
+   "mode": "place only",
+   "sha256_both": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+   "exit_both": 3,
+   "open_both": 0,
+   "findings_both": 28,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "cap_chain",
+   "mode": "one round",
+   "sha256_both": "466d5384a0770b0261ee062036e15a1f7ff0fefe628cdcaecdd20cac6dc9a703",
+   "exit_both": 0,
+   "open_both": 0,
+   "findings_both": 0,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "esp_prog",
+   "mode": "place only",
+   "sha256_both": "0f212bed2d1aa468c6999f4dea85870710f4e18743e38637141b87e0b3db574e",
+   "exit_both": 3,
+   "open_both": 46,
+   "findings_both": 96,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "fb_t2q_fresh",
+   "mode": "place only",
+   "sha256_both": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+   "exit_both": 0,
+   "open_both": 139,
+   "findings_both": 75,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "fb_t2q_human",
+   "mode": "place only",
+   "sha256_both": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+   "exit_both": 0,
+   "open_both": 44,
+   "findings_both": 50,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "fb_t2q_pairs",
+   "mode": "place only",
+   "sha256_both": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+   "exit_both": 0,
+   "open_both": 139,
+   "findings_both": 75,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "fb_t2q_pairs2",
+   "mode": "place only",
+   "sha256_both": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+   "exit_both": 0,
+   "open_both": 139,
+   "findings_both": 75,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "flat_hierarchy",
+   "mode": "place only",
+   "sha256_both": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+   "exit_both": 3,
+   "open_both": 87,
+   "findings_both": 68,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "glasgow_revC",
+   "mode": "place only",
+   "sha256_both": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+   "exit_both": 3,
+   "open_both": 499,
+   "findings_both": 335,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "mode": "place only",
+   "sha256_both": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+   "exit_both": 0,
+   "open_both": 499,
+   "findings_both": 12,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "mode": "place only",
+   "sha256_both": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+   "exit_both": 0,
+   "open_both": 54,
+   "findings_both": 3,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "mode": "place only",
+   "sha256_both": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+   "exit_both": 3,
+   "open_both": 499,
+   "findings_both": 1710,
+   "unmatched_signatures": 6
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "mode": "place only",
+   "sha256_both": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+   "exit_both": 0,
+   "open_both": 4,
+   "findings_both": 0,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "mode": "place only",
+   "sha256_both": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+   "exit_both": 0,
+   "open_both": 2,
+   "findings_both": 6,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "qfn_interior_pads",
+   "mode": "place only",
+   "sha256_both": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+   "exit_both": 0,
+   "open_both": 4,
+   "findings_both": 6,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "mode": "place only",
+   "sha256_both": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+   "exit_both": 0,
+   "open_both": 0,
+   "findings_both": 6,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "mode": "place only",
+   "sha256_both": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+   "exit_both": 3,
+   "open_both": 116,
+   "findings_both": 1158,
+   "unmatched_signatures": 3
+  },
+  {
+   "board": "sonde_u",
+   "mode": "one round",
+   "sha256_both": "3c0e38c9af9ff06e2a6d7a8371e88dd3e9ca9322c9443ca47067f48dc838da9c",
+   "exit_both": 0,
+   "open_both": 0,
+   "findings_both": 64,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "splitflap_driver",
+   "mode": "one round",
+   "sha256_both": "66c023987239a13d6790c1166fccebc2041e63c9d4e9483477a6cd2e7c823b07",
+   "exit_both": 0,
+   "open_both": 0,
+   "findings_both": 77,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "tigard",
+   "mode": "place only",
+   "sha256_both": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+   "exit_both": 3,
+   "open_both": 290,
+   "findings_both": 138,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "ulx3s",
+   "mode": "place only",
+   "sha256_both": "99e43347dd9ce64119f5888aaf1c1ba0470a5167308cd5319ea6e107334b503d",
+   "exit_both": 3,
+   "open_both": 499,
+   "findings_both": 721,
+   "unmatched_signatures": 0
+  },
+  {
+   "board": "watchy",
+   "mode": "place only",
+   "sha256_both": "065ea64f4377cdf338747f3a51183515d4afe89dce648245fc7047bf9d6479bd",
+   "exit_both": 3,
+   "open_both": 190,
+   "findings_both": 305,
+   "unmatched_signatures": 0
+  }
+ ],
+ "default_off": {
+  "placement": {
+   "cap_chain": {
+    "sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+    "report_sha256": "caed4eaa0d745eb94f9f5cf4ced15e1dccf0f9cc8bbef03479ff60cbd5d7b5ba"
+   },
+   "cap_chain.dec": {
+    "sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+    "report_sha256": "5649dbfb997f4130065a32c2234e30f3533d948131c8e6f0bcd58a79d70bb40f"
+   },
+   "esp_prog": {
+    "sha256": "0f212bed2d1aa468c6999f4dea85870710f4e18743e38637141b87e0b3db574e",
+    "report_sha256": "fd76b59ec31f623af7c0800de9bb31d2308418eb66bdcd7f988d7e5251d5d5f1"
+   },
+   "esp_prog.dec": {
+    "sha256": "0f212bed2d1aa468c6999f4dea85870710f4e18743e38637141b87e0b3db574e",
+    "report_sha256": "fd76b59ec31f623af7c0800de9bb31d2308418eb66bdcd7f988d7e5251d5d5f1"
+   },
+   "flat_hierarchy": {
+    "sha256": "1baf695f105af6411198f1394b2241f91e54371674c339992b66b069c45e9d0b",
+    "report_sha256": "be603e3c833cad9762e1b2adb98981aef6a15c45f77e1aa9bbd1d3e93b25287f"
+   },
+   "flat_hierarchy.dec": {
+    "sha256": "0e27bfa1f34e39414146d5c51e7c0160ecc7f525c599e0be50bbc57facaf5d79",
+    "report_sha256": "6e5c8ab9c97b307883346523519bd605058a841f7c9a6489a2e3c8042a5e6fca"
+   },
+   "qfn_interior_pads": {
+    "sha256": "e7dc234985d861dfe6e13cefc016b193123efd80c3833853a87af537d624a76b",
+    "report_sha256": "561cce87374683ad25f973fa977dc51dfcd6bbf6eb77b8a8bf55d30f7ee3aedf"
+   },
+   "qfn_interior_pads.dec": {
+    "sha256": "e7dc234985d861dfe6e13cefc016b193123efd80c3833853a87af537d624a76b",
+    "report_sha256": "7ebc471556049ccb1d5526a8c6f6dc454f1bb7ebd57819493ee82a017456f6ee"
+   },
+   "sonde_u": {
+    "sha256": "65888940493ddace475875ca5c7bcf77b3d1026adf8def1af44b16e070c1110e",
+    "report_sha256": "7bdd58d6d69a2ebba0026b19c3bb0de2b917a8d002b70d21ad17e919605a89e4"
+   },
+   "sonde_u.dec": {
+    "sha256": "266d88f437a61304af1a01c00a553d4f5f04584e300b1077fce8eab17ad9e617",
+    "report_sha256": "0758bbc542ecafeb99afd107f7fb3c51380758442111b18ae73db0e868e636cd"
+   },
+   "splitflap_driver": {
+    "sha256": "9b5143af057a9e7a40ae0260abd2aae4bad0a0cb5b35670770d05f2a520171af",
+    "report_sha256": "330435a1a415c1364b04c36ba430cfeb814a7247b36a7d6ad0ec047255be0c14"
+   },
+   "splitflap_driver.dec": {
+    "sha256": "30878a25ee4d1ef59129af808dd7431505bbf68cf05559dfd0791e07056529cd",
+    "report_sha256": "e5f33bd03e06f020157dc6c552f4b3af4c9429b6c9a7e71e8537bb9adeef77f8"
+   },
+   "tigard": {
+    "sha256": "fdab66eda0a3e4a072390f38a5428724dde3aa287227dfcec34f4e68e3e9d7b4",
+    "report_sha256": "03b0f53d9843d2451bddcf24953e857eff03605cfc73c638b86878e76aa4d940"
+   },
+   "tigard.dec": {
+    "sha256": "d661c02a8ba1a69f0338a5bc8d5b14ba37e522d3776acd34c596ebca1d6dcc3b",
+    "report_sha256": "7e154439fdbc59aeb8336c7f20663fb53966e106e0f01fe15f3049dc0932d559"
+   },
+   "tps54302_front_0": {
+    "sha256": "1cffbca5d78edaa889e3164f70e8310df28a84e1421ec29760e18b0bb8e0ce13",
+    "report_sha256": "ad07fb8b06781176f4bab8b7b94dbb6b198320add8fbadde40cc650076ebc373"
+   },
+   "tps54302_front_0.dec": {
+    "sha256": "64fed1757ef0cbffb62f550d87580ca7d378cae6cc85394e5bd081e83b79fffd",
+    "report_sha256": "1c420131a70ff1e68595f603938233ccc66715bc9bc64e3c9311bd8f427ccdd9"
+   },
+   "tps62162_back_90": {
+    "sha256": "59a2646c810880b42eac73d4c1f4ed920c7a86cd3a84876a3e1d759756b6ba68",
+    "report_sha256": "6ac64276351f0eaeeed42aa71636420c1a8ac287099d249e481845833e9d3be4"
+   },
+   "tps62162_back_90.dec": {
+    "sha256": "b02a0f71a0f716793d074347aa4e66ad728c8a4ad85c7a3ff140e88b6d8eb03b",
+    "report_sha256": "38c1997fc6591d9bd3bfdaf03b2f33ee454d350ac6970d95747ff60a1f5d1a42"
+   },
+   "watchy": {
+    "sha256": "065ea64f4377cdf338747f3a51183515d4afe89dce648245fc7047bf9d6479bd",
+    "report_sha256": "b73d8c4cb59b7968698c7dff8a7df58681e62540a18e68bd3c6c4e9ccd9ba059"
+   },
+   "watchy.dec": {
+    "sha256": "065ea64f4377cdf338747f3a51183515d4afe89dce648245fc7047bf9d6479bd",
+    "report_sha256": "b73d8c4cb59b7968698c7dff8a7df58681e62540a18e68bd3c6c4e9ccd9ba059"
+   }
+  },
+  "closed_loop": {
+   "cap_chain": {
+    "sha256": "466d5384a0770b0261ee062036e15a1f7ff0fefe628cdcaecdd20cac6dc9a703",
+    "report_sha256": "f771a4d0e8717792691af3b5a5c930174a28b0d0db4b49e4f7560aef3ab6ce61"
+   },
+   "esp_prog": {
+    "sha256": "2f425e478eda1a177decae1abeb01e15d90d2164cbaad6682a68cec2e38e95ce",
+    "report_sha256": "a4043f1ead44f4b12882dd0c34c8779f4c935b0fc1b44f23a1df21a04dc156ab"
+   },
+   "sonde_u": {
+    "sha256": "3c0e38c9af9ff06e2a6d7a8371e88dd3e9ca9322c9443ca47067f48dc838da9c",
+    "report_sha256": "cae0986d8642e118dbf01a68dd71658351fed70ecf608a534b837bc6e45314de"
+   },
+   "splitflap_driver": {
+    "sha256": "66c023987239a13d6790c1166fccebc2041e63c9d4e9483477a6cd2e7c823b07",
+    "report_sha256": "00c57cb133a4033022cc0f1132dcae24bec1f6c18a3b554cd9be1a796bc0089f"
+   },
+   "tlv75533_back_0": {
+    "sha256": "f6214166dba81e28c2da102c014049de33bba83db3d30f9367c5e4071b0b80ef",
+    "report_sha256": "e4068b250e52ab4f6f1e021bee90725ab936cba2545ac06d580037273769a6bc"
+   },
+   "tlv75533_front_0": {
+    "sha256": "04d4e70dda28462dff1e0198fdcc19180814827434fdaba98ca0ec5f82f4d978",
+    "report_sha256": "8cb5fe12a02c48110fdadd6bbf650464783d1453b1426325efeef46a339f66e6"
+   },
+   "tps54302_back_0": {
+    "sha256": "032c84a5cbfea9bda48d017abd6d8028f75198511a1592add80e21be4f0949b4",
+    "report_sha256": "5227f30d4ce5ee1147bdf0a0f080d044e501b70aa4bbc77595c969610ac317cd"
+   },
+   "tps54302_front_0": {
+    "sha256": "595e6eea48c5d4cdc84a255968b300ff7223830cc69e287e3777366770dbd3e0",
+    "report_sha256": "01637604633b17989c74fe7628c20cc4f5471a89028faa092696c2d82bf2ffac"
+   },
+   "tps62162_back_0": {
+    "sha256": "a2637406f19f115459b25273eda27e529092f3ae9b37c14890dbd70f6dcdec07",
+    "report_sha256": "61574915d31be2573c5611c9ece690d59e3484aaf272d742a0756e4856843bf9"
+   },
+   "tps62162_front_0": {
+    "sha256": "da83ff3214ffb8241792f1d3d156722ea8745b1292afbde2bcbb0cf3980feca1",
+    "report_sha256": "1f102641ee072185a374f54c8efa2bead7197bafa433619a77d2a27a97078e5c"
+   }
+  },
+  "dsn": {
+   "alternate": {
+    "sha256": "3e1b2e908a273b68cd341cadcbc6d33debeaf5ee9544c9cde066d962228777f1"
+   },
+   "cost": {
+    "sha256": "4075755673a93319e17b7c316b976812ffb1214c3cac957f188bb0a2ed6a6030"
+   },
+   "jetson-j2": {
+    "sha256": "cad4b36ec7eeabf5623d0bfe2c9d9550f7714dccf1378c0ff06d477f4a36f16e"
+   },
+   "kintex-vdc": {
+    "sha256": "2f0496579798ffd99b98b0d412ce5c16197b11d8cbc45617b7b07d749a00d297"
+   },
+   "lpddr4-j1": {
+    "sha256": "f0a898c18a10e26b8ffca7b77a57150bfdf6be48a250f04ecd78dc1a97b387cc"
+   },
+   "polarfire-y5": {
+    "sha256": "5bf1a0481ad92d6efe355f9424978f83db3f1c6b380ee54df7e1748b08c3353d"
+   },
+   "rejected-seed": {
+    "sha256": "5c4bc8d328513c1f652a5257f5c725bd3b081130f651ed8704175ba393d3bf74"
+   }
+  }
+ },
+ "rejected_trial": {
+  "router_commit": "8e35e755",
+  "board": "glasgow_revC",
+  "control": {
+   "same_for_1_and_4_threads": true,
+   "sha256": "3353f04233bf3dbac36e02a43f4f99889c9d73f1633e2edbc661e78698bf5dfd",
+   "report_sha256": "4508cbb91d3a7812c25fd118e9ee1dcc9b5470055f4cf14983b60e1c45c61caf",
+   "exit": [
+    3
+   ],
+   "routed": [
+    825,
+    879
+   ],
+   "kicad": "10.0.9",
+   "open": 56,
+   "findings": {
+    "error:clearance": 3,
+    "error:copper_edge_clearance": 5,
+    "error:courtyards_overlap": 68,
+    "error:solder_mask_bridge": 2,
+    "warning:lib_footprint_issues": 73,
+    "warning:lib_footprint_mismatch": 178,
+    "warning:silk_edge_clearance": 6,
+    "warning:silk_over_copper": 4,
+    "warning:track_dangling": 2
+   }
+  },
+  "layout": {
+   "same_for_1_and_4_threads": true,
+   "sha256": "99ca741b7c7c97d741e9ecfc3d7e4da38a4fabd09c589abc62a7c2f50be0495d",
+   "report_sha256": "aa07ca12f985129ab15ac81920219be77cd22f20c2b8d2533f26f3c5315810a6",
+   "exit": [
+    3
+   ],
+   "routed": [
+    812,
+    879
+   ],
+   "kicad": "10.0.9",
+   "open": 68,
+   "findings": {
+    "error:clearance": 1,
+    "error:copper_edge_clearance": 5,
+    "error:courtyards_overlap": 68,
+    "warning:lib_footprint_issues": 73,
+    "warning:lib_footprint_mismatch": 178,
+    "warning:silk_edge_clearance": 6,
+    "warning:silk_over_copper": 4,
+    "warning:track_dangling": 1
+   },
+   "ics": [
+    {
+     "ref": "U8",
+     "state": "matched",
+     "template": "TLV75533PDRVR",
+     "parts": {
+      "input_capacitor": "C26",
+      "output_capacitor": "C28"
+     },
+     "distances_mm": {
+      "input_capacitor": [
+       1.646,
+       1.706
+      ],
+      "output_capacitor": [
+       1.805,
+       1.805
+      ]
+     }
+    }
+   ],
+   "released": false,
+   "copper": [
+    {
+     "type": "pour",
+     "node": "",
+     "outcome": "not_given",
+     "reason": "the source gives no outline",
+     "paths": 0,
+     "vias": 0,
+     "length_mm": 0,
+     "measured_mm": null
+    },
+    {
+     "type": "thermal_vias",
+     "node": "GND",
+     "outcome": "not_possible",
+     "reason": "the net has no pour on a different layer at the via positions",
+     "paths": 0,
+     "vias": 0,
+     "length_mm": 0,
+     "measured_mm": null
+    }
+   ]
+  },
+  "new_findings": {},
+  "new_cosmetic": {},
+  "new_open": 12
+ }
+}

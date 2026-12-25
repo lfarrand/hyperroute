@@ -71,11 +71,19 @@ def new_violations_by_place(report, baseline_report, tol_mm=0.002):
     def load(path):
         with open(path) as f:
             return json.load(f).get("violations", [])
-    base = [(v["type"], _violation_items(v)) for v in load(baseline_report)]
+    unmatched = unmatched_by_place(load(report), load(baseline_report), tol_mm, match_severity=False)
+    return [kr.violation_signature(v) + " " + "; ".join(i[0] for i in _violation_items(v)) for v in unmatched]
+
+
+def unmatched_by_place(violations, baseline, tol_mm=0.002, *, match_severity):
+    """Yield unmatched KiCad records, optionally requiring equal severity at the same place."""
+    def key(v):
+        return (v["type"], v["severity"]) if match_severity else v["type"]
+
+    base = [(key(v), _violation_items(v)) for v in baseline]
     used = [False] * len(base)
-    new = []
-    for v in load(report):
-        t, items = v["type"], _violation_items(v)
+    for v in violations:
+        t, items = key(v), _violation_items(v)
         for j, (bt, bitems) in enumerate(base):
             if used[j] or bt != t or len(bitems) != len(items):
                 continue
@@ -84,8 +92,7 @@ def new_violations_by_place(report, baseline_report, tol_mm=0.002):
                 used[j] = True
                 break
         else:
-            new.append(kr.violation_signature(v) + " " + "; ".join(i[0] for i in items))
-    return new
+            yield v
 
 
 def board_copper(path, reader=None):

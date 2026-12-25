@@ -905,6 +905,95 @@ If `met` is false, `reason` tells you why. `skipped` gives each capacitor withou
 If `released` is true, the placer did not use this rule. It does this if some parts have no legal position with the rule,
 and a second try without the rule gives more parts a legal position.
 
+### Place the parts as the datasheet of an IC suggests
+
+Many datasheets show an example layout. HyperRoute can read it, find the same circuit on your board, and place and route
+the parts of that circuit in the same way. This is off by default.
+
+First, write the part numbers in `queries.json`, for example `[{"mpn":"TPS62162DSGR"}]`. Then make a file of layout templates from the datasheets.
+The PDF reader needs the optional pypdf package.
+
+```text
+python tools/part_data_fetch.py --offline --datasheet-dir sheets --queries queries.json --layout-cache layouts.json
+```
+
+Put each PDF in the folder with the part number as its name, as in [Read local data sheets](#read-local-data-sheets).
+Add `--cache parts.json` if you also want the ratings of each part. The layout cache can be used on its own.
+A template that is in the file does not need the PDF again. To get a PDF from the internet, give a folder for it:
+
+```text
+python tools/part_data_fetch.py --queries queries.json --fetch-datasheets sheets --layout-cache layouts.json
+```
+
+This sends only the part number to the part data services, and then downloads the PDF. It does not send the name of the board, a net or a path.
+You cannot use it with `--offline`. Examine the license of a datasheet before you give the PDF or the template file to other persons.
+
+Then use the file with `--place` or `--floorplan`:
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --place missing --layout-templates layouts.json --pcb-out placed.kicad_pcb --place-report report.json
+```
+
+**What a template contains.** Each template has the part number, the package, the pins, the supporting parts and the copper rules.
+Each fact has a citation with the page, the section or the figure, and the text. If the datasheet does not give a dimension,
+the value is `null`, and `unknown` names it. The tool does not measure a figure.
+
+- Most datasheets give no dimensions. A template then says which pins each part must be near, and the figure gives only a direction.
+- Look at the example in the datasheet. You can add `position_mm`, `angle_deg`, `max_distance_mm`, `width_mm` or `polygon_mm` that you know,
+  and set `provider` to `user` or `reviewed` to `true`. The tool does not write over such a template.
+- Positions are in mm, with y up, as you see the IC on the front of the board. `position_mm` of a part is the center of its pads.
+  `angle_deg` is the direction from the pad of the first terminal to the pad of the second one. A template with a position must also have the position of two pins or more.
+
+**How HyperRoute finds the circuit.** The part number or the value of the footprint must agree with the template. A shorter number such as `TPS62162DSG` also agrees.
+Then the pad numbers must agree, and most pin names of the schematic. The supporting parts come from the nets that they join.
+A reference such as `C7` tells only that the part is a capacitor.
+A shared ground cannot identify an output rail. If the inductor is missing, a resistor from the feedback pin can identify the rail.
+If the rail remains unknown or the resistors point to different rails, the output capacitor gets no target and the output net gets no copper.
+If two parts join the same nets, the part on the same schematic sheet is first, then the nearest fixed part, then the lower number. `alternatives` gives the number of other parts.
+
+**What the placer does.** It places the IC first and then its parts, before the other parts of the board. If the template has a position, it tries that pose first, and an IC that can move goes to
+a pose with space for all the positions. If a pose is not legal, the part goes to the nearest legal pose. A fixed part does not move. The board edge, the keepouts and
+the [gap rules](#set-the-gap-between-the-parts) apply. An IC on the back gives a mirrored layout. A part stays on its side of the board, so put it on the side of the IC first.
+
+**What the router does.** The closed loop first routes the board as usual. Then it makes the paths, the thermal vias, the pours and the keepouts of the template, holds them, and routes the board again.
+It rejects copper if the internal checks find a new violation or a lost connection. If the result still has
+open connections, the loop also tries the original placement and routing options without templates. This can
+add a full routing pass. It returns the control if that routes more of the same number of connections and has
+no more placement or verifier violations. Run KiCad DRC on the result. `--place-only` makes no copper.
+
+- When the layout has placement targets, the router also applies the local clearance on each pad, including pads without a net.
+- If the datasheet gives no width, drill or pitch, HyperRoute uses the board rules. `chosen_by_hyperroute` names each such value.
+- A thermal via needs a zone of its net on a different layer. HyperRoute adds no via that goes to nothing.
+- A pour or a keepout needs an outline. Without one, the result is `not_given`.
+- A Kelvin path joins the feedback point to the output capacitor. The router can still join other copper of the net to it.
+- A distance between two nets is measured and not enforced. A keepout for parts is also only measured.
+
+**The report.** `--place-only` writes `datasheet_layout` at the top level, and the closed loop writes it for each round.
+If the placer stops before it places a part, for example because two parts have the same reference, `stopped` gives the reason and no layout is used.
+
+| Key | Meaning |
+|-----|---------|
+| `ics[].state` | `matched`, `partial`, `ambiguous` (more than one template agrees) or `pin_mismatch`. `reason` gives the cause. |
+| `ics[].template` | The part number, the document, its revision, its SHA-256, the figure and the unknown values. |
+| `ics[].parts[]` | Each part of the example with `ref`, or with the reason that no part agrees. |
+| `placement.basis` | `position` if the source gives a position, or `relative`. |
+| `placement.deviation_mm`, `turn_error_deg` | The difference from the position and the angle of the source. |
+| `placement.distances` | The distance between the centers of the pads for each net. |
+| `placement.met` | `true` or `false`, or `null` if the source gives nothing to measure. |
+| `placement.constraints` | What prevents the position: a fixed part, the board edge, a keepout or a gap rule. |
+| `released` | `true` if the control gave more parts legal positions or routed more connections. |
+| `release_reason` | For a rejected routing trial, the two routed counts. The reported layout distances describe that trial. The output board and the ordinary routing counts describe the control. |
+
+`datasheet_copper` gives each copper rule with `outcome`: `kept`, `rejected`, `not_possible`, `not_given` or `measured`.
+
+For `thermal_vias`, use an integer from 1 to 400 for `count`. In the report, `requested_vias` gives that count,
+or the number of explicit positions if the count is absent. It is `null` if the source gives neither.
+`vias` counts only the vias the router kept. A legal partial array can have outcome `kept` with a reason for the shortfall.
+Each entry in `omitted_vias` gives the original `position_mm` and the reason for omitting it.
+If the router rejects the trial, it restores the control and reports zero vias and all omitted positions.
+
+An example layout is not a proof that your circuit is correct. Compare the result with the datasheet.
+
 ### Check each floorplan rule on a placed board
 
 ```bash

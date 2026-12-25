@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "kr/decoupling_placement.hpp"
+#include "kr/layout_match.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/thermal_validation.hpp"
 #include "kr/via_spans.hpp"
@@ -1204,7 +1205,7 @@ static Board build_native_board(
     double default_clearance_um,
     double default_via_diameter_um,
     double default_via_drill_um,
-    bool verify_import) {
+    bool verify_import, bool layout_clearances = false) {
     const ResolvedBoardDesignRules br = resolve_board_design_rules(
         rules, default_width_um, default_clearance_um, default_via_diameter_um, default_via_drill_um);
 
@@ -1370,8 +1371,8 @@ static Board build_native_board(
 
     for (std::size_t fi : fp_order) {
         const auto& fp = pcb.footprints[fi];
-        const auto nodes = verify_import ? pcb.root.items.at(fp.top_level_index).find_all("pad")
-                                         : std::vector<const KiCadSExpr*>{};
+        const auto nodes = verify_import || layout_clearances
+            ? pcb.root.items.at(fp.top_level_index).find_all("pad") : std::vector<const KiCadSExpr*>{};
         for (std::size_t i = 0; i < fp.pads.size(); ++i) {
             const auto& kpad = fp.pads[i];
             if (kpad.pad_type == "np_thru_hole") {
@@ -1405,6 +1406,17 @@ static Board build_native_board(
             }
             if (pad.copper.empty()) continue;
 
+            // The new placement can change routes even far from the IC. Keep local pad
+            // clearance floors there too, including on fiducials without a net.
+            if (layout_clearances) {
+                const auto* clearance = nodes.at(i)->find("clearance");
+                if (clearance && clearance->size() == 2) {
+                    const double floor_um = clearance->number_at(1) * 1000.0;
+                    if (floor_um > 0.0) {
+                        board.pad_clearances.push_back({kpad.uuid, pad.net, floor_um, pad.copper, {}});
+                    }
+                }
+            }
             const int pad_idx = static_cast<int>(board.pads.size());
             board.pads.push_back(std::move(pad));
             if (pad.net >= 0) {
@@ -1672,7 +1684,8 @@ std::string write_placed_routed_kicad_pcb(
     const Board& routed_board,
     const RouteResult& route_result,
     bool replace_existing_copper,
-    std::vector<std::string>* errors) {
+    std::vector<std::string>* errors,
+    const std::vector<PlannedPlaneZone>& extra_zones) {
     std::string placed_text = initial_pcb.raw_text;
     if (!moves.empty()) {
         const PlacementWriteResult pwr = apply_placement_moves_to_pcb_text(initial_pcb.raw_text, moves);
@@ -1744,6 +1757,12 @@ std::string write_placed_routed_kicad_pcb(
 
     for (std::size_t zi = 0; zi < route_result.power_planes.zones.size(); ++zi) {
         KiCadZone kz = planned_zone_to_kicad(route_result.power_planes.zones[zi], zi);
+        if (const KiCadNet* knet = placed_pcb.find_net(kz.net_name)) kz.net_id = knet->id;
+        edits.add_zones.push_back(std::move(kz));
+    }
+
+    for (std::size_t zi = 0; zi < extra_zones.size(); ++zi) {
+        KiCadZone kz = planned_zone_to_kicad(extra_zones[zi], route_result.power_planes.zones.size() + zi);
         if (const KiCadNet* knet = placed_pcb.find_net(kz.net_name)) kz.net_id = knet->id;
         edits.add_zones.push_back(std::move(kz));
     }
@@ -2444,6 +2463,18 @@ void add_decoupling_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& 
     }
 }
 
+void add_layout_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& options, const KiCadPcb& pcb,
+                     const PlacementBoard& placement, const PlacerBoard& board) {
+    if (!options.layout_templates || options.placement_mode == PlacementMode::Off) return;
+    floorplan.layout = build_layout_plan(board, layout_part_facts(pcb, placement), *options.layout_templates);
+    // The datasheet gives the position of these capacitors. The general rule must not move them.
+    DecouplingPlan& decoupling = floorplan.decoupling;
+    for (const LayoutTarget& target : floorplan.layout.targets) {
+        const auto erased = std::erase_if(decoupling.rules, [&](const DecouplingRule& r) { return r.cap_ref == target.part_ref; });
+        if (erased) decoupling.skipped.push_back({target.part_ref, "the datasheet layout of " + target.ic_ref + " has the capacitor"});
+    }
+}
+
 }  // namespace
 
 FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
@@ -2501,6 +2532,7 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
     add_decoupling_plan(base_floorplan, options, initial_placer_board, data.decoupling, br);
+    add_layout_plan(base_floorplan, options, pcb, initial_placement, initial_placer_board);
 
     if (initial_placer_board.has_valid_outline()) {
         const Box ob = initial_placer_board.outline_bbox();
@@ -2698,6 +2730,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
     add_decoupling_plan(base_floorplan, options, initial_placer_board, data.decoupling, br);
+    add_layout_plan(base_floorplan, options, pcb, initial_placement, initial_placer_board);
     // Keep placed pads safely inside the router's & KiCad's copper-to-edge clearance when the
     // board outline has room for it.
     if (initial_placer_board.has_valid_outline()) {
@@ -2824,6 +2857,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                    current_placer_board, tpr.report.placer_report);
             }
             rec.decoupling = tpr.report.placer_report.decoupling;
+            rec.layout = tpr.report.placer_report.layout;
+            // The thermal step can refuse the board before the placer has it.
+            if (round_fp.layout.enabled && !rec.layout) {
+                rec.layout = LayoutPlacementReport{false, tpr.report.error, round_fp.layout.matches, {}};
+            }
             current_moves = extract_placement_moves(initial_placement, current_placer_board);
 
             // Apply moves losslessly to KiCadPcb and re-extract PlacementBoard so pad shapes
@@ -2872,10 +2910,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         rec.hpwl_mm = compute_weighted_hpwl(current_placer_board) / 1000.0;
 
         // --- Stage (b): Build Router Board, apply current/copper-weight widths, & Route ---
-        Board router_board = build_router_board_from_kicad_pcb(
+        const bool layout_clearances = !base_floorplan.layout.targets.empty() && rec.layout && rec.layout->stopped.empty();
+        Board router_board = build_native_board(
             current_pcb, current_placement, rules_ptr,
             options.default_width_um, options.default_clearance_um,
-            options.default_via_diameter_um, options.default_via_drill_um);
+            options.default_via_diameter_um, options.default_via_drill_um, false, layout_clearances);
 
         for (std::size_t ni = 0; ni < router_board.nets.size(); ++ni) {
             Net& bn = router_board.nets[ni];
@@ -2956,6 +2995,25 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             hooks.keep = [&] { pvr = trial_pvr; };
             rec.bypass_trials =
                 run_bypass_trials(router_board, route_opt, options.decoupling_loops, route_res, hooks);
+        }
+        res.layout_zones.clear();
+        // A finding of the placement does not matter here: each trial must be as good as the control.
+        if (!base_floorplan.layout.matches.empty() && !(rec.layout && !rec.layout->stopped.empty())) {
+            RouterOptions trial_opt = route_opt;
+            trial_opt.live = false;
+            trial_opt.live_view = nullptr;
+            if (router_board.fixed_wires.empty() && router_board.fixed_vias.empty()) trial_opt.incremental = -1;
+            ParallelViaEscalationResult trial_pvr;
+            LayoutCopperHooks hooks;
+            hooks.route = [&](const Board& trial_board, const BypassCopper& held, RouteResult& out) {
+                out = route_board(detail::board_with_held(trial_board, held), trial_opt);
+                auto error = detail::adopt_held(trial_board, held, out);
+                if (error.empty()) trial_pvr = stitch(out);
+                return error;
+            };
+            hooks.keep = [&] { pvr = trial_pvr; };
+            rec.layout_copper = run_layout_copper(router_board, route_opt, base_floorplan.layout, current_placer_board,
+                                                  zone_pours(current_pcb, router_board), route_res, hooks, res.layout_zones);
         }
         rec.parallel_vias_added = pvr.vias_added;
         rec.via_stitched_nets = pvr.stitched_nets;
@@ -3345,7 +3403,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         std::vector<std::string> write_errors;
         res.final_pcb_text = write_placed_routed_kicad_pcb(
             pcb, current_moves, res.final_router_board, res.final_route_result,
-            options.replace_existing_copper, &write_errors);
+            options.replace_existing_copper, &write_errors, res.layout_zones);
         if (!write_errors.empty() && res.error.empty()) {
             res.error = write_errors.front();
         }
@@ -3355,6 +3413,31 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         }
     }
 
+    // Copper trials compare routes at the same placement. Moving the parts can itself
+    // lose connections. Only an incomplete route needs a second run without the targets.
+    if (options.layout_templates && !base_floorplan.layout.targets.empty() && !res.rounds.empty() &&
+        res.error.empty() && !res.final_route_result.stopped_early) {
+        auto& last = res.rounds.back();
+        if (last.layout && last.layout->stopped.empty() && last.connections_routed < last.connections) {
+            auto plain = options;
+            plain.layout_templates.reset();
+            auto control = run_place_route_verify_loop(pcb, plain);
+            if (!control.rounds.empty() && control.error.empty() && !control.final_route_result.stopped_early) {
+                auto& ordinary = control.rounds.back();
+                if (ordinary.connections == last.connections && ordinary.connections_routed > last.connections_routed &&
+                    ordinary.verifier_violations <= last.verifier_violations &&
+                    ordinary.placement_violations <= last.placement_violations) {
+                    // Keep the measurements of the rejected placement in the report. The
+                    // returned board, route, checks and thermal results all belong to the control.
+                    ordinary.layout = std::move(last.layout);
+                    ordinary.layout->released = true;
+                    ordinary.layout->release_reason = "the layout trial routed " + std::to_string(last.connections_routed) +
+                        " connections and the control routed " + std::to_string(ordinary.connections_routed);
+                    return control;
+                }
+            }
+        }
+    }
     return res;
 }
 
@@ -3487,6 +3570,8 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         os << "\"placement_ran\":" << (r.placement_ran ? "true" : "false") << ",";
         os << "\"connectors\":" << connector_placements_json(r.connectors) << ",";
         if (r.decoupling) os << "\"decoupling\":" << r.decoupling->to_json() << ",";
+        if (r.layout) os << "\"datasheet_layout\":" << r.layout->to_json() << ",";
+        if (r.layout_copper) os << "\"datasheet_copper\":" << r.layout_copper->to_json() << ",";
         os << "\"placement_legal\":" << (r.placement_legal ? "true" : "false") << ",";
         os << "\"placement_violations\":" << r.placement_violations << ",";
         os << "\"hpwl_mm\":" << fmt_num(r.hpwl_mm, 4) << ",";

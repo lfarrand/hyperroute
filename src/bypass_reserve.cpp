@@ -247,6 +247,34 @@ std::string detail::adopt_held(const Board& board, const BypassCopper& held, Rou
     return {};
 }
 
+std::string detail::trial_fault(const Board& board, const Board& trial_board, const RouterOptions& opt,
+                                const RouteResult& best, const RouteResult& trial,
+                                const std::vector<Violation>& violations, const std::vector<int>& groups) {
+    if (trial.stopped_early) return "The trial stopped early";
+    auto lost_lock = [](const auto& items, const auto& was, const auto& now) {
+        for (std::size_t i = 0; i < items.size() && i < now.size(); ++i)
+            if (items[i].locked && now[i] && !(i < was.size() && was[i])) return true;
+        return false;
+    };
+    if (lost_lock(board.fixed_wires, best.fixed_wire_removed, trial.fixed_wire_removed) ||
+        lost_lock(board.fixed_vias, best.fixed_via_removed, trial.fixed_via_removed))
+        return "The trial changed locked copper";
+    std::vector<Violation> now;
+    compute_stage_metrics(trial_board, trial, opt, &now);
+    if (const int added = detail::count_new_violations(violations, now); added > 0)
+        return "The trial adds " + std::to_string(added) + " violation(s)";
+    // Equal counts can hide a different open pad. Compare the pads themselves.
+    const auto joined = detail::joined_pad_groups(trial_board, trial);
+    std::map<int, std::size_t> first;
+    for (std::size_t p = 0; p < groups.size(); ++p) {
+        if (groups[p] < 0) continue;
+        const auto [it, added] = first.emplace(groups[p], p);
+        if (!added && joined[p] != joined[it->second])
+            return "The trial loses the connection of " + board.pads[p].ref + "-" + board.pads[p].pin;
+    }
+    return {};
+}
+
 std::vector<BypassTrial> run_bypass_trials(const Board& board, const RouterOptions& opt,
                                            const std::vector<DecouplingLoopSpec>& loops, RouteResult& best,
                                            const BypassHooks& hooks) {
@@ -262,28 +290,7 @@ std::vector<BypassTrial> run_bypass_trials(const Board& board, const RouterOptio
     // Give the cause if the trial is worse than the best result in any respect.
     auto fault = [&](const RouteResult& trial, std::size_t loop,
                      std::vector<DecouplingLoopResult>& after) -> std::string {
-        if (trial.stopped_early) return "The trial stopped early";
-        auto lost_lock = [](const auto& items, const auto& was, const auto& now) {
-            for (std::size_t i = 0; i < items.size() && i < now.size(); ++i)
-                if (items[i].locked && now[i] && !(i < was.size() && was[i])) return true;
-            return false;
-        };
-        if (lost_lock(board.fixed_wires, best.fixed_wire_removed, trial.fixed_wire_removed) ||
-            lost_lock(board.fixed_vias, best.fixed_via_removed, trial.fixed_via_removed))
-            return "The trial changed locked copper";
-        std::vector<Violation> now;
-        compute_stage_metrics(board, trial, opt, &now);
-        if (const int added = detail::count_new_violations(violations, now); added > 0)
-            return "The trial adds " + std::to_string(added) + " violation(s)";
-        // Equal counts can hide a different open pad. Compare the pads themselves.
-        const auto joined = detail::joined_pad_groups(board, trial);
-        std::map<int, std::size_t> first;
-        for (std::size_t p = 0; p < groups.size(); ++p) {
-            if (groups[p] < 0) continue;
-            const auto [it, added] = first.emplace(groups[p], p);
-            if (!added && joined[p] != joined[it->second])
-                return "The trial loses the connection of " + board.pads[p].ref + "-" + board.pads[p].pin;
-        }
+        if (auto cause = detail::trial_fault(board, board, opt, best, trial, violations, groups); !cause.empty()) return cause;
         after = measure(trial);
         if (!after[loop].passed) return "The loop misses the limit after routing: " + after[loop].reason;
         for (std::size_t i = 0; i < loops.size(); ++i)
