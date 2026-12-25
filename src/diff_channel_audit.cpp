@@ -1817,7 +1817,11 @@ void write_channel_report_body(std::ostringstream& o, const DiffChannelAuditRepo
         if (wi > 0) o << ",";
         o << json_escape(rep.warnings[wi]);
     }
-    o << "]\n";
+    o << "]";
+    if (rep.zone_fill_check.zones_checked > 0) {
+        o << ",\n" << i1 << "\"zone_fill_check\": " << rep.zone_fill_check.to_json();
+    }
+    o << "\n";
     o << indent << "}";
 }
 
@@ -1832,6 +1836,10 @@ DiffChannelAuditReport inspect_diff_channel(const KiCadPcb& pcb,
     rep.read_only = true;
     rep.channel_name = spec.name;
     rep.net_class = spec.net_class;
+    rep.zone_fill_check = check_zone_fills(pcb);
+    if (rep.zone_fill_check.has_stale_fills()) {
+        rep.warnings.push_back(rep.zone_fill_check.refusal_message());
+    }
 
     if (spec.legs.empty()) {
         rep.overall_status = CheckStatus::Unavailable;

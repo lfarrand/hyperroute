@@ -2573,6 +2573,21 @@ For an unknown field, the reader suggests a name if only one field differs by on
 In this case, `--report` gives a JSON error with code `input.invalid`.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
 
+### Saved zone fill check
+
+Before the solver starts, `--dc-cases` checks the saved zone fills of the case net and any active return net with exact integer geometry.
+
+- **Old fill:** If a saved fill touches or overlaps a track, arc, via, pad, or zone fill of another net on the same layer, the command refuses the case (exit code 4). The error names the zone, the layer, and the conflicting object, and tells you to refill all zones in KiCad and save the board. Same-net copper, keepouts, net-tie pad groups, and other-net copper at clearance pass.
+- **Missing fill:** A zone can correctly have no copper on one of its layers. If a non-keepout zone on the case net has no saved fill on a copper layer, the command writes a warning naming the zone and layer. If the solver then reports "no copper path", the error also names each unfilled zone and layer.
+- **JSON output:** Every case includes a `zone_fill_check` object with `status` (`"ok"`, `"warning"`, or `"stale"`), `zones_checked`, `fills_checked`, `nets_checked`, `warnings`, `missing_fills`, `stale_fills`, and `limitation`.
+- **Limit of the check:** The check detects only missing fills and saved fills that touch or overlap copper of another net. It cannot detect a fill that is too small, retracted, or missing copper after a removed obstacle, or a change to zone clearance or thermal settings. Refill all zones in KiCad after any board edit.
+
+Other commands that calculate from saved zone fills also run or record this check:
+
+- `--audit-board` (including `V_min` sign-off, hygiene pour-section checks, SI reference planes, antipad slivers, fabrication spacing, gate loops, protection checks, sense taps, power-stage pours, `--commutation-loops`, and `--insulation-domains`): writes `zone_fill_check` in `--audit-json` when the board has copper zones, refuses `V_min` sign-off cases with stale fills, and adds missing-fill details to `V_min` "no copper path" failures.
+- `--inspect-diff-pair` and `--inspect-channel`: write `zone_fill_check` in JSON when the board has copper zones and add a warning if any saved fill is stale.
+- `--preflight` already reports missing fills per layer. `--tune-diff-pair`, `--match-lengths`, `--add-teardrops`, and `--verify-against-input` do not compute electrical results from saved fills; refill zones in KiCad after any edit.
+
 ### Current in each via barrel
 
 Each case has a `via_currents` list. The first entry is for the case net. A case with a return net has a second entry.

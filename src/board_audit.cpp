@@ -6107,6 +6107,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
                                  : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
     report.zone_signature = compute_board_zone_signature(pcb);
     report.copper_density = audit_copper_density(pcb, options.density_profile, options.density_fills_stale);
+    report.zone_fill_check = check_zone_fills(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (!options.insulation.empty()) report.insulation = audit_insulation(pcb, options.insulation);
     if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
@@ -6122,8 +6123,27 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
             part_vmin = resolve_part_vmin_map(pcb, *options.vmin_part_cache);
         }
         for (const auto& vc : options.vmin_signoff_cases) {
-            report.vmin_signoff.push_back(evaluate_vmin_signoff_case(
-                dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
+            std::vector<std::string> case_nets{vc.net};
+            if (vc.include_return_drop && !vc.return_net.empty()) {
+                case_nets.push_back(vc.return_net);
+            }
+            const auto zcheck = check_zone_fills(pcb, case_nets);
+            if (zcheck.has_stale_fills()) {
+                VminCaseSignoffResult refused;
+                refused.ok = false;
+                refused.name = vc.name;
+                refused.net = vc.net;
+                refused.error = zcheck.refusal_message();
+                report.vmin_signoff.push_back(std::move(refused));
+                continue;
+            }
+            auto vres = evaluate_vmin_signoff_case(
+                dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr);
+            if (!vres.ok && zcheck.has_warnings() &&
+                vres.error.find("no copper path") != std::string::npos) {
+                vres.error += "; " + zcheck.missing_fill_message();
+            }
+            report.vmin_signoff.push_back(std::move(vres));
         }
     }
     if (options.passive_ratings) {
@@ -6754,6 +6774,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     if (!report.zone_signature.zones.empty())
         o << "  \"zone_signature\": " << report.zone_signature.to_json() << ",\n";
+    if (report.zone_fill_check.zones_checked > 0)
+        o << "  \"zone_fill_check\": " << report.zone_fill_check.to_json() << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";

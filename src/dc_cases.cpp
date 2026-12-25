@@ -18,6 +18,7 @@
 #include "kr/thermal_dc.hpp"
 #include "kr/via_current.hpp"
 #include "kr/vmin_signoff.hpp"
+#include "kr/zone_fill_check.hpp"
 #include "name_hint.hpp"
 #include "strict_json.hpp"
 
@@ -483,6 +484,7 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
                  const Limits& limits, std::string_view name,
                  const VminCaseSignoffResult* vmin,
                  const std::vector<ViaCurrentReport>& via_currents,
+                 const ZoneFillCheckReport& zone_fill_check,
                  std::ostream& json, std::ostream* html) {
     const auto& dc = result.dc_results.at(0);
     const auto& grid = result.assumptions;
@@ -564,11 +566,15 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     if (vmin != nullptr) {
         json << ",\"vmin_signoff\":" << format_vmin_signoff_json(*vmin);
     }
+    json << ",\"zone_fill_check\":" << zone_fill_check.to_json();
     json << '}';
     if (!html) return;
     *html << "<section><h2>" << escape(name) << " · " << escape(dc.net) << "</h2><p>"
-          << dc.delta_v_v * 1000 << " mV drop · " << dc.total_joule_w << " W loss</p>"
-          << "<p>Peak " << maximum << " A/mm on " << escape(layer) << " at (" << x << ", " << y
+          << dc.delta_v_v * 1000 << " mV drop · " << dc.total_joule_w << " W loss</p>";
+    for (const auto& warning : zone_fill_check.warning_messages()) {
+        *html << "<p><strong>Zone fill warning:</strong> " << escape(warning) << "</p>";
+    }
+    *html << "<p>Peak " << maximum << " A/mm on " << escape(layer) << " at (" << x << ", " << y
           << ") µm · " << result.max_temp_c << " C on " << escape(hot) << " at ("
           << result.hottest_pos_um.x << ", " << result.hottest_pos_um.y << ") µm<br>"
           << grid.dx_um << " × " << grid.dy_um << " µm · " << label << "</p>";
@@ -621,7 +627,8 @@ DcCaseReports simulate_dc_cases(
     const ThermalDcBoard& board,
     std::string_view input,
     bool html,
-    const std::map<std::string, double>* part_vmin_by_ref) {
+    const std::map<std::string, double>* part_vmin_by_ref,
+    const KiCadPcb* source_pcb) {
     Value root;
     std::string error;
     if (!detail::StrictJsonParser(input).parse(root, error)) throw std::invalid_argument(error);
@@ -667,6 +674,7 @@ DcCaseReports simulate_dc_cases(
              << "<p>Blue indicates the minimum. Red indicates the maximum. Grey indicates no data.</p>";
     const bool has_cache = (part_vmin_by_ref != nullptr && !part_vmin_by_ref->empty());
     std::set<std::string> names;
+    std::vector<std::string> warnings;
     for (const auto& c : cases) {
         fields(c, {"name", "net", "reference", "terminals", "power_w",
                    "v_source_nom", "v_source_min", "v_min", "device_v_min",
@@ -682,21 +690,47 @@ DcCaseReports simulate_dc_cases(
             auto copy = board;
             const auto parsed = set_terminals(
                 copy, c, name, opt.cell_size_um, root_via_wall_um, root_ambient_c, has_cache);
+            std::vector<std::string> checked_nets{parsed.vmin_spec.net};
+            if (parsed.vmin_spec.include_return_drop && !parsed.vmin_spec.return_net.empty()) {
+                checked_nets.push_back(parsed.vmin_spec.return_net);
+            }
+            const ZoneFillCheckReport zone_fill_check =
+                source_pcb != nullptr ? check_zone_fills(*source_pcb, checked_nets)
+                                      : check_zone_fills(copy, checked_nets);
+            if (zone_fill_check.has_stale_fills()) {
+                throw std::runtime_error(zone_fill_check.refusal_message());
+            }
+            for (const auto& w : zone_fill_check.warning_messages()) {
+                warnings.push_back("case " + name + ": " + w);
+            }
             set_power(copy, c, json);
             const auto result = solve_coupled_thermal_dc(copy, opt);
-            if (!result.ok || !result.converged) throw std::runtime_error(result.error);
+            if (!result.ok || !result.converged) {
+                if (zone_fill_check.has_warnings() &&
+                    result.error.find("no copper path") != std::string::npos) {
+                    throw std::runtime_error(result.error + "; " + zone_fill_check.missing_fill_message());
+                }
+                throw std::runtime_error(result.error);
+            }
             std::optional<VminCaseSignoffResult> vmin_res;
             if (parsed.run_vmin_signoff) {
                 vmin_res = evaluate_vmin_signoff_case(
                     copy, parsed.vmin_spec, part_vmin_by_ref, &result);
-                if (!vmin_res->ok) throw std::runtime_error(vmin_res->error);
+                if (!vmin_res->ok) {
+                    if (zone_fill_check.has_warnings() &&
+                        vmin_res->error.find("no copper path") != std::string::npos) {
+                        throw std::runtime_error(
+                            vmin_res->error + "; " + zone_fill_check.missing_fill_message());
+                    }
+                    throw std::runtime_error(vmin_res->error);
+                }
             }
             const auto via_currents =
                 vmin_res ? vmin_res->via_currents
                          : std::vector{check_via_currents(copy.stackup, result.dc_results.at(0))};
             report_case(copy, result, limits, name,
                         vmin_res ? &(*vmin_res) : nullptr, via_currents,
-                        json, html ? &page : nullptr);
+                        zone_fill_check, json, html ? &page : nullptr);
         } catch (const UnknownDcField& e) {
             throw UnknownDcField("case " + name + ": " + e.what());
         } catch (const std::exception& e) {
@@ -705,6 +739,6 @@ DcCaseReports simulate_dc_cases(
     }
     json << "]}\n";
     if (html) page << "</html>\n";
-    return {json.str(), page.str()};
+    return {json.str(), page.str(), std::move(warnings)};
 }
 }  // namespace kr

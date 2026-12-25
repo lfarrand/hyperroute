@@ -2616,7 +2616,11 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
             part_vmin = resolve_part_vmin_map(parsed_pcb, cache);
         }
         const auto result = simulate_dc_cases(
-            board, read_file(cases), !html.empty(), part_data_path.empty() ? nullptr : &part_vmin);
+            board, read_file(cases), !html.empty(),
+            part_data_path.empty() ? nullptr : &part_vmin, &parsed_pcb);
+        for (const auto& warning : result.warnings) {
+            err << "warning: --dc-cases: " << warning << '\n';
+        }
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;

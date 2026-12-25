@@ -3063,7 +3063,7 @@ item's work can be done on a cloud machine.
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | open |
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | done 2026-12-25 |
-| 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
+| 325 | Check the zone fills before a DC result | CI, PC | dc_cases, zone_fill_check, USER_GUIDE, tests |  | done 2026-12-25 |
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | done 2026-12-23 |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | done 2026-12-23 |
@@ -3535,10 +3535,9 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (follows 321).
 
-30. **Wave 30.** Phase AQ, inputs of the DC load check.
+30. **Wave 30.** Phase AQ, inputs of the DC load check. No open items.
     <!-- 324 -->
     <!-- 325 -->
-    - **325** Check the zone fills before a DC result.
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
@@ -4025,7 +4024,6 @@ flowchart LR
     %% 308
     %% 324
     %% 325
-    i325["325 Check the zone fills before a DC result"]
     %% 328
     %% 332
     %% 335
@@ -17480,7 +17478,9 @@ No route or placement changed.
 
 ### 325. Check the zone fills before a DC result
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** Added `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` using exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing. Before `--dc-cases` starts the solver, it checks the saved zone fills of the case net (and any active return net), refuses old fills with exit code 4 (naming the zone, layer, conflicting object, and KiCad refill action), reports unfilled zone layers as warnings and adds them to "no copper path" failures, and writes `zone_fill_check` (including what the check cannot detect) into the JSON. Wired the same check into `--audit-board` (including `V_min` sign-off refusals), `--inspect-diff-pair`, and `--inspect-channel`, and documented all saved-fill commands in `docs/USER_GUIDE.md`. Both source boards (`ecc83-pp` and `StickHub`) pass all four states (saved fill, old fill refused, refilled in KiCad 10.0.9, and no fill). All 29 benchmark boards (30 including routed `multichannel_mixer`) give zero false refusals after a KiCad 10.0.9 refill; on the largest board (`video`, 118,842 fill vertices), the check runs in 25.563 ms median (`24.476`–`28.100` ms, PC in use, screen only). See [the verification record](../bench/sweeps/2026-12-25_item325-zone-fill-check/README.md).
 
 **Why.** `--dc-cases` uses the saved zone fills and does not check them. We put a track of a different net across a ground pour and did not refill it.
 [Both boards](research/kicad-pcb-workflow-2026-12-22/NOTES.md#test-2-an-old-zone-fill) gave a result with exit code 0 and no warning.

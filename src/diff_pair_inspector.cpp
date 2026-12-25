@@ -1634,6 +1634,10 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
     DiffPairInspectReport rep;
     rep.gap_tolerance_um = options.gap_tolerance_um;
     rep.return_via_max_distance_um = options.return_via_max_distance_um;
+    rep.zone_fill_check = check_zone_fills(pcb);
+    if (rep.zone_fill_check.has_stale_fills()) {
+        rep.warnings.push_back(rep.zone_fill_check.refusal_message());
+    }
 
     // 1. Read-only D1 inspection for copper trace, endpoints, stackup, and reference-copper gaps.
     const RoutedPairView view = inspect_routed_diff_pair(pcb, intent, rules);
@@ -2783,8 +2787,11 @@ std::string format_diff_pair_report_json(const DiffPairInspectReport& r) {
     write_str_array(r.missing_inputs);
     o << ",\n    \"warnings\": ";
     write_str_array(r.warnings);
-    o << "\n  }\n";
-    o << "}\n";
+    o << "\n  }";
+    if (r.zone_fill_check.zones_checked > 0) {
+        o << ",\n  \"zone_fill_check\": " << r.zone_fill_check.to_json();
+    }
+    o << "\n}\n";
     return o.str();
 }
 

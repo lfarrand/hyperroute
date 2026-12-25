@@ -40,6 +40,7 @@
 #include "kr/gate_loop.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/zone_fill_check.hpp"
 #include "kr/zone_signature.hpp"
 #include "kr/insulation.hpp"
 #include "kr/copper_density.hpp"
@@ -742,6 +743,7 @@ struct BoardAuditReport {
     OpenPinReport open_pins;
     FindingWitnessBundle finding_witnesses;
     BoardZoneSignature zone_signature;
+    ZoneFillCheckReport zone_fill_check;
     FabProfileAuditReport fab_profile;
     PowerStageAuditReport power_stage_pours;
     std::optional<AssemblyVariantReport> assembly_variant;

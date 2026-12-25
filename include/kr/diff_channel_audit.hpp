@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/zone_fill_check.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -303,6 +304,7 @@ struct DiffChannelAuditReport {
     std::vector<ChannelStateAuditReport> states;
     std::vector<ChannelFinding> findings;
     std::vector<std::string> warnings;
+    ZoneFillCheckReport zone_fill_check;
 };
 
 // Inspect one multi-span differential channel across all declared mux/plug states (read-only).
