@@ -128,6 +128,8 @@ Keep the boards, licences and working files together outside the repository.
 | [tscircuit autorouter](https://github.com/tscircuit/tscircuit-autorouter) (`@tscircuit/capacity-autorouter`) | MIT | JavaScript library, a pipeline of solvers over hypergraphs; reads its own SimpleRouteJson | DSN → SES through this repository's bridge (`tools/tscircuit_bridge.py`) | yes, from npm |
 | [TraceMaker](https://github.com/DingoOz/TraceMaker) | GPL-3.0 | C++20 lattice router with rip-up chains, a relaxed-clearance rescue and optional CUDA/Metal cost fields; built here for the processor only | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-11-29 |
 | [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | PathFinder router with C++, CUDA, and ROCm HIP cores and a Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-20 |
+| [Topola](https://codeberg.org/topola/topola) | MIT | Rust topological (rubberband) router (`topola-cli`), headless CLI; official mirror at [GitHub](https://github.com/mikwielgus/topola) | DSN → SES | yes, since 2026-12-25 |
+| [GridLess](https://github.com/bat654321/GridLess) | MIT | Rust gridless topological autorouter (`gridless-cli`) for KiCad 10 | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-25 |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
@@ -271,12 +273,12 @@ Run `update` first and record the versions. Do not compare a new run with an old
 
 `update` never pins a version: every run fetches and builds the latest of each router.
 
-- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker, gpuroute) are taken at the tip
+- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker, gpuroute, Topola, GridLess) are taken at the tip
   of their default branch, the newest code there is. `--releases` takes their newest
   `vX.Y.Z` tag instead.
 - Freerouting, run from its release jar, is taken at its newest release; pre-releases are
   skipped.
-- `--only fastroute,krt,pcb-routing,gpuroute` updates a subset. `--gpuroute-backend hip` (or `--only gpuroute-hip`) builds the optional ROCm HIP library and writes a separate `gpuroute-hip` entry. A router that fails to fetch or build is left out
+- `--only fastroute,krt,pcb-routing,gpuroute,topola,gridless` updates a subset. `--gpuroute-backend hip` (or `--only gpuroute-hip`) builds the optional ROCm HIP library and writes a separate `gpuroute-hip` entry. A router that fails to fetch or build is left out
   of the manifest with the reason, and the rest still run.
 
 `routers.json` holds each router's command template, version, backend, binary path, and binary
@@ -307,6 +309,35 @@ How routers are given:
 - `--keep-pours` keeps copper pours; hyperroute is then told `--skip-net` for their nets.
 
 ## Reading the results fairly
+
+- **Topola** ([`codeberg.org/topola/topola`](https://codeberg.org/topola/topola), official mirror
+  [`mikwielgus/topola`](https://github.com/mikwielgus/topola), MIT, added 2026-12-25) builds from
+  source with `cargo build --release -p topola-cli` and runs out of process through
+  `tools/other_routers.py run-topola` (`topola {dsn} -o {ses}`). Its adapter reports a build
+  failure, a crash, and a time limit as separate outcomes (`build_failure`, `crash`, `time_limit`)
+  in `row["provenance"]["outcome"]`. By default, `topola-cli` runs single-layer planar routing on
+  layer 0 with no vias and a fixed 0.1 mm band width (`routed_band_width: 100.0`). In the
+  [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md) at commit
+  `2d92f8d9` (KiCad `10.0.9`, 120 s cap, PC in use, no speed claims), Topola scored 7 of 29 boards
+  (0 clean, 14 of 7,523 net connections, at least 1,530 new DRC violations dominated by
+  `track_width`), crashed with Specctra DSN parse panics on 16 boards, and hit the 120 s time limit
+  on 6 boards. All 7 scored boards gave byte-identical `.ses` outputs across two runs.
+
+- **GridLess** ([`bat654321/GridLess`](https://github.com/bat654321/GridLess), MIT, added
+  2026-12-25) builds from source with `cargo build --release -p gridless-cli` and runs out of
+  process through `tools/other_routers.py run-gridless` (`gridless route {pcb} -o {pcb_out}`). Its
+  adapter reports a build failure, a crash, and a time limit as separate outcomes (`build_failure`,
+  `crash`, `time_limit`) in `row["provenance"]["outcome"]`. By default, `gridless route` tries
+  three connection orders (`Width`, `Cost`, `Short`) and calls `kicad-cli` internally when on
+  `PATH`; `bench.py` still refills zones and checks DRC with KiCad `10.0.9`. In the
+  [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md) at commit
+  `22e9a10a` (`v0.2.0`, KiCad `10.0.9`, 120 s cap, PC in use, no speed claims), GridLess scored 10
+  of 29 boards (6 clean with zero new DRC violations, 463 of 7,523 connections, 15 new DRC
+  violations on the other 4 scored boards), crashed with Rust panics on 10 boards (6 in `mesh.rs`
+  and 4 in `spade` CDT), and hit the 120 s time limit on 9 boards. Nine of the 10 scored boards
+  gave byte-identical `.kicad_pcb` files across two runs; `splitflap_driver` wrote the same 1,435
+  copper items and got the same KiCad score (`199/201`, 1 clearance violation) in a different item
+  order.
 
 - **gpuroute** ([`mikehoyer/gpuroute`](https://github.com/mikehoyer/gpuroute), MIT, added
   2026-12-20) runs out of process through `tools/other_routers.py run-gpuroute` in three stages:

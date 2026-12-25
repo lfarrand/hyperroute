@@ -9,6 +9,22 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 238, Topola and GridLess on public boards (25 December 2026)
+
+The [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md) ran Topola
+(`2d92f8d9`, MIT, `cargo build --release -p topola-cli`) and GridLess (`22e9a10a` / `v0.2.0`, MIT,
+`cargo build --release -p gridless-cli`) twice on each of the 8 KiCad `10.0.9` demos and 21 public
+KRT boards (7,523 connections total; 120 s cap per run). No private board was used. All runs used
+KiCad `10.0.9` as the referee while the PC was in use (no speed claims).
+
+- **Topola:** 7/29 boards scored, 0/29 clean, 14/7,523 net connections, at least 1,530 new DRC
+  violations, 16 crashes (DSN parse panics), and 6 time limits. All 7 scored boards were
+  byte-identical across two runs.
+- **GridLess:** 10/29 boards scored, 6/29 clean, 463/7,523 connections, 15 new DRC violations, 10
+  crashes (6 `mesh.rs` panics and 4 `spade` CDT panics), and 9 time limits. 9/10 scored boards were
+  byte-identical across two runs; `splitflap_driver` wrote the same 1,435 copper items in a
+  different order.
+
 ## Item 282, hard-case regions (25 December 2026)
 
 [bench/corpus/hard_regions](../bench/corpus/hard_regions/README.md) holds 36 hard routing regions cut from public boards: 12 `two_layer_bus`, 12 `fine_pitch` and 12 `array_escape`.

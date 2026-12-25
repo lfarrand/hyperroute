@@ -17,7 +17,8 @@ from bench import DEMOS
 
 NAMES = {"hyperroute": "HyperRoute", "freerouting": "Freerouting", "fastroute": "fastroute",
          "autoroute": "AutoRoute", "krt": "KiCad Routing Tools", "pcb-routing": "pcb-routing",
-         "tscircuit": "tscircuit", "tracemaker": "TraceMaker", "gpuroute": "gpuroute"}
+         "tscircuit": "tscircuit", "tracemaker": "TraceMaker", "gpuroute": "gpuroute",
+         "topola": "Topola", "gridless": "GridLess"}
 
 
 def suites():
@@ -99,7 +100,7 @@ def render(groups, revision, run_url):
     height = header + len(groups) * panel + 87
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
            f'width="{width}" height="{height}" role="img" aria-labelledby="title desc">',
-           '<title id="title">HyperRoute and eight other autorouters</title>',
+           '<title id="title">HyperRoute and ten other autorouters</title>',
            '<desc id="desc">KiCad connections, clean boards, new DRC errors, timeouts and routing time. '
            'The accompanying table gives the values and versions.</desc>',
            '<rect width="100%" height="100%" fill="#ffffff"/>',

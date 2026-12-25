@@ -17,10 +17,13 @@ Sub-commands:
   update DIR          Fetch and build external routers and write DIR/routers.json.
   run-gpuroute        Run the out-of-process gpuroute export -> route -> import pipeline.
   gpuroute-stage      Execute one KiCad 10 shimmed gpuroute export or import stage.
+  run-topola          Run Topola headlessly with timeout and crash/build outcome provenance.
+  run-gridless        Run GridLess headlessly with timeout and crash/build outcome provenance.
 """
 import argparse
 import datetime
 import glob
+import hashlib
 import importlib
 import json
 import os
@@ -47,6 +50,19 @@ from kicad_roundtrip import (  # noqa: E402
 
 GPUROUTE_BACKENDS = ("cpu", "hip")
 GPUROUTE_OPTIN_LABELS = {"gpuroute-hip": ("gpuroute", "hip")}
+
+OUTCOME_OK = "ok"
+OUTCOME_BUILD_FAILURE = "build_failure"
+OUTCOME_CRASH = "crash"
+OUTCOME_TIME_LIMIT = "time_limit"
+OUTCOME_NO_OUTPUT = "no_output"
+KNOWN_OUTCOMES = (
+    OUTCOME_OK,
+    OUTCOME_BUILD_FAILURE,
+    OUTCOME_CRASH,
+    OUTCOME_TIME_LIMIT,
+    OUTCOME_NO_OUTPUT,
+)
 
 
 def _gpuroute_lib_name(backend="cpu"):
@@ -162,6 +178,33 @@ ROUTERS["gpuroute"] = {
     "licence": "MIT",
 }
 
+# A Rust topological (rubberband) router reading Specctra DSN and writing SES headlessly.
+ROUTERS["topola"] = {
+    "repo": "https://codeberg.org/topola/topola.git",
+    "mirrors": ["https://github.com/mikwielgus/topola.git"],
+    "build": ["cargo", "build", "--release", "-p", "topola-cli"],
+    "backend": "cpu",
+    "template": (
+        "{python} {tools}/other_routers.py run-topola "
+        "--topola-dir {dir} --time-limit {time_limit} "
+        "--provenance {report} {dsn} {ses}"
+    ),
+    "licence": "MIT",
+}
+
+# A Rust gridless topological autorouter reading and writing KiCad 10 .kicad_pcb files.
+ROUTERS["gridless"] = {
+    "repo": "https://github.com/bat654321/GridLess.git",
+    "build": ["cargo", "build", "--release", "-p", "gridless-cli"],
+    "backend": "cpu",
+    "template": (
+        "{python} {tools}/other_routers.py run-gridless "
+        "--gridless-dir {dir} --time-limit {time_limit} "
+        "--provenance {report} {pcb} {pcb_out}"
+    ),
+    "licence": "MIT",
+}
+
 # Modules that come with an application, not from pip: what to tell the user instead.
 NOT_FROM_PIP = {"pcbnew": "run this script with the Python that has KiCad's pcbnew module"}
 
@@ -197,6 +240,8 @@ def checkout(repo, path, tag, runner=run):
     Returns the short commit."""
     if not os.path.isdir(os.path.join(path, ".git")):
         runner(["git", "clone", "--quiet", repo, path])
+    else:
+        runner(["git", "-C", path, "remote", "set-url", "origin", repo])
     runner(["git", "-C", path, "fetch", "--quiet", "--force", "--tags", "origin"])
     if tag is None:
         runner(["git", "-C", path, "remote", "set-head", "origin", "--auto"])
@@ -261,6 +306,10 @@ def router_binary_path(label, path, backend="cpu", jar=None):
         return os.path.join(path, "build", "kr", "src", "app", "tracemaker")
     if label == "gpuroute":
         return os.path.join(path, "build", _gpuroute_lib_name(backend))
+    if label == "topola":
+        return os.path.join(path, "target", "release", "topola" + exe)
+    if label == "gridless":
+        return os.path.join(path, "target", "release", "gridless" + exe)
     return None
 
 
@@ -272,13 +321,26 @@ def _expand_template(template, path, backend="cpu"):
     return out
 
 
+def _resolve_repo_and_tags(spec, runner):
+    """Return (repo_url, tags, mirror_used) trying primary repo then configured mirrors."""
+    candidates = [spec["repo"], *spec.get("mirrors", [])]
+    last_err = None
+    for idx, url in enumerate(candidates):
+        try:
+            tags = remote_tags(url, runner)
+            return url, tags, (url.removesuffix(".git") if idx > 0 else None)
+        except RuntimeError as e:
+            last_err = e
+    raise last_err
+
+
 def update_one(label, spec, root, runner=run, fetch=download, releases=False,
                backend=None, entry_label=None):
     """Bring one router to its latest version. Returns its manifest entry."""
     chosen_backend = backend or spec.get("backend", "cpu")
     if label == "gpuroute" and chosen_backend not in GPUROUTE_BACKENDS:
         raise ValueError(f"gpuroute: unsupported backend {chosen_backend!r} (expected cpu or hip)")
-    tags = remote_tags(spec["repo"], runner)
+    repo_url, tags, mirror_used = _resolve_repo_and_tags(spec, runner)
     tag = latest_release(tags)
     out_label = entry_label or label
     entry = {
@@ -287,6 +349,8 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False,
         "licence": spec["licence"],
         "backend": chosen_backend,
     }
+    if mirror_used:
+        entry["mirror_used"] = mirror_used
     if "jar" in spec:  # released as a jar only
         if tag is None:
             raise RuntimeError(f"{label}: no release tag found")
@@ -326,7 +390,7 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False,
     path = os.path.join(root, label)
     if not releases:
         tag = None
-    commit = checkout(spec["repo"], path, tag, runner)
+    commit = checkout(repo_url, path, tag, runner)
     missing = missing_python_deps(spec.get("python_deps", []))
     if missing:
         hints = [NOT_FROM_PIP[m] for m in missing if m in NOT_FROM_PIP]
@@ -363,6 +427,7 @@ def update(root, only=None, runner=run, fetch=download, releases=False, gpuroute
         "updated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "routers": [],
         "failed": {},
+        "outcomes": {},
     }
     targets = []
     seen_labels = set()
@@ -387,9 +452,19 @@ def update(root, only=None, runner=run, fetch=download, releases=False, gpuroute
                 backend=backend, entry_label=entry_label,
             )
             manifest["routers"].append(entry)
+            manifest["outcomes"][entry_label] = {
+                "outcome": OUTCOME_OK,
+                "stage": "build",
+            }
             print(f"{entry_label}: {entry['version']} [{entry['backend']}]", file=sys.stderr)
         except (RuntimeError, OSError, ValueError) as e:
-            manifest["failed"][entry_label] = str(e)[-500:]
+            msg = str(e)[-500:]
+            manifest["failed"][entry_label] = msg
+            manifest["outcomes"][entry_label] = {
+                "outcome": OUTCOME_BUILD_FAILURE,
+                "stage": "build",
+                "error": msg,
+            }
             print(f"{entry_label}: FAILED {e}", file=sys.stderr)
     path = os.path.join(root, "routers.json")
     with open(path, "w", encoding="utf-8") as f:
@@ -715,6 +790,299 @@ def run_gpuroute(gpuroute_dir, pcb, pcb_out, backend="cpu", time_limit=None,
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ---- Out-of-process Topola and GridLess adapters (Plan item 238) ----
+
+_PCB_UUID_RE = re.compile(r'\((?:uuid|tstamp)\s+"?[^()"\s]+"?\)')
+
+
+def canonical_copper_sha256(path, is_pcb=False):
+    """SHA-256 of a router output file; for .kicad_pcb, strip volatile UUID/tstamp tokens."""
+    if not path or not os.path.isfile(path):
+        return None
+    if not is_pcb:
+        return file_sha256(path)
+    with open(path, encoding="utf-8", errors="surrogateescape") as f:
+        text = f.read()
+    norm = _PCB_UUID_RE.sub("", text).replace("\r\n", "\n")
+    return hashlib.sha256(norm.encode("utf-8", errors="surrogateescape")).hexdigest()
+
+
+def _run_binary_router(label, router_dir, build_cmd, output_path, time_limit=None,
+                       provenance_path=None, stage_runner=None, zone_refill="none",
+                       staged_name="out.dat", is_pcb=False):
+    """Run a compiled external router binary and classify build failure, crash, and time limit."""
+    router_dir = os.path.abspath(router_dir)
+    binary_path = router_binary_path(label, router_dir, backend="cpu")
+    runner = stage_runner or run_tree
+    work = tempfile.mkdtemp(prefix=f"kr-{label}-")
+    replacements = ((work, "<work>"),)
+
+    def write_prov(outcome, stages, failed_stage, exit_code=None, signal_num=None,
+                   timed_out=False, output_sha256=None, copper_sha256=None, error=None):
+        if not provenance_path:
+            return
+        payload = {
+            "router": label,
+            "backend": "cpu",
+            "outcome": outcome,
+            "binary_path": sanitize_provenance_path(binary_path),
+            "binary_sha256": file_sha256(binary_path),
+            "exit_code": exit_code,
+            "signal": signal_num,
+            "timed_out": bool(timed_out),
+            "output_sha256": output_sha256,
+            "copper_sha256": copper_sha256,
+            "stages": stages,
+            "failed_stage": failed_stage,
+            "shims": [],
+            "format_downgrade": None,
+            "zone_refill": zone_refill,
+        }
+        if error:
+            payload["error"] = error
+        _write_json_atomic(provenance_path, payload)
+
+    try:
+        if not binary_path or not os.path.isfile(binary_path):
+            msg = f"missing router binary: {sanitize_provenance_path(binary_path)}"
+            stage = {
+                "stage": "build",
+                "outcome": OUTCOME_BUILD_FAILURE,
+                "command": [],
+                "exit_code": 127,
+                "timed_out": False,
+                "seconds": 0.0,
+                "shims": [],
+                "error": msg,
+            }
+            write_prov(
+                OUTCOME_BUILD_FAILURE, [stage], "build",
+                exit_code=127, timed_out=False, error=msg,
+            )
+            return 127
+
+        staged_out = os.path.join(work, staged_name)
+        cmd = build_cmd(binary_path, staged_out)
+        t0 = time.perf_counter()
+        try:
+            code, out, err = runner(cmd, time_limit)
+        except OSError as exc:
+            dt = round(time.perf_counter() - t0, 3)
+            msg = f"cannot execute router binary: {exc}"
+            stage = {
+                "stage": "build",
+                "outcome": OUTCOME_BUILD_FAILURE,
+                "command": sanitize_provenance_command(cmd, replacements),
+                "exit_code": 127,
+                "timed_out": False,
+                "seconds": dt,
+                "shims": [],
+                "error": msg,
+            }
+            write_prov(
+                OUTCOME_BUILD_FAILURE, [stage], "build",
+                exit_code=127, timed_out=False, error=msg,
+            )
+            return 127
+
+        dt = round(time.perf_counter() - t0, 3)
+        staged_ok = os.path.isfile(staged_out) and os.path.getsize(staged_out) > 0
+        if code is None:
+            msg = "time limit reached"
+            stage = {
+                "stage": "route",
+                "outcome": OUTCOME_TIME_LIMIT,
+                "command": sanitize_provenance_command(cmd, replacements),
+                "exit_code": None,
+                "timed_out": True,
+                "seconds": dt,
+                "shims": [],
+                "error": msg,
+            }
+            write_prov(
+                OUTCOME_TIME_LIMIT, [stage], "route",
+                exit_code=None, timed_out=True, error=msg,
+            )
+            return 124
+
+        if code != 0:
+            sig = -code if code < 0 else None
+            msg = ((err or out) or (f"terminated by signal {sig}" if sig else f"exit {code}"))[-500:]
+            stage = {
+                "stage": "route",
+                "outcome": OUTCOME_CRASH,
+                "command": sanitize_provenance_command(cmd, replacements),
+                "exit_code": code,
+                "signal": sig,
+                "timed_out": False,
+                "seconds": dt,
+                "shims": [],
+                "error": msg,
+            }
+            write_prov(
+                OUTCOME_CRASH, [stage], "route",
+                exit_code=code, signal_num=sig, timed_out=False, error=msg,
+            )
+            return (128 + sig) if sig is not None else code
+
+        if not staged_ok:
+            msg = ((err or out) or "router exited 0 without writing output")[-500:]
+            stage = {
+                "stage": "route",
+                "outcome": OUTCOME_NO_OUTPUT,
+                "command": sanitize_provenance_command(cmd, replacements),
+                "exit_code": 0,
+                "timed_out": False,
+                "seconds": dt,
+                "shims": [],
+                "error": msg,
+            }
+            write_prov(
+                OUTCOME_NO_OUTPUT, [stage], "route",
+                exit_code=0, timed_out=False, error=msg,
+            )
+            return 1
+
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+        shutil.copyfile(staged_out, output_path)
+        raw_sha = file_sha256(output_path)
+        cu_sha = canonical_copper_sha256(output_path, is_pcb=is_pcb)
+        stage = {
+            "stage": "route",
+            "outcome": OUTCOME_OK,
+            "command": sanitize_provenance_command(cmd, replacements),
+            "exit_code": 0,
+            "timed_out": False,
+            "seconds": dt,
+            "shims": [],
+        }
+        write_prov(
+            OUTCOME_OK, [stage], None,
+            exit_code=0, timed_out=False,
+            output_sha256=raw_sha, copper_sha256=cu_sha,
+        )
+        return 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def run_topola(topola_dir, dsn, ses, time_limit=None, provenance_path=None, stage_runner=None):
+    """Run Topola CLI headlessly on a Specctra DSN file and write a Specctra SES file."""
+    return _run_binary_router(
+        "topola",
+        topola_dir,
+        lambda binary, staged: [binary, dsn, "-o", staged],
+        ses,
+        time_limit=time_limit,
+        provenance_path=provenance_path,
+        stage_runner=stage_runner,
+        zone_refill="none",
+        staged_name="topola.ses",
+        is_pcb=False,
+    )
+
+
+def run_gridless(gridless_dir, pcb, pcb_out, time_limit=None, provenance_path=None, stage_runner=None):
+    """Run GridLess CLI headlessly on a KiCad 10 .kicad_pcb file."""
+    return _run_binary_router(
+        "gridless",
+        gridless_dir,
+        lambda binary, staged: [binary, "route", pcb, "-o", staged],
+        pcb_out,
+        time_limit=time_limit,
+        provenance_path=provenance_path,
+        stage_runner=stage_runner,
+        zone_refill="bench_kicad_pipeline",
+        staged_name="gridless.kicad_pcb",
+        is_pcb=True,
+    )
+
+
+def classify_result(row=None, manifest=None, label=None):
+    """Classify a router build or run result into build_failure, crash, time_limit, no_output, or ok."""
+    if manifest is not None and label is not None:
+        outcomes = manifest.get("outcomes") or {}
+        if label in outcomes and outcomes[label].get("outcome") in KNOWN_OUTCOMES:
+            return outcomes[label]["outcome"]
+        if label in (manifest.get("failed") or {}):
+            return OUTCOME_BUILD_FAILURE
+    if row is None:
+        return OUTCOME_OK if (manifest is not None and label is not None) else OUTCOME_NO_OUTPUT
+    prov = row.get("provenance") or {}
+    prov_outcome = prov.get("outcome")
+    if prov_outcome in KNOWN_OUTCOMES:
+        return prov_outcome
+    if prov.get("failed_stage") == "build" or row.get("error") == OUTCOME_BUILD_FAILURE:
+        return OUTCOME_BUILD_FAILURE
+    if row.get("timed_out") or row.get("error") == "timeout":
+        return OUTCOME_TIME_LIMIT
+    if row.get("error") or row.get("router_exit") not in (None, 0):
+        return OUTCOME_CRASH
+    if "score" in row:
+        return OUTCOME_OK
+    return OUTCOME_NO_OUTPUT
+
+
+def _score_signature(row):
+    if not isinstance(row, dict) or "score" not in row:
+        return None
+    sc = row.get("score") or {}
+    cu = row.get("copper") or {}
+    return {
+        "connections": sc.get("connections"),
+        "routed": sc.get("routed"),
+        "unconnected": sc.get("unconnected"),
+        "off_board": sc.get("off_board", 0),
+        "new_violations": sorted(row.get("new_violations") or []),
+        "vias": cu.get("vias"),
+        "tracks": cu.get("tracks"),
+        "track_mm": cu.get("track_mm"),
+    }
+
+
+def check_repeatability(row_a, row_b, output_a=None, output_b=None, is_pcb=False):
+    """Compare two runs of the same board to measure determinism and repeatability."""
+    outcome_a = classify_result(row=row_a)
+    outcome_b = classify_result(row=row_b)
+    prov_a = (row_a or {}).get("provenance") or {}
+    prov_b = (row_b or {}).get("provenance") or {}
+    raw_a = file_sha256(output_a) if output_a else prov_a.get("output_sha256")
+    raw_b = file_sha256(output_b) if output_b else prov_b.get("output_sha256")
+    copper_a = (
+        canonical_copper_sha256(output_a, is_pcb=is_pcb)
+        if output_a else prov_a.get("copper_sha256", raw_a)
+    )
+    copper_b = (
+        canonical_copper_sha256(output_b, is_pcb=is_pcb)
+        if output_b else prov_b.get("copper_sha256", raw_b)
+    )
+    both_ok = (outcome_a == OUTCOME_OK and outcome_b == OUTCOME_OK)
+    if both_ok:
+        raw_same = bool(raw_a and raw_a == raw_b)
+        copper_same = bool(copper_a and copper_a == copper_b)
+        sig_a, sig_b = _score_signature(row_a), _score_signature(row_b)
+        score_same = (sig_a == sig_b) if (sig_a is not None and sig_b is not None) else None
+        deterministic = raw_same if score_same is None else (raw_same and score_same)
+    else:
+        raw_same = None
+        copper_same = None
+        score_same = None
+        deterministic = None
+    return {
+        "outcome_1": outcome_a,
+        "outcome_2": outcome_b,
+        "same_outcome": outcome_a == outcome_b,
+        "output_sha256_1": raw_a,
+        "output_sha256_2": raw_b,
+        "copper_sha256_1": copper_a,
+        "copper_sha256_2": copper_b,
+        "raw_identical": raw_same,
+        "copper_identical": copper_same,
+        "score_identical": score_same,
+        "deterministic": deterministic,
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -742,6 +1110,20 @@ def main(argv=None):
     gs.add_argument("--gpuroute-dir", required=True)
     gs.add_argument("--shim-meta", default=None)
 
+    rt = sub.add_parser("run-topola")
+    rt.add_argument("--topola-dir", required=True)
+    rt.add_argument("--time-limit", type=float, default=None)
+    rt.add_argument("--provenance", default=None)
+    rt.add_argument("dsn")
+    rt.add_argument("ses")
+
+    rgl = sub.add_parser("run-gridless")
+    rgl.add_argument("--gridless-dir", required=True)
+    rgl.add_argument("--time-limit", type=float, default=None)
+    rgl.add_argument("--provenance", default=None)
+    rgl.add_argument("pcb")
+    rgl.add_argument("pcb_out")
+
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     stage_args = []
     if raw_argv and raw_argv[0] == "gpuroute-stage" and "--" in raw_argv:
@@ -761,6 +1143,16 @@ def main(argv=None):
             args.gpuroute_dir, args.pcb, args.pcb_out,
             backend=args.backend, time_limit=args.time_limit,
             provenance_path=args.provenance, threads=args.threads,
+        )
+    if args.cmd == "run-topola":
+        return run_topola(
+            args.topola_dir, args.dsn, args.ses,
+            time_limit=args.time_limit, provenance_path=args.provenance,
+        )
+    if args.cmd == "run-gridless":
+        return run_gridless(
+            args.gridless_dir, args.pcb, args.pcb_out,
+            time_limit=args.time_limit, provenance_path=args.provenance,
         )
     return gpuroute_stage(args.stage, args.gpuroute_dir, stage_args, shim_meta=args.shim_meta)
 
