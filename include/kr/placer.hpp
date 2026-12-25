@@ -25,6 +25,7 @@
 #include "kr/channel_arrays.hpp"
 #include "kr/floorplan_signals.hpp"
 #include "kr/designator_placement.hpp"
+#include "kr/connector_edges.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/layout_template.hpp"
@@ -152,6 +153,7 @@ struct PlacerKeepout {
 struct PlacerBoard {
     std::string name;
     std::vector<Vec2> outline_um;                  // Outer board polygon (>= 3 vertices).
+    std::vector<OutlineArcEdge> outline_arcs_um;   // Exact curved edges of the outer outline (item 305).
     std::vector<std::vector<Vec2>> cutouts_um;     // Interior board cut-outs (each >= 3 vertices).
     std::vector<PlacerKeepout> keepouts;
     std::vector<PlacerPart> parts;
@@ -242,6 +244,8 @@ struct PlacerOptions {
     bool try_blocker_relocation = true;
     int max_blocker_relocations = 16;
     double copper_to_edge_um = 500.0;
+    // Extra opening width beyond connector body required for plug access in a recess (item 305).
+    double connector_plug_clearance_um = kDefaultConnectorPlugClearanceUm;
 
     // Opt-in per-side board utilization gate (62% warn, 95% refuse; Plan item 115).
     bool enable_utilization_gate = false;

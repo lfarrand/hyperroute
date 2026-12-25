@@ -883,7 +883,9 @@ It keeps the result that places the most parts.
 The report gives the search in `legalizer_pass` (`nearest`, `exact` or `repack`).
 `no_legal_position` gives each part that does not fit and the reason. `--place-only`
 also writes these parts to standard error and exits with code 3.
-Check the connectors on boards with recesses or curved edges.
+On a curved edge (`gr_arc` or `gr_circle`), the placer calculates the outward normal at the nearest point and aligns the mating face with that normal or with the nearest permitted angle.
+On a recessed edge, the placer uses the recess only if its opening is wider than the connector body plus the plug clearance (2.0 mm by default) and has a free straight path to the outside.
+The board audit reports an edge connector whose mating face has no free path to the outside with code `connector.mating_face_blocked`.
 
 The placer compares opposite extensions of the fabrication outline beyond the
 pad bounds. If the outline is missing, it uses the courtyard. The longer extension
@@ -3450,7 +3452,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
 | `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
-| `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `keepout_collision`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `referee.assembly_side_violation` | The part possibly does not fit on the board or in its product. |
+| `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `keepout_collision`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `connector.mating_face_blocked`, `referee.assembly_side_violation` | The part possibly does not fit on the board or in its product. |
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
 | `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
@@ -3711,6 +3713,7 @@ or `status` field is an explanation and has no row.
 | [`locked_part_moved`](troubleshooting/more-drc-errors.md) | A fixed or locked part has moved. | Position, angle and board side against the reference. | Restore the original placement. |
 | [`clearance_violation`](troubleshooting/more-drc-errors.md) | Pads on different nets are too close. | Gap between pad edges against the larger net clearance. | Increase the distance between the pads. |
 | [`missing_copper`](troubleshooting/open-connection.md) | A movable connector has no copper pads. | Copper pad count for the specified edge rule. | Correct the footprint or set the connector edge to `none`. |
+| [`connector.mating_face_blocked`](troubleshooting/more-drc-errors.md) | An edge connector has no free path from its mating face to the outside of the board. | Opening width ahead of the mating face against the connector body width plus plug clearance (2.0 mm by default). | Move the connector to an open edge, turn its mating face outward, or make the recess opening wider. |
 | [`unresolved_ref`](troubleshooting/rule-not-supported.md) | A floorplan reference matches no part. | Exact reference lookup. | Correct the reference designator. |
 | [`ambiguous_ref`](troubleshooting/rule-not-supported.md) | A floorplan reference matches more than one part and is not applied. | Count of parts with that reference and list of conflicting UUIDs. | Select the part by its footprint UUID in the floorplan file. |
 | [`unresolved_glob`](troubleshooting/rule-not-supported.md) | A reference pattern matches no part. | Number of matching references. | Correct the pattern. |

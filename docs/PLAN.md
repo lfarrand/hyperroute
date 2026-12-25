@@ -3043,7 +3043,7 @@ item's work can be done on a cloud machine.
 | 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
 | 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | in progress |
 | 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | done 2026-12-25 |
-| 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | open |
+| 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | done 2026-12-25 |
 | 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | done 2026-12-25 |
 | 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | done 2026-12-25 |
@@ -3396,7 +3396,6 @@ than a wave has items, take them in the order the wave lists them.
     - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->
     <!-- 305 -->
-    - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->
     <!-- 307 -->
     <!-- 308 -->
@@ -3991,7 +3990,6 @@ flowchart LR
     i303["303 Find the cause of the low result on the SO-8 1s0p case (in progress)"]
     %% 304
     %% 305
-    i305["305 Place connectors on curved and recessed edges"]
     %% 306
     %% 307
     %% 308
@@ -17024,7 +17022,14 @@ The [user guide](USER_GUIDE.md#forced-air-cooling-limits) and [audit ledger](AUD
 
 ### 305. Place connectors on curved and recessed edges
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**25 December 2026.** Added `include/kr/connector_edges.hpp` and `src/connector_edges.cpp` for curved and recessed connector edge geometry and blocked mating-face checks.
+On curved edges (`gr_arc` and `gr_circle`), the placer calculates the exact outward unit normal at the nearest point and aligns the mating face with that normal or with the nearest permitted angle.
+On recessed edges, the placer accepts a recess only when its opening is strictly wider than the connector body plus the plug clearance (2.0 mm by default) and has a free straight path to the outside.
+The read-only board audit reports a blocked edge connector with code `connector.mating_face_blocked`.
+The three fixtures in `tests/test_connector_edges.cpp` (round board, wide notch, and narrow slot) pass.
+`--audit-board` and `--audit-json` give exact parity with `8df7a18c` on all 29 benchmark boards.
 
 **Why.** Item 103 places a connector at a straight edge with the mating face out. It skips an edge that is an arc or that sits in a recess.
 

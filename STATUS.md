@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 277.
+- Done: 278.
 
-- Not done: 137.
+- Not done: 136.
 
 - In progress: 28.
 
-- Open: 109.
+- Open: 108.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 305 is `done 2026-12-25`. The placer calculates the exact outward normal on curved `Edge.Cuts` outlines (`gr_arc` and `gr_circle`) and aligns each connector mating face outward or to the nearest permitted angle.
+It uses a recessed edge only when the recess opening is strictly wider than the connector body plus the plug clearance (2.0 mm by default) with a free straight path to the outside.
+The board audit reports an edge connector whose mating face has no free path to the outside with code `connector.mating_face_blocked`.
+All three fixtures (round board, wide notch, and narrow slot) pass, and `--audit-board` gives identical results on all 29 benchmark boards.
 
 **25 December 2026.** Item 291 is in progress. `--profile-corridors` now records all negotiation passes in the default `--wide-batch` path and merges worker-local footprints in fixed wave and net order after each wave.
 Live checks on `glasgow_revC`, `lpddr4-test-board`, `video` and synthetic `video-4x` (`PC in use, screen only`, ordinary pages, [record](bench/sweeps/2026-12-25_item291-wide-batch-corridor-profile/README.md)) confirm 20/20 pass coverage, byte-identical `.ses` output (`on == off`), exact repeat identity and exact `1t == 4t == 8t` (`8t == 16t` on `video-4x`) profile equality.
@@ -1661,7 +1666,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->
     <!-- 305 -->
-    - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->
     <!-- 307 -->
     <!-- 308 -->
