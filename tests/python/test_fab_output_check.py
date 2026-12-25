@@ -692,6 +692,79 @@ class TestFabOutputFiveFaults(unittest.TestCase):
                     self.assertEqual(s["layer"], "F.Cu")
                     self.assertAlmostEqual(s["measured_width_um"], 1000.0 * width, delta=0.5)
 
+    def test_bent_rotated_track_and_narrow_branch_package_verdicts(self):
+        # Bent track rotated 33 deg joining SIG_B pads at 89, 90, and 93 um (limit 90 um).
+        for width_mm, expected_rc in ((0.089, 2), (0.090, 0), (0.093, 0)):
+            with self.subTest(kind="bent_bridge", width_mm=width_mm), tempfile.TemporaryDirectory() as tmp:
+                gdir, ipc = _write_two_net_fixture(tmp, sig_b_track=False)
+                fpath = os.path.join(gdir, "f.gtl")
+                with open(fpath, encoding="utf-8") as f:
+                    text = f.read()
+                bend = (
+                    f"%TO.N,SIG_B*%\n%ADD21C,{width_mm:.6f}*%\nD21*\nG01*\n"
+                    "X5000000Y12000000D02*\nX10800000Y15766000D01*\nX15000000Y12000000D01*\nM02*\n"
+                )
+                with open(fpath, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text.replace("M02*\n", bend))
+                out = os.path.join(tmp, "report.json")
+                rc = foc.main([
+                    "--gerber-dir", gdir,
+                    "--ipcd356", ipc,
+                    "--hyperroute", self.hr,
+                    "--second-checker", "none",
+                    "--json", out,
+                ])
+                self.assertEqual(rc, expected_rc)
+                with open(out, encoding="utf-8") as f:
+                    rep = json.load(f)
+                self.assertEqual(rep["geometry_ok"], expected_rc == 0, rep)
+                if expected_rc == 0:
+                    self.assertEqual(rep["fragile_sliver_connections"], [])
+                    self.assertEqual(rep["eroded_opens"], [])
+                else:
+                    self.assertGreaterEqual(len(rep["fragile_sliver_connections"]), 1)
+                    self.assertTrue(
+                        all(s["code"] == "fragile_sliver_connection" for s in rep["fragile_sliver_connections"])
+                    )
+
+        # Narrow 60 um branch protruding from a 1.0 x 1.0 mm pad: 60 um passes, 62 um fails.
+        for length_um, expected_rc in ((60, 0), (62, 2)):
+            with self.subTest(kind="narrow_branch", length_um=length_um), tempfile.TemporaryDirectory() as tmp:
+                gdir, ipc = _write_two_net_fixture(tmp)
+                fpath = os.path.join(gdir, "f.gtl")
+                with open(fpath, encoding="utf-8") as f:
+                    text = f.read()
+                x1 = 10000000 + length_um * 1000
+                stub = (
+                    "%TD*%\nG36*\nG01*\n"
+                    "X9000000Y15500000D02*\nX10000000Y15500000D01*\n"
+                    "X10000000Y15970000D01*\n"
+                    f"X{x1}Y15970000D01*\nX{x1}Y16030000D01*\n"
+                    "X10000000Y16030000D01*\nX10000000Y16500000D01*\n"
+                    "X9000000Y16500000D01*\nX9000000Y15500000D01*\nG37*\nM02*\n"
+                )
+                with open(fpath, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text.replace("M02*\n", stub))
+                out = os.path.join(tmp, "report.json")
+                rc = foc.main([
+                    "--gerber-dir", gdir,
+                    "--ipcd356", ipc,
+                    "--hyperroute", self.hr,
+                    "--second-checker", "none",
+                    "--json", out,
+                ])
+                self.assertEqual(rc, expected_rc)
+                with open(out, encoding="utf-8") as f:
+                    rep = json.load(f)
+                self.assertEqual(rep["geometry_ok"], expected_rc == 0, rep)
+                if expected_rc == 0:
+                    self.assertEqual(rep["fragile_sliver_connections"], [])
+                else:
+                    self.assertGreaterEqual(len(rep["fragile_sliver_connections"]), 1)
+                    self.assertTrue(
+                        all(s["code"] == "fragile_sliver_connection" for s in rep["fragile_sliver_connections"])
+                    )
+
     def test_cli_usage_and_error_paths(self):
         self.assertEqual(foc.main(["--tol-um", "-1", "--gerber-dir", "x", "--ipcd356", "y"]), 64)
         self.assertEqual(foc.main([]), 64)
