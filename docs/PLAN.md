@@ -3020,7 +3020,7 @@ item's work can be done on a cloud machine.
 | 279 | Preview a suggested path that has marked conflicts, and never apply it | CI, PC, Lee | plugin, route_preview, verify | 273 | open |
 | 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 135 | open |
 | 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | done 2026-12-22 |
-| 282 | Publish a hard-case set of bus, fine-pitch and array regions | CI, PC | tools/corpus.py, bench corpus, BENCHMARKS |  | open |
+| 282 | Publish a hard-case set of bus, fine-pitch and array regions | CI, PC | tools/corpus.py, bench corpus, BENCHMARKS |  | done 2026-12-25 |
 | 283 | Make each benchmark record repeatable from a clean checkout | CI | tools/bench_history.py, docs, CI |  | open |
 | 284 | Seal a second set of hold-out boards | VM, Lee | tools/heldout_corpus.py, heldout corpus | 135 | open |
 | 285 | Measure review time on machine routes against the designer's routes | Lee | docs, bench sweeps | 277 | open |
@@ -3512,7 +3512,6 @@ than a wave has items, take them in the order the wave lists them.
 
 27. **Wave 27.** Phase AK, evaluation and record.
     <!-- 282 -->
-    - **282** Publish a hard-case set of bus, fine-pitch and array regions.
     <!-- 283 -->
     - **283** Make each benchmark record repeatable from a clean checkout.
     <!-- 284 -->
@@ -3981,7 +3980,6 @@ flowchart LR
   %% Lane: evaluation and record
   subgraph evaluation_and_record ["Lane: evaluation and record"]
     %% 282
-    i282["282 Publish a hard-case set of bus, fine-pitch and array regions"]
     %% 283
     i283["283 Make each benchmark record repeatable from a clean checkout"]
     %% 284
@@ -16556,7 +16554,7 @@ HyperRoute has most of this in `bench/history/`. This phase closes the gaps and 
 
 ### 282. Publish a hard-case set of bus, fine-pitch and array regions
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The open connections are in three region types: two-layer buses, fine-pitch pads and array escapes.
 A whole-board score hides progress on these regions.
@@ -16570,6 +16568,11 @@ A whole-board score hides progress on these regions.
 **Tests.** The tool that cuts the regions gives the same bytes on each platform.
 
 **Done when.** A minimum of 30 regions are in `bench/corpus/` with a first record. Each region routes alone in less than 60 s.
+
+**Result (2026-12-25).** `tools/hard_regions.py` and `tools/corpus.py` (`cut-region`, `check-hard-regions`, `report-hard-regions`) cut regions with one deterministic rule (`hard-region-v1`): integer-nanometre coordinates, sorted entities, edge anchor pads for crossing nets, clipped designer copper inside the cut box as the reference, canonical KiCad `version 20241229` layers, deterministic UUIDv5 identifiers and LF line endings.
+[bench/corpus/hard_regions](../bench/corpus/hard_regions/README.md) holds 36 public regions (12 `two_layer_bus`, 12 `fine_pitch`, 12 `array_escape`) from KiCad 10.0.9 demos, permissive KRT boards and Apache-2.0 Antmicro boards, with full provenance and SHA-256 hashes in [regions.json](../bench/corpus/hard_regions/regions.json).
+At `8df7a18c` with KiCad 10.0.9 (PC in use, functional/count verification only, zero speed claims), HyperRoute routed **2,245/2,388** connections across the 36 regions (**23 complete**, **13 partial**, **0 failed**, **0** new DRC violations, max `13.05 s`), filed in [results.json](../bench/corpus/hard_regions/results.json).
+`tests/python/test_hard_regions.py` verifies deterministic byte equality across repeated and shuffled inputs, KiCad 9/10 syntax parity, multi-layer canonical layer IDs, classification and corpus integrity.
 
 ### 283. Make each benchmark record repeatable from a clean checkout
 

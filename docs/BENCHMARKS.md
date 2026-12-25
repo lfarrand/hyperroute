@@ -9,6 +9,25 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 282, hard-case regions (25 December 2026)
+
+[bench/corpus/hard_regions](../bench/corpus/hard_regions/README.md) holds 36 hard routing regions cut from public boards: 12 `two_layer_bus`, 12 `fine_pitch` and 12 `array_escape`.
+`tools/hard_regions.py` (`tools/corpus.py cut-region`) cuts each region with one fixed rule: keep all pads inside the cut box, add one edge anchor pad for each crossing net, save the designer's copper inside the box as the reference and write canonical LF-terminated KiCad S-expressions (`version 20241229`).
+The cutter gives byte-identical SHA-256 digests on Linux and Windows.
+
+The [first record](../bench/corpus/hard_regions/results.json) at `8df7a18c` used KiCad 10.0.9 and ordinary pages on Windows (**PC in use**, functional/count verification only, zero wall-clock speed claims).
+HyperRoute routed **2,245 of 2,388 connections** with **zero new KiCad DRC violations**.
+Every region routed alone in at most `13.05 s` (limit `< 60 s`).
+
+| Region type | Regions | Complete | Partial | Failed | Routed (KiCad) | New DRC | Max time (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `two_layer_bus` | 12 | 11 | 1 | 0 | 498/499 | 0 | 2.04 |
+| `fine_pitch` | 12 | 6 | 6 | 0 | 849/870 | 0 | 13.05 |
+| `array_escape` | 12 | 6 | 6 | 0 | 898/1,019 | 0 | 12.81 |
+| **Total** | **36** | **23** | **13** | **0** | **2,245/2,388** | **0** | **13.05** |
+
+Run `python3 tools/corpus.py check-hard-regions` to verify the provenance hashes, LF endings and record limits, and `python3 tools/corpus.py report-hard-regions` to print the per-region table.
+
 ## Item 120, detour retry (21 December 2026)
 
 The [29-board check](../bench/sweeps/2026-12-21_item120-29boards/README.md) used KiCad 10.0.9, ordinary pages and 16 threads.

@@ -1,0 +1,2066 @@
+{
+  "cutter_rule": "hard-region-v1",
+  "regions": [
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 23,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        92.0,
+        115.0,
+        125.0,
+        141.0
+      ],
+      "box_nm": [
+        92000000,
+        115000000,
+        125000000,
+        141000000
+      ],
+      "connections": 35,
+      "crossing_nets": 23,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 35,
+      "file": "bus_interf_u_bus_u2/bus_interf_u_bus_u2.kicad_pcb",
+      "files": {
+        "bus_interf_u_bus_u2.kicad_pcb": "5636acf00388ffab7eb1026651fd760793809b475f01a0dce23cd25ed97966d0",
+        "bus_interf_u_bus_u2.kicad_pro": "4d8019610fd0a70d4200cb4cae07873e98f0887f329cad775b340fcb07b8edfd"
+      },
+      "internal_only_nets": 13,
+      "kept_footprints": 3,
+      "kept_pads": 48,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        84.831,
+        110.296,
+        132.339,
+        144.939998
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 24,
+        "segments": 107,
+        "track_mm": 574.26,
+        "vias": 11
+      },
+      "region_id": "bus_interf_u_bus_u2",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "5636acf00388ffab7eb1026651fd760793809b475f01a0dce23cd25ed97966d0",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 36
+    },
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 17,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        121.0,
+        115.0,
+        150.0,
+        141.0
+      ],
+      "box_nm": [
+        121000000,
+        115000000,
+        150000000,
+        141000000
+      ],
+      "connections": 22,
+      "crossing_nets": 17,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 22,
+      "file": "bus_interf_u_bus_u3/bus_interf_u_bus_u3.kicad_pcb",
+      "files": {
+        "bus_interf_u_bus_u3.kicad_pcb": "ded263b417eb0f38d2fb4ae389af59fd37fc15cc7afb5c404677fa94b14f9f6b",
+        "bus_interf_u_bus_u3.kicad_pro": "4b5e5ad065d3300cbb250ad262467efb0681b11d6ab4b271a63cd186a3e8bf11"
+      },
+      "internal_only_nets": 22,
+      "kept_footprints": 2,
+      "kept_pads": 44,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        112.771,
+        110.296,
+        157.739,
+        144.94
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 19,
+        "segments": 73,
+        "track_mm": 316.801,
+        "vias": 8
+      },
+      "region_id": "bus_interf_u_bus_u3",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "ded263b417eb0f38d2fb4ae389af59fd37fc15cc7afb5c404677fa94b14f9f6b",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 39
+    },
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 13,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        149.0,
+        115.0,
+        176.0,
+        141.0
+      ],
+      "box_nm": [
+        149000000,
+        115000000,
+        176000000,
+        141000000
+      ],
+      "connections": 23,
+      "crossing_nets": 13,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 23,
+      "file": "bus_interf_u_bus_u1/bus_interf_u_bus_u1.kicad_pcb",
+      "files": {
+        "bus_interf_u_bus_u1.kicad_pcb": "558d8ebf96d905a2c3ab6f6b802581ff08f9cbeee1413672d5a821277d2c6ea5",
+        "bus_interf_u_bus_u1.kicad_pro": "0ca4b3d619cec27fd6f7ad887b829321af1d0551621faa1ca82b1de359c43de8"
+      },
+      "internal_only_nets": 15,
+      "kept_footprints": 2,
+      "kept_pads": 38,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        140.711,
+        110.296,
+        178.699999,
+        144.94
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 21,
+        "segments": 65,
+        "track_mm": 279.426,
+        "vias": 3
+      },
+      "region_id": "bus_interf_u_bus_u1",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "558d8ebf96d905a2c3ab6f6b802581ff08f9cbeee1413672d5a821277d2c6ea5",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 28
+    },
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 18,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        121.0,
+        102.0,
+        154.0,
+        127.0
+      ],
+      "box_nm": [
+        121000000,
+        102000000,
+        154000000,
+        127000000
+      ],
+      "connections": 35,
+      "crossing_nets": 18,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 35,
+      "file": "bus_interf_u_u8_u3/bus_interf_u_u8_u3.kicad_pcb",
+      "files": {
+        "bus_interf_u_u8_u3.kicad_pcb": "5ff471913bfd2ade87f87e0a9de7bdc91173273ee1047bf5d9eb954d3ae33965",
+        "bus_interf_u_u8_u3.kicad_pro": "0bfb31429aa2525a7733a355fceb60ae6e60d5071a7ea24c14b874e9061ed263"
+      },
+      "internal_only_nets": 11,
+      "kept_footprints": 3,
+      "kept_pads": 46,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        116.296,
+        97.296,
+        158.704,
+        131.704
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 25,
+        "segments": 118,
+        "track_mm": 488.76,
+        "vias": 8
+      },
+      "region_id": "bus_interf_u_u8_u3",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "5ff471913bfd2ade87f87e0a9de7bdc91173273ee1047bf5d9eb954d3ae33965",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 29
+    },
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 31,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        84.0,
+        58.0,
+        128.0,
+        82.0
+      ],
+      "box_nm": [
+        84000000,
+        58000000,
+        128000000,
+        82000000
+      ],
+      "connections": 31,
+      "crossing_nets": 31,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 31,
+      "file": "bus_interf_u_u5_bus/bus_interf_u_u5_bus.kicad_pcb",
+      "files": {
+        "bus_interf_u_u5_bus.kicad_pcb": "d38cd0d6a200205f00e9320e10282fc5e77a3318a7f9a7c2bd29a2e33dce8f2f",
+        "bus_interf_u_u5_bus.kicad_pro": "d06896a0370b88b890a4a2d0b6cbfd4f262e39d5d35b9c8be1bfea7731fa054a"
+      },
+      "internal_only_nets": 0,
+      "kept_footprints": 1,
+      "kept_pads": 32,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        81.3,
+        53.296,
+        134.708,
+        86.704
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 31,
+        "segments": 79,
+        "track_mm": 603.195,
+        "vias": 8
+      },
+      "region_id": "bus_interf_u_u5_bus",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "d38cd0d6a200205f00e9320e10282fc5e77a3318a7f9a7c2bd29a2e33dce8f2f",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 31
+    },
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 9,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        170.0,
+        64.0,
+        188.0,
+        115.0
+      ],
+      "box_nm": [
+        170000000,
+        64000000,
+        188000000,
+        115000000
+      ],
+      "connections": 33,
+      "crossing_nets": 9,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 33,
+      "file": "bus_interf_u_p1_io/bus_interf_u_p1_io.kicad_pcb",
+      "files": {
+        "bus_interf_u_p1_io.kicad_pcb": "228dda260381cb5c69536831270776ceaba8513dd39b628a2d53443e88c323c9",
+        "bus_interf_u_p1_io.kicad_pro": "d96a534d0e351be9ba2c9d2a6353b4c21dfbc1e60dae9bdb59eaf4a6f05f911a"
+      },
+      "internal_only_nets": 18,
+      "kept_footprints": 3,
+      "kept_pads": 54,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        165.296,
+        58.766,
+        190.7,
+        119.704
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 24,
+        "segments": 95,
+        "track_mm": 322.622,
+        "vias": 2
+      },
+      "region_id": "bus_interf_u_p1_io",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "228dda260381cb5c69536831270776ceaba8513dd39b628a2d53443e88c323c9",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 27
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 18,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        142.0,
+        86.0,
+        151.0,
+        109.0
+      ],
+      "box_nm": [
+        142000000,
+        86000000,
+        151000000,
+        109000000
+      ],
+      "connections": 128,
+      "crossing_nets": 18,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 128,
+      "file": "bus_stickhub_j6_j8/bus_stickhub_j6_j8.kicad_pcb",
+      "files": {
+        "bus_stickhub_j6_j8.kicad_pcb": "66ecda4df529e14103f9a0ad7469d3ac138f4295ff72557468f84ea38124d97c",
+        "bus_stickhub_j6_j8.kicad_pro": "615a94306e00e786f9c61362f259c63838d551929d443b66f2829990394c554f"
+      },
+      "internal_only_nets": 15,
+      "kept_footprints": 56,
+      "kept_pads": 145,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        139.7,
+        82.1,
+        155.291421,
+        112.8
+      ],
+      "reference_copper": {
+        "arcs": 82,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 32,
+        "segments": 515,
+        "track_mm": 333.507,
+        "vias": 42
+      },
+      "region_id": "bus_stickhub_j6_j8",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "66ecda4df529e14103f9a0ad7469d3ac138f4295ff72557468f84ea38124d97c",
+      "source_board": "StickHub",
+      "source_path": "kicad-demos/stickhub/StickHub.kicad_pcb",
+      "source_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+      "total_nets": 33
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 12,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        150.0,
+        80.0,
+        159.0,
+        100.0
+      ],
+      "box_nm": [
+        150000000,
+        80000000,
+        159000000,
+        100000000
+      ],
+      "connections": 69,
+      "crossing_nets": 12,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 69,
+      "file": "bus_stickhub_j4_j5/bus_stickhub_j4_j5.kicad_pcb",
+      "files": {
+        "bus_stickhub_j4_j5.kicad_pcb": "72cca87ee66508e5aede44c5c64c03f5a324ad891a3c7bad7e6c3043312a1694",
+        "bus_stickhub_j4_j5.kicad_pro": "37f87a46edac71afb532d7381d70d50d3511f6303d04cd8d53dae8cc751e1471"
+      },
+      "internal_only_nets": 8,
+      "kept_footprints": 30,
+      "kept_pads": 77,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        145.815596,
+        77.700001,
+        161.3,
+        104.286288
+      ],
+      "reference_copper": {
+        "arcs": 52,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 19,
+        "segments": 351,
+        "track_mm": 263.247,
+        "vias": 28
+      },
+      "region_id": "bus_stickhub_j4_j5",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "72cca87ee66508e5aede44c5c64c03f5a324ad891a3c7bad7e6c3043312a1694",
+      "source_board": "StickHub",
+      "source_path": "kicad-demos/stickhub/StickHub.kicad_pcb",
+      "source_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+      "total_nets": 20
+    },
+    {
+      "anchor_offset_mm": 2.2,
+      "anchor_pads": 5,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        167.0,
+        46.0,
+        218.0,
+        101.0
+      ],
+      "box_nm": [
+        167000000,
+        46000000,
+        218000000,
+        101000000
+      ],
+      "connections": 16,
+      "crossing_nets": 5,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 16,
+      "file": "bus_pic_prog_p3_p2/bus_pic_prog_p3_p2.kicad_pcb",
+      "files": {
+        "bus_pic_prog_p3_p2.kicad_pcb": "359336006b70722456e333a2cd9d017137e5f301bbb4feae414140e7209f4df1",
+        "bus_pic_prog_p3_p2.kicad_pro": "973cf1b5cfcf779ff51ef353898b4c289eb145f6eb0fa1f68f296ca9eda3a149"
+      },
+      "internal_only_nets": 54,
+      "kept_footprints": 3,
+      "kept_pads": 72,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        162.0,
+        43.2,
+        223.0,
+        106.0
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 4,
+        "segments": 43,
+        "track_mm": 265.031,
+        "vias": 2
+      },
+      "region_id": "bus_pic_prog_p3_p2",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "359336006b70722456e333a2cd9d017137e5f301bbb4feae414140e7209f4df1",
+      "source_board": "pic_programmer",
+      "source_path": "kicad-demos/pic_programmer/pic_programmer.kicad_pcb",
+      "source_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+      "total_nets": 59
+    },
+    {
+      "anchor_offset_mm": 2.2,
+      "anchor_pads": 5,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        176.0,
+        106.0,
+        218.0,
+        131.0
+      ],
+      "box_nm": [
+        176000000,
+        106000000,
+        218000000,
+        131000000
+      ],
+      "connections": 19,
+      "crossing_nets": 5,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 19,
+      "file": "bus_pic_prog_u5_u6/bus_pic_prog_u5_u6.kicad_pcb",
+      "files": {
+        "bus_pic_prog_u5_u6.kicad_pcb": "8b98a309a153ebe6e94554528ab79dbfed43a208d520c6e586d1ba5f59da20f5",
+        "bus_pic_prog_u5_u6.kicad_pro": "dfb5c69287e276e9cf2d689a2e92b31da765d21ac01b76170e205d32e43d55fe"
+      },
+      "internal_only_nets": 17,
+      "kept_footprints": 4,
+      "kept_pads": 36,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        171.0,
+        101.0,
+        220.8,
+        136.0
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 4,
+        "segments": 64,
+        "track_mm": 225.822,
+        "vias": 4
+      },
+      "region_id": "bus_pic_prog_u5_u6",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "8b98a309a153ebe6e94554528ab79dbfed43a208d520c6e586d1ba5f59da20f5",
+      "source_board": "pic_programmer",
+      "source_path": "kicad-demos/pic_programmer/pic_programmer.kicad_pcb",
+      "source_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+      "total_nets": 22
+    },
+    {
+      "anchor_offset_mm": 2.255,
+      "anchor_pads": 6,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        103.0,
+        71.0,
+        151.0,
+        108.0
+      ],
+      "box_nm": [
+        103000000,
+        71000000,
+        151000000,
+        108000000
+      ],
+      "connections": 48,
+      "crossing_nets": 6,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 48,
+      "file": "bus_sonde_xilinx_j1_u1/bus_sonde_xilinx_j1_u1.kicad_pcb",
+      "files": {
+        "bus_sonde_xilinx_j1_u1.kicad_pcb": "5b4d01f12807785ca61a0cc7795130529dfc16c5f133ea77ff897da32bb008bc",
+        "bus_sonde_xilinx_j1_u1.kicad_pro": "c9c15565c96a992013216288eb5a048e03538902988593d48b7dda55bb7904b5"
+      },
+      "internal_only_nets": 31,
+      "kept_footprints": 16,
+      "kept_pads": 79,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        100.1745,
+        65.6627,
+        156.0805,
+        111.495499
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 21,
+        "segments": 157,
+        "track_mm": 463.226,
+        "vias": 2
+      },
+      "region_id": "bus_sonde_xilinx_j1_u1",
+      "region_type": "two_layer_bus",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "5b4d01f12807785ca61a0cc7795130529dfc16c5f133ea77ff897da32bb008bc",
+      "source_board": "sonde_xilinx",
+      "source_path": "kicad-demos/sonde xilinx/sonde xilinx.kicad_pcb",
+      "source_sha256": "870e8f37e24884a6b37bcc946ccb80e7b9918fd3a354759a6ec3d692e8e1653b",
+      "total_nets": 37
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 12,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        89.0,
+        60.0,
+        113.0,
+        79.0
+      ],
+      "box_nm": [
+        89000000,
+        60000000,
+        113000000,
+        79000000
+      ],
+      "connections": 40,
+      "crossing_nets": 12,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 40,
+      "file": "bus_lvds_dualclk_core/bus_lvds_dualclk_core.kicad_pcb",
+      "files": {
+        "bus_lvds_dualclk_core.kicad_pcb": "6fdd1f3c6583a36b009bfa287db55bc93eaafcaccb6482b5a9db37a403226da4"
+      },
+      "internal_only_nets": 8,
+      "kept_footprints": 5,
+      "kept_pads": 48,
+      "layers": 2,
+      "licence": "MIT",
+      "outline_mm": [
+        86.7,
+        56.2,
+        116.8,
+        81.299998
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "bus_lvds_dualclk_core",
+      "region_type": "two_layer_bus",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "6fdd1f3c6583a36b009bfa287db55bc93eaafcaccb6482b5a9db37a403226da4",
+      "source_board": "lvds_converter_dualclk",
+      "source_path": "bench/corpus/krt/lvds_converter_dualclk.kicad_pcb",
+      "source_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "total_nets": 20
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 18,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        144.0,
+        92.0,
+        157.5,
+        108.5
+      ],
+      "box_nm": [
+        144000000,
+        92000000,
+        157500000,
+        108500000
+      ],
+      "connections": 156,
+      "crossing_nets": 18,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 156,
+      "file": "fp_stickhub_u1_lqfp48/fp_stickhub_u1_lqfp48.kicad_pcb",
+      "files": {
+        "fp_stickhub_u1_lqfp48.kicad_pcb": "44973e44300a561ce1833aff710d1ac60783add11ef071f23afe0745c86977f1",
+        "fp_stickhub_u1_lqfp48.kicad_pro": "b6a6513b3f0c51e0b1f510adc3c3589aa54dc92a90f7aed5ea119e06add54ce2"
+      },
+      "internal_only_nets": 28,
+      "kept_footprints": 61,
+      "kept_pads": 188,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        139.575,
+        86.405,
+        160.35,
+        112.3
+      ],
+      "reference_copper": {
+        "arcs": 114,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 44,
+        "segments": 743,
+        "track_mm": 410.065,
+        "vias": 49
+      },
+      "region_id": "fp_stickhub_u1_lqfp48",
+      "region_type": "fine_pitch",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "44973e44300a561ce1833aff710d1ac60783add11ef071f23afe0745c86977f1",
+      "source_board": "StickHub",
+      "source_path": "kicad-demos/stickhub/StickHub.kicad_pcb",
+      "source_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+      "total_nets": 46
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 76,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        126.0,
+        92.0,
+        145.0,
+        111.0
+      ],
+      "box_nm": [
+        126000000,
+        92000000,
+        145000000,
+        111000000
+      ],
+      "connections": 100,
+      "crossing_nets": 76,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 100,
+      "file": "fp_coldfire_u102_lqfp100/fp_coldfire_u102_lqfp100.kicad_pcb",
+      "files": {
+        "fp_coldfire_u102_lqfp100.kicad_pcb": "ec65bc208945249fd5113d21331bff30186c2f5ed50e4eefcd40064f63320b50",
+        "fp_coldfire_u102_lqfp100.kicad_pro": "1d92b940c611a484a6cc41404ed50ce21a907273ca13453e14f69945fb139bd4"
+      },
+      "internal_only_nets": 0,
+      "kept_footprints": 1,
+      "kept_pads": 100,
+      "layers": 4,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        120.85,
+        86.85,
+        150.15,
+        116.15
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "nets_with_copper": 76,
+        "segments": 481,
+        "track_mm": 799.137,
+        "vias": 41
+      },
+      "region_id": "fp_coldfire_u102_lqfp100",
+      "region_type": "fine_pitch",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "ec65bc208945249fd5113d21331bff30186c2f5ed50e4eefcd40064f63320b50",
+      "source_board": "kit-dev-coldfire-xilinx_5213",
+      "source_path": "kicad-demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+      "source_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+      "total_nets": 76
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 17,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        190.0,
+        100.0,
+        203.0,
+        113.0
+      ],
+      "box_nm": [
+        190000000,
+        100000000,
+        203000000,
+        113000000
+      ],
+      "connections": 25,
+      "crossing_nets": 17,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 25,
+      "file": "fp_coldfire_u301_tqfp144_nw/fp_coldfire_u301_tqfp144_nw.kicad_pcb",
+      "files": {
+        "fp_coldfire_u301_tqfp144_nw.kicad_pcb": "3129a80880cbeeb8a00ac57d235b41d6b874dac9c477c38d134b038d5644884c",
+        "fp_coldfire_u301_tqfp144_nw.kicad_pro": "083c45bd43d398ded21282803032753d560823825dff696aec228c2630b8d76d"
+      },
+      "internal_only_nets": 19,
+      "kept_footprints": 4,
+      "kept_pads": 44,
+      "layers": 4,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        185.483,
+        95.435,
+        207.2675,
+        115.597496
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu"
+        ],
+        "nets_with_copper": 17,
+        "segments": 55,
+        "track_mm": 63.043,
+        "vias": 7
+      },
+      "region_id": "fp_coldfire_u301_tqfp144_nw",
+      "region_type": "fine_pitch",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "3129a80880cbeeb8a00ac57d235b41d6b874dac9c477c38d134b038d5644884c",
+      "source_board": "kit-dev-coldfire-xilinx_5213",
+      "source_path": "kicad-demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+      "source_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+      "total_nets": 36
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 23,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        201.0,
+        111.0,
+        214.0,
+        124.0
+      ],
+      "box_nm": [
+        201000000,
+        111000000,
+        214000000,
+        124000000
+      ],
+      "connections": 34,
+      "crossing_nets": 23,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 34,
+      "file": "fp_coldfire_u301_tqfp144_se/fp_coldfire_u301_tqfp144_se.kicad_pcb",
+      "files": {
+        "fp_coldfire_u301_tqfp144_se.kicad_pcb": "d39c35443009c68b7b53336966f5ae8f404b92320509e30813b91981ee89b56e",
+        "fp_coldfire_u301_tqfp144_se.kicad_pro": "9eb1aeb3bc7e1e02cb19e3d53267997ca871963a19fea73b210773fbab3be2dc"
+      },
+      "internal_only_nets": 11,
+      "kept_footprints": 5,
+      "kept_pads": 45,
+      "layers": 4,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        196.5925,
+        106.4225,
+        219.15,
+        127.85
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu"
+        ],
+        "nets_with_copper": 23,
+        "segments": 73,
+        "track_mm": 103.414,
+        "vias": 7
+      },
+      "region_id": "fp_coldfire_u301_tqfp144_se",
+      "region_type": "fine_pitch",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "d39c35443009c68b7b53336966f5ae8f404b92320509e30813b91981ee89b56e",
+      "source_board": "kit-dev-coldfire-xilinx_5213",
+      "source_path": "kicad-demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+      "source_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+      "total_nets": 34
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 69,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        296.0,
+        65.5,
+        314.0,
+        83.5
+      ],
+      "box_nm": [
+        296000000,
+        65500000,
+        314000000,
+        83500000
+      ],
+      "connections": 86,
+      "crossing_nets": 69,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 86,
+      "file": "fp_video_u22_tqfp100/fp_video_u22_tqfp100.kicad_pcb",
+      "files": {
+        "fp_video_u22_tqfp100.kicad_pcb": "01e2b36827499e3b02348b0269698d17422634d2bfad757a1a8944683d804926",
+        "fp_video_u22_tqfp100.kicad_pro": "c391e7c8bd41282953471b9364a38fee7ca267a006adfccb813c30d6de5dbb7d"
+      },
+      "internal_only_nets": 14,
+      "kept_footprints": 1,
+      "kept_pads": 100,
+      "layers": 4,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        290.5665,
+        61.5555,
+        319.4335,
+        88.9335
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "nets_with_copper": 69,
+        "segments": 314,
+        "track_mm": 440.423,
+        "vias": 38
+      },
+      "region_id": "fp_video_u22_tqfp100",
+      "region_type": "fine_pitch",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "01e2b36827499e3b02348b0269698d17422634d2bfad757a1a8944683d804926",
+      "source_board": "video",
+      "source_path": "kicad-demos/video/video.kicad_pcb",
+      "source_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+      "total_nets": 83
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 69,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        91.0,
+        77.5,
+        116.0,
+        96.5
+      ],
+      "box_nm": [
+        91000000,
+        77500000,
+        116000000,
+        96500000
+      ],
+      "connections": 95,
+      "crossing_nets": 69,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 95,
+      "file": "fp_video_u23_pqfp100/fp_video_u23_pqfp100.kicad_pcb",
+      "files": {
+        "fp_video_u23_pqfp100.kicad_pcb": "076d3acd29a84bbd988d6900713fdf740ec29710bd8256db95a3f95e7fbbe007",
+        "fp_video_u23_pqfp100.kicad_pro": "d225f90dc2f92a88d1791fffe613a445cccc6d1a67e9faa97299d904f7739b4f"
+      },
+      "internal_only_nets": 14,
+      "kept_footprints": 6,
+      "kept_pads": 110,
+      "layers": 4,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        87.0555,
+        73.5555,
+        121.4335,
+        101.9335
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu"
+        ],
+        "nets_with_copper": 69,
+        "segments": 300,
+        "track_mm": 626.772,
+        "vias": 30
+      },
+      "region_id": "fp_video_u23_pqfp100",
+      "region_type": "fine_pitch",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "076d3acd29a84bbd988d6900713fdf740ec29710bd8256db95a3f95e7fbbe007",
+      "source_board": "video",
+      "source_path": "kicad-demos/video/video.kicad_pcb",
+      "source_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+      "total_nets": 83
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 68,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        125.0,
+        113.0,
+        158.0,
+        128.0
+      ],
+      "box_nm": [
+        125000000,
+        113000000,
+        158000000,
+        128000000
+      ],
+      "connections": 82,
+      "crossing_nets": 68,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 82,
+      "file": "fp_video_u11_pqfp160_n/fp_video_u11_pqfp160_n.kicad_pcb",
+      "files": {
+        "fp_video_u11_pqfp160_n.kicad_pcb": "ebbcc01aef5f4ba139ca982a8ff19242dbd301c930abe50c33d4ce5f84652c93",
+        "fp_video_u11_pqfp160_n.kicad_pro": "8793e12d99b3fb4eadd73b1e35c260c299c64bfec18f56b858eed25bef38e591"
+      },
+      "internal_only_nets": 2,
+      "kept_footprints": 5,
+      "kept_pads": 84,
+      "layers": 4,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        119.5665,
+        107.5665,
+        163.4335,
+        132.6345
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu"
+        ],
+        "nets_with_copper": 68,
+        "segments": 314,
+        "track_mm": 705.68,
+        "vias": 41
+      },
+      "region_id": "fp_video_u11_pqfp160_n",
+      "region_type": "fine_pitch",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "ebbcc01aef5f4ba139ca982a8ff19242dbd301c930abe50c33d4ce5f84652c93",
+      "source_board": "video",
+      "source_path": "kicad-demos/video/video.kicad_pcb",
+      "source_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+      "total_nets": 70
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 38,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        64.5,
+        90.0,
+        75.5,
+        101.0
+      ],
+      "box_nm": [
+        64500000,
+        90000000,
+        75500000,
+        101000000
+      ],
+      "connections": 76,
+      "crossing_nets": 38,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 102,
+      "file": "fp_glasgow_u1_qfn56/fp_glasgow_u1_qfn56.kicad_pcb",
+      "files": {
+        "fp_glasgow_u1_qfn56.kicad_pcb": "aadaef2df26d95d654137f45829e382aec7d4be14f271a079b6cac0b5e876e57",
+        "fp_glasgow_u1_qfn56.kicad_pro": "a2bff6dcb9d0c45cd02f3eb023266a42d082fd0048ac607b54b5f15602eddcbd"
+      },
+      "internal_only_nets": 2,
+      "kept_footprints": 12,
+      "kept_pads": 108,
+      "layers": 4,
+      "licence": "0BSD OR Apache-2.0",
+      "outline_mm": [
+        60.3375,
+        86.2,
+        81.867053,
+        104.962947
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "fp_glasgow_u1_qfn56",
+      "region_type": "fine_pitch",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "aadaef2df26d95d654137f45829e382aec7d4be14f271a079b6cac0b5e876e57",
+      "source_board": "glasgow_revC",
+      "source_path": "bench/corpus/krt/glasgow_revC.kicad_pcb",
+      "source_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "total_nets": 40
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 29,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        81.5,
+        81.0,
+        91.0,
+        90.5
+      ],
+      "box_nm": [
+        81500000,
+        81000000,
+        91000000,
+        90500000
+      ],
+      "connections": 43,
+      "crossing_nets": 29,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 43,
+      "file": "fp_watchy_u4_qfn56/fp_watchy_u4_qfn56.kicad_pcb",
+      "files": {
+        "fp_watchy_u4_qfn56.kicad_pcb": "c9c1ac2ad277198764019bd0751a3910e6ac81eaa6526a707780eddf82f0cd75"
+      },
+      "internal_only_nets": 23,
+      "kept_footprints": 7,
+      "kept_pads": 82,
+      "layers": 4,
+      "licence": "MIT",
+      "outline_mm": [
+        76.43,
+        77.2,
+        94.81,
+        95.87
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "fp_watchy_u4_qfn56",
+      "region_type": "fine_pitch",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "c9c1ac2ad277198764019bd0751a3910e6ac81eaa6526a707780eddf82f0cd75",
+      "source_board": "watchy",
+      "source_path": "bench/corpus/krt/watchy.kicad_pcb",
+      "source_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "total_nets": 52
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 12,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        77.0,
+        96.5,
+        94.5,
+        101.5
+      ],
+      "box_nm": [
+        77000000,
+        96500000,
+        94500000,
+        101500000
+      ],
+      "connections": 27,
+      "crossing_nets": 12,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 27,
+      "file": "fp_watchy_j3_zif24/fp_watchy_j3_zif24.kicad_pcb",
+      "files": {
+        "fp_watchy_j3_zif24.kicad_pcb": "b8f919a4561c4dd4faebf07261fae6ba45219558406f31ee0c971381723353ef"
+      },
+      "internal_only_nets": 10,
+      "kept_footprints": 14,
+      "kept_pads": 39,
+      "layers": 4,
+      "licence": "MIT",
+      "outline_mm": [
+        72.95,
+        92.43,
+        96.885,
+        105.57
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "fp_watchy_j3_zif24",
+      "region_type": "fine_pitch",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "b8f919a4561c4dd4faebf07261fae6ba45219558406f31ee0c971381723353ef",
+      "source_board": "watchy",
+      "source_path": "bench/corpus/krt/watchy.kicad_pcb",
+      "source_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "total_nets": 22
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 61,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        188.5,
+        116.5,
+        210.5,
+        121.0
+      ],
+      "box_nm": [
+        188500000,
+        116500000,
+        210500000,
+        121000000
+      ],
+      "connections": 107,
+      "crossing_nets": 61,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 108,
+      "file": "fp_polarfire_j1_hirose/fp_polarfire_j1_hirose.kicad_pcb",
+      "files": {
+        "fp_polarfire_j1_hirose.kicad_dru": "773bdd6e0dc5474006fdc0cee3efc40ba0b5f9ea39ab9af965d03cd82899cf56",
+        "fp_polarfire_j1_hirose.kicad_pcb": "6dc48fc507f413a8f6d9f19bf5c722309c6c2eab041349e2337b808c3146a3ec",
+        "fp_polarfire_j1_hirose.kicad_pro": "5540928b55a40772c5069a9ffd59fc5cc525ac79f8352499dd3d0009e1269a15"
+      },
+      "internal_only_nets": 21,
+      "kept_footprints": 15,
+      "kept_pads": 129,
+      "layers": 14,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        184.47,
+        112.425,
+        215.57,
+        127.34
+      ],
+      "reference_copper": {
+        "arcs": 77,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu",
+          "In4.Cu",
+          "In6.Cu",
+          "In7.Cu",
+          "In9.Cu"
+        ],
+        "nets_with_copper": 70,
+        "segments": 712,
+        "track_mm": 489.405,
+        "vias": 100
+      },
+      "region_id": "fp_polarfire_j1_hirose",
+      "region_type": "fine_pitch",
+      "revision": "1c787f6b8bb91cfc65c87a11866b2d13cb3f11a0",
+      "sha256": "6dc48fc507f413a8f6d9f19bf5c722309c6c2eab041349e2337b808c3146a3ec",
+      "source_board": "polarfire-som",
+      "source_path": "bench/corpus/large/polarfire-som/polarfire-som.kicad_pcb",
+      "source_sha256": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d",
+      "total_nets": 82
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 24,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        135.5,
+        102.5,
+        146.0,
+        113.0
+      ],
+      "box_nm": [
+        135500000,
+        102500000,
+        146000000,
+        113000000
+      ],
+      "connections": 39,
+      "crossing_nets": 24,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 39,
+      "file": "fp_lpddr4_u4_qfn56/fp_lpddr4_u4_qfn56.kicad_pcb",
+      "files": {
+        "fp_lpddr4_u4_qfn56.kicad_pcb": "c9600dbad90b94f6c2f692492eb376f6f12697d33bea11285d88a05acb71cf16",
+        "fp_lpddr4_u4_qfn56.kicad_pro": "23796a7c079562b9d936730263c0cf541f938c0bf01e5b7766da471ff569e21b"
+      },
+      "internal_only_nets": 24,
+      "kept_footprints": 7,
+      "kept_pads": 79,
+      "layers": 8,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        131.464,
+        98.538,
+        151.07,
+        116.8
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "F.Cu"
+        ],
+        "nets_with_copper": 25,
+        "segments": 71,
+        "track_mm": 59.477,
+        "vias": 11
+      },
+      "region_id": "fp_lpddr4_u4_qfn56",
+      "region_type": "fine_pitch",
+      "revision": "5c8b5d3c27d6f3e802dc2d9022a1b1e87b725e5b",
+      "sha256": "c9600dbad90b94f6c2f692492eb376f6f12697d33bea11285d88a05acb71cf16",
+      "source_board": "lpddr4-test-board",
+      "source_path": "bench/corpus/large/lpddr4-test-board/lpddr4-test-board.kicad_pcb",
+      "source_sha256": "515e85cf971d7634c3f30aedb631fc00b3b42dc00fb58c6e323b42431c08f99e",
+      "total_nets": 48
+    },
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 20,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        141.5,
+        66.0,
+        159.0,
+        83.5
+      ],
+      "box_nm": [
+        141500000,
+        66000000,
+        159000000,
+        83500000
+      ],
+      "connections": 22,
+      "crossing_nets": 20,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 22,
+      "file": "arr_interf_u_pga120_nw/arr_interf_u_pga120_nw.kicad_pcb",
+      "files": {
+        "arr_interf_u_pga120_nw.kicad_pcb": "91943e104ed1bf1db05e27e5b82f96f0330aab9c793cba01995213dc71dd6159",
+        "arr_interf_u_pga120_nw.kicad_pro": "902d54cae9412b2f6f3a0ffc9552cd87c15b31008615caf003730d4f119e41bd"
+      },
+      "internal_only_nets": 9,
+      "kept_footprints": 1,
+      "kept_pads": 33,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        134.792,
+        61.296,
+        163.704,
+        86.2
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 20,
+        "segments": 38,
+        "track_mm": 105.203,
+        "vias": 0
+      },
+      "region_id": "arr_interf_u_pga120_nw",
+      "region_type": "array_escape",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "91943e104ed1bf1db05e27e5b82f96f0330aab9c793cba01995213dc71dd6159",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 29
+    },
+    {
+      "anchor_offset_mm": 2.004,
+      "anchor_pads": 24,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        157.0,
+        81.5,
+        175.0,
+        99.0
+      ],
+      "box_nm": [
+        157000000,
+        81500000,
+        175000000,
+        99000000
+      ],
+      "connections": 28,
+      "crossing_nets": 24,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 28,
+      "file": "arr_interf_u_pga120_se/arr_interf_u_pga120_se.kicad_pcb",
+      "files": {
+        "arr_interf_u_pga120_se.kicad_pcb": "9bd6b320a9117d06f37412ce1aecc236b2abba93c92904bdab9a66f9b94531f6",
+        "arr_interf_u_pga120_se.kicad_pro": "8fb53fd14ab512d57e7be7273afdde127457c9cb75dd5d964d4f24685c849ff3"
+      },
+      "internal_only_nets": 4,
+      "kept_footprints": 1,
+      "kept_pads": 33,
+      "layers": 2,
+      "licence": "GPL-2.0 (kicad-demos 10.0.9)",
+      "outline_mm": [
+        152.296,
+        76.796,
+        179.704,
+        105.708
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu"
+        ],
+        "nets_with_copper": 24,
+        "segments": 54,
+        "track_mm": 127.117,
+        "vias": 1
+      },
+      "region_id": "arr_interf_u_pga120_se",
+      "region_type": "array_escape",
+      "revision": "kicad-demos-10.0.9",
+      "sha256": "9bd6b320a9117d06f37412ce1aecc236b2abba93c92904bdab9a66f9b94531f6",
+      "source_board": "interf_u",
+      "source_path": "kicad-demos/interf_u/interf_u.kicad_pcb",
+      "source_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+      "total_nets": 28
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 99,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        78.5,
+        90.5,
+        89.0,
+        100.5
+      ],
+      "box_nm": [
+        78500000,
+        90500000,
+        89000000,
+        100500000
+      ],
+      "connections": 146,
+      "crossing_nets": 99,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 146,
+      "file": "arr_glasgow_u30_bga121/arr_glasgow_u30_bga121.kicad_pcb",
+      "files": {
+        "arr_glasgow_u30_bga121.kicad_pcb": "0f3124b8eef3b07d8c81946de84f7a04e575ba667bcccb4dfa2524da0d6ae609",
+        "arr_glasgow_u30_bga121.kicad_pro": "0f374c4aeb2779af987cb3f169fd28f7af18401fe2e29efba4bf1bff0299c9c0"
+      },
+      "internal_only_nets": 2,
+      "kept_footprints": 15,
+      "kept_pads": 148,
+      "layers": 4,
+      "licence": "0BSD OR Apache-2.0",
+      "outline_mm": [
+        70.89,
+        82.89,
+        96.61,
+        105.57
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "arr_glasgow_u30_bga121",
+      "region_type": "array_escape",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "0f3124b8eef3b07d8c81946de84f7a04e575ba667bcccb4dfa2524da0d6ae609",
+      "source_board": "glasgow_revC",
+      "source_path": "bench/corpus/krt/glasgow_revC.kicad_pcb",
+      "source_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "total_nets": 101
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 38,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        165.0,
+        95.5,
+        175.5,
+        103.5
+      ],
+      "box_nm": [
+        165000000,
+        95500000,
+        175500000,
+        103500000
+      ],
+      "connections": 90,
+      "crossing_nets": 38,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 90,
+      "file": "arr_haasoscope_u1_bga200_n/arr_haasoscope_u1_bga200_n.kicad_pcb",
+      "files": {
+        "arr_haasoscope_u1_bga200_n.kicad_pcb": "6e91d30103e35f6dda59055598e2113d458493d7ea31c6ea6bd0ba977ce932a9"
+      },
+      "internal_only_nets": 10,
+      "kept_footprints": 1,
+      "kept_pads": 100,
+      "layers": 10,
+      "licence": "MIT",
+      "outline_mm": [
+        162.7,
+        93.2,
+        183.11,
+        108.57
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "arr_haasoscope_u1_bga200_n",
+      "region_type": "array_escape",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "6e91d30103e35f6dda59055598e2113d458493d7ea31c6ea6bd0ba977ce932a9",
+      "source_board": "haasoscope_pro_max_test",
+      "source_path": "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb",
+      "source_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "total_nets": 48
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 13,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        135.5,
+        94.0,
+        144.5,
+        103.0
+      ],
+      "box_nm": [
+        135500000,
+        94000000,
+        144500000,
+        103000000
+      ],
+      "connections": 67,
+      "crossing_nets": 13,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 67,
+      "file": "arr_haasoscope_ic1_bga256_nw/arr_haasoscope_ic1_bga256_nw.kicad_pcb",
+      "files": {
+        "arr_haasoscope_ic1_bga256_nw.kicad_pcb": "1fb6b086f3323c19da38bb529de61b3ee78ca373b445f2e29b7c4bbb8361d220"
+      },
+      "internal_only_nets": 14,
+      "kept_footprints": 1,
+      "kept_pads": 81,
+      "layers": 10,
+      "licence": "MIT",
+      "outline_mm": [
+        133.200001,
+        91.7,
+        149.835,
+        107.065
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "arr_haasoscope_ic1_bga256_nw",
+      "region_type": "array_escape",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "1fb6b086f3323c19da38bb529de61b3ee78ca373b445f2e29b7c4bbb8361d220",
+      "source_board": "haasoscope_pro_max_test",
+      "source_path": "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb",
+      "source_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "total_nets": 27
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 54,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        186.0,
+        93.5,
+        195.5,
+        103.0
+      ],
+      "box_nm": [
+        186000000,
+        93500000,
+        195500000,
+        103000000
+      ],
+      "connections": 81,
+      "crossing_nets": 54,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 81,
+      "file": "arr_haasoscope_u3_bga529_nw/arr_haasoscope_u3_bga529_nw.kicad_pcb",
+      "files": {
+        "arr_haasoscope_u3_bga529_nw.kicad_pcb": "b6c48b12f171b03f63fa33c7d1bddf4b79d2f3b5e27f89db0e01118444cbbc16"
+      },
+      "internal_only_nets": 63,
+      "kept_footprints": 1,
+      "kept_pads": 144,
+      "layers": 10,
+      "licence": "MIT",
+      "outline_mm": [
+        174.58,
+        89.7,
+        197.9,
+        107.0
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": false,
+        "layers_used": [],
+        "nets_with_copper": 0,
+        "segments": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "region_id": "arr_haasoscope_u3_bga529_nw",
+      "region_type": "array_escape",
+      "revision": "61565f35053aeeb3a005fafc9f137f9c026e04df",
+      "sha256": "b6c48b12f171b03f63fa33c7d1bddf4b79d2f3b5e27f89db0e01118444cbbc16",
+      "source_board": "haasoscope_pro_max_test",
+      "source_path": "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb",
+      "source_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "total_nets": 117
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 15,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        147.5,
+        94.0,
+        154.0,
+        100.5
+      ],
+      "box_nm": [
+        147500000,
+        94000000,
+        154000000,
+        100500000
+      ],
+      "connections": 25,
+      "crossing_nets": 15,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 25,
+      "file": "arr_lpddr4_u1_fbga25/arr_lpddr4_u1_fbga25.kicad_pcb",
+      "files": {
+        "arr_lpddr4_u1_fbga25.kicad_pcb": "82573d9870d00fe83ba395c7bbb49a29045277d389b78c5c97997221f5ee346f",
+        "arr_lpddr4_u1_fbga25.kicad_pro": "6b9b4970d0b05d83b502562a5b1981354ce179e37072573e75d890b34aaa0c8c"
+      },
+      "internal_only_nets": 5,
+      "kept_footprints": 4,
+      "kept_pads": 30,
+      "layers": 8,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        145.2,
+        90.2,
+        159.3662,
+        104.3
+      ],
+      "reference_copper": {
+        "arcs": 0,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu"
+        ],
+        "nets_with_copper": 15,
+        "segments": 388,
+        "track_mm": 67.389,
+        "vias": 17
+      },
+      "region_id": "arr_lpddr4_u1_fbga25",
+      "region_type": "array_escape",
+      "revision": "5c8b5d3c27d6f3e802dc2d9022a1b1e87b725e5b",
+      "sha256": "82573d9870d00fe83ba395c7bbb49a29045277d389b78c5c97997221f5ee346f",
+      "source_board": "lpddr4-test-board",
+      "source_path": "bench/corpus/large/lpddr4-test-board/lpddr4-test-board.kicad_pcb",
+      "source_sha256": "515e85cf971d7634c3f30aedb631fc00b3b42dc00fb58c6e323b42431c08f99e",
+      "total_nets": 20
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 40,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        158.0,
+        85.0,
+        168.0,
+        95.0
+      ],
+      "box_nm": [
+        158000000,
+        85000000,
+        168000000,
+        95000000
+      ],
+      "connections": 104,
+      "crossing_nets": 40,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 104,
+      "file": "arr_lpddr4_u3_bga484_nw/arr_lpddr4_u3_bga484_nw.kicad_pcb",
+      "files": {
+        "arr_lpddr4_u3_bga484_nw.kicad_pcb": "686d92c14d233e3ffc5c5467caa37e43bc915e5c17637963cf6c92bacd363acf",
+        "arr_lpddr4_u3_bga484_nw.kicad_pro": "6a0dc5ae4390519e50ff7e0487444bac20f606f32b92c75822ef5b288389d139"
+      },
+      "internal_only_nets": 36,
+      "kept_footprints": 21,
+      "kept_pads": 168,
+      "layers": 8,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        154.136328,
+        77.39,
+        171.87,
+        98.847157
+      ],
+      "reference_copper": {
+        "arcs": 4,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu",
+          "In5.Cu"
+        ],
+        "nets_with_copper": 41,
+        "segments": 227,
+        "track_mm": 144.179,
+        "vias": 56
+      },
+      "region_id": "arr_lpddr4_u3_bga484_nw",
+      "region_type": "array_escape",
+      "revision": "5c8b5d3c27d6f3e802dc2d9022a1b1e87b725e5b",
+      "sha256": "686d92c14d233e3ffc5c5467caa37e43bc915e5c17637963cf6c92bacd363acf",
+      "source_board": "lpddr4-test-board",
+      "source_path": "bench/corpus/large/lpddr4-test-board/lpddr4-test-board.kicad_pcb",
+      "source_sha256": "515e85cf971d7634c3f30aedb631fc00b3b42dc00fb58c6e323b42431c08f99e",
+      "total_nets": 76
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 66,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        199.8,
+        143.5,
+        207.0,
+        150.6
+      ],
+      "box_nm": [
+        199800000,
+        143500000,
+        207000000,
+        150600000
+      ],
+      "connections": 97,
+      "crossing_nets": 66,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 97,
+      "file": "arr_polarfire_u16_bga80/arr_polarfire_u16_bga80.kicad_pcb",
+      "files": {
+        "arr_polarfire_u16_bga80.kicad_dru": "773bdd6e0dc5474006fdc0cee3efc40ba0b5f9ea39ab9af965d03cd82899cf56",
+        "arr_polarfire_u16_bga80.kicad_pcb": "a8382a4d11d8e0e099a7391d63878371b97ee08af8cac02455089180f674319d",
+        "arr_polarfire_u16_bga80.kicad_pro": "42cbb04e14ab579531ffe7b837ee069d46ec5c759c535e4f9a437426ca617246"
+      },
+      "internal_only_nets": 4,
+      "kept_footprints": 12,
+      "kept_pads": 101,
+      "layers": 14,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        193.46,
+        135.7,
+        212.07,
+        158.21
+      ],
+      "reference_copper": {
+        "arcs": 54,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In11.Cu",
+          "In2.Cu",
+          "In4.Cu",
+          "In6.Cu",
+          "In7.Cu",
+          "In9.Cu"
+        ],
+        "nets_with_copper": 66,
+        "segments": 406,
+        "track_mm": 207.681,
+        "vias": 64
+      },
+      "region_id": "arr_polarfire_u16_bga80",
+      "region_type": "array_escape",
+      "revision": "1c787f6b8bb91cfc65c87a11866b2d13cb3f11a0",
+      "sha256": "a8382a4d11d8e0e099a7391d63878371b97ee08af8cac02455089180f674319d",
+      "source_board": "polarfire-som",
+      "source_path": "bench/corpus/large/polarfire-som/polarfire-som.kicad_pcb",
+      "source_sha256": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d",
+      "total_nets": 70
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 36,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        175.0,
+        122.0,
+        185.0,
+        130.0
+      ],
+      "box_nm": [
+        175000000,
+        122000000,
+        185000000,
+        130000000
+      ],
+      "connections": 121,
+      "crossing_nets": 36,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 121,
+      "file": "arr_polarfire_u12_bga200_n/arr_polarfire_u12_bga200_n.kicad_pcb",
+      "files": {
+        "arr_polarfire_u12_bga200_n.kicad_dru": "773bdd6e0dc5474006fdc0cee3efc40ba0b5f9ea39ab9af965d03cd82899cf56",
+        "arr_polarfire_u12_bga200_n.kicad_pcb": "e75bd42fce01b725d85eb73a878c38507294a811a62ca794a32baea851354d6f",
+        "arr_polarfire_u12_bga200_n.kicad_pro": "ed290212b1061d50bca700d196cd5bea60a76bb5665ff1f78925b0f9a67110fa"
+      },
+      "internal_only_nets": 13,
+      "kept_footprints": 18,
+      "kept_pads": 134,
+      "layers": 14,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        172.65,
+        118.2,
+        191.54,
+        135.07
+      ],
+      "reference_copper": {
+        "arcs": 177,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In11.Cu",
+          "In2.Cu",
+          "In4.Cu",
+          "In9.Cu"
+        ],
+        "nets_with_copper": 37,
+        "segments": 532,
+        "track_mm": 359.245,
+        "vias": 88
+      },
+      "region_id": "arr_polarfire_u12_bga200_n",
+      "region_type": "array_escape",
+      "revision": "1c787f6b8bb91cfc65c87a11866b2d13cb3f11a0",
+      "sha256": "e75bd42fce01b725d85eb73a878c38507294a811a62ca794a32baea851354d6f",
+      "source_board": "polarfire-som",
+      "source_path": "bench/corpus/large/polarfire-som/polarfire-som.kicad_pcb",
+      "source_sha256": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d",
+      "total_nets": 49
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 54,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        188.8,
+        123.8,
+        197.0,
+        132.0
+      ],
+      "box_nm": [
+        188800000,
+        123800000,
+        197000000,
+        132000000
+      ],
+      "connections": 89,
+      "crossing_nets": 54,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 89,
+      "file": "arr_polarfire_u1_bga484_nw/arr_polarfire_u1_bga484_nw.kicad_pcb",
+      "files": {
+        "arr_polarfire_u1_bga484_nw.kicad_dru": "773bdd6e0dc5474006fdc0cee3efc40ba0b5f9ea39ab9af965d03cd82899cf56",
+        "arr_polarfire_u1_bga484_nw.kicad_pcb": "c313316d583485960d4307763cb58cf259d39fa6387817fa0b00f053f40c75dc",
+        "arr_polarfire_u1_bga484_nw.kicad_pro": "0841a20f0d2d3660ad5e51f57b3c06db914ba42993b9d861178877719b925750"
+      },
+      "internal_only_nets": 28,
+      "kept_footprints": 10,
+      "kept_pads": 117,
+      "layers": 14,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        179.92,
+        118.73,
+        200.8,
+        137.07
+      ],
+      "reference_copper": {
+        "arcs": 26,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In11.Cu",
+          "In2.Cu",
+          "In4.Cu",
+          "In9.Cu"
+        ],
+        "nets_with_copper": 54,
+        "segments": 410,
+        "track_mm": 203.043,
+        "vias": 72
+      },
+      "region_id": "arr_polarfire_u1_bga484_nw",
+      "region_type": "array_escape",
+      "revision": "1c787f6b8bb91cfc65c87a11866b2d13cb3f11a0",
+      "sha256": "c313316d583485960d4307763cb58cf259d39fa6387817fa0b00f053f40c75dc",
+      "source_board": "polarfire-som",
+      "source_path": "bench/corpus/large/polarfire-som/polarfire-som.kicad_pcb",
+      "source_sha256": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d",
+      "total_nets": 82
+    },
+    {
+      "anchor_offset_mm": 1.5,
+      "anchor_pads": 44,
+      "border_margin_mm": 2.0,
+      "box_mm": [
+        163.5,
+        141.5,
+        175.0,
+        149.8
+      ],
+      "box_nm": [
+        163500000,
+        141500000,
+        175000000,
+        149800000
+      ],
+      "connections": 149,
+      "crossing_nets": 44,
+      "cutter_rule": "hard-region-v1",
+      "estimated_connections": 149,
+      "file": "arr_kintex_u5_fbga78/arr_kintex_u5_fbga78.kicad_pcb",
+      "files": {
+        "arr_kintex_u5_fbga78.kicad_dru": "50eb0fd249e56916a56df2183723ca7ba7baa40c9f4aff67d1f2d55594f6f4c2",
+        "arr_kintex_u5_fbga78.kicad_pcb": "73828073b70e0bff59a4f79ec645161a365178818fab85609240701673773066",
+        "arr_kintex_u5_fbga78.kicad_pro": "09b5b3d1cb09bb30de9c5df8184774bd4cffa4080adda08a85bc84834218ffa7"
+      },
+      "internal_only_nets": 6,
+      "kept_footprints": 22,
+      "kept_pads": 155,
+      "layers": 10,
+      "licence": "Apache-2.0",
+      "outline_mm": [
+        159.599999,
+        136.31,
+        181.34,
+        153.6
+      ],
+      "reference_copper": {
+        "arcs": 17,
+        "has_designer_copper": true,
+        "layers_used": [
+          "B.Cu",
+          "F.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In5.Cu",
+          "In7.Cu"
+        ],
+        "nets_with_copper": 44,
+        "segments": 354,
+        "track_mm": 258.672,
+        "vias": 73
+      },
+      "region_id": "arr_kintex_u5_fbga78",
+      "region_type": "array_escape",
+      "revision": "aeacd840ec3d5b4d93b789ccd99c30c50da11d71",
+      "sha256": "73828073b70e0bff59a4f79ec645161a365178818fab85609240701673773066",
+      "source_board": "kintex-410t-devboard",
+      "source_path": "bench/corpus/large/kintex-410t-devboard/k410t-devboard.kicad_pcb",
+      "source_sha256": "2620197c8bebd6f08bdabf2cf84247c08666ff3cde0e906f5b05a1d71b9ca30f",
+      "total_nets": 50
+    }
+  ],
+  "schema": 1
+}

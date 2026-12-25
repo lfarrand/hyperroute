@@ -6,8 +6,11 @@
 Usage:
   python3 tools/corpus.py manifest DIR [--synthetic] [--source TEXT] [--keep-pours BOARD ...]
   python3 tools/corpus.py show DIR
-  python tools/corpus.py check-large-classes
-  python tools/corpus.py check-large-rules
+  python3 tools/corpus.py check-large-classes
+  python3 tools/corpus.py check-large-rules
+  python3 tools/corpus.py cut-region BOARD --box X0 Y0 X1 Y1 --out DIR --id NAME
+  python3 tools/corpus.py check-hard-regions [DIR]
+  python3 tools/corpus.py report-hard-regions [DIR] [--results RESULTS.json]
 
 `manifest` finds every .kicad_pcb under DIR (KiCad's backup folders and autosave files aside),
 reads each board and the project next to it, and writes DIR/corpus.json: per board its copper
@@ -627,11 +630,43 @@ def main(argv=None):
     show.add_argument("dir")
     sub.add_parser("check-large-classes")
     sub.add_parser("check-large-rules")
+    cut = sub.add_parser("cut-region")
+    cut.add_argument("board")
+    cut.add_argument("--box", nargs=4, type=float, required=True, metavar=("X0", "Y0", "X1", "Y1"))
+    cut.add_argument("--out", required=True)
+    cut.add_argument("--id", required=True, dest="region_id")
+    cut.add_argument("--anchor-offset-mm", type=float, default=None)
+    cut.add_argument("--border-margin-mm", type=float, default=None)
+    chk_hr = sub.add_parser("check-hard-regions")
+    chk_hr.add_argument("dir", nargs="?", default=str(Path(HERE).resolve().parent / "bench/corpus/hard_regions"))
+    chk_hr.add_argument("--min-regions", type=int, default=30)
+    chk_hr.add_argument("--max-seconds", type=float, default=60.0)
+    rep_hr = sub.add_parser("report-hard-regions")
+    rep_hr.add_argument("dir", nargs="?", default=str(Path(HERE).resolve().parent / "bench/corpus/hard_regions"))
+    rep_hr.add_argument("--results")
     args = ap.parse_args(argv)
     try:
         if args.cmd in ("check-large-classes", "check-large-rules"):
             check_large_classes(check_rules=args.cmd == "check-large-rules")
             return 0
+        if args.cmd == "cut-region":
+            import hard_regions
+            cli = ["cut", args.board, "--box", *(str(v) for v in args.box), "--out", args.out, "--id", args.region_id]
+            if args.anchor_offset_mm is not None:
+                cli += ["--anchor-offset-mm", str(args.anchor_offset_mm)]
+            if args.border_margin_mm is not None:
+                cli += ["--border-margin-mm", str(args.border_margin_mm)]
+            return hard_regions.main(cli)
+        if args.cmd == "check-hard-regions":
+            import hard_regions
+            return hard_regions.main(["check", args.dir, "--min-regions", str(args.min_regions),
+                                      "--max-seconds", str(args.max_seconds)])
+        if args.cmd == "report-hard-regions":
+            import hard_regions
+            cli = ["report", args.dir]
+            if args.results:
+                cli += ["--results", args.results]
+            return hard_regions.main(cli)
         if args.cmd == "manifest":
             manifest = build(args.dir, synthetic=args.synthetic, source=args.source, keep_pours=args.keep_pours,
                              old=load(args.dir))

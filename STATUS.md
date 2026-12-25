@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 250.
+- Done: 251.
 
-- Not done: 164.
+- Not done: 163.
 
 - In progress: 24.
 
-- Open: 140.
+- Open: 139.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 282 is `done 2026-12-25`. `tools/hard_regions.py` and `tools/corpus.py` (`cut-region`, `check-hard-regions`, `report-hard-regions`) publish 36 deterministic hard routing regions in [bench/corpus/hard_regions](bench/corpus/hard_regions/README.md): 12 `two_layer_bus`, 12 `fine_pitch` and 12 `array_escape` from public boards with designer reference copper and full provenance in [regions.json](bench/corpus/hard_regions/regions.json).
+In the [first record](bench/corpus/hard_regions/results.json) at `8df7a18c` with KiCad 10.0.9 (PC in use, functional/count verification only, no speed claims), HyperRoute routed 2,245 of 2,388 connections (**23 complete**, **13 partial**, **0 failed**, **0** new DRC violations, max `13.05 s`, all `< 60 s`).
 
 **25 December 2026.** Item 287 is `in progress`. [docs/TUTORIAL.md](docs/TUTORIAL.md) adds the first-run tutorial with three self-contained KiCad 10 example projects under `examples/tutorial/` (simple board, two-layer bus with custom rules, and array escape with one open connection and `--explain-unrouted`). `tests/python/test_tutorial.py` runs in CTest and CI `kicad-roundtrip` to check the `.ses` hashes, open counts, `--explain-unrouted` text and live KiCad 10.0.9 DRC. The item stays `in progress` until a first-time user completes the walkthrough and any unclear steps are corrected.
 
@@ -1653,7 +1656,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 27. **Wave 27.** Phase AK, evaluation and record.
     <!-- 282 -->
-    - **282** Publish a hard-case set of bus, fine-pitch and array regions.
     <!-- 283 -->
     - **283** Make each benchmark record repeatable from a clean checkout.
     <!-- 284 -->
