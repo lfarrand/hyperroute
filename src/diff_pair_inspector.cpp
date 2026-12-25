@@ -29,14 +29,18 @@ const char* check_status_name(CheckStatus status) {
 
 const char* inspector_finding_kind_name(InspectorFindingKind kind) {
     switch (kind) {
+        case InspectorFindingKind::BreakoutLengthExceeded: return "breakout_length_exceeded";
         case InspectorFindingKind::DelaySkewExceeded: return "delay_skew_exceeded";
         case InspectorFindingKind::ImpedanceOutOfBand: return "impedance_out_of_band";
         case InspectorFindingKind::LengthSkewExceeded: return "length_skew_exceeded";
         case InspectorFindingKind::MissingReturnVia: return "missing_return_via";
+        case InspectorFindingKind::NarrowLegLayerForbidden: return "narrow_leg_layer_forbidden";
+        case InspectorFindingKind::NarrowLegShareExceeded: return "narrow_leg_share_exceeded";
         case InspectorFindingKind::OpenLeg: return "open_leg";
         case InspectorFindingKind::PolarityCrossing: return "polarity_crossing";
         case InspectorFindingKind::ReferenceCopperGap: return "reference_copper_gap";
         case InspectorFindingKind::SplitReferencePlane: return "split_reference_plane";
+        case InspectorFindingKind::TrunkWidthViolation: return "trunk_width_violation";
         case InspectorFindingKind::UncoupledRunExceeded: return "uncoupled_run_exceeded";
         case InspectorFindingKind::UnpermittedViaTransition: return "unpermitted_via_transition";
     }
@@ -1570,8 +1574,283 @@ std::optional<PairDelayCalibration> read_layer_delay_calibration_from_pcb(
 }
 
 // ---------------------------------------------------------------------------
+// Trunk width, breakout distance, and narrow-leg analysis
+// ---------------------------------------------------------------------------
+
+constexpr double kNarrowWidthTolUm = 0.5;
+
+std::vector<double> collect_leg_anchors(const KiCadPcb& pcb, const RoutedPairLeg& leg) {
+    std::vector<double> anchors;
+    anchors.push_back(0.0);
+    anchors.push_back(leg.copper_length_um);
+    for (const auto& vt : leg.vias) {
+        anchors.push_back(std::clamp(vt.dist_along_leg_um, 0.0, leg.copper_length_um));
+    }
+    for (const auto* pad : pcb.pads_on_net(leg.net_name)) {
+        for (const auto& sp : leg.spans) {
+            if (!pad->on_layer(sp.layer)) continue;
+            if (dist_point_segment(pad->position_um, sp.start_um, sp.end_um) <= 1.0) {
+                const Vec2 d = sp.end_um - sp.start_um;
+                const double len2 = dot(d, d);
+                const double t = (len2 > kEpsUm) ? std::clamp(dot(pad->position_um - sp.start_um, d) / len2, 0.0, 1.0)
+                                                 : 0.0;
+                anchors.push_back(sp.start_dist_um + t * sp.length_um);
+            }
+        }
+    }
+    std::sort(anchors.begin(), anchors.end());
+    std::vector<double> dedup;
+    for (double a : anchors) {
+        if (dedup.empty() || a - dedup.back() > 1e-3) dedup.push_back(a);
+    }
+    return dedup;
+}
+
+double max_distance_to_anchors(double s0, double s1, const std::vector<double>& anchors) {
+    if (anchors.empty()) return s1;
+    // Find largest anchor <= s0 + 1e-3 and smallest anchor >= s1 - 1e-3.
+    double a_left = anchors.front();
+    for (double a : anchors) {
+        if (a <= s0 + 1e-3) a_left = a;
+        else break;
+    }
+    double a_right = anchors.back();
+    for (auto it = anchors.rbegin(); it != anchors.rend(); ++it) {
+        if (*it >= s1 - 1e-3) a_right = *it;
+        else break;
+    }
+    const double mid = 0.5 * (a_left + a_right);
+    if (mid >= s0 && mid <= s1) return std::max(0.0, mid - a_left);
+    if (s1 < mid) return std::max(0.0, s1 - a_left);
+    return std::max(0.0, a_right - s0);
+}
+
+void analyze_leg_narrow_runs(const KiCadPcb& pcb, const RoutedPairLeg& leg, double trunk_width_um,
+                             const DiffPairTrunkLimits& limits, bool any_narrow_allowance,
+                             std::vector<NarrowLegRun>& out_runs, double& narrow_length_out,
+                             double& max_breakout_out, double& max_leg_len_out,
+                             std::vector<InspectorFinding>& findings_out) {
+    narrow_length_out = 0.0;
+    const auto anchors = collect_leg_anchors(pcb, leg);
+
+    auto layer_is_permitted = [&](const std::string& layer) -> bool {
+        if (!limits.narrow_leg_layers_specified) return true;
+        return std::find(limits.narrow_leg_layers.begin(), limits.narrow_leg_layers.end(), layer) !=
+               limits.narrow_leg_layers.end();
+    };
+
+    struct NarrowPiece {
+        std::string layer;
+        double width_um = 0.0;
+        Vec2 start_um;
+        Vec2 end_um;
+        double start_dist_um = 0.0;
+        double end_dist_um = 0.0;
+    };
+
+    std::vector<NarrowPiece> pieces;
+    for (const auto& sp : leg.spans) {
+        if (sp.length_um <= kEpsUm) continue;
+        if (sp.width_um >= trunk_width_um - kNarrowWidthTolUm) continue;
+
+        // Check hard minimum breakout width if specified, or strict trunk width when no narrow allowance is set.
+        if (!any_narrow_allowance) {
+            InspectorFinding f;
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::TrunkWidthViolation);
+            f.check = "trunk_and_breakout";
+            f.leg = leg.leg;
+            f.layer = sp.layer;
+            f.pos_um = (sp.start_um + sp.end_um) * 0.5;
+            f.start_um = sp.start_um;
+            f.end_um = sp.end_um;
+            f.distance_from_source_um = sp.start_dist_um;
+            f.end_distance_from_source_um = sp.end_dist_um;
+            f.length_um = sp.length_um;
+            f.summary = "leg " + leg.leg + " on " + sp.layer + " has width " +
+                        format_clean_num(sp.width_um, 1) + " um below trunk_width_um " +
+                        format_clean_num(trunk_width_um, 1) + " um (no narrow legs permitted)";
+            findings_out.push_back(std::move(f));
+        } else if (limits.breakout_width_um && sp.width_um < *limits.breakout_width_um - kNarrowWidthTolUm) {
+            InspectorFinding f;
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::TrunkWidthViolation);
+            f.check = "trunk_and_breakout";
+            f.leg = leg.leg;
+            f.layer = sp.layer;
+            f.pos_um = (sp.start_um + sp.end_um) * 0.5;
+            f.start_um = sp.start_um;
+            f.end_um = sp.end_um;
+            f.distance_from_source_um = sp.start_dist_um;
+            f.end_distance_from_source_um = sp.end_dist_um;
+            f.length_um = sp.length_um;
+            f.summary = "leg " + leg.leg + " on " + sp.layer + " has width " +
+                        format_clean_num(sp.width_um, 1) + " um below breakout_width_um " +
+                        format_clean_num(*limits.breakout_width_um, 1) + " um";
+            findings_out.push_back(std::move(f));
+        }
+
+        // Split span at any strictly interior anchor so each narrow run lies within one inter-anchor interval.
+        std::vector<double> cuts;
+        cuts.push_back(sp.start_dist_um);
+        for (double a : anchors) {
+            if (a > sp.start_dist_um + 1e-3 && a < sp.end_dist_um - 1e-3) cuts.push_back(a);
+        }
+        cuts.push_back(sp.end_dist_um);
+
+        for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
+            const double d0 = cuts[i];
+            const double d1 = cuts[i + 1];
+            const double t0 = std::clamp((d0 - sp.start_dist_um) / sp.length_um, 0.0, 1.0);
+            const double t1 = std::clamp((d1 - sp.start_dist_um) / sp.length_um, 0.0, 1.0);
+            const Vec2 p0 = sp.start_um + (sp.end_um - sp.start_um) * t0;
+            const Vec2 p1 = sp.start_um + (sp.end_um - sp.start_um) * t1;
+            pieces.push_back({sp.layer, sp.width_um, p0, p1, d0, d1});
+            narrow_length_out += (d1 - d0);
+        }
+    }
+
+    auto has_anchor_at = [&](double d) -> bool {
+        for (double a : anchors) {
+            if (std::abs(a - d) <= 1e-3) return true;
+        }
+        return false;
+    };
+
+    // Merge contiguous narrow pieces on the same layer that do not cross an anchor.
+    std::vector<NarrowLegRun> leg_runs;
+    for (const auto& pc : pieces) {
+        if (!leg_runs.empty() && leg_runs.back().layer == pc.layer &&
+            std::abs(leg_runs.back().end_dist_um - pc.start_dist_um) <= 1e-3 &&
+            !has_anchor_at(pc.start_dist_um)) {
+            auto& cur = leg_runs.back();
+            cur.min_width_um = std::min(cur.min_width_um, pc.width_um);
+            cur.max_width_um = std::max(cur.max_width_um, pc.width_um);
+            cur.end_um = pc.end_um;
+            cur.end_dist_um = pc.end_dist_um;
+            cur.length_um = cur.end_dist_um - cur.start_dist_um;
+            cur.mid_um = (cur.start_um + cur.end_um) * 0.5;
+        } else {
+            NarrowLegRun run;
+            run.leg = leg.leg;
+            run.layer = pc.layer;
+            run.min_width_um = pc.width_um;
+            run.max_width_um = pc.width_um;
+            run.start_um = pc.start_um;
+            run.end_um = pc.end_um;
+            run.mid_um = (pc.start_um + pc.end_um) * 0.5;
+            run.start_dist_um = pc.start_dist_um;
+            run.end_dist_um = pc.end_dist_um;
+            run.length_um = pc.end_dist_um - pc.start_dist_um;
+            leg_runs.push_back(std::move(run));
+        }
+    }
+
+    for (auto& run : leg_runs) {
+        run.max_anchor_distance_um = max_distance_to_anchors(run.start_dist_um, run.end_dist_um, anchors);
+        if (run.max_anchor_distance_um > max_breakout_out) max_breakout_out = run.max_anchor_distance_um;
+        if (run.length_um > max_leg_len_out) max_leg_len_out = run.length_um;
+
+        if (any_narrow_allowance) {
+            run.layer_permitted = layer_is_permitted(run.layer);
+            if (!run.layer_permitted) {
+                InspectorFinding f;
+                f.kind = inspector_finding_kind_name(InspectorFindingKind::NarrowLegLayerForbidden);
+                f.check = "trunk_and_breakout";
+                f.leg = run.leg;
+                f.layer = run.layer;
+                f.pos_um = run.mid_um;
+                f.start_um = run.start_um;
+                f.end_um = run.end_um;
+                f.distance_from_source_um = run.start_dist_um;
+                f.end_distance_from_source_um = run.end_dist_um;
+                f.length_um = run.length_um;
+                f.summary = "leg " + run.leg + " narrow leg (width " + format_clean_num(run.min_width_um, 1) +
+                            " um < trunk width " + format_clean_num(trunk_width_um, 1) + " um, length " +
+                            format_clean_num(run.length_um / 1000.0, 3) + " mm) is not permitted on layer " +
+                            run.layer;
+                findings_out.push_back(std::move(f));
+            }
+            if (limits.max_breakout_um && run.max_anchor_distance_um > *limits.max_breakout_um + 1e-3) {
+                run.exceeds_breakout_limit = true;
+                InspectorFinding f;
+                f.kind = inspector_finding_kind_name(InspectorFindingKind::BreakoutLengthExceeded);
+                f.check = "trunk_and_breakout";
+                f.leg = run.leg;
+                f.layer = run.layer;
+                f.pos_um = run.mid_um;
+                f.start_um = run.start_um;
+                f.end_um = run.end_um;
+                f.distance_from_source_um = run.start_dist_um;
+                f.end_distance_from_source_um = run.end_dist_um;
+                f.length_um = run.length_um;
+                f.summary = "leg " + run.leg + " narrow breakout on " + run.layer + " reaches " +
+                            format_clean_num(run.max_anchor_distance_um / 1000.0, 3) +
+                            " mm from nearest pad or via, exceeding max_breakout_mm " +
+                            format_clean_num(*limits.max_breakout_um / 1000.0, 3) + " mm";
+                findings_out.push_back(std::move(f));
+            }
+            if (limits.max_leg_length_um && run.length_um > *limits.max_leg_length_um + 1e-3) {
+                run.exceeds_leg_length_limit = true;
+                InspectorFinding f;
+                f.kind = inspector_finding_kind_name(InspectorFindingKind::BreakoutLengthExceeded);
+                f.check = "trunk_and_breakout";
+                f.leg = run.leg;
+                f.layer = run.layer;
+                f.pos_um = run.mid_um;
+                f.start_um = run.start_um;
+                f.end_um = run.end_um;
+                f.distance_from_source_um = run.start_dist_um;
+                f.end_distance_from_source_um = run.end_dist_um;
+                f.length_um = run.length_um;
+                f.summary = "leg " + run.leg + " narrow leg run on " + run.layer + " has length " +
+                            format_clean_num(run.length_um / 1000.0, 3) + " mm, exceeding max_leg_length_mm " +
+                            format_clean_num(*limits.max_leg_length_um / 1000.0, 3) + " mm";
+                findings_out.push_back(std::move(f));
+            }
+        }
+        out_runs.push_back(std::move(run));
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Pair lookup & main inspection entry points
 // ---------------------------------------------------------------------------
+
+std::vector<PairWidthLayerLength> summarize_pair_length_by_width_layer(
+    const KiCadPcb& pcb, const RoutedPairView& view, std::optional<double> trunk_width_um) {
+    const auto board_layers = pcb.copper_layer_names();
+    std::map<std::string, int> layer_order;
+    for (int i = 0; i < static_cast<int>(board_layers.size()); ++i) {
+        layer_order[board_layers[static_cast<std::size_t>(i)]] = i;
+    }
+
+    using Key = std::tuple<int, std::string, long long>;
+    std::map<Key, PairWidthLayerLength> buckets;
+    auto add_spans = [&](const std::vector<RoutedSpan>& spans, bool is_p) {
+        for (const auto& sp : spans) {
+            if (sp.length_um <= kEpsUm) continue;
+            const auto it = layer_order.find(sp.layer);
+            const int ord = (it != layer_order.end()) ? it->second : 1000000;
+            const long long w_key = std::llround(sp.width_um * 10.0);
+            auto& entry = buckets[{ord, sp.layer, w_key}];
+            if (entry.layer.empty()) {
+                entry.layer = sp.layer;
+                entry.width_um = static_cast<double>(w_key) * 0.1;
+                entry.narrow = (trunk_width_um && *trunk_width_um > kNarrowWidthTolUm &&
+                                entry.width_um < *trunk_width_um - kNarrowWidthTolUm);
+            }
+            if (is_p) entry.leg_p_length_um += sp.length_um;
+            else entry.leg_n_length_um += sp.length_um;
+            entry.total_length_um += sp.length_um;
+        }
+    };
+    add_spans(view.leg_p.spans, true);
+    add_spans(view.leg_n.spans, false);
+
+    std::vector<PairWidthLayerLength> out;
+    out.reserve(buckets.size());
+    for (auto& [_, entry] : buckets) out.push_back(std::move(entry));
+    return out;
+}
 
 bool resolve_declared_diff_pair(const KiCadPcb& pcb, std::string_view pair_name,
                                 DiffPairIntent& out_intent, std::string* error) {
@@ -1658,6 +1937,26 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                                       ? options.impedance_tolerance_ohm
                                       : rep.intent.budgets.diff_impedance_tolerance_ohm;
     pull_rule_budgets_if_missing(rules, rep.intent, rep.skew_budget_ps, rep.uncoupled_length_limit_um);
+
+    DiffPairTrunkLimits eff_trunk = rep.intent.trunk_limits;
+    if (options.trunk_width_um) eff_trunk.trunk_width_um = *options.trunk_width_um;
+    if (options.trunk_gap_um) eff_trunk.trunk_gap_um = *options.trunk_gap_um;
+    if (options.breakout_width_um) eff_trunk.breakout_width_um = *options.breakout_width_um;
+    if (options.max_breakout_um) eff_trunk.max_breakout_um = *options.max_breakout_um;
+    if (options.max_leg_length_um) eff_trunk.max_leg_length_um = *options.max_leg_length_um;
+    if (options.max_narrow_share) eff_trunk.max_narrow_share = *options.max_narrow_share;
+    if (options.narrow_leg_layers) {
+        eff_trunk.narrow_leg_layers_specified = true;
+        eff_trunk.narrow_leg_layers = *options.narrow_leg_layers;
+    }
+    rep.trunk_width_um = eff_trunk.trunk_width_um;
+    rep.trunk_gap_um = eff_trunk.trunk_gap_um;
+    rep.breakout_width_um = eff_trunk.breakout_width_um;
+    rep.max_breakout_um = eff_trunk.max_breakout_um;
+    rep.max_leg_length_um = eff_trunk.max_leg_length_um;
+    rep.max_narrow_share = eff_trunk.max_narrow_share;
+    rep.narrow_leg_layers_specified = eff_trunk.narrow_leg_layers_specified;
+    rep.narrow_leg_layers = eff_trunk.narrow_leg_layers;
 
     // Optional hardware-calibrated propagation data.
     std::optional<PairDelayCalibration> cal = options.calibration;
@@ -1773,6 +2072,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         rep.check_length_skew = {CheckStatus::Unavailable, unavail, unavail, 0};
         rep.check_delay_skew = {CheckStatus::Unavailable, unavail, unavail, 0};
         rep.check_uncoupled_length = {CheckStatus::Unavailable, unavail, unavail, 0};
+        rep.check_trunk_and_breakout = {CheckStatus::Unavailable, unavail, unavail, 0};
         rep.check_impedance_band = {CheckStatus::Unavailable, unavail, unavail, 0};
         rep.check_reference_copper = {CheckStatus::Unavailable, unavail, unavail, 0};
         rep.check_return_vias = {CheckStatus::Unavailable, unavail, unavail, 0};
@@ -1781,7 +2081,9 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
     }
 
     // 3. Determine nominal target width and gap for coupling classification.
-    if (rep.intent.preferred_width_um && *rep.intent.preferred_width_um > kEpsUm) {
+    if (eff_trunk.trunk_width_um && *eff_trunk.trunk_width_um > kEpsUm) {
+        rep.target_width_um = *eff_trunk.trunk_width_um;
+    } else if (rep.intent.preferred_width_um && *rep.intent.preferred_width_um > kEpsUm) {
         rep.target_width_um = *rep.intent.preferred_width_um;
     } else if (view.resolved_rules && view.resolved_rules->effective_width_um > kEpsUm) {
         rep.target_width_um = view.resolved_rules->effective_width_um;
@@ -1790,7 +2092,9 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
     }
 
     const double cos_ang = std::cos(options.angle_tolerance_deg * (kPi / 180.0));
-    if (rep.intent.preferred_gap_um && *rep.intent.preferred_gap_um > kEpsUm) {
+    if (eff_trunk.trunk_gap_um && *eff_trunk.trunk_gap_um > kEpsUm) {
+        rep.target_gap_um = *eff_trunk.trunk_gap_um;
+    } else if (rep.intent.preferred_gap_um && *rep.intent.preferred_gap_um > kEpsUm) {
         rep.target_gap_um = *rep.intent.preferred_gap_um;
     } else if (view.resolved_rules && view.resolved_rules->effective_gap_um > kEpsUm) {
         rep.target_gap_um = view.resolved_rules->effective_gap_um;
@@ -1802,6 +2106,11 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                             " mm) inferred from length-weighted median parallel spacing");
         }
     }
+
+    const std::optional<double> active_trunk_w =
+        eff_trunk.active() ? (eff_trunk.trunk_width_um ? eff_trunk.trunk_width_um : rep.target_width_um)
+                           : std::nullopt;
+    rep.length_by_width_layer = summarize_pair_length_by_width_layer(pcb, view, active_trunk_w);
 
     const double eff_target_w = rep.target_width_um.value_or(200.0);
     const double eff_target_g = rep.target_gap_um.value_or(200.0);
@@ -2140,6 +2449,71 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                                              " mm), but no uncoupled_length_limit_mm specified";
     }
 
+    // 11c2. trunk_and_breakout
+    if (eff_trunk.active() && active_trunk_w && *active_trunk_w > kNarrowWidthTolUm) {
+        const bool any_narrow_allowance = eff_trunk.breakout_width_um.has_value() ||
+                                          eff_trunk.max_breakout_um.has_value() ||
+                                          eff_trunk.max_leg_length_um.has_value() ||
+                                          eff_trunk.narrow_leg_layers_specified ||
+                                          eff_trunk.max_narrow_share.has_value();
+        std::vector<InspectorFinding> tb_findings;
+        analyze_leg_narrow_runs(pcb, view.leg_p, *active_trunk_w, eff_trunk, any_narrow_allowance,
+                                rep.narrow_leg_runs, rep.leg_p_narrow_length_um, rep.max_breakout_distance_um,
+                                rep.max_narrow_leg_length_um, tb_findings);
+        analyze_leg_narrow_runs(pcb, view.leg_n, *active_trunk_w, eff_trunk, any_narrow_allowance,
+                                rep.narrow_leg_runs, rep.leg_n_narrow_length_um, rep.max_breakout_distance_um,
+                                rep.max_narrow_leg_length_um, tb_findings);
+
+        rep.leg_p_narrow_share =
+            (rep.leg_p.copper_length_um > kEpsUm) ? (rep.leg_p_narrow_length_um / rep.leg_p.copper_length_um) : 0.0;
+        rep.leg_n_narrow_share =
+            (rep.leg_n.copper_length_um > kEpsUm) ? (rep.leg_n_narrow_length_um / rep.leg_n.copper_length_um) : 0.0;
+        rep.combined_narrow_share =
+            (total_cu > kEpsUm) ? ((rep.leg_p_narrow_length_um + rep.leg_n_narrow_length_um) / total_cu) : 0.0;
+
+        if (eff_trunk.max_narrow_share) {
+            auto check_share = [&](const std::string& leg_name, double narrow_um, double leg_total_um, double share,
+                                   const RoutedPairLeg& rleg) {
+                if (share > *eff_trunk.max_narrow_share + 1e-6) {
+                    InspectorFinding f;
+                    f.kind = inspector_finding_kind_name(InspectorFindingKind::NarrowLegShareExceeded);
+                    f.check = "trunk_and_breakout";
+                    f.leg = leg_name;
+                    f.layer = rleg.spans.empty() ? "" : rleg.spans.front().layer;
+                    f.pos_um = rleg.source_pad ? rleg.source_pad->position_um : Vec2{};
+                    f.length_um = narrow_um;
+                    f.summary = "leg " + leg_name + " narrow-leg share " + format_clean_num(share * 100.0, 2) + "% (" +
+                                format_clean_num(narrow_um / 1000.0, 3) + " mm / " +
+                                format_clean_num(leg_total_um / 1000.0, 3) + " mm) exceeds max_narrow_share " +
+                                format_clean_num(*eff_trunk.max_narrow_share * 100.0, 2) + "%";
+                    tb_findings.push_back(std::move(f));
+                }
+            };
+            check_share("P", rep.leg_p_narrow_length_um, rep.leg_p.copper_length_um, rep.leg_p_narrow_share,
+                        view.leg_p);
+            check_share("N", rep.leg_n_narrow_length_um, rep.leg_n.copper_length_um, rep.leg_n_narrow_share,
+                        view.leg_n);
+        }
+
+        rep.check_trunk_and_breakout.findings_count = static_cast<int>(tb_findings.size());
+        if (tb_findings.empty()) {
+            rep.check_trunk_and_breakout.status = CheckStatus::Pass;
+            rep.check_trunk_and_breakout.summary =
+                "trunk width " + format_clean_num(*active_trunk_w, 1) + " um obeyed (max breakout " +
+                format_clean_num(rep.max_breakout_distance_um / 1000.0, 3) + " mm, max narrow share " +
+                format_clean_num(std::max(rep.leg_p_narrow_share, rep.leg_n_narrow_share) * 100.0, 2) + "%)";
+        } else {
+            rep.check_trunk_and_breakout.status = CheckStatus::Fail;
+            rep.check_trunk_and_breakout.summary = tb_findings.front().summary;
+            for (auto& f : tb_findings) rep.findings.push_back(std::move(f));
+        }
+    } else {
+        rep.check_trunk_and_breakout.status = CheckStatus::Unavailable;
+        rep.check_trunk_and_breakout.unavailable_reason = "no trunk width, breakout or narrow-leg limits specified";
+        rep.check_trunk_and_breakout.summary =
+            "length by width and layer measured, but no trunk width, breakout or narrow-leg limits specified";
+    }
+
     // 11d. impedance_band
     if (!rep.impedance_available) {
         rep.check_impedance_band.status = CheckStatus::Unavailable;
@@ -2289,6 +2663,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         &rep.check_length_skew,
         &rep.check_delay_skew,
         &rep.check_uncoupled_length,
+        &rep.check_trunk_and_breakout,
         &rep.check_impedance_band,
         &rep.check_reference_copper,
         &rep.check_return_vias,
@@ -2487,6 +2862,16 @@ std::string format_diff_pair_report_json(const DiffPairInspectReport& r) {
       << "    \"impedance_tolerance_ohm\": " << json_opt_num(r.impedance_tolerance_ohm, 1.0, 3) << ",\n"
       << "    \"target_width_mm\": " << json_opt_num(r.target_width_um, 0.001, 4) << ",\n"
       << "    \"target_gap_mm\": " << json_opt_num(r.target_gap_um, 0.001, 4) << ",\n"
+      << "    \"trunk_width_mm\": " << json_opt_num(r.trunk_width_um, 0.001, 4) << ",\n"
+      << "    \"trunk_gap_mm\": " << json_opt_num(r.trunk_gap_um, 0.001, 4) << ",\n"
+      << "    \"breakout_width_mm\": " << json_opt_num(r.breakout_width_um, 0.001, 4) << ",\n"
+      << "    \"max_breakout_mm\": " << json_opt_num(r.max_breakout_um, 0.001, 4) << ",\n"
+      << "    \"max_leg_length_mm\": " << json_opt_num(r.max_leg_length_um, 0.001, 4) << ",\n"
+      << "    \"max_narrow_share\": " << json_opt_num(r.max_narrow_share, 1.0, 4) << ",\n"
+      << "    \"narrow_leg_layers\": ";
+    if (r.narrow_leg_layers_specified) write_str_array(r.narrow_leg_layers);
+    else o << "null";
+    o << ",\n"
       << "    \"gap_tolerance_mm\": " << json_num(r.gap_tolerance_um / 1000.0, 4) << ",\n"
       << "    \"return_via_max_distance_mm\": " << json_num(r.return_via_max_distance_um / 1000.0, 4) << "\n"
       << "  },\n";
@@ -2519,6 +2904,19 @@ std::string format_diff_pair_report_json(const DiffPairInspectReport& r) {
       << ", \"findings_count\": " << r.check_uncoupled_length.findings_count
       << ", \"summary\": " << json_escape(r.check_uncoupled_length.summary)
       << ", \"unavailable_reason\": " << json_opt_str(r.check_uncoupled_length.unavailable_reason) << "},\n";
+    o << "    \"trunk_and_breakout\": {\"status\": "
+      << json_escape(check_status_name(r.check_trunk_and_breakout.status))
+      << ", \"max_breakout_mm\": " << json_num(r.max_breakout_distance_um / 1000.0, 4)
+      << ", \"max_breakout_limit_mm\": " << json_opt_num(r.max_breakout_um, 0.001, 4)
+      << ", \"max_narrow_leg_mm\": " << json_num(r.max_narrow_leg_length_um / 1000.0, 4)
+      << ", \"max_narrow_leg_limit_mm\": " << json_opt_num(r.max_leg_length_um, 0.001, 4)
+      << ", \"leg_p_narrow_share\": " << json_num(r.leg_p_narrow_share, 4)
+      << ", \"leg_n_narrow_share\": " << json_num(r.leg_n_narrow_share, 4)
+      << ", \"combined_narrow_share\": " << json_num(r.combined_narrow_share, 4)
+      << ", \"max_narrow_share\": " << json_opt_num(r.max_narrow_share, 1.0, 4)
+      << ", \"findings_count\": " << r.check_trunk_and_breakout.findings_count
+      << ", \"summary\": " << json_escape(r.check_trunk_and_breakout.summary)
+      << ", \"unavailable_reason\": " << json_opt_str(r.check_trunk_and_breakout.unavailable_reason) << "},\n";
     o << "    \"impedance_band\": {\"status\": " << json_escape(check_status_name(r.check_impedance_band.status))
       << ", \"min_z_diff_ohm\": " << json_opt_num(r.min_z_diff_ohm, 1.0, 3)
       << ", \"max_z_diff_ohm\": " << json_opt_num(r.max_z_diff_ohm, 1.0, 3)
@@ -2578,7 +2976,39 @@ std::string format_diff_pair_report_json(const DiffPairInspectReport& r) {
           << ", \"length_mm\": " << json_num(ur.length_um / 1000.0, 4)
           << ", \"exceeds_limit\": " << (ur.exceeds_limit ? "true" : "false") << "}";
     }
-    o << (r.uncoupled_runs.empty() ? "]" : "\n    ]") << "\n  },\n";
+    o << (r.uncoupled_runs.empty() ? "]" : "\n    ]") << ",\n    \"length_by_width_layer\": [";
+    for (std::size_t i = 0; i < r.length_by_width_layer.size(); ++i) {
+        const auto& wl = r.length_by_width_layer[i];
+        o << (i ? ",\n      " : "\n      ")
+          << "{\"layer\": " << json_escape(wl.layer)
+          << ", \"width_mm\": " << json_num(wl.width_um / 1000.0, 4)
+          << ", \"width_um\": " << json_num(wl.width_um, 1)
+          << ", \"leg_p_length_mm\": " << json_num(wl.leg_p_length_um / 1000.0, 4)
+          << ", \"leg_n_length_mm\": " << json_num(wl.leg_n_length_um / 1000.0, 4)
+          << ", \"total_length_mm\": " << json_num(wl.total_length_um / 1000.0, 4)
+          << ", \"narrow\": " << (wl.narrow ? "true" : "false") << "}";
+    }
+    o << (r.length_by_width_layer.empty() ? "]" : "\n    ]") << ",\n    \"narrow_leg_runs\": [";
+    for (std::size_t i = 0; i < r.narrow_leg_runs.size(); ++i) {
+        const auto& nr = r.narrow_leg_runs[i];
+        o << (i ? ",\n      " : "\n      ")
+          << "{\"leg\": " << json_escape(nr.leg)
+          << ", \"layer\": " << json_escape(nr.layer)
+          << ", \"min_width_mm\": " << json_num(nr.min_width_um / 1000.0, 4)
+          << ", \"max_width_mm\": " << json_num(nr.max_width_um / 1000.0, 4)
+          << ", \"start_x_mm\": " << json_num(nr.start_um.x / 1000.0, 4)
+          << ", \"start_y_mm\": " << json_num(nr.start_um.y / 1000.0, 4)
+          << ", \"end_x_mm\": " << json_num(nr.end_um.x / 1000.0, 4)
+          << ", \"end_y_mm\": " << json_num(nr.end_um.y / 1000.0, 4)
+          << ", \"distance_from_source_mm\": " << json_num(nr.start_dist_um / 1000.0, 4)
+          << ", \"end_distance_from_source_mm\": " << json_num(nr.end_dist_um / 1000.0, 4)
+          << ", \"length_mm\": " << json_num(nr.length_um / 1000.0, 4)
+          << ", \"max_anchor_distance_mm\": " << json_num(nr.max_anchor_distance_um / 1000.0, 4)
+          << ", \"layer_permitted\": " << (nr.layer_permitted ? "true" : "false")
+          << ", \"exceeds_breakout_limit\": " << (nr.exceeds_breakout_limit ? "true" : "false")
+          << ", \"exceeds_leg_length_limit\": " << (nr.exceeds_leg_length_limit ? "true" : "false") << "}";
+    }
+    o << (r.narrow_leg_runs.empty() ? "]" : "\n    ]") << "\n  },\n";
 
     // Delay section.
     o << "  \"delay\": {\n"

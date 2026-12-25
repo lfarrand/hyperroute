@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/diff_pair_router.hpp"
+#include "kr/diff_pair_inspector.hpp"
 
 #include "board_shapes.hpp"
 #include "edge_blocks.hpp"
@@ -177,6 +178,35 @@ struct PairRoutingRules {
     bool allow_blind_buried = false;
     bool allow_microvias = false;
     std::vector<int> allowed_layer_indices;
+
+    // Trunk width, breakout distance, and narrow-leg limits (plan item 368).
+    bool trunk_limits_active = false;
+    bool any_narrow_allowance = false;
+    double min_legal_width_um = 200.0;
+    double breakout_width_um = 200.0;
+    double half_breakout_w_um = 100.0;
+    std::optional<double> max_breakout_um;
+    std::optional<double> max_leg_length_um;
+    std::optional<double> max_narrow_share;
+    bool narrow_leg_layers_specified = false;
+    std::vector<int> narrow_leg_layer_indices;
+
+    bool narrow_permitted_on_layer(int layer) const {
+        if (!trunk_limits_active || !any_narrow_allowance) return false;
+        if (breakout_width_um >= width_um - 0.5) return false;
+        if (max_breakout_um && *max_breakout_um <= kEpsUm) return false;
+        if (max_leg_length_um && *max_leg_length_um <= kEpsUm) return false;
+        if (max_narrow_share && *max_narrow_share <= kEpsUm) return false;
+        return std::find(narrow_leg_layer_indices.begin(), narrow_leg_layer_indices.end(), layer) !=
+               narrow_leg_layer_indices.end();
+    }
+
+    double effective_breakout_limit_um() const {
+        double lim = std::numeric_limits<double>::infinity();
+        if (max_breakout_um) lim = std::min(lim, *max_breakout_um);
+        if (max_leg_length_um) lim = std::min(lim, *max_leg_length_um);
+        return lim;
+    }
 };
 
 bool layer_list_contains(const std::vector<int>& layers, int l) {
@@ -979,6 +1009,51 @@ bool prepare_pair_rules_and_validate(const NativeBoardContext& board, DiffPairIn
         res.refusal_reasons.push_back("impossible differential pair width: requested preferred_width_um (" +
                                       format_um_clean(*intent.preferred_width_um) + " um) must be positive");
     }
+    if (intent.trunk_limits.trunk_width_um &&
+        (!std::isfinite(*intent.trunk_limits.trunk_width_um) || *intent.trunk_limits.trunk_width_um <= kEpsUm)) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("impossible differential pair trunk width: trunk_width_um must be positive");
+    }
+    if (intent.trunk_limits.trunk_gap_um &&
+        (!std::isfinite(*intent.trunk_limits.trunk_gap_um) || *intent.trunk_limits.trunk_gap_um <= kEpsUm)) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("impossible differential pair trunk gap: trunk_gap_um must be positive");
+    }
+    if (intent.trunk_limits.breakout_width_um &&
+        (!std::isfinite(*intent.trunk_limits.breakout_width_um) || *intent.trunk_limits.breakout_width_um <= kEpsUm)) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("impossible breakout width: breakout_width_um must be positive");
+    }
+    if (intent.trunk_limits.max_breakout_um &&
+        (!std::isfinite(*intent.trunk_limits.max_breakout_um) || *intent.trunk_limits.max_breakout_um < -kEpsUm)) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("invalid max_breakout_um: must be non-negative");
+    }
+    if (intent.trunk_limits.max_leg_length_um &&
+        (!std::isfinite(*intent.trunk_limits.max_leg_length_um) || *intent.trunk_limits.max_leg_length_um < -kEpsUm)) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("invalid max_leg_length_um: must be non-negative");
+    }
+    if (intent.trunk_limits.max_narrow_share &&
+        (!std::isfinite(*intent.trunk_limits.max_narrow_share) || *intent.trunk_limits.max_narrow_share < -kEpsUm ||
+         *intent.trunk_limits.max_narrow_share > 1.0 + kEpsUm)) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("invalid max_narrow_share: must be in [0, 1]");
+    }
+    if (intent.trunk_limits.trunk_width_um && intent.preferred_width_um &&
+        std::abs(*intent.trunk_limits.trunk_width_um - *intent.preferred_width_um) > 1e-6) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("conflicting pair widths: preferred_width_um (" +
+                                      format_um_clean(*intent.preferred_width_um) + " um) differs from trunk_width_um (" +
+                                      format_um_clean(*intent.trunk_limits.trunk_width_um) + " um)");
+    }
+    if (intent.trunk_limits.trunk_gap_um && intent.preferred_gap_um &&
+        std::abs(*intent.trunk_limits.trunk_gap_um - *intent.preferred_gap_um) > 1e-6) {
+        res.refused_hard_limit = true;
+        res.refusal_reasons.push_back("conflicting pair gaps: preferred_gap_um (" +
+                                      format_um_clean(*intent.preferred_gap_um) + " um) differs from trunk_gap_um (" +
+                                      format_um_clean(*intent.trunk_limits.trunk_gap_um) + " um)");
+    }
 
     // Check board-wide resolution conflicts.
     if (!res.resolved_rules.ok || !res.resolved_rules.hard_limit_conflicts.empty()) {
@@ -1038,6 +1113,77 @@ bool prepare_pair_rules_and_validate(const NativeBoardContext& board, DiffPairIn
                                       format_um_clean(out_rules.gap_um) + " um is below clearance floor " +
                                       format_um_clean(out_rules.clearance_um) + " um");
         return false;
+    }
+
+    // Validate and resolve trunk width, breakout width, and narrow-leg limits (plan item 368).
+    const double width_floor_um =
+        std::max(res.resolved_rules.leg_p.width.floor_um, res.resolved_rules.leg_n.width.floor_um);
+    out_rules.min_legal_width_um = (width_floor_um > kEpsUm) ? width_floor_um : out_rules.width_um;
+    out_rules.trunk_limits_active = intent.trunk_limits.active();
+    out_rules.breakout_width_um = out_rules.width_um;
+    out_rules.half_breakout_w_um = out_rules.half_w_um;
+
+    if (out_rules.trunk_limits_active) {
+        if (intent.trunk_limits.trunk_width_um && *intent.trunk_limits.trunk_width_um + kEpsUm < width_floor_um) {
+            res.refused_hard_limit = true;
+            res.refusal_reasons.push_back("trunk_width_um (" + format_um_clean(*intent.trunk_limits.trunk_width_um) +
+                                          " um) is below minimum track width floor (" +
+                                          format_um_clean(width_floor_um) + " um)");
+            return false;
+        }
+        if (intent.trunk_limits.trunk_gap_um && *intent.trunk_limits.trunk_gap_um + kEpsUm < out_rules.clearance_um) {
+            res.refused_hard_limit = true;
+            res.refusal_reasons.push_back("trunk_gap_um (" + format_um_clean(*intent.trunk_limits.trunk_gap_um) +
+                                          " um) is below clearance floor (" + format_um_clean(out_rules.clearance_um) +
+                                          " um)");
+            return false;
+        }
+        out_rules.any_narrow_allowance = intent.trunk_limits.breakout_width_um.has_value() ||
+                                         intent.trunk_limits.max_breakout_um.has_value() ||
+                                         intent.trunk_limits.max_leg_length_um.has_value() ||
+                                         intent.trunk_limits.narrow_leg_layers_specified ||
+                                         intent.trunk_limits.max_narrow_share.has_value();
+        if (intent.trunk_limits.breakout_width_um) {
+            const double bw = *intent.trunk_limits.breakout_width_um;
+            if (bw > out_rules.width_um + kEpsUm) {
+                res.refused_hard_limit = true;
+                res.refusal_reasons.push_back("breakout_width_um (" + format_um_clean(bw) +
+                                              " um) exceeds trunk width (" + format_um_clean(out_rules.width_um) +
+                                              " um)");
+                return false;
+            }
+            if (bw + kEpsUm < out_rules.min_legal_width_um) {
+                res.refused_hard_limit = true;
+                res.refusal_reasons.push_back("breakout_width_um (" + format_um_clean(bw) +
+                                              " um) is below minimum track width floor (" +
+                                              format_um_clean(out_rules.min_legal_width_um) + " um)");
+                return false;
+            }
+            out_rules.breakout_width_um = bw;
+        } else if (out_rules.any_narrow_allowance && out_rules.min_legal_width_um < out_rules.width_um - 0.5) {
+            out_rules.breakout_width_um = out_rules.min_legal_width_um;
+        }
+        out_rules.half_breakout_w_um = 0.5 * out_rules.breakout_width_um;
+        out_rules.max_breakout_um = intent.trunk_limits.max_breakout_um;
+        out_rules.max_leg_length_um = intent.trunk_limits.max_leg_length_um;
+        out_rules.max_narrow_share = intent.trunk_limits.max_narrow_share;
+        out_rules.narrow_leg_layers_specified = intent.trunk_limits.narrow_leg_layers_specified;
+        if (intent.trunk_limits.narrow_leg_layers_specified) {
+            for (const auto& lname : intent.trunk_limits.narrow_leg_layers) {
+                const int li = board.layer_index(lname);
+                if (li < 0) {
+                    res.refused_hard_limit = true;
+                    res.refusal_reasons.push_back("unknown copper layer '" + lname +
+                                                  "' in narrow_leg_layers for pair '" + intent.name + "'");
+                    return false;
+                }
+                if (!layer_list_contains(out_rules.narrow_leg_layer_indices, li)) {
+                    out_rules.narrow_leg_layer_indices.push_back(li);
+                }
+            }
+        } else {
+            out_rules.narrow_leg_layer_indices = allowed_layers;
+        }
     }
 
     out_rules.static_margin_um = std::max(0.0, options.static_margin_um);
@@ -1184,6 +1330,28 @@ bool verify_pair_copper_exact(const NativeBoardContext& board, const DiffPairInt
     }
 
     // Build dynamic lists for N so we can check P against N (and static + already committed pairs).
+    auto check_seg_width = [&](const KiCadSegment& s, int li, const char* leg_label) -> bool {
+        if (!r.trunk_limits_active) {
+            if (s.width_um + kEpsUm < r.width_um) {
+                if (reason_out) *reason_out = std::string(leg_label) + " segment width below floor";
+                return false;
+            }
+            return true;
+        }
+        const double min_w = std::max(r.min_legal_width_um, r.breakout_width_um);
+        if (s.width_um + kEpsUm < min_w) {
+            if (reason_out) *reason_out = std::string(leg_label) + " segment width below breakout floor";
+            return false;
+        }
+        if (s.width_um < r.width_um - 0.5 && !r.narrow_permitted_on_layer(li)) {
+            if (reason_out) {
+                *reason_out = std::string(leg_label) + " narrow leg not permitted on layer " + s.layer;
+            }
+            return false;
+        }
+        return true;
+    };
+
     std::vector<DynamicSeg> dyn_n_segs;
     dyn_n_segs.reserve(segs_n.size());
     for (const auto& s : segs_n) {
@@ -1192,10 +1360,7 @@ bool verify_pair_copper_exact(const NativeBoardContext& board, const DiffPairInt
             if (reason_out) *reason_out = "unknown layer '" + s.layer + "' on leg N";
             return false;
         }
-        if (s.width_um + kEpsUm < r.width_um) {
-            if (reason_out) *reason_out = "leg N segment width below floor";
-            return false;
-        }
+        if (!check_seg_width(s, li, "leg N")) return false;
         dyn_n_segs.push_back({s.start_um, s.end_um, s.width_um * 0.5,
                               Shape::capsule(s.start_um, s.end_um, s.width_um * 0.5).bbox(), li, intent.net_n, -1});
     }
@@ -1217,10 +1382,7 @@ bool verify_pair_copper_exact(const NativeBoardContext& board, const DiffPairInt
             if (reason_out) *reason_out = "unknown layer '" + s.layer + "' on leg P";
             return false;
         }
-        if (s.width_um + kEpsUm < r.width_um) {
-            if (reason_out) *reason_out = "leg P segment width below floor";
-            return false;
-        }
+        if (!check_seg_width(s, li, "leg P")) return false;
         if (!board.segment_clear(li, s.start_um, s.end_um, s.width_um * 0.5, intent.net_p, r, &dyn_n_segs,
                                  &dyn_n_vias)) {
             if (reason_out) *reason_out = "leg P segment clearance violation on " + s.layer;
@@ -1418,9 +1580,9 @@ bool polylines_clear_mutual(const std::vector<Vec2>& pa, const std::vector<Vec2>
 }
 
 bool polyline_clear_board(const NativeBoardContext& board, int layer, const std::vector<Vec2>& pts,
-                          std::string_view net, const PairRoutingRules& r) {
+                          std::string_view net, const PairRoutingRules& r, double half_w_um) {
     for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
-        if (!board.segment_clear(layer, pts[i], pts[i + 1], r.half_w_um, net, r)) return false;
+        if (!board.segment_clear(layer, pts[i], pts[i + 1], half_w_um, net, r)) return false;
     }
     return true;
 }
@@ -1434,12 +1596,23 @@ struct CoupledTerminal {
     Vec2 center_um;
     std::vector<Vec2> path_p;  // launch: pad_p -> anchor_p; land: anchor_p -> pad_p
     std::vector<Vec2> path_n;  // launch: pad_n -> anchor_n; land: anchor_n -> pad_n
+    double width_um = 0.0;
+    bool is_narrow = false;
     double cost = 0.0;
+};
+
+struct TerminalRejectionStats {
+    bool saw_layer_forbidden = false;
+    std::string forbidden_layer;
+    bool saw_breakout_exceeded = false;
+    double min_needed_breakout_um = std::numeric_limits<double>::infinity();
+    std::string breakout_layer;
 };
 
 bool build_best_terminal_connector(const NativeBoardContext& board, const DiffPairIntent& intent,
                                    const PairRoutingRules& r, int layer, Vec2 center_um, int dir, int side_idx,
-                                   bool is_launch, CoupledTerminal& out) {
+                                   bool is_launch, CoupledTerminal& out,
+                                   TerminalRejectionStats* stats = nullptr) {
     const double s = (side_idx == 1) ? 1.0 : -1.0;
     const Vec2 u = dir_unit(dir);
     const Vec2 nl = dir_left(dir);
@@ -1467,32 +1640,74 @@ bool build_best_terminal_connector(const NativeBoardContext& board, const DiffPa
                                    : build_octilinear_connectors(anc_n, pad_n, u, nl, false, stub_um);
     if (cands_p.empty() || cands_n.empty()) return false;
 
-    const double min_mutual = r.width_um + r.clearance_um + r.routed_margin_um;
-    double best_score = std::numeric_limits<double>::infinity();
-    bool found = false;
+    auto try_with_width = [&](double w_um, bool is_narrow) -> bool {
+        const double hw_um = 0.5 * w_um;
+        const double min_mutual = w_um + r.clearance_um + r.routed_margin_um;
+        const double breakout_lim = r.effective_breakout_limit_um();
+        double best_score = std::numeric_limits<double>::infinity();
+        bool found = false;
 
-    for (const auto& cp : cands_p) {
-        if (!polyline_clear_board(board, layer, cp.pts, intent.net_p, r)) continue;
-        for (const auto& cn : cands_n) {
-            if (!polylines_clear_mutual(cp.pts, cn.pts, min_mutual)) continue;
-            if (!polyline_clear_board(board, layer, cn.pts, intent.net_n, r)) continue;
-            // Prefer short, low-skew symmetric fanouts.
-            const double skew = std::abs(cp.length_um - cn.length_um);
-            const double score = 0.5 * (cp.length_um + cn.length_um) + 0.5 * skew;
-            if (score + 1e-6 < best_score) {
-                best_score = score;
-                out.layer = layer;
-                out.dir = dir;
-                out.side_idx = side_idx;
-                out.center_um = center_um;
-                out.path_p = cp.pts;
-                out.path_n = cn.pts;
-                out.cost = score;
-                found = true;
+        for (const auto& cp : cands_p) {
+            if (!polyline_clear_board(board, layer, cp.pts, intent.net_p, r, hw_um)) continue;
+            for (const auto& cn : cands_n) {
+                if (!polylines_clear_mutual(cp.pts, cn.pts, min_mutual)) continue;
+                if (!polyline_clear_board(board, layer, cn.pts, intent.net_n, r, hw_um)) continue;
+
+                if (is_narrow) {
+                    if (!layer_list_contains(r.narrow_leg_layer_indices, layer)) {
+                        if (stats && !stats->saw_layer_forbidden) {
+                            stats->saw_layer_forbidden = true;
+                            stats->forbidden_layer = board.copper_layers[static_cast<std::size_t>(layer)];
+                        }
+                        continue;
+                    }
+                    const double max_leg = std::max(cp.length_um, cn.length_um);
+                    if (max_leg > breakout_lim + 1e-3) {
+                        if (stats && max_leg < stats->min_needed_breakout_um) {
+                            stats->saw_breakout_exceeded = true;
+                            stats->min_needed_breakout_um = max_leg;
+                            stats->breakout_layer = board.copper_layers[static_cast<std::size_t>(layer)];
+                        }
+                        continue;
+                    }
+                    if (!r.narrow_permitted_on_layer(layer)) continue;
+                }
+
+                // Prefer short, low-skew symmetric fanouts; keep narrow legs short and prefer full trunk width.
+                const double skew = std::abs(cp.length_um - cn.length_um);
+                double score = 0.5 * (cp.length_um + cn.length_um) + 0.5 * skew;
+                if (is_narrow) score += 0.25 * (cp.length_um + cn.length_um);
+                if (score + 1e-6 < best_score) {
+                    best_score = score;
+                    out.layer = layer;
+                    out.dir = dir;
+                    out.side_idx = side_idx;
+                    out.center_um = center_um;
+                    out.path_p = cp.pts;
+                    out.path_n = cn.pts;
+                    out.width_um = w_um;
+                    out.is_narrow = is_narrow;
+                    out.cost = score;
+                    found = true;
+                }
             }
         }
+        return found;
+    };
+
+    // Always try full trunk width first.
+    if (try_with_width(r.width_um, false)) return true;
+
+    // Narrow breakout fallback (only when trunk_limits permits a narrower breakout width and trunk width
+    // clears at the coupled transition anchor).
+    if (r.trunk_limits_active && r.any_narrow_allowance && r.breakout_width_um < r.width_um - 0.5) {
+        const Vec2 step_dir = is_launch ? u : (u * -1.0);
+        if (board.segment_clear(layer, anc_p, anc_p + step_dir * 1.0, r.half_w_um, intent.net_p, r) &&
+            board.segment_clear(layer, anc_n, anc_n + step_dir * 1.0, r.half_w_um, intent.net_n, r)) {
+            if (try_with_width(r.breakout_width_um, true)) return true;
+        }
     }
-    return found;
+    return false;
 }
 
 // Name the obstacle that stops most of the eight straight exits of the pads.
@@ -1658,15 +1873,25 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
     }
 
     // Generate deterministic launch and landing terminals around source & load pad midpoints.
-    auto collect_terminals = [&](const std::vector<int>& layers, Vec2 pad_p, Vec2 pad_n, bool is_launch) {
+    auto collect_terminals = [&](const std::vector<int>& layers, Vec2 pad_p, Vec2 pad_n, bool is_launch,
+                                 TerminalRejectionStats& stats) {
         std::vector<CoupledTerminal> list;
         const Vec2 mid = (pad_p + pad_n) * 0.5;
         const double pad_sep = norm(pad_p - pad_n);
-        const double fan_need = std::max(0.0, 0.5 * pad_sep - r.half_pitch_um);
+        const double fan_need = r.trunk_limits_active ? std::abs(0.5 * pad_sep - r.half_pitch_um)
+                                                      : std::max(0.0, 0.5 * pad_sep - r.half_pitch_um);
         // Probe distances along heading direction from pad midpoint.
         const double min_d = std::max(grid_pitch, fan_need + 200.0);
-        const double max_d = std::max(min_d + 4.0 * grid_pitch, fan_need + 1800.0);
-        const int r_cells = std::clamp(static_cast<int>(std::ceil(max_d / grid_pitch)), 2, 12);
+        double max_d = std::max(min_d + 4.0 * grid_pitch, fan_need + 1800.0);
+        int max_r_cells = 12;
+        if (r.trunk_limits_active && r.any_narrow_allowance) {
+            const double b_lim = r.effective_breakout_limit_um();
+            if (std::isfinite(b_lim)) {
+                max_d = std::max(max_d, std::min(b_lim + 2.0 * grid_pitch, 6000.0));
+            }
+            max_r_cells = 24;
+        }
+        const int r_cells = std::clamp(static_cast<int>(std::ceil(max_d / grid_pitch)), 2, max_r_cells);
 
         const int cgx = gf.to_gx(mid.x);
         const int cgy = gf.to_gy(mid.y);
@@ -1681,14 +1906,15 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
                     if (dot(pad_p - pad_n, nl * s) < -10.0) continue;
 
                     // Pick the closest valid grid anchors along this heading.
+                    const int max_per_dir = r.trunk_limits_active ? 5 : 3;
                     int added_for_dir = 0;
-                    for (int dist_step = 1; dist_step <= r_cells && added_for_dir < 3; ++dist_step) {
+                    for (int dist_step = 1; dist_step <= r_cells && added_for_dir < max_per_dir; ++dist_step) {
                         const double probe_dist = dist_step * grid_pitch;
                         const Vec2 target_c = is_launch ? (mid + u * probe_dist) : (mid - u * probe_dist);
                         const int gx0 = gf.to_gx(target_c.x);
                         const int gy0 = gf.to_gy(target_c.y);
-                        for (int oy = -1; oy <= 1 && added_for_dir < 3; ++oy) {
-                            for (int ox = -1; ox <= 1 && added_for_dir < 3; ++ox) {
+                        for (int oy = -1; oy <= 1 && added_for_dir < max_per_dir; ++oy) {
+                            for (int ox = -1; ox <= 1 && added_for_dir < max_per_dir; ++ox) {
                                 const int gx = gx0 + ox;
                                 const int gy = gy0 + oy;
                                 if (!gf.in_bounds(gx, gy)) continue;
@@ -1700,7 +1926,7 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
                                 term.gx = gx;
                                 term.gy = gy;
                                 if (build_best_terminal_connector(board, intent, r, li, cpos, dir, side_idx, is_launch,
-                                                                  term)) {
+                                                                  term, &stats)) {
                                     seen.insert(st);
                                     list.push_back(std::move(term));
                                     ++added_for_dir;
@@ -1714,17 +1940,36 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
         return list;
     };
 
+    TerminalRejectionStats launch_stats;
+    TerminalRejectionStats land_stats;
     const auto launches =
-        collect_terminals(src_layers, intent.source_p->position_um, intent.source_n->position_um, true);
+        collect_terminals(src_layers, intent.source_p->position_um, intent.source_n->position_um, true, launch_stats);
     const auto landings =
-        collect_terminals(dst_layers, intent.load_p->position_um, intent.load_n->position_um, false);
+        collect_terminals(dst_layers, intent.load_p->position_um, intent.load_n->position_um, false, land_stats);
     if (launches.empty() || landings.empty()) {
         const bool at_source = launches.empty();
         const auto& p = at_source ? *intent.source_p : *intent.load_p;
         const auto& n = at_source ? *intent.source_n : *intent.load_n;
-        out.notes.push_back("joint search: " + pad_exit_blocker(board, r, at_source ? src_layers : dst_layers,
-                                                                {{&p, intent.net_p}, {&n, intent.net_n}},
-                                                                grid_pitch + r.pitch_um));
+        const auto& stats = at_source ? launch_stats : land_stats;
+        if (r.trunk_limits_active && stats.saw_breakout_exceeded) {
+            const std::string msg = "breakout length limit " +
+                                    format_um_clean(r.effective_breakout_limit_um() / 1000.0) + " mm exceeded at " +
+                                    p.footprint_ref + "-" + p.pad_number + " and " + n.footprint_ref + "-" +
+                                    n.pad_number + " on " + stats.breakout_layer + " (shortest narrow breakout needed " +
+                                    format_um_clean(stats.min_needed_breakout_um / 1000.0) + " mm)";
+            out.refusal_reasons.push_back(msg);
+            out.notes.push_back("joint search: " + msg);
+        } else if (r.trunk_limits_active && stats.saw_layer_forbidden) {
+            const std::string msg = "narrow leg not permitted on layer " + stats.forbidden_layer + "; trunk width " +
+                                    format_um_clean(r.width_um) + " um has no legal exit from " + p.footprint_ref +
+                                    "-" + p.pad_number + " and " + n.footprint_ref + "-" + n.pad_number;
+            out.refusal_reasons.push_back(msg);
+            out.notes.push_back("joint search: " + msg);
+        } else {
+            out.notes.push_back("joint search: " + pad_exit_blocker(board, r, at_source ? src_layers : dst_layers,
+                                                                    {{&p, intent.net_p}, {&n, intent.net_n}},
+                                                                    grid_pitch + r.pitch_um));
+        }
         return false;
     }
 
@@ -1754,6 +1999,8 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
     std::vector<std::uint32_t> parent(state_count, UINT32_MAX);
     // move_kind: 0 = launch, 1 = coupled step, 2 = paired via straight, 3 = paired via reverse
     std::vector<std::uint8_t> move_kind(state_count, 0);
+    std::vector<std::uint8_t> via_app_narrow(state_count, 0);
+    std::vector<std::uint8_t> via_ext_narrow(state_count, 0);
     std::vector<Vec2> via_center_at(state_count, Vec2{0.0, 0.0});
     std::vector<int> launch_idx_at(state_count, -1);
 
@@ -1893,11 +2140,24 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
             const Vec2 p_knee = p_start + u * pre_straight;
             const Vec2 n_knee = n_start + u * pre_straight;
 
-            const bool app_ok =
-                (pre_straight < 1.0 || (board.segment_clear(l, p_start, p_knee, r.half_w_um, intent.net_p, r) &&
-                                        board.segment_clear(l, n_start, n_knee, r.half_w_um, intent.net_n, r))) &&
-                board.segment_clear(l, p_knee, vp, r.half_w_um, intent.net_p, r) &&
-                board.segment_clear(l, n_knee, vn, r.half_w_um, intent.net_n, r);
+            const bool pre_ok =
+                pre_straight < 1.0 || (board.segment_clear(l, p_start, p_knee, r.half_w_um, intent.net_p, r) &&
+                                       board.segment_clear(l, n_start, n_knee, r.half_w_um, intent.net_n, r));
+            if (!pre_ok) continue;
+
+            const double app_flare_len = std::max(norm(vp - p_knee), norm(vn - n_knee));
+            bool app_narrow = false;
+            double app_hw = r.half_w_um;
+            bool app_ok = board.segment_clear(l, p_knee, vp, r.half_w_um, intent.net_p, r) &&
+                          board.segment_clear(l, n_knee, vn, r.half_w_um, intent.net_n, r);
+            if (!app_ok && r.narrow_permitted_on_layer(l) &&
+                app_flare_len <= r.effective_breakout_limit_um() + 1e-3 &&
+                board.segment_clear(l, p_knee, vp, r.half_breakout_w_um, intent.net_p, r) &&
+                board.segment_clear(l, n_knee, vn, r.half_breakout_w_um, intent.net_n, r)) {
+                app_ok = true;
+                app_narrow = true;
+                app_hw = r.half_breakout_w_um;
+            }
             if (!app_ok) continue;
 
             for (int l2 : r.allowed_layer_indices) {
@@ -1912,11 +2172,11 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
                 if (!board.via_clear(vn, vt.span_layers, vr, vdr, intent.net_n, r, nullptr, nullptr, l, l2)) continue;
 
                 // Also verify that approach flare segments clear the opposite via!
-                const double req_vs_mate_via =
-                    std::max(r.half_w_um + vr + r.clearance_um + r.routed_margin_um,
-                             r.half_w_um + vdr + r.hole_clearance_um + r.routed_margin_um);
-                if (dist_point_segment(vn, p_knee, vp) + kEpsUm < req_vs_mate_via) continue;
-                if (dist_point_segment(vp, n_knee, vn) + kEpsUm < req_vs_mate_via) continue;
+                const double req_app_vs_mate_via =
+                    std::max(app_hw + vr + r.clearance_um + r.routed_margin_um,
+                             app_hw + vdr + r.hole_clearance_um + r.routed_margin_um);
+                if (dist_point_segment(vn, p_knee, vp) + kEpsUm < req_app_vs_mate_via) continue;
+                if (dist_point_segment(vp, n_knee, vn) + kEpsUm < req_app_vs_mate_via) continue;
 
                 bool rp_checked = false, rp_ok = true;
                 std::string rp_note;
@@ -1935,8 +2195,10 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
                     if (!gf.in_bounds(ogx, ogy)) continue;
 
                     const std::uint32_t nst = pack(l2, ogx, ogy, d_out, side_out);
-                    const double ng = cur.g + via_base_cost + 2.0 * run_len + rp_pen + (mode == 1 ? 50.0 : 0.0);
-                    if (ng + 1e-7 >= g_cost[nst] || ng >= best_goal_total) continue;
+                    const double narrow_app_pen = app_narrow ? (0.25 * app_flare_len) : 0.0;
+                    const double base_ng =
+                        cur.g + via_base_cost + 2.0 * run_len + rp_pen + (mode == 1 ? 50.0 : 0.0) + narrow_app_pen;
+                    if (base_ng + 1e-7 >= g_cost[nst] || base_ng >= best_goal_total) continue;
 
                     const Vec2 c_out = gf.to_world(ogx, ogy);
                     const Vec2 u_out = dir_unit(d_out);
@@ -1946,19 +2208,40 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
                     const Vec2 p_eknee = vp + u_out * flare_need + nl_out * (-s_out * flare_need);
                     const Vec2 n_eknee = vn + u_out * flare_need + nl_out * (s_out * flare_need);
 
-                    const bool exit_ok =
-                        board.segment_clear(l2, vp, p_eknee, r.half_w_um, intent.net_p, r) &&
-                        board.segment_clear(l2, vn, n_eknee, r.half_w_um, intent.net_n, r) &&
-                        (pre_straight < 1.0 ||
-                         (board.segment_clear(l2, p_eknee, p_end, r.half_w_um, intent.net_p, r) &&
-                          board.segment_clear(l2, n_eknee, n_end, r.half_w_um, intent.net_n, r))) &&
-                        dist_point_segment(vn, vp, p_eknee) + kEpsUm >= req_vs_mate_via &&
-                        dist_point_segment(vp, vn, n_eknee) + kEpsUm >= req_vs_mate_via;
+                    const bool post_ok =
+                        pre_straight < 1.0 ||
+                        (board.segment_clear(l2, p_eknee, p_end, r.half_w_um, intent.net_p, r) &&
+                         board.segment_clear(l2, n_eknee, n_end, r.half_w_um, intent.net_n, r));
+                    if (!post_ok) continue;
+
+                    const double ext_flare_len = std::max(norm(p_eknee - vp), norm(n_eknee - vn));
+                    bool ext_narrow = false;
+                    auto check_ext = [&](double hw) {
+                        const double req_ext_vs_mate =
+                            std::max(hw + vr + r.clearance_um + r.routed_margin_um,
+                                     hw + vdr + r.hole_clearance_um + r.routed_margin_um);
+                        return board.segment_clear(l2, vp, p_eknee, hw, intent.net_p, r) &&
+                               board.segment_clear(l2, vn, n_eknee, hw, intent.net_n, r) &&
+                               dist_point_segment(vn, vp, p_eknee) + kEpsUm >= req_ext_vs_mate &&
+                               dist_point_segment(vp, vn, n_eknee) + kEpsUm >= req_ext_vs_mate;
+                    };
+                    bool exit_ok = check_ext(r.half_w_um);
+                    if (!exit_ok && r.narrow_permitted_on_layer(l2) &&
+                        ext_flare_len <= r.effective_breakout_limit_um() + 1e-3 &&
+                        check_ext(r.half_breakout_w_um)) {
+                        exit_ok = true;
+                        ext_narrow = true;
+                    }
                     if (!exit_ok) continue;
+
+                    const double ng = base_ng + (ext_narrow ? (0.25 * ext_flare_len) : 0.0);
+                    if (ng + 1e-7 >= g_cost[nst] || ng >= best_goal_total) continue;
 
                     g_cost[nst] = ng;
                     parent[nst] = cur.st;
                     move_kind[nst] = static_cast<std::uint8_t>(mode == 0 ? 2 : 3);
+                    via_app_narrow[nst] = app_narrow ? 1 : 0;
+                    via_ext_narrow[nst] = ext_narrow ? 1 : 0;
                     via_center_at[nst] = c_via;
                     open.push({ng + heuristic(c_out, l2), ng, nst});
                 }
@@ -2004,11 +2287,12 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
 
     // 1. Emit launch segments.
     const std::string& l_launch = board.copper_layers[static_cast<std::size_t>(launch.layer)];
+    const double launch_w = (launch.width_um > kEpsUm) ? launch.width_um : r.width_um;
     for (std::size_t i = 0; i + 1 < launch.path_p.size(); ++i) {
-        append_clean_segment(segs_p, launch.path_p[i], launch.path_p[i + 1], r.width_um, l_launch, intent.net_p);
+        append_clean_segment(segs_p, launch.path_p[i], launch.path_p[i + 1], launch_w, l_launch, intent.net_p);
     }
     for (std::size_t i = 0; i + 1 < launch.path_n.size(); ++i) {
-        append_clean_segment(segs_n, launch.path_n[i], launch.path_n[i + 1], r.width_um, l_launch, intent.net_n);
+        append_clean_segment(segs_n, launch.path_n[i], launch.path_n[i + 1], launch_w, l_launch, intent.net_n);
     }
 
     // Current active polyline endpoints at the start of the coupled trunk.
@@ -2062,10 +2346,11 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
             const double pre_straight = std::max(0.0, run_len - flare_need);
             const Vec2 p_knee = c0 + nl0 * (s0 * r.half_pitch_um) + u0 * pre_straight;
             const Vec2 n_knee = c0 - nl0 * (s0 * r.half_pitch_um) + u0 * pre_straight;
+            const double app_w = via_app_narrow[st_cur] ? r.breakout_width_um : r.width_um;
             append_clean_segment(segs_p, cur_p, p_knee, r.width_um, lname0, intent.net_p);
             append_clean_segment(segs_n, cur_n, n_knee, r.width_um, lname0, intent.net_n);
-            append_clean_segment(segs_p, p_knee, vp, r.width_um, lname0, intent.net_p);
-            append_clean_segment(segs_n, n_knee, vn, r.width_um, lname0, intent.net_n);
+            append_clean_segment(segs_p, p_knee, vp, app_w, lname0, intent.net_p);
+            append_clean_segment(segs_n, n_knee, vn, app_w, lname0, intent.net_n);
 
             const ViaTransitionSpec vt = evaluate_via_transition(board, intent, r, l0, l1);
             auto make_via = [&](Vec2 pos, const std::string& net_name) {
@@ -2105,8 +2390,9 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
             const Vec2 n_eknee = vn + u1 * flare_need + nl1 * (s1 * flare_need);
             const Vec2 p_end = c1 + nl1 * (s1 * r.half_pitch_um);
             const Vec2 n_end = c1 - nl1 * (s1 * r.half_pitch_um);
-            append_clean_segment(segs_p, vp, p_eknee, r.width_um, lname1, intent.net_p);
-            append_clean_segment(segs_n, vn, n_eknee, r.width_um, lname1, intent.net_n);
+            const double ext_w = via_ext_narrow[st_cur] ? r.breakout_width_um : r.width_um;
+            append_clean_segment(segs_p, vp, p_eknee, ext_w, lname1, intent.net_p);
+            append_clean_segment(segs_n, vn, n_eknee, ext_w, lname1, intent.net_n);
             append_clean_segment(segs_p, p_eknee, p_end, r.width_um, lname1, intent.net_p);
             append_clean_segment(segs_n, n_eknee, n_end, r.width_um, lname1, intent.net_n);
             cur_p = p_end;
@@ -2116,13 +2402,14 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
 
     // 3. Emit landing segments.
     const std::string& l_land = board.copper_layers[static_cast<std::size_t>(landing.layer)];
+    const double land_w = (landing.width_um > kEpsUm) ? landing.width_um : r.width_um;
     append_clean_segment(segs_p, cur_p, landing.path_p.front(), r.width_um, l_land, intent.net_p);
     append_clean_segment(segs_n, cur_n, landing.path_n.front(), r.width_um, l_land, intent.net_n);
     for (std::size_t i = 0; i + 1 < landing.path_p.size(); ++i) {
-        append_clean_segment(segs_p, landing.path_p[i], landing.path_p[i + 1], r.width_um, l_land, intent.net_p);
+        append_clean_segment(segs_p, landing.path_p[i], landing.path_p[i + 1], land_w, l_land, intent.net_p);
     }
     for (std::size_t i = 0; i + 1 < landing.path_n.size(); ++i) {
-        append_clean_segment(segs_n, landing.path_n[i], landing.path_n[i + 1], r.width_um, l_land, intent.net_n);
+        append_clean_segment(segs_n, landing.path_n[i], landing.path_n[i + 1], land_w, l_land, intent.net_n);
     }
 
     // 4. Exact final clearance & width verification (atomic rollback on any violation).
@@ -2268,9 +2555,12 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
         int gy = 0;
         std::vector<Vec2> pts;  // pad -> grid (start) or grid -> pad (goal)
         double len = 0.0;
+        double width_um = 0.0;
+        bool is_narrow = false;
     };
 
-    auto collect_stubs = [&](const std::vector<int>& layers, const DiffPairEndpoint& ep, bool is_start) {
+    auto collect_stubs = [&](const std::vector<int>& layers, const DiffPairEndpoint& ep, bool is_start,
+                             TerminalRejectionStats& stats) {
         std::vector<PadStub> stubs;
         const int cgx = gf.to_gx(ep.position_um.x);
         const int cgy = gf.to_gy(ep.position_um.y);
@@ -2278,7 +2568,15 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
         if (const auto* kp = board.pcb->find_pad(ep.footprint_ref, ep.pad_number)) {
             if (kp->pad_type == "smd") pad_stub = 0.5 * std::max(kp->size_um.x, kp->size_um.y) + r.clearance_um;
         }
-        const int rad = std::clamp(static_cast<int>(std::ceil((pad_stub + 2.0 * gf.pitch) / gf.pitch)), 2, 6);
+        int rad = std::clamp(static_cast<int>(std::ceil((pad_stub + 2.0 * gf.pitch) / gf.pitch)), 2, 6);
+        if (r.trunk_limits_active && r.any_narrow_allowance) {
+            const double b_lim = r.effective_breakout_limit_um();
+            if (std::isfinite(b_lim)) {
+                const int b_rad = static_cast<int>(std::ceil(std::min(b_lim, 6000.0) / gf.pitch)) + 1;
+                rad = std::clamp(std::max(rad, b_rad), 2, 16);
+            }
+        }
+        const double breakout_lim = r.effective_breakout_limit_um();
 
         for (int li : layers) {
             for (int dy = -rad; dy <= rad; ++dy) {
@@ -2297,21 +2595,49 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
                     tries.push_back({p0, {p1.x, p0.y}, p1});
                     tries.push_back({p0, {p0.x, p1.y}, p1});
 
-                    for (auto& raw : tries) {
-                        auto pts = simplify_polyline(raw);
-                        if (pts.size() < 2) continue;
-                        bool ok = true;
-                        for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
-                            if (!board.segment_clear(li, pts[k], pts[k + 1], r.half_w_um, net_name, r, extra_segs,
-                                                     extra_vias)) {
-                                ok = false;
-                                break;
+                    auto try_stub_width = [&](double w_um, bool is_narrow) -> bool {
+                        const double hw_um = 0.5 * w_um;
+                        for (auto& raw : tries) {
+                            auto pts = simplify_polyline(raw);
+                            if (pts.size() < 2) continue;
+                            bool ok = true;
+                            for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
+                                if (!board.segment_clear(li, pts[k], pts[k + 1], hw_um, net_name, r, extra_segs,
+                                                         extra_vias)) {
+                                    ok = false;
+                                    break;
+                                }
                             }
+                            if (!ok) continue;
+                            const double plen = polyline_length(pts);
+                            if (is_narrow) {
+                                if (!layer_list_contains(r.narrow_leg_layer_indices, li)) {
+                                    if (!stats.saw_layer_forbidden) {
+                                        stats.saw_layer_forbidden = true;
+                                        stats.forbidden_layer = board.copper_layers[static_cast<std::size_t>(li)];
+                                    }
+                                    continue;
+                                }
+                                if (plen > breakout_lim + 1e-3) {
+                                    if (plen < stats.min_needed_breakout_um) {
+                                        stats.saw_breakout_exceeded = true;
+                                        stats.min_needed_breakout_um = plen;
+                                        stats.breakout_layer = board.copper_layers[static_cast<std::size_t>(li)];
+                                    }
+                                    continue;
+                                }
+                                if (!r.narrow_permitted_on_layer(li)) continue;
+                            }
+                            stubs.push_back({li, gx, gy, std::move(pts), plen, w_um, is_narrow});
+                            return true;
                         }
-                        if (ok) {
-                            stubs.push_back({li, gx, gy, std::move(pts), 0.0});
-                            stubs.back().len = polyline_length(stubs.back().pts);
-                            break;
+                        return false;
+                    };
+
+                    if (try_stub_width(r.width_um, false)) continue;
+                    if (r.trunk_limits_active && r.any_narrow_allowance && r.breakout_width_um < r.width_um - 0.5) {
+                        if (board.segment_clear(li, gp, gp, r.half_w_um, net_name, r, extra_segs, extra_vias)) {
+                            try_stub_width(r.breakout_width_um, true);
                         }
                     }
                 }
@@ -2320,11 +2646,26 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
         return stubs;
     };
 
-    const auto starts = collect_stubs(src_layers, src_ep, true);
-    const auto goals = collect_stubs(dst_layers, dst_ep, false);
+    TerminalRejectionStats start_stats;
+    TerminalRejectionStats goal_stats;
+    const auto starts = collect_stubs(src_layers, src_ep, true, start_stats);
+    const auto goals = collect_stubs(dst_layers, dst_ep, false, goal_stats);
     if (starts.empty() || goals.empty()) {
-        cause = pad_exit_blocker(board, r, starts.empty() ? src_layers : dst_layers,
-                                 {{starts.empty() ? &src_ep : &dst_ep, net_name}}, 2.0 * gf.pitch);
+        const auto& stats = starts.empty() ? start_stats : goal_stats;
+        const auto& ep = starts.empty() ? src_ep : dst_ep;
+        if (r.trunk_limits_active && stats.saw_breakout_exceeded) {
+            cause = "breakout length limit " + format_um_clean(r.effective_breakout_limit_um() / 1000.0) +
+                    " mm exceeded at " + ep.footprint_ref + "-" + ep.pad_number + " on " + stats.breakout_layer +
+                    " (shortest narrow breakout needed " + format_um_clean(stats.min_needed_breakout_um / 1000.0) +
+                    " mm)";
+        } else if (r.trunk_limits_active && stats.saw_layer_forbidden) {
+            cause = "narrow leg not permitted on layer " + stats.forbidden_layer + "; trunk width " +
+                    format_um_clean(r.width_um) + " um has no legal exit from " + ep.footprint_ref + "-" +
+                    ep.pad_number;
+        } else {
+            cause = pad_exit_blocker(board, r, starts.empty() ? src_layers : dst_layers, {{&ep, net_name}},
+                                     2.0 * gf.pitch);
+        }
         return false;
     }
 
@@ -2508,8 +2849,9 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
 
     if (lead_layers) lead_layers->push_back(st_stub.layer);
     const std::string& l_start = board.copper_layers[static_cast<std::size_t>(st_stub.layer)];
+    const double start_w = (st_stub.width_um > kEpsUm) ? st_stub.width_um : r.width_um;
     for (std::size_t i = 0; i + 1 < st_stub.pts.size(); ++i) {
-        append_clean_segment(out_segs, st_stub.pts[i], st_stub.pts[i + 1], r.width_um, l_start, net_name);
+        append_clean_segment(out_segs, st_stub.pts[i], st_stub.pts[i + 1], start_w, l_start, net_name);
     }
 
     for (std::size_t i = 1; i < chain.size(); ++i) {
@@ -2543,8 +2885,9 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
     }
 
     const std::string& l_goal = board.copper_layers[static_cast<std::size_t>(gl_stub.layer)];
+    const double goal_w = (gl_stub.width_um > kEpsUm) ? gl_stub.width_um : r.width_um;
     for (std::size_t i = 0; i + 1 < gl_stub.pts.size(); ++i) {
-        append_clean_segment(out_segs, gl_stub.pts[i], gl_stub.pts[i + 1], r.width_um, l_goal, net_name);
+        append_clean_segment(out_segs, gl_stub.pts[i], gl_stub.pts[i + 1], goal_w, l_goal, net_name);
     }
     return !out_segs.empty();
 }
@@ -2872,6 +3215,29 @@ CoupledPairMetrics measure_coupled_pair_metrics(const KiCadPcb& pcb, const DiffP
     if (m.endpoints_connected) {
         measure_leg_against(view.leg_p, view.leg_n, m.leg_p_parallel_length_um, m.leg_p_longest_uncoupled_um);
         measure_leg_against(view.leg_n, view.leg_p, m.leg_n_parallel_length_um, m.leg_n_longest_uncoupled_um);
+        const std::optional<double> trunk_w =
+            intent.trunk_limits.active()
+                ? (intent.trunk_limits.trunk_width_um ? intent.trunk_limits.trunk_width_um
+                                                      : std::optional<double>(m.target_width_um))
+                : std::nullopt;
+        m.length_by_width_layer = summarize_pair_length_by_width_layer(pcb, view, trunk_w);
+        if (intent.trunk_limits.active()) {
+            DiffPairInspectOptions iopt;
+            iopt.gap_tolerance_um = options.gap_tolerance_um;
+            iopt.angle_tolerance_deg = options.angle_tolerance_deg;
+            iopt.return_via_max_distance_um = options.return_via_max_dist_um;
+            const DiffPairInspectReport irep = inspect_diff_pair(pcb, intent, rules, iopt);
+            m.leg_p_narrow_length_um = irep.leg_p_narrow_length_um;
+            m.leg_n_narrow_length_um = irep.leg_n_narrow_length_um;
+            m.leg_p_narrow_share = irep.leg_p_narrow_share;
+            m.leg_n_narrow_share = irep.leg_n_narrow_share;
+            m.combined_narrow_share = irep.combined_narrow_share;
+            m.max_breakout_distance_um = irep.max_breakout_distance_um;
+            m.max_narrow_leg_length_um = irep.max_narrow_leg_length_um;
+            for (const auto& f : irep.findings) {
+                if (f.check == "trunk_and_breakout") m.violations.push_back(f.summary);
+            }
+        }
     }
 
     m.leg_p_parallel_fraction =
@@ -3070,7 +3436,44 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         }
     }
 
-    auto attempt_route_one = [&](std::size_t idx, RoutedDiffPairResult& target) -> bool {
+    const KiCadDesignRules eff_rules_for_check = apply_kicad_defaults_if_needed(rules, options.use_kicad_default_floors);
+
+    auto verify_trunk_and_leg_limits = [&](std::size_t idx, const RoutedDiffPairResult& cand,
+                                           std::vector<std::string>& failure_msgs) -> bool {
+        const auto& intent = resolved_intents[idx];
+        const auto& pr = pair_rules[idx];
+        if (!pr.trunk_limits_active && !intent.budgets.uncoupled_length_limit_um) return true;
+        KiCadEditSet cand_edits;
+        for (const auto& s : cand.segments_p) cand_edits.add_segments.push_back(s);
+        for (const auto& s : cand.segments_n) cand_edits.add_segments.push_back(s);
+        for (const auto& v : cand.vias_p) cand_edits.add_vias.push_back(v);
+        for (const auto& v : cand.vias_n) cand_edits.add_vias.push_back(v);
+        const KiCadPcb cand_pcb = read_kicad_pcb(pcb.write_with_edits(cand_edits));
+        DiffPairInspectOptions iopt;
+        iopt.gap_tolerance_um = options.gap_tolerance_um;
+        iopt.angle_tolerance_deg = options.angle_tolerance_deg;
+        iopt.return_via_max_distance_um = options.return_via_max_dist_um;
+        const DiffPairInspectReport irep = inspect_diff_pair(cand_pcb, intent, &eff_rules_for_check, iopt);
+        bool ok = true;
+        if (pr.trunk_limits_active && irep.check_trunk_and_breakout.status == CheckStatus::Fail) {
+            ok = false;
+            for (const auto& f : irep.findings) {
+                if (f.check == "trunk_and_breakout") failure_msgs.push_back(f.summary);
+            }
+            if (failure_msgs.empty()) failure_msgs.push_back(irep.check_trunk_and_breakout.summary);
+        }
+        if (intent.budgets.uncoupled_length_limit_um && irep.check_uncoupled_length.status == CheckStatus::Fail) {
+            ok = false;
+            for (const auto& f : irep.findings) {
+                if (f.check == "uncoupled_length") failure_msgs.push_back(f.summary);
+            }
+            if (failure_msgs.empty()) failure_msgs.push_back(irep.check_uncoupled_length.summary);
+        }
+        return ok;
+    };
+
+    auto attempt_route_with_rules = [&](std::size_t idx, const PairRoutingRules& active_rules,
+                                        RoutedDiffPairResult& target) -> bool {
         target.segments_p.clear();
         target.segments_n.clear();
         target.vias_p.clear();
@@ -3080,9 +3483,9 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         auto route_hop = [&](const DiffPairIntent& hop, RoutedDiffPairResult& part) {
             if (options.strategy == DiffPairStrategy::Joint) {
                 ++part.attempts;
-                return route_single_pair_joint(board, hop, pair_rules[idx], options, part);
+                return route_single_pair_joint(board, hop, active_rules, options, part);
             }
-            return route_single_pair_lead_and_follow(board, hop, pair_rules[idx], options, part, result.total_rollbacks);
+            return route_single_pair_lead_and_follow(board, hop, active_rules, options, part, result.total_rollbacks);
         };
         if (hops[idx].size() < 2) return route_hop(resolved_intents[idx], target);
 
@@ -3096,6 +3499,8 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
             target.expansions += part.expansions;
             target.attempts += part.attempts;
             target.notes.insert(target.notes.end(), part.notes.begin(), part.notes.end());
+            target.refusal_reasons.insert(target.refusal_reasons.end(), part.refusal_reasons.begin(),
+                                          part.refusal_reasons.end());
             if (!ok) {
                 if (!target.notes.empty())
                     target.notes.back() += " (from " + hop.source_p->footprint_ref + " to " + hop.load_p->footprint_ref + ")";
@@ -3119,6 +3524,51 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         target.paired_vias = std::move(chain.paired_vias);
         target.routed = true;
         return true;
+    };
+
+    auto attempt_route_one = [&](std::size_t idx, RoutedDiffPairResult& target) -> bool {
+        if (!attempt_route_with_rules(idx, pair_rules[idx], target)) return false;
+        std::vector<std::string> limit_errs;
+        if (verify_trunk_and_leg_limits(idx, target, limit_errs)) return true;
+
+        // If narrow legs were used and caused a trunk/breakout/share/uncoupled violation, retry once at strict
+        // trunk width to see if a pure-trunk route satisfies every limit.
+        const bool used_narrow = std::any_of(target.segments_p.begin(), target.segments_p.end(),
+                                             [&](const KiCadSegment& s) {
+                                                 return s.width_um < pair_rules[idx].width_um - 0.5;
+                                             }) ||
+                                 std::any_of(target.segments_n.begin(), target.segments_n.end(),
+                                             [&](const KiCadSegment& s) {
+                                                 return s.width_um < pair_rules[idx].width_um - 0.5;
+                                             });
+        if (used_narrow && pair_rules[idx].trunk_limits_active) {
+            PairRoutingRules strict_rules = pair_rules[idx];
+            strict_rules.breakout_width_um = strict_rules.width_um;
+            strict_rules.half_breakout_w_um = strict_rules.half_w_um;
+            strict_rules.any_narrow_allowance = false;
+            RoutedDiffPairResult retry = target;
+            retry.refusal_reasons.clear();
+            if (attempt_route_with_rules(idx, strict_rules, retry)) {
+                std::vector<std::string> retry_errs;
+                if (verify_trunk_and_leg_limits(idx, retry, retry_errs)) {
+                    target = std::move(retry);
+                    return true;
+                }
+            } else {
+                target.expansions = retry.expansions;
+                target.attempts = retry.attempts;
+            }
+        }
+
+        target.segments_p.clear();
+        target.segments_n.clear();
+        target.vias_p.clear();
+        target.vias_n.clear();
+        target.paired_vias.clear();
+        target.routed = false;
+        for (const auto& e : limit_errs) target.refusal_reasons.push_back(e);
+        ++result.total_rollbacks;
+        return false;
     };
 
     // Phase 2: Route each valid pair in deterministic order; if blocked by an earlier unlocked pair,

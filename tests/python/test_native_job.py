@@ -115,6 +115,71 @@ class NativeJob(unittest.TestCase):
                 self.assertIn(f"Only the PCB has a {kind} without a net", done.stderr)
                 self.assertFalse((tmp / "native.kicad_pcb").exists())
 
+    def test_pair_trunk_width_and_breakout_limits_drc_clean(self):
+        # Plan item 368: fine-pitch breakout (120 um) escaping flanking pads into 280 um / 150 um trunk on F.Cu.
+        pcb_text = (
+            '(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6))\n'
+            '(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) '
+            '(25 "Edge.Cuts" user) (35 "F.Fab" user))\n(setup (pad_to_mask_clearance 0))\n'
+            '(footprint "T:U1" (layer "F.Cu") (at 0 0) (property "Reference" "U1" (at 5 6 0) (layer "F.Fab")) (attr smd)\n'
+            ' (pad "1" smd rect (at 5 8) (size 0.5 0.25) (layers "F.Cu" "F.Mask") (net "A_P"))\n'
+            ' (pad "2" smd rect (at 5 8.38) (size 0.5 0.25) (layers "F.Cu" "F.Mask") (net "A_N")))\n'
+            '(footprint "T:J1" (layer "F.Cu") (at 0 0) (property "Reference" "J1" (at 25 6 0) (layer "F.Fab")) (attr smd)\n'
+            ' (pad "1" smd rect (at 25 8) (size 0.5 0.25) (layers "F.Cu" "F.Mask") (net "A_P"))\n'
+            ' (pad "2" smd rect (at 25 8.5) (size 0.5 0.25) (layers "F.Cu" "F.Mask") (net "A_N")))\n'
+            '(footprint "T:K1" (layer "F.Cu") (at 0 0) (property "Reference" "K1" (at 5 5 0) (layer "F.Fab")) (attr smd)\n'
+            ' (pad "1" smd rect (at 5.25 7.65) (size 1.5 0.2) (layers "F.Cu" "F.Mask") (net "OBS1")))\n'
+            '(footprint "T:K2" (layer "F.Cu") (at 0 0) (property "Reference" "K2" (at 5 11 0) (layer "F.Fab")) (attr smd)\n'
+            ' (pad "1" smd rect (at 5.25 8.73) (size 1.5 0.2) (layers "F.Cu" "F.Mask") (net "OBS2")))\n'
+            '(gr_rect (start 0 0) (end 30 16) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts")))\n'
+        )
+        pro = {
+            "board": {"design_settings": {"rules": {
+                "min_track_width": 0.10, "min_clearance": 0.12, "min_copper_edge_clearance": 0.50,
+                "min_via_diameter": 0.50, "min_through_hole_diameter": 0.30, "min_via_annular_width": 0.10,
+                "min_hole_clearance": 0.25, "min_hole_to_hole": 0.25,
+            }}},
+            "net_settings": {"classes": [{
+                "name": "Default", "clearance": 0.12, "track_width": 0.12, "via_diameter": 0.50, "via_drill": 0.30,
+            }]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            source = tmp / "trunk.kicad_pcb"
+            source.write_text(pcb_text, encoding="utf-8")
+            (tmp / "trunk.kicad_pro").write_text(json.dumps(pro), encoding="utf-8")
+            refill.rt.export_for_routing(str(source), str(tmp / "trunk.dsn"))
+            rule = {
+                "name": "A", "trunk_width_um": 280, "trunk_gap_um": 150, "breakout_width_um": 120,
+                "max_breakout_mm": 2.5, "narrow_leg_layers": ["F.Cu"], "max_narrow_share": 0.25,
+            }
+            plan = {"schema_version": 1, "stages": [
+                {"stage": "diff_pairs", "params": {"pair_rules": [rule]}},
+                {"stage": "verify"},
+            ]}
+            (tmp / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            done = subprocess.run([
+                refill.ROUTER, "--input", str(tmp / "trunk.dsn"), "--output", str(tmp / "trunk.ses"),
+                "--pcb-in", str(source), "--pcb-out", str(tmp / "native.kicad_pcb"),
+                "--plan", str(tmp / "plan.json"), "--plan-report", str(tmp / "stages.json"),
+            ], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            pair0 = json.loads((tmp / "stages.json").read_text(encoding="utf-8"))["stages"][0]["pairs"][0]
+            self.assertTrue(pair0["ok"])
+            widths = {round(row["width_um"]) for row in pair0["length_by_width_layer"]}
+            self.assertIn(120, widths)
+            self.assertIn(280, widths)
+
+            # Verify zero KiCad 10.0.9 DRC violations and zero unconnected items on both native PCB and session import.
+            (tmp / "native.kicad_pro").write_text(json.dumps(pro), encoding="utf-8")
+            self.assertEqual(refill.PairPourRefill.drc(self, tmp / "native.kicad_pcb"), (collections.Counter(), 0))
+            session = refill.pcbnew.LoadBoard(str(source))
+            refill.rt.apply_session(refill.pcbnew, session, str(tmp / "trunk.ses"))
+            sess_pcb = tmp / "session.kicad_pcb"
+            (tmp / "session.kicad_pro").write_text(json.dumps(pro), encoding="utf-8")
+            session.Save(str(sess_pcb))
+            self.assertEqual(refill.PairPourRefill.drc(self, sess_pcb), (collections.Counter(), 0))
+
 
 if __name__ == "__main__":
     unittest.main()

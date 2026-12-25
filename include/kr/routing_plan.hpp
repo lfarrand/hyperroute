@@ -115,10 +115,19 @@ struct DiffPairRuleSpec {
     std::string name;
     double width_um = 0.0;
     double gap_um = 0.0;
-    std::optional<double> skew_budget_mm;
-    std::optional<double> skew_budget_ps;
+    std::optional<double> skew_budget_mm = std::nullopt;
+    std::optional<double> skew_budget_ps = std::nullopt;
     // The P pad and the N pad ("REF-PIN") of each stop, from the source to the load.
     std::vector<std::array<std::string, 2>> path{};
+    // Optional trunk width/gap, breakout distance, narrow-leg layer, share, and uncoupled limits (plan item 368).
+    std::optional<double> trunk_width_um = std::nullopt;
+    std::optional<double> trunk_gap_um = std::nullopt;
+    std::optional<double> breakout_width_um = std::nullopt;
+    std::optional<double> max_breakout_mm = std::nullopt;
+    std::optional<double> max_leg_length_mm = std::nullopt;
+    std::optional<std::vector<std::string>> narrow_leg_layers = std::nullopt;
+    std::optional<double> max_narrow_share = std::nullopt;
+    std::optional<double> uncoupled_length_limit_mm = std::nullopt;
 
     bool operator==(const DiffPairRuleSpec&) const = default;
 };
@@ -126,8 +135,13 @@ struct DiffPairRuleSpec {
 struct DiffPairsStageParams {
     DiffPairStageMode mode = DiffPairStageMode::Joint;
     std::vector<DiffPairRuleSpec> pair_rules;
-    std::optional<double> skew_budget_mm;
-    std::optional<double> skew_budget_ps;
+    std::optional<double> skew_budget_mm = std::nullopt;
+    std::optional<double> skew_budget_ps = std::nullopt;
+    std::optional<double> max_breakout_mm = std::nullopt;
+    std::optional<double> max_leg_length_mm = std::nullopt;
+    std::optional<std::vector<std::string>> narrow_leg_layers = std::nullopt;
+    std::optional<double> max_narrow_share = std::nullopt;
+    std::optional<double> uncoupled_length_limit_mm = std::nullopt;
 
     bool operator==(const DiffPairsStageParams&) const = default;
 };
@@ -370,6 +384,17 @@ struct StageViolation {
     Vec2 where;
 };
 
+struct StagePairWidthLayer {
+    std::string layer;
+    double width_um = 0.0;
+    double leg_p_length_mm = 0.0;
+    double leg_n_length_mm = 0.0;
+    double total_length_mm = 0.0;
+    bool narrow = false;
+
+    bool operator==(const StagePairWidthLayer&) const = default;
+};
+
 // The result of one differential pair of a native pair stage.
 struct StagePair {
     std::string name;
@@ -377,6 +402,7 @@ struct StagePair {
     std::string net_n;
     bool ok = false;
     std::string reason;  // empty for a pair that passes
+    std::vector<StagePairWidthLayer> length_by_width_layer{};
 };
 
 struct PlanStageOutcome {

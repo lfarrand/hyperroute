@@ -129,6 +129,15 @@ struct CoupledPairMetrics {
     double leg_n_longest_uncoupled_um = 0.0;
     double max_longest_uncoupled_um = 0.0;
 
+    double leg_p_narrow_length_um = 0.0;
+    double leg_n_narrow_length_um = 0.0;
+    double leg_p_narrow_share = 0.0;
+    double leg_n_narrow_share = 0.0;
+    double combined_narrow_share = 0.0;
+    double max_breakout_distance_um = 0.0;
+    double max_narrow_leg_length_um = 0.0;
+    std::vector<PairWidthLayerLength> length_by_width_layer;
+
     std::optional<double> min_edge_gap_um;
     std::optional<double> mean_coupled_edge_gap_um;
 

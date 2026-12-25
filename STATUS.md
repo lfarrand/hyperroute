@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 266.
+- Done: 267.
 
-- Not done: 148.
+- Not done: 147.
 
 - In progress: 26.
 
-- Open: 122.
+- Open: 121.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 368 is `done 2026-12-25`. Differential pair routing, native routing plans and `--inspect-diff-pair` now accept `trunk_width_um`, `trunk_gap_um`, `breakout_width_um`, `max_breakout_mm`, `max_leg_length_mm`, `narrow_leg_layers`, `max_narrow_share` and `uncoupled_length_limit_mm`, report `length_by_width_layer` for each pair, and refuse or report pairs that break a limit. Default routing does not change.
 
 **25 December 2026.** Item 359 is `done 2026-12-25`. `--protect-area ZONE=NET` and the routing plan key `protected_areas` protect a named DSN keepout or KiCad zone on its layer(s) so only the permitted net can enter it. Tracks, vias and generated pours of all other nets stay out of the area on that layer, other layers do not change, and unknown zone or net names are refused cleanly. `DruRuleEngine` also enforces copper-edge clearance on custom `.kicad_dru` `intersectsArea` disallow rules and excludes disallowed areas from generated pours. Default routing does not change.
 
@@ -1825,7 +1827,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 367 -->
     - **367** Use return vias and solid reference planes in the search (follows 341).
     <!-- 368 -->
-    - **368** Obey the trunk width, breakout length and leg limits of a pair (follows 363).
     <!-- 369 -->
     - **369** Write checkpoints for a native plan (follows 364).
     <!-- 370 -->

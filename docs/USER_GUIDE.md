@@ -1605,7 +1605,28 @@ routes the other nets and adds teardrops. Change the example limit to the design
   ```
 
   Optional entries are `preferred_width_um`, `preferred_gap_um`, `allowed_layers`, `reference_nets`,
-  `skew_limit_um` and `skew_limit_ps`. The property cannot give pads between the two ends.
+  `skew_limit_um`, `skew_limit_ps`, `trunk_width_um`, `trunk_gap_um`, `breakout_width_um`,
+  `max_breakout_um`, `max_leg_length_um`, `narrow_leg_layers` and `max_narrow_share`. The property
+  cannot give pads between the two ends.
+- To enforce a wider trunk width with bounded narrow breakouts near pads or vias, add trunk and
+  breakout limits in `pair_rules` (or stage defaults in `diff_pairs` `params`):
+
+  ```json
+  {"name": "USB_D", "trunk_width_um": 250, "trunk_gap_um": 150,
+   "breakout_width_um": 120, "max_breakout_mm": 2.0,
+   "narrow_leg_layers": ["F.Cu"], "max_narrow_share": 0.15,
+   "uncoupled_length_limit_mm": 2.5}
+  ```
+
+  `trunk_width_um` and `trunk_gap_um` set the coupled trunk width and gap. `breakout_width_um` sets
+  the narrow leg width near pads or vias (when omitted, the minimum width floor applies).
+  `max_breakout_mm` limits the path distance from a pad or a via to any point of a narrow leg.
+  `max_leg_length_mm` limits the length of one contiguous narrow leg run. `narrow_leg_layers` lists
+  the copper layers that permit narrow legs (`[]` forbids narrow legs on every layer).
+  `max_narrow_share` (0 to 1) limits the narrow length as a fraction of each leg's routed copper
+  length. `uncoupled_length_limit_mm` limits each uncoupled run. When no trunk or breakout limit is
+  set, routing does not change. If a pair cannot obey a limit, the router refuses the pair and
+  names the limit in `reason`.
 - If the router finds no path for a pair, the reason gives the obstacle nearest to the load, its place
   in the frame of the board file, and the grid of the search. It also says if the search used its full budget.
 - A large board gets a coarse grid. If the search on this grid finds no path, the router searches in a window around the pads of
@@ -1675,8 +1696,9 @@ is false. A `diff_pairs` stage with one or more good pairs keeps those pairs. A 
 failed pair makes the result incomplete. Set `fail_fast` to true to skip the remaining stages after it. Inspect the stage notes, errors and kept
 metrics in the report. Check the imported copper before use.
 
-In the plan report, a `diff_pairs` stage has a `pairs` list with `name`, `net_p`, `net_n`, `ok` and
-`reason`. A stage that adds a violation has a `violations` list, also if the runner removed the stage.
+In the plan report, a `diff_pairs` stage has a `pairs` list with `name`, `net_p`, `net_n`, `ok`,
+`reason` and `length_by_width_layer` (each row gives `layer`, `width_um`, `leg_p_length_mm`,
+`leg_n_length_mm`, `total_length_mm` and `narrow`). A stage that adds a violation has a `violations` list, also if the runner removed the stage.
 Each entry has `type`, `net`, `other`, `layer`, `x_mm` and `y_mm`. The position uses the frame of the
 DSN, as in the run report. The layer is `*.Cu` for a via or a hole.
 
@@ -3253,7 +3275,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `GateLoopHazard`, `copper-overlap.capacitance-exceeded`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
 | `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
 | `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via`, `si.plane-edge-proximity`, `si.board-edge-proximity`, `si.foreign-region-crossing` | The return current has a long path or enters another functional area, so there is more noise and radiation. A foreign region crossing is a review point and not an error. |
-| `si.impedance-deviation`, `impedance_out_of_band`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
+| `si.impedance-deviation`, `impedance_out_of_band`, `trunk_width_violation`, `breakout_length_exceeded`, `narrow_leg_layer_forbidden`, `narrow_leg_share_exceeded`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
 | `parallel-run.length-exceeded`, `parallel-run.coupling-exceeded`, `parallel-run.unassessed` | Two nets run together for too long or with high coupling, or the stackup data is absent for a coupling limit. |
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
@@ -3617,6 +3639,10 @@ or `status` field is an explanation and has no row.
 | [`length_skew_exceeded`](troubleshooting/more-drc-errors.md) | The length difference of a pair exceeds its budget. | P length less N length against the limit in mm. | Tune the shorter net near the source of the difference. |
 | [`delay_skew_exceeded`](troubleshooting/more-drc-errors.md) | The delay difference of a pair exceeds its budget. | P delay less N delay against the limit in ps. | Tune the faster net and check the stackup data. |
 | [`uncoupled_run_exceeded`](troubleshooting/more-drc-errors.md) | One net of a pair runs too far without the other net. | Length of the uncoupled run against the limit. | Move the two nets together again. |
+| [`trunk_width_violation`](troubleshooting/more-drc-errors.md) | A track of a differential pair is narrower than the required trunk or breakout width. | Track width against `trunk_width_um` or `breakout_width_um`. | Widen the track to the trunk width or permit a narrow breakout at the pad or via. |
+| [`breakout_length_exceeded`](troubleshooting/more-drc-errors.md) | A narrow breakout or narrow leg run of a pair is too long or too far from a pad or via. | Path distance from the nearest pad or via against `max_breakout_mm`, or run length against `max_leg_length_mm`. | Widen the pair to its trunk width closer to the pad or via. |
+| [`narrow_leg_layer_forbidden`](troubleshooting/more-drc-errors.md) | A differential pair uses a narrow leg on a copper layer that does not permit narrow legs. | Layer of each track narrower than `trunk_width_um` against `narrow_leg_layers`. | Route that layer at full trunk width or permit the layer in `narrow_leg_layers`. |
+| [`narrow_leg_share_exceeded`](troubleshooting/more-drc-errors.md) | Too much of a pair leg uses narrow tracks instead of the trunk width. | Narrow track length divided by total leg length against `max_narrow_share`. | Shorten the narrow breakouts so more of the pair uses the trunk width. |
 | [`impedance_out_of_band`](troubleshooting/more-drc-errors.md) | Part of a pair is outside the target impedance range. | Calculated differential impedance against the lower and upper limits. | Correct the track width, the pair gap or the stackup data. |
 | [`reference_copper_gap`](troubleshooting/zone-conflict.md) | A pair crosses an area without reference copper. | Length of the gap in the filled reference copper below or above the track. | Fill the gap or move the pair. |
 | [`split_reference_plane`](troubleshooting/zone-conflict.md) | A pair crosses a split between two reference zones. | Reference zones at the two sides of the crossing. | Route on one continuous reference zone. |
