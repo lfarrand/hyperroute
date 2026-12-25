@@ -140,6 +140,7 @@ add_executable(kr_tests
   test_placement_intent.cpp
   test_floorplan_check.cpp
   test_floorplan_export.cpp
+  test_rule_areas.cpp
   test_tool_access_audit.cpp
   test_open_pin_audit.cpp
   test_signal_boundary_audit.cpp
@@ -398,6 +399,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 332: KiCad gap rules and the gap and grid options of the placer.
   add_test(NAME python_placement_rules_332 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_rules_332.py)
   set_tests_properties(python_placement_rules_332 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 348: KiCad placement rule areas as block regions and live KiCad 10.0.9 agreement.
+  add_test(NAME python_placement_rule_areas_348 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_rule_areas_348.py)
+  set_tests_properties(python_placement_rule_areas_348 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 328: decoupling capacitors at the supply pins of the USB-C board.
   add_test(NAME python_decoupling_placement_328 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_decoupling_placement_328.py)
   set_tests_properties(python_decoupling_placement_328 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

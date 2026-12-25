@@ -953,6 +953,28 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Use KiCad placement rule areas
+
+HyperRoute reads active KiCad 10 placement rule areas from the board file (`sheet` including child
+sheets, `component_class`, and `group`) and turns each active area into one block region with its
+polygon and board side. Keepout areas that only forbid footprints and disabled placement areas are
+ignored. An explicit block in `--floorplan FILE` has priority over a board placement rule area for
+every part that it selects.
+
+Use `--rule-areas off|soft|hard` with `--place`, `--floorplan`, `--floorplan-svg`, or
+`--check-floorplan`:
+
+- `soft` (default): pulls matched parts into the area polygon and prefers its board side without
+  failing when a fixed part is outside or the area is tight.
+- `hard`: keeps every matched part inside the area polygon and on its board side as a hard fence.
+- `off`: ignores board placement rule areas.
+
+When a board has active placement rule areas, the report includes `rule_areas` with each area's
+matched parts, `outside_parts` (matching KiCad 10 `insideArea` polygon and side checks), and notes
+for two areas with one source (`duplicate_source`), an area without matching parts
+(`no_matching_parts`), and an area that is too small (`area_too_small`). Boards without active
+placement rule areas produce byte-identical output.
+
 ### Set the gap between regions
 
 Use these options with `--place missing` or `--place all` and the default inferred weights.

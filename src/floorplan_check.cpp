@@ -172,7 +172,7 @@ private:
         const auto& p = board_.parts[idx];
         FloorplanBlock no_refs = block;
         no_refs.refs.clear();
-        return floorplan_block_selects(no_refs, p.ref, p.sheet_name, p.group_names);
+        return floorplan_block_selects(no_refs, p.ref, p.sheet_name, p.group_names, p.component_classes);
     }
 
     FloorplanRuleResult& add(std::string rule, std::string check, std::string subject, bool hard) {
@@ -253,7 +253,7 @@ private:
                 FloorplanBlock one;
                 one.*field = {name};
                 if (std::none_of(board_.parts.begin(), board_.parts.end(), [&](const PlacerPart& p) {
-                        return floorplan_block_selects(one, p.ref, p.sheet_name, p.group_names);
+                        return floorplan_block_selects(one, p.ref, p.sheet_name, p.group_names, p.component_classes);
                     })) return std::string("the ") + kind + " " + quoted(name) + " selects no part";
             }
             return {};
