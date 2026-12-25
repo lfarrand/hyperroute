@@ -1438,3 +1438,30 @@ TEST_CASE("KiCad rules: unknown types for the cross-format reader", "[kicad_rule
                                    "(rule (constraint copper_finish (min 1mm)))") ==
           std::vector<std::string>{"b:quantum_gap", "<unnamed>:copper_finish"});
 }
+
+TEST_CASE("rule support: unread rules without file positions and declarations without constraints",
+          "[kicad_rule_support][unread_rules]") {
+    kr::KiCadDesignRules rules;
+    const kr::KiCadPcb pcb;
+    const std::string text = R"dru((rule "gap" (condition "A.Unknown()") (constraint clearance (min 0.2mm)))
+(rule "empty" (condition "A.Unknown()")))dru";
+    rules.custom_rules = kr::parse_kicad_dru_rules(text);
+    const auto parsed = kr::find_unread_kicad_rules("", pcb, rules);
+    REQUIRE_FALSE(parsed.empty());
+    CHECK(parsed.front().line == 0);
+    CHECK_THAT(kr::format_unread_custom_rule_text(parsed.front()),
+               Catch::Matchers::ContainsSubstring("rule 'gap' (clearance)"));
+    const auto raw = kr::find_unread_kicad_rules(text, pcb, rules);
+    REQUIRE(raw.size() == 2);
+    CHECK_THAT(kr::format_unread_custom_rule_text(raw.back()),
+               Catch::Matchers::ContainsSubstring("rule 'empty' (line 2)"));
+}
+
+TEST_CASE("KiCad rules: a refused condition still stops routing before the session", "[kicad_rules][unread_rules]") {
+    const SmallBoard board;
+    const auto stopped = run(board, R"dru((rule "guard" (condition "A.getField('X') == 'Y'")
+                                         (constraint clearance (min 0.2mm))))dru", kRouteArgs, "o.ses");
+    CHECK(stopped.code == kExitError);
+    CHECK(stopped.copper.empty());
+    CHECK_THAT(stopped.err, ContainsSubstring("error: dru: rule 'guard'"));
+}

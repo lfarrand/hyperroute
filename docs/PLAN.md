@@ -2053,7 +2053,7 @@ item's work can be done on a cloud machine.
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | done 2026-12-23 |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | done 2026-12-24 |
-| 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | open |
+| 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | done 2026-12-24 |
 | 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | in progress |
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
 | 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | in progress |
@@ -2582,7 +2582,6 @@ than a wave has items, take them in the order the wave lists them.
 
 40. **Wave 40.** Phase AY, follow-ups of the audit and of the external benchmark runs.
     <!-- 383 -->
-    - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
     <!-- 384 -->
     - **384** Correct seven faults in the board readers and the DSN export (in progress; follows 133).
     <!-- 385 -->
@@ -3084,7 +3083,6 @@ flowchart LR
     %% 381
     %% 382
     %% 383
-    i383["383 Name a custom rule that the audit cannot read, and do not count it as a violation"]
     %% 384
     i384["384 Correct seven faults in the board readers and the DSN export (in progress)"]
     %% 385
@@ -17605,9 +17603,18 @@ Item 383 comes from the review of item 351. Items 384 and 385 come from the runs
 
 ### 383. Name a custom rule that the audit cannot read, and do not count it as a violation
 
-**Status:** open
+**Status:** done 2026-12-24
 
-**Why.** The board audit counts each error of the rule reader as a DRC violation (`evaluate_candidate_dru_and_copper_violations()` in `src/audit_report.cpp`). On 23 December 2026, an empty board had the verdict `complete-clean`. With one `courtyard_clearance` rule that uses `A.getField()`, the same board had `drc-failed`, 2 violations and the exit code 3. The text line and the JSON file did not name the rule.
+**Result (24 December 2026).** The audit names each refused rule once, with its line, constraint types and reason.
+The 12 combinations below give `incomplete` (exit 2) with zero violations on the empty board. With two crossing tracks,
+each gives `drc-failed` (exit 3) with one violation. Routing still refuses an unread condition before writing a session.
+A malformed rule still refuses teardrops and hygiene repairs, and the board does not change. The verdict of that audit is
+now `incomplete` in place of `drc-failed`, because the board itself has no violation. Errors that do not come from a rule,
+such as a Kelvin group with an unknown pad, still count as violations.
+Against `c1cbf41b`, the text, JSON and HTML reports and the exit codes match on all 29 boards and on separate
+fixtures with readable rules. No benchmark board has a custom rule file. The default routes of the 29 boards are byte-identical.
+
+**Why.** The board audit used to count each error of the rule reader as a DRC violation (`evaluate_candidate_dru_and_copper_violations()` in `src/audit_report.cpp`). On 23 December 2026, an empty board had the verdict `complete-clean`. With one `courtyard_clearance` rule that uses `A.getField()`, the same board had `drc-failed`, 2 violations and the exit code 3. The text line and the JSON file did not name the rule.
 The steward confirmed the same result for `courtyard_clearance`, `hole_size` and `silk_clearance` rules with `getField()`, `memberOfSheet()`, `A.Orientation == 90 deg` or a negative value. These rules are correct in KiCad, or do not apply to copper.
 A user then looks for a fault on the board that is not there. A true violation can also hide behind this number.
 

@@ -504,6 +504,8 @@ struct BoardGrade {
     // broken previously-connected pair is rejected even if aggregate counts improve.
     std::vector<std::string> violation_ids;
     std::vector<std::string> connected_pair_ids;
+    // Errors reported by the custom-rule reader (kept separate from drc_violations; plan item 383).
+    std::vector<std::string> dru_reader_errors;
 };
 
 struct GatePolicy {
@@ -591,6 +593,7 @@ struct BoardVerdictInput {
     int insulation_failed = 0;   // Domain pairs with a failed requirement.
     int insulation_unknown = 0;  // Domain pairs without a result.
     int gap_rules_unknown = 0;   // Gap rules of the board without a result.
+    int unread_custom_rules = 0;  // Custom rules refused by the audit's rule reader (plan item 383).
 };
 
 struct BoardVerdictReport {

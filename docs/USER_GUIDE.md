@@ -1950,6 +1950,14 @@ The placement report, the routing report and the audit report contain the member
 It gives the state of each rule for each stage: `applied`, `applied_in_part` or `ignored`. The HTML audit report shows the same warnings.
 A board without a rule does not have this member.
 
+If the custom rule reader rejects a condition or a constraint, the board audit gives the rule name, the line
+where the rule starts, the affected constraint types and the reason. Look for `unread custom rule` in the
+text, `unread_custom_rules` in the JSON report and “Custom rules that the audit could not read” in the HTML report.
+One rule can have several errors. It appears once and adds no DRC violation. The verdict is `incomplete`
+(exit 2). If another check finds a violation, the verdict is `drc-failed` (exit 3) and the count includes only
+the violations. A rule that the reader understands but the job does not use still has its usual warning or note.
+Routing and changes to the board keep their checks.
+
 Use `--stop-on-ignored-rule` to stop the job before its work if there is a warning. The default is off.
 The option is for placement, routing and a board audit. Other jobs, such as `--cross-format-report` and `--dc-cases`, refuse it.
 KiCad's DRC still checks each rule after the job.

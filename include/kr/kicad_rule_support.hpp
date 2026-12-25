@@ -134,4 +134,19 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
 // Rules that the table does not know, as "<rule>:<type>".
 std::vector<std::string> unknown_kicad_rule_types(std::string_view dru_text);
 
+// One custom rule that the audit's rule reader refused to read (plan item 383).
+struct UnreadCustomRule {
+    std::string rule_name;        // rule name in `.kicad_dru`
+    int line = 0;                 // 1-based line number in `.kicad_dru` (0 when unavailable)
+    std::string constraint_type;  // affected constraint types in source order
+    std::string reason;           // why the reader refused it, with audit context from kicad_rule_support_table()
+};
+
+// Diagnose a failed compilation using the same condition and constraint readers as the support report.
+std::vector<UnreadCustomRule> find_unread_kicad_rules(std::string_view dru_text, const KiCadPcb& pcb,
+                                                     const KiCadDesignRules& rules);
+
+// Single-line human-readable summary for one unread custom rule.
+std::string format_unread_custom_rule_text(const UnreadCustomRule& rule);
+
 }  // namespace kr

@@ -912,4 +912,68 @@ std::vector<std::string> unknown_kicad_rule_types(std::string_view dru_text) {
     return out;
 }
 
+std::vector<UnreadCustomRule> find_unread_kicad_rules(std::string_view dru_text, const KiCadPcb& pcb,
+                                                     const KiCadDesignRules& rules) {
+    // Reuse the diagnostics of the support report. Keep one entry per declaration,
+    // even for repeated names, several bad terms or several constraints.
+    KiCadPcb layers_only;
+    layers_only.layers = pcb.layers;
+    std::vector<UnreadCustomRule> out;
+    auto inspect = [&](const std::string& name, int line, const std::string& condition,
+                       const std::string& severity, const auto& constraints) {
+        const auto error = lower(severity) == "ignore" ? std::string() : read_condition(condition, layers_only).error;
+        std::vector<std::string> types, reasons;
+        if (!error.empty()) reasons.push_back("the condition cannot be read (" + error + ")");
+        for (const auto& [type, problem] : constraints) {
+            if (error.empty() && problem.empty()) continue;
+            if (!problem.empty()) reasons.push_back(problem);
+            if (contains(types, type)) continue;
+            types.push_back(type);
+            const auto* row = find_kicad_rule_support(type);
+            if (!row) {
+                reasons.push_back("unknown constraint type '" + type + "'");
+            } else {
+                const auto& cell = row->cell(RuleStage::Audit);
+                if (cell.applied.empty() && cell.feature_applied.empty())
+                    reasons.push_back("the audit does not apply " + type);
+            }
+        }
+        if (!reasons.empty()) out.push_back({name, line, join(types, ", "), join(reasons, "; ")});
+    };
+
+    using Constraints = std::vector<std::pair<std::string, std::string>>;
+    if (dru_text.empty()) {
+        // The caller supplied parsed rules only. There are no file positions or rejected bounds.
+        for (const auto& rule : rules.custom_rules) {
+            Constraints constraints;
+            for (const auto& c : rule.constraints) constraints.emplace_back(lower(c.kind), "");
+            inspect(rule.name, 0, rule.condition, rule.severity, constraints);
+        }
+    } else {
+        for (const auto& form : parse_kicad_sexpr_list(dru_text)) {
+            if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
+            Constraints constraints;
+            for (const auto* node : form.find_all("constraint")) {
+                if (node->size() < 2 || node->items[1].is_list) continue;
+                constraints.emplace_back(lower(node->items[1].atom), constraint_error(dru_text, *node));
+            }
+            inspect(form.atom_at(1), form.line, Clauses::value(form.find("condition")),
+                    Clauses::value(form.find("severity")), constraints);
+        }
+    }
+    return out;
+}
+
+std::string format_unread_custom_rule_text(const UnreadCustomRule& rule) {
+    std::string head = "rule '" + rule.rule_name + "'";
+    if (rule.line > 0 && !rule.constraint_type.empty()) {
+        head += " (line " + std::to_string(rule.line) + ", " + rule.constraint_type + ")";
+    } else if (rule.line > 0) {
+        head += " (line " + std::to_string(rule.line) + ")";
+    } else if (!rule.constraint_type.empty()) {
+        head += " (" + rule.constraint_type + ")";
+    }
+    return head + ": " + rule.reason;
+}
+
 }  // namespace kr

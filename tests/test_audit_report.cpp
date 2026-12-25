@@ -1282,8 +1282,11 @@ TEST_CASE("audit_report: Round-2 DRU, geometry, partition, native DRC, and CLI r
             CHECK_THAT(rec.reason, ContainsSubstring("refused:"));
             CHECK_THAT(rec.reason, ContainsSubstring(".kicad_dru compilation failed"));
         }
-        CHECK(res.verdict.verdict == BoardVerdict::DrcFailed);
-        CHECK(res.verdict.exit_code == kExitDrcFailed);
+        CHECK(res.verdict.verdict == BoardVerdict::Incomplete);
+        CHECK(res.verdict.exit_code == kExitPartial);
+        CHECK(res.drc_violations == 0);
+        REQUIRE(res.unread_custom_rules.size() == 1);
+        CHECK(res.unread_custom_rules.front().rule_name == "broken_rule");
     }
 
     // Round-2 Finding #2: small named rule area wholly inside a teardrop polygon away from its centroid
@@ -1943,4 +1946,138 @@ TEST_CASE("Rail and process findings retain their identities in unified reports"
     }
     CHECK_THAT(json, ContainsSubstring(R"("code":"filled_capped_via_required")"));
     CHECK_THAT(html, ContainsSubstring("<td><code>filled_capped_via_required</code></td>"));
+}
+
+TEST_CASE("audit_report: a refused custom rule is not a board violation", "[audit_report][unread_rules]") {
+    const std::string header = R"((kicad_pcb (version 20240108) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 0 "") (net 1 "A") (net 2 "B"))";
+    const std::string crossing = R"(
+        (segment (start 5 10) (end 15 10) (width 0.25) (layer "F.Cu") (net 1) (uuid "s-a"))
+        (segment (start 10 5) (end 10 15) (width 0.25) (layer "F.Cu") (net 2) (uuid "s-b")))";
+    int pass = 0;
+    for (const std::string type : {"courtyard_clearance", "hole_size", "silk_clearance"}) {
+        for (const std::string condition : {"A.getField('X') == 'Y'", "A.memberOfSheet('Power')",
+                                            "A.Orientation == 90 deg", ""}) {
+            const std::string clause = condition.empty() ? "" : "(condition \"" + condition + "\")";
+            const std::string value = condition.empty() ? "-1mm" : "0.2mm";
+            const std::string dru = "(version 1)\n\n(rule \"Check gap\"\n  " + clause + "\n  (constraint " +
+                                    type + " (min " + value + ")))\n";
+            for (const bool shorted : {false, true}) {
+                CAPTURE(type, condition, shorted);
+                TempDir dir("unread_" + std::to_string(++pass));
+                dir.write("board.kicad_dru", dru);
+                const std::string board = header + (shorted ? crossing : "") + ")";
+                const auto path = dir.write("board.kicad_pcb", board);
+                UnifiedAuditOptions opt;
+                opt.raw_dru_text = dru;
+                const auto grade = grade_kicad_pcb(read_kicad_pcb(board), nullptr, opt);
+                CHECK(grade.drc_violations == (shorted ? 1 : 0));
+                CHECK(grade.violation_ids.size() == (shorted ? 1u : 0u));
+                const auto cli = run_cli_capture({"--pcb-in", path, "--audit-board", "--audit-json",
+                                                  dir.at("out.json"), "--report-html", dir.at("out.html")});
+                INFO(cli.err);
+                REQUIRE(cli.code == (shorted ? kExitDrcFailed : kExitPartial));
+                CHECK_THAT(cli.out, ContainsSubstring(shorted ? "verdict=drc-failed" : "verdict=incomplete"));
+                const std::string count = shorted ? "1" : "0";
+                CHECK_THAT(cli.out, ContainsSubstring("drc_violations=" + count + ", unread_custom_rules=1"));
+                CHECK_THAT(cli.out, ContainsSubstring("rule 'Check gap' (line 3, " + type + ")"));
+                const std::string reason = condition.empty() ? "unrecognized value" : "condition cannot be read";
+                CHECK_THAT(cli.out, ContainsSubstring(reason));
+                const auto json = read_text(dir.at("out.json"));
+                CHECK_THAT(json, ContainsSubstring("\"rule\":\"Check gap\""));
+                CHECK_THAT(json, ContainsSubstring("\"line\":3,"));
+                CHECK_THAT(json, ContainsSubstring("\"constraint_type\":\"" + type + "\""));
+                CHECK_THAT(json, ContainsSubstring(reason));
+                CHECK_THAT(json, ContainsSubstring("unread_custom_rules=1"));
+                CHECK_THAT(json, ContainsSubstring("\"drc_violations\": " + count + ","));
+                if (shorted) CHECK_THAT(json, ContainsSubstring("\"drc_violations=1\""));
+                else CHECK_THAT(json, !ContainsSubstring("drc_violations="));
+                const auto html = read_text(dir.at("out.html"));
+                CHECK_THAT(html, ContainsSubstring("Board violations: " + count));
+                CHECK_THAT(html, ContainsSubstring("Check gap</code></td><td>3</td><td><code>" + type));
+                CHECK_THAT(html, ContainsSubstring(reason));
+            }
+        }
+    }
+}
+
+TEST_CASE("audit_report: group refusals by declaration and escape the rule and reason", "[audit_report][unread_rules]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20240108) (layers (0 "F.Cu" signal))))");
+    UnifiedAuditOptions opt;
+    opt.raw_dru_text = R"dru((version 1)
+(rule "<script>&\"" (condition "A.getField('X') == 'Y'") (constraint hole_size (min <bad>&))
+  (constraint hole_size (max 1mm)) (constraint silk_clearance (min 1mm)))
+(rule "<script>&\"" (constraint new_type (min -2mm)))
+(rule "off" (severity ignore) (condition "A.Unknown()") (constraint clearance (min 1mm)))
+(rule "read" (constraint clearance (min 0.1mm))))dru";
+    const auto res = run_unified_board_audit(pcb, nullptr, opt);
+    REQUIRE(res.unread_custom_rules.size() == 2);
+    const auto& first = res.unread_custom_rules.front();
+    CHECK(first.rule_name == "<script>&\"");
+    CHECK(first.line == 2);
+    CHECK(first.constraint_type == "hole_size, silk_clearance");
+    CHECK_THAT(first.reason, ContainsSubstring("unsupported function"));
+    CHECK_THAT(first.reason, ContainsSubstring("<bad>&"));
+    CHECK_THAT(first.reason, ContainsSubstring("does not apply silk_clearance"));
+    CHECK(res.unread_custom_rules.back().line == 4);
+    CHECK_THAT(res.unread_custom_rules.back().reason, ContainsSubstring("unknown constraint type"));
+    const auto html = render_unified_audit_html(res);
+    CHECK_THAT(html, ContainsSubstring("&lt;script&gt;&amp;&quot;"));
+    CHECK_THAT(html, ContainsSubstring("&lt;bad&gt;&amp;"));
+    CHECK_THAT(html, !ContainsSubstring("<script>&"));
+    CHECK_THAT(html, !ContainsSubstring("<bad>"));
+    CHECK_THAT(format_unified_audit_json(res), ContainsSubstring(R"("rule":"<script>&\"")"));
+}
+
+TEST_CASE("audit_report: a readable rule adds no refusal fields", "[audit_report][unread_rules]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20240108) (layers (0 "F.Cu" signal))))");
+    UnifiedAuditOptions opt;
+    const auto baseline = run_unified_board_audit(pcb, nullptr, opt);
+    opt.raw_dru_text = R"((version 1) (rule "clear" (constraint clearance (min 0.2mm))))";
+    const auto audit = run_unified_board_audit(pcb, nullptr, opt);
+    REQUIRE(audit.unread_custom_rules.empty());
+    CHECK(audit.verdict.verdict == BoardVerdict::CompleteClean);
+    const auto json = format_unified_audit_json(audit);
+    CHECK_THAT(json, !ContainsSubstring("\"unread_custom_rules\""));
+    CHECK_THAT(json, !ContainsSubstring("\"drc_violations\""));
+    CHECK(render_unified_audit_html(audit) == render_unified_audit_html(baseline));
+}
+
+TEST_CASE("audit_report: an unread rule gives violations only where the part that was read is true",
+          "[audit_report][unread_rules]") {
+    // The tracks are 1.75 mm apart, so the rule fails if its condition is true.
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20240108) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 0 "") (net 1 "A") (net 2 "B")
+        (segment (start 5 10) (end 15 10) (width 0.25) (layer "F.Cu") (net 1) (uuid "s-a"))
+        (segment (start 5 12) (end 15 12) (width 0.25) (layer "F.Cu") (net 2) (uuid "s-b"))))");
+    for (const auto& [condition, count] : std::vector<std::pair<std::string, int>>{
+             {"A.memberOfSheet('/x/')", 0},
+             {"!A.memberOfSheet('/x/')", 0},
+             {"A.NetName == 'A' && A.memberOfSheet('/x/')", 0},
+             {"A.NetName == 'Z' || A.memberOfSheet('/x/')", 0},
+             {"A.NetName == 'A' || A.memberOfSheet('/x/')", 1}}) {
+        CAPTURE(condition);
+        UnifiedAuditOptions opt;
+        opt.raw_dru_text = "(version 1)\n(rule \"wide\" (condition \"" + condition + "\") (constraint clearance (min 5mm)))";
+        const auto res = run_unified_board_audit(pcb, nullptr, opt);
+        CHECK(res.drc_violations == count);
+        CHECK(res.verdict.verdict == (count ? BoardVerdict::DrcFailed : BoardVerdict::Incomplete));
+        REQUIRE(res.unread_custom_rules.size() == 1);
+        CHECK(res.unread_custom_rules.front().rule_name == "wide");
+    }
+}
+
+TEST_CASE("audit_report: an engine error that is not from a rule still fails the board", "[audit_report][unread_rules]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20240108) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 0 "") (group "sense:U9.1" (uuid "g") (members "x"))))");
+    for (const bool refused : {false, true}) {
+        CAPTURE(refused);
+        UnifiedAuditOptions opt;
+        if (refused) opt.raw_dru_text = R"dru((version 1) (rule "r" (condition "A.foo()") (constraint clearance (min 1mm))))dru";
+        const auto res = run_unified_board_audit(pcb, nullptr, opt);
+        CHECK(res.verdict.verdict == BoardVerdict::DrcFailed);
+        CHECK(res.verdict.exit_code == kExitDrcFailed);
+        CHECK(res.drc_violations == 1);
+        CHECK(res.unread_custom_rules.size() == (refused ? 1u : 0u));
+    }
 }
