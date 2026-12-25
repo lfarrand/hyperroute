@@ -24,7 +24,7 @@ Usage:
       [--before-drc-json BEFORE_DRC.json] [--route-json ROUTE.json]
       [--max-drill-mm 6.3] [--max-cards 6] [--max-diffs 4]
       [--highlight-nets GND,+3V3,...] [--diff-nets NET1,NET2,...]
-      [--title "Title"] [--json-summary SUMMARY.json]
+      [--interactive-diff] [--title "Title"] [--json-summary SUMMARY.json]
 """
 import argparse
 from collections import Counter, defaultdict
@@ -1840,6 +1840,1805 @@ def compute_board_diff(before_board, after_board, diff_nets=None, max_diffs=4,
 
 
 # ---------------------------------------------------------------------------
+# Interactive full-board dimmed-overlay diff (Item 413, Part A)
+# ---------------------------------------------------------------------------
+
+_DIFF_CATEGORIES = ("Parts", "Routing", "Board", "Other")
+_PAD_SHAPE_CODE = {"rect": 0, "circle": 1, "oval": 2, "roundrect": 3}
+
+
+def _r3(val):
+    v = round(float(val), 3)
+    return 0.0 if v == 0.0 else v
+
+
+def _merge_bboxes(boxes, fallback):
+    valid = [b for b in boxes if b is not None]
+    if not valid:
+        return [round(float(v), 3) for v in fallback]
+    return [
+        _r3(min(b[0] for b in valid)),
+        _r3(min(b[1] for b in valid)),
+        _r3(max(b[2] for b in valid)),
+        _r3(max(b[3] for b in valid)),
+    ]
+
+
+def _pts_bbox(pts, pad=0.0):
+    if not pts:
+        return None
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return (min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)
+
+
+def _flat_pts(pts):
+    out = []
+    for x, y in pts:
+        out.append(_r3(x))
+        out.append(_r3(y))
+    return out
+
+
+def _layer_mask(layers, layer_index):
+    mask = 0
+    for lname in layers:
+        idx = layer_index.get(lname)
+        if idx is not None and idx < 30:
+            mask |= (1 << idx)
+    return mask
+
+
+def _extract_fp_details(board):
+    """Extract footprint metadata, pad records, and bounding boxes from `board._root`."""
+    root, nets = board._root, board.nets
+    fps = []
+    nodes = _children(root, "footprint") + _children(root, "module")
+    for idx, fp in enumerate(nodes):
+        lib = str(fp[1]) if len(fp) >= 2 and not isinstance(fp[1], list) else ""
+        layer_n = _child(fp, "layer")
+        layer = str(layer_n[1]) if (layer_n and len(layer_n) > 1) else "F.Cu"
+        at_n = _child(fp, "at")
+        fx = _float(at_n[1], 0.0) if (at_n and len(at_n) > 2) else 0.0
+        fy = _float(at_n[2], 0.0) if (at_n and len(at_n) > 2) else 0.0
+        frot = _float(at_n[3], 0.0) if (at_n and len(at_n) > 3) else 0.0
+        fx_nm = ns._mm_to_nm(at_n[1]) if (at_n and len(at_n) > 2) else 0
+        fy_nm = ns._mm_to_nm(at_n[2]) if (at_n and len(at_n) > 2) else 0
+
+        ref, value = "", ""
+        for prop in _children(fp, "property"):
+            if len(prop) >= 3:
+                if prop[1] == "Reference" and not ref:
+                    ref = str(prop[2])
+                elif prop[1] == "Value" and not value:
+                    value = str(prop[2])
+        for fpt in _children(fp, "fp_text"):
+            if len(fpt) >= 3:
+                if fpt[1] == "reference" and not ref:
+                    ref = str(fpt[2])
+                elif fpt[1] == "value" and not value:
+                    value = str(fpt[2])
+
+        pad_nodes = _children(fp, "pad")
+        pad_recs = Counter()
+        pad_items = []
+        pts = [(fx, fy)]
+        for pad_n in pad_nodes:
+            if len(pad_n) < 4:
+                continue
+            pnum = str(pad_n[1])
+            ptype = str(pad_n[2])
+            pshape = str(pad_n[3])
+            pat_n = _child(pad_n, "at")
+            px_rel = _float(pat_n[1], 0.0) if (pat_n and len(pat_n) > 2) else 0.0
+            py_rel = _float(pat_n[2], 0.0) if (pat_n and len(pat_n) > 2) else 0.0
+            prot = _float(pat_n[3], frot) if (pat_n and len(pat_n) > 3) else frot
+            wx, wy = _transform_pt(px_rel, py_rel, fx, fy, frot)
+            sz_n = _child(pad_n, "size")
+            sx = _float(sz_n[1], 0.8) if (sz_n and len(sz_n) > 2) else 0.8
+            sy = _float(sz_n[2], sx) if (sz_n and len(sz_n) > 2) else sx
+            pl_n = _child(pad_n, "layers")
+            cu_layers = _expand_layers(pl_n[1:] if pl_n else (), board.copper_layers)
+            if not cu_layers and ptype in ("thru_hole", "np_thru_hole"):
+                cu_layers = list(board.copper_layers)
+            pnet = _resolve_net(_child(pad_n, "net"), nets)
+            pad_key = _record(pad_n, ("net",), geometry=True)
+            pad_recs[pad_key] += 1
+            pad_items.append({
+                "num": pnum,
+                "shape": pshape,
+                "x": wx,
+                "y": wy,
+                "sx": sx,
+                "sy": sy,
+                "rot": prot,
+                "layers": cu_layers or [layer],
+                "net": pnet,
+                "key": pad_key,
+            })
+            hw, hh = 0.5 * max(sx, 0.4), 0.5 * max(sy, 0.4)
+            pts.extend([(wx - hw, wy - hh), (wx + hw, wy + hh)])
+
+        extra_sig = _record(fp, ("pad", "at", "layer", "property", "fp_text"), geometry=True)
+        bbox = _pts_bbox(pts, pad=0.4) or (fx - 0.8, fy - 0.8, fx + 0.8, fy + 0.8)
+        fps.append({
+            "idx": idx,
+            "ref": ref,
+            "value": value,
+            "lib": lib,
+            "layer": layer,
+            "x": fx,
+            "y": fy,
+            "x_nm": fx_nm,
+            "y_nm": fy_nm,
+            "rot": frot,
+            "rot_norm": round(frot % 360.0, 4) % 360.0,
+            "bbox": bbox,
+            "pad_recs": pad_recs,
+            "pads": pad_items,
+            "extra_sig": extra_sig,
+        })
+    return fps
+
+
+def _extract_edge_records(board):
+    """Extract top-level Edge.Cuts graphic items as `(key, paths, circles, bbox)` tuples."""
+    root = board._root
+    out = []
+    for head in OUTLINE_HEADS:
+        for item in _children(root, "gr_" + head):
+            paths, circles = _parse_edge_item(item)
+            if not paths and not circles:
+                continue
+            pts = [p for path in paths for p in path]
+            for cx, cy, r in circles:
+                pts.extend([(cx - r, cy - r), (cx + r, cy + r)])
+            out.append((
+                _record(item, geometry=True),
+                paths,
+                circles,
+                _pts_bbox(pts, pad=0.2) or board.bbox,
+            ))
+    return out
+
+
+def _extract_other_graphics(board):
+    """Extract non-Edge.Cuts top-level graphic items (`gr_*`) with simple polyline geometry."""
+    root = board._root
+    out = []
+    for node in root[1:]:
+        if not isinstance(node, list) or not node:
+            continue
+        kind = str(node[0])
+        if not kind.startswith("gr_"):
+            continue
+        lay_n = _child(node, "layer")
+        layer = str(lay_n[1]) if (lay_n and len(lay_n) > 1) else ""
+        if layer == "Edge.Cuts":
+            continue
+        pts = []
+        s_n, e_n = _child(node, "start"), _child(node, "end")
+        if s_n and e_n and len(s_n) >= 3 and len(e_n) >= 3:
+            pts = [(_float(s_n[1]), _float(s_n[2])), (_float(e_n[1]), _float(e_n[2]))]
+        elif _child(node, "pts"):
+            pts = _extract_pts(_child(node, "pts"))
+        else:
+            at_n = _child(node, "at")
+            if at_n and len(at_n) >= 3:
+                pts = [(_float(at_n[1]), _float(at_n[2]))]
+        bbox = _pts_bbox(pts, pad=0.4) or board.bbox
+        out.append((kind, layer, _record(node, geometry=True), pts, bbox))
+    return out
+
+
+def _extract_stackup_and_setup(board):
+    """Split `(setup ...)` into stackup/layers records (`Board`) and non-stackup setup (`Other`)."""
+    root = board._root
+    setup_n = _child(root, "setup")
+    stackup_n = _child(setup_n, "stackup") if setup_n else None
+    general_n = _child(root, "general")
+    layers_n = _child(root, "layers")
+    stackup_key = (
+        _record(stackup_n, geometry=True) if stackup_n else (),
+        _record(general_n, geometry=True) if general_n else (),
+        _record(layers_n, geometry=True) if layers_n else (),
+    )
+    setup_other_key = _record(setup_n, ("stackup",), geometry=True) if setup_n else ()
+    return stackup_key, setup_other_key
+
+
+def _extract_raw_segments(board):
+    root, nets = board._root, board.nets
+    out = []
+    for node in _children(root, "segment"):
+        s_n, e_n = _child(node, "start"), _child(node, "end")
+        w_n, l_n = _child(node, "width"), _child(node, "layer")
+        if not (s_n and e_n and l_n and len(s_n) >= 3 and len(e_n) >= 3 and len(l_n) >= 2):
+            continue
+        x1, y1 = _float(s_n[1]), _float(s_n[2])
+        x2, y2 = _float(e_n[1]), _float(e_n[2])
+        w = _float(w_n[1], 0.2) if (w_n and len(w_n) > 1) else 0.2
+        layer = str(l_n[1])
+        net = _resolve_net(_child(node, "net"), nets)
+        key = (net, layer, _track_key(node))
+        out.append((key, (net, layer, x1, y1, x2, y2, w)))
+    return out
+
+
+def _extract_raw_arcs(board):
+    root, nets = board._root, board.nets
+    out = []
+    for node in _children(root, "arc"):
+        s_n, m_n, e_n = _child(node, "start"), _child(node, "mid"), _child(node, "end")
+        w_n, l_n = _child(node, "width"), _child(node, "layer")
+        if not (s_n and m_n and e_n and l_n and len(s_n) >= 3 and len(m_n) >= 3 and len(e_n) >= 3 and len(l_n) >= 2):
+            continue
+        pts = _tessellate_arc_3pt(
+            (_float(s_n[1]), _float(s_n[2])),
+            (_float(m_n[1]), _float(m_n[2])),
+            (_float(e_n[1]), _float(e_n[2])),
+        )
+        w = _float(w_n[1], 0.2) if (w_n and len(w_n) > 1) else 0.2
+        layer = str(l_n[1])
+        net = _resolve_net(_child(node, "net"), nets)
+        key = (net, layer, _track_key(node))
+        out.append((key, (net, layer, w, pts)))
+    return out
+
+
+def _extract_raw_vias(board):
+    root, nets = board._root, board.nets
+    out = []
+    for node in _children(root, "via"):
+        at_n = _child(node, "at")
+        if not at_n or len(at_n) < 3:
+            continue
+        vx, vy = _float(at_n[1]), _float(at_n[2])
+        sz_n, dr_n, l_n = _child(node, "size"), _child(node, "drill"), _child(node, "layers")
+        size = _float(sz_n[1], 0.6) if (sz_n and len(sz_n) > 1) else 0.6
+        drill = _float(dr_n[1], 0.3) if (dr_n and len(dr_n) > 1) else 0.3
+        vlayers = _expand_via_layers(l_n[1:] if l_n else (), board.copper_layers)
+        net = _resolve_net(_child(node, "net"), nets)
+        key = (net, tuple(vlayers), _track_key(node))
+        out.append((key, (net, vlayers, vx, vy, size, drill)))
+    return out
+
+
+def _extract_raw_zones(board):
+    """Extract zone outlines, zone fills, and zone settings separately for exact diffing."""
+    root, nets = board._root, board.nets
+    outlines, fills, settings = [], [], []
+    for z_n in _children(root, "zone"):
+        if _child(z_n, "keepout") is not None:
+            continue
+        zn_n = _child(z_n, "net_name")
+        net = (str(zn_n[1]).strip() if (zn_n and len(zn_n) > 1) else "") or _resolve_net(_child(z_n, "net"), nets)
+        l_n = _child(z_n, "layers") or _child(z_n, "layer") or ["layer"]
+        zlayers = _expand_layers(l_n[1:], board.copper_layers) or [board.copper_layers[0]]
+        poly_nodes = _children(z_n, "polygon")
+        outline_pts = _extract_pts(_child(poly_nodes[0], "pts")) if poly_nodes else []
+        outline_key = (net, tuple(l_n[1:]), tuple(_record(p, geometry=True) for p in poly_nodes))
+        outlines.append((outline_key, (net, zlayers, outline_pts)))
+
+        for fp_n in _children(z_n, "filled_polygon") + _children(z_n, "fill_segments"):
+            fl_n = _child(fp_n, "layer") or l_n
+            flayer = str(fl_n[1]) if len(fl_n) > 1 else zlayers[0]
+            fpts = _extract_pts(_child(fp_n, "pts"))
+            fill_key = (net, flayer, _record(fp_n, geometry=True))
+            fills.append((fill_key, (net, flayer, fpts)))
+
+        set_rec = _record(z_n, ("net", "net_name", "layer", "layers", "polygon",
+                                "filled_polygon", "fill_segments"), geometry=True)
+        if len(set_rec) > 1:
+            settings.append(((net, set_rec), (net, zlayers[0], outline_pts)))
+    return outlines, fills, settings
+
+
+def _multiset_partition(before_items, after_items):
+    """Partition `(key, payload)` lists into `(unchanged, removed, added)` preserving multiplicity."""
+    b_map = defaultdict(list)
+    a_map = defaultdict(list)
+    for k, payload in before_items:
+        b_map[k].append(payload)
+    for k, payload in after_items:
+        a_map[k].append(payload)
+    unchanged, removed, added = [], [], []
+    for k in sorted(b_map.keys() | a_map.keys(), key=repr):
+        bl = b_map.get(k, [])
+        al = a_map.get(k, [])
+        common = min(len(bl), len(al))
+        unchanged.extend(al[:common])
+        removed.extend(bl[common:])
+        added.extend(al[common:])
+    return unchanged, removed, added
+
+
+def compute_interactive_diff(before_board, after_board, *, before_drc=None, after_drc=None):
+    """Build deterministic full-board Canvas geometry and categorized change rows for Item 413."""
+    layers = list(after_board.copper_layers)
+    for lay in before_board.copper_layers:
+        if lay not in layers:
+            layers.append(lay)
+    layer_index = {name: i for i, name in enumerate(layers)}
+    edge_layer_idx = len(layers)
+    bbox = _merge_bboxes([before_board.bbox, after_board.bbox], after_board.bbox)
+
+    changes = []
+    segs_out = []
+    arcs_out = []
+    vias_out = []
+    pads_out = []
+    zones_out = []
+    parts_out = []
+    graphics_out = []
+    outline_paths_out = []
+    outline_circles_out = []
+
+    def add_change(cat, ctype, status, title, detail, layer, box):
+        cid = len(changes)
+        changes.append({
+            "id": cid,
+            "cat": cat,
+            "type": ctype,
+            "status": status,
+            "title": _sanitize_text(title),
+            "detail": _sanitize_text(detail),
+            "layer": layer or (layers[0] if layers else "F.Cu"),
+            "bbox": [round(float(v), 3) for v in (box or bbox)],
+        })
+        return cid
+
+    # --- 1. Parts (Footprints + Pads) ---
+    b_fps = _extract_fp_details(before_board)
+    a_fps = _extract_fp_details(after_board)
+
+    b_by_ref = defaultdict(list)
+    a_by_ref = defaultdict(list)
+    for fp in b_fps:
+        b_by_ref[fp["ref"]].append(fp)
+    for fp in a_fps:
+        a_by_ref[fp["ref"]].append(fp)
+
+    matched_pairs = []
+    unmatched_b = []
+    unmatched_a = []
+    for ref in sorted(b_by_ref.keys() | a_by_ref.keys()):
+        bl = b_by_ref.get(ref, [])
+        al = a_by_ref.get(ref, [])
+        if ref and len(bl) == 1 and len(al) == 1:
+            matched_pairs.append((bl[0], al[0]))
+        else:
+            # Pair duplicates by exact position when possible.
+            used_a = set()
+            for bf in bl:
+                hit = next(
+                    (j for j, af in enumerate(al) if j not in used_a and bf["x_nm"] == af["x_nm"] and bf["y_nm"] == af["y_nm"]),
+                    None,
+                )
+                if hit is not None:
+                    used_a.add(hit)
+                    matched_pairs.append((bf, al[hit]))
+                else:
+                    unmatched_b.append(bf)
+            for j, af in enumerate(al):
+                if j not in used_a:
+                    unmatched_a.append(af)
+
+    # Detect renamed footprints by exact (x_nm, y_nm, layer, lib) then (x_nm, y_nm, layer).
+    still_b = []
+    used_ua = set()
+    for bf in unmatched_b:
+        cands = [
+            j for j, af in enumerate(unmatched_a)
+            if j not in used_ua and bf["x_nm"] == af["x_nm"] and bf["y_nm"] == af["y_nm"]
+            and bf["layer"] == af["layer"] and bf["lib"] == af["lib"]
+        ]
+        if len(cands) != 1:
+            cands = [
+                j for j, af in enumerate(unmatched_a)
+                if j not in used_ua and bf["x_nm"] == af["x_nm"] and bf["y_nm"] == af["y_nm"]
+                and bf["layer"] == af["layer"]
+            ]
+        if len(cands) == 1:
+            used_ua.add(cands[0])
+            matched_pairs.append((bf, unmatched_a[cands[0]]))
+        else:
+            still_b.append(bf)
+    still_a = [af for j, af in enumerate(unmatched_a) if j not in used_ua]
+
+    def emit_pad(p, status, cid):
+        lmask = _layer_mask(p["layers"], layer_index)
+        if lmask == 0:
+            lmask = 1
+        pads_out.append([
+            _r3(p["x"]), _r3(p["y"]), _r3(p["sx"]), _r3(p["sy"]),
+            _r3(p["rot"]), _PAD_SHAPE_CODE.get(p["shape"], 0), lmask, status, cid,
+        ])
+
+    for bf in sorted(still_b, key=lambda x: (x["ref"], x["x_nm"], x["y_nm"])):
+        cid = add_change(
+            "Parts", "removed", "removed",
+            f"Removed {bf['ref'] or 'footprint'}",
+            f"{bf['value'] or '-'} ({bf['lib'] or 'footprint'}) on {bf['layer']} at ({_fmt(bf['x'], 2)}, {_fmt(bf['y'], 2)}) mm",
+            bf["layer"], bf["bbox"],
+        )
+        parts_out.append([_r3(bf["bbox"][0]), _r3(bf["bbox"][1]), _r3(bf["bbox"][2]), _r3(bf["bbox"][3]),
+                          layer_index.get(bf["layer"], 0), 1, cid, bf["ref"]])
+        for p in bf["pads"]:
+            emit_pad(p, 1, cid)
+
+    for af in sorted(still_a, key=lambda x: (x["ref"], x["x_nm"], x["y_nm"])):
+        cid = add_change(
+            "Parts", "added", "added",
+            f"Added {af['ref'] or 'footprint'}",
+            f"{af['value'] or '-'} ({af['lib'] or 'footprint'}) on {af['layer']} at ({_fmt(af['x'], 2)}, {_fmt(af['y'], 2)}) mm",
+            af["layer"], af["bbox"],
+        )
+        parts_out.append([_r3(af["bbox"][0]), _r3(af["bbox"][1]), _r3(af["bbox"][2]), _r3(af["bbox"][3]),
+                          layer_index.get(af["layer"], 0), 2, cid, af["ref"]])
+        for p in af["pads"]:
+            emit_pad(p, 2, cid)
+
+    for bf, af in sorted(matched_pairs, key=lambda pair: (pair[1]["ref"] or pair[0]["ref"], pair[1]["x_nm"], pair[1]["y_nm"])):
+        ref_lbl = af["ref"] or bf["ref"] or "footprint"
+        pair_box = _merge_bboxes([bf["bbox"], af["bbox"]], af["bbox"])
+        part_cids = []
+        if bf["ref"] != af["ref"]:
+            part_cids.append(add_change(
+                "Parts", "renamed", "modified",
+                f"Renamed {bf['ref']} -> {af['ref']}",
+                f"Reference changed on {af['layer']} at ({_fmt(af['x'], 2)}, {_fmt(af['y'], 2)}) mm",
+                af["layer"], pair_box,
+            ))
+        if (bf["x_nm"], bf["y_nm"]) != (af["x_nm"], af["y_nm"]):
+            part_cids.append(add_change(
+                "Parts", "moved", "modified",
+                f"Moved {ref_lbl}",
+                f"({_fmt(bf['x'], 2)}, {_fmt(bf['y'], 2)}) -> ({_fmt(af['x'], 2)}, {_fmt(af['y'], 2)}) mm on {af['layer']}",
+                af["layer"], pair_box,
+            ))
+        if bf["rot_norm"] != af["rot_norm"]:
+            part_cids.append(add_change(
+                "Parts", "rotated", "modified",
+                f"Rotated {ref_lbl}",
+                f"{_fmt(bf['rot'], 1)} deg -> {_fmt(af['rot'], 1)} deg on {af['layer']}",
+                af["layer"], pair_box,
+            ))
+        if bf["layer"] != af["layer"]:
+            part_cids.append(add_change(
+                "Parts", "flipped", "modified",
+                f"Flipped {ref_lbl}",
+                f"{bf['layer']} -> {af['layer']} at ({_fmt(af['x'], 2)}, {_fmt(af['y'], 2)}) mm",
+                af["layer"], pair_box,
+            ))
+        if bf["value"] != af["value"]:
+            part_cids.append(add_change(
+                "Parts", "value", "modified",
+                f"Value changed on {ref_lbl}",
+                f"{bf['value'] or '-'} -> {af['value'] or '-'}",
+                af["layer"], pair_box,
+            ))
+        if bf["lib"] != af["lib"]:
+            part_cids.append(add_change(
+                "Parts", "footprint", "modified",
+                f"Footprint changed on {ref_lbl}",
+                f"{bf['lib'] or '-'} -> {af['lib'] or '-'}",
+                af["layer"], pair_box,
+            ))
+        if bf["extra_sig"] != af["extra_sig"]:
+            part_cids.append(add_change(
+                "Parts", "footprint", "modified",
+                f"Footprint details changed on {ref_lbl}",
+                f"Footprint graphics or attributes differ on {af['layer']}",
+                af["layer"], pair_box,
+            ))
+        if bf["pad_recs"] != af["pad_recs"]:
+            part_cids.append(add_change(
+                "Parts", "pad", "modified",
+                f"Pad geometry changed on {ref_lbl}",
+                f"Pad size, position, or attributes differ on {af['layer']}",
+                af["layer"], pair_box,
+            ))
+
+        # Check pad net reassignments separately (reported under Routing -> pad_nets).
+        b_pad_nets = Counter((p["num"], round(p["x"], 4), round(p["y"], 4), p["net"]) for p in bf["pads"])
+        a_pad_nets = Counter((p["num"], round(p["x"], 4), round(p["y"], 4), p["net"]) for p in af["pads"])
+        net_changed_pads = set()
+        if b_pad_nets != a_pad_nets and bf["pad_recs"] == af["pad_recs"] and (bf["x_nm"], bf["y_nm"]) == (af["x_nm"], af["y_nm"]) and bf["rot_norm"] == af["rot_norm"] and bf["layer"] == af["layer"]:
+            b_by_num = {(p["num"], round(p["x"], 4), round(p["y"], 4)): p for p in bf["pads"]}
+            a_by_num = {(p["num"], round(p["x"], 4), round(p["y"], 4)): p for p in af["pads"]}
+            for pk in sorted(b_by_num.keys() & a_by_num.keys()):
+                bp, ap = b_by_num[pk], a_by_num[pk]
+                if bp["net"] != ap["net"]:
+                    pbox = (ap["x"] - max(ap["sx"], 1.0), ap["y"] - max(ap["sy"], 1.0),
+                            ap["x"] + max(ap["sx"], 1.0), ap["y"] + max(ap["sy"], 1.0))
+                    pcid = add_change(
+                        "Routing", "pad_nets", "modified",
+                        f"Pad net changed on {ref_lbl}-{ap['num']}",
+                        f"{bp['net'] or 'unconnected'} -> {ap['net'] or 'unconnected'}",
+                        ap["layers"][0] if ap["layers"] else af["layer"],
+                        pbox,
+                    )
+                    net_changed_pads.add(pk)
+                    emit_pad(bp, 1, pcid)
+                    emit_pad(ap, 2, pcid)
+
+        if part_cids:
+            primary_cid = part_cids[0]
+            parts_out.append([_r3(bf["bbox"][0]), _r3(bf["bbox"][1]), _r3(bf["bbox"][2]), _r3(bf["bbox"][3]),
+                              layer_index.get(bf["layer"], 0), 1, primary_cid, bf["ref"]])
+            parts_out.append([_r3(af["bbox"][0]), _r3(af["bbox"][1]), _r3(af["bbox"][2]), _r3(af["bbox"][3]),
+                              layer_index.get(af["layer"], 0), 2, primary_cid, af["ref"]])
+            if (bf["x_nm"], bf["y_nm"]) != (af["x_nm"], af["y_nm"]) or bf["rot_norm"] != af["rot_norm"] or bf["layer"] != af["layer"] or bf["pad_recs"] != af["pad_recs"]:
+                for p in bf["pads"]:
+                    emit_pad(p, 1, primary_cid)
+                for p in af["pads"]:
+                    emit_pad(p, 2, primary_cid)
+            else:
+                for p in af["pads"]:
+                    pk = (p["num"], round(p["x"], 4), round(p["y"], 4))
+                    if pk not in net_changed_pads:
+                        emit_pad(p, 0, -1)
+        else:
+            for p in af["pads"]:
+                pk = (p["num"], round(p["x"], 4), round(p["y"], 4))
+                if pk not in net_changed_pads:
+                    emit_pad(p, 0, -1)
+
+    # --- 2. Routing (Tracks, Arcs, Vias, Zones, Fills, Zone Settings) ---
+    seg_u, seg_r, seg_a = _multiset_partition(_extract_raw_segments(before_board), _extract_raw_segments(after_board))
+    arc_u, arc_r, arc_a = _multiset_partition(_extract_raw_arcs(before_board), _extract_raw_arcs(after_board))
+    via_u, via_r, via_a = _multiset_partition(_extract_raw_vias(before_board), _extract_raw_vias(after_board))
+    b_zo, b_zf, b_zs = _extract_raw_zones(before_board)
+    a_zo, a_zf, a_zs = _extract_raw_zones(after_board)
+    zo_u, zo_r, zo_a = _multiset_partition(b_zo, a_zo)
+    zf_u, zf_r, zf_a = _multiset_partition(b_zf, a_zf)
+    _, zs_r, zs_a = _multiset_partition(b_zs, a_zs)
+
+    # Compact grouping when total routing deltas are very large (keeps DOM snappy on video/coldfire).
+    total_routing_deltas = len(seg_r) + len(seg_a) + len(arc_r) + len(arc_a) + len(via_r) + len(via_a)
+    group_routing = total_routing_deltas > 250
+
+    for net, layer, x1, y1, x2, y2, w in seg_u:
+        segs_out.append([layer_index.get(layer, 0), _r3(x1), _r3(y1), _r3(x2), _r3(y2), _r3(w), 0, -1])
+
+    if group_routing:
+        for status_code, status_lbl, items in ((1, "removed", seg_r), (2, "added", seg_a)):
+            by_nl = defaultdict(list)
+            for item in items:
+                by_nl[(item[0], item[1])].append(item)
+            for (net, layer), grp in sorted(by_nl.items()):
+                pts = []
+                for _, _, x1, y1, x2, y2, _ in grp:
+                    pts.extend([(x1, y1), (x2, y2)])
+                cid = add_change(
+                    "Routing", "tracks", status_lbl,
+                    f"{status_lbl.title()} {len(grp)} track(s) on {net or 'no-net'}",
+                    f"{len(grp)} track segments {status_lbl} on {layer}",
+                    layer, _pts_bbox(pts, pad=0.5),
+                )
+                li = layer_index.get(layer, 0)
+                for _, _, x1, y1, x2, y2, w in grp:
+                    segs_out.append([li, _r3(x1), _r3(y1), _r3(x2), _r3(y2), _r3(w), status_code, cid])
+    else:
+        for status_code, status_lbl, items in ((1, "removed", seg_r), (2, "added", seg_a)):
+            for net, layer, x1, y1, x2, y2, w in sorted(items):
+                cid = add_change(
+                    "Routing", "tracks", status_lbl,
+                    f"{status_lbl.title()} track on {net or 'no-net'}",
+                    f"{layer}, width {_fmt(w, 3)} mm, ({_fmt(x1, 2)}, {_fmt(y1, 2)}) to ({_fmt(x2, 2)}, {_fmt(y2, 2)}) mm",
+                    layer, (min(x1, x2) - 0.5, min(y1, y2) - 0.5, max(x1, x2) + 0.5, max(y1, y2) + 0.5),
+                )
+                segs_out.append([layer_index.get(layer, 0), _r3(x1), _r3(y1), _r3(x2), _r3(y2), _r3(w), status_code, cid])
+
+    for net, layer, w, pts in arc_u:
+        arcs_out.append([layer_index.get(layer, 0), _r3(w), 0, -1, _flat_pts(pts)])
+    if group_routing:
+        for status_code, status_lbl, items in ((1, "removed", arc_r), (2, "added", arc_a)):
+            by_nl = defaultdict(list)
+            for item in items:
+                by_nl[(item[0], item[1])].append(item)
+            for (net, layer), grp in sorted(by_nl.items()):
+                pts = [p for _, _, _, apts in grp for p in apts]
+                cid = add_change(
+                    "Routing", "arcs", status_lbl,
+                    f"{status_lbl.title()} {len(grp)} arc(s) on {net or 'no-net'}",
+                    f"{len(grp)} copper arcs {status_lbl} on {layer}",
+                    layer, _pts_bbox(pts, pad=0.5),
+                )
+                li = layer_index.get(layer, 0)
+                for _, _, w, apts in grp:
+                    arcs_out.append([li, _r3(w), status_code, cid, _flat_pts(apts)])
+    else:
+        for status_code, status_lbl, items in ((1, "removed", arc_r), (2, "added", arc_a)):
+            for net, layer, w, pts in sorted(items, key=lambda it: (it[0], it[1], it[2], it[3][0] if it[3] else (0, 0))):
+                cid = add_change(
+                    "Routing", "arcs", status_lbl,
+                    f"{status_lbl.title()} arc on {net or 'no-net'}",
+                    f"{layer}, width {_fmt(w, 3)} mm",
+                    layer, _pts_bbox(pts, pad=0.5),
+                )
+                arcs_out.append([layer_index.get(layer, 0), _r3(w), status_code, cid, _flat_pts(pts)])
+
+    for net, vlayers, vx, vy, size, drill in via_u:
+        vias_out.append([_r3(vx), _r3(vy), _r3(size), _r3(drill), _layer_mask(vlayers, layer_index) or 1, 0, -1])
+    if group_routing:
+        for status_code, status_lbl, items in ((1, "removed", via_r), (2, "added", via_a)):
+            by_net = defaultdict(list)
+            for item in items:
+                by_net[(item[0], tuple(item[1]))].append(item)
+            for (net, vlayers), grp in sorted(by_net.items()):
+                pts = [(v[2], v[3]) for v in grp]
+                lspan = "-".join(vlayers) if vlayers else (layers[0] if layers else "F.Cu")
+                cid = add_change(
+                    "Routing", "vias", status_lbl,
+                    f"{status_lbl.title()} {len(grp)} via(s) on {net or 'no-net'}",
+                    f"{len(grp)} vias {status_lbl} ({lspan})",
+                    vlayers[0] if vlayers else (layers[0] if layers else "F.Cu"),
+                    _pts_bbox(pts, pad=0.8),
+                )
+                lmask = _layer_mask(vlayers, layer_index) or 1
+                for _, _, vx, vy, size, drill in grp:
+                    vias_out.append([_r3(vx), _r3(vy), _r3(size), _r3(drill), lmask, status_code, cid])
+    else:
+        for status_code, status_lbl, items in ((1, "removed", via_r), (2, "added", via_a)):
+            for net, vlayers, vx, vy, size, drill in sorted(items, key=lambda it: (it[0], it[2], it[3], it[4])):
+                lspan = "-".join(vlayers) if vlayers else (layers[0] if layers else "F.Cu")
+                cid = add_change(
+                    "Routing", "vias", status_lbl,
+                    f"{status_lbl.title()} via on {net or 'no-net'}",
+                    f"({lspan}) at ({_fmt(vx, 2)}, {_fmt(vy, 2)}) mm, size {_fmt(size, 2)} mm",
+                    vlayers[0] if vlayers else (layers[0] if layers else "F.Cu"),
+                    (vx - max(size, 0.8), vy - max(size, 0.8), vx + max(size, 0.8), vy + max(size, 0.8)),
+                )
+                vias_out.append([_r3(vx), _r3(vy), _r3(size), _r3(drill), _layer_mask(vlayers, layer_index) or 1, status_code, cid])
+
+    # Zone fills & outlines
+    for net, flayer, fpts in zf_u:
+        if len(fpts) >= 3:
+            zones_out.append([layer_index.get(flayer, 0), 0, -1, 1, _flat_pts(fpts)])
+    for status_code, status_lbl, items in ((1, "removed", zf_r), (2, "added", zf_a)):
+        for net, flayer, fpts in sorted(items, key=lambda it: (it[0], it[1], len(it[2]))):
+            cid = add_change(
+                "Routing", "fills", status_lbl,
+                f"{status_lbl.title()} zone fill on {net or 'no-net'}",
+                f"Saved copper fill {status_lbl} on {flayer}",
+                flayer, _pts_bbox(fpts, pad=0.5),
+            )
+            if len(fpts) >= 3:
+                zones_out.append([layer_index.get(flayer, 0), status_code, cid, 1, _flat_pts(fpts)])
+
+    for status_code, status_lbl, items in ((1, "removed", zo_r), (2, "added", zo_a)):
+        for net, zlayers, opts in sorted(items, key=lambda it: (it[0], tuple(it[1]), len(it[2]))):
+            flayer = zlayers[0] if zlayers else (layers[0] if layers else "F.Cu")
+            cid = add_change(
+                "Routing", "zones", status_lbl,
+                f"{status_lbl.title()} zone outline on {net or 'no-net'}",
+                f"Zone boundary {status_lbl} on {', '.join(zlayers)}",
+                flayer, _pts_bbox(opts, pad=0.5),
+            )
+            if len(opts) >= 3:
+                zones_out.append([layer_index.get(flayer, 0), status_code, cid, 0, _flat_pts(opts)])
+
+    if zs_r or zs_a:
+        by_net_zs = defaultdict(list)
+        for net, flayer, opts in zs_r + zs_a:
+            by_net_zs[(net, flayer)].append(opts)
+        for (net, flayer), opt_list in sorted(by_net_zs.items()):
+            pts = [p for opts in opt_list for p in opts]
+            cid = add_change(
+                "Routing", "zone_settings", "modified",
+                f"Zone settings changed on {net or 'no-net'}",
+                f"Zone clearance or fill rules differ on {flayer}",
+                flayer, _pts_bbox(pts, pad=0.5),
+            )
+            for opts in opt_list:
+                if len(opts) >= 3:
+                    zones_out.append([layer_index.get(flayer, 0), 2, cid, 0, _flat_pts(opts)])
+
+    # --- 3. Board (Outline + Stackup) ---
+    b_edges = [(k, (ps, cs, bx)) for k, ps, cs, bx in _extract_edge_records(before_board)]
+    a_edges = [(k, (ps, cs, bx)) for k, ps, cs, bx in _extract_edge_records(after_board)]
+    edge_u, edge_r, edge_a = _multiset_partition(b_edges, a_edges)
+    for ps, cs, _ in edge_u:
+        for path in ps:
+            if len(path) >= 2:
+                outline_paths_out.append([0, -1, _flat_pts(path)])
+        for cx, cy, r in cs:
+            outline_circles_out.append([_r3(cx), _r3(cy), _r3(r), 0, -1])
+    for status_code, status_lbl, items in ((1, "removed", edge_r), (2, "added", edge_a)):
+        for ps, cs, bx in items:
+            cid = add_change(
+                "Board", "outline", status_lbl,
+                f"{status_lbl.title()} board outline edge",
+                "Edge.Cuts outline geometry differs",
+                "Edge.Cuts", bx,
+            )
+            for path in ps:
+                if len(path) >= 2:
+                    outline_paths_out.append([status_code, cid, _flat_pts(path)])
+            for cx, cy, r in cs:
+                outline_circles_out.append([_r3(cx), _r3(cy), _r3(r), status_code, cid])
+
+    b_stack, b_setup_other = _extract_stackup_and_setup(before_board)
+    a_stack, a_setup_other = _extract_stackup_and_setup(after_board)
+    if b_stack != a_stack:
+        add_change(
+            "Board", "stackup", "modified",
+            "Board stackup or layer table changed",
+            "Stackup thickness, layers, or dielectric properties differ",
+            layers[0] if layers else "F.Cu", bbox,
+        )
+
+    # --- 4. Other (Non-Edge graphics, non-stackup setup, other top-level records, DRC counts) ---
+    if b_setup_other != a_setup_other:
+        add_change(
+            "Other", "setup", "modified",
+            "Board setup rules changed",
+            "Non-stackup setup fields differ (such as mask or paste clearance)",
+            layers[0] if layers else "F.Cu", bbox,
+        )
+
+    b_gr = [((kind, lay, rec), (kind, lay, pts, bx)) for kind, lay, rec, pts, bx in _extract_other_graphics(before_board)]
+    a_gr = [((kind, lay, rec), (kind, lay, pts, bx)) for kind, lay, rec, pts, bx in _extract_other_graphics(after_board)]
+    _, gr_r, gr_a = _multiset_partition(b_gr, a_gr)
+    for status_code, status_lbl, items in ((1, "removed", gr_r), (2, "added", gr_a)):
+        for kind, lay, pts, bx in sorted(items, key=lambda it: (it[0], it[1], it[3])):
+            cid = add_change(
+                "Other", "graphics", status_lbl,
+                f"{status_lbl.title()} {kind} on {lay or 'board'}",
+                f"Top-level graphic item {status_lbl}",
+                lay or (layers[0] if layers else "F.Cu"), bx,
+            )
+            if len(pts) >= 2:
+                li = layer_index.get(lay, edge_layer_idx)
+                graphics_out.append([li, status_code, cid, _flat_pts(pts)])
+
+    # Catch any remaining top-level non-handled records (such as title_block, property, group).
+    handled_heads = {
+        "uuid", "tstamp", "tstamps", "footprint", "module", "segment", "arc", "via", "zone",
+        "setup", "general", "layers", "net", "gr_line", "gr_arc", "gr_rect", "gr_poly",
+        "gr_circle", "gr_curve", "gr_text", "gr_text_box", "gr_bbox", "dimension", "target",
+    }
+    b_misc = defaultdict(Counter)
+    a_misc = defaultdict(Counter)
+    for node in before_board._root[1:]:
+        if isinstance(node, list) and node and str(node[0]) not in handled_heads:
+            b_misc[str(node[0])][_record(node)] += 1
+    for node in after_board._root[1:]:
+        if isinstance(node, list) and node and str(node[0]) not in handled_heads:
+            a_misc[str(node[0])][_record(node)] += 1
+    for kind in sorted(b_misc.keys() | a_misc.keys()):
+        if b_misc.get(kind) != a_misc.get(kind):
+            add_change(
+                "Other", kind, "modified",
+                f"Board {kind} record changed",
+                f"Top-level {kind} record differs between revisions",
+                layers[0] if layers else "F.Cu", bbox,
+            )
+
+    if before_drc is not None and after_drc is not None:
+        b_v, b_u = _drc_counts_by_net(before_drc, before_board)
+        a_v, a_u = _drc_counts_by_net(after_drc, after_board)
+        for net in sorted(set(b_v) | set(a_v) | set(b_u) | set(a_u)):
+            dv = a_v.get(net, 0) - b_v.get(net, 0)
+            du = a_u.get(net, 0) - b_u.get(net, 0)
+            if dv or du:
+                ppts = _pad_pts_for_net(after_board, net) or _pad_pts_for_net(before_board, net)
+                add_change(
+                    "Other", "drc", "modified",
+                    f"DRC count changed on {net}",
+                    f"Violations {b_v.get(net, 0)} -> {a_v.get(net, 0)}, Unconnected {b_u.get(net, 0)} -> {a_u.get(net, 0)}",
+                    layers[0] if layers else "F.Cu",
+                    _pts_bbox(ppts, pad=2.0) or bbox,
+                )
+
+    cat_counts = {cat: 0 for cat in _DIFF_CATEGORIES}
+    for ch in changes:
+        cat_counts[ch["cat"]] = cat_counts.get(ch["cat"], 0) + 1
+
+    return {
+        "before_board": before_board.board_name,
+        "after_board": after_board.board_name,
+        "bbox": bbox,
+        "layers": layers,
+        "edge_layer_idx": edge_layer_idx,
+        "category_counts": cat_counts,
+        "changes": changes,
+        "outline_paths": outline_paths_out,
+        "outline_circles": outline_circles_out,
+        "segs": segs_out,
+        "arcs": arcs_out,
+        "vias": vias_out,
+        "pads": pads_out,
+        "zones": zones_out,
+        "parts": parts_out,
+        "graphics": graphics_out,
+    }
+
+
+_INTERACTIVE_DIFF_CSS = """\
+.idiff-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 14px;
+  align-items: stretch;
+}
+.idiff-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.idiff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.idiff-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
+}
+.idiff-seg button {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  font: inherit;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+}
+.idiff-seg button[aria-pressed="true"] {
+  background: #1e293b;
+  color: #ffffff;
+}
+.idiff-btn {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: #1e293b;
+  border-radius: 5px;
+  padding: 4px 9px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.idiff-btn:hover { background: #f1f5f9; }
+.idiff-layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 12px;
+  color: #334155;
+}
+.idiff-layers label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.idiff-canvas-box {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0f172a;
+  height: 540px;
+  overflow: hidden;
+}
+#diff-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+#diff-canvas.dragging { cursor: grabbing; }
+.idiff-hud {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+  pointer-events: none;
+}
+.idiff-side {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #ffffff;
+  height: 602px;
+  overflow: hidden;
+}
+.idiff-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: #f8fafc;
+}
+.idiff-cat-btn {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: #334155;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.idiff-cat-btn[aria-pressed="true"] {
+  background: #1e293b;
+  color: #ffffff;
+  border-color: #1e293b;
+}
+#diff-change-list {
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+}
+.idiff-group-head {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin: 8px 2px 4px;
+}
+.idiff-group-head:first-child { margin-top: 0; }
+.diff-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 5px;
+  cursor: pointer;
+  font: inherit;
+  color: #0f172a;
+}
+.diff-row:hover { background: #f8fafc; border-color: #cbd5e1; }
+.diff-row.selected {
+  background: #fffbeb;
+  border-color: #d97706;
+  box-shadow: 0 0 0 1px #d97706;
+}
+.diff-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.diff-row-sub {
+  font-size: 11px;
+  color: #475569;
+  margin-top: 2px;
+}
+.diff-badge {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.diff-badge.added { background: #dcfce7; color: #166534; }
+.diff-badge.removed { background: #fee2e2; color: #991b1b; }
+.diff-badge.modified { background: #fef3c7; color: #92400e; }
+#diff-selection-info {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  background: #f8fafc;
+  font-size: 11.5px;
+  color: #334155;
+  min-height: 36px;
+}
+@media (max-width: 960px) {
+  .idiff-wrap { grid-template-columns: 1fr; }
+  .idiff-side { height: 340px; }
+}
+"""
+
+
+_INTERACTIVE_DIFF_JS = """\
+(() => {
+  const dataEl = document.getElementById('interactive-diff-data');
+  const canvas = document.getElementById('diff-canvas');
+  if (!dataEl || !canvas) return;
+  const D = JSON.parse(dataEl.textContent);
+  const ctx = canvas.getContext('2d');
+  const listEl = document.getElementById('diff-change-list');
+  const infoEl = document.getElementById('diff-selection-info');
+  const hudEl = document.getElementById('diff-hud');
+  const viewBtns = Array.from(document.querySelectorAll('[data-diff-view]'));
+  const catBtns = Array.from(document.querySelectorAll('[data-diff-cat]'));
+  const layerCbs = Array.from(document.querySelectorAll('[data-diff-layer]'));
+
+  let viewMode = 'overlay';
+  let activeCat = 'All';
+  let selectedId = -1;
+  const layerVis = {};
+  for (let i = 0; i < D.layers.length; i++) layerVis[i] = true;
+  layerVis[D.edge_layer_idx] = true;
+  let showParts = true;
+
+  const cam = { cx: 0, cy: 0, scale: 1 };
+  let dragging = false, moved = false, dx0 = 0, dy0 = 0;
+
+  function boardWidth() { return Math.max(1, D.bbox[2] - D.bbox[0]); }
+  function boardHeight() { return Math.max(1, D.bbox[3] - D.bbox[1]); }
+
+  function fitBox(box) {
+    const w = canvas.clientWidth || 720;
+    const h = canvas.clientHeight || 540;
+    const bw = Math.max(2, box[2] - box[0]);
+    const bh = Math.max(2, box[3] - box[1]);
+    cam.cx = 0.5 * (box[0] + box[2]);
+    cam.cy = 0.5 * (box[1] + box[3]);
+    cam.scale = 0.84 * Math.min(w / bw, h / bh);
+    render();
+  }
+
+  function fitAll() { fitBox(D.bbox); }
+
+  function toScreen(x, y) {
+    const w = canvas.clientWidth || 720;
+    const h = canvas.clientHeight || 540;
+    return [w * 0.5 + (x - cam.cx) * cam.scale, h * 0.5 + (y - cam.cy) * cam.scale];
+  }
+
+  function toWorld(sx, sy) {
+    const w = canvas.clientWidth || 720;
+    const h = canvas.clientHeight || 540;
+    return [cam.cx + (sx - w * 0.5) / cam.scale, cam.cy + (sy - h * 0.5) / cam.scale];
+  }
+
+  function maskVisible(mask) {
+    for (let i = 0; i < D.layers.length; i++) {
+      if ((mask & (1 << i)) && layerVis[i] !== false) return true;
+    }
+    return false;
+  }
+
+  function statusVisible(st) {
+    if (viewMode === 'before') return st === 0 || st === 1;
+    if (viewMode === 'after') return st === 0 || st === 2;
+    return true;
+  }
+
+  function statusColor(st, isSelected, isZone) {
+    if (isSelected) return isZone ? 'rgba(245,158,11,0.45)' : '#f59e0b';
+    if (st === 1) return isZone ? 'rgba(239,68,68,0.34)' : '#ef4444';
+    if (st === 2) return isZone ? 'rgba(34,197,94,0.34)' : '#22c55e';
+    if (viewMode === 'overlay') return isZone ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.28)';
+    return isZone ? 'rgba(148,163,184,0.30)' : '#94a3b8';
+  }
+
+  function drawPoly(pts, fill, stroke, lw) {
+    if (pts.length < 4) return;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 2) {
+      const [sx, sy] = toScreen(pts[i], pts[i + 1]);
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    if (fill) {
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    }
+  }
+
+  // Pre-render unchanged dimmed geometry per layer to offscreen bitmaps for 60 fps pan/zoom on large boards.
+  const baseCache = new Map();
+  function getUnchangedBitmap(layerIdx, dimmed) {
+    const key = layerIdx + '|' + (dimmed ? 'd' : 'n');
+    const hit = baseCache.get(key);
+    if (hit) return hit;
+    const bw = boardWidth(), bh = boardHeight();
+    const maxDim = 2048;
+    const sc = Math.min(maxDim / Math.max(bw, 1), maxDim / Math.max(bh, 1));
+    const cw = Math.max(16, Math.ceil(bw * sc) + 4);
+    const ch = Math.max(16, Math.ceil(bh * sc) + 4);
+    const off = document.createElement('canvas');
+    off.width = cw;
+    off.height = ch;
+    const octx = off.getContext('2d');
+    const ox = 2 - D.bbox[0] * sc;
+    const oy = 2 - D.bbox[1] * sc;
+    const zFill = dimmed ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.30)';
+    const cStroke = dimmed ? 'rgba(148,163,184,0.30)' : '#94a3b8';
+
+    // Unchanged zones
+    octx.fillStyle = zFill;
+    for (const z of D.zones) {
+      const [li, st, , isFill, pts] = z;
+      if (st !== 0 || li !== layerIdx || pts.length < 4) continue;
+      octx.beginPath();
+      octx.moveTo(ox + pts[0] * sc, oy + pts[1] * sc);
+      for (let i = 2; i < pts.length; i += 2) octx.lineTo(ox + pts[i] * sc, oy + pts[i + 1] * sc);
+      if (isFill) {
+        octx.closePath();
+        octx.fill();
+      } else {
+        octx.strokeStyle = cStroke;
+        octx.lineWidth = 0.8;
+        octx.stroke();
+      }
+    }
+
+    // Unchanged tracks batched by width
+    const buckets = new Map();
+    for (const s of D.segs) {
+      const [li, x1, y1, x2, y2, sw, st] = s;
+      if (st !== 0 || li !== layerIdx) continue;
+      const lw = Math.max(1.0, Math.round(sw * sc * 2) * 0.5);
+      let arr = buckets.get(lw);
+      if (!arr) { arr = []; buckets.set(lw, arr); }
+      arr.push(x1, y1, x2, y2);
+    }
+    octx.lineCap = 'round';
+    octx.strokeStyle = cStroke;
+    for (const [lw, arr] of buckets.entries()) {
+      octx.lineWidth = lw;
+      octx.beginPath();
+      for (let i = 0; i < arr.length; i += 4) {
+        octx.moveTo(ox + arr[i] * sc, oy + arr[i + 1] * sc);
+        octx.lineTo(ox + arr[i + 2] * sc, oy + arr[i + 3] * sc);
+      }
+      octx.stroke();
+    }
+
+    // Unchanged arcs
+    octx.lineJoin = 'round';
+    for (const a of D.arcs) {
+      const [li, sw, st, , pts] = a;
+      if (st !== 0 || li !== layerIdx || pts.length < 4) continue;
+      octx.lineWidth = Math.max(1.0, sw * sc);
+      octx.beginPath();
+      octx.moveTo(ox + pts[0] * sc, oy + pts[1] * sc);
+      for (let i = 2; i < pts.length; i += 2) octx.lineTo(ox + pts[i] * sc, oy + pts[i + 1] * sc);
+      octx.stroke();
+    }
+
+    // Unchanged pads on this layer
+    const bit = 1 << layerIdx;
+    octx.fillStyle = cStroke;
+    for (const p of D.pads) {
+      const [px, py, sx, sy, rot, shape, lmask, st] = p;
+      if (st !== 0 || !(lmask & bit)) continue;
+      const cx = ox + px * sc, cy = oy + py * sc;
+      const pw = Math.max(1.6, sx * sc), ph = Math.max(1.6, sy * sc);
+      if (shape === 1) {
+        octx.beginPath();
+        octx.arc(cx, cy, 0.5 * Math.max(pw, ph), 0, Math.PI * 2);
+        octx.fill();
+      } else if (!rot) {
+        octx.fillRect(cx - 0.5 * pw, cy - 0.5 * ph, pw, ph);
+      } else {
+        octx.save();
+        octx.translate(cx, cy);
+        octx.rotate(-rot * Math.PI / 180);
+        octx.fillRect(-0.5 * pw, -0.5 * ph, pw, ph);
+        octx.restore();
+      }
+    }
+
+    // Unchanged vias on this layer
+    octx.beginPath();
+    for (const v of D.vias) {
+      const [vx, vy, sz, , lmask, st] = v;
+      if (st !== 0 || !(lmask & bit)) continue;
+      const cx = ox + vx * sc, cy = oy + vy * sc;
+      const ro = Math.max(1.8, 0.5 * sz * sc);
+      octx.moveTo(cx + ro, cy);
+      octx.arc(cx, cy, ro, 0, Math.PI * 2);
+    }
+    octx.fill();
+    octx.fillStyle = '#0f172a';
+    octx.beginPath();
+    for (const v of D.vias) {
+      const [vx, vy, , dr, lmask, st] = v;
+      if (st !== 0 || !(lmask & bit)) continue;
+      const cx = ox + vx * sc, cy = oy + vy * sc;
+      const ri = Math.max(0.8, 0.5 * dr * sc);
+      octx.moveTo(cx + ri, cy);
+      octx.arc(cx, cy, ri, 0, Math.PI * 2);
+    }
+    octx.fill();
+
+    const entry = { canvas: off, x0: D.bbox[0] - 2 / sc, y0: D.bbox[1] - 2 / sc, wMm: cw / sc, hMm: ch / sc };
+    baseCache.set(key, entry);
+    return entry;
+  }
+
+  function render() {
+    const r = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const cw = Math.max(1, Math.floor(r.width * dpr));
+    const ch = Math.max(1, Math.floor(r.height * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = canvas.clientWidth || 720;
+    const h = canvas.clientHeight || 540;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, w, h);
+
+    // Pass 0: Blit cached unchanged copper layers (fast O(layers) drawImage for 60 fps on large boards).
+    const dimmed = (viewMode === 'overlay');
+    for (let li = 0; li < D.layers.length; li++) {
+      if (layerVis[li] === false) continue;
+      const bmp = getUnchangedBitmap(li, dimmed);
+      const [sx0, sy0] = toScreen(bmp.x0, bmp.y0);
+      ctx.drawImage(bmp.canvas, sx0, sy0, bmp.wMm * cam.scale, bmp.hMm * cam.scale);
+    }
+    if (layerVis[D.edge_layer_idx] !== false) {
+      for (const op of D.outline_paths) {
+        const [st, , pts] = op;
+        if (st !== 0) continue;
+        drawPoly(pts, '', '#64748b', 1.3);
+      }
+      for (const oc of D.outline_circles) {
+        const [cx, cy, rad, st] = oc;
+        if (st !== 0) continue;
+        const [sx, sy] = toScreen(cx, cy);
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.5, rad * cam.scale), 0, Math.PI * 2);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+    }
+
+    // Passes 1 (removed, red) and 2 (added, green): full crisp vector rendering on top.
+    const passes = [1, 2];
+    for (const pass of passes) {
+      if (!statusVisible(pass)) continue;
+
+      // 1. Zones
+      for (const z of D.zones) {
+        const [li, st, cid, isFill, pts] = z;
+        if (st !== pass || layerVis[li] === false) continue;
+        const sel = cid >= 0 && cid === selectedId;
+        const fill = isFill ? statusColor(st, sel, true) : '';
+        const stroke = statusColor(st, sel, false);
+        drawPoly(pts, fill, stroke, sel ? 2.4 : 1.4);
+      }
+
+      // 2. Tracks
+      ctx.lineCap = 'round';
+      for (const s of D.segs) {
+        const [li, x1, y1, x2, y2, sw, st, cid] = s;
+        if (st !== pass || layerVis[li] === false) continue;
+        const sel = cid >= 0 && cid === selectedId;
+        const [sx1, sy1] = toScreen(x1, y1);
+        const [sx2, sy2] = toScreen(x2, y2);
+        ctx.beginPath();
+        ctx.moveTo(sx1, sy1);
+        ctx.lineTo(sx2, sy2);
+        ctx.strokeStyle = statusColor(st, sel, false);
+        ctx.lineWidth = Math.max(sel ? 3.2 : 2.0, sw * cam.scale);
+        ctx.stroke();
+      }
+
+      // 3. Arcs
+      ctx.lineJoin = 'round';
+      for (const a of D.arcs) {
+        const [li, sw, st, cid, pts] = a;
+        if (st !== pass || layerVis[li] === false) continue;
+        const sel = cid >= 0 && cid === selectedId;
+        drawPoly(pts, '', statusColor(st, sel, false), Math.max(sel ? 3.2 : 2.0, sw * cam.scale));
+      }
+
+      // 4. Pads
+      for (const p of D.pads) {
+        const [px, py, sx, sy, rot, shape, lmask, st, cid] = p;
+        if (st !== pass || !maskVisible(lmask)) continue;
+        const sel = cid >= 0 && cid === selectedId;
+        const [cx, cy] = toScreen(px, py);
+        const pw = Math.max(2.0, sx * cam.scale);
+        const ph = Math.max(2.0, sy * cam.scale);
+        ctx.fillStyle = statusColor(st, sel, false);
+        if (shape === 1) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 0.5 * Math.max(pw, ph), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (!rot) {
+          ctx.fillRect(cx - 0.5 * pw, cy - 0.5 * ph, pw, ph);
+        } else {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-rot * Math.PI / 180);
+          ctx.fillRect(-0.5 * pw, -0.5 * ph, pw, ph);
+          ctx.restore();
+        }
+      }
+
+      // 5. Vias
+      for (const v of D.vias) {
+        const [vx, vy, sz, dr, lmask, st, cid] = v;
+        if (st !== pass || !maskVisible(lmask)) continue;
+        const sel = cid >= 0 && cid === selectedId;
+        const [cx, cy] = toScreen(vx, vy);
+        const ro = Math.max(2.2, 0.5 * sz * cam.scale);
+        const ri = Math.max(0.9, 0.5 * dr * cam.scale);
+        ctx.beginPath();
+        ctx.arc(cx, cy, ro, 0, Math.PI * 2);
+        ctx.fillStyle = statusColor(st, sel, false);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, ri, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+      }
+
+      // 6. Other graphics
+      for (const g of D.graphics) {
+        const [li, st, cid, pts] = g;
+        if (st !== pass) continue;
+        if (li < D.layers.length && layerVis[li] === false) continue;
+        const sel = cid >= 0 && cid === selectedId;
+        drawPoly(pts, '', statusColor(st, sel, false), sel ? 3.0 : 2.0);
+      }
+
+      // 7. Parts bounding boxes (changed parts)
+      if (showParts) {
+        for (const pt of D.parts) {
+          const [x0, y0, x1, y1, li, st, cid, ref] = pt;
+          if (st !== pass || layerVis[li] === false) continue;
+          const sel = cid >= 0 && cid === selectedId;
+          const [sx0, sy0] = toScreen(x0, y0);
+          const [sx1, sy1] = toScreen(x1, y1);
+          ctx.strokeStyle = statusColor(st, sel, false);
+          ctx.lineWidth = sel ? 2.6 : 1.5;
+          ctx.setLineDash(st === 1 ? [4, 3] : []);
+          ctx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+          ctx.setLineDash([]);
+          if (ref) {
+            ctx.fillStyle = statusColor(st, sel, false);
+            ctx.font = '600 11px ui-monospace,Consolas,monospace';
+            ctx.fillText(ref, sx0 + 2, sy0 - 3);
+          }
+        }
+      }
+
+      // 8. Changed Board outline (Edge.Cuts)
+      if (layerVis[D.edge_layer_idx] !== false) {
+        for (const op of D.outline_paths) {
+          const [st, cid, pts] = op;
+          if (st !== pass) continue;
+          const sel = cid >= 0 && cid === selectedId;
+          drawPoly(pts, '', statusColor(st, sel, false), sel ? 3.2 : 2.2);
+        }
+        for (const oc of D.outline_circles) {
+          const [cx, cy, rad, st, cid] = oc;
+          if (st !== pass) continue;
+          const sel = cid >= 0 && cid === selectedId;
+          const [sx, sy] = toScreen(cx, cy);
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(1.5, rad * cam.scale), 0, Math.PI * 2);
+          ctx.strokeStyle = statusColor(st, sel, false);
+          ctx.lineWidth = sel ? 3.2 : 2.2;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Focus ring on currently selected change item
+    if (selectedId >= 0 && selectedId < D.changes.length) {
+      const ch = D.changes[selectedId];
+      const [bx0, by0, bx1, by1] = ch.bbox;
+      const [sx0, sy0] = toScreen(bx0, by0);
+      const [sx1, sy1] = toScreen(bx1, by1);
+      const pad = 6;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(sx0 - pad, sy0 - pad, (sx1 - sx0) + 2 * pad, (sy1 - sy0) + 2 * pad);
+      ctx.setLineDash([]);
+    }
+  }
+
+  function distSegSq(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 1e-12 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const qx = x1 + t * dx, qy = y1 + t * dy;
+    return (px - qx) * (px - qx) + (py - qy) * (py - qy);
+  }
+
+  function hitTestWorld(wx, wy) {
+    const tol = Math.max(10 / Math.max(cam.scale, 1e-3), 0.35);
+    const tol2 = tol * tol;
+    let bestId = -1, bestD2 = tol2;
+
+    for (const s of D.segs) {
+      const [li, x1, y1, x2, y2, sw, st, cid] = s;
+      if (cid < 0 || !statusVisible(st) || layerVis[li] === false) continue;
+      const d2 = distSegSq(wx, wy, x1, y1, x2, y2);
+      const eff = Math.max(0, Math.sqrt(d2) - 0.5 * sw);
+      if (eff * eff < bestD2) { bestD2 = eff * eff; bestId = cid; }
+    }
+    for (const a of D.arcs) {
+      const [li, sw, st, cid, pts] = a;
+      if (cid < 0 || !statusVisible(st) || layerVis[li] === false) continue;
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const d2 = distSegSq(wx, wy, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+        const eff = Math.max(0, Math.sqrt(d2) - 0.5 * sw);
+        if (eff * eff < bestD2) { bestD2 = eff * eff; bestId = cid; }
+      }
+    }
+    for (const v of D.vias) {
+      const [vx, vy, sz, , lmask, st, cid] = v;
+      if (cid < 0 || !statusVisible(st) || !maskVisible(lmask)) continue;
+      const d = Math.max(0, Math.hypot(wx - vx, wy - vy) - 0.5 * sz);
+      if (d * d < bestD2) { bestD2 = d * d; bestId = cid; }
+    }
+    for (const p of D.pads) {
+      const [px, py, sx, sy, , , lmask, st, cid] = p;
+      if (cid < 0 || !statusVisible(st) || !maskVisible(lmask)) continue;
+      const dx = Math.max(0, Math.abs(wx - px) - 0.5 * sx);
+      const dy = Math.max(0, Math.abs(wy - py) - 0.5 * sy);
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; bestId = cid; }
+    }
+    if (showParts) {
+      for (const pt of D.parts) {
+        const [x0, y0, x1, y1, li, st, cid] = pt;
+        if (cid < 0 || !statusVisible(st) || layerVis[li] === false) continue;
+        const dx = wx < x0 ? (x0 - wx) : (wx > x1 ? (wx - x1) : 0);
+        const dy = wy < y0 ? (y0 - wy) : (wy > y1 ? (wy - y1) : 0);
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) { bestD2 = d2; bestId = cid; }
+      }
+    }
+    for (const g of D.graphics) {
+      const [li, st, cid, pts] = g;
+      if (cid < 0 || !statusVisible(st)) continue;
+      if (li < D.layers.length && layerVis[li] === false) continue;
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const d2 = distSegSq(wx, wy, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+        if (d2 < bestD2) { bestD2 = d2; bestId = cid; }
+      }
+    }
+    if (layerVis[D.edge_layer_idx] !== false) {
+      for (const op of D.outline_paths) {
+        const [st, cid, pts] = op;
+        if (cid < 0 || !statusVisible(st)) continue;
+        for (let i = 0; i + 3 < pts.length; i += 2) {
+          const d2 = distSegSq(wx, wy, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+          if (d2 < bestD2) { bestD2 = d2; bestId = cid; }
+        }
+      }
+      for (const oc of D.outline_circles) {
+        const [cx, cy, rad, st, cid] = oc;
+        if (cid < 0 || !statusVisible(st)) continue;
+        const d = Math.abs(Math.hypot(wx - cx, wy - cy) - rad);
+        if (d * d < bestD2) { bestD2 = d * d; bestId = cid; }
+      }
+    }
+    for (const z of D.zones) {
+      const [li, st, cid, , pts] = z;
+      if (cid < 0 || !statusVisible(st) || layerVis[li] === false) continue;
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const d2 = distSegSq(wx, wy, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+        if (d2 < bestD2) { bestD2 = d2; bestId = cid; }
+      }
+    }
+    // Fallback: hit-test bounding boxes of Board/Other changes when clicking inside them.
+    if (bestId < 0) {
+      for (const ch of D.changes) {
+        const [x0, y0, x1, y1] = ch.bbox;
+        if (wx >= x0 && wx <= x1 && wy >= y0 && wy <= y1) {
+          bestId = ch.id;
+          break;
+        }
+      }
+    }
+    return bestId;
+  }
+
+  function updateRowSelection(scrollIntoView) {
+    const rows = listEl.querySelectorAll('.diff-row');
+    for (const row of rows) {
+      const isSel = Number(row.dataset.changeId) === selectedId;
+      row.classList.toggle('selected', isSel);
+      row.setAttribute('aria-selected', String(isSel));
+      if (isSel && scrollIntoView) {
+        row.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      }
+    }
+    if (selectedId >= 0 && selectedId < D.changes.length) {
+      const ch = D.changes[selectedId];
+      infoEl.textContent = '[' + ch.cat + ' / ' + ch.type + '] ' + ch.title + ' — ' + ch.detail;
+    } else {
+      infoEl.textContent = 'Select a change row or click a highlighted object on the board.';
+    }
+  }
+
+  function selectChange(id, opts) {
+    const o = opts || {};
+    if (id < 0 || id >= D.changes.length) {
+      selectedId = -1;
+      updateRowSelection(false);
+      render();
+      return;
+    }
+    const ch = D.changes[id];
+    selectedId = id;
+    if (activeCat !== 'All' && activeCat !== ch.cat) {
+      setCategory('All');
+    }
+    const li = D.layers.indexOf(ch.layer);
+    if (li >= 0 && layerVis[li] === false) {
+      layerVis[li] = true;
+      const cb = document.querySelector('[data-diff-layer="' + ch.layer + '"]');
+      if (cb) cb.checked = true;
+    }
+    if (o.zoom !== false) {
+      const [x0, y0, x1, y1] = ch.bbox;
+      const pad = Math.max(2.0, 0.25 * Math.max(x1 - x0, y1 - y0));
+      fitBox([x0 - pad, y0 - pad, x1 + pad, y1 + pad]);
+    } else {
+      render();
+    }
+    updateRowSelection(!!o.scroll);
+  }
+
+  function renderList() {
+    listEl.innerHTML = '';
+    const cats = activeCat === 'All' ? ['Parts', 'Routing', 'Board', 'Other'] : [activeCat];
+    let any = false;
+    for (const cat of cats) {
+      const items = D.changes.filter(c => c.cat === cat);
+      if (!items.length) continue;
+      any = true;
+      const h = document.createElement('div');
+      h.className = 'idiff-group-head';
+      h.textContent = cat + ' (' + items.length + ')';
+      listEl.appendChild(h);
+      for (const ch of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'diff-row';
+        btn.dataset.changeId = String(ch.id);
+        btn.dataset.category = ch.cat;
+        btn.dataset.changeType = ch.type;
+        btn.setAttribute('aria-selected', String(ch.id === selectedId));
+        if (ch.id === selectedId) btn.classList.add('selected');
+        const top = document.createElement('div');
+        top.className = 'diff-row-top';
+        const left = document.createElement('span');
+        const badge = document.createElement('span');
+        badge.className = 'diff-badge ' + ch.status;
+        badge.textContent = ch.status === 'added' ? '+' : (ch.status === 'removed' ? '-' : '~');
+        left.append(badge, document.createTextNode(' ' + ch.title));
+        const tag = document.createElement('span');
+        tag.className = 'layer-tag';
+        tag.textContent = ch.layer;
+        top.append(left, tag);
+        const sub = document.createElement('div');
+        sub.className = 'diff-row-sub';
+        sub.textContent = ch.detail;
+        btn.append(top, sub);
+        btn.onclick = () => selectChange(ch.id, { zoom: true, scroll: false });
+        listEl.appendChild(btn);
+      }
+    }
+    if (!any) {
+      const empty = document.createElement('div');
+      empty.className = 'diff-row-sub';
+      empty.style.padding = '12px 4px';
+      empty.textContent = 'No changes in this category.';
+      listEl.appendChild(empty);
+    }
+  }
+
+  function setView(mode) {
+    if (mode !== 'before' && mode !== 'overlay' && mode !== 'after') return;
+    viewMode = mode;
+    for (const b of viewBtns) b.setAttribute('aria-pressed', String(b.dataset.diffView === mode));
+    render();
+  }
+
+  function setCategory(cat) {
+    activeCat = cat;
+    for (const b of catBtns) b.setAttribute('aria-pressed', String(b.dataset.diffCat === cat));
+    renderList();
+  }
+
+  for (const b of viewBtns) b.onclick = () => setView(b.dataset.diffView);
+  for (const b of catBtns) b.onclick = () => setCategory(b.dataset.diffCat);
+  for (const cb of layerCbs) {
+    cb.onchange = () => {
+      const name = cb.dataset.diffLayer;
+      if (name === '__parts__') showParts = cb.checked;
+      else if (name === 'Edge.Cuts') layerVis[D.edge_layer_idx] = cb.checked;
+      else {
+        const li = D.layers.indexOf(name);
+        if (li >= 0) layerVis[li] = cb.checked;
+      }
+      render();
+    };
+  }
+  document.getElementById('diff-fit').onclick = fitAll;
+  document.getElementById('diff-zoom-in').onclick = () => { cam.scale = Math.min(400, cam.scale * 1.3); render(); };
+  document.getElementById('diff-zoom-out').onclick = () => { cam.scale = Math.max(0.2, cam.scale / 1.3); render(); };
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    const [wx, wy] = toWorld(sx, sy);
+    const f = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    cam.scale = Math.max(0.2, Math.min(400, cam.scale * f));
+    const [nx, ny] = toWorld(sx, sy);
+    cam.cx += wx - nx;
+    cam.cy += wy - ny;
+    render();
+  }, { passive: false });
+
+  canvas.addEventListener('mousedown', e => {
+    dragging = true; moved = false; dx0 = e.clientX; dy0 = e.clientY;
+    canvas.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', e => {
+    const r = canvas.getBoundingClientRect();
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    if (dragging) {
+      if (Math.hypot(e.clientX - dx0, e.clientY - dy0) > 3) moved = true;
+      cam.cx -= (e.clientX - dx0) / cam.scale;
+      cam.cy -= (e.clientY - dy0) / cam.scale;
+      dx0 = e.clientX; dy0 = e.clientY;
+      render();
+    }
+    if (sx >= 0 && sy >= 0 && sx <= r.width && sy <= r.height) {
+      const [wx, wy] = toWorld(sx, sy);
+      hudEl.textContent = 'x: ' + wx.toFixed(2) + ' mm, y: ' + wy.toFixed(2) + ' mm';
+    }
+  });
+  window.addEventListener('mouseup', e => {
+    if (!dragging) return;
+    dragging = false;
+    canvas.classList.remove('dragging');
+    if (!moved) {
+      const r = canvas.getBoundingClientRect();
+      const [wx, wy] = toWorld(e.clientX - r.left, e.clientY - r.top);
+      const hit = hitTestWorld(wx, wy);
+      if (hit >= 0) selectChange(hit, { zoom: false, scroll: true });
+      else selectChange(-1);
+    }
+  });
+  canvas.addEventListener('dblclick', fitAll);
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') selectChange(-1); });
+  window.addEventListener('resize', render);
+
+  window.__hrInteractiveDiff = {
+    selectChange: id => selectChange(id, { zoom: true, scroll: true }),
+    clickWorld: (wx, wy) => {
+      const hit = hitTestWorld(wx, wy);
+      selectChange(hit, { zoom: false, scroll: true });
+      return hit;
+    },
+    hitTestWorld,
+    setView,
+    setCategory,
+    toggleLayer: (name, on) => {
+      const cb = document.querySelector('[data-diff-layer="' + name + '"]');
+      if (cb) { cb.checked = !!on; cb.onchange(); }
+    },
+    getState: () => ({
+      viewMode, activeCat, selectedId,
+      cam: { cx: cam.cx, cy: cam.cy, scale: cam.scale },
+      changesCount: D.changes.length,
+      categoryCounts: D.category_counts,
+    }),
+  };
+
+  renderList();
+  updateRowSelection(false);
+  fitAll();
+})();
+"""
+
+
+def _render_interactive_diff_panel(idiff):
+    """Render the self-contained Canvas dimmed-overlay diff panel and inline JS."""
+    counts = idiff["category_counts"]
+    total = len(idiff["changes"])
+    layer_inputs = []
+    for lname in idiff["layers"]:
+        layer_inputs.append(
+            f'<label><input type="checkbox" checked data-diff-layer="{_esc(lname)}"/> '
+            f'<span class="mono">{_esc(lname)}</span></label>'
+        )
+    layer_inputs.append(
+        '<label><input type="checkbox" checked data-diff-layer="Edge.Cuts"/> <span class="mono">Edge.Cuts</span></label>'
+    )
+    layer_inputs.append(
+        '<label><input type="checkbox" checked data-diff-layer="__parts__"/> <span>Parts</span></label>'
+    )
+
+    cat_buttons = [
+        f'<button type="button" class="idiff-cat-btn" data-diff-cat="All" aria-pressed="true">All ({total})</button>'
+    ]
+    for cat in _DIFF_CATEGORIES:
+        cat_buttons.append(
+            f'<button type="button" class="idiff-cat-btn" data-diff-cat="{cat}" aria-pressed="false">'
+            f'{cat} ({counts.get(cat, 0)})</button>'
+        )
+
+    payload = json.dumps(idiff, sort_keys=True, separators=(",", ":"))
+    payload = payload.replace("</", "<\\/").replace("<!--", "<\\!--")
+
+    return (
+        '<section class="panel" id="panel-interactive-diff" data-interactive-diff="true">\n'
+        '<h2>4. Interactive Dimmed-Overlay Revision Diff</h2>\n'
+        '<p class="panel-sub">Unchanged copper is dimmed. Removed objects are red. Added objects are green. '
+        'Select a change row to zoom to that object, or click a highlighted object to select its row.</p>\n'
+        '<div class="idiff-wrap">\n'
+        '<div class="idiff-stage">\n'
+        '<div class="idiff-toolbar">\n'
+        '<div class="idiff-seg" role="group" aria-label="Diff view mode">'
+        '<button type="button" data-diff-view="before" aria-pressed="false">Before</button>'
+        '<button type="button" data-diff-view="overlay" aria-pressed="true">Overlay</button>'
+        '<button type="button" data-diff-view="after" aria-pressed="false">After</button>'
+        '</div>\n'
+        '<button type="button" class="idiff-btn" id="diff-fit">Fit</button>\n'
+        '<button type="button" class="idiff-btn" id="diff-zoom-in">+</button>\n'
+        '<button type="button" class="idiff-btn" id="diff-zoom-out">&minus;</button>\n'
+        f'<div class="idiff-layers">{"".join(layer_inputs)}</div>\n'
+        '</div>\n'
+        '<div class="idiff-canvas-box">\n'
+        '<canvas id="diff-canvas" aria-label="Interactive revision diff canvas"></canvas>\n'
+        '<div id="diff-hud" class="idiff-hud">x: 0.00 mm, y: 0.00 mm</div>\n'
+        '</div>\n'
+        '<div class="legend" style="margin-top:0;padding-top:6px;border-top:none;">'
+        '<span class="swatch-item"><span class="swatch" style="background:#64748b;opacity:0.45;"></span> Unchanged (dimmed)</span>'
+        '<span class="swatch-item"><span class="swatch" style="background:#ef4444;"></span> Removed</span>'
+        '<span class="swatch-item"><span class="swatch" style="background:#22c55e;"></span> Added</span>'
+        '<span class="swatch-item"><span class="swatch" style="background:#f59e0b;"></span> Selected</span>'
+        '</div>\n'
+        '</div>\n'
+        '<div class="idiff-side">\n'
+        f'<div class="idiff-cats">{"".join(cat_buttons)}</div>\n'
+        '<div id="diff-change-list" role="listbox" aria-label="Revision changes"></div>\n'
+        '<div id="diff-selection-info">Select a change row or click a highlighted object on the board.</div>\n'
+        '</div>\n'
+        '</div>\n'
+        f'<script type="application/json" id="interactive-diff-data">{payload}</script>\n'
+        f'<script>\n{_INTERACTIVE_DIFF_JS}</script>\n'
+        '</section>'
+    )
+
+
+# ---------------------------------------------------------------------------
 # Crisp pure-SVG rendering primitives
 # ---------------------------------------------------------------------------
 
@@ -2480,6 +4279,7 @@ def build_report_html(
     before_board=None,
     diff_items=None,
     diff_totals=None,
+    interactive_diff=None,
     route_stats=None,
     drc_source_label="none",
 ):
@@ -2681,6 +4481,8 @@ def build_report_html(
             '</section>'
         )
 
+    panel4_html = _render_interactive_diff_panel(interactive_diff) + "\n" if interactive_diff is not None else ""
+    extra_css = _INTERACTIVE_DIFF_CSS if interactive_diff is not None else ""
     outline_html = f'<p class="outline-warning">{_esc(board.outline_warning)}</p>\n' if board.outline_warning else ""
     return (
         '<!DOCTYPE html>\n'
@@ -2689,7 +4491,7 @@ def build_report_html(
         '<meta charset="utf-8"/>\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1"/>\n'
         f'<title>{_esc(report_title)}</title>\n'
-        f'<style>\n{_REPORT_CSS}</style>\n'
+        f'<style>\n{_REPORT_CSS}{extra_css}</style>\n'
         '</head>\n'
         '<body>\n'
         '<div class="container">\n'
@@ -2701,6 +4503,7 @@ def build_report_html(
         f'{panel1_html}\n'
         f'{panel2_html}\n'
         f'{panel3_html}\n'
+        f'{panel4_html}'
         '</div>\n'
         '</body>\n'
         '</html>\n'
@@ -2721,10 +4524,13 @@ def generate_visual_report(
     max_diffs=4,
     highlight_nets=None,
     diff_nets=None,
+    interactive_diff=False,
     title=None,
     json_summary_path=None,
 ):
     """End-to-end report generation returning the deterministic summary dict."""
+    if interactive_diff and not before_path:
+        raise VisualReportError("--interactive-diff requires --before")
     board = parse_kicad_pcb_file(pcb_path)
     before_board = parse_kicad_pcb_file(before_path) if before_path else None
 
@@ -2758,6 +4564,7 @@ def generate_visual_report(
 
     diff_items = []
     diff_totals = None
+    idiff_data = None
     if before_board is not None:
         diff_items, diff_totals = compute_board_diff(
             before_board, board,
@@ -2766,6 +4573,12 @@ def generate_visual_report(
             before_drc=before_drc_data,
             after_drc=drc_data,
         )
+        if interactive_diff:
+            idiff_data = compute_interactive_diff(
+                before_board, board,
+                before_drc=before_drc_data,
+                after_drc=drc_data,
+            )
 
     rails = detect_power_rails(board, explicit_nets=highlight_nets)
     rail_colors = assign_rail_colors(rails)
@@ -2779,6 +4592,7 @@ def generate_visual_report(
         before_board=before_board,
         diff_items=diff_items,
         diff_totals=diff_totals,
+        interactive_diff=idiff_data,
         route_stats=route_stats,
         drc_source_label=drc_source_label,
     )
@@ -2845,6 +4659,13 @@ def generate_visual_report(
                 for d in diff_items
             ],
         }
+        if idiff_data is not None:
+            summary["diff"]["interactive"] = {
+                "total_changes": len(idiff_data["changes"]),
+                "category_counts": dict(idiff_data["category_counts"]),
+                "change_types": sorted({c["type"] for c in idiff_data["changes"]}),
+                "changes": list(idiff_data["changes"]),
+            }
     if route_stats:
         summary["route_stats"] = route_stats
 
@@ -2880,6 +4701,7 @@ def build_parser():
     p.add_argument("--max-diffs", type=int, default=4, help="Maximum paired before/after diff crops in Panel 3 (default: 4).")
     p.add_argument("--highlight-nets", action="append", default=[], help="Comma-separated or repeated rail net names to color in Panel 1.")
     p.add_argument("--diff-nets", action="append", default=[], help="Select crops by net name. Use commas or repeat the option.")
+    p.add_argument("--interactive-diff", action="store_true", help="Include the interactive full-board dimmed-overlay Canvas diff panel (requires --before).")
     p.add_argument("--title", default=None, help="Optional custom HTML report title.")
     p.add_argument("--json-summary", default=None, help="Optional output path for deterministic JSON summary.")
     return p
@@ -2902,6 +4724,7 @@ def main(argv=None):
             max_diffs=args.max_diffs,
             highlight_nets=_parse_net_list_arg(args.highlight_nets) or None,
             diff_nets=_parse_net_list_arg(args.diff_nets) or None,
+            interactive_diff=args.interactive_diff,
             title=args.title,
             json_summary_path=args.json_summary,
         )

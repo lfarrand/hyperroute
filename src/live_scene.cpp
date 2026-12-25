@@ -9,7 +9,7 @@ namespace kr::detail {
 const std::string& live_scene_js() {
     static const std::string script = [] {
         std::string js;
-        js.reserve(72000);
+        js.reserve(88000);
         js += R"SCENE(// Board coordinates are in millimeters. +Z is the front, and +Y points up in top view.
 function createScene(canvas, bytes) {
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:false});
@@ -144,9 +144,13 @@ function createScene(canvas, bytes) {
   const bounds=[...lo], top=[...hi];
   let iv=0, low=0, high=0;
   // Collect triangle index chunks by layer/part so fly-through can animate layers bottom-up & drop parts.
-  const pcbChunks=[], viaChunks=[], maskChunks=[], silkChunks=[], copperPrims=[], partMap=new Map();
+  const pcbChunks=[], viaChunks=[], maskChunks=[], silkChunks=[], copperPrims=[], partMap=new Map(), refToPartId=new Map();
   for (const {pos,axes:[x,y,z],mesh,layer,ref} of solids.concat(parts)) {
-    const part=ref ? refs.push(ref)-1 : 0;
+    let part=0;
+    if (ref) {
+      part=refToPartId.get(ref)||0;
+      if (!part) { part=refs.push(ref)-1; refToPartId.set(ref,part); }
+    }
     let pInfo=null;
     if (part>0) {
       pInfo=partMap.get(ref);
@@ -255,8 +259,12 @@ function createScene(canvas, bytes) {
     const area=Math.max(.1,(p.maxX-p.minX)*(p.maxY-p.minY));
     return {...p, side, area};
   }).sort((a,b)=>(a.side-b.side)||(b.area-a.area));
+  const partBounds=new Map();
   for (const p of sortedParts) {
     ranges.parts.push({ref:p.ref, side:p.side, area:p.area, ...packChunks(p.chunks)});
+    const cx=.5*(p.minX+p.maxX)-center[0], cy=.5*(p.minY+p.maxY)-center[1], cz=.5*(p.minZ+p.maxZ)-center[2];
+    const radius=Math.max(1.5, .5*Math.hypot(p.maxX-p.minX, p.maxY-p.minY, p.maxZ-p.minZ));
+    partBounds.set(p.ref, {id:refToPartId.get(p.ref)||0, cx, cy, cz, radius, side:p.side});
   }
   check(ii===ni);
 
@@ -291,6 +299,7 @@ function createScene(canvas, bytes) {
   };
   const cam={
     blur:look.aperture, mask:look.masks.Green, parts:true, grid:false, stage:0,
+    selectedPart:0, selectedRef:'',
     proj:'3-point', mode:'persp', shear:[0,0], lensShift:[0,0],
     fov:.27, orthoHalf:span*.6, curve:0, lift:0,
     target:[0,0,0], yaw:0, pitch:.70, distance:span*2
@@ -625,7 +634,7 @@ uniform sampler2D relief;
 uniform mat3 light;
 uniform vec3 eye,key,mask,layerTint;
 uniform vec2 shear;
-uniform float span,side,picking,isOrtho,flyGlass,sweepPos,viaMaxZ,bareCopper;
+uniform float span,side,picking,isOrtho,flyGlass,sweepPos,viaMaxZ,bareCopper,selectedPart;
 uniform mat3 axes;
 in vec3 P,N;
 flat in vec4 paint;
@@ -762,8 +771,12 @@ void main(){
   }
   if (edgeGlow>.01) result+=vec3(.95,.50,.18)*edgeGlow*.45;
   if (flyGlass<.5) result*=1.+grain*(kind==5?.07:.13)+speck*(kind==1?.16:.03);
-  color=vec4(result,kind==7?${look.tinReflection}:metal>.5?${look.padReflection}:kind==5?.11:.022);
   float id=floor(paint.w/8.);
+  if (selectedPart>.5 && abs(id-selectedPart)<.5) {
+    float selRim=pow(1.-clamp(dot(n,V),0.,1.),1.8);
+    result=mix(result,vec3(1.0,.76,.18),.34+.46*selRim)+vec3(.24,.14,.02);
+  }
+  color=vec4(result,kind==7?${look.tinReflection}:metal>.5?${look.padReflection}:kind==5?.11:.022);
   surfaceNormal=picking>0.?vec4(mod(id,256.),floor(id/256.),0,0):vec4(n*axes,0);
 }`);
 )SCENE";
@@ -1078,6 +1091,7 @@ void main(){
       scalar('clip',cam.distance*.03);
       scalar('side',side);
       scalar('picking',0);
+      scalar('selectedPart',0);
       vector('key',key);
       vector('mask',cam.mask);
       vector('partOffset',[0,0,0]);
@@ -1140,6 +1154,7 @@ void main(){
     scalar('clip',cam.distance*.03);
     scalar('side',side);
     scalar('picking',0);
+    scalar('selectedPart',0);
     scalar('flyGlass',0);
     scalar('bareCopper',0);
     scalar('sweepPos',2);
@@ -1262,6 +1277,7 @@ void main(){
         scalar('clip',cam.distance*.03);
         scalar('side',1);
         scalar('picking',cursor?1:0);
+        scalar('selectedPart',cam.selectedPart||0);
         scalar('flyGlass',0); scalar('bareCopper',0); scalar('sweepPos',2); scalar('viaMaxZ',1e6);
         vector('layerTint',[1,1,1]); vector('partOffset',[0,0,0]);
         vector('key',key);
@@ -1283,6 +1299,7 @@ void main(){
       scalar('clip',cam.distance*.03);
       scalar('side',side);
       scalar('picking',cursor?1:0);
+      scalar('selectedPart',cam.selectedPart||0);
       scalar('flyGlass',0); scalar('bareCopper',0); scalar('sweepPos',2); scalar('viaMaxZ',1e6);
       vector('layerTint',[1,1,1]); vector('partOffset',[0,0,0]);
       vector('key',key);
@@ -1359,7 +1376,44 @@ void main(){
     cam.distance=Math.max(.8,Math.min(span*12,cam.distance*f));
     cam.orthoHalf=Math.max(.5,Math.min(span*6,cam.orthoHalf*f));
   }
-  return {cam,render,pan,zoom,preset,setFlythrough,masks:look.masks,projections:PROJECTIONS,
+  function setSelectedPart(refName) {
+    const r=String(refName||'').trim();
+    const id=r ? (refToPartId.get(r)||0) : 0;
+    cam.selectedPart=id;
+    cam.selectedRef=r;
+    return {ref:r, id, found:id>0, bounds:partBounds.get(r)||null};
+  }
+  function focusPart(refName) {
+    const info=setSelectedPart(refName);
+    if (!info.bounds) return info;
+    const b=info.bounds;
+    cam.target=[b.cx, b.cy, b.cz];
+    if (cam.mode==='multiview') { cam.proj='3-point'; cam.mode='persp'; cam.shear=[0,0]; cam.lensShift=[0,0]; cam.curve=0; cam.lift=0; }
+    if (b.side<0 && cam.pitch>=0) cam.pitch=-Math.max(.55, Math.abs(cam.pitch)||.7);
+    else if (b.side>=0 && cam.pitch<0) cam.pitch=Math.max(.55, Math.abs(cam.pitch)||.7);
+    const desired=Math.max(b.radius*5.5, span*.24);
+    cam.distance=Math.min(cam.distance, Math.max(desired, span*.22));
+    return info;
+  }
+  function getPlanPose() {
+    const aspect=canvas.height/Math.max(1,canvas.width);
+    const tgt=add(scale(add(bounds,top),.5),center,-1);
+    tgt[2]=0;
+    const pb=basisFor(0, Math.PI/2);
+    const orthoHalf=fitOrtho(pb.right, pb.up, pb.back, [0,0], aspect, 1.18);
+    return {yaw:0, pitch:Math.PI/2-.001, target:tgt, distance:orthoHalf/.27, orthoHalf, blur:0};
+  }
+  function getHeroPose() {
+    const tall=extent[1]>extent[0];
+    const aspect=canvas.height/Math.max(1,canvas.width);
+    const tgt=add(scale(add(bounds,top),.5),center,-1);
+    tgt[2]=extent[2]*.5;
+    const yaw=tall?1.17:-.35, pitch=.70;
+    const hb=basisFor(yaw, pitch);
+    return {yaw, pitch, target:tgt, distance:fitPersp(hb.right,hb.up,hb.back,.27,aspect,.22/.27), orthoHalf:span*.6, blur:look.aperture};
+  }
+  return {cam,render,pan,zoom,preset,setFlythrough,setSelectedPart,focusPart,getPlanPose,getHeroPose,
+          masks:look.masks,projections:PROJECTIONS,
           layers:ranges.copperLayers.map(l=>l.label),partCount:ranges.parts.length,info:doc.extras||{}};
 }
 )SCENE";
@@ -1402,6 +1456,36 @@ function openSceneViewer(token) {
       #scene-viewer #scene-proj-badge{position:absolute;top:16px;right:16px;background:#121722d8;padding:5px 11px;
         border:1px solid #3c4658;border-radius:8px;font:12px system-ui;color:#c3cede;pointer-events:none}
       #scene-viewer #scene-proj-badge:empty{display:none}
+      #scene-viewer #scene-inspector{position:absolute;top:14px;right:14px;bottom:104px;width:336px;max-width:92vw;
+        background:#121722f2;backdrop-filter:blur(8px);border:1px solid #3c4658;border-radius:10px;
+        display:flex;flex-direction:column;overflow:hidden;font:12px/1.4 system-ui;color:#e6ecf5;z-index:6;
+        box-shadow:0 8px 28px #000a}
+      #scene-viewer #scene-inspector[hidden]{display:none}
+      #scene-inspector .si-head{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;
+        border-bottom:1px solid #2b3446;font-weight:700;font-size:12px;letter-spacing:.3px}
+      #scene-inspector .si-details{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 11px;
+        border-bottom:1px solid #2b3446;background:#0e131d}
+      #scene-inspector .si-kv{font-size:11px;color:#8e9bb0}
+      #scene-inspector .si-kv b{display:block;color:#eef2f8;font-size:12px;font-weight:600}
+      #scene-inspector .si-bom-bar{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-bottom:1px solid #2b3446}
+      #scene-inspector .si-bom-bar input{width:100%;background:#0c1018;color:#eef2f8;border:1px solid #303a4c;
+        border-radius:5px;padding:4px 8px;font:inherit}
+      #scene-inspector .si-cats{display:flex;flex-wrap:wrap;gap:4px}
+      #scene-inspector .si-cats button{padding:2px 7px;font-size:11px;border-radius:999px;background:#1b2230;
+        color:#cdd4e0;border:1px solid #303a4c}
+      #scene-inspector .si-cats button[aria-pressed=true]{background:#42365a;border-color:#9678c8;color:#fff}
+      #scene-inspector .si-list{flex:1;overflow:auto;padding:6px 8px}
+      #scene-inspector .si-grp{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#8e9bb0;margin:6px 2px 3px;font-weight:700}
+      #scene-inspector .si-row{border:1px solid #293244;border-radius:6px;margin-bottom:5px;background:#161c28;overflow:hidden}
+      #scene-inspector .si-row.selected{border-color:#f5b841;box-shadow:0 0 0 1px #f5b841}
+      #scene-inspector .si-row-btn{width:100%;text-align:left;background:transparent;border:none;color:inherit;
+        padding:5px 7px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit}
+      #scene-inspector .si-row-top{display:flex;justify-content:space-between;gap:6px;font-weight:600}
+      #scene-inspector .si-row-sub{font-size:11px;color:#9aa7bd;word-break:break-word}
+      #scene-inspector .si-refs{display:flex;flex-wrap:wrap;gap:4px;padding:4px 7px 6px;border-top:1px solid #252e3f;background:#101520}
+      #scene-inspector .si-refs[hidden]{display:none}
+      #scene-inspector .si-ref-chip{padding:1px 6px;font-size:11px;border-radius:4px;background:#202838;color:#e6ecf5;border:1px solid #364156}
+      #scene-inspector .si-ref-chip.selected{background:#5c4514;border-color:#f5b841;color:#fff}
       #scene-error{position:fixed;left:16px;bottom:40px;padding:12px 16px;border:1px solid #78694f;
         background:#28231e;color:#ffe1ad;border-radius:8px;max-width:min(90vw,600px);max-height:40vh;overflow:auto}
       #scene-viewer output{font-variant-numeric:tabular-nums;min-width:68px;color:#b9bbcc;text-align:center}
@@ -1409,6 +1493,15 @@ function openSceneViewer(token) {
     <canvas aria-label="3D board. Drag to turn. Shift-drag to move. Click to focus. Press H for the controls."></canvas>
     <span id="scene-ref" aria-live="polite"></span>
     <span id="scene-proj-badge" aria-live="polite"></span>
+    <aside id="scene-inspector" hidden aria-label="Board details and grouped BOM">
+      <div class="si-head"><span>Board Details &amp; BOM</span><button id="scene-bom-close" type="button">Close</button></div>
+      <div class="si-details" id="scene-details-grid"></div>
+      <div class="si-bom-bar">
+        <input id="scene-bom-search" type="text" placeholder="Filter ref, value, footprint, MPN...">
+        <div class="si-cats" id="scene-bom-cats"></div>
+      </div>
+      <div class="si-list" id="scene-bom-list"></div>
+    </aside>
     <nav aria-label="Scene controls">
       <div class="scene-row" role="group" aria-label="Graphical projections">
         <span class="proj-group"><span class="proj-label">Multiview</span>
@@ -1451,11 +1544,14 @@ function openSceneViewer(token) {
         <button id="scene-flythrough" aria-pressed="false" title="Play bottom-up layer and component assembly fly-through">Fly-through</button>
         <button id="scene-flythrough-video" aria-pressed="false" title="Record offline bottom-up layer and component fly-through video">Fly-through Video</button>
         <output>Load…</output><button id="scene-hide" title="Press H to show the controls">Hide (H)</button>
+        <button id="scene-bom-btn" aria-pressed="false" title="Show board details and grouped BOM">BOM &amp; Details</button>
+        <button id="scene-to-2d" title="Smooth transition to 2D layout view">2D Layout</button>
         <button id="scene-close">Layers / X-ray</button>
         <button id="scene-stop">Stop</button>
       </div>
     </nav>`;
-  document.body.append(panel);
+)SCENE";
+        js += R"SCENE(  document.body.append(panel);
   const canvas=panel.querySelector('canvas'), nav=panel.querySelector('nav');
   const status=panel.querySelector('output'), select=panel.querySelector('#scene-mask');
   const stageSel=panel.querySelector('#scene-stage');
@@ -1465,13 +1561,30 @@ function openSceneViewer(token) {
   const videoBtn=panel.querySelector('#scene-video');
   const flyBtn=panel.querySelector('#scene-flythrough');
   const flyVideoBtn=panel.querySelector('#scene-flythrough-video');
+  const bomBtn=panel.querySelector('#scene-bom-btn');
+  const to2dBtn=panel.querySelector('#scene-to-2d');
+  const inspector=panel.querySelector('#scene-inspector');
+  const detailsGrid=panel.querySelector('#scene-details-grid');
+  const bomSearch=panel.querySelector('#scene-bom-search');
+  const bomCatsEl=panel.querySelector('#scene-bom-cats');
+  const bomListEl=panel.querySelector('#scene-bom-list');
   const projButtons=Array.from(nav.querySelectorAll('[data-proj],[data-view]'));
   const button=document.createElement('button');
   button.textContent='Preparing 3D…';
   button.disabled=true;
   document.getElementById('mode-toggle').append(button);
-  let scene, samples=0, pending=0, drag, saving=false, recording=null, flyPlay=null;
+  let scene, samples=0, pending=0, drag, saving=false, recording=null, flyPlay=null, handoff=null, loadedOnce=false;
+  let sceneBomCat='All';
+  const sceneExpanded=new Set();
+  panel.dataset.transition='idle';
+  function stopHandoff() {
+    if (handoff && handoff.raf) cancelAnimationFrame(handoff.raf);
+    handoff=null;
+    panel.style.opacity='';
+    panel.dataset.transition='idle';
+  }
   function failed(message) {
+    stopHandoff();
     stopFlythrough(true);
     stopVideo(true);
     panel.close();
@@ -1674,6 +1787,7 @@ function openSceneViewer(token) {
     scene.cam.parts=!scene.cam.parts;
     parts.setAttribute('aria-pressed',String(scene.cam.parts));
     ref.textContent='';
+    scene.setSelectedPart('');
     change();
   };
   gridBtn.onclick=()=>{
@@ -1687,11 +1801,11 @@ function openSceneViewer(token) {
     panel.close();
     document.getElementById('btn-stop').click();
   };
-  panel.onclose=()=>{ stopFlythrough(true); stopVideo(true); saving=false; save.disabled=false; };
+  panel.onclose=()=>{ stopHandoff(); stopFlythrough(true); stopVideo(true); saving=false; save.disabled=false; };
   let movingUntil=0;
   function paint() {
     pending=0;
-    if (!scene || !panel.open || recording || flyPlay) return;
+    if (!scene || !panel.open || recording || flyPlay || handoff) return;
     if (samples && !saving && (drag?.moved || performance.now()<movingUntil)) {
       if (!drag?.moved) pending=requestAnimationFrame(paint);
       return;
@@ -1708,11 +1822,223 @@ function openSceneViewer(token) {
   }
   function change() {
 )SCENE";
-        js += R"SCENE(    if (recording || flyPlay) return;
+        js += R"SCENE(    if (recording || flyPlay || handoff) return;
     status.value='0/96';
     samples=0;
     if (!pending) pending=requestAnimationFrame(paint);
   }
+  function renderSceneInspector() {
+    const bridge=window.__hrViewerBridge;
+    if (!bridge) return;
+    const d=bridge.getDetails();
+    detailsGrid.innerHTML='';
+    if (d) {
+      const cells=[
+        ['Dimensions', d.width_mm.toFixed(2)+' x '+d.height_mm.toFixed(2)+' mm'],
+        ['Copper layers', String(d.copper_layers)],
+        ['Thickness', d.thickness_mm!==null&&d.thickness_mm!==undefined ? d.thickness_mm.toFixed(2)+' mm' : 'Not specified'],
+        ['Footprints', String(d.footprint_count)]
+      ];
+      for (const [k,v] of cells) {
+        const el=document.createElement('div');
+        el.className='si-kv';
+        el.append(document.createTextNode(k));
+        const b=document.createElement('b');
+        b.textContent=v;
+        el.append(b);
+        detailsGrid.append(el);
+      }
+    }
+    const grouped=bridge.getGroupedBom(bomSearch.value);
+    const selRefs=bridge.getSelectedRefs();
+    bomCatsEl.innerHTML='';
+    for (const cat of ['All','ICs','Passives','Connectors','Other']) {
+      const cnt=cat==='All' ? grouped.totalParts : (grouped.counts[cat]||0);
+      const b=document.createElement('button');
+      b.type='button';
+      b.dataset.sceneBomCat=cat;
+      b.setAttribute('aria-pressed', String(sceneBomCat===cat));
+      b.textContent=cat+' ('+cnt+')';
+      b.onclick=()=>{ sceneBomCat=cat; renderSceneInspector(); };
+      bomCatsEl.append(b);
+    }
+    bomListEl.innerHTML='';
+    const cats=sceneBomCat==='All' ? ['ICs','Passives','Connectors','Other'] : [sceneBomCat];
+    for (const cat of cats) {
+      const groups=grouped.byCategory[cat]||[];
+      if (!groups.length) continue;
+      const gh=document.createElement('div');
+      gh.className='si-grp';
+      gh.textContent=cat+' ('+groups.reduce((s,g)=>s+g.qty,0)+')';
+      bomListEl.append(gh);
+      for (const g of groups) {
+        const row=document.createElement('div');
+        row.className='si-row';
+        const anySel=g.refs.some(r=>selRefs.has(r));
+        if (anySel) row.classList.add('selected');
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.className='si-row-btn';
+        btn.dataset.bomGroupKey=g.key;
+        const topRow=document.createElement('div');
+        topRow.className='si-row-top';
+        const refSpan=document.createElement('span');
+        refSpan.textContent=g.refs.length>1 ? (g.refs[0]+' +'+(g.refs.length-1)) : (g.refs[0]||'-');
+        const qtySpan=document.createElement('span');
+        qtySpan.textContent='Qty '+g.qty+(g.dnp?' · DNP':'');
+        topRow.append(refSpan, qtySpan);
+        const sub=document.createElement('div');
+        sub.className='si-row-sub';
+        sub.textContent=[g.value||'-', g.footprint||'-', g.mpn?('MPN: '+g.mpn):''].filter(Boolean).join(' · ');
+        btn.append(topRow, sub);
+        btn.onclick=()=>{
+          if (g.refs.length>1) {
+            if (sceneExpanded.has(g.key)) sceneExpanded.delete(g.key);
+            else sceneExpanded.add(g.key);
+          }
+          bridge.selectRefs(g.refs, 'scene-bom');
+          if (scene && g.refs.length) {
+            scene.focusPart(g.refs[0]);
+            ref.textContent=g.refs[0];
+            change();
+          }
+          renderSceneInspector();
+        };
+        row.append(btn);
+        if (g.refs.length>1) {
+          const refsBox=document.createElement('div');
+          refsBox.className='si-refs';
+          refsBox.hidden=!sceneExpanded.has(g.key);
+          for (const r of g.refs) {
+            const chip=document.createElement('button');
+            chip.type='button';
+            chip.className='si-ref-chip'+(selRefs.has(r)?' selected':'');
+            chip.dataset.bomRef=r;
+            chip.textContent=r;
+            chip.onclick=ev=>{
+              ev.stopPropagation();
+              bridge.selectRefs([r], 'scene-bom');
+              if (scene) {
+                scene.focusPart(r);
+                ref.textContent=r;
+                change();
+              }
+              renderSceneInspector();
+            };
+            refsBox.append(chip);
+          }
+          row.append(refsBox);
+        }
+        bomListEl.append(row);
+      }
+    }
+  }
+  function toggleInspector(force) {
+    const show=(force!==undefined) ? !!force : inspector.hidden;
+    inspector.hidden=!show;
+    bomBtn.setAttribute('aria-pressed', String(show));
+    if (show) renderSceneInspector();
+  }
+  bomBtn.onclick=()=>toggleInspector();
+  panel.querySelector('#scene-bom-close').onclick=()=>toggleInspector(false);
+  bomSearch.oninput=()=>renderSceneInspector();
+)SCENE";
+        js += R"SCENE(  function transitionTo2D(durationMs) {
+    if (!scene || !panel.open) {
+      if (window.__hrViewerBridge) window.__hrViewerBridge.show2D();
+      return Promise.resolve();
+    }
+    stopHandoff();
+    stopFlythrough(false);
+    stopVideo(true);
+    if (window.__hrViewerBridge) window.__hrViewerBridge.show2D();
+    const from={
+      yaw:scene.cam.yaw, pitch:scene.cam.pitch, distance:scene.cam.distance,
+      target:[...scene.cam.target], blur:scene.cam.blur
+    };
+    const goal=scene.getPlanPose();
+    scene.cam.proj='3-point'; scene.cam.mode='persp';
+    scene.cam.shear=[0,0]; scene.cam.lensShift=[0,0]; scene.cam.curve=0; scene.cam.lift=0;
+    const dur=Math.max(60, Number(durationMs)||420);
+    panel.dataset.transition='to-2d';
+    return new Promise(resolve=>{
+      const h={start:performance.now(), duration:dur, raf:0};
+      handoff=h;
+      function tick(now) {
+        if (handoff!==h || !panel.open) { resolve(); return; }
+        const raw=Math.min(1, (now-h.start)/h.duration);
+        const t=raw<.5 ? 4*raw*raw*raw : 1-Math.pow(-2*raw+2, 3)/2;
+        scene.cam.yaw=from.yaw+(goal.yaw-from.yaw)*t;
+        scene.cam.pitch=from.pitch+(goal.pitch-from.pitch)*t;
+        scene.cam.distance=from.distance+(goal.distance-from.distance)*t;
+        scene.cam.target=[
+          from.target[0]+(goal.target[0]-from.target[0])*t,
+          from.target[1]+(goal.target[1]-from.target[1])*t,
+          from.target[2]+(goal.target[2]-from.target[2])*t
+        ];
+        scene.cam.blur=from.blur*(1-t);
+        scene.render(0);
+        if (raw>.65) panel.style.opacity=String(Math.max(0, 1-(raw-.65)/.35));
+        if (raw>=1) {
+          handoff=null;
+          panel.style.opacity='';
+          panel.dataset.transition='idle';
+          panel.close();
+          if (window.__hrViewerBridge) window.__hrViewerBridge.afterTransitionTo2D();
+          resolve();
+          return;
+        }
+        h.raf=requestAnimationFrame(tick);
+      }
+      h.raf=requestAnimationFrame(tick);
+    });
+  }
+  function transitionTo3D(durationMs) {
+    if (!scene) return Promise.resolve();
+    stopHandoff();
+    nav.hidden=false;
+    if (!panel.open) panel.showModal();
+    resize();
+    const startPose=scene.getPlanPose();
+    const goal=scene.getHeroPose();
+    scene.cam.proj='3-point'; scene.cam.mode='persp';
+    scene.cam.shear=[0,0]; scene.cam.lensShift=[0,0]; scene.cam.curve=0; scene.cam.lift=0;
+    const dur=Math.max(60, Number(durationMs)||420);
+    panel.dataset.transition='to-3d';
+    panel.style.opacity='0';
+    return new Promise(resolve=>{
+      const h={start:performance.now(), duration:dur, raf:0};
+      handoff=h;
+      function tick(now) {
+        if (handoff!==h || !panel.open) { resolve(); return; }
+        const raw=Math.min(1, (now-h.start)/h.duration);
+        const t=raw<.5 ? 4*raw*raw*raw : 1-Math.pow(-2*raw+2, 3)/2;
+        scene.cam.yaw=startPose.yaw+(goal.yaw-startPose.yaw)*t;
+        scene.cam.pitch=startPose.pitch+(goal.pitch-startPose.pitch)*t;
+        scene.cam.distance=startPose.distance+(goal.distance-startPose.distance)*t;
+        scene.cam.target=[
+          startPose.target[0]+(goal.target[0]-startPose.target[0])*t,
+          startPose.target[1]+(goal.target[1]-startPose.target[1])*t,
+          startPose.target[2]+(goal.target[2]-startPose.target[2])*t
+        ];
+        scene.cam.blur=goal.blur*t;
+        panel.style.opacity=String(Math.min(1, raw/.35));
+        scene.render(0);
+        if (raw>=1) {
+          handoff=null;
+          panel.style.opacity='';
+          panel.dataset.transition='idle';
+          updateProjUi();
+          change();
+          resolve();
+          return;
+        }
+        h.raf=requestAnimationFrame(tick);
+      }
+      h.raf=requestAnimationFrame(tick);
+    });
+  }
+  to2dBtn.onclick=()=>{ transitionTo2D(); };
   function resize() {
     if (!panel.open) return;
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -1761,7 +2087,11 @@ function openSceneViewer(token) {
   canvas.onpointerup=e=>{
     if (!drag||drag.id!==e.pointerId) return;
     if (!drag.moved&&!drag.pan) {
-      ref.textContent=scene.render(0,[e.clientX/canvas.clientWidth,1-e.clientY/canvas.clientHeight]);
+      const picked=scene.render(0,[e.clientX/canvas.clientWidth,1-e.clientY/canvas.clientHeight]);
+      ref.textContent=picked;
+      scene.setSelectedPart(picked);
+      if (window.__hrViewerBridge) window.__hrViewerBridge.onScenePartPicked(picked);
+      if (!inspector.hidden) renderSceneInspector();
       change();
     }
     endDrag();
@@ -1800,9 +2130,37 @@ function openSceneViewer(token) {
   };
 
   button.onclick=()=>{
+    if (loadedOnce && scene && !panel.open) {
+      transitionTo3D();
+      return;
+    }
     nav.hidden=false;
     panel.showModal();
     resize();
+  };
+  window.__hrSceneBridge={
+    focusRefs(refs) {
+      if (!scene) return false;
+      const first=(refs && refs.length) ? refs[0] : '';
+      const info=first ? scene.focusPart(first) : scene.setSelectedPart('');
+      ref.textContent=first||'';
+      if (!inspector.hidden) renderSceneInspector();
+      if (panel.open) change();
+      return !!info.found;
+    },
+    clearSelection() {
+      if (!scene) return;
+      scene.setSelectedPart('');
+      ref.textContent='';
+      if (!inspector.hidden) renderSceneInspector();
+      if (panel.open) change();
+    },
+    transitionTo2D,
+    transitionTo3D,
+    toggleInspector,
+    refreshInspector() { if (!inspector.hidden) renderSceneInspector(); },
+    isOpen: () => panel.open,
+    getSelectedPart: () => scene ? scene.cam.selectedRef : '',
   };
   async function load() {
     try {
@@ -1814,6 +2172,7 @@ function openSceneViewer(token) {
       button.textContent='3D Scene';
       button.disabled=false;
       button.click();
+      loadedOnce=true;
       scene=createScene(canvas,bytes);
       panel.__scene=scene;
       const mask=scene.info.mask||'';

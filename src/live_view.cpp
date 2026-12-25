@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iomanip>
+#include <map>
 #include <random>
 #include <sstream>
 #include <utility>
@@ -417,7 +418,12 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
         scene_response_.reset();
         scene_pending_ = false;
         scene_error_.clear();
+        const Box ob = board.outline_bbox();
+        outline_width_mm_ = ob.empty() ? 0.0 : (ob.x1 - ob.x0) / 1000.0;
+        outline_height_mm_ = ob.empty() ? 0.0 : (ob.y1 - ob.y0) / 1000.0;
+        copper_layer_count_ = static_cast<int>(board.layers.size());
         static_json_ = build_static_json(board);
+        details_json_ = build_details_json(board, nullptr);
         history_.clear();
         logs_.clear();
         stop_token_ = generate_token();
@@ -506,6 +512,19 @@ void LiveViewServer::publish(const LiveSnapshot& snapshot) {
     }
 }
 
+void LiveViewServer::set_board_details(LiveBoardDetails details) {
+    std::lock_guard<std::mutex> lock(mu_);
+    Board stub;
+    stub.layers.resize(static_cast<std::size_t>(std::max(0, copper_layer_count_)));
+    if (outline_width_mm_ > 0.0 || outline_height_mm_ > 0.0) {
+        stub.boundaries.push_back({{0.0, 0.0},
+                                   {outline_width_mm_ * 1000.0, 0.0},
+                                   {outline_width_mm_ * 1000.0, outline_height_mm_ * 1000.0},
+                                   {0.0, outline_height_mm_ * 1000.0}});
+    }
+    details_json_ = build_details_json(stub, &details);
+}
+
 void LiveViewServer::prepare_scene() {
     std::lock_guard<std::mutex> lock(mu_);
     scene_pending_ = true;
@@ -543,6 +562,12 @@ std::string LiveViewServer::state_json() const {
         o << static_json_ << ',';
     } else {
         o << "\"board\":{\"name\":\"\",\"bbox\":[0,0,0,0],\"outline\":[]},\"layers\":[],\"nets\":[],\"pads\":[],";
+    }
+    if (!details_json_.empty()) {
+        o << details_json_ << ',';
+    } else {
+        o << "\"details\":{\"width_mm\":0,\"height_mm\":0,\"copper_layers\":0,\"thickness_mm\":null,"
+             "\"footprint_count\":0},\"parts\":[],";
     }
     if (!dynamic_json_.empty()) {
         o << dynamic_json_ << ',';
@@ -715,6 +740,109 @@ std::string LiveViewServer::build_static_json(const Board& board) {
             first_shape = false;
             o << tmp.str();
         }
+        o << "]}";
+    }
+    o << ']';
+    return o.str();
+}
+
+std::string LiveViewServer::build_details_json(const Board& board, const LiveBoardDetails* details) {
+    std::ostringstream o;
+    const Box ob = board.outline_bbox();
+    const double w_mm = ob.empty() ? 0.0 : (ob.x1 - ob.x0) / 1000.0;
+    const double h_mm = ob.empty() ? 0.0 : (ob.y1 - ob.y0) / 1000.0;
+
+    std::vector<LivePartInfo> fallback_parts;
+    const std::vector<LivePartInfo>* parts_ptr = nullptr;
+    int fp_count = 0;
+    if (details != nullptr) {
+        parts_ptr = &details->parts;
+        fp_count = details->footprint_count;
+    } else {
+        std::map<std::string, LivePartInfo> by_ref;
+        for (const auto& pad : board.pads) {
+            if (pad.ref.empty()) continue;
+            auto it = by_ref.find(pad.ref);
+            Box pb;
+            for (const auto& cs : pad.copper) pb.add(cs.shape.bbox());
+            if (pb.empty()) {
+                pb.add(Vec2{pad.pos.x - 300.0, pad.pos.y - 300.0});
+                pb.add(Vec2{pad.pos.x + 300.0, pad.pos.y + 300.0});
+            }
+            if (it == by_ref.end()) {
+                LivePartInfo info;
+                info.ref = pad.ref;
+                info.layer = board.layers.empty() ? "F.Cu" : board.layers[0].name;
+                info.x = pad.pos.x;
+                info.y = pad.pos.y;
+                info.x0 = pb.x0;
+                info.y0 = pb.y0;
+                info.x1 = pb.x1;
+                info.y1 = pb.y1;
+                by_ref.emplace(pad.ref, std::move(info));
+            } else {
+                it->second.x0 = std::min(it->second.x0, pb.x0);
+                it->second.y0 = std::min(it->second.y0, pb.y0);
+                it->second.x1 = std::max(it->second.x1, pb.x1);
+                it->second.y1 = std::max(it->second.y1, pb.y1);
+                it->second.x = 0.5 * (it->second.x0 + it->second.x1);
+                it->second.y = 0.5 * (it->second.y0 + it->second.y1);
+            }
+        }
+        fallback_parts.reserve(by_ref.size());
+        for (auto& kv : by_ref) fallback_parts.push_back(std::move(kv.second));
+        parts_ptr = &fallback_parts;
+        fp_count = static_cast<int>(fallback_parts.size());
+    }
+
+    auto write_mm = [](std::ostringstream& out, double v) {
+        if (!std::isfinite(v)) {
+            out << "0";
+            return;
+        }
+        const double rounded = std::round(v * 1000.0) / 1000.0;
+        out << std::fixed << std::setprecision(3) << rounded;
+    };
+
+    o << "\"details\":{\"width_mm\":";
+    write_mm(o, w_mm);
+    o << ",\"height_mm\":";
+    write_mm(o, h_mm);
+    o << ",\"copper_layers\":" << board.layers.size() << ",\"thickness_mm\":";
+    if (details != nullptr && details->has_thickness && std::isfinite(details->thickness_mm) &&
+        details->thickness_mm > 0.0) {
+        write_mm(o, details->thickness_mm);
+    } else {
+        o << "null";
+    }
+    o << ",\"footprint_count\":" << fp_count << "},\"parts\":[";
+
+    for (std::size_t i = 0; i < parts_ptr->size(); ++i) {
+        if (i) o << ',';
+        const auto& p = (*parts_ptr)[i];
+        o << "{\"ref\":";
+        write_json_str(o, p.ref);
+        o << ",\"value\":";
+        write_json_str(o, p.value);
+        o << ",\"footprint\":";
+        write_json_str(o, p.footprint);
+        o << ",\"mpn\":";
+        write_json_str(o, p.mpn);
+        o << ",\"layer\":";
+        write_json_str(o, p.layer);
+        o << ",\"dnp\":" << (p.dnp ? "true" : "false")
+          << ",\"exclude_from_bom\":" << (p.exclude_from_bom ? "true" : "false") << ",\"x\":";
+        write_num(o, p.x);
+        o << ",\"y\":";
+        write_num(o, p.y);
+        o << ",\"box\":[";
+        write_num(o, p.x0);
+        o << ',';
+        write_num(o, p.y0);
+        o << ',';
+        write_num(o, p.x1);
+        o << ',';
+        write_num(o, p.y1);
         o << "]}";
     }
     o << ']';
@@ -1097,12 +1225,13 @@ void LiveViewServer::serve_loop() {
 std::string LiveViewServer::index_html(const std::string& stop_token, bool scene) {
     // Split into chunks well under MSVC's 16,380-byte single string literal limit (C2026).
     std::string html;
-    html.reserve(46000);
+    html.reserve(68000);
     html += R"HR_HTML(<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
 <title>HyperRoute Live Viewer</title>
 <style>
 :root{--bg:#111419;--panel:#181d25;--border:#293140;--text:#e6ecf5;--muted:#8d99ae;--accent:#4a9eff;--danger:#e05555;--ok:#3ec97a;--warn:#f5b841;}
@@ -1141,7 +1270,38 @@ main{flex:1;display:flex;min-height:0;}
 #bar3d label{display:flex;align-items:center;gap:5px;color:var(--muted);}
 #bar3d input[type=range]{width:82px;accent-color:var(--accent);}
 #coords{position:absolute;left:10px;bottom:8px;background:rgba(17,20,25,.82);padding:3px 8px;border-radius:4px;font:11px ui-monospace,Consolas,monospace;color:var(--muted);pointer-events:none;}
-aside{width:310px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+aside{width:340px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+.aside-tabs{display:flex;border-bottom:1px solid var(--border);background:#121721;}
+.aside-tabs button{flex:1;border:none;border-radius:0;background:transparent;padding:7px 10px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;}
+.aside-tabs button.active{color:var(--text);border-bottom-color:var(--accent);background:#181d25;}
+.aside-pane{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
+.aside-pane[hidden]{display:none;}
+.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.detail-kv{background:#10141b;border:1px solid var(--border);border-radius:5px;padding:5px 7px;font-size:11px;color:var(--muted);}
+.detail-kv b{display:block;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;}
+.bom-bar{padding:8px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;}
+.bom-bar input{width:100%;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
+.bom-cats{display:flex;flex-wrap:wrap;gap:4px;}
+.bom-cats button{padding:2px 7px;font-size:11px;border-radius:999px;background:#10141b;color:var(--muted);}
+.bom-cats button[aria-pressed=true]{background:#243854;border-color:var(--accent);color:var(--text);}
+.bom-sel-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--muted);}
+.bom-sel-bar button{padding:2px 7px;font-size:11px;}
+.bom-scroll{flex:1;overflow:auto;padding:6px 8px;}
+.bom-cat-head{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin:7px 2px 4px;}
+.bom-cat-head:first-child{margin-top:0;}
+.bom-table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:6px;}
+.bom-table th{text-align:left;color:var(--muted);font-weight:600;padding:3px 4px;border-bottom:1px solid var(--border);}
+.bom-table td{padding:4px 4px;border-bottom:1px solid #202735;vertical-align:top;word-break:break-word;}
+.bom-row{cursor:pointer;}
+.bom-row:hover{background:#202736;}
+.bom-row.selected{background:#342a14;}
+.bom-ref-btn{background:none;border:none;color:var(--accent);padding:0;font:600 11px ui-monospace,Consolas,monospace;cursor:pointer;text-align:left;}
+.bom-dnp{display:inline-block;padding:0 4px;border-radius:3px;background:#3e2024;color:#ffd6d9;font-size:10px;font-weight:700;}
+.bom-expand-row td{padding:4px 4px 6px;background:#10141b;}
+.bom-expand-row[hidden]{display:none;}
+.bom-chip-list{display:flex;flex-wrap:wrap;gap:4px;}
+.bom-chip{padding:1px 6px;font-size:10.5px;border-radius:4px;background:#1d2534;color:var(--text);border:1px solid var(--border);}
+.bom-chip.selected{background:#5c4514;border-color:var(--warn);color:#fff;}
 section{padding:10px 12px;border-bottom:1px solid var(--border);}
 section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:7px;}
 .layer-list{display:flex;flex-wrap:wrap;gap:6px 10px;}
@@ -1227,33 +1387,59 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     <div id="coords">x: 0.00 mm, y: 0.00 mm</div>
   </div>
   <aside>
-    <section>
-      <h3>Layers &amp; Overlays</h3>
-      <div id="layers" class="layer-list"></div>
-    </section>
-    <section>
-      <h3>Net Highlight</h3>
-      <div class="search-row">
-        <input id="net-search" type="text" placeholder="Filter net name...">
-        <button id="btn-clear-net" type="button">Clear</button>
+    <div class="aside-tabs" role="tablist" aria-label="Inspector panels">
+      <button id="tab-inspector" class="active" role="tab" aria-selected="true" type="button">Inspector</button>
+      <button id="tab-bom" role="tab" aria-selected="false" type="button">BOM</button>
+    </div>
+    <div id="pane-inspector" class="aside-pane">
+      <section id="board-details" aria-label="Board details">
+        <h3>Board Details</h3>
+        <div class="details-grid">
+          <div class="detail-kv">Dimensions<b id="bd-size">—</b></div>
+          <div class="detail-kv">Copper layers<b id="bd-layers">—</b></div>
+          <div class="detail-kv">Thickness<b id="bd-thick">—</b></div>
+          <div class="detail-kv">Footprints<b id="bd-fps">—</b></div>
+        </div>
+      </section>
+      <section>
+        <h3>Layers &amp; Overlays</h3>
+        <div id="layers" class="layer-list"></div>
+      </section>
+      <section>
+        <h3>Net Highlight</h3>
+        <div class="search-row">
+          <input id="net-search" type="text" placeholder="Filter net name...">
+          <button id="btn-clear-net" type="button">Clear</button>
+        </div>
+        <select id="netSelect" class="net-select" aria-label="Select net to highlight">
+          <option value="">All nets (none)</option>
+        </select>
+        <div id="net-info"></div>
+      </section>
+      <section>
+        <h3>Pass Progress</h3>
+        <canvas id="chart" width="286" height="110"></canvas>
+        <div class="chart-legend">
+          <span><span class="swatch" style="background:#f5b841"></span> Unrouted</span>
+          <span><span class="swatch" style="background:#e05555"></span> Conflicts</span>
+        </div>
+      </section>
+      <section class="log-section">
+        <h3>Live Log</h3>
+        <div id="logs"></div>
+      </section>
+    </div>
+    <div id="pane-bom" class="aside-pane" hidden>
+      <div class="bom-bar">
+        <input id="bom-search" type="text" placeholder="Filter Ref, Value, Footprint, MPN...">
+        <div id="bom-cats" class="bom-cats"></div>
+        <div class="bom-sel-bar">
+          <span id="bom-sel-info">Click a part to highlight in 2D and 3D.</span>
+          <button id="btn-clear-bom" type="button">Clear</button>
+        </div>
       </div>
-      <select id="netSelect" class="net-select" aria-label="Select net to highlight">
-        <option value="">All nets (none)</option>
-      </select>
-      <div id="net-info"></div>
-    </section>
-    <section>
-      <h3>Pass Progress</h3>
-      <canvas id="chart" width="286" height="110"></canvas>
-      <div class="chart-legend">
-        <span><span class="swatch" style="background:#f5b841"></span> Unrouted</span>
-        <span><span class="swatch" style="background:#e05555"></span> Conflicts</span>
-      </div>
-    </section>
-    <section class="log-section">
-      <h3>Live Log</h3>
-      <div id="logs"></div>
-    </section>
+      <div id="bom-scroll" class="bom-scroll"></div>
+    </div>
   </aside>
 </main>
 <script>
@@ -1293,12 +1479,28 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   let showPads = true, showVias = true, showAirlines = true;
   let layersBuilt = false;
   let netsPopulatedKey = '';
+  let bomBuiltKey = '';
+  let bomCategory = 'All';
+  let selectedRefs = new Set();
+  const expandedBomGroups = new Set();
   let fitted = false;
   let viewMode = '2d';
   let cam = { cx: 0, cy: 0, scale: 0.05 };
   let dragging = false, dragX = 0, dragY = 0;
   let pollTimer = null;
   let pollSeq = 0, appliedSeq = 0;
+  const tabInspector = document.getElementById('tab-inspector');
+  const tabBom = document.getElementById('tab-bom');
+  const paneInspector = document.getElementById('pane-inspector');
+  const paneBom = document.getElementById('pane-bom');
+  const bomSearch = document.getElementById('bom-search');
+  const bomCatsEl = document.getElementById('bom-cats');
+  const bomScroll = document.getElementById('bom-scroll');
+  const bomSelInfo = document.getElementById('bom-sel-info');
+  const bdSize = document.getElementById('bd-size');
+  const bdLayers = document.getElementById('bd-layers');
+  const bdThick = document.getElementById('bd-thick');
+  const bdFps = document.getElementById('bd-fps');
 
   const r3d = (typeof window.__createHR3D === 'function')
     ? window.__createHR3D({
@@ -1328,7 +1530,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
 
   function sync3D(force) {
     if (viewMode === '3d' && r3d && state) {
-      r3d.syncState(state, { layerVis, showPads, showVias, showAirlines, hi: matchedNets() }, !!force);
+      r3d.syncState(state, { layerVis, showPads, showVias, showAirlines, hi: matchedNets(), selRefs: selectedRefs }, !!force);
     }
   }
 
@@ -1337,8 +1539,13 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     else renderBoard();
   }
 
-  function setViewMode(mode) {
+  function setViewMode(mode, smoothTransition) {
     if (mode === '3d' && !r3d) return;
+    if (smoothTransition && viewMode === '3d' && mode === '2d' && r3d) {
+      r3d.animateTransition(true, () => setViewMode('2d', false));
+      return;
+    }
+    const was2d = (viewMode === '2d');
     viewMode = mode;
     const is3d = (mode === '3d');
     btnMode2d.classList.toggle('active', !is3d);
@@ -1351,6 +1558,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       if (r3d) {
         r3d.setActive(true);
         sync3D(true);
+        if (smoothTransition && was2d) r3d.animateTransition(false);
       }
     } else {
       if (r3d) r3d.setActive(false);
@@ -1581,14 +1789,16 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
 
     if (showPads) {
       const rimW = cam.scale > 0.03 ? Math.max(0.5, Math.min(1.1, 18 * cam.scale)) : 0;
+      const hasSelRef = selectedRefs.size > 0;
       for (const p of state.pads) {
-        const match = !hi || hi.has(p.net);
-        const fillCol = match ? (hi ? '#ffd166' : '#c9a64c') : 'rgba(120,115,95,0.22)';
-        const rimCol = match ? (hi ? '#ffe699' : '#e3c36b') : '';
+        const refHit = hasSelRef && p.ref && selectedRefs.has(p.ref);
+        const match = (!hi || hi.has(p.net)) && (!hasSelRef || refHit);
+        const fillCol = refHit ? '#ffbe3b' : (match ? (hi ? '#ffd166' : '#c9a64c') : 'rgba(120,115,95,0.22)');
+        const rimCol = refHit ? '#fff3c4' : (match ? (hi ? '#ffe699' : '#e3c36b') : '');
         if (p.shapes && p.shapes.length) {
           for (const sh of p.shapes) {
             if (sh.l < 0 ? !anyLayerVis : layerVis[sh.l] === false) continue;
-            drawShape2D(sh, fillCol, sh.k === 'poly' ? rimCol : '', sh.k === 'poly' ? rimW : 0);
+            drawShape2D(sh, fillCol, (sh.k === 'poly' || refHit) ? rimCol : '', (sh.k === 'poly' || refHit) ? Math.max(rimW, refHit ? 1.4 : 0) : 0);
           }
         } else {
           const vis = !p.layers.length || p.layers.some(li => layerVis[li] !== false);
@@ -1665,8 +1875,271 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       }
       ctx.setLineDash([]);
     }
+    if (selectedRefs.size > 0 && state.parts) {
+      for (const pt of state.parts) {
+        if (!selectedRefs.has(pt.ref) || !pt.box || pt.box.length < 4) continue;
+        const [sx0, sy0] = toScreen(pt.box[0], pt.box[3]);
+        const [sx1, sy1] = toScreen(pt.box[2], pt.box[1]);
+        const rx = Math.min(sx0, sx1) - 5;
+        const ry = Math.min(sy0, sy1) - 5;
+        const rw = Math.max(10, Math.abs(sx1 - sx0) + 10);
+        const rh = Math.max(10, Math.abs(sy1 - sy0) + 10);
+        ctx.fillStyle = 'rgba(245,184,65,0.16)';
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeStyle = '#f5b841';
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.fillStyle = '#ffe599';
+        ctx.font = '700 11px ui-monospace,Consolas,monospace';
+        ctx.fillText(pt.ref, rx + 2, ry - 4);
+      }
+    }
     ctx.restore();
   }
+)HR_HTML";
+
+    html += R"HR_HTML(
+  function classifyRef(ref) {
+    const m = /^([A-Za-z]+)/.exec((ref || '').trim());
+    const p = m ? m[1].toUpperCase() : '';
+    if (['U','IC','Q','D','CR','LED','Y','X','OSC','VR','REG','MCU','FPGA','T','TR'].includes(p)) return 'ICs';
+    if (['R','RN','RP','RV','C','CP','L','FB','F','FL','RT','TH'].includes(p)) return 'Passives';
+    if (['J','P','CN','CON','USB','HDMI','RJ','XLR'].includes(p)) return 'Connectors';
+    return 'Other';
+  }
+
+  function refSortCmp(a, b) {
+    const ma = /^([A-Za-z]+)(\d+)(.*)$/.exec(a || '');
+    const mb = /^([A-Za-z]+)(\d+)(.*)$/.exec(b || '');
+    if (ma && mb) {
+      if (ma[1] !== mb[1]) return ma[1].localeCompare(mb[1]);
+      const na = Number(ma[2]), nb = Number(mb[2]);
+      if (na !== nb) return na - nb;
+      return ma[3].localeCompare(mb[3]);
+    }
+    return (a || '').localeCompare(b || '');
+  }
+
+  function shortFootprint(fp) {
+    if (!fp) return '';
+    const idx = fp.indexOf(':');
+    return idx >= 0 ? fp.slice(idx + 1) : fp;
+  }
+
+  function buildGroupedBom(query) {
+    const parts = (state && state.parts) ? state.parts : [];
+    const q = (query || '').trim().toLowerCase();
+    const groupsMap = new Map();
+    const counts = { ICs: 0, Passives: 0, Connectors: 0, Other: 0 };
+    let totalParts = 0;
+    for (const p of parts) {
+      const cat = classifyRef(p.ref);
+      if (q) {
+        const hay = [p.ref, p.value, p.footprint, p.mpn, p.dnp ? 'dnp' : ''].join(' ').toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      counts[cat] = (counts[cat] || 0) + 1;
+      totalParts++;
+      const key = [cat, p.value || '', p.footprint || '', p.mpn || '', p.dnp ? '1' : '0'].join('\x1f');
+      let g = groupsMap.get(key);
+      if (!g) {
+        g = { key, cat, value: p.value || '', footprint: shortFootprint(p.footprint), fullFootprint: p.footprint || '',
+              mpn: p.mpn || '', dnp: !!p.dnp, refs: [], qty: 0 };
+        groupsMap.set(key, g);
+      }
+      if (p.ref) g.refs.push(p.ref);
+      g.qty++;
+    }
+    const byCategory = { ICs: [], Passives: [], Connectors: [], Other: [] };
+    for (const g of groupsMap.values()) {
+      g.refs.sort(refSortCmp);
+      byCategory[g.cat].push(g);
+    }
+    for (const cat of Object.keys(byCategory)) {
+      byCategory[cat].sort((a, b) => refSortCmp(a.refs[0] || '', b.refs[0] || ''));
+    }
+    return { totalParts, counts, byCategory };
+  }
+
+  function focusRefs2D(refs) {
+    if (!state || !state.parts || !refs.length) return;
+    const set = new Set(refs);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of state.parts) {
+      if (!set.has(p.ref) || !p.box || p.box.length < 4) continue;
+      x0 = Math.min(x0, p.box[0]); y0 = Math.min(y0, p.box[1]);
+      x1 = Math.max(x1, p.box[2]); y1 = Math.max(y1, p.box[3]);
+    }
+    if (!isFinite(x0)) return;
+    const w = boardCanvas.clientWidth || 800;
+    const h = boardCanvas.clientHeight || 600;
+    const pad = Math.max(3000, 0.45 * Math.max(x1 - x0, y1 - y0));
+    const bw = Math.max(4000, (x1 - x0) + 2 * pad);
+    const bh = Math.max(4000, (y1 - y0) + 2 * pad);
+    cam.cx = 0.5 * (x0 + x1);
+    cam.cy = 0.5 * (y0 + y1);
+    cam.scale = Math.min(20, 0.82 * Math.min(w / bw, h / bh));
+    fitted = true;
+    if (viewMode === '3d' && r3d) r3d.focusWorldBox(state, x0, y0, x1, y1);
+  }
+
+  function selectRefs(refs, source) {
+    selectedRefs = new Set((refs || []).filter(Boolean));
+    if (selectedRefs.size > 0) {
+      const list = Array.from(selectedRefs);
+      bomSelInfo.textContent = 'Selected (' + list.length + '): ' + list.slice(0, 6).join(', ') + (list.length > 6 ? '...' : '');
+      focusRefs2D(list);
+      if (source !== 'scene' && source !== 'scene-bom' && window.__hrSceneBridge) {
+        window.__hrSceneBridge.focusRefs(list);
+      }
+    } else {
+      bomSelInfo.textContent = 'Click a part to highlight in 2D and 3D.';
+      if (source !== 'scene' && source !== 'scene-bom' && window.__hrSceneBridge) {
+        window.__hrSceneBridge.clearSelection();
+      }
+    }
+    renderBomPanel();
+    renderActiveView(true);
+    if (window.__hrSceneBridge) window.__hrSceneBridge.refreshInspector();
+  }
+
+  function updateBoardDetails() {
+    if (!state || !state.details) return;
+    const d = state.details;
+    bdSize.textContent = d.width_mm.toFixed(2) + ' x ' + d.height_mm.toFixed(2) + ' mm';
+    bdLayers.textContent = String(d.copper_layers);
+    bdThick.textContent = (d.thickness_mm !== null && d.thickness_mm !== undefined) ? (d.thickness_mm.toFixed(2) + ' mm') : 'Not specified';
+    bdFps.textContent = String(d.footprint_count);
+  }
+
+  function renderBomPanel() {
+    if (!state) return;
+    const grouped = buildGroupedBom(bomSearch.value);
+    bomCatsEl.innerHTML = '';
+    for (const cat of ['All', 'ICs', 'Passives', 'Connectors', 'Other']) {
+      const cnt = cat === 'All' ? grouped.totalParts : (grouped.counts[cat] || 0);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.bomCat = cat;
+      b.setAttribute('aria-pressed', String(bomCategory === cat));
+      b.textContent = cat + ' (' + cnt + ')';
+      b.onclick = () => { bomCategory = cat; renderBomPanel(); };
+      bomCatsEl.appendChild(b);
+    }
+    bomScroll.innerHTML = '';
+    const cats = bomCategory === 'All' ? ['ICs', 'Passives', 'Connectors', 'Other'] : [bomCategory];
+    let anyRow = false;
+    for (const cat of cats) {
+      const groups = grouped.byCategory[cat] || [];
+      if (!groups.length) continue;
+      anyRow = true;
+      const hd = document.createElement('div');
+      hd.className = 'bom-cat-head';
+      hd.textContent = cat + ' (' + groups.reduce((s, g) => s + g.qty, 0) + ')';
+      bomScroll.appendChild(hd);
+      const tbl = document.createElement('table');
+      tbl.className = 'bom-table';
+      tbl.dataset.bomGroupCat = cat;
+      tbl.innerHTML = '<thead><tr><th>Ref</th><th>Qty</th><th>Value</th><th>Footprint</th><th>MPN</th><th>DNP</th></tr></thead>';
+      const tb = document.createElement('tbody');
+      for (const g of groups) {
+        const tr = document.createElement('tr');
+        tr.className = 'bom-row' + (g.refs.some(r => selectedRefs.has(r)) ? ' selected' : '');
+        tr.dataset.bomKey = g.key;
+        const tdRef = document.createElement('td');
+        const rbtn = document.createElement('button');
+        rbtn.type = 'button';
+        rbtn.className = 'bom-ref-btn';
+        const isExp = expandedBomGroups.has(g.key);
+        rbtn.textContent = g.refs.length > 1 ? ((isExp ? '▾ ' : '▸ ') + g.refs[0] + ' +' + (g.refs.length - 1)) : (g.refs[0] || '—');
+        tdRef.appendChild(rbtn);
+        const tdQty = document.createElement('td'); tdQty.textContent = String(g.qty);
+        const tdVal = document.createElement('td'); tdVal.textContent = g.value || '—';
+        const tdFp = document.createElement('td'); tdFp.textContent = g.footprint || '—'; tdFp.title = g.fullFootprint;
+        const tdMpn = document.createElement('td'); tdMpn.textContent = g.mpn || '—';
+        const tdDnp = document.createElement('td');
+        if (g.dnp) {
+          const sp = document.createElement('span'); sp.className = 'bom-dnp'; sp.textContent = 'DNP'; tdDnp.appendChild(sp);
+        } else tdDnp.textContent = '—';
+        tr.append(tdRef, tdQty, tdVal, tdFp, tdMpn, tdDnp);
+        tr.onclick = () => {
+          if (g.refs.length > 1) {
+            if (expandedBomGroups.has(g.key)) expandedBomGroups.delete(g.key);
+            else expandedBomGroups.add(g.key);
+          }
+          selectRefs(g.refs, 'bom');
+        };
+        tb.appendChild(tr);
+        if (g.refs.length > 1) {
+          const exTr = document.createElement('tr');
+          exTr.className = 'bom-expand-row';
+          exTr.hidden = !isExp;
+          const exTd = document.createElement('td');
+          exTd.colSpan = 6;
+          const chips = document.createElement('div');
+          chips.className = 'bom-chip-list';
+          for (const r of g.refs) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'bom-chip' + (selectedRefs.has(r) ? ' selected' : '');
+            chip.dataset.bomRef = r;
+            chip.textContent = r;
+            chip.onclick = ev => { ev.stopPropagation(); selectRefs([r], 'bom'); };
+            chips.appendChild(chip);
+          }
+          exTd.appendChild(chips);
+          exTr.appendChild(exTd);
+          tb.appendChild(exTr);
+        }
+      }
+      tbl.appendChild(tb);
+      bomScroll.appendChild(tbl);
+    }
+    if (!anyRow) {
+      const msg = document.createElement('div');
+      msg.style.padding = '12px 4px';
+      msg.style.color = '#8d99ae';
+      msg.textContent = 'No matching parts.';
+      bomScroll.appendChild(msg);
+    }
+  }
+
+  function setAsideTab(tab) {
+    const isBom = (tab === 'bom');
+    tabInspector.classList.toggle('active', !isBom);
+    tabBom.classList.toggle('active', isBom);
+    tabInspector.setAttribute('aria-selected', String(!isBom));
+    tabBom.setAttribute('aria-selected', String(isBom));
+    paneInspector.hidden = isBom;
+    paneBom.hidden = !isBom;
+    if (isBom) renderBomPanel();
+  }
+  tabInspector.onclick = () => setAsideTab('inspector');
+  tabBom.onclick = () => setAsideTab('bom');
+  bomSearch.oninput = () => renderBomPanel();
+  document.getElementById('btn-clear-bom').onclick = () => selectRefs([], 'bom');
+
+  window.__hrViewerBridge = {
+    getDetails: () => state ? state.details : null,
+    getGroupedBom: q => buildGroupedBom(q),
+    getSelectedRefs: () => selectedRefs,
+    selectRefs: (refs, src) => selectRefs(refs, src),
+    onScenePartPicked: refName => selectRefs(refName ? [refName] : [], 'scene'),
+    show2D: () => {
+      if (viewMode !== '2d') setViewMode('2d', false);
+      if (selectedRefs.size > 0) focusRefs2D(Array.from(selectedRefs));
+      else fitView();
+      renderBoard();
+    },
+    afterTransitionTo2D: () => {
+      resize();
+      if (selectedRefs.size > 0) focusRefs2D(Array.from(selectedRefs));
+      else fitView();
+      renderBoard();
+    },
+    setAsideTab,
+    getViewMode: () => viewMode,
+  };
 )HR_HTML";
 
     html += R"HR_HTML(
@@ -1707,6 +2180,13 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     if (!state) return;
     buildLayerControls();
     populateNetDropdown(false);
+    updateBoardDetails();
+    const bKey = String((state.parts || []).length) + '|' + (state.details ? state.details.footprint_count : 0);
+    if (bKey !== bomBuiltKey) {
+      bomBuiltKey = bKey;
+      renderBomPanel();
+      if (window.__hrSceneBridge) window.__hrSceneBridge.refreshInspector();
+    }
     const label = state.phase + (state.pass > 0 ? (' pass ' + state.pass) : '') + (state.stopped ? ' (stopped)' : '');
     stageEl.textContent = label;
     stageEl.className = 'badge' + (state.done ? ' done' : '') + (state.stopped ? ' stopped' : '');
@@ -1752,8 +2232,8 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     try { await fetch('/api/stop', { method: 'POST', headers: { 'X-HyperRoute-Token': STOP_TOKEN } }); } catch (_) {}
     poll();
   };
-  btnMode2d.onclick = () => setViewMode('2d');
-  btnMode3d.onclick = () => setViewMode('3d');
+  btnMode2d.onclick = () => setViewMode('2d', true);
+  btnMode3d.onclick = () => setViewMode('3d', true);
   const proj3dBtns = Array.from(bar3d.querySelectorAll('[data-proj3d]'));
   function set3dProj(id) {
     if (!r3d) return;

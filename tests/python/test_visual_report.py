@@ -1004,5 +1004,212 @@ class VisualReportLiveKiCadTests(unittest.TestCase):
                 self.assertIn('data-highlight-ring="true"', html_text)
 
 
+class InteractiveDiffTests(unittest.TestCase):
+    def test_default_diff_remains_zero_script_and_interactive_requires_before(self):
+        with tempfile.TemporaryDirectory(prefix="hr_idiff_static_") as d:
+            pcb = os.path.join(d, "b.kicad_pcb")
+            out = os.path.join(d, "static.html")
+            with open(pcb, "w", encoding="utf-8") as f:
+                f.write(_comparison_board())
+            vr.generate_visual_report(pcb, out, before_path=pcb)
+            with open(out, encoding="utf-8") as f:
+                static_html = f.read()
+            self.assertNotIn("<script", static_html.lower())
+            self.assertNotIn("panel-interactive-diff", static_html)
+
+            err = io.StringIO()
+            with mock.patch("sys.stderr", err):
+                rc = vr.main(["--pcb", pcb, "--out", out, "--interactive-diff"])
+            self.assertEqual(rc, 2)
+            self.assertIn("--interactive-diff requires --before", err.getvalue())
+
+    def test_interactive_diff_all_item321_single_change_boards_and_determinism(self):
+        base = _comparison_board()
+        track = '(segment (start 1 1) (end 5 1) (width 0.2) (layer "F.Cu") (net 1))'
+        split = track.replace("end 5", "end 3") + track.replace("start 1", "start 3")
+        # All 18 Item 321 single-change boards plus UUID-only and reversed-arc boards.
+        cases = [
+            (track, split, "Routing", "tracks"),
+            ("(start 1 1) (end 5 1)", "(start 5 1) (end 1 1)", None, None),
+            ("width 0.2", "width 0.200001", "Routing", "tracks"),
+            ("at 5 1", "at 5.1 1", "Routing", "vias"),
+            ('layers "F.Cu" "B.Cu") (net 1', 'layers "F.Cu" "In1.Cu") (net 1', "Routing", "vias"),
+            ("mid 2 6", "mid 2 6.000001", "Routing", "arcs"),
+            ("(xy 17 9)", "(xy 16 9) (xy 17 10)", "Routing", "fills"),
+            ("xy 18 18", "xy 18 17.999999", "Routing", "zones"),
+            ("clearance 0.3", "clearance 0.31", "Routing", "zone_settings"),
+            ('(net 1 "A")\n          (uuid', '(net 2 "GND")\n          (uuid', "Routing", "pad_nets"),
+            ("size 1 1", "size 1 1.1", "Parts", "pad"),
+            ("at 2 0", "at 2.1 0", "Parts", "pad"),
+            ("(setup", '(gr_line (start 1 2) (end 3 2) (layer "F.Cu")) (setup', "Other", "graphics"),
+            ("end 0 1", "end 0 1.1", "Parts", "footprint"),
+            ("xy 20 20", "xy 19 20", "Board", "outline"),
+            ("thickness 0.21", "thickness 0.22", "Board", "stackup"),
+            ("clearance 0.05", "clearance 0.06", "Other", "setup"),
+            ("at 4 4", "at 5 4", "Parts", "moved"),
+            ("00000000-", "11111111-", None, None),
+            ("(start 1 5) (mid 2 6) (end 3 5)", "(start 3 5) (mid 2 6) (end 1 5)", None, None),
+        ]
+        with tempfile.TemporaryDirectory(prefix="hr_idiff_321_") as d:
+            before = os.path.join(d, "before.kicad_pcb")
+            after = os.path.join(d, "after.kicad_pcb")
+            out1 = os.path.join(d, "out1.html")
+            out2 = os.path.join(d, "out2.html")
+            sum1 = os.path.join(d, "sum1.json")
+            with open(before, "w", encoding="utf-8") as f:
+                f.write(base)
+            for old, new, exp_cat, exp_type in cases:
+                with self.subTest(change=new):
+                    with open(after, "w", encoding="utf-8") as f:
+                        f.write(base.replace(old, new))
+                    s1 = vr.generate_visual_report(
+                        after, out1, before_path=before, interactive_diff=True, json_summary_path=sum1
+                    )
+                    vr.generate_visual_report(after, out2, before_path=before, interactive_diff=True)
+                    with open(out1, "rb") as f1, open(out2, "rb") as f2:
+                        b1, b2 = f1.read(), f2.read()
+                    self.assertEqual(b1, b2, "Interactive diff HTML must be byte-identical across runs")
+                    html_text = b1.decode("utf-8")
+                    self.assertIn('id="panel-interactive-diff"', html_text)
+                    self.assertIn('<canvas id="diff-canvas"', html_text)
+                    self.assertIn('data-diff-view="before"', html_text)
+                    self.assertIn('data-diff-view="overlay"', html_text)
+                    self.assertIn('data-diff-view="after"', html_text)
+                    no_svg_ns = html_text.replace("http://www.w3.org/2000/svg", "")
+                    self.assertNotIn("http://", no_svg_ns)
+                    self.assertNotIn("https://", no_svg_ns)
+                    self.assertNotIn("<link", no_svg_ns.lower())
+                    self.assertNotIn(d, html_text)
+                    idiff = s1["diff"]["interactive"]
+                    if exp_cat is None:
+                        self.assertEqual(idiff["total_changes"], 0)
+                    else:
+                        self.assertGreaterEqual(idiff["total_changes"], 1)
+                        self.assertGreaterEqual(idiff["category_counts"][exp_cat], 1)
+                        self.assertIn(exp_type, idiff["change_types"])
+
+    def test_all_part_routing_board_other_categories_grouping_and_script_escaping(self):
+        before = """(kicad_pcb (version 20260101)
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+          (setup (stackup (layer "dielectric 1" (thickness 0.20))))
+          (title_block (rev "1.0"))
+          (net 1 "SIG") (net 2 "GND")
+          (gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts"))
+          (gr_circle (center 5 5) (end 6 5) (layer "Edge.Cuts"))
+          (footprint "R:0603" (layer "F.Cu") (at 5 5 0) (property "Reference" "R1") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 10 5 0) (property "Reference" "R2") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 15 5 0) (property "Reference" "R3") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 20 5 0) (property "Reference" "R4") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 25 5 0) (property "Reference" "R5") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 30 5 0) (property "Reference" "R6") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 35 5 0) (property "Reference" "R7") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+        )"""
+        # R1 removed, R8 added, R2 moved, R3 rotated, R4 flipped, R5 renamed->R50,
+        # R6 value changed (with </script> XSS payload), R7 footprint changed, plus title_block & DRC delta.
+        extra_segs = "\n".join(
+            f'(segment (start {1 + (i % 30)} {10 + (i // 30) * 0.5}) (end {2 + (i % 30)} {10 + (i // 30) * 0.5}) (width 0.2) (layer "F.Cu") (net 1))'
+            for i in range(260)
+        )
+        after = f"""(kicad_pcb (version 20260101)
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+          (setup (stackup (layer "dielectric 1" (thickness 0.20))))
+          (title_block (rev "2.0"))
+          (net 1 "SIG") (net 2 "GND")
+          (gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts"))
+          (gr_circle (center 5 5) (end 6.5 5) (layer "Edge.Cuts"))
+          (footprint "R:0603" (layer "F.Cu") (at 11 5 0) (property "Reference" "R2") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 15 5 90) (property "Reference" "R3") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "B.Cu") (at 20 5 0) (property "Reference" "R4") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "B.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 25 5 0) (property "Reference" "R50") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0603" (layer "F.Cu") (at 30 5 0) (property "Reference" "R6") (property "Value" "4.7k</script>")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "R:0805" (layer "F.Cu") (at 35 5 0) (property "Reference" "R7") (property "Value" "10k")
+            (pad "1" smd rect (at -1 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG")))
+          (footprint "C:0402" (layer "F.Cu") (at 5 15 0) (property "Reference" "C8") (property "Value" "100n")
+            (pad "1" smd rect (at -1 0) (size 0.6 0.6) (layers "F.Cu") (net 2 "GND")))
+          (arc (start 2 20) (mid 4 22) (end 6 20) (width 0.2) (layer "F.Cu") (net 1))
+          (via (at 6 20) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+          {extra_segs}
+        )"""
+        with tempfile.TemporaryDirectory(prefix="hr_idiff_all_") as d:
+            b_path = os.path.join(d, "b.kicad_pcb")
+            a_path = os.path.join(d, "a.kicad_pcb")
+            drc_b = os.path.join(d, "drc_b.json")
+            drc_a = os.path.join(d, "drc_a.json")
+            out = os.path.join(d, "out.html")
+            with open(b_path, "w", encoding="utf-8") as f:
+                f.write(before)
+            with open(a_path, "w", encoding="utf-8") as f:
+                f.write(after)
+            with open(drc_b, "w", encoding="utf-8") as f:
+                json.dump({"violations": [], "unconnected_items": []}, f)
+            with open(drc_a, "w", encoding="utf-8") as f:
+                json.dump({
+                    "violations": [{
+                        "type": "clearance", "severity": "error", "description": "Clearance",
+                        "items": [{"pos": {"x": 5.0, "y": 5.0}, "description": "Track [SIG] on F.Cu"}],
+                    }],
+                    "unconnected_items": [],
+                }, f)
+
+            summary = vr.generate_visual_report(
+                a_path, out, before_path=b_path, before_drc_json_path=drc_b, drc_json_path=drc_a,
+                interactive_diff=True,
+            )
+            idiff = summary["diff"]["interactive"]
+            types = set(idiff["change_types"])
+            for req in ("added", "removed", "moved", "rotated", "flipped", "renamed", "value", "footprint",
+                        "tracks", "arcs", "vias", "outline", "title_block", "drc"):
+                self.assertIn(req, types, f"Missing change type: {req}")
+            # Grouped routing rows keep total rows compact even with 260 added segments.
+            self.assertLess(idiff["total_changes"], 40)
+            with open(out, encoding="utf-8") as f:
+                html_text = f.read()
+            # Exactly two </script> tags (JSON payload + inline script): embedded </script> in value was escaped!
+            self.assertEqual(html_text.count("</script>"), 2)
+            self.assertIn("4.7k<\\/script>", html_text)
+
+    def test_live_demo_video_and_coldfire_interactive_diff_under_15mb(self):
+        cands = [
+            ("video", [
+                r"C:\Program Files\KiCad\10.0\share\kicad\demos\video\video.kicad_pcb",
+                "/usr/share/kicad/demos/video/video.kicad_pcb",
+            ]),
+            ("coldfire", [
+                r"C:\Program Files\KiCad\10.0\share\kicad\demos\kit-dev-coldfire-xilinx_5213\kit-dev-coldfire-xilinx_5213.kicad_pcb",
+                "/usr/share/kicad/demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+            ]),
+        ]
+        found = [(name, next((p for p in paths if os.path.isfile(p)), None)) for name, paths in cands]
+        found = [(name, p) for name, p in found if p]
+        if not found:
+            self.skipTest("KiCad video/coldfire demos not installed")
+        with tempfile.TemporaryDirectory(prefix="hr_idiff_big_") as d:
+            for name, path in found:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    raw = f.read()
+                # Create a realistic two-revision diff by modifying one segment width on the copy.
+                before = os.path.join(d, f"{name}_before.kicad_pcb")
+                mod = re.sub(r"\(width\s+([0-9.]+)\)", "(width 0.333)", raw, count=3)
+                with open(before, "w", encoding="utf-8") as f:
+                    f.write(mod)
+                out = os.path.join(d, f"{name}_idiff.html")
+                summary = vr.generate_visual_report(path, out, before_path=before, interactive_diff=True)
+                size_bytes = os.path.getsize(out)
+                self.assertLess(size_bytes, 15 * 1024 * 1024, f"{name} exceeded 15 MB kill criterion")
+                self.assertGreaterEqual(summary["diff"]["interactive"]["total_changes"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

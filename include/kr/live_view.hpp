@@ -50,6 +50,26 @@ struct LiveAirline {
     double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
 };
 
+struct LivePartInfo {
+    std::string ref;
+    std::string value;
+    std::string footprint;
+    std::string mpn;
+    std::string layer;
+    bool dnp = false;
+    bool exclude_from_bom = false;
+    double x = 0.0;
+    double y = 0.0;
+    double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+};
+
+struct LiveBoardDetails {
+    bool has_thickness = false;
+    double thickness_mm = 0.0;
+    int footprint_count = 0;
+    std::vector<LivePartInfo> parts;
+};
+
 struct LivePassMetric {
     std::string phase;
     int pass = 0;
@@ -112,6 +132,8 @@ public:
 
     // Thread-safe state publication from the routing thread at pass/phase boundaries.
     void publish(const LiveSnapshot& snapshot);
+    // Attach native KiCad board metadata (thickness, footprint count, BOM parts) for inspection.
+    void set_board_details(LiveBoardDetails details);
     // The server caches the path-free GLB for all clients until the next start.
     void prepare_scene();
     void scene_error(std::string message);
@@ -137,6 +159,7 @@ private:
     bool valid_loopback_origin(const std::string& origin) const;
     static std::string generate_token();
     static std::string build_static_json(const Board& board);
+    static std::string build_details_json(const Board& board, const LiveBoardDetails* details);
     static std::string build_dynamic_json(const LiveSnapshot& snap, const std::vector<LivePassMetric>& history);
 
     mutable std::mutex mu_;
@@ -145,7 +168,11 @@ private:
     std::shared_ptr<const std::string> scene_response_;
     std::string scene_error_;
     std::string static_json_;
+    std::string details_json_;
     std::string dynamic_json_;
+    double outline_width_mm_ = 0.0;
+    double outline_height_mm_ = 0.0;
+    int copper_layer_count_ = 0;
     std::vector<LivePassMetric> history_;
     std::vector<std::string> logs_;
     std::string stop_token_;

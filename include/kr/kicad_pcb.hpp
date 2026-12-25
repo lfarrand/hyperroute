@@ -192,6 +192,7 @@ struct KiCadFootprint {
     std::string library_id;
     std::string reference;
     std::string value;
+    std::string mpn;
     std::string layer;
     std::string uuid;
     Vec2 position_um;

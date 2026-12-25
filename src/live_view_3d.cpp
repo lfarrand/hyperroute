@@ -1052,7 +1052,7 @@ void main() {
       // Exact ENIG gold pad copper shapes on this outer layer -> R (and B if highlighted)
       if (ui.showPads && state.pads) {
         for (const p of state.pads) {
-          const isHi = !!(ui.hi && ui.hi.has(p.net));
+          const isHi = !!((ui.hi && ui.hi.has(p.net)) || (ui.selRefs && p.ref && ui.selRefs.has(p.ref)));
           const col = isHi ? '#ff00ff' : '#ff0000';
           if (p.shapes && p.shapes.length) {
             for (const sh of p.shapes) {
@@ -1438,10 +1438,54 @@ void main() {
   }
 
   // Smooth 3D turntable orbit, pan, and wheel zoom
-  let mode = 0, lx = 0, ly = 0;
+  let mode = 0, lx = 0, ly = 0, transAnim = null;
+  function stopTransition() {
+    if (transAnim && transAnim.raf) cancelAnimationFrame(transAnim.raf);
+    transAnim = null;
+  }
+  function animateTransition(toPlan, onDone) {
+    stopTransition();
+    stopFlythrough(false);
+    const from = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty };
+    const to = toPlan
+      ? { yaw: 0.0, pitch: 0.001, dist: 2.55, tx: 0.0, ty: 0.0 }
+      : { yaw: -0.58, pitch: 0.78, dist: 2.55, tx: 0.0, ty: 0.0 };
+    if (!toPlan) {
+      cam.proj = '3-point'; cam.projMode = 0; cam.shear = [0.0, 0.0]; cam.lensShift = [0.0, 0.0];
+      cam.lift = 0.0; cam.fovTan = 0.44; cam.curve = 0.0;
+      cam.yaw = 0.0; cam.pitch = 0.001; cam.dist = 2.55; cam.tx = 0.0; cam.ty = 0.0;
+      from.yaw = 0.0; from.pitch = 0.001; from.dist = 2.55; from.tx = 0.0; from.ty = 0.0;
+    } else {
+      cam.projMode = 0; cam.shear = [0.0, 0.0]; cam.lensShift = [0.0, 0.0]; cam.lift = 0.0; cam.curve = 0.0;
+    }
+    const anim = { start: performance.now(), duration: 360, raf: 0 };
+    transAnim = anim;
+    function step(now) {
+      if (transAnim !== anim || !active) return;
+      const raw = Math.min(1.0, (now - anim.start) / anim.duration);
+      const t = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+      cam.yaw = from.yaw + (to.yaw - from.yaw) * t;
+      cam.pitch = from.pitch + (to.pitch - from.pitch) * t;
+      cam.dist = from.dist + (to.dist - from.dist) * t;
+      cam.tx = from.tx + (to.tx - from.tx) * t;
+      cam.ty = from.ty + (to.ty - from.ty) * t;
+      sampleIdx = 0;
+      renderStep();
+      if (raw >= 1.0) {
+        transAnim = null;
+        if (toPlan) { cam.proj = 'plan'; cam.projMode = 1; }
+        resetAccum();
+        if (onDone) onDone();
+        return;
+      }
+      anim.raf = requestAnimationFrame(step);
+    }
+    anim.raf = requestAnimationFrame(step);
+  }
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('mousedown', e => {
     if (recording) return;
+    stopTransition();
     mode = (e.button === 2 || e.shiftKey) ? 2 : 1;
     lx = e.clientX; ly = e.clientY;
     canvas.classList.add('dragging');
@@ -1480,14 +1524,28 @@ void main() {
       active = !!on;
       if (active) resetAccum();
       else {
+        stopTransition();
         stopFlythrough(true);
         stopVideo(true);
         if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       }
     },
-    setView(name) { stopFlythrough(false); setProjection(name); },
-    setProjection(name) { stopFlythrough(false); setProjection(name); },
+    setView(name) { stopTransition(); stopFlythrough(false); setProjection(name); },
+    setProjection(name) { stopTransition(); stopFlythrough(false); setProjection(name); },
     getProjection() { return cam.proj; },
+    animateTransition(toPlan, onDone) { animateTransition(toPlan, onDone); },
+    focusWorldBox(state, x0, y0, x1, y1) {
+      if (!state || !state.board) return;
+      const b = state.board.bbox;
+      const bw = Math.max(1000, b[2] - b[0]), bh = Math.max(1000, b[3] - b[1]);
+      const pad = Math.max(600, 0.025 * Math.max(bw, bh));
+      const longest = Math.max(bw + 2.0 * pad, bh + 2.0 * pad);
+      const wScale = 2.0 / longest;
+      const cx = 0.5 * (b[0] + b[2]), cy = 0.5 * (b[1] + b[3]);
+      cam.tx = (0.5 * (x0 + x1) - cx) * wScale;
+      cam.ty = (0.5 * (y0 + y1) - cy) * wScale;
+      resetAccum();
+    },
     savePng() { savePng(); },
     toggleVideo() { return toggleVideo('turntable'); },
     toggleFlythrough() { return toggleFlythrough(); },
@@ -1515,9 +1573,10 @@ void main() {
     syncState(state, ui, force) {
       if (!state) return;
       const hiKey = ui.hi ? Array.from(ui.hi).sort((a, b) => a - b).join(',') : '';
+      const selKey = ui.selRefs ? Array.from(ui.selRefs).sort().join(',') : '';
       const lvKey = Object.keys(ui.layerVis).sort().map(k => k + ':' + (ui.layerVis[k] ? 1 : 0)).join(',');
       const key = [state.phase, state.pass, state.segments.length, state.vias.length, state.done ? 1 : 0,
-                   ui.showPads ? 1 : 0, ui.showVias ? 1 : 0, hiKey, lvKey].join('|');
+                   ui.showPads ? 1 : 0, ui.showVias ? 1 : 0, hiKey, selKey, lvKey].join('|');
       if (!force && key === lastSyncKey) return;
       lastSyncKey = key;
       buildTextures(state, ui);
