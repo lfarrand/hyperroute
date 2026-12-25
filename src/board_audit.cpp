@@ -6572,6 +6572,15 @@ std::string format_insulation_json(const InsulationReport& report) {
         for (std::size_t i = 0; i < values.size(); ++i) o << (i ? "," : "") << json_escape(values[i]);
         o << "]";
     };
+    auto path_list = [&](const std::vector<InsulationPathPoint>& pts) {
+        o << "[";
+        for (std::size_t i = 0; i < pts.size(); ++i) {
+            o << (i ? "," : "") << "{\"layer\":" << json_escape(pts[i].layer)
+              << ",\"x_mm\":" << json_num(pts[i].pos_um.x / 1000.0, 6)
+              << ",\"y_mm\":" << json_num(pts[i].pos_um.y / 1000.0, 6) << "}";
+        }
+        o << "]";
+    };
     o << "{\"domains\":{";
     for (std::size_t i = 0; i < report.domains.size(); ++i) {
         o << (i ? "," : "") << json_escape(report.domains[i].name) << ":";
@@ -6582,7 +6591,9 @@ std::string format_insulation_json(const InsulationReport& report) {
         const auto& row = report.pairs[i];
         o << (i ? "," : "") << "\n    {\"air_between\":";
         list(row.air_between);
-        o << ",\"air_distance_mm\":" << net_bound_number(row.air_distance_mm) << ",\"between\":";
+        o << ",\"air_distance_mm\":" << net_bound_number(row.air_distance_mm) << ",\"air_path\":";
+        path_list(row.air_path);
+        o << ",\"between\":";
         list({row.a, row.b});
         o << ",\"bound_through\":";
         list(row.bound_through);
@@ -6590,11 +6601,15 @@ std::string format_insulation_json(const InsulationReport& report) {
         for (std::size_t k = 0; k < row.checks.size(); ++k) {
             const auto& check = row.checks[k];
             o << (k ? "," : "") << "{\"code\":"
-              << (check.finding ? json_escape(insulation_finding_kind_name(*check.finding)) : "null") << ",\"reasons\":";
+              << (check.finding ? json_escape(insulation_finding_kind_name(*check.finding)) : "null")
+              << ",\"measured_mm\":" << net_bound_number(check.measured_mm) << ",\"reasons\":";
             list(check.reasons);
             o << ",\"required_mm\":" << net_bound_number(check.required_mm)
               << ",\"requirement\":" << json_escape(check.requirement)
-              << ",\"result\":" << json_escape(insulation_result_name(check.result)) << "}";
+              << ",\"result\":" << json_escape(insulation_result_name(check.result))
+              << ",\"witness_path\":";
+            path_list(check.witness_path);
+            o << "}";
         }
         o << "],\"conflicts\":";
         list(row.conflicts);
@@ -6611,7 +6626,15 @@ std::string format_insulation_json(const InsulationReport& report) {
             }
             o << "}";
         }
-        o << "],\"result\":" << json_escape(insulation_result_name(row.result)) << "}";
+        o << "],\"result\":" << json_escape(insulation_result_name(row.result))
+          << ",\"surface_between\":";
+        list(row.surface_between);
+        o << ",\"surface_distance_mm\":" << net_bound_number(row.surface_distance_mm)
+          << ",\"surface_path\":";
+        path_list(row.surface_path);
+        o << ",\"surface_uncovered\":";
+        list(row.surface_uncovered);
+        o << "}";
     }
     o << "\n  ],\"passed\":" << report.count(InsulationResult::Pass)
       << ",\"unknown\":" << report.count(InsulationResult::Unknown) << "}";

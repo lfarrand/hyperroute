@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "insulation_surface.hpp"
 #include "kr/audit_report.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
@@ -139,6 +140,7 @@ const char* insulation_result_name(InsulationResult result) {
 
 const char* insulation_finding_kind_name(InsulationFindingKind kind) {
     if (kind == InsulationFindingKind::ClearanceLow) return "insulation.clearance-low";
+    if (kind == InsulationFindingKind::CreepageLow) return "insulation.creepage-low";
     if (kind == InsulationFindingKind::InputMissing) return "insulation.input-missing";
     if (kind == InsulationFindingKind::RecordConflict) return "insulation.record-conflict";
     return "insulation.not-measured";
@@ -153,14 +155,7 @@ namespace {
 
 constexpr double unlimited = std::numeric_limits<double>::infinity();
 
-struct Copper {
-    Shape shape;
-    Box box;            // Includes grow.
-    double grow = 0;    // The stroke outside a zone fill polygon in an old board file.
-    bool front = false;
-    bool back = false;
-    std::string label;
-};
+using Copper = detail::SurfaceCopper;
 
 // One potential: a domain, a net without a domain, or one object without a net.
 struct Group {
@@ -503,16 +498,21 @@ struct Bound {
     double direct_um = unlimited;
     double um = unlimited;
     std::vector<std::string> through;
+    double indirect_um = unlimited;
+    std::vector<std::string> indirect_through;
 };
 
 // Find the shortest path in plan view over all layers (Dijkstra's algorithm).
+// Computes both the overall lower bound (allowing the direct edge) and the shortest
+// indirect path passing through at least one other copper group k != a, b.
 // The path can cross all other copper at no cost, also the copper of the other domains.
 // No path through air or along a surface is shorter.
 Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b) {
     Bound out;
     Gap direct;
     min_gap(groups[a], groups[b], false, direct);
-    out.direct_um = out.um = direct.um;
+    out.direct_um = direct.um;
+
     const std::size_t none = groups.size();
     std::vector<double> dist(groups.size(), unlimited);
     std::vector<std::size_t> from(groups.size(), none);
@@ -520,7 +520,7 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b
     done[a] = done[b] = true;
     for (std::size_t i = 0; i < groups.size(); ++i) {
         if (done[i]) continue;
-        Gap gap{out.um};
+        Gap gap;
         min_gap(groups[a], groups[i], false, gap);
         if (gap.a) dist[i] = gap.um;
     }
@@ -528,27 +528,50 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b
     for (;;) {
         std::size_t next = none;
         for (std::size_t i = 0; i < groups.size(); ++i)
-            if (!done[i] && dist[i] < out.um && (next == none || dist[i] < dist[next])) next = i;
+            if (!done[i] && dist[i] < out.indirect_um && (next == none || dist[i] < dist[next])) next = i;
         if (next == none) break;
         done[next] = true;
-        Gap end{out.um - dist[next]};
+        Gap end{out.indirect_um - dist[next]};
         min_gap(groups[next], groups[b], false, end);
         if (end.a) {
-            out.um = dist[next] + end.um;
+            out.indirect_um = dist[next] + end.um;
             last = next;
         }
         for (std::size_t i = 0; i < groups.size(); ++i) {
             if (done[i]) continue;
-            Gap step{std::min(out.um, dist[i]) - dist[next]};
+            Gap step{std::min(out.indirect_um, dist[i]) - dist[next]};
             min_gap(groups[next], groups[i], false, step);
             if (!step.a) continue;
             dist[i] = dist[next] + step.um;
             from[i] = next;
         }
     }
-    for (; last != none; last = from[last]) out.through.push_back(groups[last].name);
-    std::reverse(out.through.begin(), out.through.end());
+    for (; last != none; last = from[last]) out.indirect_through.push_back(groups[last].name);
+    std::reverse(out.indirect_through.begin(), out.indirect_through.end());
+
+    if (out.indirect_um < out.direct_um) {
+        out.um = out.indirect_um;
+        out.through = out.indirect_through;
+    } else {
+        out.um = out.direct_um;
+    }
     return out;
+}
+
+// Smallest plan-view gap involving at least one inner-layer copper item.
+double inner_direct_gap(const Group& a, const Group& b) {
+    double best = unlimited;
+    if (a.items.empty() || b.items.empty() || box_gap(a.box, b.box) >= best) return best;
+    for (const auto& x : a.items) {
+        if (box_gap(x.box, b.box) >= best) continue;
+        for (const auto& y : b.items) {
+            if ((x.front || x.back) && (y.front || y.back)) continue;
+            if (box_gap(x.box, y.box) >= best) continue;
+            const double gap = std::max(0.0, dist_shape_shape(x.shape, y.shape) - x.grow - y.grow);
+            if (gap < best) best = gap;
+        }
+    }
+    return best;
 }
 
 // Remove floating-point noise below one picometer. The KiCad grid is one nanometer.
@@ -597,6 +620,7 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
 
     const CopperMap copper(pcb, names, owner);
     const auto& groups = copper.groups;
+    const auto surface_model = detail::build_board_surface_model(pcb);
     // A path between two domains can go through this copper. Thus it applies to every pair.
     std::vector<std::string> unmeasured;
     for (const auto& group : groups)
@@ -641,23 +665,43 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                 unmeasured_text.push_back("The check cannot measure " + std::to_string(unmeasured.size()) +
                                           " copper object(s). The first is " + unmeasured.front() + ".");
 
-            Gap air;
-            min_gap(groups[a], groups[b], true, air);
+            const auto air = detail::shortest_outer_air_gap(groups[a].items, groups[b].items);
             if (air.a) {
                 row.air_distance_mm = to_mm(air.um);
                 row.air_between = {air.a->label, air.b->label};
+                row.air_path = {{air.point_a, air.layer}, {air.point_b, air.layer}};
             }
             const auto bound = lower_bound(groups, a, b);
             if (bound.um < unlimited) row.lower_bound_mm = to_mm(bound.um);
             row.bound_through = bound.through;
+            const double inner_gap_um = inner_direct_gap(groups[a], groups[b]);
 
             const bool complete = !row.records.empty() && row.missing.empty() && row.conflicts.empty();
+            std::optional<double> min_slot_um;
+            if (complete) {
+                for (const auto& record : row.records) {
+                    if (record.min_slot_width_mm) {
+                        min_slot_um = *record.min_slot_width_mm * 1000.0;
+                        break;
+                    }
+                }
+            }
+            const auto surf = detail::shortest_surface_path(surface_model, groups[a].items, groups[b].items, min_slot_um);
+            if (surf.covered && surf.distance_um) {
+                row.surface_distance_mm = to_mm(*surf.distance_um);
+                row.surface_between = surf.between;
+                row.surface_path = surf.path;
+            } else {
+                row.surface_uncovered = surf.uncovered;
+            }
+
             row.result = InsulationResult::Pass;
             for (const bool creepage : {false, true}) {
                 InsulationCheck check;
                 check.requirement = creepage ? "creepage" : "clearance";
                 if (complete)
                     check.required_mm = creepage ? row.records[0].min_creepage_mm : row.records[0].min_clearance_mm;
+                check.measured_mm = creepage ? row.surface_distance_mm : row.air_distance_mm;
                 auto unknown = [&](InsulationFindingKind kind, std::vector<std::string> reasons) {
                     check.finding = kind;
                     check.reasons = std::move(reasons);
@@ -667,29 +711,71 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                     unknown(InsulationFindingKind::RecordConflict, conflict_text);
                 } else if (!missing_text.empty()) {
                     unknown(InsulationFindingKind::InputMissing, missing_text);
-                } else if (!creepage && row.air_distance_mm && *row.air_distance_mm < *check.required_mm) {
-                    check.result = InsulationResult::Fail;
-                    check.finding = InsulationFindingKind::ClearanceLow;
-                    check.reasons = {"The air distance from " + row.air_between[0] + " to " + row.air_between[1] +
-                                     " is " + net_bound_number(row.air_distance_mm) + " mm."};
-                } else if (!unmeasured_text.empty()) {
-                    unknown(InsulationFindingKind::NotMeasured, unmeasured_text);
-                } else if (*row.lower_bound_mm >= *check.required_mm) {
-                    check.result = InsulationResult::Pass;
-                } else if (to_mm(bound.direct_um) >= *check.required_mm) {
-                    unknown(InsulationFindingKind::NotMeasured,
-                            {"Other copper is between " + between + ": " + joined(row.bound_through) +
-                             ". The path through it can be " + net_bound_number(row.lower_bound_mm) + " mm."});
-                } else if (creepage) {
-                    unknown(InsulationFindingKind::NotMeasured,
-                            {"The distance between " + between + " in plan view is " +
-                             net_bound_number(to_mm(bound.direct_um)) +
-                             " mm. This check does not measure the path along the surface."});
+                } else if (!creepage) {
+                    if (row.air_distance_mm && *row.air_distance_mm < *check.required_mm) {
+                        check.result = InsulationResult::Fail;
+                        check.finding = InsulationFindingKind::ClearanceLow;
+                        check.witness_path = row.air_path;
+                        check.reasons = {"The air distance from " + row.air_between[0] + " to " + row.air_between[1] +
+                                         " is " + net_bound_number(row.air_distance_mm) + " mm."};
+                    } else if (!unmeasured_text.empty()) {
+                        unknown(InsulationFindingKind::NotMeasured, unmeasured_text);
+                    } else if (row.lower_bound_mm && *row.lower_bound_mm >= *check.required_mm) {
+                        check.result = InsulationResult::Pass;
+                    } else if (to_mm(bound.direct_um) >= *check.required_mm) {
+                        unknown(InsulationFindingKind::NotMeasured,
+                                {"Other copper is between " + between + ": " + joined(row.bound_through) +
+                                 ". The path through it can be " + net_bound_number(row.lower_bound_mm) + " mm."});
+                    } else {
+                        unknown(InsulationFindingKind::NotMeasured,
+                                {"Copper of " + between + " on different layers or on an inner layer is " +
+                                 net_bound_number(to_mm(bound.direct_um)) +
+                                 " mm apart in plan view. This check does not measure that path."});
+                    }
                 } else {
-                    unknown(InsulationFindingKind::NotMeasured,
-                            {"Copper of " + between + " on different layers or on an inner layer is " +
-                             net_bound_number(to_mm(bound.direct_um)) +
-                             " mm apart in plan view. This check does not measure that path."});
+                    if (surf.covered && row.surface_distance_mm && *row.surface_distance_mm < *check.required_mm) {
+                        check.result = InsulationResult::Fail;
+                        check.finding = InsulationFindingKind::CreepageLow;
+                        check.measured_mm = row.surface_distance_mm;
+                        check.witness_path = row.surface_path;
+                        const std::string from = row.surface_between.size() >= 2 ? row.surface_between[0] : row.a;
+                        const std::string to = row.surface_between.size() >= 2 ? row.surface_between[1] : row.b;
+                        check.reasons = {"The surface distance from " + from + " to " + to + " is " +
+                                         net_bound_number(row.surface_distance_mm) + " mm."};
+                    } else if (!surf.covered && surf.distance_um && to_mm(*surf.distance_um) < *check.required_mm) {
+                        check.result = InsulationResult::Fail;
+                        check.finding = InsulationFindingKind::CreepageLow;
+                        check.measured_mm = to_mm(*surf.distance_um);
+                        check.witness_path = surf.path;
+                        const std::string from = surf.between.size() >= 2 ? surf.between[0] : row.a;
+                        const std::string to = surf.between.size() >= 2 ? surf.between[1] : row.b;
+                        check.reasons = {"The surface distance from " + from + " to " + to + " is " +
+                                         net_bound_number(check.measured_mm) + " mm."};
+                    } else if (!unmeasured_text.empty()) {
+                        unknown(InsulationFindingKind::NotMeasured, unmeasured_text);
+                    } else if (row.lower_bound_mm && *row.lower_bound_mm >= *check.required_mm) {
+                        check.result = InsulationResult::Pass;
+                    } else if (bound.indirect_um < unlimited && to_mm(bound.indirect_um) < *check.required_mm) {
+                        unknown(InsulationFindingKind::NotMeasured,
+                                {"Other copper is between " + between + ": " + joined(bound.indirect_through) +
+                                 ". The path through it can be " + net_bound_number(to_mm(bound.indirect_um)) + " mm."});
+                    } else if (inner_gap_um < unlimited && to_mm(inner_gap_um) < *check.required_mm) {
+                        unknown(InsulationFindingKind::NotMeasured,
+                                {"Copper of " + between + " on an inner layer is " +
+                                 net_bound_number(to_mm(inner_gap_um)) +
+                                 " mm apart in plan view. This check does not measure inner-layer insulation."});
+                    } else if (surf.needs_slot_width) {
+                        unknown(InsulationFindingKind::InputMissing,
+                                {"A slot, cutout, outer-edge notch or unplated hole lies between " + between +
+                                 ", and min_slot_width_mm is not supplied."});
+                    } else if (!surf.covered) {
+                        unknown(InsulationFindingKind::NotMeasured,
+                                surf.uncovered.empty()
+                                    ? std::vector<std::string>{"The surface model does not cover this board geometry."}
+                                    : surf.uncovered);
+                    } else {
+                        check.result = InsulationResult::Pass;
+                    }
                 }
                 row.result = std::max(row.result, check.result);
                 row.checks.push_back(std::move(check));

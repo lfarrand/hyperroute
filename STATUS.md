@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 261.
+- Done: 262.
 
-- Not done: 153.
+- Not done: 152.
 
 - In progress: 26.
 
-- Open: 127.
+- Open: 126.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 247 is `done 2026-12-25`. `--insulation-domains` now checks surface creepage (`insulation.creepage-low`) separately from straight air clearance (`insulation.clearance-low`), using `min_slot_width_mm` from the user record so slots and unplated holes below that width give no creepage credit.
+The surface solver (`src/insulation_surface.cpp`) routes around qualifying slots, cutouts, unplated holes and board edges (with board thickness for opposite outer faces), reports uncovered geometries explicitly without passing them, and draws every failing path on the item 170 board picture in `--report-html`.
+Five hand-computed analytical fixtures in `tests/test_insulation.cpp` match their hand values within 1 µm. Default routing did not change.
 
 **25 December 2026.** Item 344 is `done 2026-12-25`. The board audit now checks where separate ground nets join using the physical copper contact graph and path search of item 203 (`src/copper_graph.hpp`, `src/ground_join_audit.cpp`).
 With `ground_joins` in a version 1 routing plan, the audit checks the base assembly and each board variant and reports missing joins (`ground_join.missing`), extra or unpermitted joins (`ground_join.extra`) and unassessed cases (`ground_join.unassessed`), plus the distance from each signal between two ground nets to the nearest join.
@@ -1630,7 +1634,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
     <!-- 247 -->
-    - **247** Check surface distance separately from air distance, with a path as evidence (follows 142, 246).
     <!-- 248 -->
     - **248** Compare the surface distance check with KiCad on fixtures at each limit (follows 247).
     <!-- 249 -->

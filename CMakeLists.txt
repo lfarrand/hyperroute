@@ -94,6 +94,7 @@ add_library(kr_core STATIC
   src/copper_density_report.cpp
   src/net_bounds.cpp
   src/insulation.cpp
+  src/insulation_surface.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
   src/unrouted_explain.cpp

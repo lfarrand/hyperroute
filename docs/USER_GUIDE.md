@@ -3222,7 +3222,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 
 | Codes of this group | Reason |
 | --- | --- |
-| `insulation.clearance-low` | The gap between two voltage domains is too small, so a voltage peak can cross it. |
+| `insulation.clearance-low`, `insulation.creepage-low` | The air gap or surface path between two voltage domains is too small, so a voltage peak or tracking can cross it. |
 | `protection_bypass_path` | A fault current has a path around the protection switch. |
 | `ground_join.extra` | An extra or unpermitted connection joins two separate ground nets. |
 | `drc_violation`, `copper_spacing_violation`, `clearance_violation` | Copper of two nets is too close, so a small production error makes a short circuit. |
@@ -3399,9 +3399,10 @@ or `status` field is an explanation and has no row.
 | [`rule_coverage.shadowed-netclass-pattern`](troubleshooting/rule-not-supported.md) | Earlier patterns match all nets of this pattern. | The check counts the nets that only the new pattern adds. | Check the earlier patterns before you remove a duplicate. |
 | [`rule_coverage.unused-net-class`](troubleshooting/rule-not-supported.md) | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
 | [`insulation.clearance-low`](troubleshooting/more-drc-errors.md) | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
-| [`insulation.input-missing`](troubleshooting/rule-not-supported.md) | The check lacks an input for this pair, so the result is unknown. | Record fields and net patterns. | Supply the missing value, or correct the net pattern. |
+| [`insulation.creepage-low`](troubleshooting/more-drc-errors.md) | The shortest surface path between two voltage domains is too short. | Shortest path along the outer board surface around qualifying slots, cutouts, unplated holes and board edges in mm against `min_creepage_mm` of the record. | Move the copper apart, add or widen an isolation slot to at least `min_slot_width_mm`, or correct the record if its value is wrong. |
+| [`insulation.input-missing`](troubleshooting/rule-not-supported.md) | The check lacks an input for this pair, so the result is unknown. | Record fields, `min_slot_width_mm` when an opening affects the surface path, and net patterns. | Supply the missing value, or correct the net pattern. |
 | [`insulation.record-conflict`](troubleshooting/rule-not-supported.md) | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
-| [`insulation.not-measured`](troubleshooting/rule-not-supported.md) | The check cannot measure some copper or the surface path, so the result is unknown. | Copper without a measured shape, or the lower limit of all paths, also through other copper, against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Move the copper that the reason names, or measure the path with an independent tool. |
+| [`insulation.not-measured`](troubleshooting/rule-not-supported.md) | The check cannot measure some copper or the board surface, so the result is unknown. | Copper without a measured shape, inner-layer or intermediate copper, or board surface geometry that the model does not cover against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Supply the board outline and thickness, move the copper that the reason names, or measure the path with an independent tool. |
 | [`net_name`](troubleshooting/rule-not-supported.md) | The selector specifies a net name. | The check compares the pattern with full board net names. | Check the sheet path and the net name. |
 | [`net_class`](troubleshooting/rule-not-supported.md) | The selector specifies a net class. | The check compares the pattern with the classes of each board net. | Check the class name and the nets in that class. |
 | [`diff_pair`](troubleshooting/rule-not-supported.md) | The selector specifies a differential pair. | The check compares the pattern with the pair name and the names of its two nets. | Check the pair name and the names of both nets. |
@@ -4058,25 +4059,28 @@ Give one record for each pair of domains. A pair without a record is unknown.
 | `supplied_by` | The person or team that supplied the record. |
 | `min_clearance_mm` | The minimum distance through air, in mm. |
 | `min_creepage_mm` | The minimum distance along the surface, in mm. |
-| `min_slot_width_mm` | Optional. The minimum slot width, in mm. The report prints it, but the check does not use it. |
+| `min_slot_width_mm` | Optional unless a slot, cutout or unplated hole lies between the two domains. A slot or unplated hole narrower than this width gives no creepage credit and is bridged straight across. |
 
-A pass needs all the fields except `min_slot_width_mm`. If you do not know a value, omit the field or use `null`.
+A pass needs all the fields except `min_slot_width_mm`, which is required only when a slot, cutout or unplated hole affects whether the creepage path passes. If you do not know a value, omit the field or use `null`.
 The result for that pair is then unknown.
 
-The audit gives one result for clearance and one for creepage for each pair of declared domains.
+The audit gives one independent result for clearance and one for creepage for each pair of declared domains.
 
 | Result | Clearance | Creepage |
 | --- | --- | --- |
-| Pass | All inputs are present and the lower limit of all paths meets the requirement. | The same conditions apply. |
-| Fail | A measured distance on `F.Cu` or `B.Cu` is less than the requirement. | This check does not give this result. |
-| Unknown | An input is missing, two records disagree or the check cannot measure some copper. The result is also unknown if only the lower limit is less than the requirement. | The same causes apply. |
+| Pass | All inputs are present and the lower limit of all paths meets the requirement. | All inputs are present, the surface model covers the board, no inner-layer or intermediate copper shortens the path below the limit, and the shortest surface path meets the requirement. |
+| Fail | A measured air distance on `F.Cu` or `B.Cu` is less than `min_clearance_mm`. | The shortest surface path along `F.Cu`, `B.Cu` and board or opening edges is less than `min_creepage_mm`. |
+| Unknown | An input is missing, two records disagree, some copper is not measured, or only the lower limit is less than the requirement. | The same causes apply, or the surface model does not cover the board geometry (for example a missing outline, open `Edge.Cuts`, missing board thickness for opposite faces, overlapping openings, a mixed-width cutout, or a narrow outer-edge notch). |
 
 The air distance is the shortest straight distance between the copper of the two domains on one outer face.
+The surface distance is the shortest path along the outer board surface (`F.Cu` and `B.Cu`), going around qualifying `Edge.Cuts` slots, cutouts and unplated holes (`>= min_slot_width_mm`), and wrapping over the board edge or opening walls using the board thickness when copper is on opposite faces.
+A slot or unplated hole narrower than `min_slot_width_mm` gives no creepage credit: the surface path bridges straight across it.
+A slot can increase creepage without increasing air clearance, so the two checks stay separate.
+Every failure records its witness path points in `--audit-json` and draws the path on the board picture in `--report-html`.
 The lower limit is the shortest path in plan view over all copper layers. The path can go through all other copper at no cost.
 Other copper is the copper of the other domains, of nets without a domain and of objects without a net.
 For example, `HV` and `LV` are 10 mm apart, and a third domain has copper from 2 mm to 8 mm between them.
 The lower limit for `HV / LV` is then 4 mm. If the requirement is 8 mm, the result is unknown, and the reason names the third domain.
-A slot can make the true surface path longer than this limit. HyperRoute does not calculate that path or give credit for a slot.
 Solder mask and coatings also get no credit.
 
 If two records for one pair disagree, the report prints the two records and the fields that differ.
