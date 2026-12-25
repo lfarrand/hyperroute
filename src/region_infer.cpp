@@ -758,16 +758,42 @@ bool is_power_regulator_ic(const InferPart& part) {
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     static constexpr std::string_view kRegPatterns[] = {
         "TLV62",   "TPS5",    "TPS6",    "TPS7",    "TLV7",    "LM25",    "LM26",    "LM78",
-        "LM79",    "LM1117",  "LD1117",  "AMS1117", "NCP1117", "MP15",    "MP23",
-        "MP24",    "AP6",     "AP2112",  "SY8",     "AOZ",     "XL4",     "MT36",
-        "MIC5",    "XC62",    "ME62",    "RT9013",  "LP5907",  "LMR",     "LT13",
-        "LT3",     "LTC3",    "FAN53",   "BUCK",    "BOOST",   "LDO",     "PMIC",
-        "DCDC",    "DC-DC",   "SMPS",    "VREG",    "REGULATOR","CONVERTER","DRV8",
-        "TPL7407", "ULN2003", "ULN2803", "BQ24",    "BQ25",    "MCP738",  "TP4056",
-        "ST1S",    "MAX17",   "LMZ",     "TPS2",
+        "LM79",    "78L",     "79L",     "7805",    "7806",    "7808",    "7809",    "7812",
+        "7815",    "7824",    "7905",    "7912",    "7915",    "LM1117",  "LD1117",  "AMS1117",
+        "NCP1117", "AZ1117",  "MP15",    "MP23",    "MP24",    "AP6",     "AP2112",  "AP73",
+        "SY8",     "AOZ",     "XL4",     "MT36",    "MIC5",    "XC62",    "ME62",    "RT90",
+        "LP5907",  "LP29",    "LMR",     "LT13",    "LT3",     "LTC3",    "FAN53",   "BUCK",
+        "BOOST",   "LDO",     "PMIC",    "DCDC",    "DC-DC",   "SMPS",    "VREG",    "REGULATOR",
+        "CONVERTER","DRV8",   "TPL7407", "ULN2003", "ULN2803", "BQ24",    "BQ25",    "MCP738",
+        "MCP170",  "TP405",   "ST1S",    "MAX17",   "LMZ",     "TPS2",    "LM731",   "ICL766",
+        "SLG5",    "HT73",    "SGM20",   "ADP1",    "ADP7",
     };
     for (std::string_view pat : kRegPatterns) {
         if (contains_sv(text, pat)) return true;
+    }
+    return false;
+}
+
+bool is_delay_line(const InferPart& part) {
+    const std::string pre = refdes_prefix(part.refdes);
+    if (pre != "L" && pre != "DL") return false;
+    const std::string val_up = to_upper_ascii(trim_ws(part.value));
+    if (val_up.size() < 3) return false;
+    for (std::string_view unit : {"NS", "PS"}) {
+        if (!ends_with_sv(val_up, unit)) continue;
+        const std::string_view num = std::string_view(val_up).substr(0, val_up.size() - unit.size());
+        if (num.empty()) continue;
+        bool has_digit = false;
+        bool valid = true;
+        for (char c : num) {
+            if (std::isdigit(static_cast<unsigned char>(c))) {
+                has_digit = true;
+            } else if (c != '.' && c != ',') {
+                valid = false;
+                break;
+            }
+        }
+        if (has_digit && valid) return true;
     }
     return false;
 }
@@ -776,6 +802,7 @@ bool is_power_inductor(const InferPart& part) {
     const std::string pre = refdes_prefix(part.refdes);
     if (pre == "FB") return false;  // ferrite bead
     if (pre != "L") return false;
+    if (is_delay_line(part)) return false;
     const std::string val_up = to_upper_ascii(part.value);
     const std::string lib_up = to_upper_ascii(part.footprint_lib_id);
     if (contains_sv(lib_up, "FERRITE") || contains_sv(val_up, "FERRITE") || contains_sv(val_up, "BEAD")) {
@@ -867,13 +894,43 @@ bool is_power_connector(const InferPart& part) {
     return false;
 }
 
+bool is_non_ic_refdes_prefix(std::string_view pre) {
+    static constexpr std::string_view kNonIc[] = {
+        "J",    "P",   "CON", "BT",  "JP",  "BUS", "SW",  "S",    "K",    "TP",
+        "D",    "LED", "CR",  "VD",  "R",   "RN",  "RP",  "RR",   "C",    "L",
+        "FB",   "POT", "CV",  "RV",  "F",   "PTC", "MOV", "Y",    "X",    "OSC",
+        "H",    "MH",  "FID", "LOGO","G",   "MECH","Q",   "M",    "T",    "W",
+        "AE",   "ANT", "MIC", "LS",  "SPK", "MK",
+    };
+    for (std::string_view p : kNonIc) {
+        if (pre == p) return true;
+    }
+    return false;
+}
+
+bool is_esd_protection_part(const InferPart& part) {
+    const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
+    static constexpr std::string_view kEsdPats[] = {
+        "USBLC", "PRTR5", "SRV05", "PESD", "RCLAMP", "UCLAMP", "TPD2E", "TPD4E", "TPD6E",
+        "ESD5",  "ESD9",  "SP05",  "TVS_", "ESD_DIODE",
+    };
+    for (std::string_view pat : kEsdPats) {
+        if (contains_sv(text, pat)) return true;
+    }
+    return false;
+}
+
 bool is_analog_rf_part(const InferPart& part) {
     if (is_power_regulator_ic(part)) return false;
+    if (is_delay_line(part)) return true;
     const std::string pre = refdes_prefix(part.refdes);
     if (pre == "AE" || pre == "ANT" || pre == "MIC" || pre == "LS" || pre == "SPK" || pre == "MK") {
         return true;
     }
-    const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
+    const std::string val_up = to_upper_ascii(part.value);
+    const std::string text = val_up + " " + to_upper_ascii(part.footprint_lib_id);
+    // Match thermistor values without matching ThermalPad / ThermalVias in footprints.
+    if (contains_sv(val_up, "THERM") && !contains_sv(val_up, "THERMAL")) return true;
     static constexpr std::string_view kAnaPats[] = {
         "OPAMP",   "OP_AMP",  "OPA",     "LM358",   "LM324",   "TL07",    "TL08",
         "NE5532",  "MCP60",   "AD8",     "AD7",     "ADS1",    "INA1",    "INA2",
@@ -882,8 +939,11 @@ bool is_analog_rf_part(const InferPart& part) {
         "SMA",     "U.FL",    "UFL",     "IPEX",    "COAX",    "BALUN",   "LNA",
         "SAW",     "SX12",    "CC11",    "CC25",    "SI44",    "ADF4",    "HMC",
         "MIXER",   "LORA",    "GNSS",    "GPS",     "UBLOX",   "ANTENNA", "NTC",
-        "RTD",     "THERM",   "LM35",    "TMP1",    "BMP2",    "BME2",    "SHT3",
+        "RTD",     "THERMISTOR", "THERMOCOUPLE", "LM35", "TMP1", "BMP2", "BME2", "SHT3",
         "IMU",     "MPU6",    "BMI",     "LIS3",    "PHOTODIODE", "COMPARATOR",
+        "VALVE",   "TUBE",    "ECC8",    "12AX7",   "12AU7",   "EL84",    "EL34",
+        "TDA8",    "TDA7",    "TDA2",    "TDA1",    "LM386",   "TPA3",    "CS43",
+        "AK44",    "ADA4",    "MCP47",   "MCP48",   "MCP32",
     };
     for (std::string_view pat : kAnaPats) {
         if (contains_sv(text, pat)) return true;
@@ -899,23 +959,81 @@ bool is_crystal_or_osc(const InferPart& part) {
            contains_sv(text, "TCXO") || contains_sv(text, "MEMS_OSC");
 }
 
+bool has_digital_bus_pin_function(const InferPart& part) {
+    for (const InferPinIncidence& pin : part.pins) {
+        if (pin.pin_function.empty()) continue;
+        const std::string up = to_upper_ascii(pin.pin_function);
+        if (is_gpio_pin_function(up)) return true;
+        for (const std::string& t : split_tokens(up)) {
+            if (t == "SCLK" || t == "SCK" || t == "MOSI" || t == "MISO" || t == "SDA" ||
+                t == "SCL" || t == "SIO0" || t == "SIO1" || t == "SIO2" || t == "SIO3" ||
+                t == "DQ0" || t == "SWDIO" || t == "SWCLK" || t == "TXD" || t == "RXD") {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool is_digital_ic(const InferPart& part) {
-    if (is_power_regulator_ic(part) || is_analog_rf_part(part)) return false;
+    const std::string pre = refdes_prefix(part.refdes);
+    if (is_non_ic_refdes_prefix(pre)) return false;
+    if (is_power_regulator_ic(part) || is_analog_rf_part(part) || is_esd_protection_part(part)) {
+        return false;
+    }
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     static constexpr std::string_view kDigPats[] = {
-        "STM32",   "ESP32",   "RP2040",  "RP2350",  "ATMEGA",  "ATTINY",  "PIC1",
+        "STM32",   "ESP32",   "RP2040",  "RP235",   "ATMEGA",  "ATTINY",  "PIC1",
         "PIC2",    "PIC3",    "NRF5",    "LPC",     "SAMD",    "MSP430",  "ECP5",
         "ICE40",   "LFE5",    "XC7",     "MAX10",   "FPGA",    "MCU",     "CPU",
-        "DDR",     "SDRAM",   "SRAM",    "MT41",    "MT48",    "IS42",    "FLASH",
-        "W25Q",    "AT24",    "EEPROM",  "FT2232",  "FT232",   "CP210",   "CH340",
-        "FE1.1",   "USB",     "74HC",    "74LVC",   "74AHC",   "SN74",    "TXB",
-        "TXS",     "PCA9",    "MCP23",   "LAN87",   "KSZ",     "W5500",   "CAN",
-        "RS485",   "BGA",     "LQFP",    "TQFP",    "QFP",     "QFN",
+        "DDR",     "SDRAM",   "SRAM",    "PSRAM",   "MT41",    "MT48",    "IS42",
+        "FLASH",   "W25Q",    "AT24",    "EEPROM",  "FT2232",  "FT232",   "CP210",
+        "CH340",   "FE1.1",   "USB",     "74HC",    "74LVC",   "74AHC",   "SN74",
+        "TXB",     "TXS",     "PCA9",    "MCP23",   "LAN87",   "KSZ",     "W5500",
+        "CAN",     "RS485",   "BGA",     "LQFP",    "TQFP",    "QFP",     "QFN",
     };
     for (std::string_view pat : kDigPats) {
         if (contains_sv(text, pat)) return true;
     }
+    if (is_active_ic_reference(part.refdes) && has_digital_bus_pin_function(part)) return true;
     return is_active_ic_reference(part.refdes) && part.pad_count >= 12;
+}
+
+bool is_power_mgmt_signal_pin(const InferPinIncidence& pin) {
+    if (pin.pin_function.empty()) return false;
+    const std::string up = to_upper_ascii(pin.pin_function);
+    static constexpr std::string_view kPwrCtrl[] = {
+        "EN",   "ENA",  "ENABLE", "UVLO", "OVLO", "PG",   "PGTH", "PGOOD", "STAT", "CHRG",
+        "STDBY","PROG", "ISET",   "ILIM", "FB",   "ADJ",  "SNS",  "VOS",   "SS",   "COMP",
+        "BYP",  "CAP",  "LV",     "OSC",  "DV",   "DT",   "NC",   "DNC",   "SHDN",
+    };
+    for (const std::string& t : split_tokens(up)) {
+        for (std::string_view k : kPwrCtrl) {
+            if (t == k) return true;
+        }
+    }
+    return false;
+}
+
+bool is_topological_power_ic(const InferPart& part,
+                             const std::vector<std::size_t>& pwr_nets,
+                             const std::vector<std::size_t>& gnd_nets,
+                             const std::vector<std::size_t>& sig_nets,
+                             const std::set<std::string>& sig_net_names) {
+    const std::string pre = refdes_prefix(part.refdes);
+    if (pre != "U" && pre != "IC" && pre != "VR" && pre != "REG" && pre != "PS") return false;
+    if (part.pad_count <= 0 || part.pad_count > 12) return false;
+    if (is_analog_rf_part(part) || is_esd_protection_part(part)) return false;
+    if (pwr_nets.size() < 2 || gnd_nets.empty()) return false;
+    if (sig_nets.empty()) return true;
+    // Allow auxiliary power-control or status pins (EN, UVLO, PG, PROG, STAT, FB).
+    bool saw_sig_pin = false;
+    for (const InferPinIncidence& pin : part.pins) {
+        if (pin.net_name.empty() || sig_net_names.count(pin.net_name) == 0) continue;
+        saw_sig_pin = true;
+        if (!is_power_mgmt_signal_pin(pin)) return false;
+    }
+    return saw_sig_pin;
 }
 
 bool is_active_part(const InferPart& part) {
@@ -3417,33 +3535,62 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             }
 
             // Part-level evidence (smoothly accumulated).
-            if (is_power_regulator_ic(part)) {
+            std::set<std::string> sig_net_names;
+            for (std::size_t cni : part_signal_nets[cp]) {
+                sig_net_names.insert(canon_nets[cni].cls.net_name);
+            }
+            const bool is_topo_pwr_ic = is_topological_power_ic(
+                part, part_power_nets[cp], part_ground_nets[cp], part_signal_nets[cp], sig_net_names);
+            bool is_power_stage_part = false;
+            if (is_power_regulator_ic(part) || is_topo_pwr_ic) {
                 ev.power_score += 3.5;
                 ++ev.power_part_count;
+                is_power_stage_part = true;
                 reason_set.insert("power regulator/converter IC (" + part.refdes + ")");
             } else if (is_power_inductor(part)) {
-                ev.power_score += 2.5;
-                ++ev.power_part_count;
-                reason_set.insert("power inductor (" + part.refdes + ")");
+                bool touches_power_or_sw = part_nets[cp].empty() || !part_power_nets[cp].empty();
+                if (!touches_power_or_sw) {
+                    for (std::size_t cni : part_signal_nets[cp]) {
+                        if (canon_nets[cni].cls.role == RegionNetRole::SwitchingNode) {
+                            touches_power_or_sw = true;
+                            break;
+                        }
+                    }
+                }
+                if (touches_power_or_sw) {
+                    ev.power_score += 2.5;
+                    ++ev.power_part_count;
+                    is_power_stage_part = true;
+                    reason_set.insert("power inductor (" + part.refdes + ")");
+                } else {
+                    ev.analog_rf_score += 1.5;
+                    ++ev.analog_rf_part_count;
+                    reason_set.insert("signal filter inductor (" + part.refdes + ")");
+                }
             } else if (is_power_fet(part)) {
                 ev.power_score += 2.0;
                 ++ev.power_part_count;
+                is_power_stage_part = true;
                 reason_set.insert("power transistor (" + part.refdes + ")");
             } else if (is_power_diode(part)) {
                 ev.power_score += 1.5;
                 ++ev.power_part_count;
+                is_power_stage_part = true;
                 reason_set.insert("power/Schottky diode (" + part.refdes + ")");
             } else if (is_fuse_or_protection(part)) {
                 ev.power_score += 2.0;
                 ++ev.power_part_count;
+                is_power_stage_part = true;
                 reason_set.insert("fuse/protection part (" + part.refdes + ")");
             } else if (is_bulk_capacitor(part)) {
                 ev.power_score += 1.0;
                 ++ev.power_part_count;
+                is_power_stage_part = true;
                 reason_set.insert("bulk capacitor (" + part.refdes + ")");
             } else if (is_power_connector(part)) {
                 ev.power_score += 1.5;
                 ++ev.power_part_count;
+                is_power_stage_part = true;
                 reason_set.insert("power connector (" + part.refdes + ")");
             } else if (is_analog_rf_part(part)) {
                 ev.analog_rf_score += 3.5;
@@ -3461,7 +3608,10 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 reason_set.insert("crystal/oscillator (" + part.refdes + ")");
             }
 
-            if (!is_power_regulator_ic(part) && part.min_pad_pitch_um > 0.0 &&
+            if (!is_power_regulator_ic(part) && !is_topo_pwr_ic &&
+                !is_non_ic_refdes_prefix(refdes_prefix(part.refdes)) &&
+                !is_esd_protection_part(part) &&
+                part.min_pad_pitch_um > 0.0 &&
                 part.min_pad_pitch_um <= 650.0 && part.pad_count >= 16) {
                 ++ev.fine_pitch_part_count;
                 ev.digital_score += 1.25;
@@ -3470,13 +3620,17 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
 
             if (part.max_current_a.has_value() && *part.max_current_a > 0.0) {
                 ev.max_current_a = std::max(ev.max_current_a, *part.max_current_a);
-                ev.power_score += 1.5 * std::min(*part.max_current_a, 10.0) / 2.0;
-                reason_set.insert("high-current part data");
+                if (is_power_stage_part) {
+                    ev.power_score += 1.5 * std::min(*part.max_current_a, 10.0) / 2.0;
+                    reason_set.insert("high-current part data");
+                }
             }
             if (part.power_diss_w.has_value() && *part.power_diss_w > 0.0) {
                 ev.total_power_w += *part.power_diss_w;
-                ev.power_score += 1.5 * std::min(*part.power_diss_w, 5.0);
-                reason_set.insert("power-dissipation part data");
+                if (is_power_stage_part) {
+                    ev.power_score += 1.5 * std::min(*part.power_diss_w, 5.0);
+                    reason_set.insert("power-dissipation part data");
+                }
             }
 
             for (std::size_t cni : part_nets[cp]) {
@@ -3500,7 +3654,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             }
             if (inet.current_a.has_value() && *inet.current_a > 0.0) {
                 ev.max_current_a = std::max(ev.max_current_a, *inet.current_a);
-                if (*inet.current_a >= 1.0) {
+                if (!nd.cls.is_global_rail && *inet.current_a >= 1.0) {
                     ev.power_score += std::min(3.0, *inet.current_a * 0.75);
                     reason_set.insert("high-current net (" + nd.cls.net_name + ")");
                 }
