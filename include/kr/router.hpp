@@ -452,6 +452,7 @@ struct RouterOptions {
     std::vector<NetLayerRestriction> net_layer_restrictions; // per-net/class allowed copper layer restrictions
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
+    std::vector<ProtectedArea> protected_areas;              // named zones/keepouts restricted to one permitted net (item 359)
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
     // Plan item 118: opt-in checked in-place width repair of kept and routed segments (--widen-kept NET=UM).
     // Empty by default so default routing stays byte-identical.

@@ -153,7 +153,8 @@ struct RuleAreaSpec {
     std::vector<Vec2> outline_um;
     bool is_keepout = false;
     KeepoutFlags keepout;
-    std::string net_filter;  // optional: empty means applies to all nets
+    std::string net_filter;   // optional: empty means applies to all nets
+    std::string allowed_net;  // optional: sole net exempted from keepout (item 359)
 };
 
 struct PadOverrideSpec {
@@ -482,6 +483,7 @@ struct DruEngineConfig {
     std::vector<NetLayerRestriction> net_layer_restrictions;
     std::vector<KeepAwayRule> keep_away_rules;
     std::vector<std::string> no_neckdown_classes;
+    std::vector<ProtectedArea> protected_areas;
     EscalationPolicy escalation;
 
     // Fallback defaults when board_rules omit them (0 = unset).
@@ -599,6 +601,8 @@ public:
     bool is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, double clearance_um,
                                    std::uint64_t span_layer_mask, int net_idx = -1,
                                    std::string* blocking_name = nullptr) const;
+    bool has_pour_restrictions(int layer_idx) const;
+    bool is_pour_blocked_at(Vec2 point_um, double margin_um, int layer_idx, int net_idx = -1) const;
 
     // Exact-shape solder-mask opening clearance
     std::size_t solder_mask_opening_count() const;

@@ -616,7 +616,8 @@ struct CompiledRuleArea {
     bool all_layers = false;
     bool is_keepout = false;
     KeepoutFlags keepout;
-    int net_filter_idx = -1;  // -1 = applies to all nets
+    int net_filter_idx = -1;   // -1 = applies to all nets
+    int allowed_net_idx = -1;  // >= 0 = sole net exempted from keepout (item 359)
     std::vector<Vec2> outline_um;
     Shape polygon_shape;  // with the cutouts as holes
     Box bbox_um;
@@ -663,6 +664,8 @@ struct EvalEnv {
     std::optional<std::pair<Vec2, Vec2>> segment_a_um;
     std::optional<Vec2> point_b_um;
     std::optional<std::pair<Vec2, Vec2>> segment_b_um;
+    double geom_expand_a_um = 0.0;
+    double geom_expand_b_um = 0.0;
 };
 
 // Prove whether `e` strictly requires at least one area overlap to evaluate to True.
@@ -1822,8 +1825,10 @@ struct DruRuleEngine::Impl {
     }
 
     Tri eval_area_for_side(const CompiledExpr& e, int side, const EvalEnv& env) const {
-        const auto& pt = (side == 1 && (env.point_b_um || env.segment_b_um)) ? env.point_b_um : env.point_a_um;
-        const auto& seg = (side == 1 && (env.point_b_um || env.segment_b_um)) ? env.segment_b_um : env.segment_a_um;
+        const bool use_b = (side == 1 && (env.point_b_um || env.segment_b_um));
+        const auto& pt = use_b ? env.point_b_um : env.point_a_um;
+        const auto& seg = use_b ? env.segment_b_um : env.segment_a_um;
+        const double expand = use_b ? env.geom_expand_b_um : env.geom_expand_a_um;
         if (!pt && !seg) return Tri::Unknown;
         if (e.area_ids.empty()) return Tri::False;
 
@@ -1833,12 +1838,25 @@ struct DruRuleEngine::Impl {
             const auto& area = areas[static_cast<std::size_t>(aid)];
             if (lmask != 0 && !area.all_layers && (area.layer_mask & lmask) == 0) continue;
             if (seg) {
-                if (is_intersects ? area.intersects(seg->first, seg->second)
-                                  : area.encloses(seg->first, seg->second)) {
+                if (is_intersects) {
+                    if (expand > kZeroGap) {
+                        if (boxes_overlap(segment_bbox(seg->first, seg->second).inflated(expand), area.bbox_um) &&
+                            dist_segment_shape(seg->first, seg->second, area.polygon_shape) < expand - kZeroGap) {
+                            return Tri::True;
+                        }
+                    } else if (area.intersects(seg->first, seg->second)) {
+                        return Tri::True;
+                    }
+                } else if (area.encloses(seg->first, seg->second)) {
                     return Tri::True;
                 }
             } else if (pt) {
-                if (area.contains(*pt)) {
+                if (is_intersects && expand > kZeroGap) {
+                    if (area.bbox_um.inflated(expand).contains(*pt) &&
+                        dist_point_shape(*pt, area.polygon_shape) < expand - kZeroGap) {
+                        return Tri::True;
+                    }
+                } else if (area.contains(*pt)) {
                     return Tri::True;
                 }
             }
@@ -1969,10 +1987,11 @@ struct DruRuleEngine::Impl {
 
     bool geom_hits_bbox(const std::optional<Vec2>& pt,
                         const std::optional<std::pair<Vec2, Vec2>>& seg,
-                        const Box& bb) const {
+                        const Box& bb, double expand_um = 0.0) const {
         if (bb.empty()) return false;
-        if (seg) return boxes_overlap(segment_bbox(seg->first, seg->second), bb);
-        if (pt) return bb.inflated(kZeroGap).contains(*pt);
+        const Box inflated = expand_um > 0.0 ? bb.inflated(expand_um + kZeroGap) : bb;
+        if (seg) return boxes_overlap(segment_bbox(seg->first, seg->second), inflated);
+        if (pt) return inflated.inflated(kZeroGap).contains(*pt);
         return false;
     }
 
@@ -2113,9 +2132,11 @@ struct DruRuleEngine::Impl {
     bool rule_matches(const CompiledRule& r, const EvalEnv& env, bool allow_swapped_ab) const {
         if (!rule_layer_matches(r, env)) return false;
         if (r.requires_area_overlap) {
-            const bool a_hits = geom_hits_bbox(env.point_a_um, env.segment_a_um, r.required_area_bbox);
+            const bool a_hits = geom_hits_bbox(env.point_a_um, env.segment_a_um, r.required_area_bbox,
+                                               env.geom_expand_a_um);
             const bool b_hits = (env.point_b_um || env.segment_b_um)
-                                    ? geom_hits_bbox(env.point_b_um, env.segment_b_um, r.required_area_bbox)
+                                    ? geom_hits_bbox(env.point_b_um, env.segment_b_um, r.required_area_bbox,
+                                                     env.geom_expand_b_um)
                                     : a_hits;
             if (!a_hits && !b_hits) return false;
         }
@@ -2127,6 +2148,7 @@ struct DruRuleEngine::Impl {
             if (!swapped.point_b_um && !swapped.segment_b_um) {
                 swapped.point_b_um = swapped.point_a_um;
                 swapped.segment_b_um = swapped.segment_a_um;
+                swapped.geom_expand_b_um = swapped.geom_expand_a_um;
             }
             std::swap(swapped.net_a, swapped.net_b);
             std::swap(swapped.layer_a, swapped.layer_b);
@@ -2135,6 +2157,7 @@ struct DruRuleEngine::Impl {
             std::swap(swapped.fp_a, swapped.fp_b);
             std::swap(swapped.point_a_um, swapped.point_b_um);
             std::swap(swapped.segment_a_um, swapped.segment_b_um);
+            std::swap(swapped.geom_expand_a_um, swapped.geom_expand_b_um);
             if (eval_expr(*r.expr, swapped) == Tri::True) return true;
         }
         return false;
@@ -3199,7 +3222,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
 
     auto add_rule_area = [&](std::string name, std::string uuid, const std::vector<std::string>& layer_names,
                              KiCadZoneRings rings, bool is_keepout, const KeepoutFlags& ko_flags,
-                             const std::string& net_filter) {
+                             const std::string& net_filter, const std::string& allowed_net = "") {
         if (rings.outline_um.size() < 3) return;
         CompiledRuleArea area;
         area.id = static_cast<int>(d.areas.size());
@@ -3228,6 +3251,15 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 d.errors.push_back("rule area '" + area.name +
                                    "': net_filter references unknown net '" + net_filter + "'");
                 area.net_filter_idx = -2;  // never silently widen to all nets
+            }
+        }
+        if (!allowed_net.empty()) {
+            auto it = d.net_map.find(allowed_net);
+            if (it != d.net_map.end()) {
+                area.allowed_net_idx = it->second;
+            } else {
+                d.errors.push_back("rule area '" + area.name +
+                                   "': allowed_net references unknown net '" + allowed_net + "'");
             }
         }
         for (const auto& pt : rings.outline_um) area.bbox_um.add(pt);
@@ -3508,9 +3540,49 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         }
     }
 
-    // Merge explicit extra rule areas, pad overrides, and mask openings from config.
+    // Merge explicit extra rule areas, protected areas, pad overrides, and mask openings from config.
     for (const auto& ra : config.extra_rule_areas) {
-        add_rule_area(ra.name, ra.uuid, ra.layers, {ra.outline_um, {}}, ra.is_keepout, ra.keepout, ra.net_filter);
+        add_rule_area(ra.name, ra.uuid, ra.layers, {ra.outline_um, {}}, ra.is_keepout, ra.keepout, ra.net_filter,
+                      ra.allowed_net);
+    }
+    if (!config.protected_areas.empty()) {
+        std::map<std::string, int> protected_map;
+        for (const auto& pa : config.protected_areas) {
+            if (pa.zone.empty()) {
+                d.errors.push_back("protected area zone name must not be empty");
+                continue;
+            }
+            if (pa.net.empty()) {
+                d.errors.push_back("protected area '" + pa.zone + "': net name must not be empty");
+                continue;
+            }
+            auto nit = d.net_map.find(pa.net);
+            if (nit == d.net_map.end()) {
+                d.errors.push_back("protected area '" + pa.zone + "': unknown net '" + pa.net + "'");
+                continue;
+            }
+            auto [it, inserted] = protected_map.emplace(pa.zone, nit->second);
+            if (!inserted) {
+                if (it->second != nit->second) {
+                    d.errors.push_back("protected area '" + pa.zone + "' permits conflicting nets '" +
+                                       d.nets[static_cast<std::size_t>(it->second)] + "' and '" + pa.net + "'");
+                }
+                continue;
+            }
+            bool found = false;
+            for (auto& area : d.areas) {
+                if (area.name != pa.zone) continue;
+                found = true;
+                area.is_keepout = true;
+                area.keepout.disallow_tracks = true;
+                area.keepout.disallow_vias = true;
+                area.keepout.disallow_copperpour = true;
+                area.allowed_net_idx = nit->second;
+            }
+            if (!found) {
+                d.errors.push_back("protected area: unknown zone '" + pa.zone + "'");
+            }
+        }
     }
     for (const auto& po : config.extra_pad_overrides) {
         if (po.clearance_um && *po.clearance_um > 0.0) {
@@ -4481,6 +4553,7 @@ bool DruRuleEngine::is_segment_blocked_by_keepout(Vec2 a, Vec2 b, double half_wi
         if (!area.is_keepout || !keepout_applies_to_kind(area.keepout, kind)) continue;
         if (area.net_filter_idx == -2) continue;
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
+        if (area.allowed_net_idx >= 0 && net_idx == area.allowed_net_idx) continue;
         if (area.net_filter_idx >= 0 && net_idx >= 0 && area.net_filter_idx != net_idx) continue;
         if (!boxes_overlap(qbb, area.bbox_um)) continue;
         const double dist = dist_segment_shape(a, b, area.polygon_shape);
@@ -4497,6 +4570,7 @@ bool DruRuleEngine::is_segment_blocked_by_keepout(Vec2 a, Vec2 b, double half_wi
     env.type_a = item_type_for_keepout_kind(kind);
     env.type_b = env.type_a;
     env.segment_a_um = std::make_pair(a, b);
+    env.geom_expand_a_um = req;
     for (const auto& r : d.compiled_rules) {
         if (r.uses_b) continue;
         for (const auto& c : r.raw.constraints) {
@@ -4523,6 +4597,7 @@ bool DruRuleEngine::is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, do
         if (!area.is_keepout || !area.keepout.disallow_vias) continue;
         if (area.net_filter_idx == -2) continue;
         if (!area.all_layers && (area.layer_mask & mask) == 0) continue;
+        if (area.allowed_net_idx >= 0 && net_idx == area.allowed_net_idx) continue;
         if (area.net_filter_idx >= 0 && net_idx >= 0 && area.net_filter_idx != net_idx) continue;
         if (!area.bbox_um.inflated(req).contains(pos)) continue;
         const double dist = dist_point_shape(pos, area.polygon_shape);
@@ -4539,6 +4614,7 @@ bool DruRuleEngine::is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, do
     env.type_a = DruItemType::Via;
     env.type_b = DruItemType::Via;
     env.point_a_um = pos;
+    env.geom_expand_a_um = req;
     for (const auto& r : d.compiled_rules) {
         if (r.uses_b) continue;
         for (const auto& c : r.raw.constraints) {
@@ -4551,6 +4627,67 @@ bool DruRuleEngine::is_via_blocked_by_keepout(Vec2 pos, double via_radius_um, do
                     if (blocking_name) *blocking_name = r.raw.name;
                     return true;
                 }
+            }
+        }
+    }
+    return false;
+}
+
+bool DruRuleEngine::has_pour_restrictions(int layer_idx) const {
+    const Impl& d = *impl_;
+    const std::uint64_t lbit = (layer_idx >= 0 && layer_idx < static_cast<int>(d.layers.size()))
+                                   ? (std::uint64_t{1} << layer_idx)
+                                   : 0;
+    for (const auto& area : d.areas) {
+        if (!area.is_keepout || !area.keepout.disallow_copperpour) continue;
+        if (area.net_filter_idx == -2) continue;
+        if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
+        return true;
+    }
+    for (const auto& r : d.compiled_rules) {
+        if (r.uses_b) continue;
+        if (lbit != 0 && (r.layer_mask & lbit) == 0) continue;
+        for (const auto& c : r.raw.constraints) {
+            if (c.kind != "disallow") continue;
+            for (const auto& item : c.disallowed_items) {
+                if (disallow_item_matches_keepout_kind(item, KeepoutQueryKind::CopperPour)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool DruRuleEngine::is_pour_blocked_at(Vec2 point_um, double margin_um, int layer_idx, int net_idx) const {
+    const Impl& d = *impl_;
+    const double req = std::max(0.0, margin_um);
+    const std::uint64_t lbit = (layer_idx >= 0 && layer_idx < static_cast<int>(d.layers.size()))
+                                   ? (std::uint64_t{1} << layer_idx)
+                                   : 0;
+    for (const auto& area : d.areas) {
+        if (!area.is_keepout || !area.keepout.disallow_copperpour) continue;
+        if (area.net_filter_idx == -2) continue;
+        if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
+        if (area.allowed_net_idx >= 0 && net_idx == area.allowed_net_idx) continue;
+        if (area.net_filter_idx >= 0 && net_idx >= 0 && area.net_filter_idx != net_idx) continue;
+        if (!area.bbox_um.inflated(req).contains(point_um)) continue;
+        const double dist = dist_point_shape(point_um, area.polygon_shape);
+        if (dist < req - kZeroGap || (req <= kZeroGap && dist <= kZeroGap)) return true;
+    }
+    EvalEnv env;
+    env.net_a = net_idx;
+    env.layer_a = layer_idx;
+    env.layer_b = layer_idx;
+    env.type_a = DruItemType::Zone;
+    env.type_b = DruItemType::Zone;
+    env.point_a_um = point_um;
+    env.geom_expand_a_um = req;
+    for (const auto& r : d.compiled_rules) {
+        if (r.uses_b) continue;
+        for (const auto& c : r.raw.constraints) {
+            if (c.kind != "disallow") continue;
+            for (const auto& item : c.disallowed_items) {
+                if (!disallow_item_matches_keepout_kind(item, KeepoutQueryKind::CopperPour)) continue;
+                if (d.rule_matches(r, env, false)) return true;
             }
         }
     }
@@ -5594,6 +5731,7 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
                         (a.keepout.disallow_copperpour ? 8ULL : 0ULL) |
                         (a.keepout.disallow_footprints ? 16ULL : 0ULL));
         hash_u64(h, static_cast<std::uint64_t>(a.net_filter_idx));
+        hash_u64(h, static_cast<std::uint64_t>(a.allowed_net_idx));
         hash_u64(h, a.outline_um.size());
         for (const auto& p : a.outline_um) {
             hash_double(h, p.x);

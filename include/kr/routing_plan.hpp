@@ -241,6 +241,7 @@ struct RoutingPlan {
     std::vector<PlanStage> stages;
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
+    std::vector<ProtectedArea> protected_areas;
     std::vector<PinConstraint> pin_constraints;
     std::vector<SenseTapContract> sense_taps;
     std::vector<DecouplingLoopSpec> decoupling_loops;

@@ -155,6 +155,7 @@ add_executable(kr_tests
   test_zone_signature.cpp
   test_zone_fill_check.cpp
   test_zone_cutouts.cpp
+  test_protected_areas.cpp
   test_workflow_parity.cpp
   test_widen_kept.cpp
   test_arc_chord_error.cpp
@@ -352,6 +353,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 325: exact integer check of saved zone fills before DC results.
   add_test(NAME python_zone_fill_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_fill_check.py)
   set_tests_properties(python_zone_fill_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 359: protected area routing, generated pours, and KiCad 10.0.9 DRC.
+  add_test(NAME python_protected_areas COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_protected_areas.py)
+  set_tests_properties(python_protected_areas PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
   add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
   add_test(NAME python_outline_shapes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_outline_shapes.py)
