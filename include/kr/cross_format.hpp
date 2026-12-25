@@ -129,6 +129,7 @@ struct CanonicalLossRecord {
 
 // Reasons to refuse a Specctra .ses session.
 enum class SesRefusal {
+    ClearanceBroken,
     InspectionOnly,
     InvalidIdentifier,
     LossyMapping,
@@ -304,5 +305,64 @@ CrossFormatRunReport run_cross_format_pipeline(const std::filesystem::path& path
 
 // Serialize a deterministic, locale-independent JSON report for CLI and CI.
 std::string format_cross_format_report_json(const CrossFormatRunReport& report);
+
+// Plan item 244: free-angle copper format round-trip verification and clearance refusal.
+struct FreeAngleSegment {
+    std::string net;
+    std::string layer;
+    Vec2 start_um{};
+    Vec2 end_um{};
+    double width_um = 200.0;
+};
+
+struct FreeAngleArc {
+    std::string net;
+    std::string layer;
+    Vec2 start_um{};
+    Vec2 mid_um{};
+    Vec2 end_um{};
+    double width_um = 200.0;
+};
+
+struct FreeAngleFixture {
+    double width_um = 40000.0;
+    double height_um = 30000.0;
+    double min_clearance_um = 150.0;
+    std::vector<FreeAngleSegment> segments;           // 10 distinct non-45° free angles
+    std::vector<FreeAngleArc> arcs;                   // 3 distinct circular arcs
+    std::vector<FreeAngleSegment> neighbor_segments;  // foreign-net close-clearance neighbors
+};
+
+struct FormatGeometryReport {
+    std::string format_name;
+    double coordinate_step_um = 0.0;
+    bool preserves_native_arcs = false;
+    double max_endpoint_error_um = 0.0;
+    double max_arc_error_um = 0.0;
+    double max_clearance_delta_um = 0.0;  // largest clearance loss (source_gap - output_gap), >= 0
+    double max_geometry_error_um = 0.0;   // max(max_endpoint_error_um, max_arc_error_um)
+    bool exceeds_1um = false;             // true when geometry or clearance error exceeds 1.0 um
+    bool breaks_clearance = false;        // true when any legal source pair drops below min_clearance_um
+    bool writer_refused = false;          // true when the writer refused serialization
+    std::string refusal_code;
+    std::string refusal_reason;
+};
+
+// Build the deterministic Item 244 fixture (10 non-45° segments, 3 arcs, close-clearance neighbors).
+// Coordinates are in micrometres (Y down, matching KiCad board coordinates).
+FreeAngleFixture make_free_angle_format_fixture(double clearance_margin_um = 1.0);
+
+// Round-trip `fixture` through Specctra .ses (write_ses_with_arcs + read_ses) at the specified resolution.
+FormatGeometryReport check_free_angle_ses(const FreeAngleFixture& fixture,
+                                          const std::string& resolution_unit = "um",
+                                          double resolution_value = 10.0);
+
+// Round-trip `fixture` through native .kicad_pcb (KiCadPcb::write_with_edits + read_kicad_pcb).
+FormatGeometryReport check_free_angle_kicad_pcb(const FreeAngleFixture& fixture);
+
+// Round-trip `fixture` through RS-274X Gerber at `dec_digits` (e.g. 6 = 1 nm, 5 = 10 nm, 3 = 1 um),
+// or evaluate externally exported Gerber layer text (for example from KiCad 10.0.9) via parse_gerber_layer().
+FormatGeometryReport check_free_angle_gerber(const FreeAngleFixture& fixture, int dec_digits = 6,
+                                             std::string_view external_gerber_text = {});
 
 }  // namespace kr

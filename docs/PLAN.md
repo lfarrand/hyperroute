@@ -2982,7 +2982,7 @@ item's work can be done on a cloud machine.
 | 241 | Try free-angle repair for one open connection in a bounded window | VM, PC, Lee | router_repair, exact_copper, verify | 240 | open |
 | 242 | Shorten complete routes with a taut path in a rule-aware corridor | VM, PC | smooth, router_cleanup, verify | 139, 239 | done 2026-12-25 |
 | 243 | Offer arc fillets as a checked output option | CI, VM | smooth, kicad_pcb, tests | 242, 315 | open |
-| 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | open |
+| 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | done 2026-12-25 |
 | 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | open |
 | 246 | Record the insulation requirement for each pair of voltage domains | CI | insulation, board_audit, audit_report, cli, tests |  | done 2026-12-23 |
 | 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | done 2026-12-25 |
@@ -3430,7 +3430,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 243 -->
     - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->
-    - **244** Check that free-angle copper survives each output format (follows 239).
     <!-- 245 -->
     - **245** Give the nets of a two-layer bus a crossing order before detailed routing (follows 131, 240).
 
@@ -3865,7 +3864,6 @@ flowchart LR
     %% 243
     i243["243 Offer arc fillets as a checked output option"]
     %% 244
-    i244["244 Check that free-angle copper survives each output format"]
     %% 245
     i245["245 Give the nets of a two-layer bus a crossing order before detailed routing"]
     %% 319
@@ -15729,7 +15727,14 @@ The change is to quality only. It cannot close a connection.
 
 ### 244. Check that free-angle copper survives each output format
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** `make_free_angle_format_fixture()` in `src/cross_format.cpp` builds a deterministic fixture with ten non-45° segments (`7.0°` to `168.1°`), three circular arcs (radius `0.8 mm`, `2.5 mm`, and `12.0 mm`), and close-clearance neighbor segments (`150 um` clearance rule).
+`check_free_angle_kicad_pcb()`, `check_free_angle_ses()`, and `check_free_angle_gerber()` round-trip the fixture through each output path, measure endpoint, arc, and clearance errors with the exact integer geometry tests of Item 239 (`include/kr/exact_geometry.hpp`), and report every format above `1 um` (`Specctra SES` at `um 1` and `mil 10`, and `Gerber RS-274X` at `4.2`).
+`check_ses_clearance_preservation()` (`src/ses_writer.cpp`), `check_ses_eligibility()` (`src/cross_format.cpp`), and `check_kicad_edit_clearance_preservation()` (`src/kicad_pcb.cpp`) refuse with `ses.clearance_broken` or `output.clearance_broken` before writing if coordinate rounding or arc chording breaks a legal clearance.
+[CROSS_FORMAT.md](CROSS_FORMAT.md#free-angle-copper-across-output-formats-plan-item-244) holds the measured error table.
+`tests/test_free_angle_formats.cpp` runs in `ctest`, and `tests/python/test_free_angle_formats.py` runs in `ctest` and in `.github/workflows/ci.yml`'s `kicad-roundtrip` job with live KiCad 10.0.9 DRC, `.ses` import, and Gerber export (`--precision 6` and `--precision 5`).
+Default routing does not change.
 
 **Why.** The router writes 45-degree copper today. A free-angle segment or an arc can change when a format rounds it.
 

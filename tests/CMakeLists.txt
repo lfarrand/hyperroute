@@ -159,6 +159,7 @@ add_executable(kr_tests
   test_workflow_parity.cpp
   test_widen_kept.cpp
   test_arc_chord_error.cpp
+  test_free_angle_formats.cpp
   test_outline_shapes.cpp
   test_time_limit.cpp
   test_gui_model.cpp
@@ -419,6 +420,9 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_release_manifest PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 127: filed continuous-geometry pad-access ledger checks.
   add_test(NAME python_pad_access_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_access_ledger.py)
+  # Plan item 244: free-angle segments (10 angles) and 3 arcs across SES, KiCad PCB, and Gerber.
+  add_test(NAME python_free_angle_formats COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_free_angle_formats.py)
+  set_tests_properties(python_free_angle_formats PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Offline unit tests for the tscircuit autorouter bridge.
   add_test(NAME python_tscircuit_bridge COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tscircuit_bridge.py)
   # Plan item 286: offline workflow, trace parser and dependency list checks (no KiCad required).

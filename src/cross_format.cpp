@@ -17,6 +17,7 @@
 
 #include "kr/dsn_reader.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/exact_geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/operating_power.hpp"
@@ -585,6 +586,7 @@ std::vector<InputIssue> verify_supplement_digests(const std::map<std::string, st
 
 const char* ses_refusal_code_name(SesRefusal refusal) {
     switch (refusal) {
+        case SesRefusal::ClearanceBroken: return "ses.clearance_broken";
         case SesRefusal::InspectionOnly: return "ses.inspection_only";
         case SesRefusal::InvalidIdentifier: return "ses.invalid_identifier";
         case SesRefusal::LossyMapping: return "ses.lossy_mapping";
@@ -723,6 +725,17 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
             out.allowed = false;
             out.refusal_code = ses_refusal_code_name(SesRefusal::InvalidIdentifier);
             out.reason = "Via padstack '" + vp.name + "' is not representable in Specctra SES";
+            return out;
+        }
+    }
+
+    if (route || !board.fixed_wires.empty()) {
+        const RouteResult empty_route;
+        const SesClearanceCheckResult clr = check_ses_clearance_preservation(board, route ? *route : empty_route);
+        if (!clr.ok) {
+            out.allowed = false;
+            out.refusal_code = ses_refusal_code_name(SesRefusal::ClearanceBroken);
+            out.reason = clr.reason;
             return out;
         }
     }
@@ -1983,6 +1996,632 @@ std::string format_cross_format_report_json(const CrossFormatRunReport& rep) {
     }
     os << "\n}\n";
     return os.str();
+}
+
+namespace {
+
+constexpr double kFreeAnglePi = 3.14159265358979323846;
+
+double deg_to_rad(double deg) { return deg * (kFreeAnglePi / 180.0); }
+
+std::int64_t um_to_pm(double um) { return static_cast<std::int64_t>(std::llround(um * 1e6)); }
+
+bool exact_seg_pair_clear(Vec2 a, Vec2 b, double wa, Vec2 c, Vec2 d, double wb, double min_clr_um) {
+    const exact::Point pa{um_to_pm(a.x), um_to_pm(a.y)}, pb{um_to_pm(b.x), um_to_pm(b.y)};
+    const exact::Point pc{um_to_pm(c.x), um_to_pm(c.y)}, pd{um_to_pm(d.x), um_to_pm(d.y)};
+    if (exact::crossing(pa, pb, pc, pd) != exact::Crossing::Apart) return false;
+    const std::int64_t r_pm = um_to_pm(0.5 * (wa + wb) + min_clr_um);
+    if (r_pm <= 0) return true;
+    if (exact::contact(pa, pb, pc, r_pm) == exact::Contact::Inside) return false;
+    if (exact::contact(pa, pb, pd, r_pm) == exact::Contact::Inside) return false;
+    if (exact::contact(pc, pd, pa, r_pm) == exact::Contact::Inside) return false;
+    if (exact::contact(pc, pd, pb, r_pm) == exact::Contact::Inside) return false;
+    return true;
+}
+
+double segment_endpoint_error(Vec2 src_a, Vec2 src_b, Vec2 out_a, Vec2 out_b) {
+    const double fwd = std::max(norm(out_a - src_a), norm(out_b - src_b));
+    const double rev = std::max(norm(out_a - src_b), norm(out_b - src_a));
+    return std::min(fwd, rev);
+}
+
+double exact_arc_to_seg_gap(const KiCadArc& arc, Vec2 a, Vec2 b, double width_um) {
+    std::vector<double> crossings;
+    return std::max(0.0, arc.edge_intersections(a, b, crossings) - 0.5 * (arc.width_um + width_um));
+}
+
+KiCadArc to_kicad_arc(const FreeAngleArc& a) {
+    KiCadArc ka;
+    ka.net_name = a.net;
+    ka.layer = a.layer;
+    ka.start_um = a.start_um;
+    ka.mid_um = a.mid_um;
+    ka.end_um = a.end_um;
+    ka.width_um = a.width_um;
+    return ka;
+}
+
+// Compute the center, radius, and signed sweep of a 3-point circular arc.
+bool solve_arc_circle(Vec2 p0, Vec2 pm, Vec2 p1, Vec2& center, double& radius, double& sweep) {
+    const Vec2 a = pm - p0;
+    const Vec2 b = p1 - p0;
+    const double d = 2.0 * cross(a, b);
+    if (std::abs(d) <= 1e-12) return false;
+    const Vec2 off{(dot(a, a) * b.y - dot(b, b) * a.y) / d, (dot(b, b) * a.x - dot(a, a) * b.x) / d};
+    center = p0 + off;
+    radius = norm(off);
+    sweep = 2.0 * std::atan2(cross(a, b), dot(a, b - a));
+    return std::isfinite(radius) && radius > 0.0 && std::isfinite(sweep);
+}
+
+double polyline_to_arc_max_error(const KiCadArc& src_arc, const std::vector<Vec2>& poly) {
+    if (poly.size() < 2) return 0.0;
+    double err = 0.0;
+    // 1. Distance from every sample along the true arc centerline to the polyline.
+    constexpr int kSamples = 256;
+    for (int s = 0; s <= kSamples; ++s) {
+        const Vec2 p = src_arc.point_at(static_cast<double>(s) / static_cast<double>(kSamples));
+        double d = 1e300;
+        for (std::size_t k = 0; k + 1 < poly.size(); ++k) d = std::min(d, dist_point_segment(p, poly[k], poly[k + 1]));
+        err = std::max(err, d);
+    }
+    // 2. Distance from every chord endpoint and chord midpoint to the true arc centerline.
+    for (std::size_t k = 0; k < poly.size(); ++k) {
+        err = std::max(err, src_arc.distance_um(poly[k]));
+        if (k + 1 < poly.size()) {
+            err = std::max(err, src_arc.distance_um((poly[k] + poly[k + 1]) * 0.5));
+        }
+    }
+    return err;
+}
+
+std::string build_free_angle_gerber_text(const FreeAngleFixture& fixture, int dec_digits) {
+    const double scale = std::pow(10.0, static_cast<double>(dec_digits)) / 1000.0;  // um -> Gerber integer
+    auto fmt_coord = [&](double um) -> long long { return std::llround(um * scale); };
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << "%TF.FileFunction,Copper,L1,Top*%\n";
+    os << "%TF.FilePolarity,Positive*%\n";
+    os << "%FSLAX4" << dec_digits << "Y4" << dec_digits << "*%\n";
+    os << "%MOMM*%\n";
+    os << "%LPD*%\n";
+    os << "G01*\n";
+    os << "%ADD10C," << std::fixed << std::setprecision(6) << (200.0 / 1000.0) << "*%\n";
+    os << "D10*\n";
+
+    // KiCad exports Gerber in Y-up (y_gerber = -y_kicad).
+    auto write_seg = [&](const FreeAngleSegment& s) {
+        os << "%TO.N," << s.net << "*%\n";
+        os << "G01*\n";
+        os << "X" << fmt_coord(s.start_um.x) << "Y" << fmt_coord(-s.start_um.y) << "D02*\n";
+        os << "X" << fmt_coord(s.end_um.x) << "Y" << fmt_coord(-s.end_um.y) << "D01*\n";
+    };
+    for (const auto& s : fixture.segments) write_seg(s);
+    for (const auto& s : fixture.neighbor_segments) write_seg(s);
+    for (const auto& a : fixture.arcs) {
+        // Convert to Y-up for Gerber G02/G03 center offset (I, J).
+        const Vec2 p0{a.start_um.x, -a.start_um.y};
+        const Vec2 pm{a.mid_um.x, -a.mid_um.y};
+        const Vec2 p1{a.end_um.x, -a.end_um.y};
+        Vec2 center{};
+        double radius = 0.0, sweep = 0.0;
+        if (!solve_arc_circle(p0, pm, p1, center, radius, sweep)) continue;
+        const long long sx = fmt_coord(p0.x), sy = fmt_coord(p0.y);
+        const long long ex = fmt_coord(p1.x), ey = fmt_coord(p1.y);
+        const long long cx = fmt_coord(center.x), cy = fmt_coord(center.y);
+        const long long iv = cx - sx, jv = cy - sy;
+        os << "%TO.N," << a.net << "*%\n";
+        os << "X" << sx << "Y" << sy << "D02*\n";
+        os << "G75*\n";
+        os << (sweep >= 0.0 ? "G03*\n" : "G02*\n");
+        os << "X" << ex << "Y" << ey << "I" << iv << "J" << jv << "D01*\n";
+        os << "G01*\n";
+    }
+    os << "%TD*%\nM02*\n";
+    return os.str();
+}
+
+}  // namespace
+
+FreeAngleFixture make_free_angle_format_fixture(double clearance_margin_um) {
+    FreeAngleFixture fix;
+    fix.width_um = 40000.0;
+    fix.height_um = 30000.0;
+    fix.min_clearance_um = 150.0;
+
+    // 10 distinct non-45° free angles spanning all four quadrants.
+    static constexpr double kAnglesDeg[10] = {7.0, 13.5, 22.5, 31.7, 58.3, 71.2, 103.6, 127.4, 153.8, 168.1};
+    constexpr double kTrackWidth = 200.0;
+    constexpr double kSegLen = 2600.0;
+    const double center_sep = kTrackWidth + fix.min_clearance_um + clearance_margin_um;
+
+    for (int i = 0; i < 10; ++i) {
+        const int col = i % 5;
+        const int row = i / 5;
+        const double ang = deg_to_rad(kAnglesDeg[i]);
+        const Vec2 dir{std::cos(ang), std::sin(ang)};
+        const Vec2 normal{-dir.y, dir.x};
+        const Vec2 a{4000.137 + static_cast<double>(col) * 7000.0 + static_cast<double>(i) * 0.013,
+                     5000.273 + static_cast<double>(row) * 8000.0 + static_cast<double>(i) * 0.019};
+        const Vec2 b = a + dir * kSegLen;
+
+        FreeAngleSegment seg;
+        seg.net = "FA_" + std::to_string(i);
+        seg.layer = "F.Cu";
+        seg.start_um = a;
+        seg.end_um = b;
+        seg.width_um = kTrackWidth;
+        fix.segments.push_back(seg);
+
+        // Parallel close-clearance foreign-net neighbor at exact perpendicular gap.
+        FreeAngleSegment nbr;
+        nbr.net = "FA_NBR_" + std::to_string(i);
+        nbr.layer = "F.Cu";
+        nbr.start_um = a + dir * (0.15 * kSegLen) + normal * center_sep;
+        nbr.end_um = a + dir * (0.85 * kSegLen) + normal * center_sep;
+        nbr.width_um = kTrackWidth;
+        fix.neighbor_segments.push_back(nbr);
+    }
+
+    // 3 distinct circular arcs covering tight fillet, medium curve, and large-radius shallow sweep.
+    struct ArcDef {
+        Vec2 center;
+        double radius;
+        double start_deg;
+        double sweep_deg;
+    };
+    static constexpr ArcDef kArcs[3] = {
+        {{7000.123, 22500.456}, 800.0, 15.0, 67.3},
+        {{18000.345, 22500.678}, 2500.0, 28.5, 113.7},
+        {{31500.789, 15500.234}, 12000.0, 75.3, 29.4},
+    };
+    for (int i = 0; i < 3; ++i) {
+        const auto& def = kArcs[i];
+        const double a0 = deg_to_rad(def.start_deg);
+        const double sw = deg_to_rad(def.sweep_deg);
+        const double am = a0 + 0.5 * sw;
+        const double a1 = a0 + sw;
+
+        FreeAngleArc arc;
+        arc.net = "ARC_" + std::to_string(i);
+        arc.layer = "F.Cu";
+        arc.start_um = {def.center.x + def.radius * std::cos(a0), def.center.y + def.radius * std::sin(a0)};
+        arc.mid_um = {def.center.x + def.radius * std::cos(am), def.center.y + def.radius * std::sin(am)};
+        arc.end_um = {def.center.x + def.radius * std::cos(a1), def.center.y + def.radius * std::sin(a1)};
+        arc.width_um = kTrackWidth;
+        fix.arcs.push_back(arc);
+
+        // Place a radially inward neighbor on the concave side at the midpoint of the middle chord
+        // so arc chording (which bows inward) directly impacts the exact clearance.
+        const int n_chords = arc_chord_count(def.radius, sw, kArcChordErrorUm, 2);
+        const double chord_mid_frac = (static_cast<double>(n_chords / 2) + 0.5) / static_cast<double>(n_chords);
+        const double a_probe = a0 + sw * chord_mid_frac;
+        const Vec2 u{std::cos(a_probe), std::sin(a_probe)};
+        const double r_near = def.radius - center_sep;
+        const double r_far = r_near - 200.0;
+
+        FreeAngleSegment nbr;
+        nbr.net = "ARC_NBR_" + std::to_string(i);
+        nbr.layer = "F.Cu";
+        nbr.start_um = def.center + u * r_near;
+        nbr.end_um = def.center + u * r_far;
+        nbr.width_um = kTrackWidth;
+        fix.neighbor_segments.push_back(nbr);
+    }
+
+    return fix;
+}
+
+FormatGeometryReport check_free_angle_ses(const FreeAngleFixture& fixture, const std::string& resolution_unit,
+                                          double resolution_value) {
+    FormatGeometryReport rep;
+    const double um_per_unit = unit_to_um(resolution_unit);
+    const double upu = (um_per_unit > 0.0 && resolution_value > 0.0) ? (resolution_value / um_per_unit) : 10.0;
+    rep.format_name = "Specctra SES (" + resolution_unit + " " + fmt_num(resolution_value) + ")";
+    rep.coordinate_step_um = 1.0 / upu;
+    rep.preserves_native_arcs = false;
+
+    Board b;
+    b.name = "free_angle.dsn";
+    b.resolution_unit = resolution_unit;
+    b.resolution_value = resolution_value;
+    b.default_width = 200.0;
+    b.default_clearance = fixture.min_clearance_um;
+    b.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    b.boundaries = {{{0.0, 0.0}, {fixture.width_um, 0.0}, {fixture.width_um, -fixture.height_um}, {0.0, -fixture.height_um}}};
+
+    std::map<std::string, int> net_map;
+    auto ensure_net = [&](const std::string& name) -> int {
+        auto it = net_map.find(name);
+        if (it != net_map.end()) return it->second;
+        const int idx = static_cast<int>(b.nets.size());
+        Net n;
+        n.name = name;
+        n.width = 200.0;
+        n.clearance = fixture.min_clearance_um;
+        b.nets.push_back(std::move(n));
+        net_map.emplace(name, idx);
+        return idx;
+    };
+
+    RouteResult route;
+    auto add_seg_to_route = [&](const FreeAngleSegment& s) {
+        const int ni = ensure_net(s.net);
+        if (route.nets.size() <= static_cast<std::size_t>(ni)) route.nets.resize(static_cast<std::size_t>(ni) + 1);
+        const int li = std::max(0, b.layer_index(s.layer));
+        // DSN/SES uses Y-up (y_dsn = -y_kicad).
+        route.nets[static_cast<std::size_t>(ni)].wires.push_back(
+            {li, s.width_um, {{s.start_um.x, -s.start_um.y}, {s.end_um.x, -s.end_um.y}}});
+    };
+    for (const auto& s : fixture.segments) add_seg_to_route(s);
+    for (const auto& s : fixture.neighbor_segments) add_seg_to_route(s);
+
+    std::vector<SesArc> ses_arcs;
+    for (const auto& a : fixture.arcs) {
+        const int ni = ensure_net(a.net);
+        if (route.nets.size() <= static_cast<std::size_t>(ni)) route.nets.resize(static_cast<std::size_t>(ni) + 1);
+        const int li = std::max(0, b.layer_index(a.layer));
+        ses_arcs.push_back({ni, li, a.width_um, {a.start_um.x, -a.start_um.y}, {a.mid_um.x, -a.mid_um.y},
+                            {a.end_um.x, -a.end_um.y}});
+    }
+
+    // Attempt checked write via write_ses_with_arcs (must refuse if rounding or arc chording breaks clearance).
+    std::string ses_text;
+    try {
+        std::ostringstream os;
+        write_ses_with_arcs(os, b, route, ses_arcs, "free_angle.ses", "free_angle.dsn");
+        ses_text = os.str();
+    } catch (const std::invalid_argument& e) {
+        rep.writer_refused = true;
+        rep.breaks_clearance = true;
+        rep.refusal_code = ses_refusal_code_name(SesRefusal::ClearanceBroken);
+        rep.refusal_reason = e.what();
+    }
+
+    // Read back either the written SES or a measurement-only serialization (with default_clearance=0)
+    // so the report always quantifies the exact geometric and clearance errors of the format.
+    if (ses_text.empty()) {
+        Board meas_b = b;
+        meas_b.default_clearance = 0.0;
+        for (auto& n : meas_b.nets) n.clearance = 0.0;
+        std::ostringstream os;
+        write_ses_with_arcs(os, meas_b, route, ses_arcs, "free_angle.ses", "free_angle.dsn");
+        ses_text = os.str();
+    }
+
+    const SesData parsed = read_ses(ses_text);
+    std::map<std::string, const SesWire*> wire_by_net;
+    for (const auto& w : parsed.wires) wire_by_net[w.net] = &w;
+
+    // Convert parsed SES Y-up back to KiCad Y-down for direct comparison with fixture.
+    auto from_ses_pt = [](Vec2 p) -> Vec2 { return {p.x, -p.y}; };
+
+    for (std::size_t i = 0; i < fixture.segments.size(); ++i) {
+        const auto& src = fixture.segments[i];
+        const auto it = wire_by_net.find(src.net);
+        if (it == wire_by_net.end() || it->second->pts.size() < 2) continue;
+        const Vec2 oa = from_ses_pt(it->second->pts.front());
+        const Vec2 ob = from_ses_pt(it->second->pts.back());
+        rep.max_endpoint_error_um = std::max(rep.max_endpoint_error_um,
+                                             segment_endpoint_error(src.start_um, src.end_um, oa, ob));
+
+        const std::string nbr_net = "FA_NBR_" + std::to_string(i);
+        const auto nit = wire_by_net.find(nbr_net);
+        if (i < fixture.neighbor_segments.size() && nit != wire_by_net.end() && nit->second->pts.size() >= 2) {
+            const auto& nbr = fixture.neighbor_segments[i];
+            const Vec2 na = from_ses_pt(nit->second->pts.front());
+            const Vec2 nb = from_ses_pt(nit->second->pts.back());
+            rep.max_endpoint_error_um = std::max(rep.max_endpoint_error_um,
+                                                 segment_endpoint_error(nbr.start_um, nbr.end_um, na, nb));
+            const double src_gap = dist_shape_shape(Shape::capsule(src.start_um, src.end_um, src.width_um * 0.5),
+                                                    Shape::capsule(nbr.start_um, nbr.end_um, nbr.width_um * 0.5));
+            const double out_gap = dist_shape_shape(Shape::capsule(oa, ob, it->second->width_um * 0.5),
+                                                    Shape::capsule(na, nb, nit->second->width_um * 0.5));
+            rep.max_clearance_delta_um = std::max(rep.max_clearance_delta_um, std::max(0.0, src_gap - out_gap));
+            if (exact_seg_pair_clear(src.start_um, src.end_um, src.width_um, nbr.start_um, nbr.end_um, nbr.width_um,
+                                     fixture.min_clearance_um) &&
+                !exact_seg_pair_clear(oa, ob, it->second->width_um, na, nb, nit->second->width_um,
+                                      fixture.min_clearance_um)) {
+                rep.breaks_clearance = true;
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < fixture.arcs.size(); ++i) {
+        const auto& src = fixture.arcs[i];
+        const KiCadArc ka = to_kicad_arc(src);
+        const auto it = wire_by_net.find(src.net);
+        if (it == wire_by_net.end() || it->second->pts.size() < 2) continue;
+        std::vector<Vec2> poly;
+        poly.reserve(it->second->pts.size());
+        for (const Vec2& p : it->second->pts) poly.push_back(from_ses_pt(p));
+        rep.max_endpoint_error_um = std::max(rep.max_endpoint_error_um,
+                                             segment_endpoint_error(src.start_um, src.end_um, poly.front(), poly.back()));
+        rep.max_arc_error_um = std::max(rep.max_arc_error_um, polyline_to_arc_max_error(ka, poly));
+
+        const std::size_t nbr_idx = fixture.segments.size() + i;
+        const std::string nbr_net = "ARC_NBR_" + std::to_string(i);
+        const auto nit = wire_by_net.find(nbr_net);
+        if (nbr_idx < fixture.neighbor_segments.size() && nit != wire_by_net.end() && nit->second->pts.size() >= 2) {
+            const auto& nbr = fixture.neighbor_segments[nbr_idx];
+            const Vec2 na = from_ses_pt(nit->second->pts.front());
+            const Vec2 nb = from_ses_pt(nit->second->pts.back());
+            const double src_gap = exact_arc_to_seg_gap(ka, nbr.start_um, nbr.end_um, nbr.width_um);
+            double out_gap = 1e300;
+            bool out_clear = true;
+            for (std::size_t k = 0; k + 1 < poly.size(); ++k) {
+                const double g = dist_shape_shape(Shape::capsule(poly[k], poly[k + 1], it->second->width_um * 0.5),
+                                                  Shape::capsule(na, nb, nit->second->width_um * 0.5));
+                out_gap = std::min(out_gap, g);
+                if (!exact_seg_pair_clear(poly[k], poly[k + 1], it->second->width_um, na, nb, nit->second->width_um,
+                                          fixture.min_clearance_um)) {
+                    out_clear = false;
+                }
+            }
+            rep.max_clearance_delta_um = std::max(rep.max_clearance_delta_um, std::max(0.0, src_gap - out_gap));
+            if (src_gap >= fixture.min_clearance_um - 1e-9 && !out_clear) rep.breaks_clearance = true;
+        }
+    }
+
+    rep.max_geometry_error_um = std::max(rep.max_endpoint_error_um, rep.max_arc_error_um);
+    rep.exceeds_1um = (rep.max_geometry_error_um > 1.0 || rep.max_clearance_delta_um > 1.0);
+    return rep;
+}
+
+FormatGeometryReport check_free_angle_kicad_pcb(const FreeAngleFixture& fixture) {
+    FormatGeometryReport rep;
+    rep.format_name = "KiCad PCB (.kicad_pcb, 1 nm)";
+    rep.coordinate_step_um = 0.001;
+    rep.preserves_native_arcs = true;
+
+    std::ostringstream base;
+    base << "(kicad_pcb\n"
+         << "\t(version 20241229)\n"
+         << "\t(generator \"pcbnew\")\n"
+         << "\t(layers\n"
+         << "\t\t(0 \"F.Cu\" signal)\n"
+         << "\t\t(2 \"B.Cu\" signal)\n"
+         << "\t\t(25 \"Edge.Cuts\" user)\n"
+         << "\t)\n"
+         << "\t(net 0 \"\")\n";
+    int next_id = 1;
+    std::map<std::string, int> net_ids;
+    auto add_net_decl = [&](const std::string& name) {
+        if (net_ids.emplace(name, next_id).second) {
+            base << "\t(net " << next_id << " \"" << name << "\")\n";
+            ++next_id;
+        }
+    };
+    for (const auto& s : fixture.segments) add_net_decl(s.net);
+    for (const auto& s : fixture.neighbor_segments) add_net_decl(s.net);
+    for (const auto& a : fixture.arcs) add_net_decl(a.net);
+    base << "\t(gr_rect (start 0 0) (end " << fmt_num(fixture.width_um / 1000.0) << " "
+         << fmt_num(fixture.height_um / 1000.0)
+         << ") (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\") "
+            "(uuid \"00000000-0000-0000-0000-000000000001\"))\n"
+         << ")\n";
+
+    const KiCadPcb empty_pcb = read_kicad_pcb(base.str());
+    KiCadEditSet edits;
+    edits.enforce_min_clearance_um = fixture.min_clearance_um;
+    auto push_seg = [&](const FreeAngleSegment& s) {
+        KiCadSegment ks;
+        ks.net_name = s.net;
+        ks.net_id = net_ids.at(s.net);
+        ks.layer = s.layer;
+        ks.start_um = s.start_um;
+        ks.end_um = s.end_um;
+        ks.width_um = s.width_um;
+        edits.add_segments.push_back(std::move(ks));
+    };
+    for (const auto& s : fixture.segments) push_seg(s);
+    for (const auto& s : fixture.neighbor_segments) push_seg(s);
+    for (const auto& a : fixture.arcs) {
+        KiCadArc ka = to_kicad_arc(a);
+        ka.net_id = net_ids.at(a.net);
+        edits.add_arcs.push_back(std::move(ka));
+    }
+
+    std::string out_text;
+    try {
+        out_text = empty_pcb.write_with_edits(edits);
+    } catch (const std::invalid_argument& e) {
+        rep.writer_refused = true;
+        rep.breaks_clearance = true;
+        rep.refusal_code = "output.clearance_broken";
+        rep.refusal_reason = e.what();
+        KiCadEditSet meas_edits = edits;
+        meas_edits.enforce_min_clearance_um = std::nullopt;
+        out_text = empty_pcb.write_with_edits(meas_edits);
+    }
+
+    const KiCadPcb reloaded = read_kicad_pcb(out_text);
+    std::map<std::string, const KiCadSegment*> seg_by_net;
+    for (const auto& s : reloaded.segments) seg_by_net[s.net_name] = &s;
+    std::map<std::string, const KiCadArc*> arc_by_net;
+    for (const auto& a : reloaded.arcs) arc_by_net[a.net_name] = &a;
+
+    for (std::size_t i = 0; i < fixture.segments.size(); ++i) {
+        const auto& src = fixture.segments[i];
+        const auto it = seg_by_net.find(src.net);
+        if (it == seg_by_net.end()) continue;
+        rep.max_endpoint_error_um =
+            std::max(rep.max_endpoint_error_um,
+                     segment_endpoint_error(src.start_um, src.end_um, it->second->start_um, it->second->end_um));
+
+        const std::string nbr_net = "FA_NBR_" + std::to_string(i);
+        const auto nit = seg_by_net.find(nbr_net);
+        if (i < fixture.neighbor_segments.size() && nit != seg_by_net.end()) {
+            const auto& nbr = fixture.neighbor_segments[i];
+            rep.max_endpoint_error_um =
+                std::max(rep.max_endpoint_error_um,
+                         segment_endpoint_error(nbr.start_um, nbr.end_um, nit->second->start_um, nit->second->end_um));
+            const double src_gap = dist_shape_shape(Shape::capsule(src.start_um, src.end_um, src.width_um * 0.5),
+                                                    Shape::capsule(nbr.start_um, nbr.end_um, nbr.width_um * 0.5));
+            const double out_gap =
+                dist_shape_shape(Shape::capsule(it->second->start_um, it->second->end_um, it->second->width_um * 0.5),
+                                 Shape::capsule(nit->second->start_um, nit->second->end_um, nit->second->width_um * 0.5));
+            rep.max_clearance_delta_um = std::max(rep.max_clearance_delta_um, std::max(0.0, src_gap - out_gap));
+            if (exact_seg_pair_clear(src.start_um, src.end_um, src.width_um, nbr.start_um, nbr.end_um, nbr.width_um,
+                                     fixture.min_clearance_um) &&
+                !exact_seg_pair_clear(it->second->start_um, it->second->end_um, it->second->width_um,
+                                      nit->second->start_um, nit->second->end_um, nit->second->width_um,
+                                      fixture.min_clearance_um)) {
+                rep.breaks_clearance = true;
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < fixture.arcs.size(); ++i) {
+        const auto& src = fixture.arcs[i];
+        const KiCadArc ska = to_kicad_arc(src);
+        const auto it = arc_by_net.find(src.net);
+        if (it == arc_by_net.end()) continue;
+        const KiCadArc& oka = *it->second;
+        rep.max_endpoint_error_um =
+            std::max(rep.max_endpoint_error_um,
+                     segment_endpoint_error(src.start_um, src.end_um, oka.start_um, oka.end_um));
+        constexpr int kSamples = 256;
+        for (int s = 0; s <= kSamples; ++s) {
+            const double frac = static_cast<double>(s) / static_cast<double>(kSamples);
+            rep.max_arc_error_um = std::max(rep.max_arc_error_um, ska.distance_um(oka.point_at(frac)));
+            rep.max_arc_error_um = std::max(rep.max_arc_error_um, oka.distance_um(ska.point_at(frac)));
+        }
+
+        const std::size_t nbr_idx = fixture.segments.size() + i;
+        const std::string nbr_net = "ARC_NBR_" + std::to_string(i);
+        const auto nit = seg_by_net.find(nbr_net);
+        if (nbr_idx < fixture.neighbor_segments.size() && nit != seg_by_net.end()) {
+            const auto& nbr = fixture.neighbor_segments[nbr_idx];
+            const double src_gap = exact_arc_to_seg_gap(ska, nbr.start_um, nbr.end_um, nbr.width_um);
+            const double out_gap =
+                exact_arc_to_seg_gap(oka, nit->second->start_um, nit->second->end_um, nit->second->width_um);
+            rep.max_clearance_delta_um = std::max(rep.max_clearance_delta_um, std::max(0.0, src_gap - out_gap));
+            if (src_gap >= fixture.min_clearance_um - 1e-9 && out_gap < fixture.min_clearance_um - 1e-9) {
+                rep.breaks_clearance = true;
+            }
+        }
+    }
+
+    rep.max_geometry_error_um = std::max(rep.max_endpoint_error_um, rep.max_arc_error_um);
+    rep.exceeds_1um = (rep.max_geometry_error_um > 1.0 || rep.max_clearance_delta_um > 1.0);
+    return rep;
+}
+
+FormatGeometryReport check_free_angle_gerber(const FreeAngleFixture& fixture, int dec_digits,
+                                             std::string_view external_gerber_text) {
+    FormatGeometryReport rep;
+    rep.format_name = "Gerber RS-274X (4." + std::to_string(dec_digits) + ")";
+    rep.coordinate_step_um = 1000.0 / std::pow(10.0, static_cast<double>(dec_digits));
+    rep.preserves_native_arcs = true;
+
+    const std::string generated =
+        external_gerber_text.empty() ? build_free_angle_gerber_text(fixture, dec_digits) : std::string();
+    const std::string_view gbr_text = external_gerber_text.empty() ? std::string_view(generated) : external_gerber_text;
+
+    InputBudget budget;
+    const GerberLayerData layer = parse_gerber_layer(gbr_text, "free_angle-F_Cu.gtl", budget);
+    if (layer.precision_um > 0.0) rep.coordinate_step_um = layer.precision_um;
+
+    // Collect non-flash copper ops by X2 net attribute (%TO.N,<net>*%).
+    std::map<std::string, const GerberShapeOp*> seg_op_by_net;
+    std::map<std::string, const GerberShapeOp*> arc_op_by_net;
+    for (const auto& op : layer.ops) {
+        if (op.is_flash || op.net_attr.empty()) continue;
+        if (op.is_arc) arc_op_by_net[op.net_attr] = &op;
+        else if (op.shape.kind == Shape::Kind::Capsule) seg_op_by_net[op.net_attr] = &op;
+    }
+
+    // Gerber Y-up -> KiCad Y-down for comparison with fixture.
+    auto from_gbr_pt = [](Vec2 p) -> Vec2 { return {p.x, -p.y}; };
+
+    for (std::size_t i = 0; i < fixture.segments.size(); ++i) {
+        const auto& src = fixture.segments[i];
+        const auto it = seg_op_by_net.find(src.net);
+        if (it == seg_op_by_net.end()) continue;
+        const Vec2 oa = from_gbr_pt(it->second->shape.a);
+        const Vec2 ob = from_gbr_pt(it->second->shape.b);
+        const double ow = it->second->shape.r * 2.0;
+        rep.max_endpoint_error_um =
+            std::max(rep.max_endpoint_error_um, segment_endpoint_error(src.start_um, src.end_um, oa, ob));
+
+        const std::string nbr_net = "FA_NBR_" + std::to_string(i);
+        const auto nit = seg_op_by_net.find(nbr_net);
+        if (i < fixture.neighbor_segments.size() && nit != seg_op_by_net.end()) {
+            const auto& nbr = fixture.neighbor_segments[i];
+            const Vec2 na = from_gbr_pt(nit->second->shape.a);
+            const Vec2 nb = from_gbr_pt(nit->second->shape.b);
+            const double nw = nit->second->shape.r * 2.0;
+            rep.max_endpoint_error_um =
+                std::max(rep.max_endpoint_error_um, segment_endpoint_error(nbr.start_um, nbr.end_um, na, nb));
+            const double src_gap = dist_shape_shape(Shape::capsule(src.start_um, src.end_um, src.width_um * 0.5),
+                                                    Shape::capsule(nbr.start_um, nbr.end_um, nbr.width_um * 0.5));
+            const double out_gap =
+                dist_shape_shape(Shape::capsule(oa, ob, ow * 0.5), Shape::capsule(na, nb, nw * 0.5));
+            rep.max_clearance_delta_um = std::max(rep.max_clearance_delta_um, std::max(0.0, src_gap - out_gap));
+            if (exact_seg_pair_clear(src.start_um, src.end_um, src.width_um, nbr.start_um, nbr.end_um, nbr.width_um,
+                                     fixture.min_clearance_um) &&
+                !exact_seg_pair_clear(oa, ob, ow, na, nb, nw, fixture.min_clearance_um)) {
+                rep.breaks_clearance = true;
+                rep.writer_refused = true;
+                rep.refusal_code = "output.clearance_broken";
+                rep.refusal_reason = "Gerber rounding breaks clearance between '" + src.net + "' and '" + nbr.net + "'";
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < fixture.arcs.size(); ++i) {
+        const auto& src = fixture.arcs[i];
+        const KiCadArc ska = to_kicad_arc(src);
+        const auto it = arc_op_by_net.find(src.net);
+        if (it == arc_op_by_net.end()) continue;
+        const GerberShapeOp& aop = *it->second;
+
+        // Flip read-back polygon Y-up -> Y-down to compare directly against source KiCadArc.
+        std::vector<Vec2> poly_yd;
+        poly_yd.reserve(aop.shape.pts.size());
+        for (const Vec2& p : aop.shape.pts) poly_yd.push_back(from_gbr_pt(p));
+        const Shape arc_poly_yd = Shape::polygon(poly_yd);
+
+        // Measure boundary deviation on polygon vertices and edge midpoints (captures Gerber reader
+        // polygonization sagitta as well as coordinate rounding).
+        const double hr = src.width_um * 0.5;
+        for (std::size_t k = 0; k < poly_yd.size(); ++k) {
+            const Vec2& v0 = poly_yd[k];
+            const Vec2& v1 = poly_yd[(k + 1) % poly_yd.size()];
+            rep.max_arc_error_um = std::max(rep.max_arc_error_um, std::abs(ska.distance_um(v0) - hr));
+            const Vec2 mid = (v0 + v1) * 0.5;
+            rep.max_arc_error_um = std::max(rep.max_arc_error_um, std::abs(ska.distance_um(mid) - hr));
+        }
+        // Endpoint anchor check (GerberShapeOp::anchor_um holds the start point of the arc draw).
+        const Vec2 anchor_yd = from_gbr_pt(aop.anchor_um);
+        const double end_err = std::min(norm(anchor_yd - src.start_um), norm(anchor_yd - src.end_um));
+        rep.max_endpoint_error_um = std::max(rep.max_endpoint_error_um, end_err);
+
+        const std::size_t nbr_idx = fixture.segments.size() + i;
+        const std::string nbr_net = "ARC_NBR_" + std::to_string(i);
+        const auto nit = seg_op_by_net.find(nbr_net);
+        if (nbr_idx < fixture.neighbor_segments.size() && nit != seg_op_by_net.end()) {
+            const auto& nbr = fixture.neighbor_segments[nbr_idx];
+            const Vec2 na = from_gbr_pt(nit->second->shape.a);
+            const Vec2 nb = from_gbr_pt(nit->second->shape.b);
+            const double nw = nit->second->shape.r * 2.0;
+            const double src_gap = exact_arc_to_seg_gap(ska, nbr.start_um, nbr.end_um, nbr.width_um);
+            const double out_gap = dist_shape_shape(arc_poly_yd, Shape::capsule(na, nb, nw * 0.5));
+            rep.max_clearance_delta_um = std::max(rep.max_clearance_delta_um, std::max(0.0, src_gap - out_gap));
+            if (src_gap >= fixture.min_clearance_um - 1e-9 && out_gap < fixture.min_clearance_um - 1e-9) {
+                rep.breaks_clearance = true;
+                rep.writer_refused = true;
+                rep.refusal_code = "output.clearance_broken";
+                rep.refusal_reason =
+                    "Gerber arc serialization breaks clearance between '" + src.net + "' and '" + nbr.net + "'";
+            }
+        }
+    }
+
+    rep.max_geometry_error_um = std::max(rep.max_endpoint_error_um, rep.max_arc_error_um);
+    rep.exceeds_1um = (rep.max_geometry_error_um > 1.0 || rep.max_clearance_delta_um > 1.0);
+    return rep;
 }
 
 }  // namespace kr

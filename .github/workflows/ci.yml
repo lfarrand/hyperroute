@@ -492,6 +492,7 @@ jobs:
           run_bg test_zone_fill_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_fill_check.py || rc=1'
           run_bg test_protected_areas 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_protected_areas.py || rc=1'
           run_bg test_gui_options 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gui_options.py || rc=1'
+          run_bg test_free_angle_formats 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_free_angle_formats.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

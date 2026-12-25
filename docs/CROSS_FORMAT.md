@@ -19,6 +19,7 @@ HyperRoute reads, checks, and routes circuit boards from five design formats wit
 - **Stale or mismatched supplements** are rejected before routing or `.ses` output. Both Gerber JSON supplements (`source_digests`) and Allegro Extracta supplements (`J!SOURCE_SHA256!`) must match the SHA-256 digest of every pinned primary file, or the tool refuses with `ses.stale_supplement`.
 - **Unknown enabled constraints** in `.kicad_dru`, Altium rules, Allegro constraints, or Gerber supplements refuse routing and `.ses` output with `ses.unsupported_constraint`.
 - **Lossy mappings and non-Specctra vias** (missing pins, duplicate layer or net names, names with double quotes, or backdrilled vias) refuse `.ses` output (`ses.lossy_mapping`, `ses.invalid_identifier`, or `ses.unsupported_via`).
+- **Clearance breaks from format rounding or arc chords** refuse output before writing (`ses.clearance_broken` for Specctra `.ses`, `output.clearance_broken` for native `.kicad_pcb` edits and Gerber checks).
 - **Native Altium and Allegro writers and fabrication release outputs** are outside the scope of this reader and verification item.
 
 ## Repeatable headless commands
@@ -74,3 +75,27 @@ The CI and headless suite runs with zero external editor installations. The foll
 - Independent third-party CAM Gerber manufacturing sign-off.
 
 KiCad 10.0.9 DRC regression checks on the 29-board corpus remain the separate control for existing DSN and KiCad paths.
+
+## Free-angle copper across output formats (Plan item 244)
+
+A deterministic fixture tests free-angle segments and circular arcs across each output format (`make_free_angle_format_fixture()` in `src/cross_format.cpp`, `tests/test_free_angle_formats.cpp`, and `tests/python/test_free_angle_formats.py`). The fixture puts ten non-45° segments (`7.0°`, `13.5°`, `22.5°`, `31.7°`, `58.3°`, `71.2°`, `103.6°`, `127.4°`, `153.8°`, and `168.1°`) and three circular arcs (radius `0.8 mm`, `2.5 mm`, and `12.0 mm`) on `F.Cu` at `200 um` track width, each beside a foreign-net neighbor at a `150 um` clearance limit plus a known margin.
+
+HyperRoute writes the fixture to each format, reads the output back, and compares endpoints, arc shape, and exact clearance against the source with the integer geometry tests of Item 239 (`include/kr/exact_geometry.hpp`). Live KiCad 10.0.9 checks also import the `.ses` file, run DRC on the native and imported `.kicad_pcb` boards, and export Gerber files at precision 6 and precision 5 for `gerber_reader` read-back.
+
+| Output format | Coordinate step (`um`) | Native arcs | Largest endpoint error (`um`) | Largest arc error (`um`) | Largest clearance loss (`um`) | Changes geometry `> 1 um` | Writer refusal behavior |
+|---|---|---|---|---|---|---|---|
+| KiCad board (`.kicad_pcb`, `1 nm`) | `0.001` | Yes (`arc`) | `0.000635` | `0.000595` | `0.000615` | No | Refuses (`output.clearance_broken`) when `1 nm` rounding breaks `enforce_min_clearance_um` |
+| Gerber RS-274X (`4.6`, KiCad 10.0.9 default) | `0.001` | Yes (`G75` + `G02`/`G03`) | `0.000635` | `0.199735` (reader `0.2 um` sagitta) | `0.193528` | No | Refuses (`output.clearance_broken`) when read-back breaks clearance |
+| Gerber RS-274X (`4.5`) | `0.010` | Yes (`G75` + `G02`/`G03`) | `0.006288` | `0.208378` (reader `0.2 um` sagitta) | `0.188025` | No | Refuses (`output.clearance_broken`) when read-back breaks clearance |
+| Specctra session (`.ses`, `um 10`, KiCad default) | `0.100` | No (chords `<= 0.5 um`) | `0.063655` | `0.541494` | `0.489987` | No | Refuses (`ses.clearance_broken`) when rounding or arc chords break clearance |
+| Gerber RS-274X (`4.3`) | `1.000` | Yes (`G75` + `G02`/`G03`) | `0.627464` | `0.732290` | `0.723296` | No | Refuses (`output.clearance_broken`) when read-back breaks clearance |
+| Specctra session (`.ses`, `um 1`) | `1.000` | No (chords `<= 0.5 um`) | `0.627464` | `1.021832` | `1.025020` | **Yes (`> 1 um`)** | Refuses (`ses.clearance_broken`) when rounding or arc chords break clearance |
+| Specctra session (`.ses`, `mil 10`) | `2.540` | No (chords `<= 0.5 um`) | `1.759941` | `1.503058` | `2.898844` | **Yes (`> 1 um`)** | Refuses (`ses.clearance_broken`) when rounding or arc chords break clearance |
+| Gerber RS-274X (`4.2`) | `10.000` | Yes (`G75` + `G02`/`G03`) | `5.863908` | `5.762164` | `6.375551` | **Yes (`> 1 um`)** | Refuses (`output.clearance_broken`) when read-back breaks clearance |
+
+### Notes on arc fidelity and refusal
+
+- **Native `.kicad_pcb` (`1 nm`)** keeps endpoints and native `(arc ...)` geometry within `0.001 um`. Only a sub-nanometre margin (`0.0001 um`) fails `1 nm` rounding; `KiCadPcb::write_with_edits()` refuses that edit with `output.clearance_broken` when `enforce_min_clearance_um` is set.
+- **Gerber RS-274X (`4.6` and `4.5`)** writes native `G75` + `G02`/`G03` circular arcs in KiCad 10.0.9. The file coordinates stay within `0.001 um` (`4.6`) or `0.008 um` (`4.5`). The `~0.20 um` arc error in the table comes from polygon discretization (`kArcSagittaUm = 0.2 um`) in `src/gerber_reader.cpp`.
+- **Specctra `.ses`** has no native arc record. `write_ses_with_arcs()` replaces each arc with chords bounded to `kArcChordErrorUm = 0.5 um` (Item 315). Because chords bow toward the arc center, a `0.20 um` inner clearance margin passes native KiCad 10.0.9 DRC with zero violations, is refused before writing by `write_ses_with_arcs()` with `ses.clearance_broken` (using exact integer checks, stricter than KiCad's internal sub-micrometre DRC tolerance), and fails live KiCad 10.0.9 DRC with clearance violations if imported unchecked from a coarse `.ses` format (`mil 10`).
+- **Formats above `1 um`**: Specctra `.ses` at `(resolution um 1)` or `(resolution mil 10)`, and Gerber RS-274X at `4.2` (`10 um`), change geometry or clearance by more than `1 um`. Use native `.kicad_pcb` or Gerber `4.6` for tight free-angle copper and arcs.

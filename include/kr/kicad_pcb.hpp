@@ -385,6 +385,9 @@ struct KiCadEditSet {
     std::vector<KiCadPadZoneConnectEdit> set_pad_zone_connect;
     std::vector<KiCadPadThermalEdit> set_pad_thermal_relief;
     std::vector<std::string> append_raw_elements;
+    // When positive, write_with_edits() refuses with `output.clearance_broken` if 1 nm
+    // coordinate rounding of added segments or arcs breaks this clearance on a legal pair.
+    std::optional<double> enforce_min_clearance_um;
 
     bool empty() const {
         return remove_top_level_indices.empty() && replace_top_level_raw.empty() &&
@@ -482,6 +485,19 @@ KiCadPcb read_kicad_pcb_file(const std::string& path);
 std::string board_facts(const KiCadPcb& pcb);
 void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb,
                           const KiCadEditSet& edits = {});
+
+struct KiCadClearanceCheckResult {
+    bool ok = true;
+    double worst_source_gap_um = 0.0;
+    double worst_output_gap_um = 0.0;
+    double required_clearance_um = 0.0;
+    std::string reason;
+};
+
+// Check whether 1 nm (.kicad_pcb) coordinate rounding of added segments or arcs breaks
+// `min_clearance_um` for any foreign-net copper pair that is legal before serialization.
+KiCadClearanceCheckResult check_kicad_edit_clearance_preservation(const KiCadPcb& pcb, const KiCadEditSet& edits,
+                                                                  double min_clearance_um);
 
 // ---------------------------------------------------------------------------
 // Project (.kicad_pro) and custom (.kicad_dru) design rules
