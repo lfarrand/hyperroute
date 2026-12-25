@@ -3055,7 +3055,7 @@ item's work can be done on a cloud machine.
 | 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | open |
 | 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
 | 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | open |
-| 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | open |
+| 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | in progress |
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | done 2026-12-25 |
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | open |
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | open |
@@ -3421,7 +3421,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 316 -->
     - **316** Make the release binaries reproducible (follows 137).
     <!-- 317 -->
-    - **317** Add Linux aarch64 to the golden-session matrix.
+    - **317** Add Linux aarch64 to the golden-session matrix (in progress).
 
 22. **Wave 22.** Phase AF, free-angle studies.
     <!-- 238 -->
@@ -4076,7 +4076,7 @@ flowchart LR
     %% 316
     i316["316 Make the release binaries reproducible"]
     %% 317
-    i317["317 Add Linux aarch64 to the golden-session matrix"]
+    i317["317 Add Linux aarch64 to the golden-session matrix (in progress)"]
     %% 318
     %% 326
     %% 327
@@ -17233,7 +17233,13 @@ No test gives the largest clearance error that a chord causes at a given radius.
 
 ### 317. Add Linux aarch64 to the golden-session matrix
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25).** `.github/workflows/ci.yml` adds the optional `golden-aarch64` job on `ubuntu-24.04-arm`.
+It builds at `-O3` with `-DKR_WERROR=ON`, `-DCMAKE_COMPILE_WARNING_AS_ERROR=ON` and `-ffp-contract=off`, then runs `kr_tests "[golden],[item220]"`.
+`AGENTS.md` names Linux aarch64 as the fourth golden-session platform while keeping the ten required checks on `main` unchanged.
+A local cross-build (`aarch64-linux-gnu-g++` 13.3.0, `-O3`, warnings as errors, `-ffp-contract=off`) and `qemu-aarch64` 8.2.2 passed `kr_tests "[golden],[item220]"` (987 assertions in 5 test cases) with the same three golden hashes as x86-64 Linux, Windows and macOS.
+Five consecutive passing runs of `golden-aarch64` on `main` remain before this item is done.
 
 **Why.** The golden sessions run on x86-64 Linux, on macOS and on Windows. The release ships a Linux aarch64 binary that no golden job routes.
 A difference in floating-point contraction can change a route on one platform only.

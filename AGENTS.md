@@ -69,8 +69,10 @@ is in [STATUS.md](STATUS.md), not here.
 - **Every option is documented.** `tools/check_options.py` (run by `ctest`) fails unless the options
   `src/cli.cpp` parses are exactly those in its usage text and in `README.md`'s option table.
 - **The same session on every platform.** `tests/test_golden.cpp` hashes the sessions of three
-  synthetic boards; the three `build-test` jobs run it. A change that moves them on purpose updates
-  the stored hashes (the failure prints the new ones) in the same pull request.
+  synthetic boards on four platforms: Linux x86-64, Windows x86-64, macOS arm64 (the three
+  `build-test` jobs) and Linux aarch64 (the optional `golden-aarch64` job on `ubuntu-24.04-arm`).
+  A change that moves them on purpose updates the stored hashes (the failure prints the new ones)
+  in the same pull request.
 - **Router tests** use `copper_connected()` from `tests/route_checks.hpp` as well as the verifier:
   the verifier checks clearance only.
 - **Ten checks are required on `main`**: the three `build-test` jobs, both `gcc-werror` jobs,
