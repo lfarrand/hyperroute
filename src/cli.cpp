@@ -117,7 +117,8 @@ Usage:
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
-             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--solder-heat-near-mm N]
+             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N]
+             [--return-cap-mhz N] [--return-cap-max-ohm N] [--solder-heat-near-mm N]
              [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--audit-json out.json] [--report-html out.html]
              [--finding-page N=page.svg]...
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
@@ -230,6 +231,8 @@ Options:
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
+  --return-cap-mhz N     set the frequency in MHz for stitching capacitor reactance (default 10, implies --audit-board)
+  --return-cap-max-ohm N set the maximum stitching capacitor reactance in ohm (default 10, implies --audit-board)
   --solder-heat-near-mm N
                          minimum edge clearance in mm from small SMT parts to heavy thermal pads
                          (default 2.7, implies --audit-board)
@@ -2731,6 +2734,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
     std::optional<double> transition_limit_um;
+    std::optional<double> return_cap_frequency_hz;
+    std::optional<double> return_cap_max_impedance_ohm;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
     std::optional<double> converter_input_cap_mm;
@@ -3394,6 +3399,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             transition_limit_um = v * 1000.0;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--return-cap-mhz") {
+            if (!need(v, 0.0, 1e6)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: --return-cap-mhz must be > 0\n";
+                return kExitUsage;
+            }
+            return_cap_frequency_hz = v * 1.0e6;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--return-cap-max-ohm") {
+            if (!need(v, 0.0, 1e6)) return kExitUsage;
+            if (v <= 0.0) {
+                err << "error: --return-cap-max-ohm must be > 0\n";
+                return kExitUsage;
+            }
+            return_cap_max_impedance_ohm = v;
             audit_board_flag = true;
             continue;
         }
@@ -6061,6 +6086,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
         uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
+        if (return_cap_frequency_hz) uopt.board_audit.si.return_cap_frequency_hz = *return_cap_frequency_hz;
+        if (return_cap_max_impedance_ohm)
+            uopt.board_audit.si.return_cap_max_impedance_ohm = *return_cap_max_impedance_ohm;
         if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
@@ -7261,6 +7289,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
+                if (return_cap_frequency_hz)
+                    uopt.board_audit.si.return_cap_frequency_hz = *return_cap_frequency_hz;
+                if (return_cap_max_impedance_ohm)
+                    uopt.board_audit.si.return_cap_max_impedance_ohm = *return_cap_max_impedance_ohm;
                 if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);

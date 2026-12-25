@@ -3046,7 +3046,7 @@ item's work can be done on a cloud machine.
 | 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | open |
 | 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | done 2026-12-25 |
-| 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | open |
+| 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | done 2026-12-25 |
 | 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | done 2026-12-25 |
 | 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | done 2026-12-22 |
 | 311 | Resolve the three open differences in the KiCad 11 report | VM, Lee | bench sweeps, tools/kicad_roundtrip.py, docs |  | open |
@@ -3402,7 +3402,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 306 -->
     <!-- 307 -->
     <!-- 308 -->
-    - **308** Use exact arcs and capacitor values in the return-path checks.
 
 21. **Wave 21.** Phase AN, inputs and verification.
     <!-- 309 -->
@@ -4024,7 +4023,6 @@ flowchart LR
     %% 306
     %% 307
     %% 308
-    i308["308 Use exact arcs and capacitor values in the return-path checks"]
     %% 324
     %% 325
     i325["325 Check the zone fills before a DC result"]
@@ -17061,7 +17059,7 @@ The commutation-loop audit (`include/kr/commutation_loop.hpp`, `src/commutation_
 
 ### 308. Use exact arcs and capacitor values in the return-path checks
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The return-path report of item 140 uses chords in place of arcs to find copper contact.
 It finds a capacitor by its footprint and does not read its value.
@@ -17075,6 +17073,8 @@ A 100 pF part is not a return path at 10 MHz.
 **Tests.** Add a fixture in which a chord test gives a false contact. Add capacitors of 100 pF and 100 nF at 10 MHz.
 
 **Done when.** The audit results change only where the fixture cases apply. Each changed finding on the 29 boards is explained in the pull request.
+
+**Result (2026-12-25).** Added `KiCadArc::distance_to_shape_um()` and replaced chord-based arc contacts in the return-path copper island graph, return-anchor contact checks, signal barrel grouping, and signal layer contact checks with exact circular arc and circle/shape geometry. Added stitching capacitor capacitance parsing (reusing `parse_passive_value()` with decimal-comma and spaced-unit normalization), reactance calculation `|X_C| = 1 / (2 * pi * f * C)` (`--return-cap-mhz`, default `10` MHz; `--return-cap-max-ohm`, default `10` ohm), explicit `unknown` status when no parseable value exists, and JSON/HTML fields (`capacitance_f`, `frequency_hz`, `impedance_ohm`, `max_impedance_ohm`). Added chord false-contact fixtures (via, pour, return via) with positive controls, plus `100 pF`, `100 nF`, and missing-value fixtures in `tests/test_reference_transition.cpp`. On all 29 boards (`KiCad 10.0.9`), `0` of `1,310` transitions changed because no arc sits in the concave chord-sagitta band and all `443` stitching capacitors (`100 nF`, `4.7 uF` including `4,7uF`, and `220 uF`) have reactance `<= 0.159 ohm` at `10 MHz`; see [bench/sweeps/2026-12-25_item308-return-path-arcs-caps/README.md](../bench/sweeps/2026-12-25_item308-return-path-arcs-caps/README.md).
 
 ### Phase AN (2026-12-22). Inputs, second checkers and build confidence (items 309 to 317)
 

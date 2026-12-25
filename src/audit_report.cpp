@@ -3052,10 +3052,19 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     if (!res.board_audit.si.reference_transitions.empty()) {
         auto label = [](const std::string& s) { return s.empty() ? "unknown" : html_escape(s); };
+        auto compact_opt = [](const std::optional<double>& v) -> std::string {
+            if (!v || !std::isfinite(*v)) return "-";
+            std::ostringstream s;
+            s.imbue(std::locale::classic());
+            s << std::setprecision(9) << *v;
+            return s.str();
+        };
         o << "<h3>Reference transitions (advisory)</h3>\n"
           << "<table><thead><tr><th>Net</th><th>Position (mm)</th><th>Signal layers</th>"
           << "<th>Reference before</th><th>Reference after</th><th>Return</th>"
-          << "<th>Nearest (mm)</th><th>Limit (mm)</th><th>Status</th><th>Reason</th></tr></thead><tbody>\n";
+          << "<th>Capacitance (F)</th><th>Frequency (Hz)</th><th>Reactance (ohm)</th>"
+          << "<th>Max impedance (ohm)</th><th>Nearest (mm)</th><th>Limit (mm)</th>"
+          << "<th>Status</th><th>Reason</th></tr></thead><tbody>\n";
         for (const auto& r : res.board_audit.si.reference_transitions) {
             o << "<tr><td>" << html_escape(r.net_name) << "</td>"
               << "<td>(" << html_num(r.via_pos_um.x / 1000.0, 3) << ", "
@@ -3063,8 +3072,12 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td>" << html_escape(r.from_layer) << " &rarr; " << html_escape(r.to_layer) << "</td>"
               << "<td>" << label(r.from_ref_layer) << " / " << label(r.from_ref_net) << "</td>"
               << "<td>" << label(r.to_ref_layer) << " / " << label(r.to_ref_net) << "</td>"
-              << "<td>" << (!r.nearest_return_um ? "-" : r.capacitor_ref.empty() ? "via or pin"
-                                                                                  : html_escape(r.capacitor_ref))
+              << "<td>" << (!r.capacitor_ref.empty() ? html_escape(r.capacitor_ref)
+                                                     : (r.nearest_return_um ? "via or pin" : "-"))
+              << "</td><td>" << compact_opt(r.capacitance_f)
+              << "</td><td>" << compact_opt(r.frequency_hz)
+              << "</td><td>" << html_opt_num(r.impedance_ohm, 1.0, 4)
+              << "</td><td>" << compact_opt(r.max_impedance_ohm)
               << "</td><td>" << html_opt_num(r.nearest_return_um, 0.001, 6) << "</td>"
               << "<td>" << html_num(r.max_allowed_um / 1000.0, 6) << "</td>"
               << "<td>" << transition_status_name(r.status) << "</td>"

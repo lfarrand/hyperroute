@@ -261,6 +261,7 @@ TEST_CASE("Overlapping plated pads give one transition at the group centre", "[r
 TEST_CASE("A stitching capacitor needs a connection to each reference net", "[reference_transition]") {
     const std::string cap = R"((footprint "Test:C" (layer "F.Cu") (at 10 10.5)
         (property "Reference" "C7")
+        (property "Value" "100nF")
         (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
         (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))";
     const std::string vias = R"(
@@ -276,15 +277,27 @@ TEST_CASE("A stitching capacitor needs a connection to each reference net", "[re
         CHECK(row.to_ref_net == "VCC");
         REQUIRE(row.nearest_return_um);
         CHECK(*row.nearest_return_um == Approx(500));
+        REQUIRE(row.capacitance_f);
+        CHECK(*row.capacitance_f == Approx(100e-9));
+        REQUIRE(row.frequency_hz);
+        CHECK(*row.frequency_hz == Approx(10e6));
+        REQUIRE(row.impedance_ohm);
+        CHECK(*row.impedance_ohm == Approx(0.159155).margin(1e-5));
+        REQUIRE(row.max_impedance_ohm);
+        CHECK(*row.max_impedance_ohm == Approx(10.0));
         CHECK(result.board_audit.si.return_via_findings.size() == 1);
         const auto json = format_reference_transitions_json(result.board_audit.si);
         CHECK_THAT(json, ContainsSubstring("\"capacitor_ref\":\"C7\""));
+        CHECK_THAT(json, ContainsSubstring("\"capacitance_f\":1e-07"));
+        CHECK_THAT(json, ContainsSubstring("\"impedance_ohm\":0.159155"));
+        CHECK_THAT(json, ContainsSubstring("\"max_impedance_ohm\":10"));
         CHECK_THAT(format_unified_audit_json(result), ContainsSubstring(json));
         CHECK_THAT(format_board_audit_json(result.board_audit), ContainsSubstring(json));
         const auto html = render_unified_audit_html(result);
         CHECK_THAT(html, ContainsSubstring("S&lt;1"));
         CHECK_THAT(html, ContainsSubstring("In2.Cu / VCC"));
         CHECK_THAT(html, ContainsSubstring("C7"));
+        CHECK_THAT(html, ContainsSubstring("0.1592"));
         CHECK(inspect(pcb, 400).reference_transitions.at(0).status == CheckStatus::Fail);
     }
     SECTION("Exclude an isolated pad or a part marked do not populate") {
@@ -298,6 +311,7 @@ TEST_CASE("A stitching capacitor needs a connection to each reference net", "[re
         const std::string cap_tie = R"(
             (footprint "Test:C" (layer "F.Cu") (at 10 9.5)
               (property "Reference" "C8")
+              (property "Value" "100nF")
               (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
               (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))
             (via (at 9.5 9.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
@@ -305,6 +319,7 @@ TEST_CASE("A stitching capacitor needs a connection to each reference net", "[re
         const std::string cap_far = R"(
             (footprint "Test:C" (layer "F.Cu") (at 10 11.5)
               (property "Reference" "C1")
+              (property "Value" "100nF")
               (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
               (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))
             (via (at 9.5 11.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
@@ -315,6 +330,275 @@ TEST_CASE("A stitching capacitor needs a connection to each reference net", "[re
         CHECK(report.reference_transitions.front().capacitor_ref == "C7");
         REQUIRE(report.reference_transitions.front().nearest_return_um);
         CHECK(*report.reference_transitions.front().nearest_return_um == Approx(500));
+    }
+}
+
+TEST_CASE("Exact arc contact avoids chord false contacts on vias and pours", "[reference_transition]") {
+    // 90-degree arc of radius 1000 um centered at (10, 11) mm, apex at (10, 10) mm.
+    // arc_chord_count(1000, pi/2, 0.5, 2) == 25 (odd), so its middle chord bows inward (+Y)
+    // by sagitta ~0.4934 um at x = 10 mm.
+    const std::string arc_sexpr =
+        R"((arc (start 9.2928932188 10.2928932188) (mid 10 10) (end 10.7071067812 10.2928932188)
+                (width 0.2) (layer "B.Cu") (net "S<1")))";
+
+    SECTION("Signal via on concave side of arc: chord gives false contact, exact arc does not") {
+        auto pcb = transition_board(stitch + arc_sexpr);
+        pcb.segments.pop_back();  // Replace B.Cu straight segment with the arc.
+        // Via diameter 0.4 mm (hit_r = 205 um), arc width 0.2 mm (half = 100 um) -> limit 305 um.
+        // Place via at (10, 10.3052) mm: exact gap = 305.2 um (> 305), chord gap = 304.707 um (<= 305).
+        pcb.vias.front().position_um = {10000.0, 10305.2};
+        pcb.segments.front().end_um = {10000.0, 10305.2};
+        const auto& arc = pcb.arcs.at(0);
+        const double threshold = 205.0 + 0.5 * arc.width_um;
+        double min_chord_dist = 1e30;
+        for (const auto& c : arc.chords(false)) {
+            min_chord_dist = std::min(min_chord_dist,
+                                      dist_point_segment(pcb.vias.front().position_um, c.start_um, c.end_um));
+        }
+        REQUIRE(min_chord_dist <= threshold);
+        REQUIRE(arc.distance_um(pcb.vias.front().position_um) > threshold);
+        // Exact arc does not touch the via on B.Cu, so there is no layer transition.
+        CHECK(inspect(pcb).reference_transitions.empty());
+
+        // Positive control: move via 0.4 um closer so the true arc DOES contact the via.
+        pcb.vias.front().position_um = {10000.0, 10304.8};
+        pcb.segments.front().end_um = {10000.0, 10304.8};
+        REQUIRE(arc.distance_um(pcb.vias.front().position_um) <= threshold);
+        const auto hit_report = inspect(pcb);
+        REQUIRE(hit_report.reference_transitions.size() == 1);
+        CHECK(hit_report.reference_transitions.front().status == CheckStatus::Pass);
+    }
+
+    SECTION("Reference-net arc to pour on concave side: chord gives false bridge, exact arc does not") {
+        // Put the return via at (9.292893, 10.292893) mm on the GND arc end, outside the In2.Cu pour.
+        // The In2.Cu pour covers the signal transition at (10, 10) mm up to y = 10.0 mm? No: put the
+        // signal via at (10, 12) mm over a pour starting at y = 10.3022 mm (down to y = 20 mm).
+        // The GND arc (width 0.6 mm -> half_w = 300 um, kRefLinkTol = 2 um -> limit 302 um) has
+        // apex at (10, 10) mm and bows downward in chord approximation by 0.4934 um.
+        auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal))
+          (setup (stackup (layer "F.Cu" (type "copper")) (layer "In1.Cu" (type "copper"))
+                          (layer "In2.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))
+          (net 0 "") (net 1 "S1") (net 2 "GND")
+          (segment (start 5 12) (end 10 12) (width 0.2) (layer "F.Cu") (net "S1"))
+          (segment (start 10 12) (end 15 12) (width 0.2) (layer "B.Cu") (net "S1"))
+          (via (at 10 12) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "S1"))
+          (via (at 9.2928932188 10.2928932188) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+          (arc (start 9.2928932188 10.2928932188) (mid 10 10) (end 10.7071067812 10.2928932188)
+               (width 0.6) (layer "In2.Cu") (net "GND"))
+          (zone (net "GND") (layer "In1.Cu") (filled_polygon (layer "In1.Cu")
+            (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20))))
+          (zone (net "GND") (layer "In2.Cu") (filled_polygon (layer "In2.Cu")
+            (pts (xy 9.99 10.3022) (xy 10.01 10.3022) (xy 10.01 11.2)
+                 (xy 20 11.2) (xy 20 14) (xy 0 14) (xy 0 11.2) (xy 9.99 11.2))))
+        ))");
+        const auto& gnd_arc = pcb.arcs.at(0);
+        const Shape pour_shape = Shape::polygon(pcb.zones.back().filled_polygons.front().pts_um);
+        const double link_limit = 0.5 * gnd_arc.width_um + 2.0;
+        double min_chord_pour = 1e30;
+        for (const auto& c : gnd_arc.chords(false)) {
+            min_chord_pour = std::min(min_chord_pour, dist_segment_shape(c.start_um, c.end_um, pour_shape));
+        }
+        REQUIRE(min_chord_pour <= link_limit);
+        REQUIRE(gnd_arc.distance_to_shape_um(pour_shape) > link_limit);
+
+        const auto miss = inspect(pcb, 3000.0);
+        REQUIRE(miss.reference_transitions.size() == 1);
+        CHECK(miss.reference_transitions.front().status == CheckStatus::Fail);
+        CHECK_FALSE(miss.reference_transitions.front().nearest_return_um);
+
+        // Positive control: move pour top edge 0.4 um closer (10.3018 mm) so exact arc bridges it.
+        auto& pts = pcb.zones.back().filled_polygons.front().pts_um;
+        pts[0].y = 10301.8;
+        pts[1].y = 10301.8;
+        const Shape close_pour = Shape::polygon(pts);
+        REQUIRE(gnd_arc.distance_to_shape_um(close_pour) <= link_limit);
+        const auto hit = inspect(pcb, 3000.0);
+        REQUIRE(hit.reference_transitions.size() == 1);
+        CHECK(hit.reference_transitions.front().status == CheckStatus::Pass);
+        REQUIRE(hit.reference_transitions.front().nearest_return_um);
+    }
+
+    SECTION("Reference-net arc to return via on concave side: exact arc-circle test") {
+        // Return via at (10, 10.5022) mm (r = 200 um), GND arc width 0.6 mm (half_w = 300 um),
+        // kRefLinkTol = 2 um -> limit 502 um. Exact dist = 502.2 um (> 502), chord dist = 501.707 um (<= 502).
+        auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal))
+          (setup (stackup (layer "F.Cu" (type "copper")) (layer "In1.Cu" (type "copper"))
+                          (layer "In2.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))
+          (net 0 "") (net 1 "S1") (net 2 "GND")
+          (segment (start 5 8) (end 10 8) (width 0.2) (layer "F.Cu") (net "S1"))
+          (segment (start 10 8) (end 15 8) (width 0.2) (layer "B.Cu") (net "S1"))
+          (via (at 10 8) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "S1"))
+          (via (at 10 10.5022) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+          (arc (start 9.2928932188 10.2928932188) (mid 10 10) (end 10.7071067812 10.2928932188)
+               (width 0.6) (layer "In2.Cu") (net "GND"))
+          (zone (net "GND") (layer "In1.Cu") (filled_polygon (layer "In1.Cu")
+            (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20))))
+          (zone (net "GND") (layer "In2.Cu") (filled_polygon (layer "In2.Cu")
+            (pts (xy 0 0) (xy 20 0) (xy 20 10.0) (xy 0 10.0))))
+        ))");
+        const auto miss = inspect(pcb, 4000.0);
+        REQUIRE(miss.reference_transitions.size() == 1);
+        CHECK(miss.reference_transitions.front().status == CheckStatus::Fail);
+        CHECK_FALSE(miss.reference_transitions.front().nearest_return_um);
+
+        // Positive control: move return via 0.4 um closer so exact arc contacts the via barrel.
+        pcb.vias.back().position_um.y = 10501.8;
+        const auto hit = inspect(pcb, 4000.0);
+        REQUIRE(hit.reference_transitions.size() == 1);
+        CHECK(hit.reference_transitions.front().status == CheckStatus::Pass);
+        REQUIRE(hit.reference_transitions.front().nearest_return_um);
+    }
+}
+
+TEST_CASE("Stitching capacitors require a parseable value and low reactance at frequency",
+          "[reference_transition]") {
+    auto cap_board = [](const std::string& value_prop, const std::string& extra = "") {
+        const std::string cap = R"((footprint "Test:C" (layer "F.Cu") (at 10 10.5)
+            (property "Reference" "C7") )" + value_prop + R"(
+            (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
+            (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))
+          (via (at 9.5 10.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+          (via (at 10.5 10.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "VCC")))";
+        return transition_board(cap + extra, "VCC");
+    };
+
+    SECTION("100 pF at 10 MHz has 159.15 ohm reactance and is rejected") {
+        const auto pcb = cap_board(R"((property "Value" "100pF"))");
+        UnifiedAuditResult result;
+        result.board_audit.si = inspect(pcb);
+        REQUIRE(result.board_audit.si.reference_transitions.size() == 1);
+        const auto& row = result.board_audit.si.reference_transitions.front();
+        CHECK(row.status == CheckStatus::Fail);
+        CHECK_FALSE(row.nearest_return_um);
+        CHECK(row.capacitor_ref == "C7");
+        REQUIRE(row.capacitance_f);
+        CHECK(*row.capacitance_f == Approx(100e-12));
+        REQUIRE(row.frequency_hz);
+        CHECK(*row.frequency_hz == Approx(10e6));
+        REQUIRE(row.impedance_ohm);
+        CHECK(*row.impedance_ohm == Approx(159.154943).margin(1e-4));
+        REQUIRE(row.max_impedance_ohm);
+        CHECK(*row.max_impedance_ohm == Approx(10.0));
+        CHECK_THAT(row.reason, ContainsSubstring("reactance"));
+        const auto json = format_reference_transitions_json(result.board_audit.si);
+        CHECK_THAT(json, ContainsSubstring("\"capacitance_f\":1e-10"));
+        CHECK_THAT(json, ContainsSubstring("\"impedance_ohm\":159.154943"));
+        CHECK_THAT(json, ContainsSubstring("\"nearest_return_mm\":null"));
+        const auto html = render_unified_audit_html(result);
+        CHECK_THAT(html, ContainsSubstring("C7"));
+        CHECK_THAT(html, ContainsSubstring("159.1549"));
+    }
+
+    SECTION("100 nF at 10 MHz has 0.159 ohm reactance and is accepted") {
+        const auto pcb = cap_board(R"((property "Value" "100nF"))");
+        const auto report = inspect(pcb);
+        REQUIRE(report.reference_transitions.size() == 1);
+        const auto& row = report.reference_transitions.front();
+        CHECK(row.status == CheckStatus::Pass);
+        REQUIRE(row.nearest_return_um);
+        CHECK(*row.nearest_return_um == Approx(500.0));
+        CHECK(row.capacitor_ref == "C7");
+        REQUIRE(row.capacitance_f);
+        CHECK(*row.capacitance_f == Approx(100e-9));
+        REQUIRE(row.impedance_ohm);
+        CHECK(*row.impedance_ohm == Approx(0.159155).margin(1e-5));
+    }
+
+    SECTION("Parse common capacitor value formats including comma decimals and spaced units") {
+        for (const char* val : {"0.1uF", "1u", "4.7uF", "4,7uF", "100 nF", "100nF 16V X7R"}) {
+            CAPTURE(val);
+            const auto pcb = cap_board(std::string(R"((property "Value" ")") + val + R"("))");
+            const auto report = inspect(pcb);
+            REQUIRE(report.reference_transitions.size() == 1);
+            CHECK(report.reference_transitions.front().status == CheckStatus::Pass);
+        }
+        // 1000p = 1 nF -> |X_C| = 15.915 ohm at 10 MHz (rejected at 10 ohm, accepted at 20 ohm).
+        const auto pcb_1n = cap_board(R"((property "Value" "1000p"))");
+        CHECK(inspect(pcb_1n).reference_transitions.at(0).status == CheckStatus::Fail);
+        SiAuditOptions opts;
+        opts.audit_all_signal_nets_for_ref_and_return = true;
+        opts.reference_transition_max_distance_um = 1000.0;
+        opts.return_cap_max_impedance_ohm = 20.0;
+        const auto pass_1n = audit_board_signal_integrity(pcb_1n, nullptr, opts);
+        CHECK(pass_1n.reference_transitions.at(0).status == CheckStatus::Pass);
+        CHECK(*pass_1n.reference_transitions.at(0).capacitance_f == Approx(1e-9));
+    }
+
+    SECTION("A capacitor with missing or unparseable value is reported as unknown") {
+        for (const char* prop : {"", R"((property "Value" ""))", R"((property "Value" "DNP"))",
+                                 R"((property "Value" "C"))", R"((property "Value" "CAP"))",
+                                 R"((property "Value" "100"))", R"((property "Value" "0uF"))"}) {
+            CAPTURE(prop);
+            const auto pcb = cap_board(prop);
+            const auto report = inspect(pcb);
+            REQUIRE(report.reference_transitions.size() == 1);
+            const auto& row = report.reference_transitions.front();
+            CHECK(row.status == CheckStatus::Unavailable);
+            CHECK_FALSE(row.nearest_return_um);
+            CHECK(row.capacitor_ref == "C7");
+            CHECK_FALSE(row.capacitance_f);
+            CHECK_FALSE(row.impedance_ohm);
+            REQUIRE(row.frequency_hz);
+            REQUIRE(row.max_impedance_ohm);
+            CHECK(report.check_return_vias != CheckStatus::Pass);
+            const auto json = format_reference_transitions_json(report);
+            CHECK_THAT(json, ContainsSubstring("\"status\":\"unknown\""));
+            CHECK_THAT(json, ContainsSubstring("\"capacitance_f\":null"));
+            CHECK_THAT(json, ContainsSubstring("\"impedance_ohm\":null"));
+        }
+    }
+
+    SECTION("Mixed candidates prefer a valid low-impedance cap over a closer high-impedance or unknown cap") {
+        const std::string valid_cap = R"(
+            (footprint "Test:C" (layer "F.Cu") (at 10 10.8)
+              (property "Reference" "C8")
+              (property "Value" "100nF")
+              (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
+              (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))
+            (via (at 9.5 10.8) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+            (via (at 10.5 10.8) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "VCC")))";
+        // Closer 100 pF (0.5 mm) + valid 100 nF (0.8 mm) -> Pass via C8.
+        const auto pcb_mixed = cap_board(R"((property "Value" "100pF"))", valid_cap);
+        const auto rep_mixed = inspect(pcb_mixed, 1000.0);
+        REQUIRE(rep_mixed.reference_transitions.size() == 1);
+        CHECK(rep_mixed.reference_transitions.front().status == CheckStatus::Pass);
+        CHECK(rep_mixed.reference_transitions.front().capacitor_ref == "C8");
+        CHECK(*rep_mixed.reference_transitions.front().nearest_return_um == Approx(800.0));
+
+        // Closer unknown cap (0.5 mm) + valid 100 nF within limit (0.8 mm) -> Pass via C8.
+        const auto pcb_unk_ok = cap_board(R"((property "Value" "CAP"))", valid_cap);
+        CHECK(inspect(pcb_unk_ok, 1000.0).reference_transitions.at(0).status == CheckStatus::Pass);
+        CHECK(inspect(pcb_unk_ok, 1000.0).reference_transitions.at(0).capacitor_ref == "C8");
+
+        // Closer unknown cap within limit (0.5 mm) + valid 100 nF beyond limit (0.8 mm, limit 0.6 mm) -> unknown via C7.
+        const auto rep_unk_near = inspect(pcb_unk_ok, 600.0);
+        CHECK(rep_unk_near.reference_transitions.at(0).status == CheckStatus::Unavailable);
+        CHECK(rep_unk_near.reference_transitions.at(0).capacitor_ref == "C7");
+    }
+
+    SECTION("Invalid frequency or impedance limit yields unknown in API and usage error in CLI") {
+        const auto pcb = cap_board(R"((property "Value" "100nF"))");
+        SiAuditOptions bad_f;
+        bad_f.audit_all_signal_nets_for_ref_and_return = true;
+        bad_f.return_cap_frequency_hz = 0.0;
+        CHECK(audit_board_signal_integrity(pcb, nullptr, bad_f).reference_transitions.at(0).status ==
+              CheckStatus::Unavailable);
+
+        SiAuditOptions bad_z;
+        bad_z.audit_all_signal_nets_for_ref_and_return = true;
+        bad_z.return_cap_max_impedance_ohm = -5.0;
+        CHECK(audit_board_signal_integrity(pcb, nullptr, bad_z).reference_transitions.at(0).status ==
+              CheckStatus::Unavailable);
+
+        for (const auto* flag : {"--return-cap-mhz", "--return-cap-max-ohm"}) {
+            for (const auto* val : {"0", "-1", "inf", "nan"}) {
+                std::ostringstream out, err;
+                CHECK(run_cli({flag, val}, out, err) == kExitUsage);
+                CHECK_THAT(err.str(), ContainsSubstring(flag));
+            }
+        }
     }
 }
 
@@ -375,5 +659,44 @@ TEST_CASE("The advisory return limit must be positive and finite", "[reference_t
         CHECK_THAT(read_all(json_pass), ContainsSubstring("\"status\":\"pass\""));
         CHECK_THAT(read_all(json_fail), ContainsSubstring("\"status\":\"fail\""));
         CHECK_THAT(read_all(html_pass), ContainsSubstring("Reference transitions (advisory)"));
+
+        // CLI stitching capacitor frequency and reactance limit options.
+        const std::string cap_board_text = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal))
+          (setup (stackup (layer "F.Cu" (type "copper")) (layer "In1.Cu" (type "copper"))
+                          (layer "In2.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))
+          (net 0 "") (net 1 "S1") (net 2 "GND") (net 3 "VCC")
+          (segment (start 5 10) (end 10 10) (width 0.2) (layer "F.Cu") (net "S1"))
+          (segment (start 10 10) (end 15 10) (width 0.2) (layer "B.Cu") (net "S1"))
+          (via (at 10 10) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "S1"))
+          (footprint "Test:C" (layer "F.Cu") (at 10 10.5)
+            (property "Reference" "C7")
+            (property "Value" "100pF")
+            (pad "1" smd rect (at 0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "VCC"))
+            (pad "2" smd rect (at -0.5 0) (size 0.3 0.3) (layers "F.Cu") (net "GND")))
+          (via (at 9.5 10.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+          (via (at 10.5 10.5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "VCC"))
+          (zone (net "GND") (layer "In1.Cu") (filled_polygon (layer "In1.Cu")
+            (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20))))
+          (zone (net "VCC") (layer "In2.Cu") (filled_polygon (layer "In2.Cu")
+            (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20))))
+        ))";
+        const auto cap_path = tmp.path / "cap_board.kicad_pcb";
+        const auto cap_fail = tmp.path / "cap_fail.json";
+        const auto cap_pass = tmp.path / "cap_pass.json";
+        {
+            std::ofstream f(cap_path, std::ios::binary);
+            f << cap_board_text;
+        }
+        std::ostringstream out3, err3, out4, err4;
+        CHECK(run_cli({"--pcb-in", cap_path.string(), "--return-cap-mhz", "10", "--return-cap-max-ohm", "10",
+                       "--audit-json", cap_fail.string()},
+                      out3, err3) == 0);
+        CHECK(run_cli({"--pcb-in", cap_path.string(), "--return-cap-mhz", "200", "--return-cap-max-ohm", "10",
+                       "--audit-json", cap_pass.string()},
+                      out4, err4) == 0);
+        CHECK_THAT(read_all(cap_fail), ContainsSubstring("\"status\":\"fail\""));
+        CHECK_THAT(read_all(cap_fail), ContainsSubstring("\"capacitance_f\":1e-10"));
+        CHECK_THAT(read_all(cap_pass), ContainsSubstring("\"status\":\"pass\""));
     }
 }
