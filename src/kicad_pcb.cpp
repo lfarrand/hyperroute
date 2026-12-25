@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -23,6 +24,7 @@
 
 #include "kr/dru_rules.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/exact_geometry.hpp"
 #include "kr/placement_rules.hpp"
 #include "kr/via_spans.hpp"
 
@@ -2839,6 +2841,11 @@ std::string board_facts(const KiCadPcb& pcb) {
 
 std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
     if (edits.empty()) return raw_text;
+    if (edits.enforce_min_clearance_um && *edits.enforce_min_clearance_um > 0.0) {
+        const KiCadClearanceCheckResult chk =
+            check_kicad_edit_clearance_preservation(*this, edits, *edits.enforce_min_clearance_um);
+        if (!chk.ok) throw std::invalid_argument("output.clearance_broken: " + chk.reason);
+    }
 
     struct Patch {
         std::size_t start = 0;
@@ -3176,6 +3183,283 @@ void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb, const Ki
     if (!os) throw std::runtime_error("cannot open file for writing: " + path);
     os.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!os) throw std::runtime_error("failed writing file: " + path);
+}
+
+KiCadClearanceCheckResult check_kicad_edit_clearance_preservation(const KiCadPcb& pcb, const KiCadEditSet& edits,
+                                                                  double min_clearance_um) {
+    KiCadClearanceCheckResult res;
+    if (!(min_clearance_um > 0.0) || !std::isfinite(min_clearance_um)) return res;
+    if (edits.add_segments.empty() && edits.add_arcs.empty() && edits.add_vias.empty()) return res;
+
+    auto round_kicad = [](double um) -> double {
+        const std::string s = format_mm(um);
+        double mm = 0.0;
+        const auto parsed = std::from_chars(s.data(), s.data() + s.size(), mm);
+        if (parsed.ec == std::errc{}) return mm * 1000.0;
+        return std::round(um * 1000.0) / 1000.0;
+    };
+    auto round_pt = [&](Vec2 p) -> Vec2 { return {round_kicad(p.x), round_kicad(p.y)}; };
+    auto to_pm = [](double um) -> std::int64_t { return static_cast<std::int64_t>(std::llround(um * 1e6)); };
+    auto to_pm_pt = [&](Vec2 p) -> exact::Point { return {to_pm(p.x), to_pm(p.y)}; };
+    auto valid_pm = [](double um) -> bool { return std::isfinite(um) && std::abs(um) <= 1e9; };
+
+    auto exact_segs_clear = [&](Vec2 a, Vec2 b, double wa, Vec2 c, Vec2 d, double wb) -> bool {
+        if (!valid_pm(a.x) || !valid_pm(a.y) || !valid_pm(b.x) || !valid_pm(b.y) ||
+            !valid_pm(c.x) || !valid_pm(c.y) || !valid_pm(d.x) || !valid_pm(d.y)) {
+            return dist_shape_shape(Shape::capsule(a, b, wa * 0.5), Shape::capsule(c, d, wb * 0.5)) >= min_clearance_um;
+        }
+        const exact::Point pa = to_pm_pt(a), pb = to_pm_pt(b), pc = to_pm_pt(c), pd = to_pm_pt(d);
+        if (exact::crossing(pa, pb, pc, pd) != exact::Crossing::Apart) return false;
+        const std::int64_t r_pm = to_pm(0.5 * (wa + wb) + min_clearance_um);
+        if (r_pm <= 0) return true;
+        if (exact::contact(pa, pb, pc, r_pm) == exact::Contact::Inside) return false;
+        if (exact::contact(pa, pb, pd, r_pm) == exact::Contact::Inside) return false;
+        if (exact::contact(pc, pd, pa, r_pm) == exact::Contact::Inside) return false;
+        if (exact::contact(pc, pd, pb, r_pm) == exact::Contact::Inside) return false;
+        return true;
+    };
+    auto exact_seg_circle_clear = [&](Vec2 a, Vec2 b, double wa, Vec2 c, double rc) -> bool {
+        if (!valid_pm(a.x) || !valid_pm(a.y) || !valid_pm(b.x) || !valid_pm(b.y) ||
+            !valid_pm(c.x) || !valid_pm(c.y)) {
+            return dist_shape_shape(Shape::capsule(a, b, wa * 0.5), Shape::circle(c, rc)) >= min_clearance_um;
+        }
+        const std::int64_t r_pm = to_pm(0.5 * wa + rc + min_clearance_um);
+        if (r_pm <= 0) return true;
+        return exact::contact(to_pm_pt(a), to_pm_pt(b), to_pm_pt(c), r_pm) != exact::Contact::Inside;
+    };
+    auto arc_to_shape_gap = [](const KiCadArc& arc, const Shape& s) -> double {
+        const double hr = arc.width_um * 0.5;
+        if (s.kind == Shape::Kind::Circle) return std::max(0.0, arc.distance_um(s.a) - hr - s.r);
+        if (s.kind == Shape::Kind::Capsule) {
+            std::vector<double> crossings;
+            return std::max(0.0, arc.edge_intersections(s.a, s.b, crossings) - hr - s.r);
+        }
+        if (s.kind == Shape::Kind::Polygon && !s.pts.empty()) {
+            if (point_in_polygon(arc.start_um, s.pts) || point_in_polygon(arc.mid_um, s.pts) ||
+                point_in_polygon(arc.end_um, s.pts)) {
+                return 0.0;
+            }
+            double d = 1e300;
+            std::vector<double> crossings;
+            for (std::size_t i = 0; i < s.pts.size(); ++i) {
+                d = std::min(d, arc.edge_intersections(s.pts[i], s.pts[(i + 1) % s.pts.size()], crossings));
+            }
+            return std::max(0.0, d - hr);
+        }
+        return 1e300;
+    };
+
+    struct Item {
+        enum class Kind { Segment, Arc, Circle, ShapeOnly };
+        Kind kind = Kind::Segment;
+        std::string net;
+        std::string layer;
+        bool unchanged = true;
+        Vec2 a{}, b{};
+        double width = 0.0;
+        double radius = 0.0;
+        Shape src_shape;
+        KiCadArc src_arc;
+        Vec2 qa{}, qb{};
+        double qwidth = 0.0;
+        double qradius = 0.0;
+        Shape out_shape;
+        KiCadArc out_arc;
+        Box bbox{};
+    };
+
+    std::set<std::size_t> removed(edits.remove_top_level_indices.begin(), edits.remove_top_level_indices.end());
+    std::vector<Item> items;
+    bool any_changed = false;
+
+    auto add_seg = [&](const KiCadSegment& seg, bool is_new) {
+        if (!(seg.width_um > 0.0) || seg.layer.empty()) return;
+        Item it;
+        it.kind = Item::Kind::Segment;
+        it.net = seg.net_name;
+        it.layer = seg.layer;
+        it.a = seg.start_um;
+        it.b = seg.end_um;
+        it.width = seg.width_um;
+        it.src_shape = Shape::capsule(it.a, it.b, it.width * 0.5);
+        it.qa = is_new ? round_pt(it.a) : it.a;
+        it.qb = is_new ? round_pt(it.b) : it.b;
+        it.qwidth = is_new ? round_kicad(it.width) : it.width;
+        it.out_shape = Shape::capsule(it.qa, it.qb, it.qwidth * 0.5);
+        it.unchanged = !is_new || (to_pm(it.a.x) == to_pm(it.qa.x) && to_pm(it.a.y) == to_pm(it.qa.y) &&
+                                   to_pm(it.b.x) == to_pm(it.qb.x) && to_pm(it.b.y) == to_pm(it.qb.y) &&
+                                   to_pm(it.width) == to_pm(it.qwidth));
+        if (!it.unchanged) any_changed = true;
+        const Box sb = it.src_shape.bbox(), ob = it.out_shape.bbox();
+        it.bbox = {std::min(sb.x0, ob.x0), std::min(sb.y0, ob.y0), std::max(sb.x1, ob.x1), std::max(sb.y1, ob.y1)};
+        items.push_back(std::move(it));
+    };
+
+    auto add_arc = [&](const KiCadArc& arc, bool is_new) {
+        if (!(arc.width_um > 0.0) || arc.layer.empty()) return;
+        Item it;
+        it.kind = Item::Kind::Arc;
+        it.net = arc.net_name;
+        it.layer = arc.layer;
+        it.src_arc = arc;
+        it.out_arc = arc;
+        if (is_new) {
+            it.out_arc.start_um = round_pt(arc.start_um);
+            it.out_arc.mid_um = round_pt(arc.mid_um);
+            it.out_arc.end_um = round_pt(arc.end_um);
+            it.out_arc.width_um = round_kicad(arc.width_um);
+        }
+        it.unchanged = !is_new || (to_pm(arc.start_um.x) == to_pm(it.out_arc.start_um.x) &&
+                                   to_pm(arc.start_um.y) == to_pm(it.out_arc.start_um.y) &&
+                                   to_pm(arc.mid_um.x) == to_pm(it.out_arc.mid_um.x) &&
+                                   to_pm(arc.mid_um.y) == to_pm(it.out_arc.mid_um.y) &&
+                                   to_pm(arc.end_um.x) == to_pm(it.out_arc.end_um.x) &&
+                                   to_pm(arc.end_um.y) == to_pm(it.out_arc.end_um.y) &&
+                                   to_pm(arc.width_um) == to_pm(it.out_arc.width_um));
+        if (!it.unchanged) any_changed = true;
+        Box bb;
+        bool has_bb = false;
+        for (const auto& c : it.src_arc.chords(true)) {
+            const Box cb = Shape::capsule(c.start_um, c.end_um, c.width_um * 0.5).bbox();
+            if (!has_bb) {
+                bb = cb;
+                has_bb = true;
+            } else {
+                bb = {std::min(bb.x0, cb.x0), std::min(bb.y0, cb.y0), std::max(bb.x1, cb.x1), std::max(bb.y1, cb.y1)};
+            }
+        }
+        if (!has_bb) return;
+        it.bbox = bb.inflated(1.0);
+        items.push_back(std::move(it));
+    };
+
+    auto add_via = [&](const KiCadVia& via, bool is_new) {
+        if (!(via.size_um > 0.0)) return;
+        std::vector<std::string> vlayers = via.span_layers;
+        if (vlayers.empty()) {
+            if (!via.start_layer.empty()) vlayers.push_back(via.start_layer);
+            if (!via.end_layer.empty() && via.end_layer != via.start_layer) vlayers.push_back(via.end_layer);
+        }
+        const Vec2 qp = is_new ? round_pt(via.position_um) : via.position_um;
+        const double qs = is_new ? round_kicad(via.size_um) : via.size_um;
+        const bool unch = !is_new || (to_pm(via.position_um.x) == to_pm(qp.x) &&
+                                      to_pm(via.position_um.y) == to_pm(qp.y) &&
+                                      to_pm(via.size_um) == to_pm(qs));
+        if (!unch) any_changed = true;
+        for (const auto& lname : vlayers) {
+            Item it;
+            it.kind = Item::Kind::Circle;
+            it.net = via.net_name;
+            it.layer = lname;
+            it.unchanged = unch;
+            it.a = via.position_um;
+            it.radius = via.size_um * 0.5;
+            it.src_shape = Shape::circle(it.a, it.radius);
+            it.qa = qp;
+            it.qradius = qs * 0.5;
+            it.out_shape = Shape::circle(it.qa, it.qradius);
+            const Box sb = it.src_shape.bbox(), ob = it.out_shape.bbox();
+            it.bbox = {std::min(sb.x0, ob.x0), std::min(sb.y0, ob.y0), std::max(sb.x1, ob.x1), std::max(sb.y1, ob.y1)};
+            items.push_back(std::move(it));
+        }
+    };
+
+    for (const auto& s : edits.add_segments) add_seg(s, true);
+    for (const auto& a : edits.add_arcs) add_arc(a, true);
+    for (const auto& v : edits.add_vias) add_via(v, true);
+    if (!any_changed) return res;
+
+    for (const auto& s : pcb.segments)
+        if (removed.count(s.top_level_index) == 0) add_seg(s, false);
+    for (const auto& a : pcb.arcs)
+        if (removed.count(a.top_level_index) == 0) add_arc(a, false);
+    for (const auto& v : pcb.vias)
+        if (removed.count(v.top_level_index) == 0) add_via(v, false);
+    for (const auto& fp : pcb.footprints) {
+        if (removed.count(fp.top_level_index) != 0) continue;
+        for (const auto& pad : fp.pads) {
+            const Shape ps = pad.copper_shape_world();
+            for (const auto& lname : pad.copper_layers) {
+                Item it;
+                it.kind = (ps.kind == Shape::Kind::Circle) ? Item::Kind::Circle : Item::Kind::ShapeOnly;
+                it.net = pad.net_name;
+                it.layer = lname;
+                it.unchanged = true;
+                it.src_shape = it.out_shape = ps;
+                if (ps.kind == Shape::Kind::Circle) {
+                    it.a = it.qa = ps.a;
+                    it.radius = it.qradius = ps.r;
+                }
+                it.bbox = ps.bbox();
+                items.push_back(std::move(it));
+            }
+        }
+    }
+
+    auto pair_gap = [&](const Item& x, const Item& y, bool use_out) -> double {
+        if (x.kind == Item::Kind::Arc && y.kind == Item::Kind::Arc) {
+            const KiCadArc& ax = use_out ? x.out_arc : x.src_arc;
+            const KiCadArc& ay = use_out ? y.out_arc : y.src_arc;
+            return std::max(0.0, ax.arc_distance_um(ay) - 0.5 * (ax.width_um + ay.width_um));
+        }
+        if (x.kind == Item::Kind::Arc) {
+            return arc_to_shape_gap(use_out ? x.out_arc : x.src_arc, use_out ? y.out_shape : y.src_shape);
+        }
+        if (y.kind == Item::Kind::Arc) {
+            return arc_to_shape_gap(use_out ? y.out_arc : y.src_arc, use_out ? x.out_shape : x.src_shape);
+        }
+        return dist_shape_shape(use_out ? x.out_shape : x.src_shape, use_out ? y.out_shape : y.src_shape);
+    };
+
+    auto pair_clear = [&](const Item& x, const Item& y, bool use_out) -> bool {
+        if (x.kind == Item::Kind::Segment && y.kind == Item::Kind::Segment) {
+            return use_out ? exact_segs_clear(x.qa, x.qb, x.qwidth, y.qa, y.qb, y.qwidth)
+                           : exact_segs_clear(x.a, x.b, x.width, y.a, y.b, y.width);
+        }
+        if (x.kind == Item::Kind::Segment && y.kind == Item::Kind::Circle) {
+            return use_out ? exact_seg_circle_clear(x.qa, x.qb, x.qwidth, y.qa, y.qradius)
+                           : exact_seg_circle_clear(x.a, x.b, x.width, y.a, y.radius);
+        }
+        if (x.kind == Item::Kind::Circle && y.kind == Item::Kind::Segment) {
+            return use_out ? exact_seg_circle_clear(y.qa, y.qb, y.qwidth, x.qa, x.qradius)
+                           : exact_seg_circle_clear(y.a, y.b, y.width, x.a, x.radius);
+        }
+        return pair_gap(x, y, use_out) >= min_clearance_um - 1e-9;
+    };
+
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        for (std::size_t j = i + 1; j < items.size(); ++j) {
+            const Item& x = items[i];
+            const Item& y = items[j];
+            if (x.unchanged && y.unchanged) continue;
+            if (x.layer != y.layer) continue;
+            if (!x.net.empty() && x.net == y.net) continue;
+            if (x.net.empty() && y.net.empty()) continue;
+            const Box xb = x.bbox.inflated(min_clearance_um + 1.0);
+            if (xb.x1 < y.bbox.x0 || y.bbox.x1 < xb.x0 || xb.y1 < y.bbox.y0 || y.bbox.y1 < xb.y0) continue;
+
+            if (!pair_clear(x, y, false)) continue;
+            if (pair_clear(x, y, true)) continue;
+
+            const double src_gap = pair_gap(x, y, false);
+            const double out_gap = pair_gap(x, y, true);
+            const double shortfall = min_clearance_um - out_gap;
+            const double prev_shortfall = res.ok ? -1.0 : (res.required_clearance_um - res.worst_output_gap_um);
+            if (res.ok || shortfall > prev_shortfall) {
+                res.ok = false;
+                res.worst_source_gap_um = src_gap;
+                res.worst_output_gap_um = out_gap;
+                res.required_clearance_um = min_clearance_um;
+                std::ostringstream ss;
+                ss << std::fixed << std::setprecision(6) << "KiCad PCB 1 nm rounding breaks clearance between '"
+                   << (x.net.empty() ? std::string("<pad>") : x.net) << "' and '"
+                   << (y.net.empty() ? std::string("<pad>") : y.net) << "' on " << x.layer << " (source " << src_gap
+                   << " um >= " << min_clearance_um << " um, output " << out_gap << " um)";
+                res.reason = ss.str();
+            }
+        }
+    }
+    return res;
 }
 
 KiCadZoneRings read_zone_rings(const KiCadSExpr& zone_node) {

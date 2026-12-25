@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 269.
+- Done: 270.
 
-- Not done: 145.
+- Not done: 144.
 
 - In progress: 26.
 
-- Open: 119.
+- Open: 118.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 244 is `done 2026-12-25`. A deterministic fixture with ten non-45° segments, three circular arcs, and close-clearance neighbors now runs through Specctra `.ses`, native `.kicad_pcb`, and RS-274X Gerber (`tests/test_free_angle_formats.cpp` and `tests/python/test_free_angle_formats.py`, wired into `ctest` and `.github/workflows/ci.yml`'s `kicad-roundtrip` job).
+[CROSS_FORMAT.md](docs/CROSS_FORMAT.md#free-angle-copper-across-output-formats-plan-item-244) gives the measured error table: native `.kicad_pcb` (`1 nm`) stays within `0.000635 um`, KiCad 10.0.9 Gerber `4.6` keeps `0.000635 um` endpoint error and `0.199735 um` reader arc sagitta, and default `.ses` (`um 10`) stays within `0.063655 um` endpoint error and `0.541494 um` chorded arc error; coarser `.ses` (`um 1`, `mil 10`) and Gerber (`4.2`) exceed `1 um`.
+The `.ses` and `.kicad_pcb` writers now check exact integer clearances before writing and refuse with `ses.clearance_broken` or `output.clearance_broken` when rounding or arc chording breaks a legal clearance. Default routing does not change.
 
 **25 December 2026.** Item 235 is `done 2026-12-25`. Both DSN exporters (`tools/kicad_roundtrip.py` and `tools/kicad_noswig.py`) now inherit footprint `(clearance ...)` overrides into `HR_PAD_V1` records with KiCad 10.0.9 pad-over-footprint precedence. When `--pcb-in` is given on the DSN path, `apply_native_pad_clearances()` (`src/obstacles.cpp`) merges footprint and pad clearance overrides, unplated holes (`np_thru_hole`), and thin-ring plated holes into `Board::pad_clearances`. `--preflight` reports every footprint and pad clearance override that a standard Specctra DSN cannot carry under `preflight.dsn-clearance-override`. The [record](bench/sweeps/2026-12-25_item235-hole-and-footprint-clearance/README.md) verifies zero new KiCad 10.0.9 DRC violations on the synthetic unplated-hole and footprint-clearance fixtures, on the JP1 `pic-programmer` reproduction (125/125 routed on both exporter and plain-DSN + `--pcb-in` paths), and exact expansion parity on the five CI demos (`pic_programmer` stays at 3,247,439 expansions).
 
@@ -1645,7 +1649,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 243 -->
     - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->
-    - **244** Check that free-angle copper survives each output format (follows 239).
     <!-- 245 -->
     - **245** Give the nets of a two-layer bus a crossing order before detailed routing (follows 131, 240).
 
