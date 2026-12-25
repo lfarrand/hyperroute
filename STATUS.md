@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 243.
+- Done: 244.
 
-- Not done: 156.
+- Not done: 155.
 
 - In progress: 22.
 
-- Open: 134.
+- Open: 133.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 312 adds physical stackup delays to the pin audit and carries
+`pin_constraints` through the plugin plan. The report identifies each layer model and gives one
+warning when it uses the previous FR4 estimate. All four published delay comparisons are within 5%.
 
 **25 December 2026.** Item 324 is `done 2026-12-25`. `--dc-cases`, `thermal_dc` and `vmin_signoff` now accept a terminal that has several fitted pads with one reference, pin number and net.
 The solver joins those pads with an ideal zero-resistance link inside the part, solves each pad's current share, and applies the same rule to reference, return, sense and `v_min` terminals.
@@ -1501,7 +1505,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 311 -->
     - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 312 -->
-    - **312** Use the physical stackup in pin-to-pin delay.
     <!-- 313 -->
     - **313** Return a routed session to Altium and Allegro through their Specctra import.
     <!-- 314 -->

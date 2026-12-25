@@ -1982,7 +1982,7 @@ item's work can be done on a cloud machine.
 | 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | open |
 | 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | done 2026-12-22 |
 | 311 | Resolve the three open differences in the KiCad 11 report | VM, Lee | bench sweeps, tools/kicad_roundtrip.py, docs |  | open |
-| 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | open |
+| 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | done 2026-12-25 |
 | 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | open |
 | 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | open |
 | 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
@@ -2328,7 +2328,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 311 -->
     - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 312 -->
-    - **312** Use the physical stackup in pin-to-pin delay.
     <!-- 313 -->
     - **313** Return a routed session to Altium and Allegro through their Specctra import.
     <!-- 314 -->
@@ -2959,7 +2958,6 @@ flowchart LR
     %% 311
     i311["311 Resolve the three open differences in the KiCad 11 report"]
     %% 312
-    i312["312 Use the physical stackup in pin-to-pin delay"]
     %% 313
     i313["313 Return a routed session to Altium and Allegro through their Specctra import"]
     %% 314
@@ -3284,7 +3282,6 @@ flowchart LR
   %% 364 follows 363
   %% 365 follows 364
   %% 366 follows 312
-  i312 --> i366
   %% 367 follows 341
   i341 --> i367
   %% 368 follows 363
@@ -15921,10 +15918,24 @@ Three are open: seven DRC identities, a different count on Windows and on WSL, a
 
 ### 312. Use the physical stackup in pin-to-pin delay
 
-**Status:** open
+**Status:** done 2026-12-25
 
-**Why.** The delay audit of item 141 uses an FR4 estimate: a 1.6 mm board with equal layer distances. Pull request #323 records that it does not use the board stackup.
-The same pull request keeps `pin_constraints` out of the plan format of the plugin.
+**25 December 2026.** Both plan formats carry the same pin constraints. The final audit uses the
+stackup supplied with `--pcb-in`, the width of each track and the part of each via on the path.
+The [user guide](USER_GUIDE.md) gives the equations, sources and limits. A missing or unusable stackup
+keeps the old FR4 and 1.6 mm estimates and adds one warning per report.
+
+The synthetic paths in `tests/test_pin_constraints.cpp` compare 8 mm of track against published values.
+For thin microstrip (εr 10, height 100 µm, foil 0.1 µm), the independent equation (16) column of
+[Steer, section 3.5, table 1](https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/Microwave_and_RF_Design_II_-_Transmission_Lines_%28Steer%29/03%3A_Planar_Transmission_Lines/3.05%3A_Microstrip_Transmission_Lines)
+gives εeff 5.909, 6.748 and 8.534 at width/height 0.1, 1 and 10.
+[TI SNLA035, unloaded propagation delay](https://www.ti.com/lit/an/snla035/snla035.pdf)
+gives 142 ps/in for stripline at εr 2.8. The relative delay errors were 0.846%, 0.370% and 0.122% for
+microstrip and 0.160% for stripline.
+These are model comparisons. They do not establish the accuracy of a manufactured board.
+
+**Why.** The delay audit of item 141 used a 1.6 mm FR4 board with equal layer distances.
+Pull request #323 left the physical stackup and plugin plan support for this item.
 An inner layer and an outer layer of the same length have different delays.
 
 **Do.**

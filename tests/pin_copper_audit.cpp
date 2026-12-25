@@ -23,10 +23,7 @@ int main(int argc, char** argv) try {
         std::cerr << kr::format_plan_report_json(report, false);
         return 1;
     }
-    for (const auto& pins : bound) {
-        report.pin_audits.push_back(kr::detail::audit_pins(board, {}, parsed.plan.pin_constraints.at(pins.constraint),
-                                                          options.pin_trees.at(pins.net), pins));
-    }
+    kr::detail::audit_pins(board, parsed.plan, bound, options.pin_trees, nullptr, report);
     std::cout << kr::format_plan_report_json(report, false);
     return 0;
 } catch (const std::exception& e) {

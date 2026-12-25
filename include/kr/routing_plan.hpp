@@ -459,6 +459,9 @@ struct PlanExecutionReport {
     std::vector<Violation> violations;
     FabRuleCheck rule_checks;
     std::vector<PinAudit> pin_audits;
+    std::string pin_delay_model = "estimated_fr4";
+    std::vector<std::pair<std::string, std::string>> pin_delay_layers;  // Layer name, model.
+    std::vector<std::string> pin_delay_warnings;
     SenseTapBoardAuditReport sense_tap_audit;
     std::vector<BypassTrial> bypass_trials;  // One for each loop with reserve_before_routing.
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.

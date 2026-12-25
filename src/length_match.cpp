@@ -666,6 +666,8 @@ std::vector<MatchedDiffPair> discover_all_diff_pairs(const KiCadPcb& pcb) {
 // Analytical propagation-delay model (microstrip vs stripline + via barrel)
 // ---------------------------------------------------------------------------
 
+// Hammerstad and Jensen, including the finite-thickness width correction.
+// https://qucs.sourceforge.net/tech/node75.html
 double microstrip_effective_er(double w_um, double h_um, double t_um, double er) {
     const double u = std::max(1e-4, w_um / std::max(1.0, h_um));
     const double th = std::max(0.0, t_um / std::max(1.0, h_um));
@@ -1957,6 +1959,14 @@ LegTuneOutcome tune_chain_deficit(const KiCadPcb& pcb, const NetChainSpec& chain
 }
 
 }  // namespace
+
+double dielectric_ps_per_mm(double er) {
+    return 1000.0 * std::sqrt(er) / kSpeedOfLightUmPerPs;
+}
+
+double microstrip_ps_per_mm(double width_um, double height_um, double copper_um, double er) {
+    return dielectric_ps_per_mm(microstrip_effective_er(width_um, height_um, copper_um, er));
+}
 
 double estimated_fr4_ps_per_mm(bool outer) {
     return 1000.0 * std::sqrt(outer ? kDefaultFr4MicrostripErEff : kDefaultFr4StriplineErEff) / kSpeedOfLightUmPerPs;

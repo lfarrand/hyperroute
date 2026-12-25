@@ -3,6 +3,7 @@
 #include "pin_audit.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 #include <tuple>
@@ -96,14 +97,70 @@ struct Distance {
 using Node = std::size_t;
 using Graph = std::vector<std::vector<std::pair<Node, Distance>>>;
 
+// A gap extends from one copper centre to the next. The track height
+// excludes copper, while the barrel includes half of each bounding foil.
+struct Gap {
+    double height_um = 0;
+    double er = 0;
+    double barrel_mm = 0;
+};
+
+std::vector<Gap> physical_gaps(const Board& board, const KiCadStackup* stack) {
+    if (!stack || !stack->has_stackup || board.layers.size() < 2 ||
+        stack->copper_layers.size() != board.layers.size()) return {};
+    const auto& cu = stack->copper_layers;
+    std::vector<Gap> gaps;
+    for (std::size_t i = 0; i < cu.size(); ++i) {
+        const auto& c = cu[i];
+        if (c.canonical_name != board.layers[i].name || c.stackup_index < 0 ||
+            !c.thickness_um || !valid_length_um(*c.thickness_um) || *c.thickness_um == 0) return {};
+        if (i == 0) continue;
+        const auto& prev = cu[i - 1];
+        if (c.stackup_index <= prev.stackup_index) return {};
+        Gap gap;
+        for (const auto* ply : stack->dielectrics_between(prev.canonical_name, c.canonical_name)) {
+            if (!ply->thickness_um || !valid_length_um(*ply->thickness_um) || *ply->thickness_um == 0 ||
+                !ply->epsilon_r || !std::isfinite(*ply->epsilon_r) || *ply->epsilon_r < 1) return {};
+            gap.height_um += *ply->thickness_um;
+            gap.er += *ply->thickness_um * *ply->epsilon_r;
+        }
+        if (gap.height_um == 0 || !std::isfinite(gap.er)) return {};
+        gap.er /= gap.height_um;
+        gap.barrel_mm = (gap.height_um + 0.5 * (*prev.thickness_um + *c.thickness_um)) / 1000.0;
+        gaps.push_back(gap);
+    }
+    return gaps;
+}
+
+struct PinDelay {
+    const KiCadStackup* stack;
+    std::vector<Gap> gaps;
+    int layers;
+
+    double track_rate(int layer, double width_um) const {
+        const bool outer = layer == 0 || layer == layers - 1;
+        if (gaps.empty()) return estimated_fr4_ps_per_mm(outer);
+        if (outer) {
+            const auto& g = layer == 0 ? gaps.front() : gaps.back();
+            return microstrip_ps_per_mm(width_um, g.height_um, *stack->copper_layers[layer].thickness_um, g.er);
+        }
+        // TEM stripline has er_eff = er (Steer, Transmission Lines, section 3.7).
+        // For unlike materials use the length matcher's thickness-weighted estimate.
+        const auto& a = gaps.at(layer - 1);
+        const auto& b = gaps.at(layer);
+        return dielectric_ps_per_mm((a.height_um * a.er + b.height_um * b.er) / (a.height_um + b.height_um));
+    }
+};
+
 struct Segment {
     int layer;
+    double width;
     Vec2 a, b;
 };
 
 // A pin is one equipotential node. Split the centrelines at branches, pad
 // contacts, crossings and via centres before we measure the paths.
-Graph copper_graph(const Board& board, const RouteResult& result, std::size_t ni) {
+Graph copper_graph(const Board& board, const RouteResult& result, std::size_t ni, const PinDelay& delay) {
     const auto& net = board.nets[ni];
     const int layers = static_cast<int>(board.layers.size());
     Graph graph(net.pads.size());
@@ -113,7 +170,7 @@ Graph copper_graph(const Board& board, const RouteResult& result, std::size_t ni
         for (std::size_t i = 1; i < w.pts.size(); ++i) {
             const Vec2 a = w.pts[i - 1], b = w.pts[i];
             if (norm(a - b) <= kZeroGap) continue;
-            segments.push_back({w.layer, a, b});
+            segments.push_back({w.layer, w.width, a, b});
             points[w.layer].push_back(a);
             points[w.layer].push_back(b);
         }
@@ -142,12 +199,17 @@ Graph copper_graph(const Board& board, const RouteResult& result, std::size_t ni
     };
     auto via = [&](Vec2 pos, LayerSpan span) {
         if (!span.valid(layers) || layers < 2) return;
-        const double step = estimated_board_thickness_um() / (1000.0 * (layers - 1));
         for (int l = span.from; l <= span.to; ++l) {
             points[l].push_back(pos);
             if (l > span.from) {
                 const auto prev = node(l - 1, pos);
-                connect(prev, node(l, pos), step, estimated_fr4_ps_per_mm(false));
+                if (delay.gaps.empty()) {
+                    const double step = estimated_board_thickness_um() / (1000.0 * (layers - 1));
+                    connect(prev, node(l, pos), step, estimated_fr4_ps_per_mm(false));
+                } else {
+                    const auto& gap = delay.gaps[l - 1];
+                    connect(prev, node(l, pos), gap.barrel_mm, dielectric_ps_per_mm(gap.er));
+                }
             }
         }
     };
@@ -192,33 +254,37 @@ Graph copper_graph(const Board& board, const RouteResult& result, std::size_t ni
                   pts.end());
         for (Vec2 pt : pts) ids[layer].push_back(node(layer, pt));
     }
-    std::set<std::tuple<int, std::size_t, std::size_t>> edges;
+    // Collinear wires share a centreline. Each interval between cuts has the
+    // widest copper covering it, regardless of which wire was retained.
+    std::map<std::tuple<int, std::size_t, std::size_t>, double> widths;
     for (const auto& s : segments) {
         std::vector<std::pair<double, std::size_t>> cuts;
         const auto& pts = points.at(s.layer);
         for (std::size_t i = 0; i < pts.size(); ++i)
             if (dist_point_segment(pts[i], s.a, s.b) <= kZeroGap) cuts.emplace_back(norm(pts[i] - s.a), i);
         std::sort(cuts.begin(), cuts.end());
-        const double rate = estimated_fr4_ps_per_mm(s.layer == 0 || s.layer == layers - 1);
-        const auto& nodes_on_layer = ids.at(s.layer);
         for (std::size_t i = 1; i < cuts.size(); ++i) {
             const auto [a, b] = std::minmax(cuts[i - 1].second, cuts[i].second);
-            if (edges.emplace(s.layer, a, b).second)
-                connect(nodes_on_layer[a], nodes_on_layer[b], (cuts[i].first - cuts[i - 1].first) / 1000.0, rate);
+            auto& width = widths[{s.layer, a, b}];
+            width = std::max(width, s.width);
         }
+    }
+    for (const auto& [interval, width] : widths) {
+        const auto& [layer, a, b] = interval;
+        const auto& pts = points.at(layer);
+        const auto& nodes_on_layer = ids.at(layer);
+        connect(nodes_on_layer[a], nodes_on_layer[b], norm(pts[b] - pts[a]) / 1000.0, delay.track_rate(layer, width));
     }
     return graph;
 }
 
-}  // namespace
-
-PinAudit audit_pins(const Board& written, const RouteResult& result, const PinConstraint& rule,
-                    const PinTree& tree, const BoundPins& pins) {
+PinAudit audit_net(const Board& written, const RouteResult& result, const PinConstraint& rule,
+                   const PinTree& tree, const BoundPins& pins, const PinDelay& delay) {
     PinAudit audit;
     const auto& net = written.nets[pins.net];
     audit.net = net.name;
     auto name = [&](Node n) { return pin_name(written.pads[net.pads[n]]); };
-    const auto graph = copper_graph(written, result, pins.net);
+    const auto graph = copper_graph(written, result, pins.net, delay);
     const auto& order = tree.order;
     const Node root = order.front();
     // Each pin pair must have one path. A loop makes the delay ambiguous.
@@ -301,6 +367,27 @@ PinAudit audit_pins(const Board& written, const RouteResult& result, const PinCo
             audit.violations.push_back("delay outside window from " + name(a) + " to " + name(b));
     }
     return audit;
+}
+
+}  // namespace
+
+void audit_pins(const Board& written, const RoutingPlan& plan, const std::vector<BoundPins>& bound,
+                const std::vector<PinTree>& trees, const KiCadStackup* stack, PlanExecutionReport& report) {
+    const PinDelay delay{stack, physical_gaps(written, stack), static_cast<int>(written.layers.size())};
+    const bool fallback = delay.gaps.empty();
+    if (!fallback) report.pin_delay_model = "physical_stackup";
+    else
+        report.pin_delay_warnings.emplace_back(
+            "Missing, incomplete or mismatched stackup. Using estimated FR4 and a 1.6 mm board with equal layer spacing.");
+    for (int i = 0; i < delay.layers; ++i) {
+        const bool outer = i == 0 || i == delay.layers - 1;
+        const char* model = fallback ? (outer ? "estimated_fr4_microstrip" : "estimated_fr4_stripline")
+                                     : (outer ? "hammerstad_jensen_microstrip" : "tem_stripline");
+        report.pin_delay_layers.emplace_back(written.layers[i].name, model);
+    }
+    for (const auto& pins : bound)
+        report.pin_audits.push_back(audit_net(written, report.result, plan.pin_constraints.at(pins.constraint),
+                                              trees.at(pins.net), pins, delay));
 }
 
 }  // namespace kr::detail

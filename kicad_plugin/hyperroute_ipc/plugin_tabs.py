@@ -564,6 +564,8 @@ class LogPlanTabSettings:
         _check_str(self.plan_path, "log_plan.plan_path")
         _check_str(self.save_plan_path, "log_plan.save_plan_path")
         _check_str(self.report_path, "log_plan.report_path")
+        if self.plan_path and self.save_plan_path and _same_path_or_file(self.save_plan_path, self.plan_path):
+            raise ValidationError("log_plan.save_plan_path", "must differ from log_plan.plan_path")
         _check_bool(self.verbose, "log_plan.verbose")
         _check_int(self.max_log_lines, "log_plan.max_log_lines", minimum=10, maximum=50000)
         self.stage_order = _check_stage_order(self.stage_order, "log_plan.stage_order")
@@ -582,6 +584,46 @@ _TAB_CLASSES = {
 }
 
 
+def _check_pin_constraints(rules):
+    if not isinstance(rules, list):
+        raise ValidationError("pin_constraints", "expected a list")
+    targets = set()
+    for i, rule in enumerate(rules):
+        path = "pin_constraints[%d]" % i
+        _check_unknown_keys(rule, ("net", "class", "topology", "order", "hub", "max_stub_mm", "delays"), path)
+        if ("net" in rule) == ("class" in rule):
+            raise ValidationError(path, "specify one net or class")
+        key = "net" if "net" in rule else "class"
+        target = (key, _check_str(rule[key], path + "." + key))
+        if not target[1].strip() or target in targets:
+            raise ValidationError(path, "empty or duplicate target")
+        targets.add(target)
+        topology = _check_choice(rule.get("topology"), path + ".topology", ("chain", "star", "tee"))
+        order = rule.get("order", [])
+        _check_str_list(order, path + ".order")
+        if topology == "star":
+            if order or not _check_str(rule.get("hub"), path + ".hub").strip():
+                raise ValidationError(path, "a star requires a hub and no order")
+        elif "hub" in rule or len(order) < 2 or len(set(order)) != len(order) or (topology == "tee" and len(order) != 3):
+            raise ValidationError(path, "specify distinct pins in order and no hub, exactly three pins for a tee")
+        if "max_stub_mm" in rule:
+            _check_float(rule["max_stub_mm"], path + ".max_stub_mm", minimum=0)
+        delays = rule.get("delays", [])
+        if not isinstance(delays, list):
+            raise ValidationError(path + ".delays", "expected a list")
+        pairs = set()
+        for j, delay in enumerate(delays):
+            dp = "%s.delays[%d]" % (path, j)
+            _check_unknown_keys(delay, ("from", "to", "min_ps", "max_ps"), dp)
+            pair = frozenset(_check_str(delay.get(k), dp + "." + k) for k in ("from", "to"))
+            if (len(pair) != 2 or pair in pairs or any(not pin.strip() for pin in pair)
+                    or (order and not pair.issubset(order))):
+                raise ValidationError(dp, "invalid or duplicate pin pair")
+            pairs.add(pair)
+            low = _check_float(delay.get("min_ps"), dp + ".min_ps", minimum=0)
+            _check_float(delay.get("max_ps"), dp + ".max_ps", minimum=low)
+
+
 @dataclass
 class PluginTabSettings:
     """Complete state of all 8 KiCad IPC plugin parity tabs."""
@@ -594,8 +636,10 @@ class PluginTabSettings:
     planes: PlanesTabSettings = field(default_factory=PlanesTabSettings)
     matching_audit: MatchingAuditTabSettings = field(default_factory=MatchingAuditTabSettings)
     log_plan: LogPlanTabSettings = field(default_factory=LogPlanTabSettings)
+    pin_constraints: list = field(default_factory=list)
 
     def validate(self):
+        _check_pin_constraints(self.pin_constraints)
         for key in TAB_KEYS:
             getattr(self, key).validate()
         return self
@@ -603,6 +647,8 @@ class PluginTabSettings:
     def to_dict(self):
         self.validate()
         payload = {"schema_version": SCHEMA_VERSION}
+        if self.pin_constraints:
+            payload["pin_constraints"] = copy.deepcopy(self.pin_constraints)
         for key in TAB_KEYS:
             tab_data = asdict(getattr(self, key))
             if key == "rules_advanced":
@@ -620,14 +666,14 @@ class PluginTabSettings:
 
     @classmethod
     def from_dict(cls, data):
-        _check_unknown_keys(data, ("schema_version",) + TAB_KEYS, "settings")
+        _check_unknown_keys(data, ("schema_version", "pin_constraints") + TAB_KEYS, "settings")
         ver = data.get("schema_version")
         if isinstance(ver, bool) or ver != SCHEMA_VERSION:
             raise ValidationError(
                 "settings.schema_version",
                 "expected schema_version=%d, got %r" % (SCHEMA_VERSION, ver),
             )
-        kwargs = {}
+        kwargs = {"pin_constraints": copy.deepcopy(data.get("pin_constraints", []))}
         for key in TAB_KEYS:
             tab_cls = _TAB_CLASSES[key]
             raw_tab = data.get(key, {})
@@ -1160,6 +1206,7 @@ def build_cli_args(
     repair_hygiene=False,
     plan_report=None,
     strict_sizes_explicit=False,
+    _preview_plan=None,
 ):
     """Synthesize a deterministic HyperRoute CLI argument vector using ONLY options accepted
     by `src/cli.cpp`.
@@ -1253,7 +1300,7 @@ def build_cli_args(
     auto_orchestrate = bool(
         settings.auto.single_verdict or settings.auto.improvement_gate or settings.auto.rollback_on_regression
     )
-    if plan_report and not (auto_orchestrate or lp.plan_path):
+    if plan_report and not (auto_orchestrate or lp.plan_path or settings.pin_constraints):
         raise ValidationError("plan_report", "--plan-report requires --autoroute or log_plan.plan_path")
 
     if not allow_unsupported:
@@ -1271,8 +1318,26 @@ def build_cli_args(
         args += ["--pcb-out", pcb_out]
 
     # Multi-stage orchestrator / declarative plan flags (Item 72)
-    if lp.plan_path:
+    if lp.plan_path and selector_dir and _preview_plan is None:
+        _preview_plan = _selected_plan(settings)
+    if lp.plan_path and _preview_plan is None:
+        if settings.pin_constraints:
+            _selected_plan(settings)
         args += ["--plan", lp.plan_path]
+    elif settings.pin_constraints or _preview_plan is not None:
+        # Freeze the plan whose digest the preview shows. A later edit to the
+        # selected file must not change the job or remove a delay window.
+        if not selector_dir:
+            if _preview_plan is None:
+                raise ValidationError("pin_constraints", "replay requires selector_dir or a saved input plan")
+            selector_dir = tempfile.mkdtemp(prefix="hyperroute-replay-")
+        plan = _preview_plan if _preview_plan is not None else settings_to_routing_plan(settings)
+        prefix = "selected-" if lp.plan_path else "pins-"
+        plan_file = os.path.join(selector_dir, prefix + _document_sha256(plan) + ".json")
+        for path in (dsn_path, ses_path, pcb_in, pcb_out, lp.plan_path, lp.report_path, lp.save_plan_path, plan_report):
+            if path and _same_path_or_file(path, plan_file):
+                raise ValidationError("pin_constraints", "staged plan must differ from inputs and outputs")
+        args += ["--plan", _atomic_write_text(os.path.abspath(plan_file), _document_json(plan))]
     elif auto_orchestrate:
         args.append("--autoroute")
     if lp.save_plan_path:
@@ -1530,6 +1595,7 @@ def format_replay_command(
         threads_override=threads_override,
         selector_dir=selector_dir,
         allow_unsupported=allow_unsupported,
+        _preview_plan=_selected_plan(settings),
     )
     if shell == "posix":
         return " ".join(shlex.quote(tok) for tok in argv)
@@ -1585,6 +1651,7 @@ def settings_to_routing_plan(settings, *, normalize_threads=False):
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": ROUTING_PLAN_KIND,
+        **({"pin_constraints": data["pin_constraints"]} if "pin_constraints" in data else {}),
         "preset": data["auto"]["preset"],
         "gates": {
             "single_verdict": data["auto"]["single_verdict"],
@@ -1602,7 +1669,7 @@ def routing_plan_to_settings(plan):
     and reconstruct the equivalent PluginTabSettings preserving stage order and enablement."""
     _check_unknown_keys(
         plan,
-        ("schema_version", "kind", "preset", "gates", "stages", "execution"),
+        ("schema_version", "kind", "preset", "gates", "stages", "execution", "pin_constraints"),
         "plan",
     )
     ver = plan.get("schema_version")
@@ -1658,6 +1725,7 @@ def routing_plan_to_settings(plan):
             "rollback_on_regression": gates.get("rollback_on_regression", False),
         },
         "log_plan": log_plan_dict,
+        "pin_constraints": plan.get("pin_constraints", []),
     }
     for tab_key in ("route", "rules_advanced", "differential", "fanout", "planes", "matching_audit"):
         settings_dict[tab_key] = tab_dicts.get(tab_key, {})
@@ -1673,15 +1741,52 @@ def routing_plan_to_settings(plan):
     return settings.validate()
 
 
+def _validate_document(plan):
+    _check_dict(plan, "plan")
+    if plan.get("kind", "hyperroute_pipeline_plan") != "hyperroute_pipeline_plan":
+        routing_plan_to_settings(plan)
+        return
+
+    # Native stages have their own schema. Ask the same CLI that the plugin
+    # runs to check the snapshot, without a board or a routing operation.
+    # Its re-serialized output contains defaults. Keep the input document.
+    import kicad_roundtrip as rt
+    router = rt.find_router(HERE)
+    if not router:
+        raise ValidationError("plan", "native plan validation requires the HyperRoute executable (HYPERROUTE)")
+    try:
+        with tempfile.TemporaryDirectory(prefix="hyperroute-plan-") as folder:
+            source = os.path.join(folder, "input.json")
+            with open(source, "w", encoding="utf-8", newline="\n") as f:
+                f.write(_document_json(plan))
+            result = rt.run_hidden(
+                [router, "--plan", source, "--save-plan", os.path.join(folder, "validated.json")],
+                capture_output=True, encoding="utf-8", errors="replace",
+            )
+    except (OSError, ValueError) as exc:
+        raise ValidationError("plan", "could not validate native plan: %s" % exc) from exc
+    if result.returncode:
+        raise ValidationError("plan", result.stderr.strip() or "native validation exited %d" % result.returncode)
+
+
+def _document_json(plan):
+    return json.dumps(plan, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False) + "\n"
+
+
 def serialize_routing_plan(plan):
-    """Canonical deterministic JSON string (byte-identical across repeated serializations)."""
-    routing_plan_to_settings(plan)
-    return json.dumps(plan, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+    """Canonical JSON for a validated native or plugin routing plan."""
+    _validate_document(plan)
+    return _document_json(plan)
+
+
+def _document_sha256(plan):
+    return hashlib.sha256(_document_json(plan).encode("utf-8")).hexdigest()
 
 
 def plan_sha256(plan):
-    """SHA-256 hex digest of the canonical serialized routing plan."""
-    return hashlib.sha256(serialize_routing_plan(plan).encode("utf-8")).hexdigest()
+    """SHA-256 of the canonical serialized routing plan."""
+    _validate_document(plan)
+    return _document_sha256(plan)
 
 
 def save_routing_plan(plan, path):
@@ -1691,18 +1796,36 @@ def save_routing_plan(plan, path):
     abs_path = os.path.abspath(path)
     if abs_path.lower().endswith(".kicad_pcb") or os.path.realpath(abs_path).lower().endswith(".kicad_pcb"):
         raise ValidationError("path", "routing plan must never overwrite a .kicad_pcb file")
-    routing_plan_to_settings(plan)
+    _validate_document(plan)
     return _atomic_write_json(abs_path, plan)
 
 
+def _selected_plan(settings):
+    """Read the plan chosen in the input field without following paths inside it."""
+    if not settings.log_plan.plan_path:
+        return None
+    plan = load_routing_plan(settings.log_plan.plan_path)
+    if settings.pin_constraints and plan.get("pin_constraints", []) != settings.pin_constraints:
+        raise ValidationError("pin_constraints", "constraints differ from the selected plan")
+    return plan
+
+
 def load_routing_plan(path):
-    """Load and strictly validate a declarative JSON routing plan from disk."""
+    """Load a plugin or native plan. Do not silently collapse duplicate keys."""
+    def distinct_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate key %r" % key)
+            obj[key] = value
+        return obj
+
     try:
         with open(path, encoding="utf-8") as f:
-            raw = json.load(f)
+            raw = json.load(f, object_pairs_hook=distinct_keys)
     except (OSError, ValueError) as exc:
         raise ValidationError("plan", "could not read %s: %s" % (path, exc)) from exc
-    routing_plan_to_settings(raw)
+    _validate_document(raw)
     return raw
 
 
@@ -1838,6 +1961,7 @@ def build_preview_request(
     if not isinstance(settings, PluginTabSettings):
         raise ValidationError("settings", "must be a PluginTabSettings instance")
     effective = PluginTabSettings.from_dict(settings.to_dict())
+    selected = _selected_plan(effective)
 
     if not isinstance(board_path, str) or not board_path.strip():
         raise ValidationError("board_path", "must be a non-empty path")
@@ -1899,6 +2023,7 @@ def build_preview_request(
     staging_dsn = os.path.abspath(dsn_path) if dsn_path else os.path.join(stage_dir, board_name + ".dsn")
     staging_ses = os.path.abspath(ses_path) if ses_path else os.path.join(stage_dir, board_name + ".ses")
 
+    plan = selected if selected is not None else settings_to_routing_plan(effective)
     planes_active = effective_stage_enabled(effective, "planes")
     matching_active = effective_stage_enabled(effective, "matching_audit")
     needs_native_out = bool(
@@ -1907,6 +2032,7 @@ def build_preview_request(
     )
     needs_native_in = bool(
         needs_native_out
+        or plan.get("pin_constraints")
         or (
             matching_active
             and (
@@ -1951,9 +2077,9 @@ def build_preview_request(
         threads_override=threads_override,
         selector_dir=stage_dir,
         allow_unsupported=allow_unsupported,
+        _preview_plan=selected,
     )
-    plan = settings_to_routing_plan(effective)
-    digest = plan_sha256(plan)
+    digest = _document_sha256(plan)
 
     import kicad_roundtrip as rt
     initial_state = None
@@ -2123,10 +2249,17 @@ class PluginTabsController:
         return self.settings
 
     def to_routing_plan(self, *, normalize_threads=False):
-        return settings_to_routing_plan(self.settings, normalize_threads=normalize_threads)
+        selected = _selected_plan(self.settings)
+        if selected is None:
+            return settings_to_routing_plan(self.settings, normalize_threads=normalize_threads)
+        if normalize_threads and selected.get("kind") == ROUTING_PLAN_KIND:
+            for stage in selected["stages"]:
+                if stage["id"] == "route":
+                    stage.setdefault("options", {})["threads"] = 0
+        return selected
 
     def preview_plan_json(self, *, normalize_threads=False):
-        return serialize_routing_plan(self.to_routing_plan(normalize_threads=normalize_threads))
+        return _document_json(self.to_routing_plan(normalize_threads=normalize_threads))
 
     def save_routing_plan(self, path):
         written = save_routing_plan(self.to_routing_plan(), path)
@@ -2135,6 +2268,14 @@ class PluginTabsController:
 
     def load_routing_plan(self, plan_or_path):
         plan = load_routing_plan(plan_or_path) if isinstance(plan_or_path, str) else plan_or_path
+        if isinstance(plan_or_path, str) and plan.get("kind") != ROUTING_PLAN_KIND:
+            candidate = PluginTabSettings.from_dict(self.settings.to_dict())
+            candidate.log_plan.plan_path = os.path.abspath(plan_or_path)
+            candidate.pin_constraints = []
+            candidate.validate()
+            self.settings = candidate
+            self.log.append("Selected native routing plan: %s" % plan_or_path)
+            return self.settings
         self.settings = routing_plan_to_settings(plan)
         self.log.resize(self.settings.log_plan.max_log_lines)
         self.log.append("Loaded routing plan (preset=%s)" % self.settings.auto.preset)
@@ -2151,6 +2292,10 @@ class PluginTabsController:
         selector_dir=None,
         allow_unsupported=False,
     ):
+        selected = _selected_plan(self.settings)
+        pins = selected.get("pin_constraints") if selected is not None else self.settings.pin_constraints
+        if pcb_in is None and self.board_path and pins:
+            pcb_in = self.board_path
         return build_cli_args(
             self.settings,
             dsn_path,
@@ -2160,6 +2305,7 @@ class PluginTabsController:
             threads_override=threads_override,
             selector_dir=selector_dir,
             allow_unsupported=allow_unsupported,
+            _preview_plan=selected,
         )
 
     def build_preview_request(self, board_path=None, **kwargs):
@@ -2168,12 +2314,12 @@ class PluginTabsController:
 
     def format_summary(self):
         plan = self.to_routing_plan()
-        enabled_stages = [s["id"] for s in plan["stages"] if s["enabled"]]
+        enabled_stages = [s.get("id") or s.get("stage") for s in plan["stages"] if s.get("enabled", True)]
         lines = [
             "HyperRoute Plugin Settings (schema v%d)" % SCHEMA_VERSION,
-            "Preset: %s | Active tab: %s" % (self.settings.auto.preset, TAB_SPEC_BY_KEY[self.active_tab].title),
+            "Preset: %s | Active tab: %s" % (plan.get("preset", "native pipeline"), TAB_SPEC_BY_KEY[self.active_tab].title),
             "Enabled stages: %s" % ", ".join(enabled_stages),
-            "Plan SHA-256: %s" % plan_sha256(plan)[:16],
+            "Plan SHA-256: %s" % _document_sha256(plan)[:16],
         ]
         return "\n".join(lines)
 
