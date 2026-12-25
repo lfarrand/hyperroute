@@ -698,9 +698,9 @@ std::vector<WindowTerminalPoint> collect_side_anchors(
         }
     }
     // Deterministic deduplication in integer nm.
-    std::sort(raw.begin(), raw.end(), [](const WindowTerminalPoint& a, const WindowTerminalPoint& b) {
-        const auto pa = to_nm(a.pos), pb = to_nm(b.pos);
-        return std::tie(a.layer, pa.x, pa.y) < std::tie(b.layer, pb.x, pb.y);
+    std::sort(raw.begin(), raw.end(), [](const WindowTerminalPoint& lhs, const WindowTerminalPoint& rhs) {
+        const auto pa = to_nm(lhs.pos), pb = to_nm(rhs.pos);
+        return std::tie(lhs.layer, pa.x, pa.y) < std::tie(rhs.layer, pb.x, pb.y);
     });
     std::vector<WindowTerminalPoint> out;
     for (const auto& pt : raw) {

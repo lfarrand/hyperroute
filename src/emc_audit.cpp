@@ -1235,10 +1235,6 @@ EmcAuditReport audit_emc(const KiCadPcb& pcb,
     // -----------------------------------------------------------------------
     // E. Aggregate Item 340: Via Stub Quarter-Wave Resonance
     // -----------------------------------------------------------------------
-    double max_profile_ghz = 1.0;
-    for (const auto& b : report.profile_bands) {
-        max_profile_ghz = std::max(max_profile_ghz, b.max_mhz / 1000.0);
-    }
     for (const auto& st : stubs->exceeded) {
         EmcFinding f;
         f.kind = EmcRuleKind::ViaStubResonance;

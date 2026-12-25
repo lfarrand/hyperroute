@@ -6465,7 +6465,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const KiCadPcb pcb = read_kicad_pcb_file(pcb_in);
             BoardSyncReport sync_rep;
             if (sch_sync == "forward") {
-                const SchematicNetlist nl = extract_schematic_netlist_file(sch_in);
+                const ExtractedSchematicNetlist nl = extract_schematic_netlist_file(sch_in);
                 sync_rep = sync_schematic_to_pcb(nl, pcb);
                 if (!write_atomic_bytes(fs::path(pcb_out), sync_rep.updated_pcb_text,
                                         {fs::path(sch_in)}, "synced board", err)) {
@@ -8227,8 +8227,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     opt.cancel = [cancel_file]() {
         if (stop_requested()) return true;
         if (!cancel_file.empty()) {
-            std::error_code ec;
-            return fs::exists(fs::path(cancel_file), ec);
+            std::error_code cancel_ec;
+            return fs::exists(fs::path(cancel_file), cancel_ec);
         }
         return false;
     };

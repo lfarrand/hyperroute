@@ -730,9 +730,11 @@ TEST_CASE("KiCad rules: applied, applied in part and ignored are different state
         CHECK(at(r, A).state == RuleState::AppliedInPart);
         r = analyze(clearance("A.Type == 'Zone' || A.Type == 'Track'"), routing);
         CHECK(at(r, R).state == RuleState::AppliedInPart);
-        r = analyze(clearance("!(A.Type == 'Via')"), routing);
+        r = analyze(clearance("!(A.Type == 'Zone')"), routing);
         CHECK(at(r, R).state == RuleState::AppliedInPart);
-        r = analyze(clearance("A.Type != 'Via'"), routing);
+        r = analyze(clearance("A.Type != 'Zone'"), routing);
+        CHECK(at(r, R).state == RuleState::Applied);
+        r = analyze(clearance("A.Type == 'Via'"), routing);
         CHECK(at(r, R).state == RuleState::Applied);
         r = analyze(clearance("A.Type == 'Pad'"), routing);
         CHECK(at(r, R).reason == "it compares only some objects of type 'pad'");

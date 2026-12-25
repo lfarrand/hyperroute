@@ -249,7 +249,7 @@ std::string two_sheet_spec_json() {
 })";
 }
 
-std::string make_kicad10_board_for_netlist(const kr::SchematicNetlist& nl, bool named_nets) {
+std::string make_kicad10_board_for_netlist(const kr::ExtractedSchematicNetlist& nl, bool named_nets) {
     std::ostringstream o;
     o << "(kicad_pcb\n";
     o << "\t(version " << (named_nets ? "20260206" : "20240108") << ")\n";

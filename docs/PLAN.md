@@ -2978,12 +2978,12 @@ item's work can be done on a cloud machine.
 | 237 | Bridge power-pour islands and connect the pour nets | VM, PC | power_planes, power_stage_pours, pour_cost | 17 | open |
 | 238 | Add Topola and GridLess to the other-router benchmark on public boards | VM, PC | tools/other_routers.py, OTHER_ROUTERS, bench history |  | done 2026-12-25 |
 | 239 | Make the free-angle geometry tests exact and stable in order | CI | exact_geometry, tests | 143 | done 2026-12-22 |
-| 240 | Measure how many open connections a free-angle path can close | CI, PC | tools/gridless_window_replay.py, unrouted_explain, bench sweeps | 227, 239 | open |
-| 241 | Try free-angle repair for one open connection in a bounded window | VM, PC, Lee | router_repair, exact_copper, verify | 240 | open |
+| 240 | Measure how many open connections a free-angle path can close | CI, PC | tools/gridless_window_replay.py, unrouted_explain, bench sweeps | 227, 239 | done 2026-12-25 |
+| 241 | Try free-angle repair for one open connection in a bounded window | VM, PC, Lee | router_repair, exact_copper, verify | 240 | done 2026-12-25 |
 | 242 | Shorten complete routes with a taut path in a rule-aware corridor | VM, PC | smooth, router_cleanup, verify | 139, 239 | done 2026-12-25 |
 | 243 | Offer arc fillets as a checked output option | CI, VM | smooth, kicad_pcb, tests | 242, 315 | open |
 | 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | done 2026-12-25 |
-| 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | open |
+| 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | done 2026-12-25 |
 | 246 | Record the insulation requirement for each pair of voltage domains | CI | insulation, board_audit, audit_report, cli, tests |  | done 2026-12-23 |
 | 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | done 2026-12-25 |
 | 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | done 2026-12-25 |
@@ -3061,7 +3061,7 @@ item's work can be done on a cloud machine.
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | done 2026-12-25 |
 | 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | in progress |
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | done 2026-12-25 |
-| 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
+| 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | in progress |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | done 2026-12-25 |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, zone_fill_check, USER_GUIDE, tests |  | done 2026-12-25 |
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | done 2026-12-23 |
@@ -3086,7 +3086,7 @@ item's work can be done on a cloud machine.
 | 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
 | 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | done 2026-12-23 |
 | 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | done 2026-12-25 |
-| 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | open |
+| 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | done 2026-12-25 |
 | 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | done 2026-12-25 |
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
 | 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | done 2026-12-23 |
@@ -3109,7 +3109,7 @@ item's work can be done on a cloud machine.
 | 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | done 2026-12-25 |
 | 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | done 2026-12-25 |
 | 370 | Route from the board file without a DSN | CI, PC | kicad_pcb, board_input, CLI, tests | 353, 364 | open |
-| 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | open |
+| 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | done 2026-12-25 |
 | 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | done 2026-12-25 |
 | 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | done 2026-12-24 |
 | 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | done 2026-12-25 |
@@ -3123,7 +3123,7 @@ item's work can be done on a cloud machine.
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | done 2026-12-24 |
 | 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | done 2026-12-24 |
 | 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | in progress |
-| 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
+| 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | done 2026-12-25 |
 | 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | done 2026-12-24 |
 | 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | done 2026-12-24 |
 | 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | done 2026-12-24 |
@@ -3138,7 +3138,7 @@ item's work can be done on a cloud machine.
 | 397 | Check programming and recovery access for each fitted variant | CI | assembly_variant, tool_access_audit, board_audit, audit_report, tests | 199, 201, 264, 345 | open |
 | 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | done 2026-12-25 |
 | 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | done 2026-12-25 |
-| 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | open |
+| 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | done 2026-12-25 |
 | 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | done 2026-12-25 |
 | 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | new package_3d module, live_view_3d, scene_export, cli, tests | 378, 401 | open |
 | 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | done 2026-12-25 |
@@ -3147,7 +3147,7 @@ item's work can be done on a cloud machine.
 | 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | done 2026-12-25 |
 | 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | open |
 | 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | open |
-| 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | open |
+| 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | in progress |
 | 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/review_record.py, tools/review_record.schema.json, tools/kicad_noswig.py, assembly_variant, tests | 198, 199, 277 | open |
 | 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | open |
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | open |
@@ -3416,15 +3416,12 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 238 -->
     <!-- 239 -->
     <!-- 240 -->
-    - **240** Measure how many open connections a free-angle path can close (follows 227, 239).
     <!-- 241 -->
-    - **241** Try free-angle repair for one open connection in a bounded window (follows 240).
     <!-- 242 -->
     <!-- 243 -->
     - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->
     <!-- 245 -->
-    - **245** Give the nets of a two-layer bus a crossing order before detailed routing (follows 131, 240).
 
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
@@ -3517,17 +3514,16 @@ than a wave has items, take them in the order the wave lists them.
     - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 322 -->
     <!-- 323 -->
-    - **323** Make before and after pictures when a pull request changes a route (follows 321).
+    - **323** Make before and after pictures when a pull request changes a route (in progress; follows 321).
 
 30. **Wave 30.** Phase AQ, inputs of the DC load check. No open items.
     <!-- 324 -->
     <!-- 325 -->
 
-31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
+31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting. No open items.
     <!-- 326 -->
     <!-- 327 -->
     <!-- 371 -->
-    - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
 
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin. No open items.
@@ -3570,7 +3566,6 @@ than a wave has items, take them in the order the wave lists them.
     - **345** Check part heights against height limits (follows 264).
     <!-- 347 -->
     <!-- 348 -->
-    - **348** Use KiCad placement rule areas as block regions (follows 346).
     <!-- 350 -->
     - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
 
@@ -3614,7 +3609,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 384 -->
     - **384** Correct seven faults in the board readers and the DSN export (in progress; follows 133).
     <!-- 385 -->
-    - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
     <!-- 386 -->
     <!-- 387 -->
 
@@ -3642,7 +3636,6 @@ than a wave has items, take them in the order the wave lists them.
 
 44. **Wave 44.** Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals.
     <!-- 400 -->
-    - **400** Author and edit KiCad schematics programmatically with board sync (follows 310).
     <!-- 401 -->
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
@@ -3659,7 +3652,7 @@ than a wave has items, take them in the order the wave lists them.
 
 45. **Wave 45.** Phase BD, BoardRepo local query, review and inspection ideas.
     <!-- 409 -->
-    - **409** Read-only local MCP server, bounded design queries and claim verification (follows 277).
+    - **409** Read-only local MCP server, bounded design queries and claim verification (in progress; follows 277).
     <!-- 410 -->
     - **410** Compare hardware-to-firmware interfaces across revisions and assembly variants (follows 277).
     <!-- 411 -->
@@ -3827,15 +3820,12 @@ flowchart LR
     %% 238
     %% 239
     %% 240
-    i240["240 Measure how many open connections a free-angle path can close"]
     %% 241
-    i241["241 Try free-angle repair for one open connection in a bounded window"]
     %% 242
     %% 243
     i243["243 Offer arc fillets as a checked output option"]
     %% 244
     %% 245
-    i245["245 Give the nets of a two-layer bus a crossing order before detailed routing"]
     %% 319
     i319["319 Count paths that a half-cell shift of the grid makes possible"]
   end
@@ -3912,7 +3902,7 @@ flowchart LR
     i321["321 Show each kind of board change, or name it as not compared (in progress)"]
     %% 322
     %% 323
-    i323["323 Make before and after pictures when a pull request changes a route"]
+    i323["323 Make before and after pictures when a pull request changes a route (in progress)"]
     %% 398
   end
   %% Lane: evaluation and record
@@ -3982,7 +3972,6 @@ flowchart LR
     %% 346
     %% 347
     %% 348
-    i348["348 Use KiCad placement rule areas as block regions"]
     %% 349
     %% 350
     i350["350 Try a crossing term and a pin-side term in the placement refiner"]
@@ -4048,7 +4037,6 @@ flowchart LR
   %% Lane: authoring and libraries
   subgraph authoring_and_libraries ["Lane: authoring and libraries"]
     %% 400
-    i400["400 Author and edit KiCad schematics programmatically with board sync"]
     %% 401
     %% 402
     i402["402 Generate parametric STEP and GLB 3D component packages"]
@@ -4069,7 +4057,7 @@ flowchart LR
   %% Lane: local query and inspection
   subgraph local_query_and_inspection ["Lane: local query and inspection"]
     %% 409
-    i409["409 Read-only local MCP server, bounded design queries and claim verification"]
+    i409["409 Read-only local MCP server, bounded design queries and claim verification (in progress)"]
     %% 410
     i410["410 Compare hardware-to-firmware interfaces across revisions and assembly variants"]
     %% 411
@@ -4097,7 +4085,6 @@ flowchart LR
     %% 270
     %% 277
     %% 371
-    i371["371 Give the SWIG-free DSN the pad corners of KiCad"]
     %% 375
     %% 376
     %% 373
@@ -4113,7 +4100,6 @@ flowchart LR
     %% 384
     i384["384 Correct seven faults in the board readers and the DSN export (in progress)"]
     %% 385
-    i385["385 Correct four faults between the router and the KiCad check"]
     %% 386
     %% 387
     %% 388
@@ -4212,7 +4198,6 @@ flowchart LR
   %% 240 follows 227
   %% 240 follows 239
   %% 241 follows 240
-  i240 --> i241
   %% 242 follows 139
   %% 242 follows 239
   %% 243 follows 242
@@ -4220,7 +4205,6 @@ flowchart LR
   %% 244 follows 239
   %% 245 follows 131
   %% 245 follows 240
-  i240 --> i245
   %% 247 follows 142
   %% 247 follows 246
   %% 248 follows 247
@@ -4283,7 +4267,6 @@ flowchart LR
   %% 316 follows 137
   i137 --> i316
   %% 319 follows 240
-  i240 --> i319
   %% 320 follows 276
   %% 322 follows 321
   %% 323 follows 321
@@ -4370,7 +4353,6 @@ flowchart LR
   %% 402 follows 401
   %% 403 follows 312
   %% 404 follows 400
-  i400 --> i404
   %% 404 follows 403
   %% 405 follows 206
   i206 --> i405
@@ -15604,7 +15586,20 @@ Item 143 checks clearance at the limit to 1 nm. Free-angle candidates also need 
 
 ### 240. Measure how many open connections a free-angle path can close
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (25 December 2026).** `include/kr/free_angle_window.hpp`, `src/free_angle_window.cpp`,
+`kr_verify_fixture BOARD.dsn free-angle`, and `tools/gridless_window_replay.py --free-angle-runs`
+measure every open connection across all 29 benchmark boards (`8` KiCad 10.0.9 demos + `21` KRT boards).
+No router code changed. All work is reported in counted operations, and every accepted path passes `verify_routes()` with zero violations.
+The [ledger](../bench/sweeps/2026-12-25_item240-free-angle-open/README.md) holds the full 29-board breakdown and `results.json`
+(PC in use, functional and counted-operation verification only, zero wall-clock speed claims).
+
+- **Open-connection count reconciliation:** Current `main` (`8df7a18c`, matching `pc/0037` and `krt-boards/0031`) has **794** open connections across 14 of the 29 boards (`30` on demos, `764` on KRT; `40` off-board pads on `multichannel_mixer-unrouted` excluded per item 36).
+  That is 16 more than item 227's 778 because item 384 (`krt-boards/0031`) changed nine KRT DSN files (`glasgow_revC` `66 -> 72`, `orangecrab_ext_pll` `187 -> 193`, `rp2350_fpga_eensy_prePlane` `46 -> 48`, `ulx3s` `136 -> 138`).
+- **Bare board (60,737,904 total counted operations):** `grid_path` **502**, `off_grid_45_only` **7** (`video` 2, `rp2350_fpga_eensy_prePlane` 3, `orangecrab_ext_pll` 1, `ulx3s` 1), `free_angle_only` **0**, `no_path` **285**.
+- **Routed copper of the default session (381,805,687 total counted operations, 241,609,797 `kr::exact` predicates):** `grid_path` **64**, `off_grid_45_only` **17** (`haasoscope_pro_max_test` 8, `ulx3s` 6, `rp2350_fpga_eensy_prePlane` 2, `orangecrab_ext_pll` 1), `free_angle_only` **0**, `no_path` **713**.
+- **Kill-criterion verdict:** **0** connections are `free_angle_only` in either case (and even `off_grid_45_only + free_angle_only` is **7** bare / **17** routed, both below 20). Items **241** and **245** close without code on 2026-12-25.
 
 **Why.** No measurement tells us if free-angle geometry closes connections that the grid leaves open.
 Item 227 gives the share of the designer's paths that use a free angle or an arc. This item gives the share that needs one.
@@ -15623,7 +15618,11 @@ Item 227 gives the share of the designer's paths that use a free angle or an arc
 
 ### 241. Try free-angle repair for one open connection in a bounded window
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Closed without code at item 240's Kill gate (25 December 2026).**
+The [item 240 ledger](../bench/sweeps/2026-12-25_item240-free-angle-open/README.md) measured **0** `free_angle_only` connections across all 794 open connections on the 29 benchmark boards against the bare board (`502` `grid_path`, `7` `off_grid_45_only`, `0` `free_angle_only`, `285` `no_path`) and **0** against the routed copper of the default session (`64` `grid_path`, `17` `off_grid_45_only`, `0` `free_angle_only`, `713` `no_path`).
+The threshold is 20. No router code changed.
 
 **Why.** The report ranks this trial first and gives no measured gain for it.
 It is useful only if item 240 finds connections that need a free angle.
@@ -15709,7 +15708,11 @@ Default routing does not change.
 
 ### 245. Give the nets of a two-layer bus a crossing order before detailed routing
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Closed without code at item 240's Kill gate (25 December 2026).**
+The [item 240 ledger](../bench/sweeps/2026-12-25_item240-free-angle-open/README.md) measured **0** `free_angle_only` connections across all 794 open connections on the 29 benchmark boards (bare: `502` `grid_path`, `7` `off_grid_45_only`, `0` `free_angle_only`, `285` `no_path`; routed: `64` `grid_path`, `17` `off_grid_45_only`, `0` `free_angle_only`, `713` `no_path`), including **0** `free_angle_only` across the 90 open connections on the four `fb_t2q` boards (`90` bare `grid_path`; routed `4` `grid_path` and `86` `no_path`).
+The threshold is 20. No router code changed.
 
 **Why.** Item 131 tries other lane orders for a bus. The report ranks an order by topology second and gives no measured gain.
 The four `fb_t2q` boards have 90 open connections on two layers.
@@ -17445,7 +17448,11 @@ File how many changed nets disappear on three pairs of real routes.
 
 ### 323. Make before and after pictures when a pull request changes a route
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25).** Added `.github/workflows/route-pictures.yml` (`workflow_dispatch` only, `contents: read` only, pinned KiCad 10.0.9, offline artifact upload), `tools/route_pictures.py`, `tests/python/test_route_pictures.py`, and the user guide section in [docs/USER_GUIDE.md](USER_GUIDE.md#make-before-and-after-pictures-for-a-pull-request).
+Verified locally on WSL2 Ubuntu with KiCad 10.0.9 at `6bd19235` (PC in use, no speed claims): the same commit on both sides reported all five small demos unchanged in 19.36 s (`0` changed, `5` unchanged), and `--via-cost 200` on head generated offline before and after diff pages for 4 boards (`complex_hierarchy`, `pic_programmer`, `StickHub`, `interf_u`) while naming `ecc83-pp` unchanged in 95.47 s.
+Remaining for Done when: run the workflow by hand on GitHub Actions for one pull request that changes a route after this workflow merges to `main`, and file the CI run time.
 
 **Why.** `tests/test_golden.cpp` stores hashes. A failure shows that a route changed, but not where.
 pcb-diff-action shows two boards in one frame with a crop of the changed area. `tools/visual_report.py` can already draw both.
@@ -18137,7 +18144,21 @@ Default placement and routing did not change. The [user guide](USER_GUIDE.md#wri
 
 ### 348. Use KiCad placement rule areas as block regions
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** `src/placement_io.cpp` now reads all three KiCad 10 placement rule area
+source types (`sheet` with nested child sheets, `component_class`, and `group`) and all footprint
+component classes, and no longer treats footprint-forbid keepouts or disabled areas as placement
+rule areas. `src/place_route_loop.cpp` and `src/placer.cpp` turn each active area into one block
+region with its exact polygon (including non-rectangular concave shapes) and board side (`front`,
+`back`, or `both`), give explicit `--floorplan` blocks priority, add `--rule-areas off|soft|hard`
+(default `soft`), and report duplicate sources (`duplicate_source`), empty areas
+(`no_matching_parts`), undersized areas (`area_too_small`), and `outside_parts`.
+Live KiCad `10.0.9` custom rules (`!A.insideArea(...)`) match HyperRoute on all fixtures
+(`tests/python/test_placement_rule_areas_348.py`). On the 29 benchmark boards
+([record](../bench/sweeps/2026-12-25_item348-placement-rule-areas/README.md)), 28 have no active
+area and stay byte-identical, and `multichannel_mixer-unrouted` keeps 200/200 routed connections
+with 0 verifier violations under `soft` (Kill criterion did not trigger; `soft` stays the default).
 
 **Why.** A KiCad 10 user can draw an area and connect it to a sheet, a component class or a group. This is a native form of the placement diagram.
 `src/placement_io.cpp:1533` reads only the sheet name, and nothing uses it. The KiCad DRC does not report a part outside its area.
@@ -18711,7 +18732,15 @@ Lee approved these items on 23 December 2026. Items 371 and 375 are in wave 31, 
 
 ### 371. Give the SWIG-free DSN the pad corners of KiCad
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Done (25 December 2026).** `tools/kicad_noswig.py` now uses the KiCad 10.0.9 polygon rules found by black-box probing for round-rectangle corners (`N = max(16, round(pi / acos(1 - max_error / r)))`, circumscribed clipped corners using `.kicad_pro` `max_error`, default `5,000 nm`), circles and ovals (multiple-of-8 segments, half-step first angle), `smd_smd` clearance (`default_clearance / 4`), single fractured annulus keepouts for unfilled circular mask openings, single inflated polygons for filled convex stroked shapes, and board solder-mask expansion on non-text mask graphics. `tools/dsn_compare.py` and `tests/python/test_dsn_compare.py` compare DSN files by board-space geometry.
+
+On all 29 benchmark boards in [the Item 371 sweep](../bench/sweeps/2026-12-25_item371-noswig-pad-corners/README.md) (KiCad 10.0.9, WSL2, PC in use, no timing claims):
+- Non-custom pad edge differences drop from `5.9751 um` to `<= 0.0071 um` with zero vertex-count mismatches.
+- Geometric DSN equality rises from `0/29` to `18/29`; the remaining `11/29` differences are named and come only from stroke-font text on copper/mask (`8` boards) or non-convex filled `fp_poly` strokes (`3` boards).
+- `--no-swig` routing scores `2,805/2,835` on the 8 demos (`+9` on `video`, matching `pcbnew`) and `3,931/4,688` on the 21 KRT boards, with **0 new KiCad 10.0.9 DRC violations on all 29 boards** (`ulx3s` drops from 8 new `solder_mask_bridge` violations to 0).
+- On `glasgow_revC`, `U1` mask keepouts drop from 462 to 37 and DSN geometry matches `pcbnew` (`equal = True`, max pad edge `0.0071 um`). Routing connects `738/811` KiCad (`806/879` router) against `739/811` (`807/879`) for `pcbnew`. Controlled swaps prove the 1-connection difference comes solely from KiCad 10.0.9 snapping 13 `RoundRect` outgoing corner vertices `1 nm` inside the pad edge (`349.999 um` vs `350.000 um`); restoring `+1 nm` inside `pcbnew`'s DSN gives the exact same `806/879` and `219,282,715` expansions. Lee reviews this record before any baseline update.
 
 **Why.** On `glasgow_revC`, the router connects 813 of 879 connections with the DSN from `pcbnew`, and 807 with the DSN of the SWIG-free path (item 326, [PR #443](https://github.com/lfarrand/hyperroute/pull/443)).
 The two exporters use different polygons for the round corners of pads. The largest difference of a pad edge is 2.7 µm.
@@ -19222,7 +19251,14 @@ Item 235 has the clearance of a footprint, item 237 has the separate pour parts,
 
 ### 385. Correct four faults between the router and the KiCad check
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (25 December 2026).** All four faults are corrected and recorded in [bench/sweeps/2026-12-25_item385-router-kicad-faults/README.md](../bench/sweeps/2026-12-25_item385-router-kicad-faults/README.md).
+- Live checks on 31 small boards in KiCad 10.0.9 showed that any pair with a round shape (track, via, or circular pad) connects only with positive overlap past the edge, while two polygon pads connect at zero gap. `kr::shapes_connect()` now enforces this rule across every connection check in the router, `GridRouter::add_existing_terms()` excludes boundary cells of existing copper, and `GridRouter::reconcile_copper_connectivity()` reports any open copper pair as open.
+- `find_net_class_below_minimum()` and `warn_net_class_below_minimums()` check all four board minimums (`min_track_width`, `min_clearance`, `min_via_diameter`, `min_through_hole_diameter`) on both `--pcb-in` and the DSN path, naming the class, both values, and the value in use without changing routes.
+- On the DSN path, `analyze_dsn_custom_rules()` reuses Item 374's `parse_dru_rules()` and names every `.kicad_dru` rule that did not reach the router in warnings and JSON `notes`. The record lists the rule types that DSN can carry and proposes passing `--pcb-in` automatically when a companion `.kicad_pcb` exists.
+- `read_planes()` in `src/dsn_reader.cpp` now reads `polygon` and `rect` windows, safely ignores zero-area degenerate windows on the plane's layer with a warning naming the net, layer, coordinates, and line, and keeps the stop with position details for damaged windows. `Miceuz__i2c-moisture-sensor__i2c-moist-sensor` exported by KiCad 10.0.9 routes `48/48` connections (`16/16` nets) with `0` KiCad DRC errors and `0` unconnected items.
+- All 29 benchmark default sessions are byte-identical to `6bd19235` with zero new KiCad 10.0.9 DRC violations. Live KiCad tests (`tests/python/test_item385_kicad.py`) and Catch2 tests (`tests/test_item385.cpp`) pass with `96.02%` changed-line coverage.
 
 **Why.** The external benchmark runs of item 133 (23 December 2026, 362 public boards) showed four cases in which the result of the router does not agree with KiCad, or in which the router stops without a clear cause.
 
@@ -19580,7 +19616,12 @@ These nine open items come from Lee's 11-item capability audit and the [primary-
 
 ### 400. Author and edit KiCad schematics programmatically with board sync
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Done (2026-12-25).** Added `include/kr/schematic_writer.hpp` and `src/schematic_writer.cpp`, wired `--sch-create`, `--sch-edit`, `--sch-in`, `--sch-out`, and `--sch-sync` in `src/cli.cpp`, `src/gui_options.cpp`, `README.md`, and `docs/USER_GUIDE.md`, and added `tests/test_schematic_writer.cpp` plus `tests/python/test_schematic_writer.py`.
+KiCad 10.0.9 `kicad-cli sch erc` reports zero errors on both the created two-sheet hierarchical schematic (with power symbols, a bus, and a passive RC filter) and the edited schematic (one added resistor and one renamed net).
+Forward board sync keeps untouched footprint placement and copper coordinates unchanged, passes KiCad 10.0.9 DRC with zero new violations, passes item 198 (`--schematic-parity`) with zero parity issues, and passes item 310 (`tools/netlist_check.py` with KLayout) with zero differences.
+Repeated create, edit, and sync runs produce byte-identical output SHA-256 hashes. Default routing did not change.
 
 **Why.** Items 62, 198 and 310 read schematics and compare them against boards. HyperRoute cannot create or edit `.kicad_sch` files or sync schematic edits to a `.kicad_pcb` file. Without schematic authoring, every circuit change needs manual edits outside HyperRoute.
 
@@ -20118,7 +20159,9 @@ Lee already tasked the 3D viewer agent directly with the bottom-to-top 3D layer,
 
 ### 409. Read-only local MCP server, bounded design queries and claim verification
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25, kept `in progress` pending Kill-criterion coding-agent raw-vs-MCP benchmark).** Added standalone `tools/design_query_mcp.py` (Python standard library plus read-only imports of `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py` and `tools/review_record.py`; zero network sockets and zero writes to project files) and `tests/python/test_design_query_mcp.py` (registered in `tests/CMakeLists.txt` and `.github/workflows/ci.yml` `kicad-roundtrip`). All six deterministic read-only operations (`read_schematic`, `read_pcb`, `query_design`, `get_checks`, `verify_claims`, and `board_summary_md`) run via CLI and stdio JSON-RPC 2.0 MCP. `read_schematic` exports live netlists through `kicad-cli` inside a private temporary copy so KiCad never writes `.kicad_prl` or lock files into the project folder, resolves unambiguous hierarchical leaf nets, and reports `unavailable` with the exact reason when sheets or `kicad-cli` are missing. `read_pcb` reports exact multi-polygon board dimensions, copper layers, focused `ref` and `net` copper summaries, and stale or unfilled zone fill warnings. `query_design` supports root-path S-expression queries with depth `0..5` and deterministic opaque pagination cursors. `get_checks` reports explicit `ran`, `drc_ran`, `erc_ran`, `checks_off`, and `unchecked_limits` without passing unrun or failed stages. `verify_claims` checks bounded claim lists as `confirmed`, `refuted`, or `unknown` with exact object evidence and input file SHA-256 digests. All Done-when checks pass on synthetic single-sheet and hierarchical fixtures and live KiCad 10.0.9 demos (`pic_programmer` and `StickHub`) with zero network calls and byte-identical input files. **Kill criterion status:** the coding-agent raw-vs-MCP false-claim reduction A/B benchmark on three demo boards has not been run yet; the stdio MCP wrapper remains subject to that benchmark.
 
 **Why.** Coding agents that read raw multi-megabyte `.kicad_pcb` or `.kicad_sch` files spend large token budgets, misread hierarchical net names, and invent pin connections or copper counts.
 BoardRepo's OpenAPI and plugin contracts show a disciplined alternative: focused `ref` and `net` reads (`read_schematic`, `read_pcb`), depth-bounded S-expression path queries (`query_design`), explicit check-coverage reads (`get_checks`), and a deterministic claim checker (`verify_claim`).

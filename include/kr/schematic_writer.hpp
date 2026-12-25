@@ -429,7 +429,7 @@ struct SchematicNetEntry {
     std::vector<std::pair<std::string, std::string>> nodes;  // sorted (reference, pin_number)
 };
 
-struct SchematicNetlist {
+struct ExtractedSchematicNetlist {
     std::string root_file;
     std::string root_uuid;
     std::string root_sha256;
@@ -439,10 +439,10 @@ struct SchematicNetlist {
 };
 
 // Extract the complete hierarchical netlist from a root .kicad_sch file and its child sheets.
-SchematicNetlist extract_schematic_netlist_file(const std::string& root_sch_path);
+ExtractedSchematicNetlist extract_schematic_netlist_file(const std::string& root_sch_path);
 
 // Extract the netlist from in-memory schematic files (map from relative file name to text).
-SchematicNetlist extract_schematic_netlist_memory(
+ExtractedSchematicNetlist extract_schematic_netlist_memory(
     const std::string& root_file_name,
     const std::map<std::string, std::string>& sheet_texts);
 
@@ -517,7 +517,7 @@ struct BoardSyncReport {
 };
 
 // Synchronize schematic changes forward into a .kicad_pcb while preserving existing placement and copper.
-BoardSyncReport sync_schematic_to_pcb(const SchematicNetlist& netlist,
+BoardSyncReport sync_schematic_to_pcb(const ExtractedSchematicNetlist& netlist,
                                       const KiCadPcb& pcb,
                                       const BoardSyncOptions& options = {});
 

@@ -839,10 +839,6 @@ void write_route_result_json(std::ostringstream& os, const RouteResult& r) {
        << ", \"gained\": " << r.conflict_repair.gained
        << ", \"decisions\": " << r.conflict_repair.decisions
        << ", \"expansions\": " << r.conflict_repair.expansions << "}"
-       << ", \"shove\": {\"attempts\": " << r.shove.attempts
-       << ", \"verified_recoveries\": " << r.shove.verified_recoveries
-       << ", \"rollbacks\": " << r.shove.rollbacks
-       << ", \"expansions\": " << r.shove.expansions << "}"
        << ", \"used_fab_floor_escalation\": " << (r.used_fab_floor_escalation ? "true" : "false")
        << ", \"escalated_nets\": ";
     write_string_array(os, r.escalated_nets);
@@ -864,7 +860,7 @@ bool parse_route_result_json(const JsonValue& v, const Board& board, const std::
         "connections", "connections_routed", "connections_off_board", "nets_dropped_by_verifier",
         "nets_skipped", "connections_existing", "nets_not_selected", "fixed_wire_removed",
         "fixed_via_removed", "fixed_wire_kept_parts", "removed_copper", "expansions", "searches",
-        "stopped_early", "notes", "conflict_repair", "shove", "used_fab_floor_escalation",
+        "stopped_early", "notes", "conflict_repair", "used_fab_floor_escalation",
         "escalated_nets", "escalation_report_json", "power_planes",
     };
     if (!check_only_keys(v, kKeys, path, error)) return false;
@@ -1051,18 +1047,6 @@ bool parse_route_result_json(const JsonValue& v, const Board& board, const std::
     if (!(f = req_field(*cr, "gained", path + ".conflict_repair", error)) || !read_int(*f, path + ".conflict_repair.gained", r.conflict_repair.gained, error)) return false;
     if (!(f = req_field(*cr, "decisions", path + ".conflict_repair", error)) || !read_ll(*f, path + ".conflict_repair.decisions", r.conflict_repair.decisions, error)) return false;
     if (!(f = req_field(*cr, "expansions", path + ".conflict_repair", error)) || !read_ll(*f, path + ".conflict_repair.expansions", r.conflict_repair.expansions, error)) return false;
-
-    const JsonValue* sh = req_field(v, "shove", path, error);
-    if (!sh || sh->kind != JsonValue::Kind::Object) {
-        if (error.empty()) error = "Expected object at '" + path + ".shove' in checkpoint JSON.";
-        return false;
-    }
-    static const std::set<std::string> kShKeys = {"attempts", "verified_recoveries", "rollbacks", "expansions"};
-    if (!check_only_keys(*sh, kShKeys, path + ".shove", error)) return false;
-    if (!(f = req_field(*sh, "attempts", path + ".shove", error)) || !read_int(*f, path + ".shove.attempts", r.shove.attempts, error)) return false;
-    if (!(f = req_field(*sh, "verified_recoveries", path + ".shove", error)) || !read_int(*f, path + ".shove.verified_recoveries", r.shove.verified_recoveries, error)) return false;
-    if (!(f = req_field(*sh, "rollbacks", path + ".shove", error)) || !read_int(*f, path + ".shove.rollbacks", r.shove.rollbacks, error)) return false;
-    if (!(f = req_field(*sh, "expansions", path + ".shove", error)) || !read_ll(*f, path + ".shove.expansions", r.shove.expansions, error)) return false;
 
     if (!(f = req_field(v, "used_fab_floor_escalation", path, error)) || !read_bool(*f, path + ".used_fab_floor_escalation", r.used_fab_floor_escalation, error)) return false;
     if (!(f = req_field(v, "escalated_nets", path, error)) || !read_string_array(*f, path + ".escalated_nets", r.escalated_nets, error)) return false;
@@ -1385,7 +1369,6 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     }
     os << "]";
     os << ", \"search_contract\": " << json_escape(search_contract_label(opt.search_contract));
-    os << ", \"shove\": " << (opt.shove ? "true" : "false");
     os << ", \"skip_nets\": ";
     write_string_array(os, sorted_copy(opt.skip_nets));
     os << ", \"snapshot_apart\": " << opt.snapshot_apart;
