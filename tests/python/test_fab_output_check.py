@@ -81,6 +81,17 @@ def _write_two_net_fixture(
     shift_all_drills_um: tuple[float, float] = (0.0, 0.0),
     mislabel_fcu_sig_a: str | None = None,
     disconnect_sig_a_same_label: bool = False,
+    sig_b_track: bool = True,
+    sig_b_x2_label: str | None = "SIG_B",
+    u1_2_spec: tuple[str, str, str] = ("SIG_B", "U1", "2"),
+    u2_2_spec: tuple[str, str, str] = ("SIG_B", "U2", "2"),
+    u2_2_record_type: str = "317",
+    u2_2_plating: str = "P",
+    u2_2_access: str = "A00",
+    u2_2_drill_um: float = 800.0,
+    u2_2_midpoint: bool = False,
+    u2_2_is_npth_drill: bool = False,
+    extra_ipc_lines: list[str] | None = None,
     use_gbrjob: bool = False,
     cust_mode: int = 1,
 ) -> tuple[str, str]:
@@ -129,16 +140,19 @@ def _write_two_net_fixture(
             "X5000000Y5000000D02*",
             "X10000000Y5000000D01*",
         ])
+    f_lines.append(f"%TO.N,{sig_b_x2_label}*%" if sig_b_x2_label else "%TD.N*%")
     f_lines.extend([
-        "%TO.N,SIG_B*%",
         "D10*",
         "X5000000Y12000000D03*",
         "X15000000Y12000000D03*",
-        "D11*",
-        "G01*",
-        "X5000000Y12000000D02*",
-        "X15000000Y12000000D01*",
     ])
+    if sig_b_track:
+        f_lines.extend([
+            "D11*",
+            "G01*",
+            "X5000000Y12000000D02*",
+            "X15000000Y12000000D01*",
+        ])
     if short_bridge:
         f_lines.extend([
             "%TO.N,SIG_A*%",
@@ -178,8 +192,8 @@ def _write_two_net_fixture(
             "X15000000Y5000000D03*",
             "%LPD*%",
         ])
+    b_lines.append(f"%TO.N,{sig_b_x2_label}*%" if sig_b_x2_label else "%TD.N*%")
     b_lines.extend([
-        "%TO.N,SIG_B*%",
         "D10*",
         "X5000000Y12000000D03*",
         "X15000000Y12000000D03*",
@@ -195,7 +209,8 @@ def _write_two_net_fixture(
         pth_hits.append((10000.0 + sx_all + sx_via, 5000.0 + sy_all + sy_via))
     pth_hits.append((15000.0 + sx_all, 5000.0 + sy_all))
     pth_hits.append((5000.0 + sx_all, 12000.0 + sy_all))
-    pth_hits.append((15000.0 + sx_all, 12000.0 + sy_all))
+    if not u2_2_is_npth_drill:
+        pth_hits.append((15000.0 + sx_all, 12000.0 + sy_all))
 
     pth_lines = [
         "M48",
@@ -225,8 +240,10 @@ def _write_two_net_fixture(
         "G05",
         "T1",
         f"X{(2000.0 + sx_all) / 1000.0:.3f}Y{(2000.0 + sy_all) / 1000.0:.3f}",
-        "M30",
     ]
+    if u2_2_is_npth_drill:
+        npth_lines.append(f"X{(15000.0 + sx_all) / 1000.0:.3f}Y{(12000.0 + sy_all) / 1000.0:.3f}")
+    npth_lines.append("M30")
 
     with open(os.path.join(directory, "prof.gm1"), "w", encoding="utf-8", newline="\n") as f:
         f.write(prof)
@@ -272,6 +289,8 @@ def _write_two_net_fixture(
             json.dump(manifest, f, indent=2)
 
     step = foc.IPC_CUST_STEP_UM[cust_mode]
+    u1_2_net, u1_2_ref, u1_2_pin = u1_2_spec
+    u2_2_net, u2_2_ref, u2_2_pin = u2_2_spec
     ipc_lines = [
         "P  JOB   two_net_fixture",
         f"P  UNITS CUST {cust_mode}",
@@ -280,11 +299,20 @@ def _write_two_net_fixture(
         _fmt_ipc_record("317", "M0000", "VIA", "", 10000.0, 5000.0, access="A00", midpoint=True, step_um=step),
         _fmt_ipc_record("327", "M0000", "C1", "1", 12500.0, 5000.0, access="A02", drill_um=0.0, plating=" ", step_um=step),
         _fmt_ipc_record("317", "M0000", "U2", "1", 15000.0, 5000.0, access="A00", step_um=step),
-        _fmt_ipc_record("317", "SIG_B", "U1", "2", 5000.0, 12000.0, access="A00", step_um=step),
-        _fmt_ipc_record("317", "SIG_B", "U2", "2", 15000.0, 12000.0, access="A00", step_um=step),
+        _fmt_ipc_record(
+            "317", u1_2_net, u1_2_ref, u1_2_pin, 5000.0, 12000.0,
+            access="A00", midpoint=(not u1_2_pin), step_um=step,
+        ),
+        _fmt_ipc_record(
+            u2_2_record_type, u2_2_net, u2_2_ref, u2_2_pin, 15000.0, 12000.0,
+            access=u2_2_access, drill_um=u2_2_drill_um, plating=u2_2_plating,
+            midpoint=(u2_2_midpoint or not u2_2_pin), step_um=step,
+        ),
         _fmt_ipc_record("367", "N/C", "H1", "", 2000.0, 2000.0, access="A00", drill_um=1000.0, plating="U", midpoint=True, step_um=step),
-        "999",
     ]
+    if extra_ipc_lines:
+        ipc_lines.extend(extra_ipc_lines)
+    ipc_lines.append("999")
     ipc_path = os.path.join(directory, "oracle.d356")
     with open(ipc_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(ipc_lines) + "\n")
@@ -701,6 +729,490 @@ class TestLiveKiCadDemoBoards(unittest.TestCase):
     def test_live_pic_programmer(self):
         self._run_demo("/usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb")
 
+    def test_live_kicad_bridged_and_unbridged_nc_pads(self):
+        pcb_template = """(kicad_pcb (version 20241229) (generator "test_item318")
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+    (44 "Edge.Cuts" user)
+  )
+  (setup (pad_to_mask_clearance 0))
+  (net 0 "")
+  (gr_rect (start 0 0) (end 20 20) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+  (footprint "Test:Pad" (layer "F.Cu") (at 5 10)
+    (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
+    (pad "2" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask") (net 0 ""))
+  )
+  (footprint "Test:Pad" (layer "F.Cu") (at 15 10)
+    (property "Reference" "U2" (at 0 0) (layer "F.SilkS"))
+    (pad "2" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu" "*.Mask") (net 0 ""))
+  )
+{bridge}
+)
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            bridged_pcb = os.path.join(tmp, "bridged.kicad_pcb")
+            with open(bridged_pcb, "w", encoding="utf-8", newline="\n") as f:
+                f.write(
+                    pcb_template.format(
+                        bridge='  (segment (start 5 10) (end 15 10) (width 0.5) (layer "F.Cu") (net 0))'
+                    )
+                )
+            rep_bad = foc.check_fabrication_outputs(
+                board_path=bridged_pcb,
+                hyperroute_bin=self.hr,
+                kicad_cli=self.kcli,
+                second_checker_mode="none",
+            )
+            self.assertFalse(rep_bad["geometry_ok"])
+            self.assertEqual(rep_bad["geometry_verdict"], "fail")
+            self.assertEqual(len(rep_bad["shorts"]), 1)
+            sh = rep_bad["shorts"][0]
+            self.assertEqual(sh["kind"], "unassigned_pin_short")
+            self.assertEqual(sh["nets"], ["N/C:U1-2", "N/C:U2-2"])
+            self.assertEqual([p["pin_id"] for p in sh["unassigned_pins"]], ["U1-2", "U2-2"])
+            self.assertEqual(sh["layers"], ["F.Cu", "B.Cu"])
+
+            clean_pcb = os.path.join(tmp, "clean.kicad_pcb")
+            with open(clean_pcb, "w", encoding="utf-8", newline="\n") as f:
+                f.write(pcb_template.format(bridge=""))
+            rep_ok = foc.check_fabrication_outputs(
+                board_path=clean_pcb,
+                hyperroute_bin=self.hr,
+                kicad_cli=self.kcli,
+                second_checker_mode="none",
+            )
+            self.assertTrue(rep_ok["geometry_ok"], rep_ok)
+            self.assertEqual(rep_ok["geometry_verdict"], "pass")
+            self.assertEqual(rep_ok["shorts"], [])
+            self.assertEqual(rep_ok["unassigned_pin_ambiguities"], [])
+
+
+class TestUnassignedPinIdentity(unittest.TestCase):
+    """Offline unit tests for Item 318 unassigned-pin identity and ambiguity rules."""
+
+    @staticmethod
+    def _single_group_state() -> dict:
+        return {
+            "job": {"copper_layer_count": 2, "copper_layer_names": ["F.Cu", "B.Cu"]},
+            "registration": {"file_registration_ok": True, "drill_registration_ok": True, "issues": []},
+            "islands": [
+                {
+                    "id": 10,
+                    "layer_index": 0,
+                    "layer_name": "F.Cu",
+                    "group_id": 7,
+                    "bbox_um": [0.0, 0.0, 20000.0, 20000.0],
+                    "outer_um": [[0.0, 0.0], [20000.0, 0.0], [20000.0, 20000.0], [0.0, 20000.0]],
+                    "holes_um": [],
+                    "observed_nets": [],
+                },
+                {
+                    "id": 11,
+                    "layer_index": 1,
+                    "layer_name": "B.Cu",
+                    "group_id": 7,
+                    "bbox_um": [0.0, 0.0, 20000.0, 20000.0],
+                    "outer_um": [[0.0, 0.0], [20000.0, 0.0], [20000.0, 20000.0], [0.0, 20000.0]],
+                    "holes_um": [],
+                    "observed_nets": [],
+                },
+            ],
+            "groups": [
+                {
+                    "id": 7,
+                    "island_ids": [10, 11],
+                    "layer_indices": [0, 1],
+                    "bbox_um": [0.0, 0.0, 20000.0, 20000.0],
+                    "observed_nets": [],
+                },
+            ],
+            "holes": [
+                {"index": 0, "plating": "plated", "start_um": [5000.0, 12000.0], "diameter_um": 800.0, "span_from": 0, "span_to": 1, "touched_island_ids": [10, 11]},
+                {"index": 1, "plating": "plated", "start_um": [15000.0, 12000.0], "diameter_um": 800.0, "span_from": 0, "span_to": 1, "touched_island_ids": [10, 11]},
+            ],
+            "attribute_conflicts": [],
+        }
+
+    def _run_ipc(self, record_lines: list[str]) -> dict:
+        text = "\n".join(["P  UNITS CUST 1", *record_lines, "999"])
+        ipc = foc.parse_ipcd356_netlist(text)
+        return foc.compare_physical_against_ipcd356(self._single_group_state(), ipc)
+
+    def test_unassigned_pin_short_reports_both_pins_coords_layers_and_group(self):
+        rep = self._run_ipc([
+            _fmt_ipc_record("317", "N/C", "U1", "2", 5000.0, 12000.0, access="A00"),
+            _fmt_ipc_record("317", "N/C", "U2", "2", 15000.0, 12000.0, access="A00"),
+        ])
+        self.assertFalse(rep["geometry_ok"])
+        self.assertEqual(rep["geometry_verdict"], "fail")
+        self.assertEqual(rep["unassigned_pin_ambiguities"], [])
+        self.assertEqual(rep["summary"]["unassigned_pin_shorts"], 1)
+        self.assertEqual(len(rep["shorts"]), 1)
+        sh = rep["shorts"][0]
+        self.assertEqual(sh["kind"], "unassigned_pin_short")
+        self.assertEqual(sh["group_id"], 7)
+        self.assertEqual(sh["nets"], ["N/C:U1-2", "N/C:U2-2"])
+        self.assertEqual(sh["layers"], ["F.Cu", "B.Cu"])
+        self.assertEqual(sh["layer_indices"], [0, 1])
+        pins = {p["pin_id"]: p for p in sh["unassigned_pins"]}
+        self.assertEqual(set(pins.keys()), {"U1-2", "U2-2"})
+        self.assertEqual((pins["U1-2"]["x_um"], pins["U1-2"]["y_um"]), (5000.0, 12000.0))
+        self.assertEqual((pins["U2-2"]["x_um"], pins["U2-2"]["y_um"]), (15000.0, 12000.0))
+        self.assertEqual(pins["U1-2"]["layers"], ["F.Cu", "B.Cu"])
+        self.assertEqual(pins["U2-2"]["layers"], ["F.Cu", "B.Cu"])
+
+        # Unnumbered plated hole H1 bridged to U1-2 on a state without explicit copper_layer_names.
+        state_fallback = self._single_group_state()
+        state_fallback["job"] = {"copper_layer_count": 4}
+        state_fallback["islands"][0]["layer_name"] = ""
+        state_fallback["islands"][1]["layer_index"] = 3
+        state_fallback["islands"][1]["layer_name"] = ""
+        state_fallback["groups"][0]["layer_indices"] = [0, 1, 3]
+        state_fallback["holes"][0]["span_to"] = 3
+        state_fallback["holes"][1]["span_to"] = 3
+        ipc_h1 = foc.parse_ipcd356_netlist("\n".join([
+            "P  UNITS CUST 1",
+            _fmt_ipc_record("317", "N/C", "U1", "2", 5000.0, 12000.0, access="A00"),
+            _fmt_ipc_record("317", "N/C", "H1", "", 15000.0, 12000.0, access="A00", midpoint=True),
+            "999",
+        ]))
+        rep_h1 = foc.compare_physical_against_ipcd356(state_fallback, ipc_h1)
+        self.assertFalse(rep_h1["geometry_ok"])
+        self.assertEqual(rep_h1["shorts"][0]["nets"], ["N/C:H1", "N/C:U1-2"])
+        self.assertEqual(rep_h1["shorts"][0]["layers"], ["F.Cu", "In1.Cu", "B.Cu"])
+        self.assertEqual(
+            foc._layer_name_map({"job": {}, "islands": [{"layer_index": 1, "layer_name": "Inner1"}]}, 3),
+            {0: "F.Cu", 1: "Inner1", 2: "B.Cu"},
+        )
+
+    def test_vias_mechanical_holes_and_duplicate_observations_do_not_add_extra_pins(self):
+        # Single unassigned pin plus through via, blind/buried via (307), unplated mechanical hole (367),
+        # unplated 317 hole, and duplicate top/bottom observations of U1-2 at the same location.
+        rep = self._run_ipc([
+            _fmt_ipc_record("327", "N/C", "U1", "2", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" "),
+            _fmt_ipc_record("327", "N/C", "U1", "2", 5000.0, 12000.0, access="A02", drill_um=0.0, plating=" "),
+            _fmt_ipc_record("317", "N/C", "VIA", "", 5000.0, 12000.0, access="A00", midpoint=True),
+            _fmt_ipc_record("307", "N/C", "VIA", "", 15000.0, 12000.0, access="A00", midpoint=True),
+            _fmt_ipc_record("367", "N/C", "H1", "", 15000.0, 12000.0, access="A00", drill_um=1000.0, plating="U", midpoint=True),
+            _fmt_ipc_record("317", "N/C", "H2", "", 15000.0, 12000.0, access="A00", drill_um=1000.0, plating="U", midpoint=True),
+        ])
+        self.assertTrue(rep["geometry_ok"], rep)
+        self.assertEqual(rep["geometry_verdict"], "pass")
+        self.assertEqual(rep["shorts"], [])
+        self.assertEqual(rep["unassigned_pin_ambiguities"], [])
+
+        # Repeated pad number on one annotated component (e.g. U1-2 at two pads or crossed U1-X).
+        rep_repeat = self._run_ipc([
+            _fmt_ipc_record("317", "N/C", "U1", "2", 5000.0, 12000.0, access="A00"),
+            _fmt_ipc_record("317", "N/C", "U1", "2", 15000.0, 12000.0, access="A00"),
+        ])
+        self.assertTrue(rep_repeat["geometry_ok"], rep_repeat)
+        self.assertEqual(rep_repeat["shorts"], [])
+        self.assertEqual(rep_repeat["unassigned_pin_ambiguities"], [])
+
+    def test_indistinguishable_unassigned_pins_withhold_pass(self):
+        # 1. Missing pin numbers on a shared ref (watchy J2 pattern: 317 + 327 at same coordinates).
+        rep_nopin = self._run_ipc([
+            _fmt_ipc_record("317", "N/C", "J2", "", 5000.0, 12000.0, access="A00", midpoint=True),
+            _fmt_ipc_record("327", "N/C", "J2", "", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" ", midpoint=True),
+        ])
+        self.assertFalse(rep_nopin["geometry_ok"])
+        self.assertEqual(rep_nopin["geometry_verdict"], "ambiguous")
+        self.assertEqual(rep_nopin["shorts"], [])
+        self.assertEqual(len(rep_nopin["unassigned_pin_ambiguities"]), 1)
+        amb = rep_nopin["unassigned_pin_ambiguities"][0]
+        self.assertEqual(amb["code"], "unassigned_pin_ambiguous")
+        self.assertEqual(amb["group_id"], 7)
+        self.assertEqual(amb["reasons"], ["missing_pin_number"])
+        self.assertEqual(amb["layers"], ["F.Cu", "B.Cu"])
+        self.assertEqual(len(amb["pads"]), 2)
+
+        # 2. Missing component reference.
+        rep_noref = self._run_ipc([
+            _fmt_ipc_record("327", "N/C", "", "", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" ", midpoint=True),
+            _fmt_ipc_record("327", "N/C", "", "", 15000.0, 12000.0, access="A01", drill_um=0.0, plating=" ", midpoint=True),
+        ])
+        self.assertFalse(rep_noref["geometry_ok"])
+        self.assertEqual(rep_noref["geometry_verdict"], "ambiguous")
+        self.assertEqual(rep_noref["shorts"], [])
+        self.assertEqual(rep_noref["unassigned_pin_ambiguities"][0]["reasons"], ["missing_ref"])
+
+        # 3. IPC-D-356 6-char ref truncation collision at distinct coordinates (e.g. UARTCA-SH).
+        rep_trunc = self._run_ipc([
+            _fmt_ipc_record("317", "N/C", "UARTCA", "SH", 5000.0, 12000.0, access="A00"),
+            _fmt_ipc_record("317", "N/C", "UARTCA", "SH", 15000.0, 12000.0, access="A00"),
+        ])
+        self.assertFalse(rep_trunc["geometry_ok"])
+        self.assertEqual(rep_trunc["geometry_verdict"], "ambiguous")
+        self.assertEqual(rep_trunc["shorts"], [])
+        self.assertEqual(rep_trunc["unassigned_pin_ambiguities"][0]["reasons"], ["truncated_identifier"])
+
+        # 4. Placeholder / unannotated ref collision at distinct coordinates (e.g. Ref*-1 and Ref*-Fid1).
+        rep_wild = self._run_ipc([
+            _fmt_ipc_record("327", "N/C", "Ref*", "1", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" "),
+            _fmt_ipc_record("327", "N/C", "Ref*", "1", 15000.0, 12000.0, access="A01", drill_um=0.0, plating=" "),
+        ])
+        self.assertFalse(rep_wild["geometry_ok"])
+        self.assertEqual(rep_wild["geometry_verdict"], "ambiguous")
+        self.assertEqual(rep_wild["shorts"], [])
+        self.assertEqual(rep_wild["unassigned_pin_ambiguities"][0]["reasons"], ["placeholder_ref"])
+
+        rep_wild_trunc = self._run_ipc([
+            _fmt_ipc_record("327", "N/C", "Ref*", "Fid1", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" "),
+            _fmt_ipc_record("327", "N/C", "Ref*", "Fid1", 15000.0, 12000.0, access="A01", drill_um=0.0, plating=" "),
+        ])
+        self.assertEqual(
+            rep_wild_trunc["unassigned_pin_ambiguities"][0]["reasons"],
+            ["placeholder_ref", "truncated_identifier"],
+        )
+
+        # 5. Single unnumbered pad alone on a group is unambiguous and passes.
+        rep_single = self._run_ipc([
+            _fmt_ipc_record("327", "N/C", "FID1", "", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" ", midpoint=True),
+        ])
+        self.assertTrue(rep_single["geometry_ok"], rep_single)
+        self.assertEqual(rep_single["geometry_verdict"], "pass")
+
+        # 6. Ambiguity on one ref must not suppress a confirmed short to a second ref.
+        rep_both = self._run_ipc([
+            _fmt_ipc_record("317", "N/C", "J2", "", 5000.0, 12000.0, access="A00", midpoint=True),
+            _fmt_ipc_record("327", "N/C", "J2", "", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" ", midpoint=True),
+            _fmt_ipc_record("317", "N/C", "U2", "2", 15000.0, 12000.0, access="A00"),
+        ])
+        self.assertFalse(rep_both["geometry_ok"])
+        self.assertEqual(rep_both["geometry_verdict"], "fail")
+        self.assertEqual(len(rep_both["shorts"]), 1)
+        self.assertEqual(rep_both["shorts"][0]["nets"], ["N/C:J2", "N/C:U2-2"])
+        self.assertEqual(len(rep_both["unassigned_pin_ambiguities"]), 1)
+
+        # 7. Missing-ref N/C records joined to a named net still report the named-vs-N/C short.
+        rep_named_missing_ref = self._run_ipc([
+            _fmt_ipc_record("317", "SIG_B", "U1", "2", 5000.0, 12000.0, access="A00"),
+            _fmt_ipc_record("327", "N/C", "", "", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" ", midpoint=True),
+            _fmt_ipc_record("327", "N/C", "", "", 15000.0, 12000.0, access="A01", drill_um=0.0, plating=" ", midpoint=True),
+        ])
+        self.assertFalse(rep_named_missing_ref["geometry_ok"])
+        self.assertEqual(rep_named_missing_ref["geometry_verdict"], "fail")
+        self.assertEqual(len(rep_named_missing_ref["shorts"]), 1)
+        self.assertEqual(rep_named_missing_ref["shorts"][0]["kind"], "named_and_unassigned_short")
+        self.assertEqual(rep_named_missing_ref["shorts"][0]["nets"], ["SIG_B", "N/C"])
+        self.assertEqual(len(rep_named_missing_ref["unassigned_pin_ambiguities"]), 1)
+
+
+class TestItem318UnassignedPinBridges(unittest.TestCase):
+    """End-to-end Gerber + Excellon + IPC-D-356 tests for Item 318."""
+
+    def setUp(self):
+        self.hr = _find_hyperroute_for_tests()
+        if not self.hr:
+            self.skipTest("hyperroute binary not built")
+
+    def test_item318_two_nc_pads_bridged_fails_and_unbridged_passes(self):
+        # Bridged U1-2 (N/C) and U2-2 (N/C) on the two-net fixture must fail as a short.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=True,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("N/C", "U2", "2"),
+            )
+            out_json = os.path.join(tmp, "bridged.json")
+            rc = foc.main([
+                "--gerber-dir", gdir,
+                "--ipcd356", ipc,
+                "--hyperroute", self.hr,
+                "--second-checker", "none",
+                "--json", out_json,
+            ])
+            self.assertEqual(rc, 2)
+            with open(out_json, encoding="utf-8") as f:
+                rep = json.load(f)
+            self.assertFalse(rep["geometry_ok"])
+            self.assertEqual(rep["geometry_verdict"], "fail")
+            self.assertTrue(rep["attributes_ok"])
+            self.assertEqual(rep["opens"], [])
+            self.assertEqual(rep["unassigned_pin_ambiguities"], [])
+            self.assertEqual(len(rep["shorts"]), 1)
+            sh = rep["shorts"][0]
+            self.assertEqual(sh["kind"], "unassigned_pin_short")
+            self.assertEqual(sh["nets"], ["N/C:U1-2", "N/C:U2-2"])
+            self.assertEqual(sh["layers"], ["F.Cu", "B.Cu"])
+            self.assertEqual([p["pin_id"] for p in sh["unassigned_pins"]], ["U1-2", "U2-2"])
+            self.assertEqual(
+                [(p["x_um"], p["y_um"]) for p in sh["unassigned_pins"]],
+                [(5000.0, 12000.0), (15000.0, 12000.0)],
+            )
+
+        # Removing the bridge separates U1-2 and U2-2 into two groups and passes.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=False,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("N/C", "U2", "2"),
+            )
+            out_json = os.path.join(tmp, "clean.json")
+            rc = foc.main([
+                "--gerber-dir", gdir,
+                "--ipcd356", ipc,
+                "--hyperroute", self.hr,
+                "--second-checker", "none",
+                "--json", out_json,
+            ])
+            self.assertEqual(rc, 0)
+            with open(out_json, encoding="utf-8") as f:
+                rep = json.load(f)
+            self.assertTrue(rep["geometry_ok"], rep)
+            self.assertEqual(rep["geometry_verdict"], "pass")
+            self.assertEqual(rep["shorts"], [])
+            self.assertEqual(rep["opens"], [])
+            self.assertEqual(rep["unassigned_pin_ambiguities"], [])
+
+    def test_item318_named_net_control_and_repeated_pad_number_control(self):
+        # One named net (SIG_B) bridged to an N/C pad (U1-2) fails.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=True,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("SIG_B", "U2", "2"),
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="none"
+            )
+            self.assertFalse(rep["geometry_ok"])
+            self.assertEqual(len(rep["shorts"]), 1)
+            self.assertEqual(rep["shorts"][0]["kind"], "named_and_unassigned_short")
+            self.assertEqual(rep["shorts"][0]["nets"], ["SIG_B", "N/C:U1-2"])
+
+        # Removing the bridge lets the single-pad named net SIG_B and N/C pin U1-2 pass.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=False,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("SIG_B", "U2", "2"),
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="none"
+            )
+            self.assertTrue(rep["geometry_ok"], rep)
+            self.assertEqual(rep["shorts"], [])
+
+        # Repeated pad number on one footprint (U1-2 at both ends) plus duplicate observation and N/C via passes.
+        with tempfile.TemporaryDirectory() as tmp:
+            extra = [
+                _fmt_ipc_record("327", "N/C", "U1", "2", 5000.0, 12000.0, access="A01", drill_um=0.0, plating=" "),
+                _fmt_ipc_record("317", "N/C", "VIA", "", 5000.0, 12000.0, access="A00", midpoint=True),
+            ]
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=True,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("N/C", "U1", "2"),
+                extra_ipc_lines=extra,
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="none"
+            )
+            self.assertTrue(rep["geometry_ok"], rep)
+            self.assertEqual(rep["shorts"], [])
+            self.assertEqual(rep["unassigned_pin_ambiguities"], [])
+
+    def test_item318_plated_hole_and_unplated_hole_controls(self):
+        # Plated mounting hole (317, P, N/C, H2-1) bridged to U1-2 (N/C) is a real electrical short.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=True,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("N/C", "H2", "1"),
+                u2_2_record_type="317",
+                u2_2_plating="P",
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="none"
+            )
+            self.assertFalse(rep["geometry_ok"])
+            self.assertEqual(len(rep["shorts"]), 1)
+            self.assertEqual(rep["shorts"][0]["kind"], "unassigned_pin_short")
+            self.assertEqual(rep["shorts"][0]["nets"], ["N/C:H2-1", "N/C:U1-2"])
+
+        # Unbridged plated mounting hole H2-1 and U1-2 pass.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=False,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("N/C", "H2", "1"),
+                u2_2_record_type="317",
+                u2_2_plating="P",
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="none"
+            )
+            self.assertTrue(rep["geometry_ok"], rep)
+
+        # Unplated mechanical hole (367, U, N/C, H2) on the copper group of U1-2 is not an extra electrical pin.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=True,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "U1", "2"),
+                u2_2_spec=("N/C", "H2", ""),
+                u2_2_record_type="367",
+                u2_2_plating="U",
+                u2_2_drill_um=1000.0,
+                u2_2_midpoint=True,
+                u2_2_is_npth_drill=True,
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="none"
+            )
+            self.assertTrue(rep["geometry_ok"], rep)
+            self.assertEqual(rep["shorts"], [])
+            self.assertEqual(rep["summary"]["mechanical_holes"], 2)
+
+    def test_item318_ambiguous_unassigned_pins_withhold_pass_on_fixture(self):
+        # Two unnumbered pads on the same component J2 joined on one group cannot be distinguished from IPC-D-356.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(
+                tmp,
+                sig_b_track=True,
+                sig_b_x2_label=None,
+                u1_2_spec=("N/C", "J2", ""),
+                u2_2_spec=("N/C", "J2", ""),
+            )
+            out_json = os.path.join(tmp, "ambiguous.json")
+            rc = foc.main([
+                "--gerber-dir", gdir,
+                "--ipcd356", ipc,
+                "--hyperroute", self.hr,
+                "--second-checker", "none",
+                "--json", out_json,
+            ])
+            self.assertEqual(rc, 2)
+            with open(out_json, encoding="utf-8") as f:
+                rep = json.load(f)
+            self.assertFalse(rep["geometry_ok"])
+            self.assertEqual(rep["geometry_verdict"], "ambiguous")
+            self.assertEqual(rep["shorts"], [])
+            self.assertEqual(len(rep["unassigned_pin_ambiguities"]), 1)
+            amb = rep["unassigned_pin_ambiguities"][0]
+            self.assertEqual(amb["code"], "unassigned_pin_ambiguous")
+            self.assertEqual(amb["reasons"], ["missing_pin_number"])
+            self.assertEqual(amb["layers"], ["F.Cu", "B.Cu"])
+
 
 class TestDrcComparisonAndLedger(unittest.TestCase):
     def test_normalize_net_label_handles_gerber_ipcd356_and_drc_escapes(self):
@@ -811,6 +1323,58 @@ class TestDrcComparisonAndLedger(unittest.TestCase):
         self.assertIn(("short", "fab_only", "footprint_copper_bridge_zero_gap_clearance"), by_key)
         self.assertIn(("short", "fab_only", "unattributed"), by_key)
         self.assertIn(("short", "kicad_only", "unattributed"), by_key)
+
+    def test_compare_with_kicad_drc_handles_unassigned_pin_ambiguities(self):
+        fab_report = {
+            "opens": [],
+            "shorts": [],
+            "unassigned_pin_ambiguities": [
+                {
+                    "code": "unassigned_pin_ambiguous",
+                    "group_id": 254,
+                    "reasons": ["missing_pin_number"],
+                    "layers": ["F.Cu", "B.Cu"],
+                    "pads": [
+                        {"pad": "J2", "ref": "J2", "pin": "", "x_um": 29649.4, "y_um": 19928.8},
+                        {"pad": "J2", "ref": "J2", "pin": "", "x_um": 29649.4, "y_um": 19928.8},
+                    ],
+                },
+                {
+                    "code": "unassigned_pin_ambiguous",
+                    "group_id": 999,
+                    "reasons": ["missing_ref"],
+                    "layers": ["F.Cu"],
+                    "pads": [
+                        {"pad": "L10", "ref": "", "pin": "", "x_um": 1000.0, "y_um": 1000.0},
+                        {"pad": "L11", "ref": "", "pin": "", "x_um": 2000.0, "y_um": 1000.0},
+                    ],
+                    "message": "Missing reference.",
+                },
+            ],
+        }
+        drc_data = {
+            "unconnected_items": [],
+            "violations": [
+                {
+                    "type": "clearance",
+                    "description": "Clearance violation ( clearance 0.2000 mm; actual 0.0000 mm)",
+                    "items": [
+                        {"description": "PTH pad [<no net>] of J2"},
+                        {"description": "Pad [<no net>] of J2 on F.Cu"},
+                    ],
+                },
+            ],
+        }
+        comp = foc.compare_with_kicad_drc(fab_report, drc_data)
+        self.assertEqual(comp["fab_unassigned_pin_ambiguities"], 2)
+        self.assertEqual(comp["unattributed_disagreements"], 0)
+        self.assertEqual(len(comp["disagreements"]), 1)
+        self.assertEqual(
+            comp["disagreements"][0]["classification"],
+            "unnumbered_nc_pad_overlap_zero_gap_clearance",
+        )
+        self.assertEqual(len(comp["uncompared"]), 1)
+        self.assertEqual(comp["uncompared"][0]["group_id"], 999)
 
     def test_cli_drc_json_integration_and_error_handling(self):
         hr = _find_hyperroute_for_tests()

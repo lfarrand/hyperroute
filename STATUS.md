@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 247.
+- Done: 248.
 
-- Not done: 152.
+- Not done: 151.
 
 - In progress: 23.
 
-- Open: 129.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 318 is `done 2026-12-25`. `tools/fab_output_check.py` now keeps one identity for each unassigned (`N/C`) electrical pin in the IPC-D-356 netlist.
+A physical copper group that joins two distinct unassigned pins fails with `unassigned_pin_short` and names both pins, their coordinates, the copper layers and the group.
+Vias, unplated holes, duplicate observations at one position and repeated pad numbers on one non-truncated annotated component do not count as extra pins.
+When IPC-D-356 cannot distinguish records on one group, the tool reports `unassigned_pin_ambiguous` and withholds a pass.
+On the [29 boards with KiCad 10.0.9](bench/sweeps/2026-12-25_item318-29boards/README.md) (PC in use, no speed claims), 0 boards changed verdict, 0 unassigned pin shorts occurred, and `watchy` gained 4 `unassigned_pin_ambiguous` findings on `J2` that match KiCad DRC `0.0000 mm` `<no net>` pad clearance violations in the item 108 ledger. Default routing does not change.
 
 **25 December 2026.** Item 272 is done. The [fabrication check](docs/USER_GUIDE.md#exported-board-outline)
 reports the position of a fault in the Gerber profile. It checks the outer loop separately.
@@ -1644,7 +1650,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 28. **Wave 28.** Phase AO, Copperweft.
     <!-- 318 -->
-    - **318** Detect a copper bridge between two separate N/C pads.
     <!-- 319 -->
     - **319** Count paths that a half-cell shift of the grid makes possible (follows 240).
     <!-- 320 -->

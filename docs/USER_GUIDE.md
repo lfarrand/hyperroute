@@ -2821,11 +2821,21 @@ Each position is in um from the plot origin, with positive Y up. A missing file 
 |---|---|
 | `0` | The check passed. With `--write-package`, the package is in the folder. |
 | `1` | A program or a file is not available. |
-| `2` | The connectivity check failed, the outline check failed, or copper in the Gerber files is narrower than the minimum track width. |
+| `2` | The connectivity check failed, withheld a pass because unassigned pins are ambiguous, the outline check failed, or copper in the Gerber files is narrower than the minimum track width. |
 | `3` | `--strict-labels` found a label mismatch. |
 | `4` | The formats lose board intent. There is no package. |
 | `5` | A package finding is present. |
 | `64` | The command line or an input file is not valid. |
+
+### Unassigned pin findings
+
+`tools/fab_output_check.py` keeps one identity for each unassigned (`N/C`) electrical pin in the IPC-D-356 netlist.
+It does not count via records, unplated mechanical holes, duplicate observations of one pin at the same position, or repeated pad numbers on one non-truncated annotated component as extra pins.
+
+| Connectivity finding | Meaning |
+|---|---|
+| `unassigned_pin_short` | One physical copper group joins two or more distinct unassigned (`N/C`) electrical pins. The `shorts` entry gives the group, both pins, their coordinates and the copper layers. |
+| `unassigned_pin_ambiguous` | One physical copper group has two or more unassigned (`N/C`) records that the IPC-D-356 data cannot distinguish. The `unassigned_pin_ambiguities` entry gives the group, the pads, their coordinates, the copper layers and the reasons (`missing_ref`, `missing_pin_number`, `placeholder_ref` or `truncated_identifier`). The tool withholds a pass (`geometry_verdict` is `ambiguous` when no other fault exists) and returns exit code `2`. |
 
 If `--gerber-dir` has a `release-manifest.json`, the tool does the same package check.
 

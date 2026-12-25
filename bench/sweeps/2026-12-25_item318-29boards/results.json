@@ -1,0 +1,6272 @@
+{
+  "schema_version": 1,
+  "plan_item": 318,
+  "date": "2026-12-25",
+  "environment": {
+    "slot": "in use",
+    "timing_claims": false,
+    "platform": "WSL2 Ubuntu 24.04 x86_64",
+    "kicad_cli_version": "10.0.9",
+    "board_state": "as filed in KiCad demos and bench/corpus/krt (no routing run)"
+  },
+  "totals": {
+    "boards": 29,
+    "demos": 8,
+    "krt": 21,
+    "verdict_changed_boards": 0,
+    "finding_changed_boards": 1,
+    "unassigned_pin_shorts": 0,
+    "unassigned_pin_ambiguities": 4,
+    "unattributed_disagreements": 463,
+    "uncompared": 0
+  },
+  "boards": [
+    {
+      "suite": "demos",
+      "board": "ecc83-pp",
+      "copper_layers": 2,
+      "islands": 46,
+      "plated_holes": 33,
+      "ipc_pads": 33,
+      "nc_pads": 0,
+      "pre_318_verdict": "pass",
+      "geometry_verdict": "pass",
+      "geometry_ok": true,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 0,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "interf_u",
+      "copper_layers": 2,
+      "islands": 595,
+      "plated_holes": 401,
+      "ipc_pads": 379,
+      "nc_pads": 6,
+      "pre_318_verdict": "pass",
+      "geometry_verdict": "pass",
+      "geometry_ok": true,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 0,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "pic_programmer",
+      "copper_layers": 2,
+      "islands": 507,
+      "plated_holes": 244,
+      "ipc_pads": 240,
+      "nc_pads": 4,
+      "pre_318_verdict": "pass",
+      "geometry_verdict": "pass",
+      "geometry_ok": true,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 0,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "StickHub",
+      "copper_layers": 2,
+      "islands": 93,
+      "plated_holes": 87,
+      "ipc_pads": 273,
+      "nc_pads": 0,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 1,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 1,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "+3.3V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          }
+        ],
+        "unattributed_disagreements": 1,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "multichannel_mixer-unrouted",
+      "copper_layers": 2,
+      "islands": 411,
+      "plated_holes": 154,
+      "ipc_pads": 327,
+      "nc_pads": 47,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 61,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 61,
+        "open_matched": 61,
+        "short_matched": 0,
+        "kicad_open_nets": 61,
+        "fab_open_nets": 61,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "complex_hierarchy",
+      "copper_layers": 2,
+      "islands": 260,
+      "plated_holes": 165,
+      "ipc_pads": 165,
+      "nc_pads": 0,
+      "pre_318_verdict": "pass",
+      "geometry_verdict": "pass",
+      "geometry_ok": true,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 0,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "copper_layers": 4,
+      "islands": 1838,
+      "plated_holes": 526,
+      "ipc_pads": 821,
+      "nc_pads": 9,
+      "pre_318_verdict": "pass",
+      "geometry_verdict": "pass",
+      "geometry_ok": true,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 0,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "video",
+      "copper_layers": 4,
+      "islands": 5800,
+      "plated_holes": 1720,
+      "ipc_pads": 2118,
+      "nc_pads": 72,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 0,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "cap_chain",
+      "copper_layers": 2,
+      "islands": 12,
+      "plated_holes": 4,
+      "ipc_pads": 8,
+      "nc_pads": 0,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 4,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 3,
+        "open_matched": 3,
+        "short_matched": 0,
+        "kicad_open_nets": 3,
+        "fab_open_nets": 4,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "DPB_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          }
+        ],
+        "unattributed_disagreements": 1,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "esp_prog",
+      "copper_layers": 2,
+      "islands": 92,
+      "plated_holes": 17,
+      "ipc_pads": 75,
+      "nc_pads": 5,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 17,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 17,
+        "open_matched": 17,
+        "short_matched": 0,
+        "kicad_open_nets": 17,
+        "fab_open_nets": 17,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_fresh",
+      "copper_layers": 2,
+      "islands": 488,
+      "plated_holes": 9,
+      "ipc_pads": 479,
+      "nc_pads": 259,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 59,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 59,
+        "open_matched": 59,
+        "short_matched": 0,
+        "kicad_open_nets": 59,
+        "fab_open_nets": 59,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_human",
+      "copper_layers": 2,
+      "islands": 503,
+      "plated_holes": 119,
+      "ipc_pads": 479,
+      "nc_pads": 259,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 2,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 2,
+        "open_matched": 2,
+        "short_matched": 0,
+        "kicad_open_nets": 2,
+        "fab_open_nets": 2,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs",
+      "copper_layers": 2,
+      "islands": 488,
+      "plated_holes": 9,
+      "ipc_pads": 479,
+      "nc_pads": 259,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 59,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 59,
+        "open_matched": 59,
+        "short_matched": 0,
+        "kicad_open_nets": 59,
+        "fab_open_nets": 59,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs2",
+      "copper_layers": 2,
+      "islands": 490,
+      "plated_holes": 11,
+      "ipc_pads": 479,
+      "nc_pads": 259,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 59,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 59,
+        "open_matched": 59,
+        "short_matched": 0,
+        "kicad_open_nets": 59,
+        "fab_open_nets": 59,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "flat_hierarchy",
+      "copper_layers": 2,
+      "islands": 591,
+      "plated_holes": 241,
+      "ipc_pads": 241,
+      "nc_pads": 3,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 33,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 33,
+        "open_matched": 33,
+        "short_matched": 0,
+        "kicad_open_nets": 33,
+        "fab_open_nets": 33,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "glasgow_revC",
+      "copper_layers": 4,
+      "islands": 1394,
+      "plated_holes": 149,
+      "ipc_pads": 1137,
+      "nc_pads": 7,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 226,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 72,
+        "open_matched": 72,
+        "short_matched": 0,
+        "kicad_open_nets": 72,
+        "fab_open_nets": 226,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "+1V2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "+5V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/CC1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/CC2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GNDPLL0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GNDPLL1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DA0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DA1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DA3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DA7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DB0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DB2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DB4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DB5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DB6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/DB7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/ISNS_H",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/P7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/VIO_EN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/VSENSE",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/X0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/X1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/X3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/X7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Y0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Y1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Y3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Y7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_A/Z7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/ISNS_H",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/P7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/VDAC",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/VFB",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/VIO_EN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/VSENSE",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/X0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/X2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/X4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/X5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/X6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/X7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Y0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Y2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Y4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Y5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Y6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Y7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/IO_Buffer_B/Z7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QA7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/QB7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/U1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/U3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/VIO_AUX",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z0_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z0_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/Z10_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/Z10_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/Z11_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/Z11_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/Z12_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/Z12_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z1_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z1_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z2_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z2_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z3_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z3_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z4_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z4_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z5_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z5_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z6_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z6_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z7_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z7_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z8_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z8_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z9_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_BANKS/Z9_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/IO_Banks/~{SYNC}",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHLD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/VCCPLL0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/VCCPLL1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/VUSB",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/XVBUS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/~{MR}",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D1-A)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D12-K)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D13-K)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D14-A)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D15-A)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(R4-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U12-VBUS)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U12-VIN+)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U12-VIN-)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U12-~{Alert})",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U14-OUT)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U19-~{RESET})",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U21-VBUS)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U21-VIN+)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U21-VIN-)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U21-~{Alert})",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U3-A1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U30A-IOT_168)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U30A-IOT_170)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U30A-IOT_172)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U30A-IOT_219)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U31-OUT)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U32-A)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(U32-B)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U5-~{RESET})",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "Net-(U7-~{RESET})",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          }
+        ],
+        "unattributed_disagreements": 154,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "haasoscope_pro_max_test",
+      "copper_layers": 10,
+      "islands": 1110,
+      "plated_holes": 4,
+      "ipc_pads": 1070,
+      "nc_pads": 0,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 228,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 179,
+        "open_matched": 179,
+        "short_matched": 0,
+        "kicad_open_nets": 179,
+        "fab_open_nets": 228,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_11_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_11_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_12_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_3_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_4_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_4_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_6_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx1_8_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_10_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_11_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_13_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_13_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_3_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_4_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_5_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_6_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_6_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_8_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx2_9_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_12_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_12_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_13_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_13_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_2_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_4_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_4_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_6_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_7_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_8_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx3_9_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_11_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_11_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_12_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_12_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_1_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_1_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_3_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_3_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_4_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_5_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_5_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_7_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx4_9_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx_top_clkin1_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx_top_clkin2_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx_top_clkin3_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx_top_clkin3_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx_top_clkin4_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/fpga_adc/lvds_rx_top_clkin4_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          }
+        ],
+        "unattributed_disagreements": 49,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "lvds_converter_dualclk",
+      "copper_layers": 2,
+      "islands": 92,
+      "plated_holes": 16,
+      "ipc_pads": 76,
+      "nc_pads": 0,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 14,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 14,
+        "open_matched": 14,
+        "short_matched": 0,
+        "kicad_open_nets": 14,
+        "fab_open_nets": 14,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "orangecrab_ext_pll",
+      "copper_layers": 6,
+      "islands": 1740,
+      "plated_holes": 172,
+      "ipc_pads": 922,
+      "nc_pads": 13,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "mismatch",
+      "verdict_or_finding_changed": false,
+      "opens": 151,
+      "shorts": 19,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 84,
+        "open_matched": 65,
+        "short_matched": 19,
+        "kicad_open_nets": 65,
+        "fab_open_nets": 151,
+        "kicad_shorting_items": 20,
+        "fab_short_groups": 19,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/sheetIO/_USB_D_N",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/sheetIO/_USB_D_P",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHEETIO/A0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHEETIO/A1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHEETIO/A2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHEETIO/A3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHEETIO/A4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHEETIO/A5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SHEETIO/AREF",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/sheetPower/PGOOD_P1.1V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/sheetPower/PGOOD_P1.35V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/sheetPower/PGOOD_P3.3V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_CTRL0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_CTRL1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_MUX0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_MUX1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_MUX2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_MUX3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_SENSE_HI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_SENSE_LO",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "EN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "EXT_PLL+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FPGA_RESET",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_10",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_11",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_12",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_13",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_9",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_A0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_A1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_A2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_A3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_A4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_A5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_MISO",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_MOSI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_SCK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_SCL",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "IO_SDA",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TCK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TDI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TDO",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TMS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "LED_B",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "LED_G",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "LED_R",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(C27-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(C29-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D1-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D1-PAD3)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D1-PAD4)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D2-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D2-PAD3)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(L1-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(L2-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(L3-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(R15-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(R16-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(R2-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(R32-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(RN9-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "P1.1V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "P2.5V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "QSPI_D2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "QSPI_D3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "REF_CLK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD0_CD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD0_CLK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD0_CMD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD0_DAT0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD0_DAT1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD0_DAT2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD0_DAT3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SPI_CONFIG_MISO",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SPI_CONFIG_MOSI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SPI_CONFIG_SCK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SPI_CONFIG_SS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USB_D+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USB_D-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USB_PULLUP",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USER_BUTTON",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "VTT",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          }
+        ],
+        "unattributed_disagreements": 86,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_csi_underpad_diff",
+      "copper_layers": 4,
+      "islands": 65,
+      "plated_holes": 4,
+      "ipc_pads": 53,
+      "nc_pads": 45,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 4,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 4,
+        "open_matched": 4,
+        "short_matched": 0,
+        "kicad_open_nets": 4,
+        "fab_open_nets": 4,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_diffpair_escape",
+      "copper_layers": 2,
+      "islands": 34,
+      "plated_holes": 0,
+      "ipc_pads": 33,
+      "nc_pads": 27,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 1,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 1,
+        "open_matched": 1,
+        "short_matched": 0,
+        "kicad_open_nets": 1,
+        "fab_open_nets": 1,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_interior_pads",
+      "copper_layers": 2,
+      "islands": 38,
+      "plated_holes": 0,
+      "ipc_pads": 37,
+      "nc_pads": 26,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 2,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 2,
+        "open_matched": 2,
+        "short_matched": 0,
+        "kicad_open_nets": 2,
+        "fab_open_nets": 2,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_underpad_coupling",
+      "copper_layers": 2,
+      "islands": 34,
+      "plated_holes": 0,
+      "ipc_pads": 33,
+      "nc_pads": 25,
+      "pre_318_verdict": "pass",
+      "geometry_verdict": "pass",
+      "geometry_ok": true,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 0,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 0,
+        "open_matched": 0,
+        "short_matched": 0,
+        "kicad_open_nets": 0,
+        "fab_open_nets": 0,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "rp2350_fpga_eensy_prePlane",
+      "copper_layers": 6,
+      "islands": 790,
+      "plated_holes": 149,
+      "ipc_pads": 376,
+      "nc_pads": 2,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "mismatch",
+      "verdict_or_finding_changed": false,
+      "opens": 2,
+      "shorts": 1,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 2,
+        "open_matched": 2,
+        "short_matched": 0,
+        "kicad_open_nets": 2,
+        "fab_open_nets": 2,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 1,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [
+          {
+            "kind": "short",
+            "reason": "fab_only",
+            "classification": "same_footprint_duplicate_pad_unconnected_net",
+            "group_id": 25,
+            "nets": [
+              "unconnected-(U8-VBAT-Pad15)",
+              "unconnected-(U8-VBAT-Pad15)_1"
+            ],
+            "pad": "U8-15",
+            "detail": "Overlapping pads with the same pad number on one footprint carry distinct KiCad auto-generated unconnected net names in IPC-D-356 and Gerber X2, while KiCad DRC exempts same-footprint same-pad-number overlap from shorting_items."
+          }
+        ],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "sonde_u",
+      "copper_layers": 2,
+      "islands": 225,
+      "plated_holes": 74,
+      "ipc_pads": 108,
+      "nc_pads": 0,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 26,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 26,
+        "open_matched": 26,
+        "short_matched": 0,
+        "kicad_open_nets": 26,
+        "fab_open_nets": 26,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "splitflap_driver",
+      "copper_layers": 2,
+      "islands": 370,
+      "plated_holes": 75,
+      "ipc_pads": 295,
+      "nc_pads": 11,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "pass",
+      "verdict_or_finding_changed": false,
+      "opens": 83,
+      "shorts": 0,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 83,
+        "open_matched": 83,
+        "short_matched": 0,
+        "kicad_open_nets": 83,
+        "fab_open_nets": 83,
+        "kicad_shorting_items": 0,
+        "fab_short_groups": 0,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "tigard",
+      "copper_layers": 4,
+      "islands": 580,
+      "plated_holes": 63,
+      "ipc_pads": 428,
+      "nc_pads": 32,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "mismatch",
+      "verdict_or_finding_changed": false,
+      "opens": 85,
+      "shorts": 1,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 86,
+        "open_matched": 85,
+        "short_matched": 1,
+        "kicad_open_nets": 85,
+        "fab_open_nets": 85,
+        "kicad_shorting_items": 1,
+        "fab_short_groups": 1,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "ulx3s",
+      "copper_layers": 4,
+      "islands": 1478,
+      "plated_holes": 107,
+      "ipc_pads": 1171,
+      "nc_pads": 11,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "mismatch",
+      "verdict_or_finding_changed": false,
+      "opens": 287,
+      "shorts": 6,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 0,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [],
+      "drc_comparison": {
+        "matched": 118,
+        "open_matched": 115,
+        "short_matched": 3,
+        "kicad_open_nets": 115,
+        "fab_open_nets": 287,
+        "kicad_shorting_items": 4,
+        "fab_short_groups": 6,
+        "fab_unassigned_pin_ambiguities": 0,
+        "disagreements": [
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "+5V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/ANALOG/ADC3V3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/analog/ADCD3V3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/ALED7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/blinkey/BTNPUL",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/blinkey/BTNPUR",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/blinkey/LED_PWREN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/blinkey/LED_TXLED",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/blinkey/LED_WIFI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/BLINKEY/SWPU",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FLASH_MISO",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FLASH_MOSI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FLASH_nCS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FLASH_nHOLD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FLASH_nWP",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FLASH_SCK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FPGA_DONE",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FPGA_INITN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/flash/FPGA_PROGRAMN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_CEC",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/gpdi/GPDI_CLK+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/gpdi/GPDI_CLK-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_D0+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_D0-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_D1+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_D1-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_D2+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_D2-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/GPDI_HPD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/gpdi/GPDI_UTIL",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPDI/VREF2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPIO/IN5V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/GPIO/OUT5V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/FB1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/FB2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/FB3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/power/FTDI_nSUSPEND",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/HOLD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/L1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/L2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/L3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/power/OSCI_32k",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/power/OSCO_32k",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/P1V1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/P2V5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/P3V3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/PWREN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/RTCVDD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/SHD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/SHUT",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/VBAT",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/WAKE",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/WAKEUPN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/WKN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/POWER/WKUP",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRCLKN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRCLKP",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRXN00",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRXN01",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRXN10",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRXP00",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRXP01",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/SRXP10",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/STXN11",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/SERDES/STXP11",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/USB/FPD+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/USB/FPD-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/USB/FTD+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/USB/FTD-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/USB/US2VBUS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/WIFI/SD3V3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "/WIFI/WIFIEN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_CSN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_MISO",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_MOSI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "ADC_SCLK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "BTN_D",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "BTN_F1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "BTN_F2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "BTN_L",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "BTN_R",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "BTN_U",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FT2V5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_NDTR",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_NRTS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_NRXLED",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_NSLEEP",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_NTXLED",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_RXD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_TXD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "FTDI_TXDEN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GN14",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GN15",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GN16",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GN17",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GN18",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GP14",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GP15",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GP16",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GP17",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GP18",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GPDI_SCL",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "GPDI_SDA",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TCK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TDI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TDO",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "JTAG_TMS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D23-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D24-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D25-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D26-PAD1)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NET-(D27-PAD2)",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "NRESET",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "OLED_BL",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "OLED_CLK",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "OLED_CS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "OLED_DC",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "OLED_MOSI",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "OLED_RES",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "PWRBTN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD_CMD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD_D0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD_D2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SD_D3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A10",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A8",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_A9",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_BA0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_BA1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D1",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D14",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D15",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D2",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D3",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D4",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D5",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D6",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_D7",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_DQM0",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_NCAS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_NCS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_NRAS",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "SDRAM_NWE",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "US2_ID",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USB5V",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USB_FTDI_D+",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USB_FTDI_D-",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "USER_PROGRAMN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_EN",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_GPIO19",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_GPIO21",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_GPIO22",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_GPIO26",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_GPIO27",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_RXD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "open",
+            "reason": "fab_only",
+            "classification": "unattributed",
+            "net": "WIFI_TXD",
+            "fab_reasons": [
+              "disconnected_groups"
+            ],
+            "kicad_nets": []
+          },
+          {
+            "kind": "short",
+            "reason": "fab_only",
+            "classification": "footprint_copper_bridge_zero_gap_clearance",
+            "group_id": 803,
+            "nets": [
+              "+2V5",
+              "/POWER/P2V5"
+            ],
+            "detail": "A padless <no net> footprint copper bridge touches both nets at 0.0000 mm; KiCad DRC records clearance (actual 0.0000 mm) rather than shorting_items, while physical Gerber island reconstruction merges the zero-gap copper."
+          },
+          {
+            "kind": "short",
+            "reason": "fab_only",
+            "classification": "footprint_copper_bridge_zero_gap_clearance",
+            "group_id": 970,
+            "nets": [
+              "+3V3",
+              "/POWER/P3V3"
+            ],
+            "detail": "A padless <no net> footprint copper bridge touches both nets at 0.0000 mm; KiCad DRC records clearance (actual 0.0000 mm) rather than shorting_items, while physical Gerber island reconstruction merges the zero-gap copper."
+          },
+          {
+            "kind": "short",
+            "reason": "fab_only",
+            "classification": "footprint_copper_bridge_zero_gap_clearance",
+            "group_id": 984,
+            "nets": [
+              "+1V1",
+              "/POWER/P1V1"
+            ],
+            "detail": "A padless <no net> footprint copper bridge touches both nets at 0.0000 mm; KiCad DRC records clearance (actual 0.0000 mm) rather than shorting_items, while physical Gerber island reconstruction merges the zero-gap copper."
+          }
+        ],
+        "unattributed_disagreements": 172,
+        "uncompared": []
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "watchy",
+      "copper_layers": 4,
+      "islands": 295,
+      "plated_holes": 4,
+      "ipc_pads": 288,
+      "nc_pads": 12,
+      "pre_318_verdict": "fail",
+      "geometry_verdict": "fail",
+      "geometry_ok": false,
+      "attribute_verdict": "mismatch",
+      "verdict_or_finding_changed": true,
+      "opens": 53,
+      "shorts": 1,
+      "unassigned_pin_shorts": 0,
+      "unassigned_pin_ambiguities": 4,
+      "unmatched_test_points": 0,
+      "missing_plated_drills": 0,
+      "unassigned_pin_short_details": [],
+      "unassigned_pin_ambiguity_details": [
+        {
+          "code": "unassigned_pin_ambiguous",
+          "group_id": 254,
+          "reasons": [
+            "missing_pin_number"
+          ],
+          "island_ids": [
+            254,
+            283,
+            287,
+            291
+          ],
+          "layer_indices": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "layers": [
+            "F.Cu",
+            "In1.Cu",
+            "In2.Cu",
+            "B.Cu"
+          ],
+          "bbox_um": [
+            29175.0,
+            19305.0,
+            30125.0,
+            20555.0
+          ],
+          "pads": [
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "317",
+              "access_code": "A00",
+              "plating": "P",
+              "x_um": 29649.42,
+              "y_um": 19928.84,
+              "layer_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "layers": [
+                "F.Cu",
+                "In1.Cu",
+                "In2.Cu",
+                "B.Cu"
+              ],
+              "line_number": 256
+            },
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "327",
+              "access_code": "A01",
+              "plating": "",
+              "x_um": 29649.42,
+              "y_um": 19928.84,
+              "layer_indices": [
+                0
+              ],
+              "layers": [
+                "F.Cu"
+              ],
+              "line_number": 257
+            }
+          ],
+          "message": "Physical group 254 on ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'] has 2 unassigned IPC-D-356 pin records that cannot be distinguished (missing_pin_number)."
+        },
+        {
+          "code": "unassigned_pin_ambiguous",
+          "group_id": 255,
+          "reasons": [
+            "missing_pin_number"
+          ],
+          "island_ids": [
+            255,
+            284,
+            288,
+            292
+          ],
+          "layer_indices": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "layers": [
+            "F.Cu",
+            "In1.Cu",
+            "In2.Cu",
+            "B.Cu"
+          ],
+          "bbox_um": [
+            29175.0,
+            24305.0,
+            30125.0,
+            25555.0
+          ],
+          "pads": [
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "317",
+              "access_code": "A00",
+              "plating": "P",
+              "x_um": 29649.42,
+              "y_um": 24930.1,
+              "layer_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "layers": [
+                "F.Cu",
+                "In1.Cu",
+                "In2.Cu",
+                "B.Cu"
+              ],
+              "line_number": 258
+            },
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "327",
+              "access_code": "A01",
+              "plating": "",
+              "x_um": 29649.42,
+              "y_um": 24930.1,
+              "layer_indices": [
+                0
+              ],
+              "layers": [
+                "F.Cu"
+              ],
+              "line_number": 259
+            }
+          ],
+          "message": "Physical group 255 on ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'] has 2 unassigned IPC-D-356 pin records that cannot be distinguished (missing_pin_number)."
+        },
+        {
+          "code": "unassigned_pin_ambiguous",
+          "group_id": 266,
+          "reasons": [
+            "missing_pin_number"
+          ],
+          "island_ids": [
+            266,
+            285,
+            289,
+            293
+          ],
+          "layer_indices": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "layers": [
+            "F.Cu",
+            "In1.Cu",
+            "In2.Cu",
+            "B.Cu"
+          ],
+          "bbox_um": [
+            31575.0,
+            18430.0,
+            33125.0,
+            19430.0
+          ],
+          "pads": [
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "317",
+              "access_code": "A00",
+              "plating": "P",
+              "x_um": 32349.44,
+              "y_um": 18930.62,
+              "layer_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "layers": [
+                "F.Cu",
+                "In1.Cu",
+                "In2.Cu",
+                "B.Cu"
+              ],
+              "line_number": 254
+            },
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "327",
+              "access_code": "A01",
+              "plating": "",
+              "x_um": 32349.44,
+              "y_um": 18930.62,
+              "layer_indices": [
+                0
+              ],
+              "layers": [
+                "F.Cu"
+              ],
+              "line_number": 255
+            }
+          ],
+          "message": "Physical group 266 on ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'] has 2 unassigned IPC-D-356 pin records that cannot be distinguished (missing_pin_number)."
+        },
+        {
+          "code": "unassigned_pin_ambiguous",
+          "group_id": 267,
+          "reasons": [
+            "missing_pin_number"
+          ],
+          "island_ids": [
+            267,
+            286,
+            290,
+            294
+          ],
+          "layer_indices": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "layers": [
+            "F.Cu",
+            "In1.Cu",
+            "In2.Cu",
+            "B.Cu"
+          ],
+          "bbox_um": [
+            31575.0,
+            25430.0,
+            33125.0,
+            26430.0
+          ],
+          "pads": [
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "317",
+              "access_code": "A00",
+              "plating": "P",
+              "x_um": 32349.44,
+              "y_um": 25930.86,
+              "layer_indices": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "layers": [
+                "F.Cu",
+                "In1.Cu",
+                "In2.Cu",
+                "B.Cu"
+              ],
+              "line_number": 260
+            },
+            {
+              "pad": "J2",
+              "ref": "J2",
+              "pin": "",
+              "net": "N/C",
+              "record_type": "327",
+              "access_code": "A01",
+              "plating": "",
+              "x_um": 32349.44,
+              "y_um": 25930.86,
+              "layer_indices": [
+                0
+              ],
+              "layers": [
+                "F.Cu"
+              ],
+              "line_number": 261
+            }
+          ],
+          "message": "Physical group 267 on ['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu'] has 2 unassigned IPC-D-356 pin records that cannot be distinguished (missing_pin_number)."
+        }
+      ],
+      "drc_comparison": {
+        "matched": 54,
+        "open_matched": 53,
+        "short_matched": 1,
+        "kicad_open_nets": 53,
+        "fab_open_nets": 53,
+        "kicad_shorting_items": 1,
+        "fab_short_groups": 1,
+        "fab_unassigned_pin_ambiguities": 4,
+        "disagreements": [
+          {
+            "kind": "unassigned_pin_ambiguity",
+            "reason": "fab_ambiguous_kicad_zero_gap_clearance",
+            "classification": "unnumbered_nc_pad_overlap_zero_gap_clearance",
+            "group_id": 254,
+            "ref": "J2",
+            "reasons": [
+              "missing_pin_number"
+            ],
+            "layers": [
+              "F.Cu",
+              "In1.Cu",
+              "In2.Cu",
+              "B.Cu"
+            ],
+            "pads": [
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "317",
+                "access_code": "A00",
+                "plating": "P",
+                "x_um": 29649.42,
+                "y_um": 19928.84,
+                "layer_indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "layers": [
+                  "F.Cu",
+                  "In1.Cu",
+                  "In2.Cu",
+                  "B.Cu"
+                ],
+                "line_number": 256
+              },
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "327",
+                "access_code": "A01",
+                "plating": "",
+                "x_um": 29649.42,
+                "y_um": 19928.84,
+                "layer_indices": [
+                  0
+                ],
+                "layers": [
+                  "F.Cu"
+                ],
+                "line_number": 257
+              }
+            ],
+            "detail": "Multiple unnumbered <no net> pads on one footprint overlap at 0.0000 mm; KiCad DRC reports clearance (actual 0.0000 mm) rather than shorting_items, while IPC-D-356 omits pin numbers and cannot distinguish one pad from two."
+          },
+          {
+            "kind": "unassigned_pin_ambiguity",
+            "reason": "fab_ambiguous_kicad_zero_gap_clearance",
+            "classification": "unnumbered_nc_pad_overlap_zero_gap_clearance",
+            "group_id": 255,
+            "ref": "J2",
+            "reasons": [
+              "missing_pin_number"
+            ],
+            "layers": [
+              "F.Cu",
+              "In1.Cu",
+              "In2.Cu",
+              "B.Cu"
+            ],
+            "pads": [
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "317",
+                "access_code": "A00",
+                "plating": "P",
+                "x_um": 29649.42,
+                "y_um": 24930.1,
+                "layer_indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "layers": [
+                  "F.Cu",
+                  "In1.Cu",
+                  "In2.Cu",
+                  "B.Cu"
+                ],
+                "line_number": 258
+              },
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "327",
+                "access_code": "A01",
+                "plating": "",
+                "x_um": 29649.42,
+                "y_um": 24930.1,
+                "layer_indices": [
+                  0
+                ],
+                "layers": [
+                  "F.Cu"
+                ],
+                "line_number": 259
+              }
+            ],
+            "detail": "Multiple unnumbered <no net> pads on one footprint overlap at 0.0000 mm; KiCad DRC reports clearance (actual 0.0000 mm) rather than shorting_items, while IPC-D-356 omits pin numbers and cannot distinguish one pad from two."
+          },
+          {
+            "kind": "unassigned_pin_ambiguity",
+            "reason": "fab_ambiguous_kicad_zero_gap_clearance",
+            "classification": "unnumbered_nc_pad_overlap_zero_gap_clearance",
+            "group_id": 266,
+            "ref": "J2",
+            "reasons": [
+              "missing_pin_number"
+            ],
+            "layers": [
+              "F.Cu",
+              "In1.Cu",
+              "In2.Cu",
+              "B.Cu"
+            ],
+            "pads": [
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "317",
+                "access_code": "A00",
+                "plating": "P",
+                "x_um": 32349.44,
+                "y_um": 18930.62,
+                "layer_indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "layers": [
+                  "F.Cu",
+                  "In1.Cu",
+                  "In2.Cu",
+                  "B.Cu"
+                ],
+                "line_number": 254
+              },
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "327",
+                "access_code": "A01",
+                "plating": "",
+                "x_um": 32349.44,
+                "y_um": 18930.62,
+                "layer_indices": [
+                  0
+                ],
+                "layers": [
+                  "F.Cu"
+                ],
+                "line_number": 255
+              }
+            ],
+            "detail": "Multiple unnumbered <no net> pads on one footprint overlap at 0.0000 mm; KiCad DRC reports clearance (actual 0.0000 mm) rather than shorting_items, while IPC-D-356 omits pin numbers and cannot distinguish one pad from two."
+          },
+          {
+            "kind": "unassigned_pin_ambiguity",
+            "reason": "fab_ambiguous_kicad_zero_gap_clearance",
+            "classification": "unnumbered_nc_pad_overlap_zero_gap_clearance",
+            "group_id": 267,
+            "ref": "J2",
+            "reasons": [
+              "missing_pin_number"
+            ],
+            "layers": [
+              "F.Cu",
+              "In1.Cu",
+              "In2.Cu",
+              "B.Cu"
+            ],
+            "pads": [
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "317",
+                "access_code": "A00",
+                "plating": "P",
+                "x_um": 32349.44,
+                "y_um": 25930.86,
+                "layer_indices": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "layers": [
+                  "F.Cu",
+                  "In1.Cu",
+                  "In2.Cu",
+                  "B.Cu"
+                ],
+                "line_number": 260
+              },
+              {
+                "pad": "J2",
+                "ref": "J2",
+                "pin": "",
+                "net": "N/C",
+                "record_type": "327",
+                "access_code": "A01",
+                "plating": "",
+                "x_um": 32349.44,
+                "y_um": 25930.86,
+                "layer_indices": [
+                  0
+                ],
+                "layers": [
+                  "F.Cu"
+                ],
+                "line_number": 261
+              }
+            ],
+            "detail": "Multiple unnumbered <no net> pads on one footprint overlap at 0.0000 mm; KiCad DRC reports clearance (actual 0.0000 mm) rather than shorting_items, while IPC-D-356 omits pin numbers and cannot distinguish one pad from two."
+          }
+        ],
+        "unattributed_disagreements": 0,
+        "uncompared": []
+      }
+    }
+  ]
+}

@@ -83,6 +83,11 @@ _COPPER_FILEFUNC_RE = re.compile(r"^Copper\s*,\s*L([0-9]+)\b", re.IGNORECASE)
 _GERBER_UNICODE_RE = re.compile(r"\\u([0-9A-Fa-f]{4})")
 _DRC_BRACKET_NET_RE = re.compile(r"\[([^\]]+)\]")
 _DRC_ACTUAL_MM_RE = re.compile(r"\bactual\s+(\d+(?:\.\d+)?)\s*mm\b")
+_DRC_ITEM_REF_RE = re.compile(r"\bof\s+([^\s]+)\b")
+
+# IPC-D-356 fixed column widths for component reference (cols 21..26) and pin (cols 28..31).
+IPC_REF_FIELD_WIDTH = 6
+IPC_PIN_FIELD_WIDTH = 4
 
 
 def _normalize_net_label(name: str) -> str:
@@ -468,7 +473,7 @@ def parse_ipcd356_netlist(text: str) -> dict[str, Any]:
         ref = line[20:26].strip()
         pin = line[27:31].strip()
         midpoint = line[31:32].strip() == "M"
-        is_via = rec_type in ("307", "317") and ref == "VIA" and midpoint
+        is_via = rec_type == "307" or (rec_type == "317" and ref == "VIA" and midpoint)
 
         drill_dia_um = 0.0
         drill_field = line[32:37].strip()
@@ -598,6 +603,133 @@ def point_hits_hole(px: float, py: float, hole: dict[str, Any], tol_um: float) -
     return dist <= radius + tol_um
 
 
+def _is_unassigned_electrical_pin(tp: IpcTestPoint) -> bool:
+    """Return True iff `tp` is a non-via electrical pad with no assigned net."""
+    return (
+        not tp.is_via
+        and tp.record_type != "367"
+        and tp.plating != "U"
+        and (not tp.net or tp.net == "N/C")
+    )
+
+
+def _is_placeholder_ref(ref: str) -> bool:
+    return "*" in ref or "?" in ref
+
+
+def _is_potentially_truncated_pin(ref: str, pin: str) -> bool:
+    return len(ref) >= IPC_REF_FIELD_WIDTH or len(pin) >= IPC_PIN_FIELD_WIDTH
+
+
+def _layer_name_map(physical_state: dict[str, Any], copper_count: int) -> dict[int, str]:
+    names: dict[int, str] = {}
+    job_names = physical_state.get("job", {}).get("copper_layer_names") or []
+    for idx, name in enumerate(job_names):
+        if name:
+            names[idx] = str(name)
+    for isl in physical_state.get("islands", []):
+        li = int(isl.get("layer_index", -1))
+        lname = str(isl.get("layer_name", "") or "")
+        if li >= 0 and lname and li not in names:
+            names[li] = lname
+    for idx in range(copper_count):
+        if idx not in names:
+            if idx == 0:
+                names[idx] = "F.Cu"
+            elif copper_count >= 2 and idx == copper_count - 1:
+                names[idx] = "B.Cu"
+            else:
+                names[idx] = f"In{idx}.Cu"
+    return names
+
+
+def _analyze_group_unassigned_pins(
+    nc_tps: list[IpcTestPoint],
+    tol_um: float,
+) -> tuple[list[tuple[str, list[IpcTestPoint]]], list[str], list[IpcTestPoint]]:
+    """Identify distinct unassigned electrical pins on one physical group.
+
+    Returns `(distinct_pins, ambiguity_reasons, ambiguous_tps)`:
+    - Duplicate observations of one pin at the same coordinates collapse to one pin.
+    - Repeated pad numbers on one non-truncated, annotated component collapse to one pin.
+    - Missing references, missing pin numbers on a shared reference, placeholder references
+      at distinct coordinates, or IPC-D-356 field-width collisions at distinct coordinates
+      are reported as ambiguities instead of silently passing or fabricating a short.
+    """
+    ordered = sorted(
+        nc_tps,
+        key=lambda tp: (
+            tp.ref,
+            tp.pin,
+            round(tp.x_um, 4),
+            round(tp.y_um, 4),
+            tp.record_type,
+            tp.access_code,
+            tp.line_number,
+        ),
+    )
+    if not ordered:
+        return [], [], []
+    if len(ordered) == 1:
+        tp = ordered[0]
+        return [(tp.pad_id(), [tp])], [], []
+
+    distinct_pins: list[tuple[str, list[IpcTestPoint]]] = []
+    ambiguity_reasons: set[str] = set()
+    ambiguous_by_line: dict[int, IpcTestPoint] = {}
+
+    missing_ref_tps = [tp for tp in ordered if not tp.ref]
+    if missing_ref_tps:
+        ambiguity_reasons.add("missing_ref")
+        for tp in ordered:
+            ambiguous_by_line[tp.line_number] = tp
+
+    by_ref: dict[str, list[IpcTestPoint]] = defaultdict(list)
+    for tp in ordered:
+        if tp.ref:
+            by_ref[tp.ref].append(tp)
+
+    for ref in sorted(by_ref.keys()):
+        ref_tps = by_ref[ref]
+        numbered = [tp for tp in ref_tps if tp.pin]
+        unnumbered = [tp for tp in ref_tps if not tp.pin]
+        if unnumbered:
+            if len(ref_tps) == 1:
+                distinct_pins.append((ref, unnumbered))
+            else:
+                ambiguity_reasons.add("missing_pin_number")
+                for tp in ref_tps:
+                    ambiguous_by_line[tp.line_number] = tp
+                if not numbered:
+                    distinct_pins.append((ref, unnumbered))
+
+        by_pin: dict[str, list[IpcTestPoint]] = defaultdict(list)
+        for tp in numbered:
+            by_pin[tp.pin].append(tp)
+
+        for pin in sorted(by_pin.keys()):
+            pin_tps = by_pin[pin]
+            pin_id = f"{ref}-{pin}"
+            separated = any(
+                math.hypot(a.x_um - b.x_um, a.y_um - b.y_um) > tol_um
+                for idx, a in enumerate(pin_tps)
+                for b in pin_tps[idx + 1:]
+            )
+            if separated:
+                if _is_placeholder_ref(ref):
+                    ambiguity_reasons.add("placeholder_ref")
+                    for tp in pin_tps:
+                        ambiguous_by_line[tp.line_number] = tp
+                if _is_potentially_truncated_pin(ref, pin):
+                    ambiguity_reasons.add("truncated_identifier")
+                    for tp in pin_tps:
+                        ambiguous_by_line[tp.line_number] = tp
+            distinct_pins.append((pin_id, pin_tps))
+
+    ambiguous_tps = [ambiguous_by_line[line] for line in sorted(ambiguous_by_line.keys())]
+    return distinct_pins, sorted(ambiguity_reasons), ambiguous_tps
+
+
 def _tp_summary(tp: IpcTestPoint, group_ids: list[int], island_ids: list[int]) -> dict[str, Any]:
     return {
         "pad": tp.pad_id(),
@@ -633,6 +765,7 @@ def compare_physical_against_ipcd356(
 
     island_by_id: dict[int, dict[str, Any]] = {int(isl["id"]): isl for isl in islands}
     group_by_id: dict[int, dict[str, Any]] = {int(g["id"]): g for g in groups}
+    layer_names = _layer_name_map(physical_state, copper_count)
     islands_by_layer: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for isl in islands:
         islands_by_layer[int(isl["layer_index"])].append(isl)
@@ -645,8 +778,9 @@ def compare_physical_against_ipcd356(
     unmatched_test_points: list[dict[str, Any]] = []
     missing_plated_drills: list[dict[str, Any]] = []
     stacked_pads_without_plated_hole: list[dict[str, Any]] = []
-    # Map group_id -> list of (tp, island_ids) for short detection & label checking
+    # Map group_id -> list of IpcTestPoint for short detection & label checking
     group_hits: dict[int, list[IpcTestPoint]] = defaultdict(list)
+    group_tp_layers: dict[tuple[int, int], set[int]] = defaultdict(set)
     island_hits: dict[int, list[IpcTestPoint]] = defaultdict(list)
     # Per-net pad records (excluding vias and N/C)
     net_pad_matches: dict[str, list[tuple[IpcTestPoint, list[int], list[int], bool]]] = defaultdict(list)
@@ -669,6 +803,7 @@ def compare_physical_against_ipcd356(
                     gid = int(isl["group_id"])
                     if gid >= 0:
                         copper_group_ids.add(gid)
+                        group_tp_layers[(gid, tp.line_number)].add(li)
 
         matched_hole_indices: list[int] = []
         barrel_group_ids: set[int] = set()
@@ -688,6 +823,7 @@ def compare_physical_against_ipcd356(
                             gid = int(island_by_id[iid]["group_id"])
                             if gid >= 0:
                                 barrel_group_ids.add(gid)
+                                group_tp_layers[(gid, tp.line_number)].add(int(island_by_id[iid]["layer_index"]))
 
         hit_island_ids.sort()
         all_group_ids = sorted(copper_group_ids | barrel_group_ids)
@@ -771,23 +907,80 @@ def compare_physical_against_ipcd356(
                 "missing_drill_pads": missing_drill_pads,
             })
 
-    # 2. Shorts: any physical group hit by >= 2 distinct named nets, or a named net + N/C pad.
+    # 2. Shorts: any physical group hit by >= 2 distinct electrical identities
+    #    (named nets and distinct unassigned N/C pins), plus unassigned pin ambiguities.
     shorts: list[dict[str, Any]] = []
+    unassigned_pin_ambiguities: list[dict[str, Any]] = []
     for gid in sorted(group_hits.keys()):
         tps = group_hits[gid]
+        grp = group_by_id.get(gid, {})
+        grp_layer_indices = list(grp.get("layer_indices", []))
+        grp_layers = [layer_names.get(li, f"L{li + 1}") for li in grp_layer_indices]
+
         named_nets = sorted({tp.net for tp in tps if tp.net and tp.net != "N/C"})
-        has_nc = any(tp.net == "N/C" and not tp.is_via for tp in tps)
+        nc_tps = [tp for tp in tps if _is_unassigned_electrical_pin(tp)]
+        distinct_nc_pins, ambiguity_reasons, ambiguous_tps = _analyze_group_unassigned_pins(nc_tps, tol_um)
+
         shorted_nets = list(named_nets)
-        if has_nc and named_nets:
+        if distinct_nc_pins and (named_nets or len(distinct_nc_pins) >= 2):
+            for pin_id, _ in distinct_nc_pins:
+                shorted_nets.append(f"N/C:{pin_id}")
+        elif nc_tps and named_nets:
             shorted_nets.append("N/C")
+
         if len(shorted_nets) >= 2:
-            grp = group_by_id.get(gid, {})
+            if not nc_tps:
+                short_kind = "named_net_short"
+            elif named_nets:
+                short_kind = "named_and_unassigned_short"
+            else:
+                short_kind = "unassigned_pin_short"
+
+            unassigned_pin_entries: list[dict[str, Any]] = []
+            for pin_id, obs_tps in distinct_nc_pins:
+                rep_tp = obs_tps[0]
+                pin_li = sorted({
+                    li
+                    for o in obs_tps
+                    for li in group_tp_layers.get((gid, o.line_number), set())
+                })
+                unassigned_pin_entries.append({
+                    "pin_id": pin_id,
+                    "ref": rep_tp.ref,
+                    "pin": rep_tp.pin,
+                    "x_um": round(rep_tp.x_um, 4),
+                    "y_um": round(rep_tp.y_um, 4),
+                    "access_code": rep_tp.access_code,
+                    "record_type": rep_tp.record_type,
+                    "layer_indices": pin_li,
+                    "layers": [layer_names.get(li, f"L{li + 1}") for li in pin_li],
+                    "observation_count": len(obs_tps),
+                    "observations": [
+                        {
+                            "line_number": o.line_number,
+                            "record_type": o.record_type,
+                            "access_code": o.access_code,
+                            "x_um": round(o.x_um, 4),
+                            "y_um": round(o.y_um, 4),
+                            "layer_indices": sorted(group_tp_layers.get((gid, o.line_number), set())),
+                            "layers": [
+                                layer_names.get(li, f"L{li + 1}")
+                                for li in sorted(group_tp_layers.get((gid, o.line_number), set()))
+                            ],
+                        }
+                        for o in obs_tps
+                    ],
+                })
+
             shorts.append({
+                "kind": short_kind,
                 "group_id": gid,
                 "nets": shorted_nets,
                 "island_ids": grp.get("island_ids", []),
-                "layer_indices": grp.get("layer_indices", []),
+                "layer_indices": grp_layer_indices,
+                "layers": grp_layers,
                 "bbox_um": grp.get("bbox_um"),
+                "unassigned_pins": unassigned_pin_entries,
                 "pads": [
                     {
                         "pad": tp.pad_id(),
@@ -796,9 +989,50 @@ def compare_physical_against_ipcd356(
                         "access_code": tp.access_code,
                         "x_um": round(tp.x_um, 4),
                         "y_um": round(tp.y_um, 4),
+                        "layer_indices": sorted(group_tp_layers.get((gid, tp.line_number), set())),
+                        "layers": [
+                            layer_names.get(li, f"L{li + 1}")
+                            for li in sorted(group_tp_layers.get((gid, tp.line_number), set()))
+                        ],
                     }
                     for tp in tps
                 ],
+            })
+
+        if ambiguity_reasons:
+            amb_pads = [
+                {
+                    "pad": tp.pad_id(),
+                    "ref": tp.ref,
+                    "pin": tp.pin,
+                    "net": tp.net,
+                    "record_type": tp.record_type,
+                    "access_code": tp.access_code,
+                    "plating": tp.plating,
+                    "x_um": round(tp.x_um, 4),
+                    "y_um": round(tp.y_um, 4),
+                    "layer_indices": sorted(group_tp_layers.get((gid, tp.line_number), set())),
+                    "layers": [
+                        layer_names.get(li, f"L{li + 1}")
+                        for li in sorted(group_tp_layers.get((gid, tp.line_number), set()))
+                    ],
+                    "line_number": tp.line_number,
+                }
+                for tp in ambiguous_tps
+            ]
+            unassigned_pin_ambiguities.append({
+                "code": "unassigned_pin_ambiguous",
+                "group_id": gid,
+                "reasons": ambiguity_reasons,
+                "island_ids": grp.get("island_ids", []),
+                "layer_indices": grp_layer_indices,
+                "layers": grp_layers,
+                "bbox_um": grp.get("bbox_um"),
+                "pads": amb_pads,
+                "message": (
+                    f"Physical group {gid} on {grp_layers} has {len(amb_pads)} unassigned IPC-D-356 "
+                    f"pin records that cannot be distinguished ({', '.join(ambiguity_reasons)})."
+                ),
             })
 
     # 3. Label mismatches: Gerber X2/X3 %TO.N vs IPC-D-356 nets (diagnostic only; never repairs geometry).
@@ -952,22 +1186,29 @@ def compare_physical_against_ipcd356(
             } if isinstance(eroded_raw, dict) else None,
         }
 
-    geometry_ok = (
-        file_reg_ok
-        and len(opens) == 0
-        and len(shorts) == 0
-        and len(unmatched_test_points) == 0
-        and len(missing_plated_drills) == 0
-        and len(stacked_pads_without_plated_hole) == 0
-        and len(sliver_findings) == 0
-        and len(eroded_opens) == 0
+    has_confirmed_geometry_fault = (
+        not file_reg_ok
+        or len(opens) > 0
+        or len(shorts) > 0
+        or len(unmatched_test_points) > 0
+        or len(missing_plated_drills) > 0
+        or len(stacked_pads_without_plated_hole) > 0
+        or len(sliver_findings) > 0
+        or len(eroded_opens) > 0
     )
+    geometry_ok = not has_confirmed_geometry_fault and len(unassigned_pin_ambiguities) == 0
+    if geometry_ok:
+        geometry_verdict = "pass"
+    elif has_confirmed_geometry_fault:
+        geometry_verdict = "fail"
+    else:
+        geometry_verdict = "ambiguous"
     attributes_ok = len(label_mismatches) == 0
 
     return {
         "schema_version": SCHEMA_VERSION,
         "coord_frame": COORD_FRAME,
-        "geometry_verdict": "pass" if geometry_ok else "fail",
+        "geometry_verdict": geometry_verdict,
         "attribute_verdict": "pass" if attributes_ok else "mismatch",
         "geometry_ok": geometry_ok,
         "attributes_ok": attributes_ok,
@@ -990,6 +1231,8 @@ def compare_physical_against_ipcd356(
             "named_nets": len(net_pad_matches),
             "opens": len(opens),
             "shorts": len(shorts),
+            "unassigned_pin_shorts": sum(1 for s in shorts if s.get("kind") == "unassigned_pin_short"),
+            "unassigned_pin_ambiguities": len(unassigned_pin_ambiguities),
             "unmatched_test_points": len(unmatched_test_points),
             "missing_plated_drills": len(missing_plated_drills),
             "stacked_pads_without_plated_hole": len(stacked_pads_without_plated_hole),
@@ -1002,6 +1245,7 @@ def compare_physical_against_ipcd356(
         },
         "opens": opens,
         "shorts": shorts,
+        "unassigned_pin_ambiguities": unassigned_pin_ambiguities,
         "unmatched_test_points": unmatched_test_points,
         "missing_plated_drills": missing_plated_drills,
         "stacked_pads_without_plated_hole": stacked_pads_without_plated_hole,
@@ -1083,6 +1327,7 @@ def compare_with_kicad_drc(
     # 2. Shorts comparison against KiCad `shorting_items` and 0.0000 mm `<no net>` bridges.
     kicad_short_entries: list[dict[str, Any]] = []
     zero_gap_nonet_nets: set[str] = set()
+    zero_gap_nonet_refs: set[str] = set()
     for v in drc_data.get("violations", []):
         vtype = str(v.get("type", ""))
         items = v.get("items", [])
@@ -1097,9 +1342,18 @@ def compare_with_kicad_drc(
         elif vtype == "clearance" and "<no net>" in nets:
             m_act = _DRC_ACTUAL_MM_RE.search(str(v.get("description", "")))
             if m_act and float(m_act.group(1)) == 0.0:
-                for n in nets:
-                    if n != "<no net>":
+                named_in_v = [n for n in nets if n != "<no net>"]
+                if named_in_v:
+                    for n in named_in_v:
                         zero_gap_nonet_nets.add(_normalize_net_label(n))
+                elif len(items) >= 2:
+                    item_refs = []
+                    for sub in items:
+                        m_ref = _DRC_ITEM_REF_RE.search(str(sub.get("description", "")))
+                        if m_ref:
+                            item_refs.append(m_ref.group(1))
+                    if len(item_refs) == len(items) and len(set(item_refs)) == 1:
+                        zero_gap_nonet_refs.add(item_refs[0])
 
     short_matched = 0
     matched_kicad_short_indices: set[int] = set()
@@ -1173,6 +1427,38 @@ def compare_with_kicad_drc(
                 "items": ks["items"],
             })
 
+    # 3. Unassigned-pin ambiguities where IPC-D-356 cannot distinguish records on one group.
+    for amb in fab_report.get("unassigned_pin_ambiguities", []):
+        amb_pads = amb.get("pads", [])
+        amb_refs = {str(p.get("ref", "")) for p in amb_pads if p.get("ref")}
+        amb_reasons = set(amb.get("reasons", []))
+        if len(amb_refs) == 1 and next(iter(amb_refs)) in zero_gap_nonet_refs and "missing_pin_number" in amb_reasons:
+            disagreements.append({
+                "kind": "unassigned_pin_ambiguity",
+                "reason": "fab_ambiguous_kicad_zero_gap_clearance",
+                "classification": "unnumbered_nc_pad_overlap_zero_gap_clearance",
+                "group_id": amb.get("group_id"),
+                "ref": next(iter(amb_refs)),
+                "reasons": amb.get("reasons", []),
+                "layers": amb.get("layers", []),
+                "pads": amb_pads,
+                "detail": (
+                    "Multiple unnumbered <no net> pads on one footprint overlap at 0.0000 mm; "
+                    "KiCad DRC reports clearance (actual 0.0000 mm) rather than shorting_items, "
+                    "while IPC-D-356 omits pin numbers and cannot distinguish one pad from two."
+                ),
+            })
+        else:
+            uncompared.append({
+                "kind": "unassigned_pin_ambiguity",
+                "reason": "indistinguishable_unassigned_pins",
+                "group_id": amb.get("group_id"),
+                "reasons": amb.get("reasons", []),
+                "layers": amb.get("layers", []),
+                "pads": amb_pads,
+                "message": amb.get("message", ""),
+            })
+
     unattributed = [d for d in disagreements if d.get("classification") == "unattributed"]
     return {
         "matched": open_matched + short_matched,
@@ -1182,6 +1468,7 @@ def compare_with_kicad_drc(
         "fab_open_nets": len(fab_open_by_norm),
         "kicad_shorting_items": len(kicad_short_entries),
         "fab_short_groups": len(fab_report.get("shorts", [])),
+        "fab_unassigned_pin_ambiguities": len(fab_report.get("unassigned_pin_ambiguities", [])),
         "disagreements": disagreements,
         "unattributed_disagreements": len(unattributed),
         "uncompared": uncompared,

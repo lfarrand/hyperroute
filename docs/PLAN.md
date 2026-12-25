@@ -1988,7 +1988,7 @@ item's work can be done on a cloud machine.
 | 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
 | 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | open |
 | 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | open |
-| 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | open |
+| 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | done 2026-12-25 |
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | open |
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | open |
 | 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | in progress |
@@ -2444,7 +2444,6 @@ than a wave has items, take them in the order the wave lists them.
 
 28. **Wave 28.** Phase AO, Copperweft.
     <!-- 318 -->
-    - **318** Detect a copper bridge between two separate N/C pads.
     <!-- 319 -->
     - **319** Count paths that a half-cell shift of the grid makes possible (follows 240).
     <!-- 320 -->
@@ -2964,7 +2963,6 @@ flowchart LR
     %% 317
     i317["317 Add Linux aarch64 to the golden-session matrix"]
     %% 318
-    i318["318 Detect a copper bridge between two separate N/C pads"]
     %% 326
     %% 327
     i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
@@ -16049,7 +16047,14 @@ Use the ideas only. Write each check independently. No item changes the default 
 
 ### 318. Detect a copper bridge between two separate N/C pads
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Done (2026-12-25).** Extended `compare_physical_against_ipcd356` and `compare_with_kicad_drc` in `tools/fab_output_check.py` so each unassigned (`N/C`) electrical pin keeps its own identity instead of collapsing to one group flag.
+When one physical copper group joins two or more distinct unassigned electrical pins, the tool reports a short (`kind: "unassigned_pin_short"`, `nets: ["N/C:...", ...]`) with the group, both pins, coordinates and copper layers.
+Via records (`307` and `317` `VIA` midpoints), mechanical or unplated holes (`367` and `plating="U"`), duplicate observations of one pin at the same position, and repeated pad numbers on one non-truncated annotated component do not count as extra pins.
+When IPC-D-356 cannot distinguish records on one group (`missing_ref`, `missing_pin_number`, `placeholder_ref` or `truncated_identifier`), the tool reports `unassigned_pin_ambiguous` in `unassigned_pin_ambiguities` and withholds a pass (`geometry_ok = false`, exit code `2`) instead of falsely passing or fabricating a short.
+Unit, two-net fixture and live KiCad 10.0.9 tests pass in `tests/python/test_fab_output_check.py`, `test_fab_sliver_190.py` and `test_release_manifest.py` (64 tests OK, 0 skipped), including all five fault tests from item 147.
+On all 29 boards with KiCad 10.0.9 ([record](../bench/sweeps/2026-12-25_item318-29boards/README.md), PC in use, no speed claims), 0 boards changed verdict, 0 unassigned pin shorts occurred, `ulx3s` `U1-X` duplicate observations collapsed cleanly, and `watchy` gained 4 `unassigned_pin_ambiguous` (`missing_pin_number`) findings on `J2`, all 4 attributed in the item 108 ledger against KiCad DRC `clearance (actual 0.0000 mm)` violations (`0` unattributed disagreements, `0` uncompared on `watchy`). Default routing does not change.
 
 **Why.** In `copperweft-app/src/tests/fab_check.rs`, each pin without a net gets its own name.
 In item 147, `compare_physical_against_ipcd356` reduces all `N/C` pads on one copper group to one flag.
