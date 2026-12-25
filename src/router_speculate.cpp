@@ -539,6 +539,7 @@ void GridRouter::spec_sync(const GridRouter& m) {
     want_clean_ = m.want_clean_;
     has_deadline_ = m.has_deadline_;
     deadline_ = m.deadline_;
+    final_deadline_ = m.final_deadline_;
 }
 
 GridRouter::SpecLog GridRouter::spec_run(const SpecKey& key) {

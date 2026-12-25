@@ -3056,6 +3056,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                 cx.ov->aborted = true;
                 return false;
             }
+            if (has_deadline_ && deadline_expired()) {
+                cx.limit_hit = true;
+                return false;
+            }
         }
         if (x == rx0 || x == rx1 || y == ry0 || y == ry1) cx.met_edge = true;
         if (nrec.flags & kFlagGoal) {

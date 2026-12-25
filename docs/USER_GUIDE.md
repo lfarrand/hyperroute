@@ -1665,7 +1665,7 @@ write a track or a via without a net to the DSN, so the plan also refuses such c
 remove it. The input copper stays as it is: a stage that must change it fails and names the net. If the
 input already connects a pair, the pair stage keeps that pair.
 The pair stage uses only the copper layers that `--net-layers` permits for the two nets.
-The search of the pairs has a fixed budget and does not stop at `--time-limit-s`. If this limit ends before the
+The search of the pairs has a fixed budget and does not stop at `--time-limit-s`. The job clock starts at the start of the job and counts the pair search against the remaining time of later stages. If the limit ends before the
 stage connects the other pads of a pair, the pair fails and the reason names the limit.
 
 You can use `--skip-net` with native stages. The rule for a skipped net is the same in a direct route and in each type of plan:
@@ -2561,8 +2561,15 @@ The solver subtracts the base rise from the new rise. A negative value means tha
 
 ## Tips
 
-- **Big or dense boards:** set `--time-limit-s`. Negotiation gets 70% of it, settling the
-  remaining conflicts gets the rest, and the result is always DRC-clean.
+- **Big or dense boards:** set `--time-limit-s`. The clock starts at the start of the job and gives
+  the remaining time to each phase (`power planes`, `setup`, `escape planning`, `static build`,
+  `global route`, `negotiate`, `endgame`, `second chance`, `repair`, `cleanup`, via reduction,
+  `smoothing`, `narrow-gap recovery`, `route tidy`, `widen kept`, retries, and multi-stage plan
+  stages). Negotiation gets 70% of the remaining time when it starts, and settling the remaining
+  conflicts gets the rest. The report writes each phase's duration (`phases[].seconds`) and the
+  phase that reached the limit (`time_limit_phase`, `null` when not reached). The router always
+  verifies and writes the best legal result with the standard exit codes. A run without
+  `--time-limit-s` (or with `0`) does not poll the clock and stays byte-identical.
 - **Wide power nets and fine-pitch parts:** wider classes narrow to the default width near pads
   they can't otherwise reach (`--neckdown-um`, 1 mm by default; 0 turns it off).
 - **Pours:** keep them in KiCad and either let the plugin handle them, or by hand pass

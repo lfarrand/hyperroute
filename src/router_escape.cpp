@@ -396,6 +396,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
     };
     std::vector<Pending> pending;
     for (const auto& [ref, pads] : parts) {
+        if (out_of_time()) return;
         if (pads.size() < kEscapeMinPads) continue;
         Vec2 mid{0, 0};
         Box part_bb;
@@ -481,6 +482,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
         });
         int rank = 0;  // position within the current row
         for (std::size_t i = 0; i < pins.size(); ++i) {
+            if (out_of_time()) return;
             const Pin& pin = pins[i];
             rank = (i > 0 && pins[i - 1].ux == pin.ux && pins[i - 1].uy == pin.uy) ? rank + 1 : 0;
             const bool odd = rank % 2 == 1;
@@ -593,6 +595,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
     std::map<std::string, std::pair<int, int>> per_part;  // part -> (placed, fine pins)
     std::vector<std::string> part_of(lane_count);          // per escape (empty for pre-committed lanes)
     for (auto& pd : pending) {
+        if (out_of_time()) return;
         bool placed = false;
         ++per_part[pd.part].second;
         for (auto& c : pd.options) {
@@ -995,6 +998,7 @@ void GridRouter::plan_qfn_underpad_escapes(RouteResult& res) {
     int candidates_checked = 0;
 
     for (const auto& [ref, pads] : parts) {
+        if (out_of_time()) return;
         if (pads.size() < 6) continue;
         Box part_bb;
         Vec2 mid{0.0, 0.0};

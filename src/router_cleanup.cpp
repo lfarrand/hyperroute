@@ -5130,8 +5130,13 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
 }
 
 void GridRouter::widen_kept_pass(RouteResult& res) {
-    if (raw_opt_.widen_kept.empty() || !input_) return;
-    res.widen_kept = widen_kept_copper(*input_, res, raw_opt_);
+    if (raw_opt_.widen_kept.empty() || !input_ || out_of_time() || live_stop_requested()) return;
+    WidenKeptOptions wopt;
+    wopt.targets = raw_opt_.widen_kept;
+    if (has_deadline_ || opt_.cancel || opt_.live_view || opt_.live_stop_source) {
+        wopt.should_stop = [this]() { return out_of_time() || live_stop_requested(); };
+    }
+    res.widen_kept = widen_kept_copper(*input_, res, raw_opt_, wopt);
     for (const std::string& msg : res.widen_kept.notes) {
         note(res, msg);
     }

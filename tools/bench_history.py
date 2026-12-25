@@ -139,6 +139,8 @@ def condense(row):
         out["timed_out"] = True
     if rep.get("stopped_early"):  # the router's own time limit (or a cancel): a result, cut short
         out["stopped_early"] = True
+    if rep.get("time_limit_phase"):
+        out["time_limit_phase"] = rep["time_limit_phase"]
     new = row.get("new_violations", [])
     out["new_violations"] = len(new)
     if row.get("checker_comparison") is not None:

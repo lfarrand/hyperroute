@@ -584,7 +584,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--via-span FROM:TO:KIND[:DIAMETER_UM:DRILL_UM]` | | Add a rule for a through, blind, buried or micro via. Repeat for each layer pair. This enables `--allow-partial-vias`. |
 | `--stall-iterations N` | 6 | Stop negotiating after N passes without fewer conflicts (0 = never) and let the endgame settle the rest. |
 | `--via-cost N` | auto | Via cost in grid steps. |
-| `--time-limit-s N` | none | Stop negotiating after N seconds. |
+| `--time-limit-s N` | none | Limit the job to N seconds across all phases. |
 | `--threads N` | all cores | Worker threads. The output is identical for any N; the pool is also capped by a memory budget for per-thread search state, the batch size (not with `--first-pass-at-once`) and the number of routable nets. |
 | `--batch-size N` | 32 | Nets routed together per batch. 1 = strictly sequential (slower, and on some boards routes a little more); with `--first-pass-at-once` the first pass is still spread over the threads, with the same routes. |
 | `--max-scratch-mb N` | 2048 | Memory the worker threads' search state may take, in MiB. Every worker keeps its own search state over the whole grid (16 bytes per cell of every layer and 8 per cell, more with padded classes), so on a large board this budget, not `--threads`, is what limits the workers: at the default KiCad's video demo gets 4 workers and coldfire 9 whatever `--threads` says (plan item 12). The report's `workers` says how many a run had. The routes are the same for any value. |

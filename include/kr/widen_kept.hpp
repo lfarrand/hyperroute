@@ -26,6 +26,7 @@ struct WidenKeptOptions {
     // Step size in micrometres for intermediate legal widths below the target.
     // Widths are also quantized down to exact Specctra session ticks.
     double step_um = 1.0;
+    std::function<bool()> should_stop;
 };
 
 struct WidenKeptThinRun {

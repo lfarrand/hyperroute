@@ -409,6 +409,7 @@ struct PlanStageOutcome {
     bool ok = true;
     bool escalated = false;
     bool stopped_early = false;
+    std::string time_limit_phase;
     long long expansions = 0;
     long long searches = 0;
     std::string note;
@@ -440,6 +441,7 @@ struct StageExecutionReport {
     bool ok = true;
     bool escalated = false;
     bool stopped_early = false;
+    std::string time_limit_phase;
     bool rollback_on_regression = true;
     bool strict_objective = false;
     bool rolled_back = false;
@@ -479,6 +481,7 @@ struct PlanExecutionReport {
     PlanVerdict verdict = PlanVerdict::Incomplete;
     bool ok = false;
     bool stopped_early = false;
+    std::string time_limit_phase;
     long long total_expansions = 0;
     long long total_searches = 0;
     double total_seconds = 0.0;

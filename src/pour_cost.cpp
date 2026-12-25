@@ -587,7 +587,10 @@ std::vector<double> pour_cover(const Board& board, const KiCadPcb* pcb) {
     return sweep.covered;
 }
 
-int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt) {
+int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt,
+                        const std::function<bool()>& should_stop) {
+    auto stop = [&]() { return should_stop && should_stop(); };
+    if (stop()) return 0;
     const bool c10 = opt.c10_pad_recovery && opt.cleanup;
     if ((!c10 && opt.poured_inner_layers == 0) || result.nets.empty() || board.nets.empty() || board.layers.empty())
         return 0;
@@ -928,6 +931,7 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
     int total_recovered = 0;
 
     for (int net_id : open_nets) {
+        if (stop()) break;
         if (pol_on && pol.is_kelvin_net(net_id)) continue;
         const std::size_t uni = static_cast<std::size_t>(net_id);
         const Net& bn = board.nets[uni];

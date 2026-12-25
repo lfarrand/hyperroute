@@ -294,9 +294,13 @@ std::map<int, std::string> connect_other_pads(PlanStageContext& ctx, const Names
     opt.incremental = 1;
     opt.explain_unrouted = true;
     opt.time_limit_s = time_limit_s;
+    opt.time_limit_start.reset();
+    opt.profile_clock = ctx.options.profile_clock;
     const auto extra = route_board(detail::board_with_held(ctx.board, held), opt);
     out.expansions += extra.expansions;
     out.stopped_early |= extra.stopped_early;
+    if (out.time_limit_phase.empty() && !extra.time_limit_phase.empty())
+        out.time_limit_phase = extra.time_limit_phase;
     std::map<int, std::string> causes;
     KiCadEditSet edits;
     for (const auto& name : nets) {
@@ -429,7 +433,8 @@ void limit_pair_layers(std::vector<DiffPairIntent>& pairs, const PlanStageContex
 // Keep each pair that passes its own check. A pair that fails does not remove a good pair.
 void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
                  KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
-    const auto start = std::chrono::steady_clock::now();
+    const auto start = ctx.options.time_limit_start ? *ctx.options.time_limit_start
+                                                    : detail::router_clock_now(ctx.options);
     const InputCopper input(inputs.pcb);
     auto pairs = native_pair_requests(p, ctx.board, pcb, keep, ctx.options.skip_nets);
     limit_pair_layers(pairs, ctx, pcb);
@@ -572,9 +577,11 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
             for (const auto& [net, pad] : open) nets.insert(ctx.board.nets[net].name);
             // The pair search has a fixed budget. The limit of the job includes its time.
             const double limit = ctx.options.time_limit_s;
-            const double left = limit - std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            const double left =
+                limit - std::chrono::duration<double>(detail::router_clock_now(ctx.options) - start).count();
             if (limit > 0 && left <= 0) {
                 out.stopped_early = true;
+                if (out.time_limit_phase.empty()) out.time_limit_phase = "diff_pairs";
                 for (const auto& [net, pad] : open) causes[net] = "the time limit of the job stopped the search";
             } else {
                 causes = connect_other_pads(ctx, nets, candidate, out, limit > 0 ? left : 0);

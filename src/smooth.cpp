@@ -207,14 +207,19 @@ std::vector<Vec2> octilinear_projections(Vec2 b_pt, Vec2 u, Vec2 v) {
 }  // namespace
 
 int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
-               const std::vector<uint8_t>* skip_nets) {
+               const std::vector<uint8_t>* skip_nets,
+               const std::function<bool()>& should_stop) {
+    auto stop = [&]() { return should_stop && should_stop(); };
+    if (stop()) return 0;
     auto is_skipped = [skip_nets](std::size_t ni) {
         return skip_nets != nullptr && ni < skip_nets->size() && (*skip_nets)[ni] != 0;
     };
     // Stage 1: join degree-2 same-layer same-width wire-to-wire junctions before building the
     // dynamic index so straightening can pull tight across connection splices.
-    for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
+    for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+        if (stop()) return 0;
         if (!is_skipped(ni)) merge_degree2_wires(r.nets[ni]);
+    }
     // Everything the wires must keep clear of.
     // Claimable apertures stay closed here: straightening never makes a new claim.
     auto statics = build_static_items(b, opt, true);
@@ -362,6 +367,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
 
     int improved = 0;
     for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+        if (stop()) return improved;
         if (is_skipped(ni)) continue;
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);
@@ -380,6 +386,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
 
         // Stage 2: straighten runs between fixed anchors on each wire.
         for (std::size_t wi = 0; wi < nr.wires.size(); ++wi) {
+            if (stop()) return improved;
             RoutedWire& w = nr.wires[wi];
             const std::size_t m = w.pts.size();
             if (m < 3) continue;
@@ -458,6 +465,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
         // Stage 3: pull-tight across degree-3 T-junctions when moving the junction along an
         // octilinear shortcut strictly reduces total wire length (main run + attached branch).
         for (std::size_t wi = 0; wi < nr.wires.size(); ++wi) {
+            if (stop()) return improved;
             RoutedWire& w = nr.wires[wi];
             if (w.pts.size() < 3) continue;
             bool wire_changed = false;
@@ -603,6 +611,7 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
     // parallel track toward open space on the opposite side, keeping exact clearance, octilinear
     // geometry, and all same-net pad/fixed-copper contacts.
     for (std::size_t ni = 0; ni < r.nets.size(); ++ni) {
+        if (stop()) return improved;
         if (is_skipped(ni)) continue;
         NetRoute& nr = r.nets[ni];
         const int net = static_cast<int>(ni);

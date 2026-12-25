@@ -1997,7 +1997,7 @@ RouteTidyReport run_route_tidy(const Board& board,
         summary.enabled = enabled;
         summary.before = measure_tidy_metrics(board, result);
 
-        if (enabled) {
+        if (enabled && (!tidy_opt.should_stop || !tidy_opt.should_stop())) {
             auto grade_fn = [&](const RouteResult& state) -> BoardGrade {
                 BoardGrade gr;
                 gr.drc_violations = static_cast<int>(verify_routes(board, state, router_opt).size());
