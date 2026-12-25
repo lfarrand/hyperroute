@@ -52,6 +52,7 @@
 #include "kr/live_view.hpp"
 #include "scene_export.hpp"
 #include "kr/part_data.hpp"
+#include "kr/pex_extract.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
@@ -146,6 +147,9 @@ Usage:
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
+  hyperroute --pcb-in board.kicad_pcb --extract-pex out.spice [--pex-fmax-mhz N]
+             [--pex-nets LIST]... [--pex-reduce-r-ohm N] [--pex-reduce-tau-ps N]
+             [--pex-no-coupling] [--report manifest.json]
   hyperroute --save-plan plan.json [options]
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
   hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
@@ -611,6 +615,18 @@ Options:
   --sch-sync DIR         Synchronize --sch-in and --pcb-in: forward (schematic to board, writes
                          --pcb-out) or backward (board to schematic, writes --sch-out or in place).
                          Write every added, removed or modified net and footprint as JSON.
+  --extract-pex FILE     Extract post-layout parasitic R, L and C networks from --pcb-in or
+                         --input (.kicad_pcb) to a SPICE .subckt file (plan item 403).
+                         Write the JSON manifest to --report or stdout.
+  --pex-fmax-mhz N       With --extract-pex: set maximum frequency in MHz for lambda/20 mesh
+                         partitioning and skin-effect resistance (default 1000).
+  --pex-nets LIST        With --extract-pex: restrict extraction to matching net names or globs
+                         (comma-separated, repeatable, or @FILE).
+  --pex-reduce-r-ohm N   With --extract-pex: opt-in passive RC reduction that shorts internal
+                         series resistors below N ohm while conserving total C (default 0 = off).
+  --pex-reduce-tau-ps N  With --extract-pex: opt-in passive RC reduction that collapses internal
+                         RC nodes with time constant below N ps while conserving total C (0 = off).
+  --pex-no-coupling      With --extract-pex: omit mutual inductance (K) and coupling capacitance (CC).
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -3355,6 +3371,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool fab_tier_set = false;
     bool policy_flag_set = false;
     std::string dc_cases_file;
+    std::string extract_pex_file;
+    PexOptions pex_opt;
+    bool pex_flag_set = false;
     std::string cross_format_report;
     std::string input_supplement;
     std::string truth_manifest;
@@ -3439,6 +3458,65 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             dc_cases_file = args[++i];
+            continue;
+        }
+        if (a == "--extract-pex") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --extract-pex needs an output .spice or .cir path\n";
+                return kExitUsage;
+            }
+            extract_pex_file = args[++i];
+            continue;
+        }
+        if (a == "--pex-fmax-mhz") {
+            double fmax_mhz = 0.0;
+            if (i + 1 >= args.size() || !to_double(args[i + 1], fmax_mhz) || !(fmax_mhz > 0.0) || fmax_mhz > 1e6) {
+                err << "error: --pex-fmax-mhz must be a finite number in (0, 1000000]\n";
+                return kExitUsage;
+            }
+            ++i;
+            pex_opt.f_max_hz = fmax_mhz * 1e6;
+            pex_flag_set = true;
+            continue;
+        }
+        if (a == "--pex-nets") {
+            std::vector<std::string> names;
+            std::string why;
+            if (i + 1 >= args.size() || args[i + 1].starts_with('-') || !name_list(args[i + 1], names, why)) {
+                err << "error: --pex-nets needs " << (why.empty() ? "a list of net names or globs" : why) << "\n";
+                return kExitUsage;
+            }
+            const auto& value = args[++i];
+            if (value.starts_with('@')) list_file_inputs.emplace_back(value.substr(1));
+            for (auto& nm : names) pex_opt.include_nets.push_back(std::move(nm));
+            pex_flag_set = true;
+            continue;
+        }
+        if (a == "--pex-reduce-r-ohm") {
+            double r_thr = 0.0;
+            if (i + 1 >= args.size() || !to_double(args[i + 1], r_thr) || r_thr < 0.0 || r_thr > 1e6) {
+                err << "error: --pex-reduce-r-ohm must be a finite number in [0, 1000000]\n";
+                return kExitUsage;
+            }
+            ++i;
+            pex_opt.reduce_r_ohm = r_thr;
+            pex_flag_set = true;
+            continue;
+        }
+        if (a == "--pex-reduce-tau-ps") {
+            double tau_thr = 0.0;
+            if (i + 1 >= args.size() || !to_double(args[i + 1], tau_thr) || tau_thr < 0.0 || tau_thr > 1e9) {
+                err << "error: --pex-reduce-tau-ps must be a finite number in [0, 1000000000]\n";
+                return kExitUsage;
+            }
+            ++i;
+            pex_opt.reduce_tau_ps = tau_thr;
+            pex_flag_set = true;
+            continue;
+        }
+        if (a == "--pex-no-coupling") {
+            pex_opt.extract_coupling = false;
+            pex_flag_set = true;
             continue;
         }
         // Numeric option: finite, within [lo, hi]; anything else is a usage error.
@@ -5364,6 +5442,98 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (!dc_cases_file.empty())
         return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
+    if (pex_flag_set && extract_pex_file.empty()) {
+        err << "error: --pex-* options require --extract-pex <file.spice>\n";
+        return kExitUsage;
+    }
+    if (!extract_pex_file.empty()) {
+        const std::string pex_board_path = !pcb_in.empty() ? pcb_in : input;
+        if (pex_board_path.empty()) {
+            err << "error: --extract-pex requires --pcb-in <board.kicad_pcb> (or --input <board.kicad_pcb>)\n";
+            return kExitUsage;
+        }
+        if (!pcb_in.empty() && !input.empty()) {
+            err << "error: specify either --pcb-in or --input with --extract-pex, not both\n";
+            return kExitUsage;
+        }
+        if (!output.empty() || !pcb_out.empty()) {
+            err << "error: --extract-pex is read-only and cannot be combined with --output or --pcb-out\n";
+            return kExitUsage;
+        }
+        if (lower_extension(pex_board_path) != ".kicad_pcb") {
+            err << "error: --extract-pex requires a .kicad_pcb input file\n";
+            return kExitUsage;
+        }
+        const fs::path in_path(pex_board_path);
+        const fs::path spice_path(extract_pex_file);
+        if (same_file(spice_path, in_path)) {
+            err << "error: --extract-pex output must not be the input board\n";
+            return kExitUsage;
+        }
+        if (!report.empty() && (same_file(report, in_path) || same_file(report, spice_path))) {
+            err << "error: --report must differ from the input board and --extract-pex output\n";
+            return kExitUsage;
+        }
+        if (pex_opt.subckt_name.empty()) {
+            pex_opt.subckt_name = in_path.stem().string();
+        }
+        PexResult pex_res;
+        try {
+            const auto pcb = read_kicad_pcb_file(pex_board_path);
+            pex_res = extract_pex(pcb, pex_opt);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+        if (!pex_res.ok) {
+            err << "error: " << pex_res.error << "\n";
+            return kExitError;
+        }
+        const std::string spice_text = format_pex_spice_subckt(pex_res);
+        const std::string manifest_json = format_pex_manifest_json(pex_res);
+        auto write_atomic_text = [&](const fs::path& dst, const std::string& content) -> bool {
+            std::error_code ec;
+            fs::path tmp;
+            std::FILE* f = nullptr;
+            for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+                tmp = dst;
+                tmp += ".kr-tmp-" + random_tag();
+                if (same_file(tmp, in_path)) continue;
+                f = open_exclusive(tmp);
+            }
+            if (!f) {
+                err << "error: cannot create a temporary file next to '" << dst.string() << "'\n";
+                return false;
+            }
+            bool ok_w = std::fwrite(content.data(), 1, content.size(), f) == content.size();
+            ok_w = (std::fclose(f) == 0) && ok_w;
+            if (!ok_w) {
+                err << "error: write failed for '" << tmp.string() << "'\n";
+                fs::remove(tmp, ec);
+                return false;
+            }
+            fs::rename(tmp, dst, ec);
+            if (ec) {
+                err << "error: cannot move '" << tmp.string() << "' to '" << dst.string() << "': " << ec.message()
+                    << "\n";
+                fs::remove(tmp, ec);
+                return false;
+            }
+            return true;
+        };
+        if (!write_atomic_text(spice_path, spice_text)) return kExitError;
+        if (!report.empty()) {
+            if (!write_atomic_text(fs::path(report), manifest_json)) return kExitError;
+            out << "extracted pex " << pex_res.subckt_name << ": nets=" << pex_res.nets.size()
+                << " ports=" << pex_res.ports.size() << " R=" << pex_res.resistors.size()
+                << " L=" << pex_res.inductors.size() << " C=" << pex_res.capacitors.size()
+                << " K=" << pex_res.mutual_inductances.size() << " (subckt written to " << extract_pex_file
+                << ", manifest written to " << report << ")\n";
+        } else {
+            out << manifest_json;
+        }
+        return kExitOk;
+    }
     if (native.active()) {
         if (!native_path_error.empty()) {
             err << "error: " << native_path_error << "\n";

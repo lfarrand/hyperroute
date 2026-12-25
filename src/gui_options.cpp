@@ -954,6 +954,34 @@ std::vector<GuiOptionSpec> build_catalog() {
             .hint("+3V3=3.3:0.05:0.5")
             .desc("Explicit target impedance input NET=VOLTAGE:RIPPLE:STEP (Z = V * ripple / step; relative comparison only, implies --pdn-impedance)."));
 
+    // -----------------------------------------------------------------------
+    // Post-Layout Parasitic Extraction (plan item 403)
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
+            .out_path()
+            .filter("SPICE Subcircuit (*.spice;*.cir)")
+            .hint("board_pex.spice")
+            .desc("Extract post-layout parasitic R, L and C networks from --pcb-in or --input (.kicad_pcb) to a SPICE .subckt file."));
+    add(SpecBuilder("pex_fmax_mhz", "--pex-fmax-mhz", "PEX Maximum Frequency", C::AuditsSignoff, "Post-Layout PEX", T::Double)
+            .unit("MHz")
+            .def_dbl(1000.0, 0.0, 1e6, true)
+            .desc("Maximum frequency in MHz for lambda/20 mesh partitioning and skin-effect resistance (default 1000)."));
+    add(SpecBuilder("pex_nets", "--pex-nets", "PEX Selected Nets", C::AuditsSignoff, "Post-Layout PEX", T::RepeatableList)
+            .hint("CLK*,USB_* or @nets.txt")
+            .desc("Restrict parasitic extraction to matching net names or globs (comma-separated, repeatable, or @FILE)."));
+    add(SpecBuilder("pex_reduce_r_ohm", "--pex-reduce-r-ohm", "PEX R-Shorting Threshold", C::AuditsSignoff, "Post-Layout PEX", T::Double)
+            .adv()
+            .unit("ohm")
+            .def_dbl(0.0, 0.0, 1e6)
+            .desc("Opt-in passive RC reduction: short internal series resistors below N ohm while conserving total C (0 = off)."));
+    add(SpecBuilder("pex_reduce_tau_ps", "--pex-reduce-tau-ps", "PEX Tau Collapse Threshold", C::AuditsSignoff, "Post-Layout PEX", T::Double)
+            .adv()
+            .unit("ps")
+            .def_dbl(0.0, 0.0, 1e9)
+            .desc("Opt-in passive RC reduction: collapse internal RC nodes with tau below N ps while conserving total C (0 = off)."));
+    add(SpecBuilder("pex_no_coupling", "--pex-no-coupling", "PEX Disable Mutual Coupling", C::AuditsSignoff, "Post-Layout PEX", T::BoolFlag)
+            .adv()
+            .desc("Omit mutual inductance (K) and mutual coupling capacitance (CC) during parasitic extraction."));
 
     return out;
 }
@@ -1566,6 +1594,15 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                !state.value("position_csv").str_val.empty() ||
                                !state.value("tool_access").str_val.empty();
     const bool dc_mode = !state.value("dc_cases").str_val.empty();
+    const bool pex_mode = !state.value("extract_pex").str_val.empty();
+    if (!pex_mode && (state.is_modified("pex_fmax_mhz") || !state.value("pex_nets").list_val.empty() ||
+                      state.is_modified("pex_reduce_r_ohm") || state.is_modified("pex_reduce_tau_ps") ||
+                      state.value("pex_no_coupling").bool_val)) {
+        add_err("extract_pex", "--pex-* options require --extract-pex");
+    }
+    if (pex_mode && pcb_in.empty() && input.empty()) {
+        add_err("pcb_in", "--extract-pex requires --pcb-in or --input (.kicad_pcb)");
+    }
     const bool place_active = state.value("place").str_val != "off" ||
                               !state.value("floorplan").str_val.empty() ||
                               !state.value("floorplan_svg").str_val.empty() ||
@@ -1587,11 +1624,11 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
 
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !match_mode && !save_plan_only) {
-        if ((audit_implied || dc_mode || place_active) && pcb_in.empty() && input.empty()) {
+        if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!audit_implied && !dc_mode && !place_active && !native_input_op) {
+        } else if (!audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");
             }

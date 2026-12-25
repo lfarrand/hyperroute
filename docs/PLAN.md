@@ -3141,7 +3141,7 @@ item's work can be done on a cloud machine.
 | 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | open |
 | 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | done 2026-12-25 |
 | 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | new package_3d module, live_view_3d, scene_export, cli, tests | 378, 401 | open |
-| 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | open |
+| 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | done 2026-12-25 |
 | 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | new spice_sim module, cli, audit_report, tools, tests | 400, 403 | open |
 | 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 206, 210, 404 | open |
 | 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | open |
@@ -3650,7 +3650,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
     <!-- 403 -->
-    - **403** Extract post-layout parasitic R, L and C networks to SPICE subcircuits (follows 312).
     <!-- 404 -->
     - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
     <!-- 405 -->
@@ -4065,7 +4064,6 @@ flowchart LR
   %% Lane: PEX, SPICE and signal integrity
   subgraph pex_spice_and_signal_integrity ["Lane: PEX, SPICE and signal integrity"]
     %% 403
-    i403["403 Extract post-layout parasitic R, L and C networks to SPICE subcircuits"]
     %% 404
     i404["404 Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets"]
     %% 405
@@ -4386,7 +4384,6 @@ flowchart LR
   %% 404 follows 400
   i400 --> i404
   %% 404 follows 403
-  i403 --> i404
   %% 405 follows 206
   i206 --> i405
   %% 405 follows 210
@@ -4398,7 +4395,6 @@ flowchart LR
   %% 406 follows 344
   %% 407 follows 343
   %% 407 follows 403
-  i403 --> i407
   %% 407 follows 404
   i404 --> i407
   %% 408 follows 312
@@ -4739,7 +4735,7 @@ item 27.
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327**, **329**, **330**, **331**, **333**, **334**, **338**, **339**, **340**, **341**, **342**, **344**, **351** | Check the readers and the results with independent tools and on one more platform. |
 | native large boards | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/diff_pair_router.cpp`, `src/native_plan.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `src/cli.cpp` | **353**, **354**, **355**, **356**, **357**, **358**, **359**, **360**, **361**, **362**, **363**, **364**, **365**, **366**, **367**, **368**, **369**, **370** | Route a large board from its native file, with all its rules, in one job. |
 | authoring and libraries | `src/kicad_pcb.cpp`, `src/outline_shapes.cpp`, `src/semantic_silkscreen.cpp`, `src/live_view_3d.cpp`, `src/scene_export.cpp`, `src/cli.cpp`, `tools/`, `tests/` | **400**, **401**, **402** | Programmatic schematic authoring, IPC-7351 footprint generation and parametric STEP/GLB 3D packages. |
-| PEX, SPICE and signal integrity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/commutation_loop.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_tuner.cpp`, `src/gpu_capability.cpp`, `src/cli.cpp`, `experiments/native_gpu/`, `tests/` | **403**, **404**, **405**, **406**, **407**, **408** | Post-layout PEX, CPU and cross-GPU Vulkan/CUDA SPICE, unified EMC pre-compliance, AC PDN plane resonance and first-class xSignals. |
+| PEX, SPICE and signal integrity | `src/pex_extract.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/commutation_loop.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_tuner.cpp`, `src/gpu_capability.cpp`, `src/cli.cpp`, `experiments/native_gpu/`, `tests/` | **403**, **404**, **405**, **406**, **407**, **408** | Post-layout PEX, CPU and cross-GPU Vulkan/CUDA SPICE, unified EMC pre-compliance, AC PDN plane resonance and first-class xSignals. |
 | local query and inspection | `src/cli.cpp`, `src/live_view.cpp`, `src/live_scene.cpp`, `src/gerber_reader.cpp`, `src/fab_profile_audit.cpp`, `src/fab_board_limits.cpp`, `src/assembly_variant.cpp`, `tools/kicad_noswig.py`, `tools/review_record.py`, `tools/review_record.schema.json`, `tools/visual_report.py`, `tools/fab_output_check.py`, `tests/` | **409**, **410**, **411**, **412**, **413**, **414** | Give local coding agents and reviewers exact design queries, claim checks, interface diffs, Gerber views, stable anchors, interactive visual diffs, and custom fab-limit checks. |
 
 
@@ -19625,7 +19621,7 @@ These nine open items come from Lee's 11-item capability audit and the [primary-
 
 ### 403. Extract post-layout parasitic R, L and C networks to SPICE subcircuits
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** Item 196 computes partial inductance for one switching loop and item 312 computes trace delay from the stackup, but HyperRoute cannot extract coupled multi-net resistance, inductance and capacitance networks from routed copper, vias and planes. Without post-layout parasitic extraction (PEX), SPICE simulation cannot verify real board signal integrity or power droop.
 

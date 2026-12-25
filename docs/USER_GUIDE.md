@@ -4996,3 +4996,53 @@ hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb \
 ```
 
 Both sync directions write a `schema_version = 1` JSON report listing `added_nets`, `removed_nets`, `renamed_nets`, `modified_nets`, `added_footprints`, `removed_footprints`, `modified_footprints`, `preserved_footprints`, `preserved_copper_items`, and `copper_nets_updated`.
+
+## Post-layout parasitic extraction (PEX) to SPICE subcircuits
+
+Use `--extract-pex FILE` to extract post-layout parasitic resistance (`R`),
+self and mutual partial inductance (`L` and `K`), and self and mutual
+capacitance (`C` and `CC`) from a native `.kicad_pcb` board into a deterministic
+SPICE `.subckt` file (plan item 403). The operation is read-only and does not
+change routed copper.
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --extract-pex board_pex.spice \
+  --pex-fmax-mhz 1000 --report board_pex.json
+```
+
+### Options
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--extract-pex FILE` | | Write the deterministic SPICE `.subckt` file to `FILE` (`.spice` or `.cir`). Write the JSON manifest to `--report FILE` or stdout. |
+| `--pex-fmax-mhz N` | `1000` | Set the maximum frequency in MHz for `<= lambda / 20` mesh partitioning and skin-effect AC resistance. |
+| `--pex-nets LIST` | all non-reference nets | Restrict extraction to matching net names or globs (comma-separated, repeatable, or `@FILE`). |
+| `--pex-reduce-r-ohm N` | `0` (off) | Enable opt-in passive RC reduction that shorts internal series resistors below `N` ohm while conserving total capacitance. |
+| `--pex-reduce-tau-ps N` | `0` (off) | Enable opt-in passive RC reduction that collapses internal RC nodes with time constant below `N` ps while conserving total capacitance. |
+| `--pex-no-coupling` | off | Omit mutual inductance (`K`) and mutual coupling capacitance (`CC`). |
+
+### Solvers and model assumptions
+
+- **Transmission lines (microstrip, stripline and coupled pairs):** HyperRoute
+  extracts per-unit-length Maxwell capacitance (`C`) and quasi-TEM inductance
+  (`L = mu0 * eps0 * C_air^-1`) with a 2D electrostatic Method of Moments (MoM)
+  solver using Chebyshev corner panels and exact analytical panel log-kernel
+  integration. Long tracks, arcs and pours are partitioned into sub-segments of
+  at most `lambda / 20` at `--pex-fmax-mhz`.
+- **Plated vias through plane antipads:** HyperRoute computes via-to-plane
+  capacitance with a direct 2D axisymmetric `(r, z)` finite-volume Laplace
+  solver over the physical barrel, capture pads and plane antipads, and computes
+  barrel self and mutual partial inductance with finite-length Grover formulas.
+- **Resistance:** Each segment and via barrel uses annealed copper conductivity
+  (`5.8e7 S/m`) and includes DC plus frequency-dependent skin-effect resistance
+  at `--pex-fmax-mhz`.
+- **SPICE ports and floating-node safety:** Every pad maps to an explicit
+  `RefDes.Pin` port on the `.subckt` header (wrapped with `+` continuations).
+  Disconnected copper islands that reach no port are pruned and counted in the
+  JSON manifest so `ngspice` loads the subcircuit with zero floating-node errors.
+- **Opt-in passive RC reduction:** Full unreduced extraction is the default.
+  When `--pex-reduce-r-ohm` or `--pex-reduce-tau-ps` is positive, HyperRoute
+  keeps all external ports and coupled inductors intact, collapses only
+  qualifying internal nodes, and conserves total ground and coupling capacitance.
+  The JSON manifest records `r_before`, `r_after`, `c_before`, `c_after`,
+  `cc_before`, `cc_after`, `total_c_before_pf`, and `total_c_after_pf`.
