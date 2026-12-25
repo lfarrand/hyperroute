@@ -684,5 +684,112 @@ class HistoricalSweep(unittest.TestCase):
         self.assertEqual(sum(r["score"]["unconnected"] for r in old.values()), 173)
 
 
+class BareBoardObstacles(unittest.TestCase):
+    def test_bare_board_summary_table_and_item227_comparison(self):
+        rep_a = {
+            "unrouted_details": [
+                {
+                    "net": "/SCL",
+                    "missing": 1,
+                    "explain": [
+                        {
+                            "pad": "U30-H9",
+                            "kind": "static",
+                            "x_mm": 10.0,
+                            "y_mm": -5.0,
+                            "scoped_core": {
+                                "status": "bare_board_no_path",
+                                "bare_board_proven": True,
+                                "bare_board_obstacles": [
+                                    {"class": "same_part_pad", "id": "U30-H8", "ref": "U30"},
+                                    {"class": "other_part_pad", "id": "C21-1", "ref": "C21"},
+                                ],
+                            },
+                        }
+                    ],
+                },
+                {
+                    "net": "+3V3",
+                    "missing": 1,
+                    "explain": [
+                        {
+                            "pad": "U30-F8",
+                            "kind": "static",
+                            "x_mm": 11.0,
+                            "y_mm": -6.0,
+                            "scoped_core": {
+                                "status": "bare_board_no_path",
+                                "bare_board_proven": True,
+                                "bare_board_obstacles": [
+                                    {"class": "keepout", "id": "ko#1"},
+                                ],
+                            },
+                        }
+                    ],
+                },
+            ]
+        }
+        rep_b = {"unrouted_details": []}
+        summ = gaps.bare_board_summary({"glasgow_revC": rep_a, "empty_board": rep_b})
+        self.assertEqual(summ["totals"]["proofs"], 2)
+        self.assertEqual(summ["totals"]["with_obstacles"], 2)
+        self.assertEqual(summ["totals"]["missing_obstacles"], 0)
+        self.assertEqual(summ["totals"]["by_class"]["same_part_pad"], 1)
+        self.assertEqual(summ["totals"]["by_class"]["other_part_pad"], 1)
+        self.assertEqual(summ["totals"]["by_class"]["keepout"], 1)
+        self.assertEqual(summ["totals"]["by_class"]["via_rule"], 0)
+        self.assertEqual(summ["totals"]["combinations"], {
+            "keepout": 1,
+            "other_part_pad+same_part_pad": 1,
+        })
+
+        md = gaps.bare_board_table(summ, nonzero_only=True)
+        self.assertIn("| glasgow_revC | 2 | 1 | 1 | 1 | 0 | 0 | 0 | 0 |", md)
+        self.assertNotIn("empty_board", md)
+        self.assertIn("| **total** | **2** | **1** | **1** | **1** | **0** | **0** | **0** | **0** |", md)
+
+        entries = gaps.bare_board_proofs_from_report("glasgow_revC", rep_a)
+        ledger = [
+            {
+                "board": "glasgow_revC",
+                "edge": "1",
+                "net": "/SCL",
+                "cause": "boxed-in",
+                "ends": "Pad H9 [/SCL] of U30 on F.Cu <-> Track [/SCL] on B.Cu, length 1.0 mm",
+                "result": "path",
+                "classes": "off-grid|narrow-track|small-via",
+            },
+            {
+                "board": "glasgow_revC",
+                "edge": "2",
+                "net": "+3V3",
+                "cause": "boxed-in",
+                "ends": "Pad F8 [+3V3] of U30 on F.Cu <-> Pad 1 [+3V3] of C23 on B.Cu",
+                "result": "not joined on designer board",
+                "classes": "",
+            },
+        ]
+        cmp = gaps.compare_bare_board_with_item227(entries, ledger)
+        self.assertEqual(cmp["total_proofs"], 2)
+        self.assertEqual(cmp["matched_proofs"], 2)
+        self.assertEqual(cmp["unmatched_proofs"], 0)
+        self.assertEqual(cmp["with_designer_path"], 1)
+        self.assertEqual(cmp["without_designer_path"], 1)
+        self.assertEqual(cmp["by_obstacle_class"]["same_part_pad"]["designer_classes"], {
+            "narrow-track": 1, "off-grid": 1, "small-via": 1,
+        })
+        self.assertEqual(cmp["by_obstacle_class"]["keepout"]["no_path_results"], {
+            "not joined on designer board": 1,
+        })
+
+        # Verify reconcile() propagates bare_board_proven and bare_board_proofs.
+        pads = {"u1": (("/SCL", "U30-H9"), False), "u2": (("+3V3", "U30-F8"), False)}
+        items = [edge("/SCL", "u1"), edge("+3V3", "u2")]
+        rec = gaps.reconcile(rep_a, items, pads, {}, 2, 2)
+        self.assertEqual(rec["bare_board_proofs"]["proofs"], 2)
+        self.assertTrue(rec["connections"][0]["bare_board_proven"])
+        self.assertEqual(len(rec["connections"][0]["bare_board_obstacles"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

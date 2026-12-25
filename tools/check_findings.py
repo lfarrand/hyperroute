@@ -16,6 +16,7 @@ GROUPS = "src/finding_groups.cpp"
 # These describe inputs, methods or objects outside the finding reports.
 # Check new *_kind_name functions by default, including those in new files.
 CLASSIFIERS = {
+    "bare_board_obstacle_class_name",
     "bottleneck_primitive_kind_name", "escape_region_kind_name", "fab_hole_class_name",
     "infer_confidence_kind_name",
     "infer_part_kind_name", "length_match_member_kind_name", "meander_candidate_kind_name",

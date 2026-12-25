@@ -2080,7 +2080,8 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
                     e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", board_window);
                     sanitize_unproven_stage_wording(e, false, false, true);
                 } else {
-                    e.scoped_core = make_bare_board_no_path_explanation(board_window);
+                    auto obs = explain_bare_board_obstacles(net, k, p.terms[k], tree);
+                    e.scoped_core = make_bare_board_no_path_explanation(board_window, std::move(obs));
                 }
             }
             out.push_back(std::move(e));

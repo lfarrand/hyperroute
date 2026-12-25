@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 273.
+- Done: 274.
 
-- Not done: 141.
+- Not done: 140.
 
 - In progress: 26.
 
-- Open: 115.
+- Open: 114.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 229 is `done 2026-12-25`. `--explain-unrouted` now names an inclusion-minimal set of blocking static objects or rules for each bare-board proof (`bare_board_obstacles` in `scoped_core`), with seven classes: `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` and `layer_limit`.
+`tools/gap_report.py` summarizes bare-board obstacle counts and compares them with item 227's designer-copper ledger.
+On the [29 benchmark boards](bench/sweeps/2026-12-25_item229-bare-board-obstacles/README.md) with KiCad `10.0.9` (PC in use, zero speed claims), all 29 boards match the default baselines (`6,729/7,523`, `0` new DRC, exact routing expansions), and all `261/261` bare-board proofs name their blockers (`250` `same_part_pad`, `18` `other_part_pad`, `0` in the other five classes; `261/261` matched in item 227, where `151` of `168` designer paths use a narrower track, smaller via or smaller clearance than the default rules). No route changes.
 
 **25 December 2026.** Item 238 is `done 2026-12-25`. `tools/other_routers.py`, `tools/benchmark_graph.py`,
 `.github/workflows/benchmark.yml`, and [OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) now include Topola
@@ -1588,7 +1592,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 228 -->
     - **228** Grow the window of each UNSAT core until a route exists (follows 82).
     <!-- 229 -->
-    - **229** Name the obstacle class behind each bare-board proof (follows 227).
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
     <!-- 231 -->

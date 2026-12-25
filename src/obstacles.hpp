@@ -44,7 +44,11 @@ struct StaticItem {
     double pad_floor = 0;  // local floor including static margin, zero when absent
     bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
     bool is_cutout = false; // true when Kind::Edge comes from Board::cutouts (never relaxed by edge-pad windows)
+    bool is_hole = false;   // true when Kind::Keepout represents an NPTH mounting/drilled hole
     int pad_index = -1;  // use the pin origin to identify a pad in clearance reports
+    int keepout_index = -1;        // index into Board::keepouts (-1 if not from a keepout)
+    int cutout_index = -1;         // index into Board::cutouts or inner boundary loop (-1 if none)
+    int pad_clearance_index = -1;  // index into Board::pad_clearances (-1 if none)
 };
 
 // Why a via cannot touch a pad of its own net.

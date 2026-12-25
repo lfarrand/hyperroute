@@ -32,6 +32,43 @@ struct ConflictSatResult;
 
 inline constexpr const char* kScopedExplainSchemaVersion = "unrouted_explain.v1";
 
+// Plan item 229: obstacle class for each static object or rule in a bare-board proof.
+enum class BareBoardObstacleClass {
+    SamePartPad,
+    OtherPartPad,
+    Keepout,
+    Hole,
+    BoardEdge,
+    ViaRule,
+    LayerLimit,
+};
+
+const char* bare_board_obstacle_class_name(BareBoardObstacleClass c);
+bool is_valid_bare_board_obstacle_class(const std::string& name);
+
+struct BareBoardObstacle {
+    // One of: "same_part_pad", "other_part_pad", "keepout", "hole",
+    // "board_edge", "via_rule", "layer_limit".
+    std::string obstacle_class;
+    // Canonical deterministic identifier for this object or rule.
+    std::string id;
+    // Component reference when the object belongs to a footprint (empty otherwise).
+    std::string ref;
+    // Owning net name when applicable (empty otherwise).
+    std::string net;
+    // Layer index (-1 for all layers or board-wide rules) and canonical name ("" if all).
+    int layer = -1;
+    std::string layer_name;
+    // Representative board position in micrometres when geometric (has_position == true).
+    double x_um = 0.0;
+    double y_um = 0.0;
+    bool has_position = false;
+    // Specific subtype or rule detail (e.g. "pad_hole", "cutout", "via_in_pad_rule", "power_layer").
+    std::string detail;
+
+    bool operator==(const BareBoardObstacle&) const = default;
+};
+
 struct WindowBoxUm {
     double x0_um = 0.0;
     double y0_um = 0.0;
@@ -94,6 +131,10 @@ struct ScopedUnroutedCore {
     // Contended cells, tracks, and vias with layer and um coordinates, sorted deterministically.
     std::vector<ContendedResource> contended;
 
+    // Plan item 229: minimal set of static objects or rules separating the two pad groups
+    // on the bare board (populated when bare_board_proven == true), sorted deterministically.
+    std::vector<BareBoardObstacle> bare_board_obstacles;
+
     bool operator==(const ScopedUnroutedCore&) const = default;
 };
 
@@ -108,7 +149,9 @@ struct WordingViolation {
 std::string format_scoped_core_statement(const ScopedUnroutedCore& core);
 
 // Build a bare-board proven "no path" explanation (ONLY for obstacle-only bare-board proofs).
-ScopedUnroutedCore make_bare_board_no_path_explanation(const WindowBoxUm& window = {});
+ScopedUnroutedCore make_bare_board_no_path_explanation(
+    const WindowBoxUm& window = {},
+    std::vector<BareBoardObstacle> obstacles = {});
 
 // Build a stated-reason explanation when no bounded-window minimal UNSAT core was computed.
 ScopedUnroutedCore make_scoped_no_core_explanation(

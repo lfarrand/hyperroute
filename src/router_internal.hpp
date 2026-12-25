@@ -3591,6 +3591,43 @@ private:
     void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e,
                       std::vector<ContendedResource>* grid_cells = nullptr);
 
+    // Plan item 229: cached board-level logical obstacle index for bare-board proof attribution
+    // (built lazily on the first bare-board proof; untouched during normal routing).
+    struct BareLogicalObstacle {
+        enum class Kind { Pad, Keepout, Hole, BoardEdge, ViaRule, LayerLimit };
+        Kind kind = Kind::Keepout;
+        std::string id;
+        std::string ref;
+        int net = -1;
+        int layer = -1;
+        Vec2 pos{0.0, 0.0};
+        bool has_pos = false;
+        std::string detail;
+        int pad_index = -1;
+    };
+    struct BareObstacleTable {
+        bool built = false;
+        std::vector<BareLogicalObstacle> objects;
+        std::vector<int> item_to_obj;
+        std::vector<uint8_t> boundary_holes;
+        std::vector<int> cutout_obj_ids;  // parallel to b_.cutouts, then inner boundary hole loops
+        int board_edge_obj = -1;
+        int no_via_padstack_obj = -1;
+        int vias_forbidden_obj = -1;
+        int via_in_pad_obj = -1;
+        int via_span_obj = -1;
+        int via_dru_obj = -1;
+        std::vector<int> power_layer_obj;
+        std::vector<int> net_layer_obj;
+        std::vector<int> dru_layer_obj;
+    };
+    BareObstacleTable bare_obs_table_;
+
+    void ensure_bare_obstacle_table();
+    std::vector<BareBoardObstacle> explain_bare_board_obstacles(int net, std::size_t pad_idx,
+                                                                const std::vector<int>& pad_terms,
+                                                                const std::vector<int>& tree);
+
     // Plan item 130: build a bounded-window minimal UNSAT core (or explicit stated reason)
     // for one open pad without modifying any routed copper or permanent NetState.
     void explain_scoped_window_core(int net, std::size_t pad_idx, const std::vector<int>& tree,

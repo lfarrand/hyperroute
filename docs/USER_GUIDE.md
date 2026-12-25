@@ -2246,6 +2246,14 @@ the `--report` JSON):
   other nets it would put in conflict.
 - **where**: the first conflicting point (else the pad), in mm, Y as in the DSN.
 - **lost**: the reason line above the pad falls under.
+- **bare_board_obstacles**: when `scoped_core.bare_board_proven` is `true`, the router names a minimal set of static objects or rules that separate the two pad groups on the bare board. Each entry gives `id`, `class`, `layer`, `layer_name` and `detail`, plus `ref`, `net`, `x_um` and `y_um` when applicable. If you remove the named objects or relax the named rules, the bare-board search finds a path. Each object gets one of seven classes:
+  - `same_part_pad`: another pad on the same part.
+  - `other_part_pad`: a pad on a different part or fixed copper.
+  - `keepout`: a keepout area, wire keepout, via keepout, mask keepout or copper graphic keepout.
+  - `hole`: a board cutout, pad hole, NPTH hole or fixed-via drill.
+  - `board_edge`: copper-to-edge clearance at the outer board outline.
+  - `via_rule`: a via rule such as no via padstack, `forbid_via_in_pad`, a via-span limit or a custom DRU via rule.
+  - `layer_limit`: a layer limit such as a net layer restriction, a no-track layer or a custom DRU layer rule.
 
 ```text
 /PC-A4 BUS1-58 at (101.600, -128.588) mm: blocked by other nets (14 conflicting vertices on a

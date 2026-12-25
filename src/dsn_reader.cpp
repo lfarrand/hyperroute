@@ -604,7 +604,7 @@ private:
         }
     }
 
-    void add_keepout(const ImageKeepout& ko, const Shape& s, int layer_override = -2) {
+    void add_keepout(const ImageKeepout& ko, const Shape& s, int layer_override = -2, bool is_hole = false) {
         auto layers = layer_override == -2 ? resolve_layers(ko.layer) : std::vector<int>{layer_override};
         if (layers.empty()) {
             loss(InputFact::Layers, ko.layer, "Unknown keepout layer");
@@ -613,7 +613,8 @@ private:
         }
         for (int l : layers) {
             const std::size_t idx = board_.keepouts.size();
-            board_.keepouts.push_back({ko.kind, l, s, ko.clearance, -1, ko.name, ko.via_clearance, ko.claimable});
+            board_.keepouts.push_back(
+                {ko.kind, l, s, ko.clearance, -1, ko.name, ko.via_clearance, ko.claimable, Keepout::Source::Other, is_hole});
             if (!ko.allowed_net.empty()) keepout_allowed_nets_.push_back({idx, ko.allowed_net});
         }
     }
@@ -858,9 +859,12 @@ private:
                     for (const auto& hole : ko.shape.holes) budget_.expand(1, hole.pts.size());
                     if (resolve_layers(ko.layer).empty()) loss(InputFact::Layers, ko.layer, "Unknown image keepout layer");
                     Shape s = xf.apply(ko.shape);
+                    const bool image_npth_hole = ko.kind == Keepout::Kind::All && ko.name.empty() &&
+                                                 ko.shape.kind == Shape::Kind::Circle && ko.shape.holes.empty() &&
+                                                 ko.layer == "signal";
                     for (int l : resolve_layers(ko.layer)) {
                         int ll = (back && l >= 0) ? nl - 1 - l : l;
-                        add_keepout(ko, s, ll);
+                        add_keepout(ko, s, ll, image_npth_hole && ll < 0);
                     }
                 }
             }
