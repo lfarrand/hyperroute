@@ -845,6 +845,65 @@ The gap is zero if two boxes touch or overlap. The report gives a null value if 
 It also gives a null value if a part is missing or there is no distinct pair.
 Check the placement result before you use the distances.
 
+### Write and edit the inferred floorplan
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --floorplan-out floorplan.json
+```
+
+This command writes the inferred blocks, keep-away rules, adjacency rules and any user part rules as a `schema_version = 1` JSON floorplan.
+Without `--place`, it stops before placement and moves no part.
+You can combine `--floorplan-out` with `--floorplan-svg`, `--report` or `--place`.
+HyperRoute never writes a position or a box from a movable part.
+If an active rule cannot stay in the floorplan file without loss (for example an active `--place-decoupling on` pin rule, a `--bypass-loops` reservation, or a shared reference in two blocks), HyperRoute names the rule and writes no file.
+
+Each block and rule has a `source` field. The placer does not use this field.
+
+| `source` | Meaning |
+|----------|---------|
+| `user` | Supplied by the user in `--floorplan`. |
+| `kicad_group` | Taken from a KiCad `(group ...)` in the board file. |
+| `sheet` | Taken from a named schematic sheet. |
+| `inferred` | Created by netlist clustering or automatic keep-away and adjacency rules. |
+
+To correct one block, open `floorplan.json` in a text editor and move the part reference from the old block's `refs` list to the target block's `refs` list.
+For example, to move `R6` from `digital_U3` to `analog_rf_U2`:
+
+```json
+{
+  "schema_version": 1,
+  "blocks": [
+    {
+      "name": "analog_rf_U2",
+      "domain": "analog_rf",
+      "source": "inferred",
+      "refs": ["R3", "R4", "R6", "U2"],
+      "cohesion_weight": 3.2
+    },
+    {
+      "name": "digital_U3",
+      "domain": "digital",
+      "source": "inferred",
+      "refs": ["R5", "U3"],
+      "cohesion_weight": 1.5
+    }
+  ],
+  "keep_away": [],
+  "adjacency": [],
+  "part_rules": []
+}
+```
+
+Then pass the edited file back to placement and check the result:
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --floorplan floorplan.json --place all --place-only --pcb-out placed.kicad_pcb
+hyperroute --pcb-in placed.kicad_pcb --check-floorplan floorplan.json
+```
+
+HyperRoute does not infer a second block for any part that already belongs to a block in the file.
+Without edits, placement from the written file matches placement from the inferred rules, and writing the file again gives the same bytes.
+
 ### Set the gap between the parts
 
 `--place-gap-um N` sets the minimum gap between two courtyards on one side of the board.

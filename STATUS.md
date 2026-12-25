@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 258.
+- Done: 259.
 
-- Not done: 156.
+- Not done: 155.
 
 - In progress: 26.
 
-- Open: 130.
+- Open: 129.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 347 is `done 2026-12-25`. `--floorplan-out FILE` writes the inferred blocks, keep-away rules, adjacency rules and user part rules as an editable `schema_version = 1` JSON floorplan.
+Each block and rule carries a `source` (`user`, `kicad_group`, `sheet` or `inferred`), which the placer ignores, and no position or box comes from a movable part.
+If an active rule cannot stay in the file without loss, HyperRoute names the rule and writes no file.
+On all eight KiCad 10.0.9 demo boards, write -> read -> write gives identical bytes, placement from the file matches placement from the inferred rules byte for byte, and `--check-floorplan` exits 0.
+Default placement and routing did not change.
 
 **25 December 2026.** Item 325 is `done 2026-12-25`. `src/zone_fill_check.cpp` checks saved KiCad zone fills with exact 64-bit integer geometry before `--dc-cases` solves, refuses old fills that touch or overlap copper of another net, warns on unfilled zone layers and adds them to "no copper path" failures, and records `zone_fill_check` and its limitations in JSON. The same check runs in `--audit-board` (including `V_min` sign-off), `--inspect-diff-pair`, and `--inspect-channel`. Both `ecc83-pp` and `StickHub` pass all four states, and all 29 benchmark boards give zero false refusals after a KiCad 10.0.9 refill (`video` median 25.563 ms, PC in use, screen only; see [the record](bench/sweeps/2026-12-25_item325-zone-fill-check/README.md)).
 
@@ -1772,7 +1778,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 345 -->
     - **345** Check part heights against height limits (follows 264).
     <!-- 347 -->
-    - **347** Write the inferred blocks as a floorplan file that a user can edit (follows 346).
     <!-- 348 -->
     - **348** Use KiCad placement rule areas as block regions (follows 346).
     <!-- 350 -->

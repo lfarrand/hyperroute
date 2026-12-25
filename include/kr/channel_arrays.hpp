@@ -83,6 +83,7 @@ struct FloorplanChannelArray {
     int min_channels = 2;       // Minimum repeated slices required for discovery
     std::vector<ChannelArrayMemberRole> roles;
     std::vector<ChannelArraySlice> slices;
+    std::string source;  // Optional provenance: "user", "kicad_group", "sheet", or "inferred". Ignored by the placer.
 };
 
 struct ChannelArrayDiscoverOptions {

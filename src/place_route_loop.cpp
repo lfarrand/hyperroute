@@ -346,13 +346,27 @@ InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp, const Placem
 }
 
 // Merge discovered soft functional-region rules into a copy of the caller's FloorplanSpec
-// without modifying or conflicting with user blocks or hard fences.
+// without modifying or conflicting with user blocks or hard fences, and without inferring a
+// second block for any part already covered by a block in `user_fp` (plan item 347).
 FloorplanSpec merge_region_rules_into_floorplan(
     const FloorplanSpec& user_fp,
-    const RegionInferReport& region_report) {
+    const RegionInferReport& region_report,
+    const PlacementBoard* placement = nullptr) {
     FloorplanSpec merged = user_fp;
     std::set<std::string> existing_block_names;
-    for (const auto& b : merged.blocks) existing_block_names.insert(b.name);
+    std::set<std::string> covered_refs;
+    for (const auto& b : merged.blocks) {
+        existing_block_names.insert(b.name);
+        for (const auto& r : b.refs) covered_refs.insert(r);
+        if (placement != nullptr) {
+            for (const auto& part : placement->parts) {
+                if (!part.reference.empty() &&
+                    floorplan_block_selects(b, part.reference, part.sheetname, part.group_names)) {
+                    covered_refs.insert(part.reference);
+                }
+            }
+        }
+    }
 
     std::map<std::string, std::string> region_to_block;
     for (const auto& reg : region_report.regions) {
@@ -362,11 +376,17 @@ FloorplanSpec merge_region_rules_into_floorplan(
             region_to_block[reg.name] = bname;
             continue;
         }
+        std::vector<std::string> uncovered;
+        uncovered.reserve(reg.member_refs.size());
+        for (const auto& r : reg.member_refs) {
+            if (!covered_refs.count(r)) uncovered.push_back(r);
+        }
+        if (uncovered.size() < 2) continue;
         FloorplanBlock blk;
         blk.name = "__kr_reg_" + reg.name;
         while (existing_block_names.count(blk.name)) blk.name += "_";
         blk.domain = reg.domain_label.empty() ? region_kind_name(reg.kind) : reg.domain_label;
-        blk.refs = reg.member_refs;
+        blk.refs = std::move(uncovered);
         blk.cohesion_weight = 1.0;
         for (const auto& coh : region_report.placement_rules.region_cohesion) {
             if (coh.region_name == reg.name) {
@@ -2438,7 +2458,8 @@ struct PreparedPlacement {
 
 PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& placement,
                                     const PlaceRouteLoopOptions& options,
-                                    PlaceRouteLoopAssumptions& assumptions, bool draw) {
+                                    PlaceRouteLoopAssumptions& assumptions, bool draw,
+                                    bool need_regions = false) {
     // 2. Circuit current & power inference (Item 44) + PartDataCache (Item 43).
     PreparedPlacement data;
     auto& infer_report = data.currents;
@@ -2465,7 +2486,7 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
     // 3. Functional region inference (Item 47) when placement is active.
     // The decoupling rule needs only the capacitors and the supply pins of the report.
     if ((options.enable_region_inference || options.place_decoupling) &&
-        (draw || options.placement_mode != PlacementMode::Off)) {
+        (draw || need_regions || options.placement_mode != PlacementMode::Off)) {
         InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
         ib.floorplan = to_infer_floorplan_hint(options.floorplan, placement);
         // Enrich InferBoard with resolved part powers and net currents.
@@ -2541,7 +2562,308 @@ void add_layout_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& opti
     }
 }
 
+const char* floorplan_source_from_region(RegionSource source) {
+    switch (source) {
+        case RegionSource::Floorplan: return "user";
+        case RegionSource::KiCadGroup: return "kicad_group";
+        case RegionSource::Sheet: return "sheet";
+        case RegionSource::NetlistCluster: return "inferred";
+    }
+    return "inferred";
+}
+
+void sort_unique_strings(std::vector<std::string>& items) {
+    std::sort(items.begin(), items.end());
+    items.erase(std::unique(items.begin(), items.end()), items.end());
+}
+
+std::string unique_clear_block_name(const std::string& base, const std::set<std::string>& used) {
+    const std::string seed = base.empty() ? "block" : base;
+    if (!used.count(seed)) return seed;
+    for (int k = 2;; ++k) {
+        std::string cand = seed + "_" + std::to_string(k);
+        if (!used.count(cand)) return cand;
+    }
+}
+
+// Build a canonical, editable schema_version = 1 floorplan from user input + inferred regions
+// (plan item 347). Never writes a position or box derived from a movable part (plan item 46).
+// Refuses to emit a file if any active rule cannot be held without loss (Kill criterion).
+FloorplanExportResult build_editable_floorplan(
+    const PlacementBoard& placement,
+    const KiCadPcb& pcb,
+    const PlaceRouteLoopOptions& options,
+    const RegionInferReport* regions,
+    const DecouplingFacts& decoupling,
+    const ResolvedBoardDesignRules& br) {
+    FloorplanExportResult res;
+    if (!options.enable_region_inference || regions == nullptr) {
+        res.unrepresentable_rules.push_back("uniform net weights (--place-weights uniform)");
+        res.error = "cannot export inferred floorplan: region inference is disabled (--place-weights uniform)";
+        return res;
+    }
+    if (!options.floorplan.empty()) {
+        std::string in_err;
+        if (!validate_floorplan(options.floorplan, &in_err)) {
+            res.error = "invalid input floorplan: " + in_err;
+            return res;
+        }
+    }
+    res.regions = *regions;
+
+    // Kill criterion: refuse if active soft decoupling pin rules or bypass-loop reservations
+    // cannot be held in floorplan schema_version = 1 without loss.
+    if (options.place_decoupling) {
+        const KiCadDesignRules* rules_ptr = options.design_rules ? &(*options.design_rules) : nullptr;
+        const PlacerBoard pb = build_placer_board_from_placement(placement, pcb, rules_ptr, regions);
+        const double escape_um = br.default_via_dia_um + 2.0 * br.default_clearance_um;
+        const DecouplingPlan dplan =
+            assign_decoupling_capacitors(pb, decoupling, options.floorplan, options.decoupling_loops, escape_um);
+        for (const DecouplingRule& dr : dplan.rules) {
+            if (dr.weight > 0.0) {
+                res.unrepresentable_rules.push_back(
+                    "decoupling_rule:" + dr.cap_ref + "->" + dr.ic_ref + "." + dr.pin);
+            }
+        }
+    }
+    for (const DecouplingLoopSpec& loop : options.decoupling_loops) {
+        if (loop.reserve_before_routing) {
+            res.unrepresentable_rules.push_back("bypass_loop:" + loop.name);
+        }
+    }
+
+    // Collect valid non-empty part references on the board.
+    std::set<std::string> valid_refs;
+    for (const PlacementPart& part : placement.parts) {
+        if (!part.reference.empty()) valid_refs.insert(part.reference);
+    }
+
+    // Kill criterion: if two footprints share one reference string and region inference placed
+    // them into two distinct regions, FloorplanBlock::refs cannot represent that split without loss.
+    std::map<std::string, std::string> inferred_ref_owner;
+    for (const DiscoveredRegion& reg : regions->regions) {
+        std::set<std::string> reg_unique;
+        for (const std::string& r : reg.member_refs) {
+            if (valid_refs.count(r)) reg_unique.insert(r);
+        }
+        for (const std::string& r : reg_unique) {
+            const auto [it, inserted] = inferred_ref_owner.emplace(r, reg.name);
+            if (!inserted && it->second != reg.name) {
+                res.unrepresentable_rules.push_back(
+                    "shared_reference:" + r + " (" + it->second + ", " + reg.name + ")");
+            }
+        }
+    }
+
+    if (!res.unrepresentable_rules.empty()) {
+        std::ostringstream msg;
+        msg << "cannot export floorplan without loss; unrepresentable rule(s): ";
+        for (std::size_t i = 0; i < res.unrepresentable_rules.size(); ++i) {
+            if (i > 0) msg << ", ";
+            msg << res.unrepresentable_rules[i];
+        }
+        res.error = msg.str();
+        return res;
+    }
+
+    FloorplanSpec out;
+    out.schema_version = kPlacerFloorplanSchemaVersion;
+
+    std::set<std::string> existing_block_names;
+    std::set<std::string> covered_refs;
+    for (FloorplanBlock blk : options.floorplan.blocks) {
+        if (blk.source.empty()) blk.source = "user";
+        sort_unique_strings(blk.refs);
+        sort_unique_strings(blk.ref_globs);
+        sort_unique_strings(blk.sheet_names);
+        sort_unique_strings(blk.group_names);
+        existing_block_names.insert(blk.name);
+        for (const auto& r : blk.refs) covered_refs.insert(r);
+        for (const PlacementPart& part : placement.parts) {
+            if (!part.reference.empty() &&
+                floorplan_block_selects(blk, part.reference, part.sheetname, part.group_names)) {
+                covered_refs.insert(part.reference);
+            }
+        }
+        out.blocks.push_back(std::move(blk));
+    }
+
+    std::map<std::string, std::string> region_to_block;
+    for (const DiscoveredRegion& reg : regions->regions) {
+        if (existing_block_names.count(reg.name)) {
+            if (reg.member_refs.size() >= 2) region_to_block[reg.name] = reg.name;
+            continue;
+        }
+        std::vector<std::string> real_refs;
+        for (const std::string& r : reg.member_refs) {
+            if (valid_refs.count(r) && !covered_refs.count(r)) real_refs.push_back(r);
+        }
+        sort_unique_strings(real_refs);
+        if (real_refs.empty()) continue;
+
+        FloorplanBlock blk;
+        blk.name = unique_clear_block_name(reg.name, existing_block_names);
+        blk.domain = reg.domain_label.empty() ? region_kind_name(reg.kind) : reg.domain_label;
+        blk.source = floorplan_source_from_region(reg.source);
+        blk.refs = std::move(real_refs);
+        blk.cohesion_weight = 1.0;
+        for (const RegionCohesionRule& coh : regions->placement_rules.region_cohesion) {
+            if (coh.region_name == reg.name) {
+                blk.cohesion_weight = std::max(0.1, coh.cohesion_weight);
+                break;
+            }
+        }
+        blk.region_weight = 1.0;
+        blk.preferred_side = PlacerSidePreference::Any;
+        // Item 46: never populate target_box_um or hard_fence_um from movable parts.
+        existing_block_names.insert(blk.name);
+        if (reg.member_refs.size() >= 2) region_to_block[reg.name] = blk.name;
+        out.blocks.push_back(std::move(blk));
+    }
+
+    // Keep-away rules: preserve user rules, then append inferred rules matching merge_region_rules_into_floorplan.
+    std::set<std::pair<std::string, std::string>> existing_ka;
+    for (FloorplanKeepAway ka : options.floorplan.keep_away) {
+        if (ka.source.empty()) ka.source = "user";
+        const auto key = (ka.block_a < ka.block_b) ? std::make_pair(ka.block_a, ka.block_b)
+                                                   : std::make_pair(ka.block_b, ka.block_a);
+        existing_ka.insert(key);
+        out.keep_away.push_back(std::move(ka));
+    }
+    for (const RegionKeepAwayRule& ka : regions->placement_rules.keep_away) {
+        if (ka.from_floorplan || ka.min_separation_mm <= 0.0) continue;
+        const auto ita = region_to_block.find(ka.region_a);
+        const auto itb = region_to_block.find(ka.region_b);
+        if (ita == region_to_block.end() || itb == region_to_block.end()) continue;
+        if (ita->second == itb->second) continue;
+        const auto key = (ita->second < itb->second) ? std::make_pair(ita->second, itb->second)
+                                                     : std::make_pair(itb->second, ita->second);
+        if (!existing_ka.insert(key).second) continue;
+        FloorplanKeepAway fka;
+        fka.block_a = key.first;
+        fka.block_b = key.second;
+        fka.min_distance_um = ka.min_separation_mm * 1000.0;
+        fka.weight = std::max(0.5, ka.penalty_weight);
+        fka.hard = false;
+        fka.source = "inferred";
+        out.keep_away.push_back(std::move(fka));
+    }
+
+    // Adjacency rules: preserve user rules, then append inferred rules matching merge_region_rules_into_floorplan.
+    std::set<std::pair<std::string, std::string>> existing_adj;
+    for (FloorplanAdjacency adj : options.floorplan.adjacency) {
+        if (adj.source.empty()) adj.source = "user";
+        const auto key = (adj.block_a < adj.block_b) ? std::make_pair(adj.block_a, adj.block_b)
+                                                     : std::make_pair(adj.block_b, adj.block_a);
+        existing_adj.insert(key);
+        out.adjacency.push_back(std::move(adj));
+    }
+    for (const RegionAdjacencyRule& adj : regions->placement_rules.adjacency) {
+        if (adj.from_floorplan || adj.weight <= 0.0) continue;
+        const auto ita = region_to_block.find(adj.region_a);
+        const auto itb = region_to_block.find(adj.region_b);
+        if (ita == region_to_block.end() || itb == region_to_block.end()) continue;
+        if (ita->second == itb->second) continue;
+        const auto key = (ita->second < itb->second) ? std::make_pair(ita->second, itb->second)
+                                                     : std::make_pair(itb->second, ita->second);
+        if (!existing_adj.insert(key).second) continue;
+        FloorplanAdjacency fadj;
+        fadj.block_a = key.first;
+        fadj.block_b = key.second;
+        fadj.weight = adj.weight;
+        fadj.max_distance_um = 0.0;
+        fadj.source = "inferred";
+        out.adjacency.push_back(std::move(fadj));
+    }
+
+    // Preserve user part_rules, connectors, channel_arrays, and intent without loss.
+    for (FloorplanPartRule pr : options.floorplan.part_rules) {
+        if (pr.source.empty()) pr.source = "user";
+        out.part_rules.push_back(std::move(pr));
+    }
+    for (FloorplanConnector c : options.floorplan.connectors) {
+        if (c.source.empty()) c.source = "user";
+        out.connectors.push_back(std::move(c));
+    }
+    for (FloorplanChannelArray ca : options.floorplan.channel_arrays) {
+        if (ca.source.empty()) ca.source = "user";
+        out.channel_arrays.push_back(std::move(ca));
+    }
+    out.intent = options.floorplan.intent;
+
+    // Canonical sorting so input part/net/JSON order changes nothing and write->read->write is byte-identical.
+    std::sort(out.blocks.begin(), out.blocks.end(),
+              [](const FloorplanBlock& a, const FloorplanBlock& b) { return a.name < b.name; });
+    std::sort(out.keep_away.begin(), out.keep_away.end(),
+              [](const FloorplanKeepAway& a, const FloorplanKeepAway& b) {
+                  return std::tie(a.block_a, a.block_b, a.min_distance_um, a.weight, a.hard, a.source) <
+                         std::tie(b.block_a, b.block_b, b.min_distance_um, b.weight, b.hard, b.source);
+              });
+    std::sort(out.adjacency.begin(), out.adjacency.end(),
+              [](const FloorplanAdjacency& a, const FloorplanAdjacency& b) {
+                  return std::tie(a.block_a, a.block_b, a.weight, a.max_distance_um, a.source) <
+                         std::tie(b.block_a, b.block_b, b.weight, b.max_distance_um, b.source);
+              });
+    std::sort(out.part_rules.begin(), out.part_rules.end(),
+              [](const FloorplanPartRule& a, const FloorplanPartRule& b) {
+                  const bool afp = a.fixed_point_um.has_value();
+                  const bool bfp = b.fixed_point_um.has_value();
+                  const double ax = afp ? a.fixed_point_um->x : 0.0;
+                  const double ay = afp ? a.fixed_point_um->y : 0.0;
+                  const double bx = bfp ? b.fixed_point_um->x : 0.0;
+                  const double by = bfp ? b.fixed_point_um->y : 0.0;
+                  return std::tie(a.ref, a.board_edge, a.attach_to_part, a.attach_to_pin, a.max_distance_mm,
+                                  a.edge_margin_mm, afp, ax, ay, a.source_page, a.source) <
+                         std::tie(b.ref, b.board_edge, b.attach_to_part, b.attach_to_pin, b.max_distance_mm,
+                                  b.edge_margin_mm, bfp, bx, by, b.source_page, b.source);
+              });
+    std::sort(out.connectors.begin(), out.connectors.end(),
+              [](const FloorplanConnector& a, const FloorplanConnector& b) {
+                  return std::tie(a.ref, a.edge, a.angle_deg, a.source) <
+                         std::tie(b.ref, b.edge, b.angle_deg, b.source);
+              });
+    std::sort(out.channel_arrays.begin(), out.channel_arrays.end(),
+              [](const FloorplanChannelArray& a, const FloorplanChannelArray& b) { return a.name < b.name; });
+    std::sort(out.intent.hot_loops.begin(), out.intent.hot_loops.end(),
+              [](const HotLoopIntent& a, const HotLoopIntent& b) { return a.name < b.name; });
+    std::sort(out.intent.chains.begin(), out.intent.chains.end(),
+              [](const ChainIntent& a, const ChainIntent& b) { return a.name < b.name; });
+    std::sort(out.intent.crystal_min_edge_mm.begin(), out.intent.crystal_min_edge_mm.end());
+    std::sort(out.intent.radio_max_edge_mm.begin(), out.intent.radio_max_edge_mm.end());
+    std::sort(out.intent.blocks.begin(), out.intent.blocks.end(),
+              [](const BlockIntent& a, const BlockIntent& b) { return a.name < b.name; });
+
+    std::string err;
+    if (!validate_floorplan(out, &err)) {
+        res.error = "exported floorplan failed validation: " + err;
+        return res;
+    }
+    std::string json = format_floorplan_json(out);
+    FloorplanSpec reparsed;
+    if (!parse_floorplan_json(json, reparsed, &err)) {
+        res.error = "exported floorplan failed round-trip parse: " + err;
+        return res;
+    }
+
+    res.ok = true;
+    res.floorplan = std::move(out);
+    res.json = std::move(json);
+    return res;
+}
+
 }  // namespace
+
+FloorplanExportResult export_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
+    const PlacementBoard placement = extract_placement_board(pcb);
+    const KiCadDesignRules* rules_ptr = options.design_rules ? &(*options.design_rules) : nullptr;
+    const ResolvedBoardDesignRules br = resolve_board_design_rules(
+        rules_ptr, options.default_width_um, options.default_clearance_um,
+        options.default_via_diameter_um, options.default_via_drill_um);
+    PlaceRouteLoopAssumptions assumptions;
+    auto data = prepare_placement(pcb, placement, options, assumptions, false, true);
+    return build_editable_floorplan(
+        placement, pcb, options, data.regions ? &(*data.regions) : nullptr, data.decoupling, br);
+}
 
 FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
     if (!options.enable_region_inference) throw std::invalid_argument("Preview requires region inference");
@@ -2570,14 +2892,24 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     PlaceRouteLoopAssumptions assumptions;
     auto data = prepare_placement(
         pcb, initial_placement, options, assumptions,
-        options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off);
+        options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off,
+        options.capture_floorplan_export);
     res.floorplan_svg = std::move(data.svg);
+    if (options.capture_floorplan_export) {
+        res.floorplan_export = build_editable_floorplan(
+            initial_placement, pcb, options, data.regions ? &(*data.regions) : nullptr, data.decoupling, br);
+        if (!res.floorplan_export->ok) {
+            res.invalid_input = true;
+            res.error = res.floorplan_export->error;
+            return res;
+        }
+    }
 
     FloorplanSpec base_floorplan = options.floorplan;
     if (data.regions) {
         res.region_count = static_cast<int>(data.regions->regions.size());
         res.region_other_parts = data.regions->other_parts;
-        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *data.regions);
+        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *data.regions, &initial_placement);
     }
 
     PlacerBoard initial_placer_board = build_placer_board_from_placement(
@@ -2760,9 +3092,20 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     res.assumptions.via_plating_um = options.thermal_materials.via_plating_um;
 
     auto data = prepare_placement(pcb, initial_placement, options, res.assumptions,
-                                  options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off);
+                                  options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off,
+                                  options.capture_floorplan_export);
     res.floorplan_svg = std::move(data.svg);
     res.input_signals = std::move(data.signals);
+    if (options.capture_floorplan_export) {
+        res.floorplan_export = build_editable_floorplan(
+            initial_placement, pcb, options, data.regions ? &(*data.regions) : nullptr, data.decoupling, br);
+        if (!res.floorplan_export->ok) {
+            res.verdict = LoopVerdict::InvalidInput;
+            res.recommended_exit_code = 2;
+            res.error = res.floorplan_export->error;
+            return res;
+        }
+    }
     const auto& infer_report = data.currents;
     const auto& effective_currents = data.net_specs;
     const auto& base_part_specs = data.part_specs;
@@ -2771,7 +3114,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     if (region_report) {
         res.region_count = static_cast<int>(region_report->regions.size());
         res.region_other_parts = region_report->other_parts;
-        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *region_report);
+        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *region_report, &initial_placement);
     }
 
     // Validate caller floorplan feasibility up front when placement is active.

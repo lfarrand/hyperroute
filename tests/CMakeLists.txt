@@ -129,6 +129,7 @@ add_executable(kr_tests
   test_layout_copper.cpp
   test_placement_intent.cpp
   test_floorplan_check.cpp
+  test_floorplan_export.cpp
   test_tool_access_audit.cpp
   test_open_pin_audit.cpp
   test_finding_order.cpp

@@ -3085,7 +3085,7 @@ item's work can be done on a cloud machine.
 | 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | open |
 | 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
 | 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | done 2026-12-23 |
-| 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | open |
+| 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | done 2026-12-25 |
 | 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | open |
 | 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | done 2026-12-25 |
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
@@ -3593,7 +3593,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 345 -->
     - **345** Check part heights against height limits (follows 264).
     <!-- 347 -->
-    - **347** Write the inferred blocks as a floorplan file that a user can edit (follows 346).
     <!-- 348 -->
     - **348** Use KiCad placement rule areas as block regions (follows 346).
     <!-- 350 -->
@@ -4038,7 +4037,6 @@ flowchart LR
     i345["345 Check part heights against height limits"]
     %% 346
     %% 347
-    i347["347 Write the inferred blocks as a floorplan file that a user can edit"]
     %% 348
     i348["348 Use KiCad placement rule areas as block regions"]
     %% 349
@@ -18053,7 +18051,7 @@ Do this item before item 302. If item 302 adds the check first, keep only `--che
 
 ### 347. Write the inferred blocks as a floorplan file that a user can edit
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** One designer advises a placement diagram before the layout starts. HyperRoute infers most of such a diagram, but it writes it in a report that it cannot read back.
 The inferred blocks agree with the labels on 74.2% of the parts, so a user must often correct one. Today this needs a full floorplan file written by hand.
@@ -18069,6 +18067,11 @@ The inferred blocks agree with the labels on 74.2% of the parts, so a user must 
 **Done when.** The round trip passes on the eight demo boards, and the user guide shows how to correct one block.
 
 **Kill criterion.** If the format cannot hold a rule without loss, name the rule and write no file. Never write a file that gives a different placement without a message.
+
+**Result (2026-12-25).** Added `--floorplan-out FILE`, `format_floorplan_json()`, `export_floorplan()` and the optional `source` field (`user`, `kicad_group`, `sheet`, `inferred`), which the placer ignores.
+No position or box comes from a movable part. Active rules that `schema_version = 1` cannot hold without loss (active `--place-decoupling on` pin rules, `--bypass-loops` reservations, or a shared reference split across two blocks) name the rule and write no file.
+On all eight KiCad 10.0.9 demo boards, write -> read -> write gives identical bytes, placement from the file matches placement from the inferred rules byte for byte, and `--check-floorplan` exits `0`.
+Default placement and routing did not change. The [user guide](USER_GUIDE.md#write-and-edit-the-inferred-floorplan) shows how to correct one block.
 
 ### 348. Use KiCad placement rule areas as block regions
 
