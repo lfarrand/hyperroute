@@ -3950,14 +3950,24 @@ The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs tw
 
 Read `antipad_sliver_audit` in the audit JSON or **Plane Antipad Slots & Same-Net Etching Slivers** in the HTML report. Each finding gives exact coordinates in mm, slot or gap dimensions in mm and um, the copper layer, and the crossed net names. These findings do not change routed copper or exit codes.
 
-## Switching commutation-loop geometry and partial inductance
+## Switching commutation-loop geometry
 
-The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a read-only two-stage switching commutation-loop audit on native `.kicad_pcb` files. Pass `--commutation-loops FILE` with a UTF-8 JSON array or `{"loops": [...]}` object to audit declared loops alongside topology-inferred buck, boost, and half-bridge loops.
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a read-only switching commutation-loop geometry audit on native `.kicad_pcb` files.
+Pass `--commutation-loops FILE` with a UTF-8 JSON array or `{"loops": [...]}` object to audit declared loops alongside topology-inferred buck, boost, and half-bridge loops.
 
-- **Stage 1 (exact copper geometry):** traces the minimum-impedance closed AC current path across routed tracks, routed arcs, refilled pours, vias, and the nearest continuous return plane (`KiCadStackup::dielectrics_between`). Reports planar loop area (`mm²`), vertical loop flux area (`length_mm * h_mm`), via transitions in the pulsed forward and return paths, and return-plane slot crossings linked to item 191 antipad slots and plane voids.
-- **Stage 2 (closed-form partial inductance):** calculates PCB partial inductance (`l_pcb_nh`) separately from unmodeled component package inductance (`l_pkg_nh`) with Grover/Neumann coplanar strip-loop equations, Hammerstad-Jensen microstrip image-return equations with fringing, and via-pair loop equations with stated validity bounds.
+- **Copper geometry and loop area:** the audit traces the minimum-impedance closed AC current path across routed tracks, routed arcs, refilled pours, vias, and the nearest continuous return plane (`KiCadStackup::dielectrics_between`). It reports planar loop area (`mm²`), vertical loop flux area (`length_mm * h_mm`), copper path lengths, via transitions in the pulsed forward and return paths, and return-plane slot crossings linked to item 191 antipad slots and plane voids.
+- **No inductance figure (plan item 307):** HyperRoute does not report partial inductance or overshoot voltage in this audit. Calibration of the item 196 closed-form estimate against **PyPEEC 5.8.0** (Mozilla Public License Version 2.0, `100 MHz`, cross-checked with FastHenry 3.0.1) on six loop fixtures (`bench/sweeps/2026-12-25_item307-partial-inductance/README.md`) exceeded the 30% kill limit:
 
-Under plan decision 39, every electromagnetic value has the status `unvalidated_closed_form_estimate` and compares layouts under identical assumptions only. When `di_dt_a_per_ns` or `l_pkg_nh` is absent, the audit outputs `overshoot_status = "unassessed_missing_edge_rate_or_pkg_inductance"`, `v_overshoot_estimate_v = null`, and `ringing_signoff_verdict = "refused"`. Even when both values are present, the audit emits no hardware pass or fail verdict. These findings do not change routed copper or exit codes.
+| Fixture | `h` (mm) | Planar area (mm²) | Item 196 (nH) | PyPEEC full loop (nH) | Error vs full | PyPEEC pure PCB (nH) | Error vs pure PCB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `loop_small_4l` | 0.210 | 18.0 | 0.9031 | 1.5577 | −42.03% | 0.7454 | +21.15% |
+| `loop_medium_4l` | 0.210 | 84.0 | 2.3454 | 3.3027 | −28.99% | 2.4333 | −3.61% |
+| `loop_large_4l` | 0.210 | 220.0 | 3.9702 | 5.3161 | −25.32% | 4.4450 | −10.68% |
+| `loop_small_2l` | 1.540 | 18.0 | 4.4809 | 4.3374 | +3.31% | 2.8301 | +58.33% |
+| `loop_medium_2l` | 1.540 | 84.0 | 10.0613 | 9.6286 | +4.49% | 7.7277 | +30.20% |
+| `loop_large_2l` | 1.540 | 220.0 | 16.2656 | 16.1436 | +0.76% | 14.1936 | +14.60% |
+
+Because the error exceeds 30% under both references, the audit reports loop geometry and area only. Use an external field solver if you need loop inductance or ringing values. These findings do not change routed copper or exit codes.
 
 ### Input capacitor of a step-down converter
 

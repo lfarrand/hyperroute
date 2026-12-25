@@ -3045,7 +3045,7 @@ item's work can be done on a cloud machine.
 | 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | done 2026-12-25 |
 | 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | open |
 | 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
-| 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | open |
+| 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | done 2026-12-25 |
 | 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | open |
 | 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | open |
 | 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | done 2026-12-22 |
@@ -3401,7 +3401,6 @@ than a wave has items, take them in the order the wave lists them.
     - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->
     <!-- 307 -->
-    - **307** Calibrate the partial inductance estimate against a field solver.
     <!-- 308 -->
     - **308** Use exact arcs and capacitor values in the return-path checks.
 
@@ -4027,7 +4026,6 @@ flowchart LR
     i305["305 Place connectors on curved and recessed edges"]
     %% 306
     %% 307
-    i307["307 Calibrate the partial inductance estimate against a field solver"]
     %% 308
     i308["308 Use exact arcs and capacitor values in the return-path checks"]
     %% 324
@@ -17034,7 +17032,14 @@ No coupon data supports the limit yet. Item 254 is for that work, and it can sta
 
 ### 307. Calibrate the partial inductance estimate against a field solver
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.** Closed at the kill criterion.
+Six switching loop fixtures (three planar areas: `18`, `84` and `220 mm²`; two layer distances: `0.210 mm` 4-layer `In1.Cu` and `1.540 mm` 2-layer `B.Cu`) were solved at `100 MHz` with **PyPEEC 5.8.0** (MPL-2.0) and cross-checked with **FastHenry 3.0.1** (`363e43ed`, MIT 1994 non-commercial research licence).
+The [calibration record](../bench/sweeps/2026-12-25_item307-partial-inductance/README.md) holds the six `.kicad_pcb` fixtures, `results.json` and `run_solver.py`.
+HyperRoute's item 196 estimate exceeded the 30% kill limit under both solver references: `loop_small_4l` was **−42.03%** against the full two-via loop (`0.9031` vs `1.5577 nH`), and `loop_small_2l` (**+58.33%**, `4.4809` vs `2.8301 nH`) and `loop_medium_2l` (**+30.20%**, `10.0613` vs `7.7277 nH`) exceeded 30% against the pure-PCB vertical-port reference.
+The commutation-loop audit (`include/kr/commutation_loop.hpp`, `src/commutation_loop.cpp`) now reports loop copper geometry and area only and removes the inductance and overshoot figures from the JSON and HTML reports.
+`tests/test_commutation_loop.cpp` compares the stored PyPEEC 5.8.0 results against the item 196 closed-form equations and checks the loop-area-only audit output in CI without PyPEEC.
 
 **Why.** Item 196 estimates the inductance of a switching loop from its copper geometry. Pull request #377 states that no field solver result supports the estimate.
 

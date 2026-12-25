@@ -1,0 +1,10 @@
+[
+  {
+    "name": "buck_main",
+    "topology": "buck_monolithic",
+    "input_cap_ref": "C1",
+    "high_switch_ref": "U1",
+    "supply_net": "VIN",
+    "return_net": "GND"
+  }
+]
