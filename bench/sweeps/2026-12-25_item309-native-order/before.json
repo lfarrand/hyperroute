@@ -504,11 +504,11 @@
     "runs": [
       {
         "seed": 0,
-        "error": "error: SES round-trip verification failed for '/home/lee/hr-work/train14-309/demos-native/after/interf_u/0/interf_u.kicad_pcb'"
+        "error": "error: SES round-trip verification failed for 'demos-native/after/interf_u/0/interf_u.kicad_pcb'"
       },
       {
         "seed": 1,
-        "error": "error: SES round-trip verification failed for '/home/lee/hr-work/train14-309/demos-native/after/interf_u/1/interf_u.kicad_pcb'"
+        "error": "error: SES round-trip verification failed for 'demos-native/after/interf_u/1/interf_u.kicad_pcb'"
       },
       {
         "seed": 2,

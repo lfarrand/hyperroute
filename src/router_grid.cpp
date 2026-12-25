@@ -3519,7 +3519,7 @@ void GridRouter::build_via_classes() {
                 }
             }
         }
-        for (int y = vc.r; y < ny_ - vc.r; ++y)
+        for (int y = vc.r; y < ny_ - vc.r; ++y) {
             if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
             for (int x = vc.r; x < nx_ - vc.r; ++x) {
                 const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
