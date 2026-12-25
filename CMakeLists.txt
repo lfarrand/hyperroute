@@ -157,6 +157,7 @@ add_library(kr_core STATIC
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
+  src/ses_import_compat.cpp
   src/checkpoint.cpp
   src/live_view.cpp
   src/live_view_3d.cpp

@@ -67,6 +67,7 @@ add_executable(kr_tests
   test_insulation_construction.cpp
   test_router.cpp
   test_ses_writer.cpp
+  test_ses_import_compat.cpp
   test_cli.cpp
   test_smooth.cpp
   test_route_quality.cpp

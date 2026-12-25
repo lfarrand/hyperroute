@@ -58,6 +58,7 @@
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
+#include "kr/ses_import_compat.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/swap_contract.hpp"
 #include "kr/swap_change_record.hpp"
@@ -144,6 +145,7 @@ Usage:
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
   hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
              [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
+  hyperroute --input board.ses --check-ses-target altium|allegro [--report out.json]
 
 Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
@@ -563,6 +565,8 @@ Options:
                          or Allegro Extracta report with SHA-256 verification.
   --truth-manifest FILE  With --cross-format-report: compare extracted canonical facts against
                          an independent expected-truth JSON manifest.
+  --check-ses-target TARGET  Check a Specctra .ses file against the documented import list for
+                         altium or allegro (write JSON to --report or stdout).
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -2914,6 +2918,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string cross_format_report;
     std::string input_supplement;
     std::string truth_manifest;
+    std::string check_ses_target;
     bool pour_layer_cost = false;
     std::string query_spec;
     bool query_via = false, query_conflict = false;
@@ -4362,6 +4367,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             truth_manifest = args[++i];
             continue;
         }
+        if (a == "--check-ses-target") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --check-ses-target needs altium or allegro\n";
+                return kExitUsage;
+            }
+            check_ses_target = args[++i];
+            continue;
+        }
         if (a == "--layer-cost" || a == "--pour-layer-cost") {
             if (a == "--pour-layer-cost") {
                 pour_layer_cost = true;
@@ -5284,6 +5297,51 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         } else {
             out << json;
+        }
+        return kExitOk;
+    }
+    if (!check_ses_target.empty()) {
+        const auto target_opt = parse_ses_import_target(check_ses_target);
+        if (!target_opt) {
+            err << "error: --check-ses-target must be 'altium' or 'allegro' (got '" << check_ses_target << "')\n";
+            return kExitUsage;
+        }
+        if (input.empty()) {
+            err << "error: --check-ses-target requires --input <session.ses>\n";
+            return kExitUsage;
+        }
+        if (!output.empty() || !pcb_in.empty() || !pcb_out.empty() || !cross_format_report.empty() ||
+            !input_supplement.empty() || !truth_manifest.empty() || !inspect_gerber_path.empty() ||
+            !inspect_diff_pair_name.empty() || !match_lengths_file.empty() || native.active() ||
+            audit_board_flag || place_mode != PlacementMode::Off || !reuse_file.empty() ||
+            !dc_cases_file.empty() || autoroute || !plan_file.empty()) {
+            err << "error: --check-ses-target is read-only; use it with --input <session.ses> and optional --report <file>\n";
+            return kExitUsage;
+        }
+        const std::vector<fs::path> ses_protected = {fs::path(input)};
+        if (!report.empty() && report != "-") {
+            if (!check_no_path_alias(report, "--report", ses_protected, err)) return kExitUsage;
+        }
+        SesImportCompatReport compat_rep;
+        try {
+            compat_rep = check_ses_import_compat_file(input, *target_opt);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.read", input, e.what());
+        }
+        const std::string compat_json = format_ses_import_compat_json(compat_rep);
+        if (report.empty() || report == "-") {
+            out << compat_json;
+        } else if (!write_atomic_bytes(fs::path(report), compat_json, ses_protected, "session compatibility report",
+                                       err)) {
+            return kExitError;
+        }
+        if (!compat_rep.compatible) {
+            for (const auto& iss : compat_rep.issues) {
+                err << ses_import_code_name(iss.code) << " [" << ses_import_disposition_label(iss.disposition)
+                    << "] (" << iss.feature << ", " << iss.location << "): " << iss.message << "\n";
+            }
+            return kExitDrcFailed;
         }
         return kExitOk;
     }
