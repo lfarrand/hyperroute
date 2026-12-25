@@ -1294,6 +1294,9 @@ corpus (below) through a real KiCad 10 round trip with no time limit, then:
   and fails unless the sessions are byte-identical and the work counts equal.
   The separate [item 114 order test](../bench/sweeps/2026-12-19_item114-dsn-order/README.md) uses
   `--permutations` to change the input. Its ranges do not change the gate.
+  The [item 309 native order test](../bench/sweeps/2026-12-25_item309-native-order/README.md) runs
+  `--permutations 3 --require-identical` on KiCad `.kicad_pcb`, Altium `.PcbDoc`, and Allegro
+  `.brd` inputs in `ctest` and weekly in `.github/workflows/determinism-gate.yml`.
 
 - `tools/incremental_check.py` (plan item 6) moves Q1 of the routed pic_programmer by 3 mm and
   re-routes it with `--only-parts Q1 --drop-dangling`. It fails on a new DRC violation (matched

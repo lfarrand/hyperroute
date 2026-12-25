@@ -3047,7 +3047,7 @@ item's work can be done on a cloud machine.
 | 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | done 2026-12-25 |
 | 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | open |
-| 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | open |
+| 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | done 2026-12-25 |
 | 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | done 2026-12-22 |
 | 311 | Resolve the three open differences in the KiCad 11 report | VM, Lee | bench sweeps, tools/kicad_roundtrip.py, docs |  | open |
 | 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | done 2026-12-25 |
@@ -3406,7 +3406,6 @@ than a wave has items, take them in the order the wave lists them.
 
 21. **Wave 21.** Phase AN, inputs and verification.
     <!-- 309 -->
-    - **309** Measure the effect of declaration order on native inputs.
     <!-- 310 -->
     <!-- 311 -->
     - **311** Resolve the three open differences in the KiCad 11 report.
@@ -4057,7 +4056,6 @@ flowchart LR
   %% Lane: inputs and verification
   subgraph inputs_and_verification ["Lane: inputs and verification"]
     %% 309
-    i309["309 Measure the effect of declaration order on native inputs"]
     %% 310
     %% 311
     i311["311 Resolve the three open differences in the KiCad 11 report"]
@@ -17079,7 +17077,14 @@ Each item adds a check that does not depend on the code it checks.
 
 ### 309. Measure the effect of declaration order on native inputs
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Done (2026-12-25).** `tools/determinism.py` now permutes declaration order on KiCad `.kicad_pcb`, Altium `.PcbDoc`, and Allegro `.brd` inputs and adds `--require-identical`.
+The [native order record](../bench/sweeps/2026-12-25_item309-native-order/README.md) sits beside item 114's DSN record and lists every place where reader order reaches a routing decision.
+Before the fix (`8df7a18c`), three declaration orders produced 3 distinct `.ses` files on all six KiCad, Altium, and Allegro runs (track length varied by 10.209 mm in Altium and 3.930 mm in Allegro on `native_order_cross`, and by 0.022 mm across 2 `.ses` files on stripped `pic_programmer`).
+Canonical sorting in `src/place_route_loop.cpp`, `src/cross_format.cpp`, `src/altium_reader.cpp`, and `src/allegro_reader.cpp` (plus geometry-based Altium fixed-via names and canonical Allegro via padstack selection) removes all native reader order leaks without changing DSN `[golden]` sessions: all 9 measured boards now produce 1 byte-identical `.ses` across all three orders with zero clearance violations.
+`tests/test_native_order.cpp` and `tests/python/test_native_declaration_order.py` run three declaration orders for each native format in `ctest`.
+`.github/workflows/determinism-gate.yml` runs the check each week, on demand, and on pull requests that touch the native readers or fixtures.
 
 **Why.** Item 114 measures how the routes change when the declarations of a DSN are in another order.
 Pull request #303 did not check the native KiCad, Altium and Allegro inputs.

@@ -1573,8 +1573,15 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         return board.layer_index(std::string(lname));
     };
 
-    // 2. Outlines and board cutouts
+    // 2. Outlines and board cutouts (canonical bbox order)
+    auto poly_bbox_key = [](const std::vector<Vec2>& pts) {
+        Box bb;
+        for (const Vec2& p : pts) bb.add(p);
+        return std::tuple<double, double, double, double, std::size_t>{bb.x0, bb.y0, bb.x1, bb.y1, pts.size()};
+    };
     board.boundaries = ab.outlines_um;
+    std::sort(board.boundaries.begin(), board.boundaries.end(),
+              [&](const auto& a, const auto& b) { return poly_bbox_key(a) < poly_bbox_key(b); });
     for (const auto& cut : ab.cutouts_um) {
         if (cut.size() < 3) continue;
         Shape sh = Shape::polygon(cut);
@@ -1586,14 +1593,19 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         ko.name = "Altium board cutout";
         board.keepouts.push_back(std::move(ko));
     }
+    std::sort(board.cutouts.begin(), board.cutouts.end(), [](const Shape& a, const Shape& b) {
+        const Box ba = a.bbox(), bb = b.bbox();
+        return std::tie(ba.x0, ba.y0, ba.x1, ba.y1) < std::tie(bb.x0, bb.y0, bb.x1, bb.y1);
+    });
 
-    // 3. Rules sorted by Altium priority (1 = highest; deterministic index tie-break).
+    // 3. Rules sorted by Altium priority (1 = highest; canonical name tie-break).
     std::vector<const AltiumRule*> sorted_rules;
     for (const auto& r : ab.rules) {
         if (r.enabled && r.supported) sorted_rules.push_back(&r);
     }
     std::sort(sorted_rules.begin(), sorted_rules.end(), [](const AltiumRule* a, const AltiumRule* b) {
-        return std::tie(a->priority, a->index) < std::tie(b->priority, b->index);
+        return std::tie(a->priority, a->name, a->kind, a->scope1, a->scope2, a->index) <
+               std::tie(b->priority, b->name, b->kind, b->scope1, b->scope2, b->index);
     });
 
     // Establish board defaults from highest-priority global ("All") rules.
@@ -1654,15 +1666,30 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         }
     }
 
-    // 4. Nets with prioritized Clearance, Width, and RoutingViaStyle rules.
-    for (const auto& anet : ab.nets) {
+    // 4. Nets in canonical sorted name order, with prioritized Clearance, Width, and RoutingViaStyle rules.
+    std::vector<std::size_t> net_order(ab.nets.size());
+    for (std::size_t i = 0; i < net_order.size(); ++i) net_order[i] = i;
+    std::sort(net_order.begin(), net_order.end(), [&](std::size_t a, std::size_t b) {
+        return std::tie(ab.nets[a].name, ab.nets[a].index) < std::tie(ab.nets[b].name, ab.nets[b].index);
+    });
+    std::vector<int> old_to_new_net(ab.nets.size(), -1);
+    auto remap_net = [&](int old_idx) -> int {
+        if (old_idx < 0 || static_cast<std::size_t>(old_idx) >= old_to_new_net.size()) return -1;
+        return old_to_new_net[static_cast<std::size_t>(old_idx)];
+    };
+
+    for (std::size_t oi : net_order) {
+        const auto& anet = ab.nets[oi];
         Net n;
         n.name = anet.name;
         n.width = board.default_width;
         n.clearance = board.default_clearance;
-        for (std::size_t ci = 0; ci < anet.classes.size(); ++ci) {
+        std::vector<std::string> sorted_classes = anet.classes;
+        std::sort(sorted_classes.begin(), sorted_classes.end());
+        sorted_classes.erase(std::unique(sorted_classes.begin(), sorted_classes.end()), sorted_classes.end());
+        for (std::size_t ci = 0; ci < sorted_classes.size(); ++ci) {
             if (ci > 0) n.class_name += ",";
-            n.class_name += anet.classes[ci];
+            n.class_name += sorted_classes[ci];
         }
         for (const AltiumRule* r : sorted_rules) {
             if (!equals_icase(r->kind, "Clearance") || !r->gap_um) continue;
@@ -1691,15 +1718,26 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
                 break;
             }
         }
+        old_to_new_net[oi] = static_cast<int>(board.nets.size());
         board.nets.push_back(std::move(n));
     }
 
-    // 5. Pads and per-layer copper / holes
-    for (const auto& ap : ab.pads) {
+    // 5. Pads and per-layer copper / holes in canonical pad order
+    std::vector<std::size_t> pad_order(ab.pads.size());
+    for (std::size_t i = 0; i < pad_order.size(); ++i) pad_order[i] = i;
+    std::sort(pad_order.begin(), pad_order.end(), [&](std::size_t a, std::size_t b) {
+        const auto& pa = ab.pads[a];
+        const auto& pb = ab.pads[b];
+        return std::tie(pa.component, pa.designator, pa.pos_um.x, pa.pos_um.y, pa.layer, pa.unique_id, pa.index) <
+               std::tie(pb.component, pb.designator, pb.pos_um.x, pb.pos_um.y, pb.layer, pb.unique_id, pb.index);
+    });
+    for (std::size_t pi : pad_order) {
+        const auto& ap = ab.pads[pi];
+        const int new_net = remap_net(ap.net_index);
         Pad p;
         p.ref = ap.component;
         p.pin = ap.designator;
-        p.net = ap.net_index;
+        p.net = new_net;
         p.pos = ap.pos_um;
         for (const auto& lg : ap.layer_shapes) {
             const int li = layer_idx(lg.layer);
@@ -1707,6 +1745,8 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
             if (lg.shape != AltiumPadShapeKind::Custom && (lg.x_size_um <= 0.0 || lg.y_size_um <= 0.0)) continue;
             p.copper.push_back({li, make_pad_layer_shape(ap, lg)});
         }
+        std::sort(p.copper.begin(), p.copper.end(),
+                  [](const LayerShape& a, const LayerShape& b) { return a.layer < b.layer; });
         // Unplated hole or slot acts as a keepout / hole clearance on all copper layers.
         if (ap.hole_size_um > 0.0) {
             const Transform tf{ap.pos_um, ap.rotation_deg, ap.mirrored};
@@ -1729,21 +1769,34 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
             }
             PadClearance pc;
             pc.uuid = ap.unique_id;
-            pc.net = ap.net_index;
+            pc.net = new_net;
             pc.copper = p.copper;
             pc.holes.push_back(std::move(hole_sh));
             board.pad_clearances.push_back(std::move(pc));
         }
         const int pad_idx = static_cast<int>(board.pads.size());
         board.pads.push_back(std::move(p));
-        if (ap.net_index >= 0 && static_cast<std::size_t>(ap.net_index) < board.nets.size() &&
+        if (new_net >= 0 && static_cast<std::size_t>(new_net) < board.nets.size() &&
             !board.pads.back().copper.empty()) {
-            board.nets[static_cast<std::size_t>(ap.net_index)].pads.push_back(pad_idx);
+            board.nets[static_cast<std::size_t>(new_net)].pads.push_back(pad_idx);
         }
     }
 
-    // 6. Tracks and arcs (locked/existing copper -> FixedWire; keepout tracks/arcs -> Keepout).
-    for (const auto& tr : ab.tracks) {
+    // 6. Tracks and arcs in canonical order (locked/existing copper -> FixedWire; keepout tracks/arcs -> Keepout).
+    std::vector<std::size_t> track_order(ab.tracks.size());
+    for (std::size_t i = 0; i < track_order.size(); ++i) track_order[i] = i;
+    std::sort(track_order.begin(), track_order.end(), [&](std::size_t a, std::size_t b) {
+        const auto& ta = ab.tracks[a];
+        const auto& tb = ab.tracks[b];
+        const int na = remap_net(ta.net_index), nb = remap_net(tb.net_index);
+        const int la = layer_idx(ta.layer), lb = layer_idx(tb.layer);
+        return std::tie(ta.keepout, na, la, ta.start_um.x, ta.start_um.y, ta.end_um.x, ta.end_um.y, ta.width_um,
+                        ta.unique_id, ta.index) <
+               std::tie(tb.keepout, nb, lb, tb.start_um.x, tb.start_um.y, tb.end_um.x, tb.end_um.y, tb.width_um,
+                        tb.unique_id, tb.index);
+    });
+    for (std::size_t ti : track_order) {
+        const auto& tr = ab.tracks[ti];
         if (tr.keepout) {
             Keepout ko;
             ko.kind = Keepout::Kind::All;
@@ -1755,9 +1808,23 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         }
         const int li = layer_idx(tr.layer);
         if (li < 0) continue;
-        board.fixed_wires.push_back({tr.net_index, li, tr.width_um, {tr.start_um, tr.end_um}});
+        board.fixed_wires.push_back({remap_net(tr.net_index), li, tr.width_um, {tr.start_um, tr.end_um}});
     }
-    for (const auto& arc : ab.arcs) {
+
+    std::vector<std::size_t> arc_order(ab.arcs.size());
+    for (std::size_t i = 0; i < arc_order.size(); ++i) arc_order[i] = i;
+    std::sort(arc_order.begin(), arc_order.end(), [&](std::size_t a, std::size_t b) {
+        const auto& aa = ab.arcs[a];
+        const auto& ab_i = ab.arcs[b];
+        const int na = remap_net(aa.net_index), nb = remap_net(ab_i.net_index);
+        const int la = layer_idx(aa.layer), lb = layer_idx(ab_i.layer);
+        return std::tie(aa.keepout, na, la, aa.center_um.x, aa.center_um.y, aa.radius_um, aa.start_angle_deg,
+                        aa.end_angle_deg, aa.width_um, aa.unique_id, aa.index) <
+               std::tie(ab_i.keepout, nb, lb, ab_i.center_um.x, ab_i.center_um.y, ab_i.radius_um, ab_i.start_angle_deg,
+                        ab_i.end_angle_deg, ab_i.width_um, ab_i.unique_id, ab_i.index);
+    });
+    for (std::size_t ai : arc_order) {
+        const auto& arc = ab.arcs[ai];
         double chord_error_um = 0.0;
         const auto pts = discretize_arc(arc, chord_error_um);
         if (arc.keepout) {
@@ -1774,19 +1841,37 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         }
         const int li = layer_idx(arc.layer);
         if (li < 0) continue;
-        board.fixed_wires.push_back({arc.net_index, li, arc.width_um, pts});
+        board.fixed_wires.push_back({remap_net(arc.net_index), li, arc.width_um, pts});
     }
 
-    // 7. Vias
-    for (const auto& via : ab.vias) {
+    // 7. Vias in canonical order, with geometry-based deterministic padstack names
+    std::vector<std::size_t> via_order(ab.vias.size());
+    for (std::size_t i = 0; i < via_order.size(); ++i) via_order[i] = i;
+    std::sort(via_order.begin(), via_order.end(), [&](std::size_t a, std::size_t b) {
+        const auto& va = ab.vias[a];
+        const auto& vb = ab.vias[b];
+        int la0 = layer_idx(va.from_layer), la1 = layer_idx(va.to_layer);
+        int lb0 = layer_idx(vb.from_layer), lb1 = layer_idx(vb.to_layer);
+        if (la0 > la1) std::swap(la0, la1);
+        if (lb0 > lb1) std::swap(lb0, lb1);
+        const int na = remap_net(va.net_index), nb = remap_net(vb.net_index);
+        return std::tie(na, la0, la1, va.pos_um.x, va.pos_um.y, va.diameter_um, va.hole_size_um, va.unique_id,
+                        va.index) <
+               std::tie(nb, lb0, lb1, vb.pos_um.x, vb.pos_um.y, vb.diameter_um, vb.hole_size_um, vb.unique_id,
+                        vb.index);
+    });
+    for (std::size_t vi : via_order) {
+        const auto& via = ab.vias[vi];
         int l0 = layer_idx(via.from_layer);
         int l1 = layer_idx(via.to_layer);
         if (l0 < 0 || l1 < 0) continue;
         if (l0 > l1) std::swap(l0, l1);
-        const int vp_idx = add_via_padstack("FixedVia_" + std::to_string(via.index), via.diameter_um, via.hole_size_um,
-                                            l0, l1);
+        const std::string ps_name = "Via[" + std::to_string(l0) + "-" + std::to_string(l1) + "]_" +
+                                    std::to_string(static_cast<int>(std::llround(via.diameter_um))) + ":" +
+                                    std::to_string(static_cast<int>(std::llround(via.hole_size_um))) + "_um";
+        const int vp_idx = add_via_padstack(ps_name, via.diameter_um, via.hole_size_um, l0, l1);
         FixedVia fv;
-        fv.net = via.net_index;
+        fv.net = remap_net(via.net_index);
         fv.padstack = vp_idx;
         fv.pos = via.pos_um;
         fv.kind = board.vias[static_cast<std::size_t>(vp_idx)].kind;
@@ -1795,8 +1880,23 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         board.fixed_vias.push_back(std::move(fv));
     }
 
-    // 8. Regions (actual poured copper -> Plane + FixedCopper Keepout; keepout regions -> Keepout).
-    for (const auto& reg : ab.regions) {
+    // 8. Regions in canonical order (actual poured copper -> Plane + FixedCopper Keepout; keepout regions -> Keepout).
+    std::vector<std::size_t> reg_order(ab.regions.size());
+    for (std::size_t i = 0; i < reg_order.size(); ++i) reg_order[i] = i;
+    std::sort(reg_order.begin(), reg_order.end(), [&](std::size_t a, std::size_t b) {
+        const auto& ra = ab.regions[a];
+        const auto& rb = ab.regions[b];
+        const int na = remap_net(ra.net_index), nb = remap_net(rb.net_index);
+        const int la = layer_idx(ra.layer), lb = layer_idx(rb.layer);
+        const auto bba = poly_bbox_key(ra.outline_um);
+        const auto bbb = poly_bbox_key(rb.outline_um);
+        return std::tuple<int, bool, int, int, decltype(bba), const std::string&, int>{
+                   static_cast<int>(ra.kind), ra.is_split_plane, la, na, bba, ra.unique_id, ra.index} <
+               std::tuple<int, bool, int, int, decltype(bbb), const std::string&, int>{
+                   static_cast<int>(rb.kind), rb.is_split_plane, lb, nb, bbb, rb.unique_id, rb.index};
+    });
+    for (std::size_t ri : reg_order) {
+        const auto& reg = ab.regions[ri];
         if (reg.outline_um.size() < 3) continue;
         if (reg.kind == AltiumRegionKind::Keepout) {
             Keepout ko;
@@ -1820,19 +1920,20 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         if (reg.kind == AltiumRegionKind::Copper) {
             const int li = layer_idx(reg.layer);
             if (li < 0) continue;
+            const int new_net = remap_net(reg.net_index);
             Plane pl;
-            pl.net = reg.net_index;
+            pl.net = new_net;
             pl.layer = li;
             pl.outline = reg.outline_um;
             pl.windows = reg.voids_um;
             board.planes.push_back(std::move(pl));
 
             // Protect actual filled copper islands from foreign nets while leaving voids open.
-            if (!reg.is_split_plane && reg.net_index >= 0) {
+            if (!reg.is_split_plane && new_net >= 0) {
                 Keepout ko;
                 ko.kind = Keepout::Kind::All;
                 ko.layer = li;
-                ko.allowed_net = reg.net_index;
+                ko.allowed_net = new_net;
                 ko.shape = Shape::polygon(reg.outline_um);
                 for (const auto& v : reg.voids_um) {
                     if (v.size() >= 3) ko.shape.holes.push_back(Shape::polygon(v));
@@ -1842,6 +1943,14 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
             }
         }
     }
+
+    std::sort(board.keepouts.begin(), board.keepouts.end(), [](const Keepout& a, const Keepout& b) {
+        const Box ba = a.shape.bbox(), bb = b.shape.bbox();
+        return std::tuple<int, int, int, const std::string&, double, double, double, double>{
+                   a.layer, static_cast<int>(a.kind), a.allowed_net, a.name, ba.x0, ba.y0, ba.x1, ba.y1} <
+               std::tuple<int, int, int, const std::string&, double, double, double, double>{
+                   b.layer, static_cast<int>(b.kind), b.allowed_net, b.name, bb.x0, bb.y0, bb.x1, bb.y1};
+    });
 
     return board;
 }

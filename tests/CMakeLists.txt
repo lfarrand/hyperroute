@@ -6,6 +6,7 @@ add_executable(kr_tests
   test_dsn_reader.cpp
   test_board_input.cpp
   test_cross_format.cpp
+  test_native_order.cpp
   test_allegro_reader.cpp
   test_altium_reader.cpp
   test_gerber_reader.cpp
@@ -412,4 +413,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 283: repeatable benchmark records and byte-identical session verification.
   add_test(NAME python_bench_repeat COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bench_repeat.py)
   set_tests_properties(python_bench_repeat PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 309: three declaration orders for KiCad, Altium, and Allegro native inputs.
+  add_test(NAME python_native_declaration_order COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_declaration_order.py)
+  set_tests_properties(python_native_declaration_order PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

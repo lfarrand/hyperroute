@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 254.
+- Done: 255.
 
-- Not done: 160.
+- Not done: 159.
 
 - In progress: 26.
 
-- Open: 134.
+- Open: 133.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 309 is `done 2026-12-25`. `tools/determinism.py` now permutes declaration order on native KiCad `.kicad_pcb`, Altium `.PcbDoc`, and Allegro `.brd` inputs and enforces exact session equality with `--require-identical`.
+Before the fix (`8df7a18c`), three declaration orders produced 3 distinct `.ses` files across all six native multi-format runs (with up to 10.209 mm track spread in Altium and 3.930 mm in Allegro on `native_order_cross`, and 2 `.ses` files on stripped `pic_programmer`).
+Canonical sorting in the KiCad, Altium, and Allegro board projections eliminates native reader order leaks so all 9 measured boards produce 1 byte-identical `.ses` across all three orders with zero violations ([record](bench/sweeps/2026-12-25_item309-native-order/README.md)); default DSN `[golden]` sessions did not change.
+`tests/test_native_order.cpp`, `tests/python/test_native_declaration_order.py`, and the weekly `.github/workflows/determinism-gate.yml` workflow guard all three native formats.
 
 **25 December 2026.** Item 307 is `done 2026-12-25`, closed at its kill criterion.
 Six switching commutation-loop fixtures (three planar areas on two layer distances: `0.210 mm` 4-layer and `1.540 mm` 2-layer) were solved at `100 MHz` with PyPEEC 5.8.0 (MPL-2.0) and cross-checked with FastHenry 3.0.1.
@@ -1572,7 +1577,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 21. **Wave 21.** Phase AN, inputs and verification.
     <!-- 309 -->
-    - **309** Measure the effect of declaration order on native inputs.
     <!-- 310 -->
     <!-- 311 -->
     - **311** Resolve the three open differences in the KiCad 11 report.
