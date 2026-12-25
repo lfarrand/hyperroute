@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
@@ -1133,4 +1134,101 @@ TEST_CASE("A pair crosses the fill of a zone that KiCad can fill again", "[diff_
     CHECK_FALSE(route("(attr (teardrop (type padvia))) " + outline + fill).routed);
     CHECK_FALSE(route("(name \"$teardrop_padvia$\") " + outline + fill).routed);
     CHECK_FALSE(route("(keepout (tracks not_allowed) (vias not_allowed)) " + outline).routed);
+}
+
+namespace {
+// A pair between two connectors with a pad pitch of 0.5 mm. The pads of other nets are on each side.
+std::string fine_pitch_pcb(double w_mm, double h_mm, double x0, double x1, double y, const std::string& extra = "") {
+    std::ostringstream os;
+    os << "(kicad_pcb (version 20260206) (generator \"pcbnew\") (general (thickness 1.6))\n"
+          "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n"
+          "(gr_rect (start 0 0) (end " << w_mm << " " << h_mm << ") (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n";
+    const char* nets[] = {"L1", "L2", "PAIR_P", "PAIR_N", "L3", "L4"};
+    for (int c = 0; c < 2; ++c) {
+        os << "(footprint \"T:CONN\" (layer \"F.Cu\") (at " << (c ? x1 : x0) << " " << y << ") (property \"Reference\" \"" << (c ? "J1" : "U1")
+           << "\" (at 0 0) (layer \"F.SilkS\"))\n";
+        for (int i = 0; i < 6; ++i)
+            os << "(pad \"" << i + 1 << "\" smd rect (at 0 " << (i - 2.5) * 0.5 << ") (size 1.6 0.3) (layers \"F.Cu\") (net \"" << nets[i] << "\"))\n";
+        os << ")\n";
+    }
+    os << extra << ")\n";
+    return os.str();
+}
+
+RoutedDiffPairResult route_fine_pitch(const std::string& text, DiffPairStrategy strategy, std::string* out = nullptr) {
+    const KiCadPcb pcb = read_kicad_pcb(text);
+    const DiffPairIntent intent = make_pair_intent("PAIR", "PAIR_P", "PAIR_N", 150.0, 150.0);
+    const KiCadDesignRules rules = parse_kicad_project_rules(
+        R"({"board": {"design_settings": {"rules": {"min_clearance": 0.15, "min_track_width": 0.15}}}})");
+    DiffPairRouteOptions options;
+    options.strategy = strategy;
+    return route_diff_pair(pcb, intent, rules, options, out);
+}
+}  // namespace
+
+TEST_CASE("A pair on fine pads routes on a large board", "[diff_pair][item386]") {
+    const auto strategy = GENERATE(DiffPairStrategy::Joint, DiffPairStrategy::LeadAndFollow);
+    CAPTURE(diff_pair_strategy_name(strategy));
+    // The rule areas leave a channel of 1 mm from the source to the load. The grid of the full board has a step of more than 1.1 mm.
+    const auto channel = [](double x0, double x1, double y, bool open) {
+        std::ostringstream os;
+        const auto area = [&](double ax, double ay, double bx, double by) {
+            os << "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"B.Cu\") (keepout (tracks not_allowed) (vias not_allowed)) (polygon (pts (xy " << ax
+               << " " << ay << ") (xy " << bx << " " << ay << ") (xy " << bx << " " << by << ") (xy " << ax << " " << by << "))))\n";
+        };
+        area(x0 - 2, y - 2, x1 + 2, y - 0.5);
+        area(x0 - 2, y + 0.5, x1 + 2, y + 2);
+        area(x0 - 2, y - 2, x0 - 1.2, y + 2);
+        area(x1 + 1.2, y - 2, x1 + 2, y + 2);
+        if (!open) area(x0 + 9, y - 1, x0 + 10, y + 1);
+        return os.str();
+    };
+    // The last two pairs are near an edge of the board, so the edge cuts the window.
+    for (const double y : {100.2, 3.5, 196.3}) {
+        CAPTURE(y);
+        std::string routed, again;
+        const auto text = fine_pitch_pcb(300, 200, 40.13, 70.4, y, channel(40.13, 70.4, y, true));
+        const auto pr = route_fine_pitch(text, strategy, &routed);
+        INFO((pr.refusal_reasons.empty() ? std::string() : pr.refusal_reasons.back()));
+        REQUIRE(pr.routed);
+        CHECK(pr.metrics.violations.empty());
+        REQUIRE(pr.notes.size() == 1);
+        CHECK_THAT(pr.notes[0], ContainsSubstring("found in a window of 40.3 x ") && ContainsSubstring("grid of 151 um"));
+        route_fine_pitch(text, strategy, &again);
+        CHECK(again == routed);
+    }
+    // The reason of a failure gives the last window and its grid step.
+    const auto closed = route_fine_pitch(fine_pitch_pcb(300, 200, 40.13, 70.4, 100.2, channel(40.13, 70.4, 100.2, false)), strategy);
+    CHECK_FALSE(closed.routed);
+    REQUIRE(closed.refusal_reasons.size() == 1);
+    CHECK_THAT(closed.refusal_reasons[0], ContainsSubstring("a rule area stopped it at (4") &&
+                                              ContainsSubstring("the last search used a window of 115.4 x 90.5 mm around the pads, grid of "));
+    // A board with the finest grid has one search and no window.
+    const auto small = route_fine_pitch(fine_pitch_pcb(45, 20, 7.13, 37.4, 10.2, channel(7.13, 37.4, 10.2, false)), strategy);
+    CHECK_FALSE(small.routed);
+    REQUIRE(small.refusal_reasons.size() == 1);
+    CHECK_THAT(small.refusal_reasons[0], !ContainsSubstring("window"));
+}
+
+TEST_CASE("The pair search makes its window larger", "[diff_pair][item386]") {
+    // The channel has a wall. The only way round the wall is 5.4 mm away, outside the first window.
+    std::ostringstream os;
+    const auto area = [&](double ax, double ay, double bx, double by) {
+        os << "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"B.Cu\") (keepout (tracks not_allowed) (vias not_allowed)) (polygon (pts (xy " << ax
+           << " " << ay << ") (xy " << bx << " " << ay << ") (xy " << bx << " " << by << ") (xy " << ax << " " << by << "))))\n";
+    };
+    const double y = 100.2;
+    for (const double x : {38.0, 60.0}) {  // A channel on each side of the wall holds the pads.
+        area(x, y - 3, x + 13, y - 0.5);
+        area(x, y + 0.5, x + 13, y + 3);
+    }
+    area(38, y - 3, 38.9, y + 3);
+    area(71.7, y - 3, 73, y + 3);
+    area(55, y - 5.4, 56, 199.9);
+    const auto pr = route_fine_pitch(fine_pitch_pcb(300, 200, 40.13, 70.4, y, os.str()), DiffPairStrategy::Joint);
+    INFO((pr.refusal_reasons.empty() ? std::string() : pr.refusal_reasons.back()));
+    REQUIRE(pr.routed);
+    CHECK(pr.metrics.violations.empty());
+    REQUIRE(pr.notes.size() == 1);
+    CHECK_THAT(pr.notes[0], ContainsSubstring("found in a window of 60.3 x 30.5 mm"));
 }

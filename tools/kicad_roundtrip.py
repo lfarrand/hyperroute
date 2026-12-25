@@ -563,14 +563,33 @@ def fit_hole_keepouts(dsn_text, hole_clearance_nm, class_clearance_nm):
                   fit, dsn_text)
 
 
+def track_arcs_to_chords(pcbnew, board):
+    """Replace each track arc of `board` with the chords that the reader without SWIG writes.
+    KiCad writes an arc to the DSN as one straight line, and a new track can then cross the arc."""
+    arc_points = _noswig()._arc_points_nm
+    for arc in [t for t in board.GetTracks() if t.Type() == pcbnew.PCB_ARC_T]:
+        points = arc_points(*((p.x, p.y) for p in (arc.GetStart(), arc.GetMid(), arc.GetEnd())))
+        for start, end in zip(points, points[1:]):
+            track = pcbnew.PCB_TRACK(board)
+            track.SetStart(pcbnew.VECTOR2I(*start))
+            track.SetEnd(pcbnew.VECTOR2I(*end))
+            track.SetWidth(arc.GetWidth())
+            track.SetLayer(arc.GetLayer())
+            track.SetNet(arc.GetNet())
+            track.SetLocked(arc.IsLocked())
+            board.Add(track)
+        board.Delete(arc)
+
+
 def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
     wire_keepout/via_keepout and graphic keepouts written with real polygon outlines and
     mask-clearance rules instead of KiCad's unnamed blanket keepouts. Removes those rule areas
-    from `board`, so save any copy that should keep them first."""
+    and the track arcs from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
     pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
     graphics = graphic_keepout_dsn_lines(pcbnew, board)
+    track_arcs_to_chords(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
     extra = partial + graphics

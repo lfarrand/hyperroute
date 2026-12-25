@@ -24,7 +24,8 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& par
                                                 const std::vector<std::string>& skipped = {});
 bool needs_native_board(const RoutingPlan& plan);
 // KiCad writes a track arc as one straight line in the DSN. Put the chords of the arc in its place.
-void restore_track_arcs(Board& board, const KiCadPcb& pcb);
+// The result has a note for each arc that the board cannot hold.
+std::vector<std::string> restore_track_arcs(Board& board, const KiCadPcb& pcb);
 void validate_native_plan(const Board& board, const RoutingPlan& plan, const NativePlanInputs& inputs,
                           double clearance_margin_um, std::vector<PlanValidationError>& errors);
 // The pours (net and layer) that a rule area without copper fill covers in part. The estimate of the

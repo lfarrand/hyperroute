@@ -6132,6 +6132,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << e.what() << "\n";
         return fail("input.read", input, e.what());
     }
+    if (pcb_in_doc)
+        for (const auto& note : restore_track_arcs(board, *pcb_in_doc)) err << "note: " << note << "\n";
     // Keep the reader refusal and its object before either routing path starts.
     if (board.input) {
         const auto check = eligibility(*board.input, InputOperation::Route);
@@ -6435,7 +6437,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
                 print_outline_warnings(*pcb_in_doc, err);
-                restore_track_arcs(board, *pcb_in_doc);
                 auto rules = load_kicad_design_rules(pcb_in);
                 UnifiedAuditOptions audit;
                 apply_cli_rule_floors_to_audit(true, rules, audit);
@@ -6524,6 +6525,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
     }
+    // A plan already has these counts. The report, the audit and the exit code use them.
+    if (!plan_exec_report) detail::count_skipped_nets(board, opt, res);
     const auto rule_checks = plan_exec_report && !ckpt ? plan_exec_report->rule_checks
                                                        : check_fab_rules(board, res, opt);
     if (rule_checks.requested != FabTier::None) {

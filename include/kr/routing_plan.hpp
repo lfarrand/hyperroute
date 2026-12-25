@@ -317,6 +317,24 @@ StageMetrics compute_stage_metrics(
     std::vector<Violation>* out_violations = nullptr,
     const std::vector<std::string>& skipped = {});  // Do not count the open connections of these nets.
 
+namespace detail {
+struct SkippedNetCounts {
+    int net = -1;
+    int routed = 0;
+    int existing = 0;          // the connections that the tracks and the pours of the input make
+    int open = 0;              // the number of open connections
+    bool must_connect = false;  // The net has a pour, so its open connections count.
+    std::string note;
+};
+// The nets of --skip-net that the router leaves as they are. A pour in the DSN gives its net vias (--plane-fanout-um).
+std::vector<int> skipped_nets_without_vias(const Board& board, const RouterOptions& options);
+// The skipped nets in board order. Only an open net that can stay open gets a note.
+std::vector<SkippedNetCounts> skipped_net_counts(const Board& board, const RouterOptions& options, const RouteResult& result);
+// Apply this one time to the result of a direct route or of a plan. The copper of the board then gives the counts of
+// each skipped net. The open connections of a net without a pour do not count, and a note gives them.
+void count_skipped_nets(const Board& board, const RouterOptions& options, RouteResult& result);
+}  // namespace detail
+
 struct PlanStageContext {
     const Board& board;
     RouterOptions& options;

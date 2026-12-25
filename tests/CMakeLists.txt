@@ -244,6 +244,8 @@ if(Python3_Interpreter_FOUND)
   # run where pcbnew, kicad-cli and KR_ROUTER are available (mandatory when KR_REQUIRE_LIVE=1).
   add_test(NAME python_graphic_keepouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_graphic_keepouts.py)
   set_tests_properties(python_graphic_keepouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_track_arcs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_track_arcs.py)
+  set_tests_properties(python_track_arcs PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 
   # Plan item 231: the small copies of the rejected large-board regions.
   add_test(NAME python_large_board_regions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_large_board_regions.py)

@@ -2780,6 +2780,46 @@ int prune_dangling_existing_copper(const Board& board, RouteResult& result,
     return removed_items;
 }
 
+// A part selects all its nets. Explicit reroutes are always in the selection.
+void mark_selected_nets(const Board& board, const RouterOptions& options, std::vector<uint8_t>& selected) {
+    if (options.only_nets.empty() && options.only_parts.empty()) {
+        std::fill(selected.begin(), selected.end(), uint8_t{1});
+        return;
+    }
+    for (const auto* names : {&options.only_nets, &options.reroute_nets}) {
+        for (const auto& name : *names) {
+            const int net = board.net_index(name);
+            if (net >= 0) selected[static_cast<std::size_t>(net)] = 1;
+        }
+    }
+    if (options.only_parts.empty()) return;
+    const std::set<std::string> parts(options.only_parts.begin(), options.only_parts.end());
+    for (const Pad& pad : board.pads) {
+        if (pad.net >= 0 && static_cast<std::size_t>(pad.net) < selected.size() && parts.count(pad.ref))
+            selected[static_cast<std::size_t>(pad.net)] = 1;
+    }
+}
+
+// The job retains copper from every accepted route, but the first route supplied the notes.
+void report_selection(const Board& board, const RouterOptions& options, const std::vector<uint8_t>& selected,
+                      RouteResult& result) {
+    const std::set<std::string> skipped(options.skip_nets.begin(), options.skip_nets.end());
+    result.nets_not_selected = 0;
+    result.nets_skipped = 0;
+    for (std::size_t i = 0; i < board.nets.size(); ++i) {
+        if (!selected[i]) {
+            if (board.nets[i].pads.size() >= 2) ++result.nets_not_selected;
+        } else if (result.nets[i].connections > 0 && skipped.count(board.nets[i].name)) {
+            ++result.nets_skipped;
+        }
+    }
+    const std::string left = " nets not selected (--only-nets, --only-parts): left as they are";
+    const std::string skip = " nets skipped as requested (left to copper pours)";
+    std::erase_if(result.notes, [&](const auto& note) { return note.ends_with(left) || note.ends_with(skip); });
+    if (result.nets_not_selected) result.notes.push_back(std::to_string(result.nets_not_selected) + left);
+    if (result.nets_skipped) result.notes.push_back(std::to_string(result.nets_skipped) + skip);
+}
+
 void sync_result_connectivity_counts(const Board& board, RouteResult& result) {
     result.nets.resize(board.nets.size());
     std::vector<int> per_conn;
@@ -2942,7 +2982,8 @@ RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const
 
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
                                    const RoutingPlanRunnerOptions& runner_opt,
-                                   std::set<std::string>& protected_nets, bool& via_pass) {
+                                   std::set<std::string>& protected_nets, bool& via_pass,
+                                   std::vector<uint8_t>& selected_mask) {
     PlanStageOutcome out;
     auto ran_via_pass = [](const RouteResult& result) {
         return std::any_of(result.phases.begin(), result.phases.end(),
@@ -3116,7 +3157,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             // GridRouter's routing set matches the runner's empty-selection guard and merge mask.
             const bool filter_active = !p.net_patterns.empty() || !protected_nets.empty();
             std::vector<std::string> selected_names;
-            std::vector<uint8_t> selected_mask(ctx.board.nets.size(), 0);
+            selected_mask.assign(ctx.board.nets.size(), 0);
             if (filter_active) {
                 if (!p.net_patterns.empty()) {
                     expand_net_patterns(ctx.board, p.net_patterns, selected_names, /*include_unmatched=*/false);
@@ -3157,25 +3198,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             } else {
                 stage_opt.only_nets = runner_opt.base_options.only_nets;
                 stage_opt.only_parts = runner_opt.base_options.only_parts;
-                if (stage_opt.only_nets.empty() && stage_opt.only_parts.empty()) {
-                    std::fill(selected_mask.begin(), selected_mask.end(), uint8_t{1});
-                } else {
-                    for (const std::string& name : stage_opt.only_nets) {
-                        const int idx = ctx.board.net_index(name);
-                        if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
-                    }
-                    std::set<std::string> part_refs(stage_opt.only_parts.begin(), stage_opt.only_parts.end());
-                    for (const Pad& pad : ctx.board.pads) {
-                        if (pad.net >= 0 && pad.net < static_cast<int>(ctx.board.nets.size()) &&
-                            part_refs.count(pad.ref) > 0) {
-                            selected_mask[static_cast<std::size_t>(pad.net)] = 1;
-                        }
-                    }
-                    for (const std::string& rn : stage_opt.reroute_nets) {
-                        const int idx = ctx.board.net_index(rn);
-                        if (idx >= 0) selected_mask[static_cast<std::size_t>(idx)] = 1;
-                    }
-                }
+                mark_selected_nets(ctx.board, stage_opt, selected_mask);
             }
             stage_opt.skip_nets = runner_opt.base_options.skip_nets;
 
@@ -5326,6 +5349,67 @@ std::vector<int> detail::joined_pad_groups(const Board& board, const RouteResult
     return groups;
 }
 
+namespace {
+// A generated plane gets vias for its net, so its open connections always count.
+bool has_generated_plane(const RouteResult& result, int net) {
+    return std::any_of(result.power_planes.zones.begin(), result.power_planes.zones.end(),
+                       [&](const PlannedPlaneZone& zone) { return zone.net == net; });
+}
+}  // namespace
+
+std::vector<int> detail::skipped_nets_without_vias(const Board& board, const RouterOptions& options) {
+    std::vector<int> nets;
+    for (const auto& name : options.skip_nets) {
+        const int net = board.net_index(name);
+        const bool vias = options.plane_fanout_um > 0 &&
+            std::any_of(board.planes.begin(), board.planes.end(), [&](const Plane& plane) { return plane.net == net; });
+        if (net >= 0 && !vias && std::find(nets.begin(), nets.end(), net) == nets.end()) nets.push_back(net);
+    }
+    return nets;
+}
+
+std::vector<detail::SkippedNetCounts> detail::skipped_net_counts(const Board& board, const RouterOptions& options, const RouteResult& result) {
+    std::vector<SkippedNetCounts> out;
+    std::set<int> nets;
+    for (const auto& name : options.skip_nets)
+        if (const int net = board.net_index(name); net >= 0) nets.insert(net);
+    if (nets.empty()) return out;
+    const auto free = skipped_nets_without_vias(board, options);
+    std::vector<int> conn, routed, existing;
+    measure_board_connectivity(board, result, &conn, &routed);
+    measure_board_connectivity(board, RouteResult{}, nullptr, &existing);
+    for (const int net : nets) {
+        const auto index = static_cast<std::size_t>(net);
+        const int open = conn[index] - routed[index];
+        const bool must_connect = std::find(free.begin(), free.end(), net) == free.end() || has_generated_plane(result, net);
+        auto& counts = out.emplace_back(SkippedNetCounts{net, routed[index], std::min(routed[index], existing[index]), open, must_connect, {}});
+        if (open > 0 && !must_connect)
+            counts.note = "Skipped net " + board.nets[index].name + " has " + std::to_string(open) + " open connection" +
+                          (open == 1 ? "" : "s") + ". The connection counts do not include " + (open == 1 ? "it." : "them.");
+    }
+    return out;
+}
+
+void detail::count_skipped_nets(const Board& board, const RouterOptions& options, RouteResult& result) {
+    for (const auto& item : skipped_net_counts(board, options, result)) {
+        auto& net = result.nets[static_cast<std::size_t>(item.net)];
+        const auto add = [&](int sign) {
+            result.connections += sign * net.connections;
+            result.connections_routed += sign * net.connections_routed;
+            result.connections_existing += sign * net.connections_existing;
+            if (net.connections == 0) return;
+            result.nets_to_route += sign;
+            if (net.complete()) result.nets_complete += sign;
+        };
+        add(-1);
+        net.connections = item.routed + (item.must_connect ? item.open : 0);
+        net.connections_routed = item.routed;
+        net.connections_existing = item.existing;
+        add(1);
+        if (!item.note.empty()) result.notes.push_back(item.note);
+    }
+}
+
 StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result, const RouterOptions& verify_opt,
                                    std::vector<Violation>* out_violations, const std::vector<std::string>& skipped) {
     StageMetrics m;
@@ -5338,7 +5422,7 @@ StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result
     std::vector<int> conn, routed;
     auto [total_conn, total_routed] = measure_board_connectivity(board, result, &conn, &routed);
     for (const auto& name : skipped)
-        if (const int net = board.net_index(name); net >= 0) total_conn -= conn[net] - routed[net];
+        if (const int net = board.net_index(name); net >= 0 && !has_generated_plane(result, net)) total_conn -= conn[net] - routed[net];
     m.connections = total_conn;
     m.connections_routed = total_routed;
     m.unrouted_connections = std::max(0, m.connections - m.connections_routed);
@@ -5551,14 +5635,8 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     }
     // The router gives a skipped net with a pour its vias. Each other skipped net can stay open.
     std::vector<std::string> skipped;
-    if (native) {
-        for (const auto& name : active_options.skip_nets) {
-            const int net = board.net_index(name);
-            const bool vias = active_options.plane_fanout_um > 0 &&
-                std::any_of(board.planes.begin(), board.planes.end(), [&](const Plane& plane) { return plane.net == net; });
-            if (net >= 0 && !vias && std::find(skipped.begin(), skipped.end(), name) == skipped.end()) skipped.push_back(name);
-        }
-    }
+    for (const int net : detail::skipped_nets_without_vias(board, active_options))
+        skipped.push_back(board.nets[static_cast<std::size_t>(net)].name);
     bool route_available = false;
     auto find_handler = [&](const PlanStage& st) -> const PlanStageHandler* {
         for (const auto& [id, h] : id_handlers_) {
@@ -5656,6 +5734,13 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     RouteResult active_result;
     bool has_routed = false;
     std::set<std::string> protected_nets(active_options.protected_nets.begin(), active_options.protected_nets.end());
+    std::vector<uint8_t> selected(board.nets.size(), 0);
+    // A native plan can have no route stage. Only then does the job use the base selection.
+    if (std::none_of(plan.stages.begin(), plan.stages.end(), [](const auto& stage) { return stage.kind == PlanStageKind::Route; })) {
+        mark_selected_nets(board, active_options, selected);
+        for (std::size_t i = 0; i < selected.size(); ++i)
+            if (protected_nets.count(board.nets[i].name)) selected[i] = 0;
+    }
     std::vector<Violation> current_violations;
     StageMetrics current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations, skipped);
 
@@ -5706,11 +5791,16 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         PlanStageOutcome outcome;
         std::string candidate = report.native_pcb_text;
         bool candidate_via_pass = via_pass;
+        std::vector<uint8_t> stage_selection;
         const auto* handler = find_handler(st);
         if (handler) {
             outcome = (*handler)(st, ctx);
+            if (st.kind == PlanStageKind::Route) {
+                stage_selection.assign(board.nets.size(), 0);
+                mark_selected_nets(board, ctx.options, stage_selection);
+            }
         } else {
-            outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass);
+            outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass, stage_selection);
         }
         if (native && outcome.ok) {
             try {
@@ -5811,6 +5901,12 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             ++report.stages_rolled_back;
             if (plan.fail_fast) halted_fast = true;
         } else {
+            // An explicit empty match contributes no nets. Protection added later cannot
+            // undo a selection from an earlier stage whose copper we still keep.
+            if (outcome.ok || outcome.partial) {
+                for (std::size_t n = 0; n < stage_selection.size(); ++n)
+                    if (stage_selection[n] && !protected_nets.count(board.nets[n].name)) selected[n] = 1;
+            }
             report.native_pcb_text = std::move(candidate);
             via_pass = candidate_via_pass;
             current_metrics = after_metrics;
@@ -5843,28 +5939,12 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             push_err(report.validation_errors, "decoupling_loops", std::move(error));
             return report;
         }
-        current_metrics = compute_stage_metrics(input, active_result, active_options, &current_violations);
+        current_metrics = compute_stage_metrics(input, active_result, active_options, &current_violations, skipped);
     }
     sync_result_connectivity_counts(input, active_result);
+    report_selection(input, active_options, selected, active_result);
+    detail::count_skipped_nets(input, active_options, active_result);
     if (native) {
-        // Count a skipped net as the direct router does. The count replaces the count of a route stage.
-        active_result.nets_skipped = 0;
-        std::set<int> nets;
-        for (const auto& name : active_options.skip_nets) nets.insert(input.net_index(name));
-        for (const int net : nets) {
-            if (net < 0 || active_result.nets[net].connections == 0) continue;
-            ++active_result.nets_skipped;
-            if (std::find(skipped.begin(), skipped.end(), input.nets[net].name) == skipped.end()) continue;
-            auto& nr = active_result.nets[net];
-            const int open = nr.connections - nr.connections_routed;
-            if (open == 0) continue;
-            active_result.notes.push_back("Skipped net " + input.nets[net].name + " has " + std::to_string(open) + " open connection" +
-                                          (open == 1 ? "" : "s") + ". The connection counts do not include " + (open == 1 ? "it." : "them."));
-            active_result.connections -= open;
-            nr.connections = nr.connections_routed;
-            if (nr.connections > 0) ++active_result.nets_complete;
-            else --active_result.nets_to_route;
-        }
         // Item 365: the count of the connections uses an estimate of the fill, without the rule areas.
         if (const auto pours = pours_with_rule_areas(native->pcb); !pours.empty()) {
             Board without = input;

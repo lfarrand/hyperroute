@@ -2056,8 +2056,8 @@ item's work can be done on a cloud machine.
 | 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | done 2026-12-24 |
 | 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | in progress |
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
-| 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | in progress |
-| 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | in progress |
+| 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | done 2026-12-24 |
+| 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | done 2026-12-24 |
 | 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | open |
 | 389 | Give the board fact tool the correct layers, footprints, arcs and pad shapes | CI | tools/board_fact_verify.py, tests | 375 | done 2026-12-24 |
 | 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | open |
@@ -2586,9 +2586,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 385 -->
     - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
     <!-- 386 -->
-    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (in progress; follows 356, 363).
     <!-- 387 -->
-    - **387** Report each open connection with its correct state and cause (in progress; follows 231, 364).
 
 41. **Wave 41.** Phase AZ, datasheet reference layouts.
     <!-- 388 -->
@@ -3086,9 +3084,7 @@ flowchart LR
     %% 385
     i385["385 Correct four faults between the router and the KiCad check"]
     %% 386
-    i386["386 Route and tune pairs on a large board with a fine local grid and fills that can move (in progress)"]
     %% 387
-    i387["387 Report each open connection with its correct state and cause (in progress)"]
     %% 388
     i388["388 Look up IC datasheet layout examples and replicate the suggested layout"]
     %% 389
@@ -3353,7 +3349,6 @@ flowchart LR
   %% 396 follows 365
   i365 --> i396
   %% 396 follows 387
-  i387 --> i396
   %% 397 follows 264
   i264 --> i397
   %% 397 follows 345
@@ -17646,6 +17641,11 @@ A circle at a hole without copper now has only the part of the hole clearance th
 With this, D3 board 0077 has 23 of 23 connections, and `beekeeb__piantor__keyboard_pcb` has 139 of 139 without SWIG. The [record](../bench/sweeps/2026-12-24_item384-permitted-keepouts/README.md) names the nine benchmark boards with a changed DSN file. No board has a new violation from this change.
 The other six faults are open. Two more were found and are not corrected: the export without SWIG gives a line on a mask layer in a footprint no mask expansion (mask bridges on `ulx3s`), and the native board path uses no mask openings as obstacles.
 
+**Progress (24 December 2026).** The fault of the track arcs is corrected. Each job that has the board file now uses the chords of the true arc: the plugin, `tools/kicad_roundtrip.py` with and without SWIG, and each command with `--pcb-in`.
+An arc and a straight track can have the same ends. The straight track then stays, also if its width is different. An arc that exceeds the board limit gives a note. The searches for the line of an arc and for connected kept copper use indexes. These avoid full scans on the test boards. Many lines with the same start can still share a bucket.
+A small board shows the fault with KiCad 10.0.9: `be97fdad` makes a short circuit, and the correction gives no error with 1, 4 and 16 threads. The DSN files of the 29 benchmark boards do not change.
+A job with only a DSN file of KiCad still uses the straight line. The guide says this.
+
 **Why.** The external benchmark runs of item 133 (23 December 2026, 362 public boards) showed six faults in the way HyperRoute reads a board or writes the DSN file. The work on item 364 showed the seventh one, the track arcs. In most of them, the router gets a board that is different from the board that KiCad has, and gives no message. In the first one, pads are counted as off the board.
 
 | Fault | Evidence |
@@ -17700,11 +17700,13 @@ Item 235 has the clearance of a footprint, item 237 has the separate pour parts,
 
 ### 386. Route and tune pairs on a large board with a fine local grid and fills that can move
 
-**Status:** in progress
+**Status:** done 2026-12-24
 
-**Progress (24 December 2026).** The fault of the tuner and the matcher is corrected (`src/movable_fills.cpp`). Both ignore a fill that KiCad can fill again, and the report names each zone that needs a new fill.
-A shape that cuts a fill into two parts is refused. A small part between the turns of the shape does not count, if it has no pad and no via. The fill of a locked zone stays an obstacle.
-A test with KiCad 10.0.9 tunes a pair and matches a net in a fill. After the refill there is no error. The fine grid for the pair search is open.
+**Result (24 December 2026).** The two limits are corrected.
+- If the search on the coarse grid fails, the pair router searches in a window around the pads, with a margin of 5 mm, then 15 mm, then 45 mm. Each window has the cell limit of the full board, and each search has the same fixed budget. The reason of a failure gives the last window and its grid step. A pair that has a path on the grid of the board has the same result as before.
+- The pair tuner and the length matcher ignore a fill that KiCad can fill again, and the report names each zone that needs a new fill. They refuse a shape that cuts a fill into two parts. The fill of a locked zone stays an obstacle.
+
+A pair on fine pads on a large board fails on `be97fdad`. It now routes with the same bytes at 1, 4 and 16 threads, and KiCad 10.0.9 finds no error. The default routes of the 29 benchmark boards are byte-identical to `be97fdad`.
 
 **Why.** The work on large boards (items 353 to 364) showed two limits of the pair tools. Each one stops a pair that KiCad permits.
 
@@ -17727,10 +17729,14 @@ Item 365 has the refill and the check of the zones in a routing plan. Item 366 h
 
 ### 387. Report each open connection with its correct state and cause
 
-**Status:** in progress
+**Status:** done 2026-12-24
 
-**Progress (24 December 2026).** The first fault is corrected, and the 30 open pads of the demo boards have 25 local causes again. The sessions are the same.
-The cause was not the copper of the board. `export_copper()` also cut the trial path of the open pad, because the path ended on a track that is not in the trial. The rule for `--skip-net` is open.
+**Result (24 December 2026).** The two faults are corrected.
+- `--explain-unrouted` gives a local cause for 25 of the 30 open pads of the demo boards again, with the same sessions. `export_copper()` had also cut the trial path of the open pad.
+- A direct route, a plan without native stages and a plan with native stages use one rule for `--skip-net`. The open connections of a skipped net do not count, and a note gives the name and the number. The connections that kept copper makes on the net count in each of the three jobs, also as `connections_existing`. The audit of a direct route (`--audit-json`) uses the same counts.
+- If the skipped net has a pour in the DSN and `--plane-fanout-um` is more than 0, its open connections count, and exit code 2 shows that the job is incomplete. A direct route did not report them before. It now gives the same counts as a plan, and the connections that the pour makes are in `connections_existing`.
+
+A test has a skipped net with 0, 1 and 2 connections in the kept copper. The three types of job give the same counts and exit code 0, and the number in the note is the number of open connections that KiCad 10.0.9 finds. With an audit, they also give the same verdict, exit code and number of open connections. The audit counts each open connection of the board, so an open skipped net gives `incomplete` and exit code 2. A second test has a pour at one, two and all three pads, with a kept track and with vias. The three types of job give the same counts, and KiCad 10.0.9 finds the same number of open connections. The default routes of the 29 benchmark boards are byte-identical to `be97fdad`.
 
 **Why.** The report gives a wrong or an incomplete answer about open connections in two cases. The routes are correct in both cases.
 

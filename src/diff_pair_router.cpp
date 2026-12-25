@@ -1520,17 +1520,59 @@ struct GridFrame {
     bool in_bounds(int gx, int gy) const { return gx >= 0 && gx < nx && gy >= 0 && gy < ny; }
 };
 
-GridFrame make_grid_frame(const NativeBoardContext& board, double pitch_um) {
+GridFrame make_grid_frame(const NativeBoardContext& board, const Box& box, double pitch_um) {
     GridFrame gf;
     gf.pitch = pitch_um;
     gf.n_layers = static_cast<int>(board.copper_layers.size());
-    gf.x0 = std::floor(board.board_bbox.x0 / pitch_um) * pitch_um;
-    gf.y0 = std::floor(board.board_bbox.y0 / pitch_um) * pitch_um;
-    const double x1 = std::ceil(board.board_bbox.x1 / pitch_um) * pitch_um;
-    const double y1 = std::ceil(board.board_bbox.y1 / pitch_um) * pitch_um;
+    gf.x0 = std::floor(box.x0 / pitch_um) * pitch_um;
+    gf.y0 = std::floor(box.y0 / pitch_um) * pitch_um;
+    const double x1 = std::ceil(box.x1 / pitch_um) * pitch_um;
+    const double y1 = std::ceil(box.y1 / pitch_um) * pitch_um;
     gf.nx = std::max(2, static_cast<int>(std::llround((x1 - gf.x0) / pitch_um)) + 1);
     gf.ny = std::max(2, static_cast<int>(std::llround((y1 - gf.y0) / pitch_um)) + 1);
     return gf;
+}
+
+// Item 386: a large board gets a coarse grid, and pads with a fine pitch can then have no exit.
+// If this search fails, search in a window around the pads of the pair. Each window has the cell
+// limit of the full board, so a small window has a fine grid. The number of windows and the
+// budget of each search are fixed.
+constexpr double kWindowMarginsUm[] = {5000.0, 15000.0, 45000.0};
+
+double grid_pitch_for(const Box& box, double pitch_um, double max_cells) {
+    const double span_x = std::max(1.0, box.x1 - box.x0);
+    const double span_y = std::max(1.0, box.y1 - box.y0);
+    while ((span_x / pitch_um) * (span_y / pitch_um) > max_cells) pitch_um *= 1.25;
+    return pitch_um;
+}
+
+template <class Search>
+bool search_board_then_windows(const NativeBoardContext& board, const DiffPairIntent& intent, double fine_um, double max_cells,
+                               RoutedDiffPairResult& out, Search search) {
+    const double board_um = grid_pitch_for(board.board_bbox, fine_um, max_cells);
+    const std::size_t notes = out.notes.size();
+    if (search(make_grid_frame(board, board.board_bbox, board_um))) return true;
+    if (board_um <= fine_um) return false;
+
+    Box pads;
+    for (const auto* pad : {&*intent.source_p, &*intent.source_n, &*intent.load_p, &*intent.load_n}) pads.add(pad->position_um);
+    std::string last;
+    for (const double margin : kWindowMarginsUm) {
+        Box window;
+        window.add(Vec2{std::max(pads.x0 - margin, board.board_bbox.x0), std::max(pads.y0 - margin, board.board_bbox.y0)});
+        window.add(Vec2{std::min(pads.x1 + margin, board.board_bbox.x1), std::min(pads.y1 + margin, board.board_bbox.y1)});
+        const double window_um = grid_pitch_for(window, fine_um, max_cells);
+        if (window_um >= board_um) break;
+        last = "window of " + format_um_clean((window.x1 - window.x0) / 1000) + " x " + format_um_clean((window.y1 - window.y0) / 1000) +
+               " mm around the pads, grid of " + format_um_clean(window_um) + " um";
+        if (search(make_grid_frame(board, window, window_um))) {
+            out.notes.resize(notes);
+            out.notes.push_back("found in a " + last);
+            return true;
+        }
+    }
+    if (!last.empty() && out.notes.size() > notes) out.notes.back() += "; the last search used a " + last;
+    return false;
 }
 
 Vec2 miter_offset(int d0, int d1, double signed_half_pitch) {
@@ -1542,22 +1584,9 @@ Vec2 miter_offset(int d0, int d1, double signed_half_pitch) {
     return (n0 + n1) * (signed_half_pitch / denom);
 }
 
-bool route_single_pair_joint(const NativeBoardContext& board, const DiffPairIntent& intent,
-                             const PairRoutingRules& r, const DiffPairRouteOptions& options,
-                             RoutedDiffPairResult& out) {
-    // Grid pitch >= half_pitch guarantees consecutive 45-degree miter trims never cross:
-    // 2 * H * tan(22.5 deg) = 0.8284 * H < H <= grid_pitch.
-    double grid_pitch = (options.grid_pitch_um > 0.0)
-                            ? std::max(options.grid_pitch_um, r.half_pitch_um)
-                            : std::clamp(r.half_pitch_um, 100.0, 500.0);
-    // Keep grid size bounded deterministically on very large boards.
-    const double span_x = std::max(1.0, board.board_bbox.x1 - board.board_bbox.x0);
-    const double span_y = std::max(1.0, board.board_bbox.y1 - board.board_bbox.y0);
-    while ((span_x / grid_pitch) * (span_y / grid_pitch) > 45000.0) {
-        grid_pitch *= 1.25;
-    }
-
-    const GridFrame gf = make_grid_frame(board, grid_pitch);
+bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& intent, const PairRoutingRules& r,
+                       const DiffPairRouteOptions& options, const GridFrame& gf, RoutedDiffPairResult& out) {
+    const double grid_pitch = gf.pitch;
     const int n_layers = gf.n_layers;
     const std::size_t state_count =
         static_cast<std::size_t>(n_layers) * static_cast<std::size_t>(gf.nx) * static_cast<std::size_t>(gf.ny) * 16U;
@@ -2085,6 +2114,17 @@ bool route_single_pair_joint(const NativeBoardContext& board, const DiffPairInte
     return true;
 }
 
+bool route_single_pair_joint(const NativeBoardContext& board, const DiffPairIntent& intent,
+                             const PairRoutingRules& r, const DiffPairRouteOptions& options,
+                             RoutedDiffPairResult& out) {
+    // Grid pitch >= half_pitch guarantees consecutive 45-degree miter trims never cross:
+    // 2 * H * tan(22.5 deg) = 0.8284 * H < H <= grid_pitch.
+    const double fine_um = (options.grid_pitch_um > 0.0) ? std::max(options.grid_pitch_um, r.half_pitch_um)
+                                                         : std::clamp(r.half_pitch_um, 100.0, 500.0);
+    return search_board_then_windows(board, intent, fine_um, 45000.0, out,
+                                     [&](const GridFrame& gf) { return search_pair_joint(board, intent, r, options, gf, out); });
+}
+
 // ---------------------------------------------------------------------------
 // Strategy 2: Waffle-style Lead-and-Follow Band-Guided Routing
 // ---------------------------------------------------------------------------
@@ -2482,19 +2522,9 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
     return !out_segs.empty();
 }
 
-bool route_single_pair_lead_and_follow(const NativeBoardContext& board, const DiffPairIntent& intent,
-                                       const PairRoutingRules& r, const DiffPairRouteOptions& options,
-                                       RoutedDiffPairResult& out, int& rollbacks_out) {
-    double grid_pitch = (options.grid_pitch_um > 0.0)
-                            ? options.grid_pitch_um
-                            : std::clamp(r.half_pitch_um, 100.0, 350.0);
-    const double span_x = std::max(1.0, board.board_bbox.x1 - board.board_bbox.x0);
-    const double span_y = std::max(1.0, board.board_bbox.y1 - board.board_bbox.y0);
-    while ((span_x / grid_pitch) * (span_y / grid_pitch) > 55000.0) {
-        grid_pitch *= 1.25;
-    }
-    const GridFrame gf = make_grid_frame(board, grid_pitch);
-
+bool search_pair_lead_and_follow(const NativeBoardContext& board, const DiffPairIntent& intent,
+                                 const PairRoutingRules& r, const DiffPairRouteOptions& options, const GridFrame& gf,
+                                 RoutedDiffPairResult& out, int& rollbacks_out) {
     const int max_tries = std::max(1, options.max_lead_follow_retries);
     struct TrialConfig {
         bool lead_is_p = true;
@@ -2616,6 +2646,15 @@ bool route_single_pair_lead_and_follow(const NativeBoardContext& board, const Di
     }
 
     return false;
+}
+
+bool route_single_pair_lead_and_follow(const NativeBoardContext& board, const DiffPairIntent& intent,
+                                       const PairRoutingRules& r, const DiffPairRouteOptions& options,
+                                       RoutedDiffPairResult& out, int& rollbacks_out) {
+    const double fine_um = (options.grid_pitch_um > 0.0) ? options.grid_pitch_um : std::clamp(r.half_pitch_um, 100.0, 350.0);
+    return search_board_then_windows(board, intent, fine_um, 55000.0, out, [&](const GridFrame& gf) {
+        return search_pair_lead_and_follow(board, intent, r, options, gf, out, rollbacks_out);
+    });
 }
 
 // ---------------------------------------------------------------------------

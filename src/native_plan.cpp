@@ -6,9 +6,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 
 #include "kr/bypass_reserve.hpp"
@@ -641,29 +644,154 @@ bool needs_native_board(const RoutingPlan& plan) {
     });
 }
 
-void restore_track_arcs(Board& board, const KiCadPcb& pcb) {
-    const auto layers = pcb.copper_layer_names();
-    auto same = [](Vec2 a, Vec2 b) { return norm(a - b) <= 1.0; };  // The DSN rounds positions.
-    for (const auto& arc : pcb.arcs) {
-        const int net = board.net_index(arc.net_name);
-        const int layer = static_cast<int>(std::find(layers.begin(), layers.end(), arc.layer) - layers.begin());
-        std::vector<Vec2> inside;
-        for (const auto& chord : arc.chords()) inside.push_back(flip(chord.end_um));
-        inside.pop_back();  // The line already has both ends.
-        const Vec2 start = flip(arc.start_um), end = flip(arc.end_um);
-        bool found = net < 0;
-        for (auto& wire : board.fixed_wires) {
-            if (found) break;
-            if (wire.net != net || wire.layer != layer) continue;
-            for (std::size_t i = 1; !found && i < wire.pts.size(); ++i) {
-                const auto at = wire.pts.begin() + static_cast<std::ptrdiff_t>(i);
-                if (same(wire.pts[i - 1], start) && same(wire.pts[i], end)) wire.pts.insert(at, inside.begin(), inside.end());
-                else if (same(wire.pts[i - 1], end) && same(wire.pts[i], start)) wire.pts.insert(at, inside.rbegin(), inside.rend());
-                else continue;
-                found = true;
+namespace {
+// Two points agree if their distance is at most 1 um, because the DSN rounds positions.
+bool same_place(Vec2 a, Vec2 b) { return norm(a - b) <= 1.0; }
+
+// Finds the lines near a point. A line is in the cell of its first point.
+class LineIndex {
+public:
+    void add(int net, int layer, Vec2 at, std::size_t line) { cells_[{net, layer, cell(at.x), cell(at.y)}].push_back(line); }
+    template <class Visit>
+    void near(int net, int layer, Vec2 at, Visit visit) const {
+        for (std::int64_t dx = -1; dx <= 1; ++dx)
+            for (std::int64_t dy = -1; dy <= 1; ++dy)
+                if (const auto it = cells_.find({net, layer, cell(at.x) + dx, cell(at.y) + dy}); it != cells_.end())
+                    for (const auto line : it->second) visit(line);
+    }
+
+private:
+    struct Key {
+        int net, layer;
+        std::int64_t x, y;
+        bool operator==(const Key&) const = default;
+    };
+    struct Hash {
+        std::size_t operator()(const Key& k) const {
+            std::uint64_t h = 0;
+            for (const auto v : {std::int64_t{k.net}, std::int64_t{k.layer}, k.x, k.y}) {
+                h = (h ^ static_cast<std::uint64_t>(v)) * 0x9E3779B97F4A7C15ULL;
+                h ^= h >> 32;
             }
+            return static_cast<std::size_t>(h);
+        }
+    };
+    // A cell is larger than the distance in same_place(), so the point is in this cell or in the one next to it.
+    static std::int64_t cell(double um) { return static_cast<std::int64_t>(std::floor(std::max(-1e15, std::min(1e15, um)) / 2.0)); }
+    std::unordered_map<Key, std::vector<std::size_t>, Hash> cells_;
+};
+}  // namespace
+
+std::vector<std::string> restore_track_arcs(Board& board, const KiCadPcb& pcb) {
+    std::vector<std::string> notes;
+    if (pcb.arcs.empty()) return notes;
+    std::unordered_map<std::string_view, int> net_ids, layer_ids;
+    for (std::size_t i = 0; i < board.nets.size(); ++i) net_ids.emplace(board.nets[i].name, static_cast<int>(i));
+    const auto layers = pcb.copper_layer_names();
+    for (std::size_t i = 0; i < layers.size(); ++i) layer_ids.emplace(layers[i], static_cast<int>(i));
+    const auto id = [](const auto& ids, const std::string& name) {
+        const auto it = ids.find(name);
+        return it == ids.end() ? -1 : it->second;
+    };
+
+    // Each point of the wires, with the next point of its wire. Chords of an arc go between two points,
+    // so a later arc also finds them. A chord keeps the number of the initial line.
+    struct Point {
+        Vec2 at;
+        std::size_t wire, line;
+        std::size_t next = 0;  // 0 at the end of the wire
+    };
+    std::vector<Point> points;
+    std::vector<std::size_t> first(board.fixed_wires.size());
+    LineIndex wires, segments;
+    for (std::size_t w = 0; w < board.fixed_wires.size(); ++w) {
+        const auto& wire = board.fixed_wires[w];
+        first[w] = points.size();
+        for (std::size_t i = 0; i < wire.pts.size(); ++i) {
+            const bool last = i + 1 == wire.pts.size();
+            if (!last) wires.add(wire.net, wire.layer, wire.pts[i], points.size());
+            points.push_back({wire.pts[i], w, i, last ? 0 : points.size() + 1});
         }
     }
+    for (std::size_t s = 0; s < pcb.segments.size(); ++s) {
+        const auto& track = pcb.segments[s];
+        segments.add(id(net_ids, track.net_name), id(layer_ids, track.layer), flip(track.start_um), s);
+    }
+    std::vector<bool> changed(board.fixed_wires.size());
+
+    for (const auto& arc : pcb.arcs) {
+        const int net = id(net_ids, arc.net_name), layer = id(layer_ids, arc.layer);
+        std::vector<Vec2> inside;
+        for (const auto& chord : arc.chords()) inside.push_back(flip(chord.end_um));
+        if (std::any_of(inside.begin(), inside.end(), [](Vec2 p) { return !valid_length_um(std::abs(p.x)) || !valid_length_um(std::abs(p.y)); })) {
+            notes.push_back("The arc of net " + arc.net_name + " on " + arc.layer +
+                            " exceeds the board limit. HyperRoute uses the straight line of the DSN. Correct the middle point of the arc");
+            continue;
+        }
+        if (net < 0 || layer < 0) continue;
+        inside.pop_back();  // The line already has both ends.
+        const Vec2 start = flip(arc.start_um), end = flip(arc.end_um);
+        // Two tracks can have the same ends but different widths. Match the DSN width
+        // to the arc before counting or replacing lines, allowing for six significant digits.
+        const auto same_width = [&](double width) { return std::abs(width - arc.width_um) <= arc.width_um * 5e-6; };
+
+        // The initial order of the wires and of their points gives the line that changes.
+        const auto before = [&](std::size_t a, std::size_t b) {
+            if (points[a].wire != points[b].wire) return points[a].wire < points[b].wire;
+            if (points[a].line != points[b].line) return points[a].line < points[b].line;
+            while (a != b && points[a].next != 0 && points[a].line == points[b].line) a = points[a].next;
+            return a == b;
+        };
+        std::ptrdiff_t lines = 0;
+        std::size_t from = 0;
+        bool found = false, reversed = false;
+        const auto visit = [&](std::size_t p, bool backward) {
+            if (!same_width(board.fixed_wires[points[p].wire].width)) return;
+            const Vec2 a = points[p].at, b = points[points[p].next].at;
+            const bool forward = same_place(a, start) && same_place(b, end);
+            if (backward ? forward || !(same_place(a, end) && same_place(b, start)) : !forward) return;
+            ++lines;
+            if (!found || before(p, from)) {
+                from = p;
+                reversed = backward;
+                found = true;
+            }
+        };
+        wires.near(net, layer, start, [&](std::size_t p) { visit(p, false); });
+        wires.near(net, layer, end, [&](std::size_t p) { visit(p, true); });
+        if (!found) continue;
+
+        // The DSN can already have the chords. A straight track with the ends of the arc then stays.
+        const auto count = [&](std::size_t s, bool backward) {
+            const auto& track = pcb.segments[s];
+            const Vec2 a = flip(track.start_um), b = flip(track.end_um);
+            const bool forward = same_place(a, start) && same_place(b, end);
+            if (same_width(track.width_um) && (backward ? !forward && same_place(a, end) && same_place(b, start) : forward)) --lines;
+        };
+        segments.near(net, layer, start, [&](std::size_t s) { count(s, false); });
+        segments.near(net, layer, end, [&](std::size_t s) { count(s, true); });
+        if (lines <= 0) continue;
+
+        if (reversed) std::reverse(inside.begin(), inside.end());
+        const auto next = points[from].next, wire = points[from].wire, line = points[from].line;
+        for (const auto& p : inside) {
+            wires.add(net, layer, p, points.size());
+            points[from].next = points.size();
+            from = points.size();
+            points.push_back({p, wire, line, next});
+        }
+        changed[wire] = true;
+    }
+    for (std::size_t w = 0; w < changed.size(); ++w) {
+        if (!changed[w]) continue;
+        auto& pts = board.fixed_wires[w].pts;
+        pts.clear();
+        for (auto p = first[w];; p = points[p].next) {
+            pts.push_back(points[p].at);
+            if (points[p].next == 0) break;
+        }
+    }
+    return notes;
 }
 
 std::set<std::pair<std::string, std::string>> pours_with_rule_areas(const KiCadPcb& pcb) {
@@ -718,14 +846,18 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
             if (board.layers[i].name != layers[i] && (!layer || layer->user_name != board.layers[i].name))
                 reject("stages", "The PCB and DSN layer names or order differ at " + layers[i]);
         }
+        bool arcs_ok = true;
         for (const auto& arc : pcb.arcs) {
             const auto chords = arc.chords();
             if (std::any_of(chords.begin(), chords.end(), [](const KiCadSegment& s) {
                     return !valid_length_um(std::abs(s.end_um.x)) || !valid_length_um(std::abs(s.end_um.y));
-                }))
+                })) {
                 reject("stages", "The arc of net " + arc.net_name + " on " + arc.layer + " exceeds the board limit. Correct its middle point");
+                arcs_ok = false;
+            }
         }
-        if (const auto what = copper_difference(board, pcb, clearance_margin_um); !what.empty())
+        // The board has no chords for such an arc, so a comparison of the copper gives no more information.
+        if (const auto what = arcs_ok ? copper_difference(board, pcb, clearance_margin_um) : std::string{}; !what.empty())
             reject("stages", what + ". The PCB and the DSN must have the same tracks and vias.");
     }
     // DSN export rounds positions. Match each connected pad once, in the same frame.

@@ -3821,6 +3821,60 @@ TEST_CASE("A native job names the open skipped nets", "[plan_contract][item364]"
     CHECK(notes(run_job(closed, {kPairStage, kRouteStage}, {"X", "GND"})).empty());
 }
 
+TEST_CASE("A plan without native stages names an open skipped net", "[plan_contract][item387]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "A1", 2000, 2000}, {"TP1", "A2", 18000, 2000}, {"TP1", "G1", 2000, 8000}, {"TP1", "G2", 18000, 8000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"G", {"G1-1", "G2-1"}}};
+    const Board board = read_dsn(make_dsn(s));
+    RoutingPlanRunnerOptions options;
+    options.base_options.skip_nets = {"G", "G"};
+    RoutingPlan plan;
+    SECTION("the router leaves the net open") {
+        plan.stages = {kRouteStage};
+        const auto report = RoutingPlanRunner(options).run(board, plan);
+        CHECK(report.verdict == PlanVerdict::CompleteClean);
+        CHECK(report.final_metrics.connections == 1);
+        CHECK(report.final_metrics.unrouted_connections == 0);
+        CHECK(report.result.connections == 1);
+        CHECK(report.result.nets_to_route == 1);
+        CHECK(report.result.nets_complete == 1);
+        CHECK(report.result.nets_skipped == 1);
+        const auto open = detail::skipped_net_counts(board, options.base_options, report.result);
+        REQUIRE(open.size() == 1);
+        CHECK(open[0].open == 1);
+        CHECK(std::count(report.result.notes.begin(), report.result.notes.end(), open[0].note) == 1);
+    }
+    SECTION("a net with a generated plane must connect") {
+        RouteResult result;
+        result.nets.resize(board.nets.size());
+        PlannedPlaneZone zone;
+        zone.net = board.net_index("G");
+        result.power_planes.zones.push_back(zone);
+        auto counts = detail::skipped_net_counts(board, options.base_options, result);
+        REQUIRE(counts.size() == 1);
+        CHECK(counts[0].must_connect);
+        CHECK(counts[0].open == 1);
+        CHECK(counts[0].note.empty());
+        detail::count_skipped_nets(board, options.base_options, result);
+        CHECK(result.connections == 1);
+        CHECK(result.connections_routed == 0);
+        CHECK(result.nets_to_route == 1);
+        CHECK(result.nets_complete == 0);
+        CHECK(result.notes.empty());
+        CHECK(compute_stage_metrics(board, result, options.base_options, nullptr, {"G"}).unrouted_connections == 2);
+        result.power_planes.zones.clear();
+        counts = detail::skipped_net_counts(board, options.base_options, result);
+        REQUIRE(counts.size() == 1);
+        CHECK_FALSE(counts[0].must_connect);
+        CHECK_FALSE(counts[0].note.empty());
+        detail::count_skipped_nets(board, options.base_options, result);
+        CHECK(result.connections == 0);
+        CHECK(result.nets_to_route == 0);
+        CHECK(result.notes == std::vector<std::string>{counts[0].note});
+        CHECK(compute_stage_metrics(board, result, options.base_options, nullptr, {"G"}).unrouted_connections == 1);
+    }
+}
+
 TEST_CASE("A skipped net with a pour in two parts is incomplete", "[plan_contract][item364]") {
     auto b = job_board(kKept);
     SECTION("two outlines") {
@@ -3836,6 +3890,270 @@ TEST_CASE("A skipped net with a pour in two parts is incomplete", "[plan_contrac
     CHECK(report.final_metrics.connections == 6);
     CHECK(report.final_metrics.connections_routed == 5);
     CHECK_FALSE(report.result.nets.at(4).complete());
+}
+
+TEST_CASE("A straight track with the ends of an arc stays", "[plan_contract][item384]") {
+    const std::string straight = "(segment (start 17 13) (end 15 13) (width 0.25) (layer \"B.Cu\") (net 4))\n";
+    const auto pcb = read_kicad_pcb(job_board(kKept + straight).pcb);
+    auto board = job_board(kKept).board;
+    const int net = board.net_index("K");
+    const FixedWire line{net, 3, 250, {{15000, -13000}, {17000, -13000}}};
+    std::erase_if(board.fixed_wires, [](const FixedWire& w) { return w.layer == 3; });
+    const auto lines = [&] {
+        return std::count_if(board.fixed_wires.begin(), board.fixed_wires.end(), [](const FixedWire& w) { return w.layer == 3 && w.pts.size() == 2; });
+    };
+    SECTION("the DSN has one line for the arc and one for the track") {
+        board.fixed_wires.push_back(line);
+        board.fixed_wires.push_back(line);
+        CHECK(restore_track_arcs(board, pcb).empty());
+        CHECK(lines() == 1);
+        CHECK(restore_track_arcs(board, pcb).empty());  // A second call changes nothing.
+        CHECK(lines() == 1);
+    }
+    SECTION("the straight track is wider and comes first in the DSN") {
+        auto mixed = pcb;
+        for (auto& track : mixed.segments)
+            if (track.layer == "B.Cu") track.width_um = 500;
+        auto wide = line;
+        wide.width = 500;
+        board.fixed_wires.push_back(wide);
+        board.fixed_wires.push_back(line);
+        CHECK(restore_track_arcs(board, mixed).empty());
+        REQUIRE(lines() == 1);
+        CHECK(board.fixed_wires[board.fixed_wires.size() - 2].pts.size() == 2);
+        CHECK(board.fixed_wires.back().pts.size() > 2);
+    }
+    SECTION("the DSN has the chords of the arc and one line for the track") {
+        board.fixed_wires.push_back(line);
+        CHECK(restore_track_arcs(board, pcb).empty());
+        CHECK(lines() == 1);
+    }
+}
+
+TEST_CASE("An arc replaces only a line with its net, layer and width", "[plan_contract][item384]") {
+    auto pcb = read_kicad_pcb(job_board(kKept).pcb);
+    auto board = job_board(kKept).board;
+    REQUIRE(pcb.arcs.size() == 1);
+    pcb.segments.clear();
+    const FixedWire line{board.net_index("K"), 3, 250, {{15000, -13000}, {17000, -13000}}};
+    auto other = line;
+    const auto check = [&](bool other_stays) {
+        board.fixed_wires = {other, line};
+        CHECK(restore_track_arcs(board, pcb).empty());
+        CHECK((board.fixed_wires[0].pts.size() == 2) == other_stays);
+        CHECK((board.fixed_wires[1].pts.size() == 2) != other_stays);
+    };
+    SECTION("a line on a different layer stays") {
+        other.layer = 0;
+        check(true);
+    }
+    SECTION("a line of a different net stays") {
+        other.net = board.net_index("S");
+        check(true);
+    }
+    SECTION("the DSN rounds the width to six digits") {
+        pcb.arcs[0].width_um = 123.4567;
+        other.width = 123.457;
+        check(false);
+        other.width = 123.459;  // This is a different width.
+        board.fixed_wires = {other};
+        CHECK(restore_track_arcs(board, pcb).empty());
+        CHECK(board.fixed_wires[0].pts.size() == 2);
+    }
+    SECTION("only a segment with the net, layer and width of the arc keeps its line") {
+        const auto lines_left = [&](const std::string& net, const std::string& layer, double width) {
+            KiCadSegment track;
+            track.start_um = pcb.arcs[0].start_um;
+            track.end_um = pcb.arcs[0].end_um;
+            track.net_name = net;
+            track.layer = layer;
+            track.width_um = width;
+            pcb.segments = {track};
+            board.fixed_wires = {line};
+            CHECK(restore_track_arcs(board, pcb).empty());
+            return board.fixed_wires[0].pts.size() == 2;
+        };
+        CHECK(lines_left("K", "B.Cu", 250));
+        CHECK_FALSE(lines_left("S", "B.Cu", 250));
+        CHECK_FALSE(lines_left("K", "F.Cu", 250));
+        CHECK_FALSE(lines_left("K", "B.Cu", 500));
+    }
+}
+
+namespace {
+// The simple form of restore_track_arcs(): it compares each arc with each track of the board.
+void restore_arcs_one_by_one(Board& board, const KiCadPcb& pcb) {
+    const auto layers = pcb.copper_layer_names();
+    const auto dsn = [](Vec2 p) { return Vec2{p.x, -p.y}; };
+    for (const auto& arc : pcb.arcs) {
+        const auto joins = [&](Vec2 a, Vec2 b) { return norm(a - dsn(arc.start_um)) <= 1 && norm(b - dsn(arc.end_um)) <= 1; };
+        const auto width = [&](double w) { return std::abs(w - arc.width_um) <= arc.width_um * 5e-6; };
+        const auto on_arc = [&](const FixedWire& w) {
+            return w.net >= 0 && board.nets[static_cast<std::size_t>(w.net)].name == arc.net_name &&
+                   layers.at(static_cast<std::size_t>(w.layer)) == arc.layer && width(w.width);
+        };
+        int lines = 0;
+        for (const auto& w : board.fixed_wires)
+            for (std::size_t i = 1; on_arc(w) && i < w.pts.size(); ++i) lines += joins(w.pts[i - 1], w.pts[i]) || joins(w.pts[i], w.pts[i - 1]);
+        for (const auto& s : pcb.segments)
+            lines -= s.net_name == arc.net_name && s.layer == arc.layer && width(s.width_um) &&
+                     (joins(dsn(s.start_um), dsn(s.end_um)) || joins(dsn(s.end_um), dsn(s.start_um)));
+        std::vector<Vec2> inside;
+        for (const auto& chord : arc.chords()) inside.push_back(dsn(chord.end_um));
+        inside.pop_back();
+        bool open = lines > 0;
+        for (auto& w : board.fixed_wires)
+            for (std::size_t i = 1; open && on_arc(w) && i < w.pts.size(); ++i) {
+                const bool forward = joins(w.pts[i - 1], w.pts[i]);
+                if (!forward && !joins(w.pts[i], w.pts[i - 1])) continue;
+                if (!forward) std::reverse(inside.begin(), inside.end());
+                w.pts.insert(w.pts.begin() + static_cast<std::ptrdiff_t>(i), inside.begin(), inside.end());
+                open = false;
+            }
+    }
+}
+}  // namespace
+
+TEST_CASE("An arc replaces the first of two equal chords of one line", "[plan_contract][item384]") {
+    auto b = job_board(kKept);
+    auto pcb = read_kicad_pcb(b.pcb);
+    REQUIRE(pcb.arcs.size() == 1);
+    pcb.segments.clear();
+    const FixedWire line{b.board.net_index("K"), 3, 250, {{15000, -13000}, {17000, -13000}}};
+    b.board.fixed_wires = {line};
+    // The second arc replaces the first chord of the half circle. It goes the other way around the same circle,
+    // so it passes each other chord in the opposite direction.
+    const auto chords = pcb.arcs[0].chords();
+    auto around = pcb.arcs[0];
+    around.end_um = chords[0].end_um;
+    around.mid_um = pcb.arcs[0].end_um;
+    pcb.arcs.push_back(around);
+    auto both = b.board;
+    CHECK(restore_track_arcs(both, pcb).empty());
+    const auto& chord = chords.at(chords.size() / 2);
+    const Vec2 from{chord.start_um.x, -chord.start_um.y}, to{chord.end_um.x, -chord.end_um.y};
+    std::vector<std::size_t> same, opposite;
+    const auto& pts = both.fixed_wires[0].pts;
+    for (std::size_t i = 1; i < pts.size(); ++i) {
+        if (norm(pts[i - 1] - from) <= 1 && norm(pts[i] - to) <= 1) same.push_back(i);
+        if (norm(pts[i - 1] - to) <= 1 && norm(pts[i] - from) <= 1) opposite.push_back(i);
+    }
+    REQUIRE(same.size() == 1);
+    REQUIRE(opposite.size() == 1);
+    REQUIRE(opposite[0] < same[0]);
+
+    // The third arc has the ends of these two chords.
+    auto small = around;
+    small.start_um = chord.start_um;
+    small.end_um = chord.end_um;
+    small.mid_um = (chord.start_um + chord.end_um) * 0.5 + Vec2{0, 200};
+    if (GENERATE(false, true)) std::swap(small.start_um, small.end_um);
+    pcb.arcs.push_back(small);
+    const auto added = static_cast<std::ptrdiff_t>(small.chords().size()) - 1;
+    REQUIRE(added > 0);
+    auto expected = b.board;
+    restore_arcs_one_by_one(expected, pcb);
+    CHECK(restore_track_arcs(b.board, pcb).empty());
+    const auto &got = b.board.fixed_wires[0].pts, &want = expected.fixed_wires[0].pts;
+    REQUIRE(got.size() == want.size());
+    for (std::size_t i = 0; i < got.size(); ++i) REQUIRE((got[i].x == want[i].x && got[i].y == want[i].y));
+    // The points before the first chord stay, and the points after it move.
+    REQUIRE(got.size() == pts.size() + static_cast<std::size_t>(added));
+    const auto first = static_cast<std::ptrdiff_t>(opposite[0]);
+    const auto equal = [](Vec2 a, Vec2 c) { return norm(a - c) == 0; };
+    CHECK(std::equal(pts.begin(), pts.begin() + first, got.begin(), equal));
+    CHECK(std::equal(pts.begin() + first, pts.end(), got.begin() + first + added, equal));
+}
+
+TEST_CASE("A track with the ends of an almost closed arc counts one time", "[plan_contract][item384]") {
+    // The ends are 0.5 um apart, so each track agrees with the arc in both directions.
+    auto b = job_board("(arc (start 5 13) (mid 5 15) (end 5.0005 13) (width 0.25) (layer \"F.Cu\") (net 4))\n"
+                       "(segment (start 5 13) (end 5.0005 13) (width 0.25) (layer \"F.Cu\") (net 4))\n");
+    auto pcb = read_kicad_pcb(b.pcb);
+    const FixedWire line{b.board.net_index("K"), 0, 250, {{5000, -13000}, {5000.5, -13000}}};
+    const auto restore = [&](std::size_t wires) {
+        b.board.fixed_wires.assign(wires, line);
+        CHECK(restore_track_arcs(b.board, pcb).empty());
+        std::vector<bool> changed;
+        for (const auto& w : b.board.fixed_wires) changed.push_back(w.pts.size() > 2);
+        return changed;
+    };
+    CHECK(restore(1) == std::vector<bool>{false});  // The segment has this line.
+    CHECK(restore(2) == std::vector<bool>{true, false});
+    pcb.segments.clear();
+    CHECK(restore(1) == std::vector<bool>{true});
+}
+
+TEST_CASE("The search for the line of an arc agrees with a comparison of all tracks", "[plan_contract][item384]") {
+    // Few places, nets, layers and widths give many equal lines, chains, reversed lines and near misses.
+    std::mt19937 random(384);
+    const auto pick = [&](std::size_t n) { return static_cast<std::size_t>(random() % n); };
+    const std::vector<std::string> nets = {"K", "K", "S", "no such net"}, layers = {"F.Cu", "B.Cu"};
+    const std::vector<double> widths = {250, 250.001, 250.0014, 300};
+    const auto empty = job_board("");
+    const auto base = read_kicad_pcb(empty.pcb);
+    int changed = 0, kept = 0;
+    for (int round = 0; round < 1500; ++round) {
+        CAPTURE(round);
+        const std::size_t places = 2 + pick(4);
+        const double unit = round % 2 == 0 ? 1 : 0.004;  // With the small unit, an arc can have the place of a chord of a different arc.
+        // The places are negative and positive, and next to a multiple of 2 um. The noise is up to 0.8 um.
+        const auto place = [&] {
+            const auto n = static_cast<double>(pick(places));
+            const auto noise = [&] { return (static_cast<double>(pick(17)) - 8) / 10; };
+            return Vec2{(n - 2) * 400 * unit + noise(), static_cast<double>(static_cast<int>(n) % 3 - 1) * 300 * unit + noise()};
+        };
+        auto pcb = base;
+        auto board = empty.board;
+        board.fixed_wires.clear();
+        const auto track = [&](KiCadSegment& s) {
+            s.start_um = place();
+            s.end_um = place();
+            s.width_um = widths[pick(widths.size())];
+            s.net_name = nets[pick(nets.size())];
+            s.layer = layers[pick(layers.size())];
+        };
+        for (std::size_t n = 1 + pick(8); n > 0; --n) {
+            KiCadArc arc;
+            track(arc);
+            arc.mid_um = pick(3) == 0 ? place() : (arc.start_um + arc.end_um) * 0.5 + Vec2{40, 90} * unit;
+            const auto chords = arc.chords();  // An arc that is almost straight can be larger than the board.
+            if (std::all_of(chords.begin(), chords.end(), [](const KiCadSegment& c) { return norm(c.end_um) < 1e5; })) pcb.arcs.push_back(arc);
+        }
+        for (std::size_t n = pick(4); n > 0; --n) track(pcb.segments.emplace_back());
+        for (std::size_t n = 1 + pick(6); n > 0; --n) {
+            FixedWire wire{board.net_index(nets[pick(nets.size())]), pick(2) == 0 ? 0 : 3, widths[pick(widths.size())], {}};
+            for (std::size_t k = 1 + pick(6); k > 0; --k) {
+                const auto p = place();
+                wire.pts.push_back({p.x, -p.y});
+            }
+            board.fixed_wires.push_back(wire);
+        }
+        auto expected = board;
+        restore_arcs_one_by_one(expected, pcb);
+        const auto before = board.fixed_wires;
+        CHECK(restore_track_arcs(board, pcb).empty());
+        REQUIRE(board.fixed_wires.size() == expected.fixed_wires.size());
+        for (std::size_t w = 0; w < before.size(); ++w) {
+            const auto &got = board.fixed_wires[w].pts, &want = expected.fixed_wires[w].pts;
+            REQUIRE(got.size() == want.size());
+            for (std::size_t i = 0; i < got.size(); ++i) REQUIRE((got[i].x == want[i].x && got[i].y == want[i].y));
+            ++(got.size() == before[w].pts.size() ? kept : changed);
+        }
+    }
+    CHECK(changed > 100);
+    CHECK(kept > 100);
+}
+
+TEST_CASE("An arc that is larger than the board limit gives a note", "[plan_contract][item384]") {
+    auto b = job_board("(arc (start 5 13) (mid 20 13.000001) (end 15 13) (width 0.25) (layer \"F.Cu\") (net 4))\n");
+    const FixedWire line{b.board.net_index("K"), 0, 250, {{5000, -13000}, {15000, -13000}}};
+    b.board.fixed_wires = {line};
+    const auto notes = restore_track_arcs(b.board, read_kicad_pcb(b.pcb));
+    REQUIRE(notes.size() == 1);
+    CHECK_THAT(notes[0], ContainsSubstring("The arc of net K on F.Cu exceeds the board limit"));
+    REQUIRE(b.board.fixed_wires.size() == 1);
+    CHECK(b.board.fixed_wires[0].pts.size() == 2);
 }
 
 TEST_CASE("A straight line of the DSN gets the chords of its arc", "[plan_contract][item364]") {
@@ -4051,4 +4369,32 @@ TEST_CASE("A removed stage names its violations", "[plan_contract][item357]") {
     CHECK(named[1].layer == "*.Cu");
     CHECK(named[1].other == "CLK");
     CHECK(named[2].net.empty());
+}
+
+TEST_CASE("A rolled-back route cannot add a skipped net to the job selection", "[item387][plan_contract]") {
+    BoardSpec spec;
+    spec.comps = {{"TP1", "S1", 2000, 2000}, {"TP1", "S2", 18000, 2000},
+                  {"TP1", "X1", 2000, 8000}, {"TP1", "X2", 18000, 8000}};
+    spec.nets = {{"S", {"S1-1", "S2-1"}}, {"X", {"X1-1", "X2-1"}}};
+    const auto board = read_dsn(make_dsn(spec));
+    RoutingPlanRunnerOptions options;
+    options.base_options.skip_nets = {"X"};
+    RoutingPlan plan;
+    plan.stages = {kRouteStage};
+    std::get<RouteStageParams>(plan.stages.front().params).net_patterns = {"S"};
+    RoutingPlanRunner runner(options);
+    const auto before = runner.run(board, plan);
+    plan.stages.push_back({"reject", PlanStageKind::Route, true, true, false, RouteStageParams{}});
+    runner.set_stage_id_handler("reject", [](const PlanStage&, PlanStageContext& ctx) {
+        ctx.options.only_nets = {"X"};
+        PlanStageOutcome outcome;
+        outcome.drc_violations_override = 1;
+        return outcome;
+    });
+    const auto after = runner.run(board, plan);
+    REQUIRE(after.stages_rolled_back == 1);
+    CHECK(after.result.nets_skipped == 0);
+    CHECK(after.result.nets_not_selected == 1);
+    CHECK(after.result.notes == before.result.notes);
+    CHECK(render_ses(board, after.result) == render_ses(board, before.result));
 }
