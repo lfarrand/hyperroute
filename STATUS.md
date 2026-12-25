@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 283.
+- Done: 284.
 
-- Not done: 131.
+- Not done: 130.
 
 - In progress: 29.
 
-- Open: 102.
+- Open: 101.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 399 is `done 2026-12-25`. `FabCapabilityProfile` adds optional plated slot minimum width and minimum length-to-width ratio with dated sources (`0.50 mm` and ratio `2.0` confirmed on JLCPCB two-layer profiles; width reported as conflicting on JLCPCB multilayer profiles while ratio `2.0` stays confirmed; both reported as missing on OSH Park profiles). `parse_excellon_drill` preserves cut boundaries across `G85` and `M15`..`M16`/`M17` cuts without substituting round holes. `audit_gerber_fab_profile` checks straight plated slots before rounding (`below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`), excludes round holes and known unplated slots, and reports unknown plating and compound cuts as unassessed. `tools/fab_output_check.py` fails the profile verdict only on confirmed breaches when `--fab-profile` is set, and leaves the verdict unchanged without a profile. Default routing does not change.
 
 **25 December 2026.** Item 372 is `done 2026-12-25`. The Kill-gate probe on `8df7a18c` showed that searches hitting the 4,096-cell stop account for 6,045.4M of the 10,328.5M cells in `--search-contract straight` on the 29 benchmark boards (113.5% of the +5,328.2M excess over `main`, and 87.1% in forward cells after the fine bound activates).
 Replacing float backward distances with exact 32-bit integer units (`FineBackwardHeuristic::build_units`) and removing `kMaxBoundCells` cuts `straight` work at 4 threads from 10,328.5M to 6,050.7M cells (-41.4%, 1.210x `main` forward cells, 1.020x `main` total including coarse and heuristic cells; 5,092.9M at 1 thread and 8,742.9M at 16 threads).
@@ -1948,7 +1950,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **397** Check programming and recovery access for each fitted variant (follows 264, 345).
     <!-- 398 -->
     <!-- 399 -->
-    - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
 
 44. **Wave 44.** Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals.
     <!-- 400 -->

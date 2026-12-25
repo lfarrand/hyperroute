@@ -39,6 +39,12 @@ enum class GerberDrillPlating {
     NonPlated,
 };
 
+enum class GerberDrillCutKind {
+    StraightG85,
+    StraightRouted,
+    Compound,
+};
+
 struct GerberManifestFile {
     std::string path;
     GerberFileRole role = GerberFileRole::Other;
@@ -128,6 +134,7 @@ struct GerberHole {
     Vec2 end_um{};
     double diameter_um = 0.0;
     bool is_slot = false;
+    int cut_id = -1;  // 0-based cut index in source_file for routed/G85 cuts; -1 for round drill hits
     GerberDrillPlating plating = GerberDrillPlating::Unknown;
     int span_from = -1;
     int span_to = -1;
@@ -136,6 +143,24 @@ struct GerberHole {
     std::string pin_attr;
 
     Shape shape() const;
+};
+
+struct GerberDrillCut {
+    std::string source_file;
+    int cut_index = 0;  // 0-based cut index within source_file
+    int tool_id = 0;
+    double diameter_um = 0.0;
+    GerberDrillCutKind kind = GerberDrillCutKind::StraightG85;
+    GerberDrillPlating plating = GerberDrillPlating::Unknown;
+    int span_from = -1;
+    int span_to = -1;
+    Vec2 start_um{};
+    Vec2 end_um{};
+    int move_count = 0;
+    bool has_arc = false;
+    std::string net_attr;
+    std::string component_attr;
+    std::string pin_attr;
 };
 
 struct GerberDrillData {
@@ -148,6 +173,7 @@ struct GerberDrillData {
     int span_to = -1;
     std::map<std::string, std::string> file_attributes;
     std::vector<GerberHole> holes;
+    std::vector<GerberDrillCut> cuts;
     Box bbox_um;
     std::vector<std::string> warnings;
 };
@@ -265,6 +291,7 @@ struct GerberReadResult {
     std::vector<std::vector<Vec2>> profile_outlines_um;
     std::vector<std::vector<Vec2>> profile_cutouts_um;
     std::vector<GerberHole> holes;
+    std::vector<GerberDrillCut> drill_cuts;
     std::vector<GerberCopperIsland> islands;
     std::vector<GerberConnectedGroup> groups;
     std::vector<GerberAttributeConflict> attribute_conflicts;

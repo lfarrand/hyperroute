@@ -979,13 +979,22 @@ TEST_CASE("fab_profile_audit: each shipped limit lists dated evidence and its sc
             CHECK(s.read_on == "2026-12-25");
             CHECK_FALSE(s.conditions.empty());
             CHECK_THAT(json, ContainsSubstring("\"" + s.limit + "\":{\"page\":\"" + s.page + "\""));
-            if (s.limit != "via_protection") CHECK_THAT(limits, ContainsSubstring("\"" + s.limit + "\":"));
+            if (s.limit != "via_protection" && s.limit != "min_plated_slot_length_ratio") {
+                CHECK_THAT(limits, ContainsSubstring("\"" + s.limit + "\":"));
+            }
+            if (s.limit == "min_plated_slot_length_ratio") {
+                CHECK_THAT(json, ContainsSubstring("\"limits_ratio\":{\"min_plated_slot_length_ratio\":"));
+            }
             if (id.starts_with("oshpark") && (s.limit == "min_pth_annular_ring" || s.limit == "pth_to_hole"))
                 CHECK_FALSE(s.confirmed);
             if (id == "jlcpcb_8l_hdi" && s.limit == "min_track_width") CHECK_FALSE(s.confirmed);
+            if (!id.starts_with("oshpark") && id != "2026-standard-2layer" && id != "jlcpcb_2l_standard" &&
+                id != "jlcpcb_2l_2oz" && s.limit == "min_plated_slot_width") {
+                CHECK_FALSE(s.confirmed);
+            }
         }
         CHECK(names.contains("via_protection"));
-        CHECK(names.size() == (id.starts_with("oshpark") ? 17 : 18));
+        CHECK(names.size() == (id.starts_with("oshpark") ? 17 : 20));
     }
 }
 
@@ -1050,6 +1059,52 @@ std::string gbr_region(const std::vector<std::pair<double, double>>& pts) {
     }
     o << gbr_xy(pts[0].first, pts[0].second) << "D01*\nG37*\n";
     return o.str();
+}
+
+kr::GerberPackage make_slot_pkg(int layers, const std::string& pth_drl, const std::string& npth_drl = "",
+                                const std::string& unknown_drl = "") {
+    kr::GerberPackage pkg;
+    pkg.job_path = "manifest.json";
+    std::ostringstream job;
+    job << R"({"manifest_version":1,"unit":"mm","copper_layers":["F.Cu",)";
+    for (int i = 1; i + 1 < layers; ++i) job << "\"In" << i << ".Cu\",";
+    job << R"("B.Cu"],"files":[{"path":"prof.gm1","role":"profile"})";
+    for (int i = 0; i < layers; ++i) {
+        const std::string fname = "cu" + std::to_string(i) + ".gbr";
+        const std::string lname =
+            (i == 0) ? "F.Cu" : (i == layers - 1 ? "B.Cu" : "In" + std::to_string(i) + ".Cu");
+        job << R"(,{"path":")" << fname << R"(","role":"copper","layer":")" << lname << R"(","copper_index":)" << i
+            << "}";
+        pkg.files[fname] =
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,SLOT399*%\n%TF.FileFunction,Copper,L" +
+            std::to_string(i + 1) + "," + (i == 0 ? "Top" : (i == layers - 1 ? "Bot" : "Inr")) +
+            "*%\n%LPD*%\nG36*\nG01*\nX1000000Y1000000D02*\nX29000000Y1000000D01*\nX29000000Y29000000D01*\n"
+            "X1000000Y29000000D01*\nX1000000Y1000000D01*\nG37*\nM02*\n";
+    }
+    if (!pth_drl.empty()) {
+        job << R"(,{"path":"board-PTH.drl","role":"drill","plating":"plated","span":[0,)" << (layers - 1) << "]}";
+        pkg.files["board-PTH.drl"] = pth_drl;
+    }
+    if (!npth_drl.empty()) {
+        job << R"(,{"path":"board-NPTH.drl","role":"drill","plating":"non_plated","span":[0,)" << (layers - 1) << "]}";
+        pkg.files["board-NPTH.drl"] = npth_drl;
+    }
+    if (!unknown_drl.empty()) {
+        job << R"(,{"path":"slots.drl","role":"drill","plating":"unknown","span":[0,)" << (layers - 1) << "]}";
+        pkg.files["slots.drl"] = unknown_drl;
+    }
+    job << "]}";
+    pkg.job_text = job.str();
+    pkg.files["prof.gm1"] =
+        "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,SLOT399*%\n%TF.FileFunction,Profile,NP*%\n"
+        "%ADD10C,0.100000*%\nD10*\nG01*\nX0Y0D02*\nX30000000Y0D01*\nX30000000Y30000000D01*\n"
+        "X0Y30000000D01*\nX0Y0D01*\nM02*\n";
+    return pkg;
+}
+
+std::string pth_header(int layers, const std::string& tools) {
+    return "M48\n;#@! TF.SameCoordinates,SLOT399\n;#@! TF.FileFunction,Plated,1," + std::to_string(layers) +
+           ",PTH\nFMAT,2\nMETRIC\n" + tools + "%\nG90\nG05\n";
 }
 
 }  // namespace
@@ -1404,5 +1459,252 @@ TEST_CASE("fab_profile_audit: teardrop and pointed pour corners give no finding"
         const auto er = kr::evaluate_gerber_eroded_connectivity(read_single_layer_gerber(gbr_region(tri)), 90.0);
         CHECK(er.passed());
         CHECK(er.sliver_findings.empty());
+
+TEST_CASE("fab_profile_audit: plated slot width and length-to-width ratio boundaries (item 399)",
+          "[fab_profile_audit][item399]") {
+    const auto p2l = *kr::lookup_fab_capability_profile("jlcpcb_2l_standard");
+    REQUIRE(p2l.min_plated_slot_width_um.has_value());
+    REQUIRE(p2l.min_plated_slot_length_ratio.has_value());
+    CHECK(*p2l.min_plated_slot_width_um == Approx(500.0));
+    CHECK(*p2l.min_plated_slot_length_ratio == Approx(2.0));
+    CHECK(p2l.limit_confirmed("min_plated_slot_width"));
+    CHECK(p2l.limit_confirmed("min_plated_slot_length_ratio"));
+
+    SECTION("exact equality passes (0.50 mm width, 0.50 mm travel -> 1.00 mm overall, ratio 2.0)") {
+        const std::string drl = pth_header(2, "T1C0.500\n") + "T1\nX5.000Y5.000G85X5.500Y5.000\nM30\n";
+        const auto res = kr::read_gerber_package(make_slot_pkg(2, drl));
+        const auto rep = kr::audit_gerber_fab_profile(res, p2l);
+        CHECK(rep.hard_limits_passed());
+        CHECK(rep.board_limit_failures() == 0);
+        REQUIRE(rep.plated_slots.has_value());
+        CHECK(rep.plated_slots->straight_plated_checked == 1);
+        CHECK(rep.plated_slots->breach_count == 0);
+        CHECK(rep.plated_slots->confirmed_breach_count == 0);
+        REQUIRE(rep.plated_slots->assessed_slots.size() == 1);
+        const auto& s = rep.plated_slots->assessed_slots[0];
+        CHECK(s.file == "board-PTH.drl");
+        CHECK(s.tool_id == 1);
+        CHECK(s.width_um == Approx(500.0));
+        CHECK(s.travel_um == Approx(500.0));
+        CHECK(s.overall_length_um == Approx(1000.0));
+        CHECK(s.length_to_width_ratio == Approx(2.0));
+        CHECK_FALSE(s.width_breached);
+        CHECK_FALSE(s.ratio_breached);
+        CHECK_THAT(s.width_source, ContainsSubstring("instructions-for-ordering"));
+        CHECK_THAT(s.ratio_source, ContainsSubstring("instructions-for-ordering"));
+    }
+
+    SECTION("0.499 mm travel at 0.50 mm width fails ratio check once before rounding") {
+        const std::string drl = pth_header(2, "T1C0.500\n") + "T1\nX5.000Y5.000G85X5.499Y5.000\nM30\n";
+        const auto res = kr::read_gerber_package(make_slot_pkg(2, drl));
+        const auto rep = kr::audit_gerber_fab_profile(res, p2l);
+        CHECK_FALSE(rep.hard_limits_passed());
+        CHECK(rep.board_limit_failures() == 1);
+        REQUIRE(rep.hard_limit_findings.size() == 1);
+        const auto& f = rep.hard_limit_findings[0];
+        CHECK(f.code == "below_min_plated_slot_length_ratio");
+        CHECK(f.subject == "board-PTH.drl:T1");
+        CHECK(f.x_um == Approx(5249.5));
+        CHECK(f.y_um == Approx(5000.0));
+        CHECK(f.measured_um == Approx(999.0));
+        CHECK(f.limit_um == Approx(1000.0));
+        CHECK_THAT(f.message, ContainsSubstring("1.998000") && ContainsSubstring("instructions-for-ordering"));
+        REQUIRE(rep.plated_slots.has_value());
+        CHECK(rep.plated_slots->breach_count == 1);
+        CHECK(rep.plated_slots->confirmed_breach_count == 1);
+        CHECK_FALSE(rep.plated_slots->assessed_slots[0].width_breached);
+        CHECK(rep.plated_slots->assessed_slots[0].ratio_breached);
+        CHECK(rep.plated_slots->assessed_slots[0].length_to_width_ratio == Approx(999.0 / 500.0));
+    }
+
+    SECTION("0.499 mm width with ample travel fails width check once before rounding") {
+        const std::string drl = pth_header(2, "T2C0.499\n") + "T2\nX5.000Y5.000G85X6.500Y5.000\nM30\n";
+        const auto res = kr::read_gerber_package(make_slot_pkg(2, drl));
+        const auto rep = kr::audit_gerber_fab_profile(res, p2l);
+        CHECK_FALSE(rep.hard_limits_passed());
+        CHECK(rep.board_limit_failures() == 1);
+        REQUIRE(rep.hard_limit_findings.size() == 1);
+        const auto& f = rep.hard_limit_findings[0];
+        CHECK(f.code == "below_min_plated_slot_width");
+        CHECK(f.subject == "board-PTH.drl:T2");
+        CHECK(f.x_um == Approx(5750.0));
+        CHECK(f.y_um == Approx(5000.0));
+        CHECK(f.measured_um == Approx(499.0));
+        CHECK(f.limit_um == Approx(500.0));
+        CHECK_THAT(f.message, ContainsSubstring("board-PTH.drl") && ContainsSubstring("T2"));
+        REQUIRE(rep.plated_slots.has_value());
+        CHECK(rep.plated_slots->assessed_slots[0].width_breached);
+        CHECK_FALSE(rep.plated_slots->assessed_slots[0].ratio_breached);
+    }
+
+    SECTION("longer slot, rotated cuts, reversed cuts, and equivalent G85 vs routed cuts") {
+        // Equivalent cuts: G85 forward, G85 reversed, routed forward, routed reversed, all at (5,5)-(5.5,5).
+        const std::string g85_fwd = pth_header(2, "T1C0.500\n") + "T1\nX5.000Y5.000G85X5.500Y5.000\nM30\n";
+        const std::string g85_rev = pth_header(2, "T1C0.500\n") + "T1\nX5.500Y5.000G85X5.000Y5.000\nM30\n";
+        const std::string rte_fwd =
+            pth_header(2, "T1C0.500\n") + "T1\nG00X5.000Y5.000\nM15\nG01X5.500Y5.000\nM16\nM30\n";
+        const std::string rte_rev =
+            pth_header(2, "T1C0.500\n") + "T1\nG00X5.500Y5.000\nM15\nG01\nX5.000Y5.000\nM17\nM30\n";
+
+        const auto r0 = kr::audit_gerber_fab_profile(kr::read_gerber_package(make_slot_pkg(2, g85_fwd)), p2l);
+        for (const auto& variant : {g85_rev, rte_fwd, rte_rev}) {
+            const auto rv = kr::audit_gerber_fab_profile(kr::read_gerber_package(make_slot_pkg(2, variant)), p2l);
+            REQUIRE(rv.plated_slots.has_value());
+            REQUIRE(rv.plated_slots->assessed_slots.size() == 1);
+            const auto& a = r0.plated_slots->assessed_slots[0];
+            const auto& b = rv.plated_slots->assessed_slots[0];
+            CHECK(a.start_um.x == Approx(b.start_um.x));
+            CHECK(a.start_um.y == Approx(b.start_um.y));
+            CHECK(a.end_um.x == Approx(b.end_um.x));
+            CHECK(a.end_um.y == Approx(b.end_um.y));
+            CHECK(a.center_um.x == Approx(b.center_um.x));
+            CHECK(a.center_um.y == Approx(b.center_um.y));
+            CHECK(a.width_um == Approx(b.width_um));
+            CHECK(a.travel_um == Approx(b.travel_um));
+            CHECK(a.overall_length_um == Approx(b.overall_length_um));
+            CHECK(a.length_to_width_ratio == Approx(b.length_to_width_ratio));
+            CHECK(rv.hard_limits_passed());
+        }
+
+        // Same equivalence on a failing short slot (G85 vs routed vs reversed).
+        const std::string bad_g85 = pth_header(2, "T1C0.500\n") + "T1\nX5.000Y5.000G85X5.499Y5.000\nM30\n";
+        const std::string bad_rte =
+            pth_header(2, "T1C0.500\n") + "T1\nG00X5.499Y5.000\nM15\nG01X5.000Y5.000\nM16\nM30\n";
+        const auto fg = kr::audit_gerber_fab_profile(kr::read_gerber_package(make_slot_pkg(2, bad_g85)), p2l);
+        const auto fr = kr::audit_gerber_fab_profile(kr::read_gerber_package(make_slot_pkg(2, bad_rte)), p2l);
+        REQUIRE(fg.hard_limit_findings.size() == 1);
+        REQUIRE(fr.hard_limit_findings.size() == 1);
+        CHECK(fg.hard_limit_findings[0].x_um == Approx(fr.hard_limit_findings[0].x_um));
+        CHECK(fg.hard_limit_findings[0].y_um == Approx(fr.hard_limit_findings[0].y_um));
+        CHECK(fg.hard_limit_findings[0].measured_um == Approx(fr.hard_limit_findings[0].measured_um));
+        CHECK(fg.hard_limit_findings[0].limit_um == Approx(fr.hard_limit_findings[0].limit_um));
+
+        // Longer slot (0.60 mm width, 1.20 mm travel -> 1.80 mm overall, ratio 3.0) + rotated 3-4-5 pass (0.50 mm travel)
+        // + rotated short fail (0.30 mm, 0.398 mm -> travel 0.4984 mm < 0.50 mm).
+        const std::string combo = pth_header(2, "T1C0.600\nT2C0.500\n") +
+                                  "T1\nX4.000Y4.000G85X5.200Y4.000\n"
+                                  "T2\nX10.000Y10.000G85X10.300Y10.400\n"
+                                  "X15.000Y15.000G85X15.300Y15.398\nM30\n";
+        const auto rc = kr::audit_gerber_fab_profile(kr::read_gerber_package(make_slot_pkg(2, combo)), p2l);
+        REQUIRE(rc.plated_slots.has_value());
+        CHECK(rc.plated_slots->straight_plated_checked == 3);
+        CHECK(rc.plated_slots->breach_count == 1);
+        REQUIRE(rc.hard_limit_findings.size() == 1);
+        CHECK(rc.hard_limit_findings[0].code == "below_min_plated_slot_length_ratio");
+        CHECK(rc.hard_limit_findings[0].x_um == Approx(15150.0));
+        CHECK(rc.hard_limit_findings[0].y_um == Approx(15199.0));
+    }
+
+    SECTION("round holes and unplated slots excluded; unknown plating and multi-move cuts unassessed") {
+        const std::string pth_drl =
+            pth_header(2, "T1C0.300\nT2C0.500\n") +
+            // Round plated hole (0.30 mm) -> excluded from slot check
+            "T1\nX3.000Y3.000\n"
+            // Valid straight plated slot -> passes
+            "T2\nX8.000Y5.000G85X8.500Y5.000\n"
+            // Multi-move cut (two 0.30 mm segments) -> ONE unassessed compound cut, NOT two short slots or pth_to_hole
+            "G00X15.000Y5.000\nM15\nG01X15.300Y5.000\nG01X15.600Y5.000\nM16\n"
+            // Arc cut -> ONE unassessed compound cut, no round hole
+            "G00X20.000Y5.000\nM15\nG02X21.000Y5.000A0.500\nM16\nM30\n";
+        const std::string npth_drl =
+            "M48\n;#@! TF.SameCoordinates,SLOT399\n;#@! TF.FileFunction,NonPlated,1,2,NPTH\n"
+            "FMAT,2\nMETRIC\nT1C0.300\n%\nG90\nG05\nT1\nX5.000Y15.000G85X5.100Y15.000\nM30\n";
+
+        auto pkg = make_slot_pkg(2, pth_drl, npth_drl);
+        // Clear copper around NPTH hole at (5,15) so npth_to_copper does not fire.
+        for (const char* cu : {"cu0.gbr", "cu1.gbr"}) {
+            pkg.files[cu] =
+                "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,SLOT399*%\n%TF.FileFunction,Copper,L" +
+                std::string(cu[2] == '0' ? "1,Top" : "2,Bot") +
+                "*%\n%ADD10C,4.000000*%\n%LPD*%\nG36*\nG01*\nX1000000Y1000000D02*\nX29000000Y1000000D01*\n"
+                "X29000000Y29000000D01*\nX1000000Y29000000D01*\nX1000000Y1000000D01*\nG37*\n"
+                "%LPC*%\nD10*\nX5000000Y15000000D03*\n%LPD*%\nM02*\n";
+        }
+        const auto res = kr::read_gerber_package(pkg);
+        const auto rep = kr::audit_gerber_fab_profile(res, p2l);
+        CHECK(rep.hard_limit_findings.empty());
+        CHECK(rep.board_limit_failures() == 0);
+        REQUIRE(rep.plated_slots.has_value());
+        CHECK(rep.plated_slots->straight_plated_checked == 1);
+        CHECK(rep.plated_slots->excluded_round_holes == 1);
+        CHECK(rep.plated_slots->excluded_unplated_slots == 1);
+        CHECK(rep.plated_slots->unassessed_count == 2);
+        CHECK(rep.plated_slots->breach_count == 0);
+        for (const auto& u : rep.plated_slots->unassessed_slots) {
+            CHECK(u.reason == "unsupported_compound_path");
+        }
+
+        // Unknown plating slot (and unknown plating + compound path) reported as unassessed with zero slot breaches.
+        const std::string unk_drl =
+            "M48\n;#@! TF.SameCoordinates,SLOT399\nFMAT,2\nMETRIC\nT1C0.300\n%\nG90\nG05\nT1\n"
+            "X15.000Y15.000G85X15.100Y15.000\n"
+            "G00X20.000Y15.000\nM15\nG01X20.300Y15.000\nG01X20.600Y15.000\nM16\nM30\n";
+        const auto res_unk = kr::read_gerber_package(make_slot_pkg(2, "", "", unk_drl));
+        const auto rep_unk = kr::audit_gerber_fab_profile(res_unk, p2l);
+        REQUIRE(rep_unk.plated_slots.has_value());
+        CHECK(rep_unk.plated_slots->straight_plated_checked == 0);
+        CHECK(rep_unk.plated_slots->unassessed_count == 2);
+        CHECK(rep_unk.plated_slots->breach_count == 0);
+        CHECK(rep_unk.plated_slots->confirmed_breach_count == 0);
+        for (const auto& f : rep_unk.hard_limit_findings) {
+            CHECK(f.code != "below_min_plated_slot_width");
+            CHECK(f.code != "below_min_plated_slot_length_ratio");
+        }
+        std::set<std::string> reasons;
+        for (const auto& u : rep_unk.plated_slots->unassessed_slots) reasons.insert(u.reason);
+        CHECK(reasons.contains("unknown_plating"));
+        CHECK(reasons.contains("unknown_plating_and_compound_path"));
+
+        const std::string json = kr::format_fab_profile_audit_json(rep_unk);
+        CHECK_THAT(json, ContainsSubstring("\"plated_slots\":{") &&
+                             ContainsSubstring("\"unknown_plating\"") &&
+                             ContainsSubstring("\"unknown_plating_and_compound_path\""));
+    }
+
+    SECTION("different profiles separate missing, conflicting, and unconfirmed limits") {
+        // OSH Park 2L: missing both width and ratio limits -> 0 breaches, both reported as missing.
+        const std::string bad_2l = pth_header(2, "T1C0.400\n") + "T1\nX5.000Y5.000G85X5.200Y5.000\nM30\n";
+        const auto res_2l = kr::read_gerber_package(make_slot_pkg(2, bad_2l));
+        const auto osh2 = *kr::lookup_fab_capability_profile("oshpark_2l");
+        const auto rep_osh = kr::audit_gerber_fab_profile(res_2l, osh2);
+        CHECK(rep_osh.hard_limit_findings.empty());
+        CHECK(rep_osh.board_limit_failures() == 0);
+        REQUIRE(rep_osh.plated_slots.has_value());
+        REQUIRE(rep_osh.plated_slots->limit_statuses.size() == 2);
+        CHECK(rep_osh.plated_slots->limit_statuses[0].status == "missing");
+        CHECK(rep_osh.plated_slots->limit_statuses[1].status == "missing");
+
+        // JLCPCB 4L: width is conflicting (0.35 mm table vs 0.50 mm text/guide), ratio 2.0 is confirmed.
+        const std::string narrow_long_4l = pth_header(4, "T1C0.400\n") + "T1\nX5.000Y5.000G85X6.000Y5.000\nM30\n";
+        const auto res_4l = kr::read_gerber_package(make_slot_pkg(4, narrow_long_4l));
+        const auto jlc4 = *kr::lookup_fab_capability_profile("jlcpcb_4l_standard");
+        const auto rep_4l = kr::audit_gerber_fab_profile(res_4l, jlc4);
+        CHECK(rep_4l.hard_limit_findings.empty());
+        CHECK(rep_4l.board_limit_failures() == 0);
+        REQUIRE(rep_4l.plated_slots.has_value());
+        CHECK(rep_4l.plated_slots->limit_statuses[0].limit == "min_plated_slot_width");
+        CHECK(rep_4l.plated_slots->limit_statuses[0].status == "conflicting");
+        CHECK(rep_4l.plated_slots->limit_statuses[1].limit == "min_plated_slot_length_ratio");
+        CHECK(rep_4l.plated_slots->limit_statuses[1].status == "confirmed");
+
+        // JLCPCB 4L still rejects a short slot (ratio < 2.0) because ratio 2.0 is confirmed.
+        const std::string short_4l = pth_header(4, "T1C0.400\n") + "T1\nX5.000Y5.000G85X5.300Y5.000\nM30\n";
+        const auto rep_4l_short =
+            kr::audit_gerber_fab_profile(kr::read_gerber_package(make_slot_pkg(4, short_4l)), jlc4);
+        CHECK(rep_4l_short.board_limit_failures() == 1);
+        REQUIRE(rep_4l_short.hard_limit_findings.size() == 1);
+        CHECK(rep_4l_short.hard_limit_findings[0].code == "below_min_plated_slot_length_ratio");
+
+        // Unconfirmed custom limit reports finding with confirmed=false and does not increment board_limit_failures().
+        auto unconf = p2l;
+        unconf.unconfirmed_limits.insert("min_plated_slot_width");
+        const std::string narrow_2l = pth_header(2, "T1C0.499\n") + "T1\nX5.000Y5.000G85X6.500Y5.000\nM30\n";
+        const auto rep_unconf =
+            kr::audit_gerber_fab_profile(kr::read_gerber_package(make_slot_pkg(2, narrow_2l)), unconf);
+        REQUIRE(rep_unconf.hard_limit_findings.size() == 1);
+        CHECK(rep_unconf.hard_limit_findings[0].code == "below_min_plated_slot_width");
+        CHECK(rep_unconf.board_limit_failures() == 0);
+        CHECK(rep_unconf.plated_slots->breach_count == 1);
+        CHECK(rep_unconf.plated_slots->confirmed_breach_count == 0);
     }
 }

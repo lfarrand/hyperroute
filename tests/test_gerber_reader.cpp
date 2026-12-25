@@ -1042,3 +1042,126 @@ TEST_CASE("gerber reader: fuzz regressions and refusal codes (item 314)", "[gerb
         CHECK_THAT(json, ContainsSubstring("\"schema_version\":1"));
     }
 }
+
+TEST_CASE("gerber: drill reader preserves cut boundaries and never substitutes round holes", "[gerber][item399]") {
+    SECTION("single straight G85 and routed cuts, modal G01, M17, and rapid positioning") {
+        InputBudget b;
+        const std::string drl =
+            "M48\n"
+            ";#@! TF.FileFunction,Plated,1,2,PTH\n"
+            "METRIC\n"
+            "T1C0.500\n"
+            "%\n"
+            "G90\n"
+            "G05\n"
+            "T1\n"
+            "X2.000Y2.000\n"
+            "X5.000Y5.000G85X5.500Y5.000\n"
+            "G00X8.000Y5.000\n"
+            "M15\n"
+            "G01X8.500Y5.000\n"
+            "M16\n"
+            "X11.000Y5.000\n"
+            "M15\n"
+            "G01\n"
+            "X11.500Y5.000\n"
+            "M17\n"
+            "G05\n"
+            "X14.000Y2.000\n"
+            "M30\n";
+        const auto dd = parse_excellon_drill(drl, "slots.drl", b, 2);
+        REQUIRE(dd.cuts.size() == 3);
+        // 2 round drill hits + 3 straight slots = 5 holes; rapid move X11.000Y5.000 must NOT create a round hole.
+        REQUIRE(dd.holes.size() == 5);
+        CHECK_FALSE(dd.holes[0].is_slot);
+        CHECK(dd.holes[0].cut_id == -1);
+        CHECK(dd.holes[1].is_slot);
+        CHECK(dd.holes[1].cut_id == 0);
+        CHECK(dd.holes[2].is_slot);
+        CHECK(dd.holes[2].cut_id == 1);
+        CHECK(dd.holes[3].is_slot);
+        CHECK(dd.holes[3].cut_id == 2);
+        CHECK_FALSE(dd.holes[4].is_slot);
+        CHECK(dd.holes[4].cut_id == -1);
+
+        CHECK(dd.cuts[0].kind == GerberDrillCutKind::StraightG85);
+        CHECK(dd.cuts[0].move_count == 1);
+        CHECK_FALSE(dd.cuts[0].has_arc);
+        CHECK(dd.cuts[1].kind == GerberDrillCutKind::StraightRouted);
+        CHECK(dd.cuts[1].move_count == 1);
+        CHECK(dd.cuts[2].kind == GerberDrillCutKind::StraightRouted);
+        CHECK(dd.cuts[2].move_count == 1);
+        CHECK(dd.cuts[2].start_um.x == Approx(11000.0));
+        CHECK(dd.cuts[2].end_um.x == Approx(11500.0));
+    }
+
+    SECTION("multi-move linear cut, arc cut, and zero-move plunge preserve cut boundaries without round holes") {
+        InputBudget b;
+        const std::string drl =
+            "M48\n"
+            ";#@! TF.FileFunction,Plated,1,2,PTH\n"
+            "METRIC\n"
+            "T1C0.500\n"
+            "%\n"
+            "G90\n"
+            "T1\n"
+            "G00X5.000Y5.000\n"
+            "M15\n"
+            "G01X5.300Y5.000\n"
+            "G01X5.600Y5.000\n"
+            "M16\n"
+            "G00X9.000Y5.000\n"
+            "M15\n"
+            "G02X10.000Y5.000A0.500\n"
+            "M16\n"
+            "G00X13.000Y5.000\n"
+            "M15\n"
+            "M16\n"
+            "M30\n";
+        const auto dd = parse_excellon_drill(drl, "compound.drl", b, 2);
+        REQUIRE(dd.cuts.size() == 3);
+        // Multi-move linear cut has 2 moves sharing cut_id=0; arc and zero-move emit 0 round holes.
+        REQUIRE(dd.holes.size() == 2);
+        CHECK(dd.holes[0].cut_id == 0);
+        CHECK(dd.holes[1].cut_id == 0);
+        CHECK(dd.holes[0].is_slot);
+        CHECK(dd.holes[1].is_slot);
+
+        CHECK(dd.cuts[0].kind == GerberDrillCutKind::Compound);
+        CHECK(dd.cuts[0].move_count == 2);
+        CHECK_FALSE(dd.cuts[0].has_arc);
+        CHECK(dd.cuts[0].start_um.x == Approx(5000.0));
+        CHECK(dd.cuts[0].end_um.x == Approx(5600.0));
+
+        CHECK(dd.cuts[1].kind == GerberDrillCutKind::Compound);
+        CHECK(dd.cuts[1].move_count == 1);
+        CHECK(dd.cuts[1].has_arc);
+        CHECK(dd.cuts[1].start_um.x == Approx(9000.0));
+        CHECK(dd.cuts[1].end_um.x == Approx(10000.0));
+
+        CHECK(dd.cuts[2].kind == GerberDrillCutKind::Compound);
+        CHECK(dd.cuts[2].move_count == 0);
+        CHECK_FALSE(dd.cuts[2].has_arc);
+    }
+
+    SECTION("MixedPlating and conflicting manifest plating remain Unknown on cuts") {
+        InputBudget b;
+        const std::string mixed =
+            "M48\n;#@! TF.FileFunction,MixedPlating,1,2,PTH\nMETRIC\nT1C0.500\n%\nG90\nG05\nT1\n"
+            "X5.000Y5.000G85X5.500Y5.000\nM30\n";
+        const auto dd = parse_excellon_drill(mixed, "mixed.drl", b, 2);
+        CHECK(dd.plating == GerberDrillPlating::Unknown);
+        CHECK(dd.span_from == 0);
+        CHECK(dd.span_to == 1);
+        REQUIRE(dd.cuts.size() == 1);
+        CHECK(dd.cuts[0].plating == GerberDrillPlating::Unknown);
+
+        auto pkg = make_minimal_2layer_pkg();
+        pkg.files["pth.drl"] =
+            "M48\n;#@! TF.FileFunction,NonPlated,1,2,NPTH\nMETRIC\nT1C0.500\n%\nG90\nG05\nT1\n"
+            "X5.000Y5.000G85X5.500Y5.000\nM30\n";
+        const auto res = read_gerber_package(pkg);
+        REQUIRE(res.drill_cuts.size() == 1);
+        CHECK(res.drill_cuts[0].plating == GerberDrillPlating::Unknown);
+    }
+}

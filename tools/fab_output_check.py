@@ -750,6 +750,7 @@ def compare_physical_against_ipcd356(
     physical_state: dict[str, Any],
     ipcd356_data: dict[str, Any],
     tol_um: float = DEFAULT_HIT_TOL_UM,
+    fab_profile: str | None = None,
 ) -> dict[str, Any]:
     """Phase 3: compare reconstructed physical islands against IPC-D-356 nets.
 
@@ -1169,13 +1170,36 @@ def compare_physical_against_ipcd356(
     surcharge_findings = (
         list(fab_audit_raw.get("surcharge_findings", [])) if isinstance(fab_audit_raw, dict) else []
     )
+    limits_not_checked = (
+        list(fab_audit_raw.get("limits_not_checked", [])) if isinstance(fab_audit_raw, dict) else []
+    )
+    plated_slots_raw = (
+        fab_audit_raw.get("plated_slots") if isinstance(fab_audit_raw, dict) else None
+    )
+    confirmed_plated_slot_breaches = [
+        f for f in hard_limit_findings
+        if f.get("code") in ("below_min_plated_slot_width", "below_min_plated_slot_length_ratio")
+        and bool(f.get("confirmed", False))
+    ]
+    profile_selected = bool(fab_profile)
+    if not profile_selected:
+        profile_verdict = "not_selected"
+    elif confirmed_plated_slot_breaches:
+        profile_verdict = "fail"
+    else:
+        profile_verdict = "pass"
+
     fab_profile_summary = None
     if isinstance(fab_audit_raw, dict):
         fab_profile_summary = {
             "profile": fab_audit_raw.get("profile"),
+            "profile_selected": profile_selected,
+            "profile_verdict": profile_verdict,
             "summary": fab_audit_raw.get("summary"),
+            "limits_not_checked": limits_not_checked,
             "hard_limit_findings": hard_limit_findings,
             "surcharge_findings": surcharge_findings,
+            "plated_slots": plated_slots_raw,
             "eroded_connectivity": {
                 "min_track_width_um": eroded_raw.get("min_track_width_um"),
                 "erosion_radius_um": eroded_raw.get("erosion_radius_um"),
@@ -1195,6 +1219,7 @@ def compare_physical_against_ipcd356(
         or len(stacked_pads_without_plated_hole) > 0
         or len(sliver_findings) > 0
         or len(eroded_opens) > 0
+        or (profile_selected and len(confirmed_plated_slot_breaches) > 0)
     )
     geometry_ok = not has_confirmed_geometry_fault and len(unassigned_pin_ambiguities) == 0
     if geometry_ok:
@@ -1240,6 +1265,9 @@ def compare_physical_against_ipcd356(
             "eroded_opens": len(eroded_opens),
             "hard_limit_findings": len(hard_limit_findings),
             "surcharge_findings": len(surcharge_findings),
+            "plated_slot_breaches": len(confirmed_plated_slot_breaches),
+            "plated_slot_unassessed": int(plated_slots_raw.get("unassessed_count", 0))
+            if isinstance(plated_slots_raw, dict) else 0,
             "label_mismatches": len(label_mismatches),
             "attribute_conflicts": len(physical_state.get("attribute_conflicts", [])),
         },
@@ -2127,7 +2155,9 @@ def check_fabrication_outputs(
             ipc_data = parse_ipcd356_netlist(f.read())
 
         # Phase 3: Compare physical pad groups against IPC-D-356 nets.
-        report = compare_physical_against_ipcd356(physical_state, ipc_data, tol_um=tol_um)
+        report = compare_physical_against_ipcd356(
+            physical_state, ipc_data, tol_um=tol_um, fab_profile=fab_profile
+        )
         report["inputs"] = {
             "mode": "pcb" if board_path else "gerber_dir",
             "board": os.path.basename(board_path) if board_path else None,

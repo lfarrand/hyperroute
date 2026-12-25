@@ -1573,5 +1573,233 @@ class TestDrcComparisonAndLedger(unittest.TestCase):
             self.assertEqual(row["second_checker"]["verdict"], "unavailable", row["board"])
 
 
+class TestPlatedSlotAuditItem399(unittest.TestCase):
+    """End-to-end checks for Plan Item 399 through tools/fab_output_check.py."""
+
+    def setUp(self):
+        self.hr = _find_hyperroute_for_tests()
+        if not self.hr:
+            self.skipTest("hyperroute binary not built")
+
+    def _write_slot_fixture(
+        self,
+        directory: str,
+        *,
+        pth_slots: list[str],
+        pth_tools: list[str] | None = None,
+        npth_slots: list[str] | None = None,
+        unknown_slots: list[str] | None = None,
+        layers: int = 2,
+    ) -> tuple[str, str]:
+        os.makedirs(directory, exist_ok=True)
+        prof = (
+            "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,SLOT399PY*%\n%TF.FileFunction,Profile,NP*%\n"
+            "%ADD10C,0.100000*%\nD10*\nG01*\nX0Y0D02*\nX30000000Y0D01*\nX30000000Y30000000D01*\n"
+            "X0Y30000000D01*\nX0Y0D01*\nM02*\n"
+        )
+        with open(os.path.join(directory, "prof.gm1"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(prof)
+
+        layer_names = ["F.Cu"] + [f"In{i}.Cu" for i in range(1, layers - 1)] + ["B.Cu"]
+        manifest_files: list[dict[str, object]] = [{"path": "prof.gm1", "role": "profile"}]
+        for idx, lname in enumerate(layer_names):
+            fname = f"cu{idx}.gbr"
+            side = "Top" if idx == 0 else ("Bot" if idx == layers - 1 else "Inr")
+            cu = (
+                f"%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,SLOT399PY*%\n"
+                f"%TF.FileFunction,Copper,L{idx + 1},{side}*%\n"
+                "%ADD10C,4.000000*%\n%LPD*%\n%TO.N,SIG_A*%\n"
+                "G36*\nG01*\nX1000000Y1000000D02*\nX29000000Y1000000D01*\n"
+                "X29000000Y29000000D01*\nX1000000Y29000000D01*\nX1000000Y1000000D01*\nG37*\n"
+                "%LPC*%\nD10*\nX25000000Y25000000D03*\n%LPD*%\nM02*\n"
+            )
+            with open(os.path.join(directory, fname), "w", encoding="utf-8", newline="\n") as f:
+                f.write(cu)
+            manifest_files.append({"path": fname, "role": "copper", "layer": lname, "copper_index": idx})
+
+        tools = pth_tools or ["T1C0.500", "T2C0.800"]
+        pth_lines = [
+            "M48",
+            ";#@! TF.SameCoordinates,SLOT399PY",
+            f";#@! TF.FileFunction,Plated,1,{layers},PTH",
+            "FMAT,2",
+            "METRIC",
+            *tools,
+            "%",
+            "G90",
+            "G05",
+            "T2",
+            "X3.000Y3.000",
+            *pth_slots,
+            "M30",
+        ]
+        with open(os.path.join(directory, "board-PTH.drl"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(pth_lines) + "\n")
+        manifest_files.append(
+            {"path": "board-PTH.drl", "role": "drill", "plating": "plated", "span": [0, layers - 1]}
+        )
+
+        if npth_slots:
+            npth_lines = [
+                "M48",
+                ";#@! TF.SameCoordinates,SLOT399PY",
+                f";#@! TF.FileFunction,NonPlated,1,{layers},NPTH",
+                "FMAT,2",
+                "METRIC",
+                "T1C0.300",
+                "%",
+                "G90",
+                "G05",
+                "T1",
+                *npth_slots,
+                "M30",
+            ]
+            with open(os.path.join(directory, "board-NPTH.drl"), "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(npth_lines) + "\n")
+            manifest_files.append(
+                {"path": "board-NPTH.drl", "role": "drill", "plating": "non_plated", "span": [0, layers - 1]}
+            )
+
+        if unknown_slots:
+            unk_lines = [
+                "M48",
+                ";#@! TF.SameCoordinates,SLOT399PY",
+                "FMAT,2",
+                "METRIC",
+                "T1C0.300",
+                "%",
+                "G90",
+                "G05",
+                "T1",
+                *unknown_slots,
+                "M30",
+            ]
+            with open(os.path.join(directory, "slots.drl"), "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(unk_lines) + "\n")
+            manifest_files.append(
+                {"path": "slots.drl", "role": "drill", "plating": "unknown", "span": [0, layers - 1]}
+            )
+
+        manifest = {
+            "manifest_version": 1,
+            "unit": "mm",
+            "copper_layers": layer_names,
+            "files": manifest_files,
+        }
+        with open(os.path.join(directory, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump(manifest, f, indent=2)
+
+        ipc_path = os.path.join(directory, "oracle.d356")
+        ipc_lines = [
+            "P  JOB   slot_399",
+            "P  UNITS CUST 1",
+            _fmt_ipc_record("317", "SIG_A", "U1", "1", 3000.0, 3000.0, access="A00", drill_um=800.0, step_um=1.0),
+            "999",
+        ]
+        with open(ipc_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(ipc_lines) + "\n")
+        return directory, ipc_path
+
+    def test_profile_verdict_and_no_profile_control(self):
+        cases = [
+            # Exact equality: 0.50 mm width, 0.50 mm travel -> 1.00 mm overall, ratio 2.0 -> pass.
+            ("equal_2l", ["T1C0.500", "T2C0.800"], ["T1", "X5.000Y5.000G85X5.500Y5.000"], "jlcpcb_2l_standard", 0, None),
+            # 0.499 mm travel at 0.50 mm width -> fail with profile, unchanged without profile.
+            ("short_with_profile", ["T1C0.500", "T2C0.800"], ["T1", "X5.000Y5.000G85X5.499Y5.000"], "jlcpcb_2l_standard", 2, "below_min_plated_slot_length_ratio"),
+            ("short_without_profile", ["T1C0.500", "T2C0.800"], ["T1", "X5.000Y5.000G85X5.499Y5.000"], None, 0, None),
+            # 0.499 mm width with ample travel -> fail width only with profile.
+            ("narrow_with_profile", ["T1C0.499", "T2C0.800"], ["T1", "X5.000Y5.000G85X6.500Y5.000"], "jlcpcb_2l_standard", 2, "below_min_plated_slot_width"),
+            # Different profile (OSH Park 2L): missing limits -> pass.
+            ("oshpark_missing", ["T1C0.400", "T2C0.800"], ["T1", "X5.000Y5.000G85X5.200Y5.000"], "oshpark_2l", 0, None),
+        ]
+        for label, tools, slots, profile, expected_rc, expected_code in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                gdir, ipc = self._write_slot_fixture(tmp, pth_tools=tools, pth_slots=slots)
+                out_json = os.path.join(tmp, "rep.json")
+                argv = ["--gerber-dir", gdir, "--ipcd356", ipc, "--hyperroute", self.hr,
+                        "--second-checker", "none", "--json", out_json]
+                if profile:
+                    argv.extend(["--fab-profile", profile])
+                rc = foc.main(argv)
+                self.assertEqual(rc, expected_rc, label)
+                with open(out_json, encoding="utf-8") as f:
+                    rep = json.load(f)
+                fa = rep["fab_profile_audit"]
+                if profile is None:
+                    self.assertEqual(fa["profile_verdict"], "not_selected")
+                    self.assertTrue(rep["geometry_ok"])
+                elif expected_rc == 0:
+                    self.assertEqual(fa["profile_verdict"], "pass")
+                    self.assertTrue(rep["geometry_ok"])
+                else:
+                    self.assertEqual(fa["profile_verdict"], "fail")
+                    self.assertFalse(rep["geometry_ok"])
+                    codes = [x["code"] for x in fa["hard_limit_findings"]]
+                    self.assertEqual(codes, [expected_code])
+
+    def test_controls_and_equivalent_cuts_through_fab_output_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = self._write_slot_fixture(
+                tmp,
+                pth_tools=["T1C0.500", "T2C0.800"],
+                pth_slots=[
+                    "T1",
+                    "X5.000Y5.000G85X5.500Y5.000",
+                    "G00X10.500Y5.000",
+                    "M15",
+                    "G01X10.000Y5.000",
+                    "M16",
+                    "G00X15.000Y5.000",
+                    "M15",
+                    "G01X15.300Y5.000",
+                    "G01X15.600Y5.000",
+                    "M16",
+                ],
+                npth_slots=["X25.000Y25.000G85X25.100Y25.000"],
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir,
+                ipcd356_path=ipc,
+                hyperroute_bin=self.hr,
+                second_checker_mode="none",
+                fab_profile="jlcpcb_2l_standard",
+            )
+            self.assertTrue(rep["geometry_ok"], rep)
+            self.assertEqual(rep["fab_profile_audit"]["profile_verdict"], "pass")
+            ps = rep["fab_profile_audit"]["plated_slots"]
+            self.assertEqual(ps["straight_plated_checked"], 2)
+            self.assertEqual(ps["excluded_round_holes"], 1)
+            self.assertEqual(ps["excluded_unplated_slots"], 1)
+            self.assertEqual(ps["unassessed_count"], 1)
+            self.assertEqual(ps["unassessed_slots"][0]["reason"], "unsupported_compound_path")
+            self.assertEqual(ps["confirmed_breach_count"], 0)
+            a, b = ps["assessed_slots"]
+            self.assertAlmostEqual(a["width_um"], b["width_um"], places=4)
+            self.assertAlmostEqual(a["travel_um"], b["travel_um"], places=4)
+            self.assertAlmostEqual(a["overall_length_um"], b["overall_length_um"], places=4)
+            self.assertAlmostEqual(a["length_to_width_ratio"], b["length_to_width_ratio"], places=6)
+
+        # Unknown plating slot reported as unassessed without producing a plated-slot breach.
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = self._write_slot_fixture(
+                tmp,
+                pth_tools=["T1C0.500", "T2C0.800"],
+                pth_slots=[],
+                unknown_slots=["X15.000Y15.000G85X15.100Y15.000"],
+            )
+            rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir,
+                ipcd356_path=ipc,
+                hyperroute_bin=self.hr,
+                second_checker_mode="none",
+                fab_profile="jlcpcb_2l_standard",
+            )
+            self.assertEqual(rep["fab_profile_audit"]["profile_verdict"], "pass")
+            self.assertEqual(rep["summary"]["plated_slot_breaches"], 0)
+            self.assertEqual(rep["summary"]["plated_slot_unassessed"], 1)
+            ps = rep["fab_profile_audit"]["plated_slots"]
+            self.assertEqual(ps["unassessed_slots"][0]["reason"], "unknown_plating")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,10 +15,13 @@ namespace kr::detail {
 
 void describe_fab_profile(FabCapabilityProfile& p) {
     constexpr const char* jlc = "https://jlcpcb.com/capabilities/pcb-capabilities";
+    constexpr const char* jlc_order = "https://jlcpcb.com/help/article/instructions-for-ordering";
     constexpr const char* hdi = "https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq";
     const bool osh = p.id.starts_with("oshpark_");
     const bool four = p.id == "oshpark_4l";
     const bool legacy_hdi = p.id == "jlcpcb_8l_hdi";
+    const bool two_layer_jlc =
+        !osh && (p.id == "2026-standard-2layer" || p.id == "jlcpcb_2l_standard" || p.id == "jlcpcb_2l_2oz");
     const char* service = !osh ? jlc : four ? "https://docs.oshpark.com/services/four-layer/"
                                             : "https://docs.oshpark.com/services/two-layer/";
     p.version = "2026-12-25.1";
@@ -54,6 +57,22 @@ void describe_fab_profile(FabCapabilityProfile& p) {
                                          : "2+ layers, component PTH, " + weight, !osh);
     add("min_copper_to_routed_edge", service, osh ? "Nominal board edge" : "Routed board edge");
     if (p.min_copper_to_vcut_edge_um) add("min_copper_to_vcut_edge", service, "V-cut edge, thickness at least 0.6 mm");
+    if (!osh) {
+        if (two_layer_jlc) {
+            add("min_plated_slot_width", jlc_order,
+                "2 layers, plated slot minimum width 0.50 mm; agrees with https://jlcpcb.com/capabilities/pcb-capabilities",
+                true);
+        } else {
+            add("min_plated_slot_width", jlc,
+                "Conflicting supplier limits: capability table lists 0.35 mm for multilayer while adjacent text and "
+                "ordering guide section 4 state 0.50 mm; unassessed until confirmed",
+                false);
+        }
+        add("min_plated_slot_length_ratio", jlc_order,
+            "Section 4 ordering minimum: plated slot overall length at least twice width (equality passes). "
+            "Blog design guidance of 21 July 2026 prefers 2.5",
+            true);
+    }
     for (const auto* name : {"small_via_drill_surcharge", "small_via_mid_drill_max", "small_via_mid_pad_min"}) {
         add(name, osh ? service : jlc, osh ? "Legacy estimate. No OSH Park price source"
             : "Estimate from discrete via sizes. Conflicts with https://jlcpcb.com/help/article/In-what-cases-will-there-be-charged-extra",

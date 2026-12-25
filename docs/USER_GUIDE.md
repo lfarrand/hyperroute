@@ -1640,6 +1640,26 @@ The [Würth Elektronik BASIC rules](https://www.we-online.com/files/pdf1/basic-d
 and 390 µm for ½, 1, 2 and 3 oz. The 2 oz row gives 105 µm nominal final thickness and 225 µm advanced spacing.
 These are different processes. The audit does not substitute them for JLCPCB limits.
 
+**Plated slot limits in drill files.** The Gerber drill audit (`audit_gerber_fab_profile` and
+`tools/fab_output_check.py`) checks straight plated slots against the optional minimum width
+(`min_plated_slot_width`) and minimum length-to-width ratio (`min_plated_slot_length_ratio`) of the profile.
+For a round-ended straight slot, width is the tool diameter and overall length is the centre-to-centre travel
+plus that diameter. The audit compares these values before rounding.
+For JLCPCB two-layer profiles (`2026-standard-2layer`, `jlcpcb_2l_standard`, `jlcpcb_2l_2oz`), both limits
+are confirmed at 0.50 mm minimum width and ratio 2.0 from the
+[ordering guide, section 4](https://jlcpcb.com/help/article/instructions-for-ordering) (which agrees with the
+two-layer capability table). Equality passes. The supplier's
+[design guidance of 21 July 2026](https://jlcpcb.com/blog/reliable-pcb-slot-holes-design) prefers a ratio of 2.5
+and stays separate from the ordering minimum.
+For JLCPCB multilayer profiles, the capability table lists 0.35 mm while the adjacent text and ordering guide
+state 0.50 mm, so `min_plated_slot_width` is reported as conflicting and unassessed until confirmed, while
+`min_plated_slot_length_ratio` stays confirmed at 2.0.
+OSH Park profiles give no plated slot width or ratio limit and report both as missing.
+The audit excludes round holes and known unplated slots, and reports unknown plating and unsupported compound
+paths (multi-move or arc cuts between `M15` and `M16`/`M17`) as unassessed.
+Only a confirmed, applicable breach changes the profile verdict when `--fab-profile` is selected. Without
+`--fab-profile`, the verdict stays unchanged.
+
 ### Check manual copper and remove copper in a box
 
 Use `--preroute hand.json` with a DSN input and an SES output. Give all dimensions in
@@ -3454,7 +3474,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `copper_to_board_edge`, `mounting_hole_clearance`, `hole-head-clear` | The edge tool, a screw or its head can touch the copper. |
 | `solder_mask_hazard` | Solder can join two nets, because the solder mask between them is too narrow or absent. |
 | `fragile_sliver_connection`, `below_min_track_width` | The copper is too narrow, so production can break the connection. |
-| `below_min_pth_annular_ring`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring or the plating of the hole can be bad, so the connection can open later. |
+| `below_min_pth_annular_ring`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring, the plating or the slot geometry of the hole can be bad, so the connection can open later. |
 | `pin_voltage.possible_excess` | A part of the permitted input range is above the limit of the pin. |
 | `passive_rating.voltage_margin`, `passive_rating.power_margin`, `passive_rating.current_margin` | A passive part operates within its absolute limit, but above the stated margin. |
 | `MisplacedPin1Marker`, `MissingPin1Marker`, `HiddenPin1Marker`, `PolarityLabelMismatch` | A person can fit the part or the plug in the wrong direction. |
@@ -3785,6 +3805,8 @@ or `status` field is an explanation and has no row.
 | [`copper_to_board_edge`](troubleshooting/more-drc-errors.md) | Copper is too close to the edge of the board or of a cut-out. | Distance from tracks, arcs, vias, pads and filled zones to the `Edge.Cuts` curves, against the limit for a routed edge. Castellated pads are not compared. | Move the copper away from the edge. Then refill the zones. |
 | [`below_min_via_drill`](troubleshooting/more-drc-errors.md) | A via finished drill diameter is below the fabrication profile hard minimum. | Finished via drill diameter against the profile hard minimum. | Increase the via drill diameter or select a tighter fabrication capability profile. |
 | [`below_min_via_pad`](troubleshooting/more-drc-errors.md) | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
+| [`below_min_plated_slot_width`](troubleshooting/more-drc-errors.md) | A straight plated slot in a drill file is narrower than the fabrication profile minimum width. | Tool diameter of each straight plated slot against the profile minimum width before rounding. | Enlarge the slot width, or select a process that supports the slot width. |
+| [`below_min_plated_slot_length_ratio`](troubleshooting/more-drc-errors.md) | A straight plated slot in a drill file has an overall length below the fabrication profile minimum length-to-width ratio. | Overall length (centre-to-centre travel plus tool diameter) divided by tool diameter against the profile minimum ratio before rounding. | Increase the slot travel so the overall length meets the minimum ratio for the selected process. |
 | [`copper_spacing_violation`](troubleshooting/more-drc-errors.md) | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features of a Gerber package, or between tracks, arcs, vias, pads and filled zones of a board file, against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | [`filled_capped_via_required`](troubleshooting/blocked-pad-entry.md) | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
 | [`via_in_pad_not_permitted`](troubleshooting/blocked-pad-entry.md) | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |

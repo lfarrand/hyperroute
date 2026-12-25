@@ -40,6 +40,8 @@ enum class FabHoleClass {
 const char* fab_hole_class_name(FabHoleClass kind);
 
 enum class FabFindingCode {
+    BelowMinPlatedSlotLengthRatio,
+    BelowMinPlatedSlotWidth,
     BelowMinPthAnnularRing,
     BelowMinTrackWidth,
     BelowMinViaAnnularRing,
@@ -103,6 +105,9 @@ struct FabCapabilityProfile {
     std::optional<double> min_via_annular_ring_um;
     std::optional<double> min_copper_to_routed_edge_um;
     std::optional<double> min_copper_to_vcut_edge_um;
+    // Plated slot drill limits (plan item 399). Empty when the process gives no confirmed limit.
+    std::optional<double> min_plated_slot_width_um;
+    std::optional<double> min_plated_slot_length_ratio;
     // Limit names (as in limits_um) that have no confirmed supplier source. Findings for these limits
     // stay in hard_limit_findings, but do not force drc-failed with --fab-profile (plan item 373).
     std::set<std::string, std::less<>> unconfirmed_limits;
@@ -241,6 +246,66 @@ struct FabLimitGap {
     std::string reason;
 };
 
+// Status of one plated slot limit under the selected profile (plan item 399).
+struct FabPlatedSlotLimitStatus {
+    std::string limit;
+    std::string status;  // "confirmed", "unconfirmed", "conflicting", or "missing"
+    std::optional<double> value;
+    std::string page;
+    std::string read_on;
+    std::string conditions;
+};
+
+// Assessment of one straight plated slot from a drill file (plan item 399).
+struct FabPlatedSlotRecord {
+    std::string file;
+    int tool_id = 0;
+    Vec2 start_um{};
+    Vec2 end_um{};
+    Vec2 center_um{};
+    double width_um = 0.0;
+    double travel_um = 0.0;
+    double overall_length_um = 0.0;
+    double length_to_width_ratio = 0.0;
+    std::optional<double> min_width_um;
+    std::optional<double> min_length_ratio;
+    std::optional<double> min_overall_length_um;
+    bool width_breached = false;
+    bool width_confirmed = false;
+    bool ratio_breached = false;
+    bool ratio_confirmed = false;
+    std::string width_source;
+    std::string ratio_source;
+};
+
+// Drill cut that the plated slot check cannot assess (unknown plating or compound path).
+struct FabPlatedSlotUnassessed {
+    std::string file;
+    int tool_id = 0;
+    Vec2 start_um{};
+    Vec2 end_um{};
+    Vec2 center_um{};
+    double width_um = 0.0;
+    std::string plating;
+    std::string cut_kind;
+    int move_count = 0;
+    bool has_arc = false;
+    std::string reason;
+    std::string message;
+};
+
+struct FabPlatedSlotAudit {
+    int straight_plated_checked = 0;
+    int excluded_round_holes = 0;
+    int excluded_unplated_slots = 0;
+    int unassessed_count = 0;
+    int breach_count = 0;
+    int confirmed_breach_count = 0;
+    std::vector<FabPlatedSlotLimitStatus> limit_statuses;
+    std::vector<FabPlatedSlotRecord> assessed_slots;
+    std::vector<FabPlatedSlotUnassessed> unassessed_slots;
+};
+
 struct FabProfileAuditReport {
     FabCapabilityProfile profile;
     int pth_holes_checked = 0;
@@ -256,6 +321,7 @@ struct FabProfileAuditReport {
     bool via_protection_checked = false;
     std::vector<FabViaProtectionFinding> via_protection_findings;
     std::optional<FabErodedConnectivityReport> eroded_connectivity;
+    std::optional<FabPlatedSlotAudit> plated_slots;
 
     // The audit skips only the values whose conditions disagree with the board.
     bool layer_mismatch = false;
