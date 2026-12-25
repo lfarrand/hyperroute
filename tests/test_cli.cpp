@@ -5026,3 +5026,9 @@ TEST_CASE("cli: --place-only prints the exact stop reason on the summary line an
     CHECK_THAT(r_ok.err, ContainsSubstring("u-tp-1"));
     CHECK_THAT(r_ok.err, ContainsSubstring("u-tp-2"));
 }
+
+TEST_CASE("cli: removed --shove option returns usage error", "[cli][item233]") {
+    const auto r = cli({"--shove"});
+    CHECK(r.code == kExitUsage);
+    CHECK_THAT(r.err, ContainsSubstring("--shove"));
+}
