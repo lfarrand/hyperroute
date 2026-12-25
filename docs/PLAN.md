@@ -1956,7 +1956,7 @@ item's work can be done on a cloud machine.
 | 283 | Make each benchmark record repeatable from a clean checkout | CI | tools/bench_history.py, docs, CI |  | open |
 | 284 | Seal a second set of hold-out boards | VM, Lee | tools/heldout_corpus.py, heldout corpus | 135 | open |
 | 285 | Measure review time on machine routes against the designer's routes | Lee | docs, bench sweeps | 277 | open |
-| 286 | Show by test that the engine and the plugin use no network | CI | CI, tools, docs |  | open |
+| 286 | Show by test that the engine and the plugin use no network | CI | CI, tools, docs |  | in progress |
 | 287 | Write a first-run tutorial with three example projects | CI | docs, examples, tests |  | open |
 | 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | done 2026-12-25 |
 | 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | open |
@@ -2440,7 +2440,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 285 -->
     - **285** Measure review time on machine routes against the designer's routes (follows 277).
     <!-- 286 -->
-    - **286** Show by test that the engine and the plugin use no network.
+    - **286** Show by test that the engine and the plugin use no network (in progress).
     <!-- 287 -->
     - **287** Write a first-run tutorial with three example projects.
     <!-- 288 -->
@@ -2890,7 +2890,7 @@ flowchart LR
     %% 285
     i285["285 Measure review time on machine routes against the designer's routes"]
     %% 286
-    i286["286 Show by test that the engine and the plugin use no network"]
+    i286["286 Show by test that the engine and the plugin use no network (in progress)"]
     %% 287
     i287["287 Write a first-run tutorial with three example projects"]
     %% 288
@@ -15412,7 +15412,12 @@ No measurement of HyperRoute covers the time that a reviewer needs.
 
 ### 286. Show by test that the engine and the plugin use no network
 
-**Status:** open
+**Status:** in progress
+
+**25 December 2026.** The [offline job](../.github/workflows/offline.yml) runs the CPU tests,
+golden sessions and plugin tests in a private network namespace. A local connection from a
+child process checks the trace. The job writes the [dependency list](OFFLINE_DEPENDENCIES.md)
+to its summary. Keep this item in progress until the job passes on `main`.
 
 **Why.** The README says that the engine uses no cloud service. No test supports the statement.
 
