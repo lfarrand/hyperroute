@@ -1,0 +1,1035 @@
+{
+ "schema": 1,
+ "synthetic": false,
+ "source": "Hard-case regions cut from public KiCad 10.0.9 demos, KRT (MIT/0BSD/Apache-2.0), and Antmicro large boards (Apache-2.0)",
+ "boards": [
+  {
+   "board": "arr_glasgow_u30_bga121",
+   "file": "arr_glasgow_u30_bga121/arr_glasgow_u30_bga121.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_haasoscope_ic1_bga256_nw",
+   "file": "arr_haasoscope_ic1_bga256_nw/arr_haasoscope_ic1_bga256_nw.kicad_pcb",
+   "layers": 10,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_haasoscope_u1_bga200_n",
+   "file": "arr_haasoscope_u1_bga200_n/arr_haasoscope_u1_bga200_n.kicad_pcb",
+   "layers": 10,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_haasoscope_u3_bga529_nw",
+   "file": "arr_haasoscope_u3_bga529_nw/arr_haasoscope_u3_bga529_nw.kicad_pcb",
+   "layers": 10,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_interf_u_pga120_nw",
+   "file": "arr_interf_u_pga120_nw/arr_interf_u_pga120_nw.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_interf_u_pga120_se",
+   "file": "arr_interf_u_pga120_se/arr_interf_u_pga120_se.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_kintex_u5_fbga78",
+   "file": "arr_kintex_u5_fbga78/arr_kintex_u5_fbga78.kicad_pcb",
+   "layers": 10,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "40Ohm-se_DQ",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 36
+    },
+    {
+     "name": "80Ohm-diff_DQS",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 4
+    },
+    {
+     "name": "Supply",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.1,
+     "patterns": 3
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule 'diff_BGA_fanout': track_width has no minimum; not applied",
+    "rule 'diff_BGA_fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'diff_BGA_fanout': clearance has no minimum; not applied",
+    "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_FMC_fanout_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_FMC_fanout_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_FMC_fanout_outer': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.1,
+   "widest_track_mm": 0.4,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_lpddr4_u1_fbga25",
+   "file": "arr_lpddr4_u1_fbga25/arr_lpddr4_u1_fbga25.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.125,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_lpddr4_u3_bga484_nw",
+   "file": "arr_lpddr4_u3_bga484_nw/arr_lpddr4_u3_bga484_nw.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.125,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_polarfire_u12_bga200_n",
+   "file": "arr_polarfire_u12_bga200_n/arr_polarfire_u12_bga200_n.kicad_pcb",
+   "layers": 14,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.09,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 1
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 4
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_inner': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.09,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_polarfire_u16_bga80",
+   "file": "arr_polarfire_u16_bga80/arr_polarfire_u16_bga80.kicad_pcb",
+   "layers": 14,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.09,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 1
+    },
+    {
+     "name": "90Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_inner': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.09,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "arr_polarfire_u1_bga484_nw",
+   "file": "arr_polarfire_u1_bga484_nw/arr_polarfire_u1_bga484_nw.kicad_pcb",
+   "layers": 14,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.09,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 2
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 3
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_inner': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.09,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_interf_u_bus_u1",
+   "file": "bus_interf_u_bus_u1/bus_interf_u_bus_u1.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_interf_u_bus_u2",
+   "file": "bus_interf_u_bus_u2/bus_interf_u_bus_u2.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_interf_u_bus_u3",
+   "file": "bus_interf_u_bus_u3/bus_interf_u_bus_u3.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_interf_u_p1_io",
+   "file": "bus_interf_u_p1_io/bus_interf_u_p1_io.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_interf_u_u5_bus",
+   "file": "bus_interf_u_u5_bus/bus_interf_u_u5_bus.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_interf_u_u8_u3",
+   "file": "bus_interf_u_u8_u3/bus_interf_u_u8_u3.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.254,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_lvds_dualclk_core",
+   "file": "bus_lvds_dualclk_core/bus_lvds_dualclk_core.kicad_pcb",
+   "layers": 2,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_pic_prog_p3_p2",
+   "file": "bus_pic_prog_p3_p2/bus_pic_prog_p3_p2.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.25,
+     "patterns": 0
+    },
+    {
+     "name": "POWER",
+     "track_width_mm": 0.8,
+     "clearance_mm": 0.28,
+     "patterns": 1
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.28,
+   "widest_track_mm": 0.8,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_pic_prog_u5_u6",
+   "file": "bus_pic_prog_u5_u6/bus_pic_prog_u5_u6.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.25,
+     "patterns": 0
+    },
+    {
+     "name": "POWER",
+     "track_width_mm": 0.8,
+     "clearance_mm": 0.28,
+     "patterns": 1
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.28,
+   "widest_track_mm": 0.8,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_sonde_xilinx_j1_u1",
+   "file": "bus_sonde_xilinx_j1_u1/bus_sonde_xilinx_j1_u1.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.635,
+     "clearance_mm": 0.254,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.254,
+   "widest_track_mm": 0.635,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_stickhub_j4_j5",
+   "file": "bus_stickhub_j4_j5/bus_stickhub_j4_j5.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.15,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bus_stickhub_j6_j8",
+   "file": "bus_stickhub_j6_j8/bus_stickhub_j6_j8.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.15,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_coldfire_u102_lqfp100",
+   "file": "fp_coldfire_u102_lqfp100/fp_coldfire_u102_lqfp100.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "POWER",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.15,
+     "patterns": 3
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.4,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_coldfire_u301_tqfp144_nw",
+   "file": "fp_coldfire_u301_tqfp144_nw/fp_coldfire_u301_tqfp144_nw.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "POWER",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.15,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.4,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_coldfire_u301_tqfp144_se",
+   "file": "fp_coldfire_u301_tqfp144_se/fp_coldfire_u301_tqfp144_se.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "POWER",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.15,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.4,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_glasgow_u1_qfn56",
+   "file": "fp_glasgow_u1_qfn56/fp_glasgow_u1_qfn56.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_lpddr4_u4_qfn56",
+   "file": "fp_lpddr4_u4_qfn56/fp_lpddr4_u4_qfn56.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.125,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_polarfire_j1_hirose",
+   "file": "fp_polarfire_j1_hirose/fp_polarfire_j1_hirose.kicad_pcb",
+   "layers": 14,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.09,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 1
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_inner': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.09,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_stickhub_u1_lqfp48",
+   "file": "fp_stickhub_u1_lqfp48/fp_stickhub_u1_lqfp48.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.15,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_video_u11_pqfp160_n",
+   "file": "fp_video_u11_pqfp160_n/fp_video_u11_pqfp160_n.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_video_u22_tqfp100",
+   "file": "fp_video_u22_tqfp100/fp_video_u22_tqfp100.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_video_u23_pqfp100",
+   "file": "fp_video_u23_pqfp100/fp_video_u23_pqfp100.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_watchy_j3_zif24",
+   "file": "fp_watchy_j3_zif24/fp_watchy_j3_zif24.kicad_pcb",
+   "layers": 4,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "fp_watchy_u4_qfn56",
+   "file": "fp_watchy_u4_qfn56/fp_watchy_u4_qfn56.kicad_pcb",
+   "layers": 4,
+   "classes": [],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": null,
+   "widest_track_mm": null,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  }
+ ]
+}
