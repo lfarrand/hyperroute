@@ -304,6 +304,25 @@ private:
             at(f, p.pos_um, p.end_um);
             if (p.kind != ParallelRunFindingKind::Unassessed) judge(f, p.measured_value, p.limit_value, p.units);
         }
+        for (const auto& e : board_.emc.findings) {
+            const Text sev = (e.severity == EmcSeverity::Critical || e.severity == EmcSeverity::High)
+                                 ? "warning"
+                                 : "advisory";
+            auto& f = add(emc_rule_code_name(e.kind), "emc_audit", sev, e.message);
+            f.net = e.net_name;
+            f.layer = e.layer;
+            f.other = e.emission_risk_band;
+            if (!e.net_name.empty()) net_object(f);
+            else if (!e.reference.empty()) names_.name(f, e.reference);
+            else f.object = "EMC screening";
+            at(f, e.pos_um, e.end_um);
+            if (e.measured_value && e.threshold_value && e.kind != EmcRuleKind::Unassessed &&
+                e.kind != EmcRuleKind::HarmonicBandExposure) {
+                judge(f, *e.measured_value, *e.threshold_value, e.units);
+            } else if (e.measured_value) {
+                measure(f, e.measured_value, e.units);
+            }
+        }
         for (const auto& channel : board_.diff_channels) {
             for (const auto& c : channel.findings) {
                 auto& f = add(c.kind, "diff_channels", c.severity, c.summary);

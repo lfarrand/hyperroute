@@ -65,6 +65,7 @@ AUDITS = {
     "assembly_variant": ("Assembly variant", ("findings",)),
     "decoupling_review": ("Decoupling capacitors", ("findings",)),
     "drill_aspect": ("Drill depth", ("findings",)),
+    "emc_audit": ("EMC pre-compliance screening", ("findings",)),
     "fab_drills": ("Drill diameter", ("violations",)),
     "fab_profile": ("Fabrication profile", ("hard_limit_findings", "surcharge_findings", "via_protection_findings")),
     "ground_joins": ("Separate ground net joins", ("findings",)),
