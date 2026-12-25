@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Switching commutation-loop copper geometry and calibrated partial-inductance
-// audit (plan item 196).
+// Switching commutation-loop copper geometry audit (plan items 196 and 307).
 //
 // Conventions:
 //  * Read-only and strictly deterministic (canonical ordering, classic locale,
 //    no thread or hash-order dependence).
-//  * Stage 1 extracts exact routed copper, refilled pours, via transitions,
-//    planar loop area, vertical flux area, and return-plane slot crossings
-//    (linking directly to plan item 191 merged antipad slots and plane voids).
-//  * Stage 2 evaluates closed-form PCB partial inductance (L_pcb_nh) strictly
-//    separate from component package inductance (L_pkg_nh), labels every figure
-//    as an unvalidated closed-form estimate per plan decision 39, and refuses
-//    V_overshoot / ringing sign-off whenever di_dt_a_per_ns or l_pkg_nh is
-//    omitted.
+//  * Extracts exact routed copper, refilled pours, via transitions, planar loop
+//    area, vertical flux area, and return-plane slot crossings (linking
+//    directly to plan item 191 merged antipad slots and plane voids).
+//  * Plan item 307 calibrated the item 196 closed-form partial-inductance
+//    estimate against PyPEEC 5.8.0 (MPL-2.0) on six loop fixtures (three loop
+//    areas on two layer distances). Error exceeded the 30% kill threshold, so
+//    the audit reports loop geometry and area only and emits no inductance or
+//    overshoot figure. The standalone closed-form helpers remain only for the
+//    CI calibration check against the stored solver results.
 
 #include <optional>
 #include <string>
@@ -29,10 +29,10 @@ namespace kr {
 
 struct BoardGeometrySnapshot;
 
-constexpr int kCommutationLoopSchemaVersion = 1;
+constexpr int kCommutationLoopSchemaVersion = 2;
 
 // ---------------------------------------------------------------------------
-// 1. Loop Specification & Analytical Closed-Form Inductance Helpers
+// 1. Loop Specification & Reference Analytical Helpers (CI Calibration Only)
 // ---------------------------------------------------------------------------
 
 struct CommutationLoopSpec {
@@ -52,11 +52,6 @@ struct CommutationLoopSpec {
     std::string high_sw_pad;
     std::string low_sw_pad;
     std::string low_ret_pad;
-
-    // Optional operating/package inputs for Stage 2 overshoot estimate.
-    // Omitting either forces status "unassessed_missing_edge_rate_or_pkg_inductance".
-    std::optional<double> di_dt_a_per_ns;
-    std::optional<double> l_pkg_nh;
 
     // Optional limit for the ceramic input capacitor, for example from the datasheet of the converter,
     // and the sentence that the finding shows as its rule.
@@ -111,16 +106,8 @@ AnalyticalInductanceEstimate estimate_single_via_inductance_nh(
     double height_mm, double barrel_radius_mm);
 
 // ---------------------------------------------------------------------------
-// 2. Stage 1 & Stage 2 Audit Result Structures
+// 2. Geometry Audit Result Structures (Loop Area Only After Plan Item 307)
 // ---------------------------------------------------------------------------
-
-enum class CommutationOvershootStatus {
-    UnassessedMissingEdgeRateOrPkgInductance,
-    UnassessedMissingPcbInductance,
-    EstimatedOnlyNotValidated,
-};
-
-const char* commutation_overshoot_status_name(CommutationOvershootStatus status);
 
 struct CommutationViaTransition {
     std::string net_name;
@@ -147,16 +134,6 @@ struct CommutationPlaneSlotCrossing {
     double detour_length_mm = 0.0;
     int hole_count = 0;
     std::string reason;
-};
-
-struct CommutationValidityBounds {
-    std::string equation_family;
-    double min_w_over_h = 0.05;
-    double max_w_over_h = 100.0;
-    double max_t_over_h = 0.5;
-    double min_via_d_over_r = 2.0;
-    bool within_bounds = true;
-    std::vector<std::string> out_of_bounds_reasons;
 };
 
 // The kind of a capacitor from its value text, its footprint and its polarity. Conflicting or
@@ -220,7 +197,7 @@ struct CommutationLoopResult {
     std::string low_switch_evidence;
     InputCapacitorCheck input_capacitor;
 
-    // Stage 1: Exact copper geometry
+    // Exact copper geometry and loop area
     bool geometry_ok = false;
     std::string geometry_refusal_reason;
     std::string forward_layer;
@@ -244,26 +221,6 @@ struct CommutationLoopResult {
     std::vector<CommutationPlaneSlotCrossing> slot_crossings;
     std::vector<LoopFilamentSegment> copper_segments;
     std::vector<std::string> notes;
-
-    // Stage 2: Calibrated PCB partial inductance & Decision 39 separation
-    bool inductance_ok = false;
-    std::string inductance_refusal_reason;
-    std::string equation_family;
-    CommutationValidityBounds validity_bounds;
-    double l_pcb_planar_or_microstrip_nh = 0.0;
-    double l_pcb_via_nh = 0.0;
-    double l_pcb_slot_detour_nh = 0.0;
-    std::optional<double> l_pcb_nh;
-    std::optional<double> l_pkg_nh;
-    std::optional<double> l_total_nh;
-    std::optional<double> di_dt_a_per_ns;
-    CommutationOvershootStatus overshoot_status =
-        CommutationOvershootStatus::UnassessedMissingEdgeRateOrPkgInductance;
-    std::optional<double> v_overshoot_estimate_v;
-    std::string ringing_signoff_verdict = "refused";
-    std::string overshoot_refusal_reason;
-    std::string validation_status = "unvalidated_closed_form_estimate";
-    std::string decision_39_disclaimer;
 };
 
 // The datasheets that this check follows give no distance in mm. This default is a choice of HyperRoute.
@@ -278,23 +235,17 @@ struct CommutationLoopAuditOptions {
 
 struct CommutationLoopAuditReport {
     int schema_version = kCommutationLoopSchemaVersion;
-    std::string validation_status = "unvalidated_closed_form_estimate";
-    std::string decision_39_disclaimer;
     int declared_loops_evaluated = 0;
     int topology_loops_evaluated = 0;
     int loops_with_slot_crossings = 0;
     int loops_with_pulsed_vias = 0;
-    int overshoot_refusals = 0;
     int input_capacitor_findings = 0;
     int input_capacitors_not_known = 0;
     std::vector<CommutationLoopResult> loops;
 };
 
-// Standard Decision 39 disclaimer text.
-const char* commutation_decision_39_disclaimer();
-
-// Run both Stage 1 (exact copper geometry) and Stage 2 (closed-form partial inductance)
-// on declared and/or topology-inferred switching commutation loops. Strictly read-only.
+// Run the read-only copper geometry and loop-area audit on declared and/or
+// topology-inferred switching commutation loops.
 CommutationLoopAuditReport audit_commutation_loops(
     const KiCadPcb& pcb,
     const KiCadDesignRules* rules = nullptr,

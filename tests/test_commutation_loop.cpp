@@ -4,9 +4,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -18,6 +20,7 @@
 #include "kr/commutation_loop.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/region_infer.hpp"
+#include "strict_json.hpp"
 
 using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
@@ -305,21 +308,17 @@ TEST_CASE("Commutation loop analytical benchmark 2: wide microstrip over h=0.21m
     const auto& l2 = rep_2l.loops[0];
     REQUIRE(l4.geometry_ok);
     REQUIRE(l2.geometry_ok);
-    REQUIRE(l4.inductance_ok);
-    REQUIRE(l2.inductance_ok);
     CHECK(l4.return_plane_layer == "In1.Cu");
     CHECK(l2.return_plane_layer == "B.Cu");
     CHECK(l4.return_plane_height_mm.value() == Approx(0.21).margin(1e-4));
     CHECK(l2.return_plane_height_mm.value() == Approx(1.065).margin(1e-4));
 
-    // Exact ~5.07x vertical flux area ratio (length * h) and strong L_pcb_nh scaling!
+    // Exact ~5.07x vertical flux area ratio (length * h).
     const double flux_ratio = l2.vertical_loop_flux_area_mm2 / l4.vertical_loop_flux_area_mm2;
     CHECK(flux_ratio == Approx(1.065 / 0.21).epsilon(1e-3));
-    CHECK(l2.l_pcb_planar_or_microstrip_nh / l4.l_pcb_planar_or_microstrip_nh > 3.5);
-    CHECK(l2.l_pcb_nh.value() > 3.8 * l4.l_pcb_nh.value());
 }
 
-TEST_CASE("Controlled buck layout ranking: tight In1.Cu-shielded (<2 nH) < wide unshielded < slot-crossing / via-broken",
+TEST_CASE("Controlled buck layout ranking: tight In1.Cu-shielded vs wide unshielded vs slot-crossing / via-broken",
           "[commutation_loop]") {
     const std::vector<std::pair<int, std::string>> nets = {
         {1, "/VIN"}, {2, "/SW"}, {3, "GND"}, {4, "/VOUT"}, {5, "/SIG"},
@@ -452,13 +451,10 @@ TEST_CASE("Controlled buck layout ranking: tight In1.Cu-shielded (<2 nH) < wide 
     CHECK(ba_c.commutation_loops.loops_with_slot_crossings == 1);
     CHECK(ba_c.commutation_loops.loops_with_pulsed_vias == 1);
 
-    // Verify strict monotonic ranking: tight In1.Cu shielded (< 2 nH) < wide unshielded < slot-crossing / via-broken!
-    REQUIRE(la.l_pcb_nh.has_value());
-    REQUIRE(lb.l_pcb_nh.has_value());
-    REQUIRE(lc.l_pcb_nh.has_value());
-    CHECK(*la.l_pcb_nh < 2.0);
-    CHECK(*la.l_pcb_nh < *lb.l_pcb_nh);
-    CHECK(*lb.l_pcb_nh < *lc.l_pcb_nh);
+    // Loop area and geometry ranking: tight shielded loop < wide unshielded loop < via-broken + slot-crossing loop.
+    CHECK(la.planar_loop_area_mm2 < lb.planar_loop_area_mm2);
+    CHECK(la.total_copper_path_length_mm < lb.total_copper_path_length_mm);
+    CHECK(lb.total_copper_path_length_mm < lc.total_copper_path_length_mm);
 }
 
 TEST_CASE("Commutation loop covers boost/half-bridge inference, concave pours, plane voids, TH pads, and fallbacks",
@@ -510,7 +506,6 @@ TEST_CASE("Commutation loop covers boost/half-bridge inference, concave pours, p
     const auto& lb = rep_boost.loops[0];
     CHECK(lb.topology == "boost_discrete");
     CHECK(lb.geometry_ok);
-    CHECK(lb.inductance_ok);
     CHECK_FALSE(lb.slot_crossings.empty());
     bool saw_void = false;
     for (const auto& sc : lb.slot_crossings) {
@@ -524,7 +519,6 @@ TEST_CASE("Commutation loop covers boost/half-bridge inference, concave pours, p
     const auto rep_open = kr::audit_commutation_loops(pcb_open);
     REQUIRE(rep_open.loops.size() == 1);
     CHECK_FALSE(rep_open.loops[0].geometry_ok);
-    CHECK_FALSE(rep_open.loops[0].inductance_ok);
 
     // 3. Board without dielectric plies uses board_thickness_fallback cleanly.
     const std::string no_stackup_pcb = R"((kicad_pcb (version 20240108) (generator "test")
@@ -552,7 +546,6 @@ TEST_CASE("Commutation loop covers boost/half-bridge inference, concave pours, p
     const auto rep_fb = kr::audit_commutation_loops(kr::read_kicad_pcb(no_stackup_pcb));
     REQUIRE(rep_fb.loops.size() == 1);
     CHECK(rep_fb.loops[0].geometry_ok);
-    CHECK(rep_fb.loops[0].inductance_ok);
     CHECK(rep_fb.loops[0].stackup_height_source == "board_thickness_fallback");
     CHECK(rep_fb.loops[0].return_plane_height_mm.value() == Approx(1.53).margin(0.05));
 }
@@ -625,8 +618,6 @@ TEST_CASE("Commutation loop covers hybrid slot+via JSON/HTML, escaping, T-juncti
     REQUIRE(rep.loops.size() == 1);
     const auto& r = rep.loops[0];
     REQUIRE(r.geometry_ok);
-    REQUIRE(r.inductance_ok);
-    CHECK(r.equation_family == "hybrid_microstrip_slot_detour_via_v1");
     CHECK(r.pulsed_forward_via_count == 2);
     CHECK(r.return_path_via_count == 2);
     CHECK_FALSE(r.slot_crossings.empty());
@@ -635,8 +626,12 @@ TEST_CASE("Commutation loop covers hybrid slot+via JSON/HTML, escaping, T-juncti
     CHECK_THAT(json, ContainsSubstring("\"item191_merged_plane_antipad_slot\""));
     CHECK_THAT(json, ContainsSubstring("\"pulsed_forward\""));
     CHECK_THAT(json, ContainsSubstring("\\u0001"));
+    CHECK(json.find("\"l_pcb_nh\"") == std::string::npos);
+    CHECK(json.find("\"l_total_nh\"") == std::string::npos);
+    CHECK(json.find("\"v_overshoot_estimate_v\"") == std::string::npos);
     const std::string html = kr::render_commutation_loop_audit_html(rep);
     CHECK_THAT(html, ContainsSubstring("&lt;A&gt;&amp;&#39;&quot;"));
+    CHECK(html.find("L_pcb") == std::string::npos);
 
     // 2. Disconnected return path (supply and switch connected, return open) -> refuses cleanly.
     const kr::KiCadPcb pcb_ret_open =
@@ -649,169 +644,163 @@ TEST_CASE("Commutation loop covers hybrid slot+via JSON/HTML, escaping, T-juncti
     CHECK_FALSE(rep_open.loops[0].geometry_ok);
     CHECK_THAT(rep_open.loops[0].geometry_refusal_reason, ContainsSubstring("GND"));
 
-    // 3. Extra analytical bounds, status string, and parser error branches.
+    // 3. Extra analytical bounds and parser error branches.
     const auto wide_oob = kr::estimate_microstrip_image_inductance_nh(10.0, 50.0, 0.2, 0.035);
     REQUIRE(wide_oob.ok);
     CHECK_FALSE(wide_oob.within_bounds);
-    CHECK(std::string(kr::commutation_overshoot_status_name(
-              kr::CommutationOvershootStatus::UnassessedMissingPcbInductance)) ==
-          "unassessed_missing_pcb_inductance");
     CHECK_THROWS_AS(kr::parse_commutation_loops_json("[123]"), std::invalid_argument);
     CHECK_THROWS_AS(kr::parse_commutation_loops_json(R"([{"input_cap_ref":""}])"), std::invalid_argument);
     CHECK_THROWS_AS(kr::parse_commutation_loops_json(
                         R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","name":42}])"),
                     std::invalid_argument);
     CHECK_THROWS_AS(kr::parse_commutation_loops_json(
-                        R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","l_pkg_nh":"bad"}])"),
+                        R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","input_cap_max_mm":"bad"}])"),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(kr::parse_commutation_loops_json(
+                        R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","l_pkg_nh":1.5}])"),
                     std::invalid_argument);
 
     // 4. Empty commutation report HTML and JSON.
     kr::CommutationLoopAuditReport empty_rep;
-    empty_rep.decision_39_disclaimer = kr::commutation_decision_39_disclaimer();
     CHECK_THAT(kr::render_commutation_loop_audit_html(empty_rep),
                ContainsSubstring("No declared or topology-inferred switching commutation loops found."));
 }
 
-TEST_CASE("Strict Decision 39 package separation and overshoot refusal", "[commutation_loop]") {
-    const std::vector<std::pair<int, std::string>> nets = {{1, "VIN"}, {2, "SW"}, {3, "GND"}, {4, "VOUT"}};
-    const std::vector<TestFpSpec> fps = {
-        {"Capacitor_SMD:C_0805", "C1", "10uF", 10.0, 10.0, {
-            {"1", 10.0, 9.0, 1.2, 1.2, 1, "VIN", ""},
-            {"2", 10.0, 11.0, 1.2, 1.2, 3, "GND", ""},
-        }},
-        {"Package_SO:SOIC-8", "U1", "TPS54331", 15.0, 10.0, {
-            {"1", 15.0, 9.0, 1.2, 1.2, 1, "VIN", "VIN"},
-            {"2", 15.0, 10.0, 1.2, 1.2, 2, "SW", "SW"},
-            {"3", 15.0, 11.0, 1.2, 1.2, 3, "GND", "GND"},
-        }},
-        {"Inductor_SMD:L_6.3x6.3", "L1", "4.7uH", 21.0, 10.0, {
-            {"1", 20.0, 10.0, 1.5, 1.5, 2, "SW", ""},
-            {"2", 24.0, 10.0, 1.5, 1.5, 4, "VOUT", ""},
-        }},
-    };
-    const std::vector<TestSegSpec> segs = {
-        {10.0, 9.0, 15.0, 9.0, 1.5, "F.Cu", 1},
-        {15.0, 11.0, 10.0, 11.0, 1.5, "F.Cu", 3},
-    };
-    const std::vector<TestZoneSpec> zones = {
-        {3, "GND", "In1.Cu", rect_pts(2.0, 2.0, 40.0, 30.0), {rect_pts(2.0, 2.0, 40.0, 30.0)}},
-    };
-    const kr::KiCadPcb pcb =
-        kr::read_kicad_pcb(build_pcb_text(true, 0.21, 1.065, nets, fps, segs, {}, zones));
+TEST_CASE("Item 307 field-solver calibration: six loop fixtures against stored PyPEEC 5.8.0 results",
+          "[commutation_loop][item307]") {
+    namespace fs = std::filesystem;
+    const fs::path sweep_dir =
+        fs::path(KR_SOURCE_DIR) / "bench" / "sweeps" / "2026-12-25_item307-partial-inductance";
+    const fs::path results_path = sweep_dir / "results.json";
+    const fs::path loops_path = sweep_dir / "fixtures" / "loops.json";
+    REQUIRE(fs::exists(results_path));
+    REQUIRE(fs::exists(loops_path));
 
-    // Case 1: Neither di_dt_a_per_ns nor l_pkg_nh supplied -> MUST REFUSE.
-    {
+    auto read_text = [](const fs::path& p) {
+        std::ifstream f(p, std::ios::binary);
+        std::ostringstream ss;
+        ss << f.rdbuf();
+        return ss.str();
+    };
+
+    const std::string results_text = read_text(results_path);
+    kr::detail::JsonValue root;
+    std::string parse_err;
+    kr::detail::StrictJsonParser parser(results_text);
+    REQUIRE(parser.parse(root, parse_err));
+    REQUIRE(root.kind == kr::detail::JsonValue::Kind::Object);
+
+    const auto& primary_solver = root.obj_val.at("primary_solver").obj_val;
+    CHECK(primary_solver.at("name").str_val == "PyPEEC");
+    CHECK(primary_solver.at("version").str_val == "5.8.0");
+    CHECK(primary_solver.at("license").str_val == "MPL-2.0");
+    const double copper_t_mm = primary_solver.at("copper_thickness_mm").num_val;
+    const double kill_threshold_pct = root.obj_val.at("kill_threshold_pct").num_val;
+    CHECK(kill_threshold_pct == Approx(30.0));
+    CHECK(root.obj_val.at("kill_triggered").bool_val);
+
+    const auto declared = kr::parse_commutation_loops_json(read_text(loops_path));
+    REQUIRE(declared.size() == 1);
+
+    const auto& fixtures = root.obj_val.at("fixtures").arr_val;
+    REQUIRE(fixtures.size() == 6);
+
+    double max_abs_err_full_pct = 0.0;
+    double max_abs_err_pure_pct = 0.0;
+    std::set<double> seen_heights;
+    std::set<double> seen_areas;
+
+    for (const auto& entry : fixtures) {
+        REQUIRE(entry.kind == kr::detail::JsonValue::Kind::Object);
+        const auto& f = entry.obj_val;
+        const std::string id = f.at("id").str_val;
+        CAPTURE(id);
+
+        const fs::path pcb_file = sweep_dir / f.at("pcb_file").str_val;
+        REQUIRE(fs::exists(pcb_file));
+
+        const double h_mm = f.at("layer_distance_mm").num_val;
+        const double fwd_len_mm = f.at("forward_path_length_mm").num_val;
+        const double planar_area_mm2 = f.at("planar_loop_area_mm2").num_val;
+        const double vertical_flux_mm2 = f.at("vertical_loop_flux_area_mm2").num_val;
+        const int return_vias = static_cast<int>(std::llround(f.at("return_via_count").num_val));
+        const double item196_ms_nh = f.at("item196_microstrip_nh").num_val;
+        const double item196_via_nh = f.at("item196_via_nh").num_val;
+        const double item196_total_nh = f.at("item196_total_nh").num_val;
+        const double pypeec_full_nh = f.at("pypeec_full_loop_nh").num_val;
+        const double pypeec_pure_nh = f.at("pypeec_pure_pcb_nh").num_val;
+        const double stored_err_full = f.at("error_vs_pypeec_full_pct").num_val;
+        const double stored_err_pure = f.at("error_vs_pypeec_pure_pcb_pct").num_val;
+
+        seen_heights.insert(std::round(h_mm * 1000.0) / 1000.0);
+        seen_areas.insert(std::round(planar_area_mm2 * 10.0) / 10.0);
+
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb_file(pcb_file.string());
         kr::CommutationLoopAuditOptions opt;
-        opt.auto_infer_loops = true;
+        opt.auto_infer_loops = false;
+        opt.declared_loops = declared;
         const auto rep = kr::audit_commutation_loops(pcb, nullptr, opt);
         REQUIRE(rep.loops.size() == 1);
-        const auto& r = rep.loops[0];
-        CHECK(r.topology == "buck_monolithic");
-        CHECK(r.switch_bridge_internal);
-        CHECK(r.inductance_ok);
-        CHECK(r.l_pcb_nh.has_value());
-        CHECK_FALSE(r.l_pkg_nh.has_value());
-        CHECK_FALSE(r.l_total_nh.has_value());
-        CHECK_FALSE(r.v_overshoot_estimate_v.has_value());
-        CHECK(r.overshoot_status == kr::CommutationOvershootStatus::UnassessedMissingEdgeRateOrPkgInductance);
-        CHECK(std::string(kr::commutation_overshoot_status_name(r.overshoot_status)) ==
-              "unassessed_missing_edge_rate_or_pkg_inductance");
-        CHECK(r.ringing_signoff_verdict == "refused");
-        CHECK(r.validation_status == "unvalidated_closed_form_estimate");
-        CHECK_THAT(r.decision_39_disclaimer, ContainsSubstring("decision 39"));
-        CHECK(rep.overshoot_refusals == 1);
+        const auto& loop = rep.loops[0];
+
+        // 1. Audit reports exact loop copper geometry and area only.
+        REQUIRE(loop.geometry_ok);
+        REQUIRE(loop.return_plane_height_mm.has_value());
+        CHECK(*loop.return_plane_height_mm == Approx(h_mm).margin(1e-4));
+        CHECK(loop.forward_path_length_mm == Approx(fwd_len_mm).margin(1e-3));
+        CHECK(loop.planar_loop_area_mm2 == Approx(planar_area_mm2).margin(1e-2));
+        CHECK(loop.vertical_loop_flux_area_mm2 == Approx(vertical_flux_mm2).margin(1e-2));
+        CHECK(loop.return_path_via_count == return_vias);
+        CHECK(loop.pulsed_forward_via_count == 0);
+        CHECK(loop.slot_crossings.empty());
 
         const std::string json = kr::format_commutation_loop_audit_json(rep, 0);
-        CHECK_THAT(json, ContainsSubstring("\"unassessed_missing_edge_rate_or_pkg_inductance\""));
-        CHECK_THAT(json, ContainsSubstring("\"v_overshoot_estimate_v\": null"));
-        CHECK_THAT(json, ContainsSubstring("\"l_pkg_nh\": null"));
-        CHECK_THAT(json, ContainsSubstring("\"l_total_nh\": null"));
-        CHECK_THAT(json, ContainsSubstring("\"ringing_signoff_verdict\": \"refused\""));
-        CHECK_THAT(json, ContainsSubstring("\"unvalidated_closed_form_estimate\""));
-    }
-
-    // Case 2: Only di_dt_a_per_ns supplied (l_pkg_nh missing) -> MUST REFUSE.
-    {
-        kr::CommutationLoopSpec spec;
-        spec.name = "missing_pkg";
-        spec.topology = "buck_monolithic";
-        spec.input_cap_ref = "C1";
-        spec.high_switch_ref = "U1";
-        spec.low_switch_ref = "U1";
-        spec.supply_net = "VIN";
-        spec.return_net = "GND";
-        spec.di_dt_a_per_ns = 1.5;
-
-        kr::CommutationLoopAuditOptions opt;
-        opt.auto_infer_loops = false;
-        opt.declared_loops = {spec};
-        const auto rep = kr::audit_commutation_loops(pcb, nullptr, opt);
-        REQUIRE(rep.loops.size() == 1);
-        CHECK(rep.loops[0].overshoot_status ==
-              kr::CommutationOvershootStatus::UnassessedMissingEdgeRateOrPkgInductance);
-        CHECK_FALSE(rep.loops[0].v_overshoot_estimate_v.has_value());
-        CHECK(rep.loops[0].ringing_signoff_verdict == "refused");
-    }
-
-    // Case 3: Only l_pkg_nh supplied (di_dt_a_per_ns missing) -> MUST REFUSE.
-    {
-        kr::CommutationLoopSpec spec;
-        spec.name = "missing_didt";
-        spec.topology = "buck_monolithic";
-        spec.input_cap_ref = "C1";
-        spec.high_switch_ref = "U1";
-        spec.low_switch_ref = "U1";
-        spec.supply_net = "VIN";
-        spec.return_net = "GND";
-        spec.l_pkg_nh = 2.5;
-
-        kr::CommutationLoopAuditOptions opt;
-        opt.auto_infer_loops = false;
-        opt.declared_loops = {spec};
-        const auto rep = kr::audit_commutation_loops(pcb, nullptr, opt);
-        REQUIRE(rep.loops.size() == 1);
-        CHECK(rep.loops[0].overshoot_status ==
-              kr::CommutationOvershootStatus::UnassessedMissingEdgeRateOrPkgInductance);
-        CHECK_FALSE(rep.loops[0].v_overshoot_estimate_v.has_value());
-        CHECK(rep.loops[0].ringing_signoff_verdict == "refused");
-    }
-
-    // Case 4: Both di_dt_a_per_ns and l_pkg_nh supplied -> keeps L_pcb strictly separate from L_pkg,
-    // emits analytical V_overshoot = (L_pcb + L_pkg) * di/dt, and NEVER claims hardware pass/fail!
-    {
-        kr::CommutationLoopSpec spec;
-        spec.name = "with_inputs";
-        spec.topology = "buck_monolithic";
-        spec.input_cap_ref = "C1";
-        spec.high_switch_ref = "U1";
-        spec.low_switch_ref = "U1";
-        spec.supply_net = "VIN";
-        spec.return_net = "GND";
-        spec.di_dt_a_per_ns = 2.0;
-        spec.l_pkg_nh = 3.0;
-
-        kr::CommutationLoopAuditOptions opt;
-        opt.auto_infer_loops = false;
-        opt.declared_loops = {spec};
-        const auto rep = kr::audit_commutation_loops(pcb, nullptr, opt);
-        REQUIRE(rep.loops.size() == 1);
-        const auto& r = rep.loops[0];
-        REQUIRE(r.l_pcb_nh.has_value());
-        REQUIRE(r.l_pkg_nh.has_value());
-        REQUIRE(r.l_total_nh.has_value());
-        REQUIRE(r.v_overshoot_estimate_v.has_value());
-        CHECK(*r.l_pkg_nh == Approx(3.0));
-        CHECK(*r.l_total_nh == Approx(*r.l_pcb_nh + 3.0));
-        CHECK(*r.v_overshoot_estimate_v == Approx((*r.l_pcb_nh + 3.0) * 2.0));
-        CHECK(r.overshoot_status == kr::CommutationOvershootStatus::EstimatedOnlyNotValidated);
-        CHECK(r.ringing_signoff_verdict == "unvalidated_estimate_only");
-        CHECK(r.ringing_signoff_verdict != "pass");
-        CHECK(r.ringing_signoff_verdict != "fail");
-
+        CHECK(json.find("\"l_pcb_nh\"") == std::string::npos);
+        CHECK(json.find("\"l_total_nh\"") == std::string::npos);
+        CHECK(json.find("\"v_overshoot_estimate_v\"") == std::string::npos);
+        CHECK(json.find("\"overshoot_status\"") == std::string::npos);
         const std::string html = kr::render_commutation_loop_audit_html(rep);
-        CHECK_THAT(html, ContainsSubstring("Decision 39 notice"));
-        CHECK_THAT(html, ContainsSubstring("estimated_only_not_validated"));
+        CHECK(html.find("L_pcb") == std::string::npos);
+        CHECK(html.find("Overshoot Status") == std::string::npos);
+
+        // 2. Compare the item 196 closed-form estimate on extracted geometry against stored PyPEEC 5.8.0 results.
+        double est_ms_nh = 0.0;
+        for (const auto& s : loop.copper_segments) {
+            if (s.net_name != loop.supply_net || s.kind == "via" || s.kind == "terminal_closure") continue;
+            const double seg_len_mm = kr::norm(s.end_mm - s.start_mm);
+            if (seg_len_mm <= 1e-6) continue;
+            const auto seg_est = kr::estimate_microstrip_image_inductance_nh(
+                seg_len_mm, std::max(s.width_mm, 0.05), *loop.return_plane_height_mm, copper_t_mm);
+            REQUIRE(seg_est.ok);
+            est_ms_nh += seg_est.inductance_nh * loop.shielded_fraction;
+        }
+        REQUIRE(loop.via_transitions.size() == 2);
+        const double d_via_mm =
+            kr::norm(loop.via_transitions[0].pos_um - loop.via_transitions[1].pos_um) * 1e-3;
+        const double r_via_mm =
+            0.25 * (loop.via_transitions[0].drill_mm + loop.via_transitions[1].drill_mm);
+        const auto est_via = kr::estimate_via_pair_inductance_nh(*loop.return_plane_height_mm, d_via_mm, r_via_mm);
+        REQUIRE(est_via.ok);
+
+        const double est_total_nh = est_ms_nh + est_via.inductance_nh;
+        CHECK(est_ms_nh == Approx(item196_ms_nh).margin(2e-3));
+        CHECK(est_via.inductance_nh == Approx(item196_via_nh).margin(2e-3));
+        CHECK(est_total_nh == Approx(item196_total_nh).margin(2e-3));
+
+        const double err_full = (est_total_nh - pypeec_full_nh) / pypeec_full_nh * 100.0;
+        const double err_pure = (est_total_nh - pypeec_pure_nh) / pypeec_pure_nh * 100.0;
+        CHECK(err_full == Approx(stored_err_full).margin(0.15));
+        CHECK(err_pure == Approx(stored_err_pure).margin(0.15));
+
+        max_abs_err_full_pct = std::max(max_abs_err_full_pct, std::abs(err_full));
+        max_abs_err_pure_pct = std::max(max_abs_err_pure_pct, std::abs(err_pure));
     }
+
+    // 3. Three loop areas on two layer distances; kill criterion (> 30%) holds under both solver references.
+    CHECK(seen_heights.size() == 2);
+    CHECK(seen_areas.size() == 3);
+    CHECK(max_abs_err_full_pct > kill_threshold_pct);
+    CHECK(max_abs_err_pure_pct > kill_threshold_pct);
 }
 
 TEST_CASE("Topology inference covers FET+diode buck, boost, closest C_in selection, pours, and refusals",
@@ -865,8 +854,7 @@ TEST_CASE("Topology inference covers FET+diode buck, boost, closest C_in selecti
     REQUIRE(rep.loops.size() == 1);
     CHECK(rep.loops[0].input_cap_ref == "C1");
     CHECK(rep.loops[0].geometry_ok);
-    CHECK(rep.loops[0].inductance_ok);
-    CHECK(rep.loops[0].l_pcb_nh.value() < 2.0);
+    CHECK(rep.loops[0].planar_loop_area_mm2 < 20.0);
 
     // Missing footprint and disconnected copper failure paths.
     kr::CommutationLoopSpec bad_fp;
@@ -877,8 +865,6 @@ TEST_CASE("Topology inference covers FET+diode buck, boost, closest C_in selecti
     bad_fp.supply_net = "/VIN";
     bad_fp.switch_net = "/SW";
     bad_fp.return_net = "GND";
-    bad_fp.di_dt_a_per_ns = 1.0;
-    bad_fp.l_pkg_nh = 2.0;
 
     kr::CommutationLoopAuditOptions opt;
     opt.auto_infer_loops = false;
@@ -886,9 +872,6 @@ TEST_CASE("Topology inference covers FET+diode buck, boost, closest C_in selecti
     const auto bad_rep = kr::audit_commutation_loops(pcb, nullptr, opt);
     REQUIRE(bad_rep.loops.size() == 1);
     CHECK_FALSE(bad_rep.loops[0].geometry_ok);
-    CHECK_FALSE(bad_rep.loops[0].inductance_ok);
-    CHECK(bad_rep.loops[0].overshoot_status == kr::CommutationOvershootStatus::UnassessedMissingPcbInductance);
-    CHECK(bad_rep.loops[0].ringing_signoff_verdict == "refused");
 }
 
 TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1t == 4t determinism",
@@ -905,7 +888,6 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
     const auto specs1 = kr::parse_commutation_loops_json(j_arr);
     REQUIRE(specs1.size() == 1);
     CHECK(specs1[0].low_switch_ref == "U1");
-    CHECK_FALSE(specs1[0].di_dt_a_per_ns.has_value());
 
     const std::string j_obj = R"({"loops": [{
         "input_cap_ref": "C1",
@@ -914,13 +896,11 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
         "supply_net": "VIN",
         "switch_net": "SW",
         "return_net": "GND",
-        "di_dt_a_per_ns": 1.25,
-        "l_pkg_nh": 1.5
+        "input_cap_max_mm": 3.5
     }]})";
     const auto specs2 = kr::parse_commutation_loops_json(j_obj);
     REQUIRE(specs2.size() == 1);
-    CHECK(specs2[0].di_dt_a_per_ns.value() == Approx(1.25));
-    CHECK(specs2[0].l_pkg_nh.value() == Approx(1.5));
+    CHECK(specs2[0].input_cap_max_mm.value() == Approx(3.5));
 
     // Invalid JSON cases must throw std::invalid_argument.
     CHECK_THROWS_AS(kr::parse_commutation_loops_json("not json"), std::invalid_argument);
@@ -929,7 +909,7 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
     CHECK_THROWS_AS(kr::parse_commutation_loops_json(R"([{"unknown_key": 1}])"), std::invalid_argument);
     CHECK_THROWS_AS(kr::parse_commutation_loops_json(R"([{"input_cap_ref":"C1","high_switch_ref":"Q1","low_switch_ref":"Q2","supply_net":"VIN","return_net":"GND"}])"),
                     std::invalid_argument);
-    CHECK_THROWS_AS(kr::parse_commutation_loops_json(R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","di_dt_a_per_ns":0}])"),
+    CHECK_THROWS_AS(kr::parse_commutation_loops_json(R"([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"VIN","return_net":"GND","input_cap_max_mm":0}])"),
                     std::invalid_argument);
 
     // CLI end-to-end test + 1t == 4t byte-identical unified audit JSON and HTML!
@@ -999,8 +979,10 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
     CHECK(s_html_1 == s_html_4);
     CHECK_THAT(s_json_1, ContainsSubstring("\"commutation_loop_audit\""));
     CHECK_THAT(s_json_1, ContainsSubstring("\"buck_main\""));
-    CHECK_THAT(s_json_1, ContainsSubstring("\"unassessed_missing_edge_rate_or_pkg_inductance\""));
-    CHECK_THAT(s_html_1, ContainsSubstring("Switching Commutation-Loop Audit"));
+    CHECK_THAT(s_json_1, ContainsSubstring("\"planar_loop_area_mm2\""));
+    CHECK(s_json_1.find("\"l_pcb_nh\"") == std::string::npos);
+    CHECK_THAT(s_html_1, ContainsSubstring("Switching Commutation-Loop Geometry Audit"));
+    CHECK(s_html_1.find("L_pcb") == std::string::npos);
     CHECK_THAT(out1.str(), ContainsSubstring("commutation_loops=1"));
 
     // CLI error handling for bad --commutation-loops invocations.

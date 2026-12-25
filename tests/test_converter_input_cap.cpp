@@ -545,14 +545,14 @@ std::string filtered_step_up(const std::string& out_fn) {
 
 TEST_CASE("input capacitor: a diode that is not a rectifier is not in the loop", "[converter_input_cap]") {
     const auto plain = only_loop({converter(), inductor(), near_cap("C1", 3, "10uF X7R")});
-    REQUIRE(plain.l_pcb_nh);
+    REQUIRE(plain.geometry_ok);
     for (const std::string value : {"SMBJ24A", "SMAJ58A", "SMAJ58A/SMA", "BZT52C24", "1N4746A", "MMSZ5242B", "TVS 24V", "Zener 24V", "LED red"}) {
         INFO(value);
         const auto r = only_loop({converter(), inductor(), diode("D1", 24, value), track(20, 11, 20, 14, "GND"), near_cap("C1", 3, "10uF X7R")});
         CHECK(r.topology == "buck_monolithic");
         CHECK(r.low_switch_ref == "U1");
         CHECK(r.total_copper_path_length_mm == Approx(6.0));
-        CHECK(r.l_pcb_nh.value() == Approx(*plain.l_pcb_nh));
+        CHECK(r.planar_loop_area_mm2 == Approx(plain.planar_loop_area_mm2));
         CHECK_THAT(r.low_switch_evidence, ContainsSubstring("D1 is a TVS diode, a Zener diode or an LED, thus it is not in the loop"));
         CHECK(r.input_capacitor.state == InputCapacitorState::Pass);
         CHECK(r.input_capacitor.external_diode_ref.empty());

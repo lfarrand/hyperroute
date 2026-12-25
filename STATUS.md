@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 253.
+- Done: 254.
 
-- Not done: 161.
+- Not done: 160.
 
 - In progress: 26.
 
-- Open: 135.
+- Open: 134.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 307 is `done 2026-12-25`, closed at its kill criterion.
+Six switching commutation-loop fixtures (three planar areas on two layer distances: `0.210 mm` 4-layer and `1.540 mm` 2-layer) were solved at `100 MHz` with PyPEEC 5.8.0 (MPL-2.0) and cross-checked with FastHenry 3.0.1.
+The [calibration record](bench/sweeps/2026-12-25_item307-partial-inductance/README.md) shows errors above the 30% limit under both references: `loop_small_4l` is −42.03% against the full loop, and `loop_small_2l` (+58.33%) and `loop_medium_2l` (+30.20%) exceed 30% against the pure-PCB vertical-port reference.
+The commutation-loop audit now reports loop copper geometry and area only and removes the inductance and overshoot figures from `--audit-json` and `--report-html`.
+The fixtures, stored solver results and CI comparison test are in the repository. No route changed.
 
 **25 December 2026.** Item 254 is `done 2026-12-25` at its kill criterion. The [via-heating coupon record](bench/sweeps/2026-12-25_item254-via-heating-coupons/README.md) compares the coupled thermal and DC solver and item 306 (`check_via_currents`) against the four published Brooks and Adam coupons across 4.75 A to 8.55 A.
 The published articles omit the microsectioned via barrel wall thickness, via pad diameter, end-pad geometry, trace coordinates, and surface emissivity, and no published measured neck-down coupon with full geometry was found.
@@ -1561,7 +1567,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->
     <!-- 307 -->
-    - **307** Calibrate the partial inductance estimate against a field solver.
     <!-- 308 -->
     - **308** Use exact arcs and capacitor values in the return-path checks.
 

@@ -828,8 +828,9 @@ TEST_CASE("board_audit: layer changes add vias to the pulsed path of a half brid
         const auto& path = report.loops.front();
         INFO(path.geometry_refusal_reason);
         REQUIRE(path.geometry_ok);
-        REQUIRE(path.inductance_ok);
         CHECK(path.pulsed_forward_via_count == 2 * pairs);
+        CHECK(path.total_loop_via_count == 2 * pairs);
+        CHECK(path.via_transitions.size() == static_cast<std::size_t>(2 * pairs));
         CHECK(report.loops_with_pulsed_vias == (pairs ? 1 : 0));
         CHECK(snap.result.verdict.verdict == BoardVerdict::CompleteClean);
         const auto count = std::to_string(2 * pairs);
@@ -839,11 +840,15 @@ TEST_CASE("board_audit: layer changes add vias to the pulsed path of a half brid
     const auto intact = audit(0);
     const auto one = audit(1);
     const auto two = audit(2);
-    const auto via_nh = [](const AuditSnapshot& snap) {
-        return snap.result.board_audit.commutation_loops.loops.front().l_pcb_via_nh;
+    const auto via_height_mm = [](const AuditSnapshot& snap) {
+        double total = 0.0;
+        for (const auto& vt : snap.result.board_audit.commutation_loops.loops.front().via_transitions) {
+            total += vt.height_mm;
+        }
+        return total;
     };
-    CHECK(via_nh(one) > via_nh(intact));
-    CHECK(via_nh(two) > via_nh(one));
+    CHECK(via_height_mm(one) > via_height_mm(intact));
+    CHECK(via_height_mm(two) > via_height_mm(one));
     audit(0).check_restored(intact);
 }
 

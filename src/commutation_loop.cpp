@@ -1028,39 +1028,6 @@ void evaluate_plane_shielding_and_slots(
               });
 }
 
-// Determine whether a closed loop of 2D filament segments forms a clean 4-sided axis-aligned
-// (or orthogonal) rectangle with uniform width, returning (a_mm, b_mm, w_mm, t_mm).
-bool detect_clean_rectangle(const std::vector<LoopFilamentSegment>& merged,
-                            double& out_a, double& out_b, double& out_w, double& out_t) {
-    if (merged.size() != 4) return false;
-    double z0 = merged[0].z_start_mm;
-    double w0 = merged[0].width_mm;
-    double t0 = merged[0].thickness_mm;
-    std::array<double, 4> lens{};
-    std::array<Vec2, 4> dirs{};
-    for (std::size_t i = 0; i < 4; ++i) {
-        if (std::abs(merged[i].z_start_mm - z0) > 1e-4 || std::abs(merged[i].z_end_mm - z0) > 1e-4) return false;
-        if (std::abs(merged[i].width_mm - w0) > 0.02 * std::max(w0, 0.1)) return false;
-        const Vec2 d = merged[i].end_mm - merged[i].start_mm;
-        const double l = norm(d);
-        if (l <= 1e-6) return false;
-        lens[i] = l;
-        dirs[i] = d * (1.0 / l);
-        const Vec2 next_start = merged[(i + 1) % 4].start_mm;
-        if (norm(merged[i].end_mm - next_start) > 1e-3) return false;
-    }
-    if (std::abs(dot(dirs[0], dirs[1])) > 1e-3 || std::abs(dot(dirs[1], dirs[2])) > 1e-3 ||
-        std::abs(dot(dirs[2], dirs[3])) > 1e-3 || std::abs(dot(dirs[3], dirs[0])) > 1e-3) {
-        return false;
-    }
-    if (std::abs(lens[0] - lens[2]) > 1e-3 || std::abs(lens[1] - lens[3]) > 1e-3) return false;
-    out_a = lens[0];
-    out_b = lens[1];
-    out_w = w0;
-    out_t = t0;
-    return true;
-}
-
 // Merge consecutive collinear equal-width 3D segments so arbitrary trace subdivisions never
 // perturb Neumann loop inductance.
 std::vector<LoopFilamentSegment> merge_collinear_filaments(const std::vector<LoopFilamentSegment>& in) {
@@ -1134,56 +1101,7 @@ std::vector<const KiCadPad*> resolve_terminal_pads(const KiCadPcb& pcb,
     return pads;
 }
 
-// Compute Stage 2 Decision 39 overshoot & package-separation block deterministically.
-void finalize_overshoot_and_decision39(CommutationLoopResult& res,
-                                       const CommutationLoopSpec& spec) {
-    res.validation_status = "unvalidated_closed_form_estimate";
-    res.decision_39_disclaimer = commutation_decision_39_disclaimer();
-    res.di_dt_a_per_ns = spec.di_dt_a_per_ns;
-    res.l_pkg_nh = spec.l_pkg_nh;
-    res.l_total_nh = std::nullopt;
-    res.v_overshoot_estimate_v = std::nullopt;
-
-    const bool has_di_dt = spec.di_dt_a_per_ns.has_value() &&
-                           std::isfinite(*spec.di_dt_a_per_ns) && *spec.di_dt_a_per_ns > 0.0;
-    const bool has_l_pkg = spec.l_pkg_nh.has_value() &&
-                           std::isfinite(*spec.l_pkg_nh) && *spec.l_pkg_nh >= 0.0;
-
-    if (!has_di_dt || !has_l_pkg) {
-        res.overshoot_status = CommutationOvershootStatus::UnassessedMissingEdgeRateOrPkgInductance;
-        res.ringing_signoff_verdict = "refused";
-        if (!has_di_dt && !has_l_pkg) {
-            res.overshoot_refusal_reason =
-                "Refused V_overshoot and ringing sign-off: di_dt_a_per_ns and l_pkg_nh are unspecified.";
-        } else if (!has_di_dt) {
-            res.overshoot_refusal_reason =
-                "Refused V_overshoot and ringing sign-off: switching edge rate di_dt_a_per_ns is unspecified.";
-        } else {
-            res.overshoot_refusal_reason =
-                "Refused V_overshoot and ringing sign-off: component package inductance l_pkg_nh is unspecified.";
-        }
-        return;
-    }
-
-    if (!res.inductance_ok || !res.l_pcb_nh.has_value()) {
-        res.overshoot_status = CommutationOvershootStatus::UnassessedMissingPcbInductance;
-        res.ringing_signoff_verdict = "refused";
-        res.overshoot_refusal_reason =
-            "Refused V_overshoot estimate: PCB partial inductance l_pcb_nh is unavailable.";
-        return;
-    }
-
-    // Both l_pcb_nh and l_pkg_nh and di_dt_a_per_ns are available:
-    // keep l_pcb_nh and l_pkg_nh strictly separate, report analytical V = (L_pcb + L_pkg) * di/dt,
-    // and never emit a hardware-validated pass/fail verdict per plan decision 39.
-    res.l_total_nh = *res.l_pcb_nh + *spec.l_pkg_nh;
-    res.v_overshoot_estimate_v = (*res.l_total_nh) * (*spec.di_dt_a_per_ns);
-    res.overshoot_status = CommutationOvershootStatus::EstimatedOnlyNotValidated;
-    res.ringing_signoff_verdict = "unvalidated_estimate_only";
-    res.overshoot_refusal_reason.clear();
-}
-
-// Evaluate one commutation loop (Stage 1 + Stage 2).
+// Evaluate one commutation loop (exact copper geometry and loop area).
 CommutationLoopResult evaluate_single_loop(
     const KiCadPcb& pcb,
     const std::vector<KiCadSegment>& all_arc_segs,
@@ -1233,9 +1151,6 @@ CommutationLoopResult evaluate_single_loop(
             why << " " << res.low_switch_ref << "(" << res.switch_net << ")";
         }
         res.geometry_refusal_reason = why.str();
-        res.inductance_ok = false;
-        res.inductance_refusal_reason = res.geometry_refusal_reason;
-        finalize_overshoot_and_decision39(res, spec);
         return res;
     }
 
@@ -1253,9 +1168,6 @@ CommutationLoopResult evaluate_single_loop(
     if (!supply_path.connected || !switch_path.connected) {
         res.geometry_ok = false;
         res.geometry_refusal_reason = !supply_path.connected ? supply_path.failure_reason : switch_path.failure_reason;
-        res.inductance_ok = false;
-        res.inductance_refusal_reason = res.geometry_refusal_reason;
-        finalize_overshoot_and_decision39(res, spec);
         return res;
     }
 
@@ -1302,9 +1214,6 @@ CommutationLoopResult evaluate_single_loop(
     if (!return_path.connected) {
         res.geometry_ok = false;
         res.geometry_refusal_reason = return_path.failure_reason;
-        res.inductance_ok = false;
-        res.inductance_refusal_reason = res.geometry_refusal_reason;
-        finalize_overshoot_and_decision39(res, spec);
         return res;
     }
 
@@ -1452,207 +1361,9 @@ CommutationLoopResult evaluate_single_loop(
         }
     }
 
-    // 6. Stage 2: Calibrated closed-form PCB partial inductance (L_pcb_nh).
-    //    Check whether a continuous adjacent return plane shields the loop, whether slots/vias
-    //    break the return path, or whether the loop is unshielded coplanar / 2-layer.
-    const double t_fwd_mm = copper_thickness_for_layer_mm(pcb, res.forward_layer, options.default_copper_thickness_um);
-
-    // Helper: compute via inductance contribution for a list of via transitions.
-    auto compute_vias_nh = [&](const std::vector<CommutationViaTransition>& vts,
-                               const std::string& role_filter,
-                               CommutationValidityBounds& bounds) -> double {
-        std::vector<const CommutationViaTransition*> sel;
-        for (const auto& vt : vts) {
-            if (vt.role == role_filter) sel.push_back(&vt);
-        }
-        if (sel.empty()) return 0.0;
-        double l_v = 0.0;
-        std::size_t idx = 0;
-        while (idx + 1 < sel.size()) {
-            const auto* a = sel[idx];
-            const auto* b = sel[idx + 1];
-            const double h_mm = std::max(0.5 * (a->height_mm + b->height_mm), 0.05);
-            const double r_mm = std::max(0.25 * (a->drill_mm + b->drill_mm), 0.075);
-            const double d_mm = norm(a->pos_um - b->pos_um) * 1e-3;
-            if (d_mm > 2.0 * r_mm + 1e-3) {
-                const auto est = estimate_via_pair_inductance_nh(h_mm, d_mm, r_mm);
-                if (est.ok) {
-                    l_v += est.inductance_nh;
-                    if (!est.within_bounds) {
-                        bounds.within_bounds = false;
-                        for (const auto& r : est.out_of_bounds_reasons) bounds.out_of_bounds_reasons.push_back(r);
-                    }
-                }
-            } else {
-                const auto e1 = estimate_single_via_inductance_nh(h_mm, r_mm);
-                const auto e2 = estimate_single_via_inductance_nh(h_mm, r_mm);
-                if (e1.ok) l_v += e1.inductance_nh;
-                if (e2.ok) l_v += e2.inductance_nh;
-            }
-            idx += 2;
-        }
-        if (idx < sel.size()) {
-            const auto* a = sel[idx];
-            const double h_mm = std::max(a->height_mm, 0.05);
-            const double r_mm = std::max(0.5 * a->drill_mm, 0.075);
-            const auto est = estimate_single_via_inductance_nh(h_mm, r_mm);
-            if (est.ok) l_v += est.inductance_nh;
-        }
-        return l_v;
-    };
-
-    // Always evaluate the unshielded 3D Neumann filament loop (used for unshielded loops and as
-    // upper-bound/coplanar comparator).
-    std::vector<LoopFilamentSegment> neumann_segs;
-    for (const auto& fs : res.copper_segments) {
-        if (fs.kind != "via") neumann_segs.push_back(fs);
-    }
-    const auto merged_neumann = merge_collinear_filaments(neumann_segs);
-    double rect_a = 0.0, rect_b = 0.0, rect_w = 0.0, rect_t = 0.0;
-    const bool is_clean_rect = detect_clean_rectangle(merged_neumann, rect_a, rect_b, rect_w, rect_t);
-    const AnalyticalInductanceEstimate coplanar_est =
-        is_clean_rect ? estimate_rectangular_loop_inductance_nh(rect_a, rect_b, rect_w, rect_t)
-                      : estimate_polygonal_loop_inductance_nh(merged_neumann);
-
-    // Check whether the return plane is split completely across the loop (preventing image
-    // current from closing on the plane: slot crossing present AND return_path could not use plane).
-    bool return_path_uses_plane = false;
-    if (plane.found) {
-        for (const auto& s : return_path.segments) {
-            if (s.kind != "via" && s.layer == plane.layer) {
-                return_path_uses_plane = true;
-                break;
-            }
-        }
-    }
-    const bool plane_split_broken = !res.slot_crossings.empty() && !return_path_uses_plane;
-
-    if (plane.found && plane.height_mm.has_value() && *plane.height_mm > 0.0 &&
-        res.shielded_fraction >= 0.50 && !plane_split_broken) {
-        // Shielded microstrip image-return regime (possibly degraded by slot crossings or pulsed vias).
-        const double h_mm = *plane.height_mm;
-        double l_ms = 0.0;
-        CommutationValidityBounds bounds;
-        for (const auto& s : forward_segs) {
-            if (s.kind == "via") continue;
-            const double l_mm = norm(s.end_um - s.start_um) * 1e-3;
-            if (l_mm <= 1e-6) continue;
-            const double w_mm = std::max(s.width_um * 1e-3, 0.05);
-            double seg_h_mm = h_mm;
-            if (s.layer != res.forward_layer) {
-                const auto [sh_um, sh_src] = stackup_height_between_um(
-                    pcb, s.layer, plane.layer, options.default_copper_thickness_um);
-                (void)sh_src;
-                if (sh_um.has_value() && *sh_um > 0.0) seg_h_mm = *sh_um * 1e-3;
-            }
-            const auto est = estimate_microstrip_image_inductance_nh(l_mm, w_mm, seg_h_mm, t_fwd_mm);
-            if (est.ok) {
-                l_ms += est.inductance_nh * res.shielded_fraction;
-                if (!est.within_bounds) {
-                    bounds.within_bounds = false;
-                    for (const auto& r : est.out_of_bounds_reasons) bounds.out_of_bounds_reasons.push_back(r);
-                }
-            }
-        }
-        // Unshielded fraction (if < 1.0) adds coplanar self-inductance proportional to unshielded share.
-        if (res.shielded_fraction < 0.999 && coplanar_est.ok) {
-            l_ms += (1.0 - res.shielded_fraction) * coplanar_est.inductance_nh;
-        }
-
-        const double l_ret_via = compute_vias_nh(res.via_transitions, "return_path", bounds);
-        const double l_fwd_via = compute_vias_nh(res.via_transitions, "pulsed_forward", bounds);
-
-        // Slot detour inductance for every plane slot/void crossing (Item 191 or plane void).
-        double l_slot = 0.0;
-        for (const auto& cr : res.slot_crossings) {
-            const double half_span_mm = std::max(0.5 * (cr.detour_length_mm - cr.slot_width_mm), 0.25);
-            const double gap_mm = std::max(cr.slot_width_mm, 0.25);
-            const double edge_w_mm = std::min(std::max(res.effective_trace_width_mm, 0.25), 0.4 * std::min(half_span_mm, gap_mm) + 0.25);
-            const auto detour_est = estimate_rectangular_loop_inductance_nh(
-                std::max(half_span_mm, 0.5), std::max(gap_mm, 0.5), std::min(edge_w_mm, 0.5), t_fwd_mm);
-            if (detour_est.ok) {
-                l_slot += detour_est.inductance_nh;
-            }
-        }
-
-        // If the pulsed forward path jumps through vias away from the shielded outer layer,
-        // those non-shielded segments also contribute their full loop inductance!
-        double l_unshielded_via_detour = 0.0;
-        if (res.pulsed_forward_via_count > 0 && coplanar_est.ok) {
-            double off_layer_len = 0.0;
-            for (const auto& s : forward_segs) {
-                if (s.kind != "via" && s.layer != res.forward_layer) {
-                    off_layer_len += norm(s.end_um - s.start_um) * 1e-3;
-                }
-            }
-            const double frac = (res.forward_path_length_mm > 1e-6)
-                                    ? std::clamp(off_layer_len / res.forward_path_length_mm, 0.25, 1.0)
-                                    : 0.5;
-            l_unshielded_via_detour = frac * coplanar_est.inductance_nh;
-        }
-
-        res.l_pcb_planar_or_microstrip_nh = l_ms + l_unshielded_via_detour;
-        res.l_pcb_via_nh = l_ret_via + l_fwd_via;
-        res.l_pcb_slot_detour_nh = l_slot;
-        const double l_shielded_total =
-            res.l_pcb_planar_or_microstrip_nh + res.l_pcb_via_nh + res.l_pcb_slot_detour_nh;
-
-        // If there are NO slot crossings and NO pulsed forward vias, choose the lower-inductance
-        // parallel path between image return and pure same-layer coplanar return when no return vias
-        // were needed.
-        if (res.slot_crossings.empty() && res.pulsed_forward_via_count == 0) {
-            res.equation_family = (res.return_path_via_count > 0)
-                                      ? "microstrip_image_return_v1+via_pair_loop_v1"
-                                      : "microstrip_image_return_v1";
-            res.l_pcb_nh = l_shielded_total;
-        } else {
-            res.equation_family = "hybrid_microstrip_slot_detour_via_v1";
-            res.l_pcb_nh = l_shielded_total;
-        }
-        bounds.equation_family = res.equation_family;
-        res.validity_bounds = std::move(bounds);
-        res.inductance_ok = true;
-    } else if (coplanar_est.ok) {
-        // Unshielded coplanar or 2-layer loop (no continuous adjacent return plane).
-        CommutationValidityBounds bounds;
-        const double l_vias = compute_vias_nh(res.via_transitions, "pulsed_forward", bounds) +
-                              compute_vias_nh(res.via_transitions, "return_path", bounds);
-        double l_slot = 0.0;
-        for (const auto& cr : res.slot_crossings) {
-            const double half_span_mm = std::max(0.5 * (cr.detour_length_mm - cr.slot_width_mm), 0.5);
-            const double gap_mm = std::max(cr.slot_width_mm, 0.5);
-            const auto detour_est = estimate_rectangular_loop_inductance_nh(half_span_mm, gap_mm, 0.35, t_fwd_mm);
-            if (detour_est.ok) l_slot += detour_est.inductance_nh;
-        }
-
-        res.l_pcb_planar_or_microstrip_nh = coplanar_est.inductance_nh;
-        res.l_pcb_via_nh = l_vias;
-        res.l_pcb_slot_detour_nh = l_slot;
-        res.l_pcb_nh = coplanar_est.inductance_nh + l_vias + l_slot;
-        res.equation_family = (l_vias > 0.0 || l_slot > 0.0)
-                                  ? (coplanar_est.equation_id + "+via_pair_loop_v1")
-                                  : coplanar_est.equation_id;
-        bounds.equation_family = res.equation_family;
-        if (!coplanar_est.within_bounds) {
-            bounds.within_bounds = false;
-            for (const auto& r : coplanar_est.out_of_bounds_reasons) bounds.out_of_bounds_reasons.push_back(r);
-        }
-        res.validity_bounds = std::move(bounds);
-        res.inductance_ok = true;
-    } else {
-        res.inductance_ok = false;
-        res.inductance_refusal_reason = coplanar_est.refusal_reason;
-    }
-
-    // Deduplicate out-of-bounds reasons deterministically.
-    std::sort(res.validity_bounds.out_of_bounds_reasons.begin(),
-              res.validity_bounds.out_of_bounds_reasons.end());
-    res.validity_bounds.out_of_bounds_reasons.erase(
-        std::unique(res.validity_bounds.out_of_bounds_reasons.begin(),
-                    res.validity_bounds.out_of_bounds_reasons.end()),
-        res.validity_bounds.out_of_bounds_reasons.end());
-
-    finalize_overshoot_and_decision39(res, spec);
+    // Plan item 307 kill criterion: partial inductance was removed from the audit report after
+    // field-solver calibration against PyPEEC 5.8.0 showed > 30% error. Report loop geometry and
+    // area only.
     return res;
 }
 
@@ -2150,24 +1861,6 @@ CapacitorKind classify_capacitor_kind(const KiCadFootprint& footprint, std::stri
 // Public API Implementations
 // ---------------------------------------------------------------------------
 
-const char* commutation_overshoot_status_name(CommutationOvershootStatus status) {
-    switch (status) {
-        case CommutationOvershootStatus::UnassessedMissingEdgeRateOrPkgInductance:
-            return "unassessed_missing_edge_rate_or_pkg_inductance";
-        case CommutationOvershootStatus::UnassessedMissingPcbInductance:
-            return "unassessed_missing_pcb_inductance";
-        case CommutationOvershootStatus::EstimatedOnlyNotValidated:
-            return "estimated_only_not_validated";
-    }
-    return "unassessed_missing_edge_rate_or_pkg_inductance";
-}
-
-const char* commutation_decision_39_disclaimer() {
-    return "Unvalidated closed-form electromagnetic estimate per plan decision 39. "
-           "No bench measurement or 3D field-solver calibration was performed. "
-           "Use for layout ranking under identical assumptions only; do not use as hardware ringing or EMI sign-off.";
-}
-
 AnalyticalInductanceEstimate estimate_rectangular_loop_inductance_nh(
     double a_mm, double b_mm, double width_mm, double thickness_mm) {
     AnalyticalInductanceEstimate out;
@@ -2425,7 +2118,7 @@ std::vector<CommutationLoopSpec> parse_commutation_loops_json(std::string_view t
         "name", "topology", "input_cap_ref", "high_switch_ref", "low_switch_ref",
         "supply_net", "switch_net", "return_net",
         "cap_pos_pad", "cap_neg_pad", "high_in_pad", "high_sw_pad", "low_sw_pad", "low_ret_pad",
-        "di_dt_a_per_ns", "l_pkg_nh", "input_cap_max_mm", "input_cap_rule",
+        "input_cap_max_mm", "input_cap_rule",
     };
 
     std::vector<CommutationLoopSpec> out;
@@ -2458,7 +2151,7 @@ std::vector<CommutationLoopSpec> parse_commutation_loops_json(std::string_view t
             }
             return it->second.str_val;
         };
-        auto opt_num = [&](const char* key, bool allow_zero) -> std::optional<double> {
+        auto opt_pos_num = [&](const char* key) -> std::optional<double> {
             auto it = item.obj_val.find(key);
             if (it == item.obj_val.end() || it->second.kind == detail::JsonValue::Kind::Null) {
                 return std::nullopt;
@@ -2466,7 +2159,7 @@ std::vector<CommutationLoopSpec> parse_commutation_loops_json(std::string_view t
             if (it->second.kind != detail::JsonValue::Kind::Number || !std::isfinite(it->second.num_val)) {
                 throw std::invalid_argument(std::string("field '") + key + "' must be a finite number");
             }
-            if ((allow_zero && it->second.num_val < 0.0) || (!allow_zero && it->second.num_val <= 0.0)) {
+            if (it->second.num_val <= 0.0) {
                 throw std::invalid_argument(std::string("field '") + key + "' out of range");
             }
             return it->second.num_val;
@@ -2492,9 +2185,7 @@ std::vector<CommutationLoopSpec> parse_commutation_loops_json(std::string_view t
         spec.high_sw_pad = opt_str("high_sw_pad");
         spec.low_sw_pad = opt_str("low_sw_pad");
         spec.low_ret_pad = opt_str("low_ret_pad");
-        spec.di_dt_a_per_ns = opt_num("di_dt_a_per_ns", false);
-        spec.l_pkg_nh = opt_num("l_pkg_nh", true);
-        spec.input_cap_max_mm = opt_num("input_cap_max_mm", false);
+        spec.input_cap_max_mm = opt_pos_num("input_cap_max_mm");
         spec.input_cap_rule = opt_str("input_cap_rule");
         out.push_back(std::move(spec));
     }
@@ -2508,8 +2199,6 @@ CommutationLoopAuditReport audit_commutation_loops(
     const AntipadSliverAuditReport* antipad_report) {
     CommutationLoopAuditReport report;
     report.schema_version = kCommutationLoopSchemaVersion;
-    report.validation_status = "unvalidated_closed_form_estimate";
-    report.decision_39_disclaimer = commutation_decision_39_disclaimer();
 
     const std::vector<KiCadSegment> all_arc_segs = extract_routed_copper_arc_segments(pcb);
 
@@ -2620,9 +2309,6 @@ CommutationLoopAuditReport audit_commutation_loops(
         if (lr.pulsed_forward_via_count > 0) ++report.loops_with_pulsed_vias;
         if (lr.input_capacitor.state == InputCapacitorState::Warning) ++report.input_capacitor_findings;
         if (lr.input_capacitor.state == InputCapacitorState::NotKnown) ++report.input_capacitors_not_known;
-        if (lr.overshoot_status != CommutationOvershootStatus::EstimatedOnlyNotValidated) {
-            ++report.overshoot_refusals;
-        }
     }
     return report;
 }
@@ -2637,7 +2323,6 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
     std::ostringstream o;
     o.imbue(std::locale::classic());
     o << "{\n";
-    o << p1 << "\"decision_39_disclaimer\": " << json_escape(report.decision_39_disclaimer) << ",\n";
     o << p1 << "\"declared_loops_evaluated\": " << report.declared_loops_evaluated << ",\n";
     o << p1 << "\"input_capacitor_findings\": " << report.input_capacitor_findings << ",\n";
     o << p1 << "\"input_capacitors_not_known\": " << report.input_capacitors_not_known << ",\n";
@@ -2646,17 +2331,12 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
         const auto& r = report.loops[i];
         if (i) o << ",";
         o << "\n" << p2 << "{\n";
-        o << p3 << "\"decision_39_disclaimer\": " << json_escape(r.decision_39_disclaimer) << ",\n";
-        o << p3 << "\"di_dt_a_per_ns\": " << json_opt_num(r.di_dt_a_per_ns, 4) << ",\n";
         o << p3 << "\"effective_trace_width_mm\": " << json_num(r.effective_trace_width_mm, 4) << ",\n";
-        o << p3 << "\"equation_family\": " << json_escape(r.equation_family) << ",\n";
         o << p3 << "\"forward_layer\": " << json_escape(r.forward_layer) << ",\n";
         o << p3 << "\"forward_path_length_mm\": " << json_num(r.forward_path_length_mm, 4) << ",\n";
         o << p3 << "\"geometry_ok\": " << (r.geometry_ok ? "true" : "false") << ",\n";
         o << p3 << "\"geometry_refusal_reason\": " << json_escape(r.geometry_refusal_reason) << ",\n";
         o << p3 << "\"high_switch_ref\": " << json_escape(r.high_switch_ref) << ",\n";
-        o << p3 << "\"inductance_ok\": " << (r.inductance_ok ? "true" : "false") << ",\n";
-        o << p3 << "\"inductance_refusal_reason\": " << json_escape(r.inductance_refusal_reason) << ",\n";
         o << p3 << "\"input_cap_ref\": " << json_escape(r.input_cap_ref) << ",\n";
         const InputCapacitorCheck& ic = r.input_capacitor;
         const InputCapacitorCandidate* cap = ic.capacitor ? &*ic.capacitor : nullptr;
@@ -2680,17 +2360,9 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
           << "\"rule\":" << json_escape(ic.rule) << ","
           << "\"state\":" << json_escape(input_capacitor_state_str(ic.state)) << ","
           << "\"straight_distance_mm\":" << (cap ? json_num(cap->straight_mm, 4) : "null") << "},\n";
-        o << p3 << "\"l_pcb_nh\": " << json_opt_num(r.l_pcb_nh, 4) << ",\n";
-        o << p3 << "\"l_pcb_planar_or_microstrip_nh\": " << json_num(r.l_pcb_planar_or_microstrip_nh, 4) << ",\n";
-        o << p3 << "\"l_pcb_slot_detour_nh\": " << json_num(r.l_pcb_slot_detour_nh, 4) << ",\n";
-        o << p3 << "\"l_pcb_via_nh\": " << json_num(r.l_pcb_via_nh, 4) << ",\n";
-        o << p3 << "\"l_pkg_nh\": " << json_opt_num(r.l_pkg_nh, 4) << ",\n";
-        o << p3 << "\"l_total_nh\": " << json_opt_num(r.l_total_nh, 4) << ",\n";
         o << p3 << "\"low_switch_evidence\": " << json_escape(r.low_switch_evidence) << ",\n";
         o << p3 << "\"low_switch_ref\": " << json_escape(r.low_switch_ref) << ",\n";
         o << p3 << "\"name\": " << json_escape(r.name) << ",\n";
-        o << p3 << "\"overshoot_refusal_reason\": " << json_escape(r.overshoot_refusal_reason) << ",\n";
-        o << p3 << "\"overshoot_status\": " << json_escape(commutation_overshoot_status_name(r.overshoot_status)) << ",\n";
         o << p3 << "\"planar_loop_area_mm2\": " << json_num(r.planar_loop_area_mm2, 4) << ",\n";
         o << p3 << "\"pulsed_forward_via_count\": " << r.pulsed_forward_via_count << ",\n";
         o << p3 << "\"return_net\": " << json_escape(r.return_net) << ",\n";
@@ -2701,7 +2373,6 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
         o << p3 << "\"return_plane_layer\": " << json_escape(r.return_plane_layer) << ",\n";
         o << p3 << "\"return_plane_net\": " << json_escape(r.return_plane_net) << ",\n";
         o << p3 << "\"return_plane_refilled\": " << (r.return_plane_refilled ? "true" : "false") << ",\n";
-        o << p3 << "\"ringing_signoff_verdict\": " << json_escape(r.ringing_signoff_verdict) << ",\n";
         o << p3 << "\"shielded_fraction\": " << json_num(r.shielded_fraction, 4) << ",\n";
         o << p3 << "\"slot_crossings\": [";
         for (std::size_t si = 0; si < r.slot_crossings.size(); ++si) {
@@ -2730,20 +2401,6 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
         o << p3 << "\"topology\": " << json_escape(r.topology) << ",\n";
         o << p3 << "\"total_copper_path_length_mm\": " << json_num(r.total_copper_path_length_mm, 4) << ",\n";
         o << p3 << "\"total_loop_via_count\": " << r.total_loop_via_count << ",\n";
-        o << p3 << "\"v_overshoot_estimate_v\": " << json_opt_num(r.v_overshoot_estimate_v, 4) << ",\n";
-        o << p3 << "\"validation_status\": " << json_escape(r.validation_status) << ",\n";
-        o << p3 << "\"validity_bounds\": {"
-          << "\"equation_family\":" << json_escape(r.validity_bounds.equation_family) << ","
-          << "\"max_t_over_h\":" << json_num(r.validity_bounds.max_t_over_h, 3) << ","
-          << "\"max_w_over_h\":" << json_num(r.validity_bounds.max_w_over_h, 3) << ","
-          << "\"min_via_d_over_r\":" << json_num(r.validity_bounds.min_via_d_over_r, 3) << ","
-          << "\"min_w_over_h\":" << json_num(r.validity_bounds.min_w_over_h, 3) << ","
-          << "\"out_of_bounds_reasons\":[";
-        for (std::size_t ri = 0; ri < r.validity_bounds.out_of_bounds_reasons.size(); ++ri) {
-            if (ri) o << ",";
-            o << json_escape(r.validity_bounds.out_of_bounds_reasons[ri]);
-        }
-        o << "],\"within_bounds\":" << (r.validity_bounds.within_bounds ? "true" : "false") << "},\n";
         o << p3 << "\"vertical_loop_flux_area_mm2\": " << json_num(r.vertical_loop_flux_area_mm2, 4) << ",\n";
         o << p3 << "\"via_transitions\": [";
         for (std::size_t vi = 0; vi < r.via_transitions.size(); ++vi) {
@@ -2767,10 +2424,8 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
     o << "],\n";
     o << p1 << "\"loops_with_pulsed_vias\": " << report.loops_with_pulsed_vias << ",\n";
     o << p1 << "\"loops_with_slot_crossings\": " << report.loops_with_slot_crossings << ",\n";
-    o << p1 << "\"overshoot_refusals\": " << report.overshoot_refusals << ",\n";
     o << p1 << "\"schema_version\": " << report.schema_version << ",\n";
-    o << p1 << "\"topology_loops_evaluated\": " << report.topology_loops_evaluated << ",\n";
-    o << p1 << "\"validation_status\": " << json_escape(report.validation_status) << "\n";
+    o << p1 << "\"topology_loops_evaluated\": " << report.topology_loops_evaluated << "\n";
     o << p0 << "}";
     return o.str();
 }
@@ -2779,15 +2434,12 @@ std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport&
                                                const BoardGeometrySnapshot* geometry) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
-    o << "<h2>Switching Commutation-Loop Audit (Unvalidated Closed-Form Estimate)</h2>\n"
+    o << "<h2>Switching Commutation-Loop Geometry Audit</h2>\n"
       << "<div class=\"panel\">\n"
       << "<p class=\"meta\">Declared: " << report.declared_loops_evaluated
       << " &middot; Topology: " << report.topology_loops_evaluated
       << " &middot; Slot Crossings: " << report.loops_with_slot_crossings
-      << " &middot; Pulsed-Path Vias: " << report.loops_with_pulsed_vias
-      << " &middot; Overshoot Refusals: " << report.overshoot_refusals << "</p>\n"
-      << "<p class=\"meta\"><strong>Decision 39 notice:</strong> "
-      << html_escape(report.decision_39_disclaimer) << "</p>\n";
+      << " &middot; Pulsed-Path Vias: " << report.loops_with_pulsed_vias << "</p>\n";
 
     if (report.loops.empty()) {
         o << "<p class=\"empty\">No declared or topology-inferred switching commutation loops found.</p>\n";
@@ -2795,9 +2447,8 @@ std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport&
         o << "<table><thead><tr>"
           << "<th>Loop</th><th>Topology</th><th>Parts</th><th>Return Plane (h)</th>"
           << "<th>Planar Area (mm&sup2;)</th><th>Vertical Flux (mm&sup2;)</th>"
-          << "<th>Vias (Fwd/Ret)</th><th>Slot Crossings</th>"
-          << "<th>L_pcb (nH)</th><th>L_pkg (nH)</th><th>Equation Family</th>"
-          << "<th>Overshoot Status</th></tr></thead><tbody>\n";
+          << "<th>Copper Length (mm)</th><th>Vias (Fwd/Ret)</th><th>Slot Crossings</th>"
+          << "</tr></thead><tbody>\n";
         for (const auto& r : report.loops) {
             const std::string parts = html_escape(r.input_cap_ref.empty() ? "none" : r.input_cap_ref) + " &rarr; " +
                                       html_escape(r.high_switch_ref) +
@@ -2812,16 +2463,10 @@ std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport&
               << "<td>" << html_escape(plane_str) << "</td>"
               << "<td class=\"num\">" << fmt_fixed(r.planar_loop_area_mm2, 3) << "</td>"
               << "<td class=\"num\">" << fmt_fixed(r.vertical_loop_flux_area_mm2, 3) << "</td>"
+              << "<td class=\"num\">" << fmt_fixed(r.total_copper_path_length_mm, 3) << "</td>"
               << "<td class=\"num\">" << r.pulsed_forward_via_count << " / " << r.return_path_via_count << "</td>"
               << "<td class=\"num\">" << r.slot_crossings.size() << "</td>"
-              << "<td class=\"num\">" << html_opt_num(r.l_pcb_nh, 3) << "</td>"
-              << "<td class=\"num\">" << html_opt_num(r.l_pkg_nh, 3) << "</td>"
-              << "<td><code>" << html_escape(r.equation_family) << "</code></td>"
-              << "<td><code>" << html_escape(commutation_overshoot_status_name(r.overshoot_status)) << "</code>";
-            if (r.v_overshoot_estimate_v.has_value()) {
-                o << " (" << fmt_fixed(*r.v_overshoot_estimate_v, 2) << " V est.)";
-            }
-            o << "</td></tr>\n";
+              << "</tr>\n";
         }
         o << "</tbody></table>\n"
           << "<h3>Input Capacitors of Step-Down Converters</h3>\n"
