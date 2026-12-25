@@ -1134,8 +1134,10 @@ admissible `global_min_key > best_goal_key` stopping bound, and thread-count-ind
 `1t == 4t == 8t == 32t` determinism).
 
 With `--search-contract` (plan item 207, `src/search_contract.hpp`, default off), the order of
-expansion does not decide the path. It stays off: it does about two times the search work, and some
-boards lose connections ([record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)). Costs are integers, 128
+expansion does not decide the path. It stays off: even with exact integer backward distances (plan
+item 372, [record](../bench/sweeps/2026-12-25_item372-search-contract-bound/README.md)), it still
+expands 1.21 times the forward cells of `main` on the 29 boards at 4 threads (down from 2.07 times),
+and some boards lose connections ([item 207 record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)). Costs are integers, 128
 units for one straight step. Each cell has one label: its cost, its direction and the cell before
 it. The label is the best offer from the cells before it, each with its final label. A rule decides
 between equal offers: the smaller cell index (`index`), or first the step without a bend
@@ -1146,7 +1148,9 @@ one label in each cell, not for each pair of cell and direction.
 The search expands cells in the order of (bound, cost), with a consistent lower bound. Then each
 label is final when its cell is expanded, and the order of equal cells has no effect. The search
 throws an error if a final label would change. For the same reason it does not use the coarse
-`4 x 4` distances, which are not consistent. It uses the fine distances after 32,768 cells.
+`4 x 4` distances, which are not consistent. After 32,768 cells, it runs `FineBackwardHeuristic::build_units`
+(`src/heuristic.hpp`) in exact 32-bit integer units (`kNoCost` as unreachable) with no 4,096-cell stop,
+using saturating addition (`add_cost`) and exact octile bounds (`box_octile_units`, `unsettled_bound_units`).
 
 A budget cannot count expanded cells, because that count depends on the order. A search that finds
 a path of `L` cells has a charge of `L + L * L / 4` cells, and not more than the cells in its window.

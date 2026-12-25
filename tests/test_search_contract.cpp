@@ -14,6 +14,7 @@
 
 #include "astar_heap.hpp"
 #include "fixtures.hpp"
+#include "heuristic.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -174,19 +175,186 @@ TEST_CASE("search contract: the integer prices", "[search_contract]") {
     CHECK(add_cost(kNoCost - 1, 1) == kNoCost);
     CHECK(add_cost(kNoCost - 2, 1) == kNoCost - 1);
 
-    CHECK(bound_units(0.0f) == 0);
-    CHECK(bound_units(-1.0f) == 0);
-    CHECK(bound_units(1e9f) == bound_units(kMaxBoundCells));
+    CHECK(box_octile_units(5, 5, 5, 5, 10, 10) == 0);
+    CHECK(box_octile_units(4, 5, 5, 5, 10, 10) == kUnitsPerCell);
+    CHECK(box_octile_units(4, 4, 5, 5, 10, 10) == kDiagUnits);
+    CHECK(box_octile_units(0, 0, 4096, 0, 4096, 0) == 4096u * kUnitsPerCell);
+    CHECK(box_octile_units(0, 0, 50000000, 0, 50000000, 0) == kNoCost - 1);
+    CHECK(unsettled_bound_units(1000u, 1000u) == 0u);
+    CHECK(unsettled_bound_units(1000u, 1200u) == 0u);
+    CHECK(unsettled_bound_units(kNoCost, 0u) == kNoCost - 1);
+    CHECK(unsettled_bound_units(kNoCost, kUnitsPerCell) == kNoCost - kUnitsPerCell);
 }
 
-TEST_CASE("search contract: the lower bound falls by no more than the price of a step", "[search_contract]") {
+TEST_CASE("search contract: exact integer backward bound stays consistent across 4096, max cell price and 32-bit limit",
+          "[search_contract]") {
     using namespace kr::detail;
-    std::mt19937 rng(207);
-    std::uniform_real_distribution<float> at(0.0f, 1.1f * kMaxBoundCells), price(1.0f, 6.0f);
-    for (int i = 0; i < 200000; ++i) {
-        const float to = at(rng), w = price(rng);
-        REQUIRE(bound_units(to + w) <= bound_units(to) + cost_units(w));
-        REQUIRE(cost_units(w) >= kMinBoundStep);
+    // Check octile consistency on every neighbor step including large coordinates near 32-bit saturation.
+    const std::array<int, 5> coords = {0, 4095, 4096, 4097, 33554430};
+    for (int cx : coords) {
+        const uint32_t h0 = box_octile_units(cx, 0, 0, 0, 0, 0);
+        for (int dx = -1; dx <= 1; ++dx) {
+            for (int dy = -1; dy <= 1; ++dy) {
+                if (dx == 0 && dy == 0) continue;
+                const int nx = cx + dx;
+                if (nx < 0) continue;
+                const uint32_t step = (dx != 0 && dy != 0) ? kDiagUnits : kUnitsPerCell;
+                const uint32_t h1 = box_octile_units(nx, std::abs(dy), 0, 0, 0, 0);
+                REQUIRE(h0 <= add_cost(h1, step));
+                REQUIRE(h1 <= add_cost(h0, step));
+            }
+        }
+    }
+
+    // Build integer backward bounds on a 2-layer grid at three price scales:
+    // 1. Distances crossing 4,096 cells (no cap at 4,096 cells).
+    // 2. Cells at the largest cell price kMaxCellCost (16,384 cells).
+    // 3. Distances approaching the 32-bit limit kNoCost (overflow-free, consistent under early stop).
+    const int nl = 2, nx = 24, ny = 12;
+    const int layer_cells = nx * ny;
+    auto enc = [&](int l, int x, int y) { return l * layer_cells + y * nx + x; };
+    auto dec = [&](int n, int& l, int& x, int& y) {
+        l = n / layer_cells;
+        const int rem = n - l * layer_cells;
+        y = rem / nx;
+        x = rem - y * nx;
+    };
+    std::vector<std::array<float, 8>> dir_step(nl);
+    for (int l = 0; l < nl; ++l) {
+        for (int d = 0; d < 8; ++d) {
+            const float len = (d & 1) ? kHeurSqrt2F : 1.0f;
+            const bool against = (l == 0) ? (d == 2 || d == 6) : (d == 0 || d == 4);
+            dir_step[l][d] = len * (1.0f + ((d & 1) ? 0.05f : (against ? 0.1f : 0.0f)));
+        }
+    }
+    static constexpr int kDx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+    static constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+
+    auto verify_all_edges_consistent = [&](const FineBackwardHeuristic& fh, bool flat,
+                                           auto&& pass_cost, auto&& via_cost) {
+        for (int l = 0; l < nl; ++l) {
+            for (int y = 0; y < ny; ++y) {
+                for (int x = 0; x < nx; ++x) {
+                    const int u = enc(l, x, y);
+                    const uint32_t hu = flat ? fh.lookup_units_t<false>(u, l, x, y)
+                                             : fh.lookup_units_t<true>(u, l, x, y);
+                    REQUIRE(hu == fh.lookup_units(l, x, y));
+                    if (hu == kNoCost) continue;
+                    // Track edges u -> v (backward move v -> u pays pass_cost(v) * dir_step).
+                    for (int d = 0; d < 8; ++d) {
+                        const int vx = x + kDx[d], vy = y + kDy[d];
+                        if (vx < 0 || vx >= nx || vy < 0 || vy >= ny) continue;
+                        const int v = enc(l, vx, vy);
+                        const float wv = pass_cost(v, l, vx, vy);
+                        if (!std::isfinite(wv)) continue;
+                        const uint32_t hv = fh.lookup_units(l, vx, vy);
+                        if (hv == kNoCost) continue;
+                        const uint32_t w = cost_units(dir_step[l][d] * wv);
+                        REQUIRE(hu <= add_cost(hv, w));
+                    }
+                    // Via edges u -> v (layer change at same x, y).
+                    for (int lv = 0; lv < nl; ++lv) {
+                        if (lv == l) continue;
+                        const int v = enc(lv, x, y);
+                        const float vw = via_cost(v, lv, x, y);
+                        if (!std::isfinite(vw)) continue;
+                        const uint32_t hv = fh.lookup_units(lv, x, y);
+                        if (hv == kNoCost) continue;
+                        const uint32_t w = cost_units(vw);
+                        REQUIRE(hu <= add_cost(hv, w));
+                    }
+                }
+            }
+        }
+    };
+
+    for (bool flat : {true, false}) {
+        CAPTURE(flat);
+        FineBackwardHeuristic fh;
+        fh.init(nl, nx, ny, flat);
+        const std::vector<int> goals = {enc(0, nx - 2, ny / 2)};
+        const std::vector<int> sources = {enc(0, 1, ny / 2)};
+        auto edge_ok = [](int, int, int, int, int, int, int, int) { return true; };
+
+        // Case 1: wall of shared cells pushing true distance past 4,096 cells (e.g. ~5,000+ cells).
+        {
+            auto pass_cost = [&](int, int, int x, int) -> float {
+                if (x >= 8 && x <= 14) return 1000.0f;
+                return 1.0f;
+            };
+            auto via_cost = [&](int, int, int x, int) -> float {
+                return (x >= 8 && x <= 14) ? 5000.0f : 5.0f;
+            };
+            long long hexp = 0;
+            REQUIRE(fh.build_units(goals, sources, 0, 0, nx - 1, ny - 1, 0u, true, 1.0f, 16.0f, dir_step, dec,
+                                   pass_cost, edge_ok, via_cost, hexp, 250000));
+            const uint32_t h_src = fh.lookup_units(0, 1, ny / 2);
+            // Distance crosses 7 cells of price 1000 -> > 7000 cells (> 4096 cells, no cap!).
+            CHECK(h_src > 7000u * kUnitsPerCell);
+            CHECK(h_src < kNoCost);
+            verify_all_edges_consistent(fh, flat, pass_cost, via_cost);
+        }
+
+        // Case 2: cells at kMaxCellCost (16,384 cells) and early stop by max_expansions.
+        {
+            auto pass_cost = [&](int, int, int x, int) -> float {
+                return (x >= 6 && x <= 18) ? kMaxCellCost : 1.0f;
+            };
+            auto via_cost = [&](int, int, int x, int) -> float {
+                return 2.0f * ((x >= 6 && x <= 18) ? kMaxCellCost : 1.0f);
+            };
+            for (long long max_exp : {0LL, 40LL}) {
+                CAPTURE(max_exp);
+                long long hexp = 0;
+                REQUIRE(fh.build_units(goals, sources, 0, 0, nx - 1, ny - 1, 0u, true, 1.0f, 16.0f, dir_step, dec,
+                                       pass_cost, edge_ok, via_cost, hexp, max_exp));
+                if (max_exp == 0) {
+                    const uint32_t h_src = fh.lookup_units(0, 1, ny / 2);
+                    CHECK(h_src > 12u * static_cast<uint32_t>(kMaxCellCost) * kUnitsPerCell);
+                    CHECK(h_src < kNoCost);
+                }
+                verify_all_edges_consistent(fh, flat, pass_cost, via_cost);
+            }
+        }
+
+        // Case 3: costs near the 32-bit limit (kNoCost), exercising saturation without wraparound.
+        {
+            // Each step through x in [4..20] costs 300,000,000 units (~2.34M cells); 15 steps exceed kNoCost.
+            auto pass_cost = [&](int, int, int x, int) -> float {
+                return (x >= 4 && x <= 20) ? 2343750.0f : 1.0f;
+            };
+            auto via_cost = [&](int, int, int x, int) -> float {
+                return (x >= 4 && x <= 20) ? 25000000.0f : 5.0f;
+            };
+            long long hexp = 0;
+            const bool ok = fh.build_units(goals, sources, 0, 0, nx - 1, ny - 1, 0u, true, 1.0f, 16.0f, dir_step, dec,
+                                           pass_cost, edge_ok, via_cost, hexp, 250000);
+            if (ok) {
+                CHECK(fh.stop_f_units() <= kNoCost);
+                verify_all_edges_consistent(fh, flat, pass_cost, via_cost);
+            }
+            // Source unreachable within 32-bit cost if every path overflows kNoCost: ensure no wraparound.
+            const uint32_t h_src = fh.lookup_units(0, 1, ny / 2);
+            CHECK((h_src == kNoCost || h_src > 1000000000u));
+        }
+
+        // Case 4: early stop right at the 32-bit saturation boundary (fu == kNoCost) with settled
+        // neighbors near kNoCost - 1000.
+        {
+            // Goal at x=22; stepping to x=21 costs 2,147,483,008 units; stepping to x=20 costs
+            // another 2,147,483,008 units (sum 4,294,966,016 < kNoCost, but + octile 2,432 >= kNoCost).
+            auto pass_cost = [&](int, int, int x, int) -> float {
+                if (x >= 20 && x <= 22) return 16777211.0f;  // * 128 = 2,147,483,008 (exact in float)
+                return 1.0f;
+            };
+            auto via_cost = [&](int, int, int, int) -> float { return kHeurInf; };
+            long long hexp = 0;
+            REQUIRE(fh.build_units(goals, sources, 0, 0, nx - 1, ny - 1, 0u, false, 1.0f, 16.0f, dir_step, dec,
+                                   pass_cost, edge_ok, via_cost, hexp, 250000));
+            CHECK(fh.stop_f_units() == kNoCost);
+            CHECK_FALSE(fh.exhausted());
+            verify_all_edges_consistent(fh, flat, pass_cost, via_cost);
+        }
     }
 }
 

@@ -2124,9 +2124,10 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
                 else return nodes_flat[n].flags;
             }();
             const bool term = (nf & kFlagTerm) != 0;
+            const bool fanout_goal = contract_on() && p.fanout && ((nf & kFlagGoal) != 0);
             const bool narrow = p.has_neck && ((nf & kFlagNeck) != 0);
             const bool one = narrow ? disk_single(p.neck_disk) : single;
-            if (!term) {
+            if (!term && !fanout_goal) {
                 if (one) {
                     if (!cell_track_ok(sc, u_net)) return detail::kHeurInf;
                 } else {
@@ -2179,9 +2180,10 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
                 else return nodes_flat[n].flags;
             }();
             const bool term = (nf & kFlagTerm) != 0;
+            const bool fanout_goal = contract_on() && p.fanout && ((nf & kFlagGoal) != 0);
             const bool narrow = p.has_neck && ((nf & kFlagNeck) != 0);
             const bool one = narrow ? disk_single(p.neck_disk) : single;
-            if (!term) {
+            if (!term && !fanout_goal) {
                 if (one) {
                     if (!cell_track_ok(sc_arr[n], u_net)) return detail::kHeurInf;
                 } else {
@@ -2338,6 +2340,10 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
                                              kHeurCapAdd, dir_step_, decode_fn, node_pass_cost_par, track_edge_ok_par,
                                              node_via_cost_par, hexp, kHeurFineMaxExp, master_sync);
             }
+        } else if (contract_on()) {
+            ok = cx.fheur.build_units(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
+                                      !cx.forbid_vias && p.via >= 0, kHeurCapMult, kHeurCapAdd, dir_step_, decode_fn,
+                                      node_pass_cost, track_edge_ok, node_via_cost, hexp, kHeurFineMaxExp);
         } else {
             ok = cx.fheur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
                                 !cx.forbid_vias && p.via >= 0, kHeurCapMult, kHeurCapAdd, dir_step_, decode_fn,
@@ -2640,9 +2646,6 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     // The coarse distances are not consistent, so the contract uses the fine distances only.
     bool lazy_trigger = !Contract && use_heur && active_trigger > 0;
     bool stage2_pending = use_heur && !via_weighted && s2_trig > 0;
-    if constexpr (Contract) {
-        if (p.via >= 0 && detail::cost_units(via_lb_f) < detail::kMinBoundStep) stage2_pending = false;
-    }
     auto h = [&]([[maybe_unused]] int node_idx, int l, int x, int y) -> float {
         float best = octile_h(l, x, y);
         if (heur_b4_active) {
@@ -2675,8 +2678,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         if (opt_.contract_no_bound) return 0;
         const uint32_t best = box_units(l, x, y);
         if (!heur_fine_active) return best;
-        const float fine = cx.fheur.lookup_t<Paged>(node_idx, l, x, y);
-        return std::isfinite(fine) ? std::max(best, detail::bound_units(fine)) : detail::kNoCost;
+        const uint32_t fine = cx.fheur.lookup_units_t<Paged>(node_idx, l, x, y);
+        return fine != detail::kNoCost ? std::max(best, fine) : detail::kNoCost;
     };
     [[maybe_unused]] auto units_of = [](const NodeRec& r) { return std::bit_cast<uint32_t>(r.g); };
     [[maybe_unused]] auto cell_price = [](float cells) { return std::min(cells, detail::kMaxCellCost); };

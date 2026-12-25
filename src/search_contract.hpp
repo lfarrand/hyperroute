@@ -29,15 +29,11 @@ namespace kr::detail {
 
 // 128 units: a diagonal step is 181 units, which is 0.01% less than the square root of 2.
 inline constexpr uint32_t kUnitsPerCell = 128;
+inline constexpr uint32_t kDiagUnits = 181;
 inline constexpr uint32_t kNoCost = std::numeric_limits<uint32_t>::max();
 // The largest price of one cell, in cells. The present-sharing factor grows to 1e9. Without a
 // limit, one shared cell would fill the 32-bit cost.
 inline constexpr float kMaxCellCost = 16384.0f;
-// The fine backward distances are floats. Below this value the rounding error of one step is less
-// than a tenth of a unit, which keeps bound_units consistent.
-inline constexpr float kMaxBoundCells = 4096.0f;
-// The smallest price of a step or via, in units, for which bound_units is consistent.
-inline constexpr uint32_t kMinBoundStep = 128;
 
 // The price of one step or via, in units: the nearest integer, and at least 1.
 inline uint32_t cost_units(float cells) {
@@ -46,17 +42,35 @@ inline uint32_t cost_units(float cells) {
     return u < 1.0f ? 1u : static_cast<uint32_t>(u);
 }
 
-// The units of a backward distance in cells. The factor makes room for the rounding of
-// cost_units, of the distance and of this conversion on each step of kMinBoundStep or more.
-inline uint32_t bound_units(float cells) {
-    const float u = std::min(cells, kMaxBoundCells) * (static_cast<float>(kUnitsPerCell) * (1.0f - 1.0f / 200.0f));
-    return u > 0.0f ? static_cast<uint32_t>(u) : 0u;
-}
-
 // a + b, or kNoCost when the sum does not fit.
 inline uint32_t add_cost(uint32_t a, uint32_t b) {
     const uint64_t s = static_cast<uint64_t>(a) + b;
     return s >= kNoCost ? kNoCost : static_cast<uint32_t>(s);
+}
+
+// Exact integer octile distance, in units, from (x, y) to the box [x0..x1] x [y0..y1].
+// Saturated at kNoCost - 1 so it never equals kNoCost (unreachable) and never overflows 32 bits.
+// A straight step changes it by at most kUnitsPerCell and a diagonal step by at most kDiagUnits.
+inline uint32_t box_octile_units(int x, int y, int x0, int y0, int x1, int y1) {
+    const uint64_t dx = static_cast<uint64_t>(x < x0 ? static_cast<int64_t>(x0) - x
+                                                     : (x > x1 ? static_cast<int64_t>(x) - x1 : 0));
+    const uint64_t dy = static_cast<uint64_t>(y < y0 ? static_cast<int64_t>(y0) - y
+                                                     : (y > y1 ? static_cast<int64_t>(y) - y1 : 0));
+    const uint64_t mn = dx < dy ? dx : dy;
+    const uint64_t mx = dx < dy ? dy : dx;
+    const uint64_t straight = mx - mn;
+    constexpr uint64_t kMaxUnits = static_cast<uint64_t>(kNoCost - 1);
+    if (straight > kMaxUnits / kUnitsPerCell || mn > kMaxUnits / kDiagUnits) return kNoCost - 1;
+    const uint64_t h = straight * kUnitsPerCell + mn * kDiagUnits;
+    return h >= kMaxUnits ? (kNoCost - 1) : static_cast<uint32_t>(h);
+}
+
+// Lower bound, in units, for a cell that backward A* did not settle before stopping at key
+// `stop_f`. Saturated at kNoCost - 1 so an early stop never marks a cell unreachable.
+inline uint32_t unsettled_bound_units(uint32_t stop_f, uint32_t octile) {
+    if (stop_f <= octile) return 0u;
+    const uint32_t diff = stop_f - octile;
+    return diff >= kNoCost ? (kNoCost - 1) : diff;
 }
 
 // Whether an offer replaces the label that has the same cost. A start cell (parent -1) keeps its
