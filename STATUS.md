@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 260.
+- Done: 261.
 
-- Not done: 154.
+- Not done: 153.
 
 - In progress: 26.
 
-- Open: 128.
+- Open: 127.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 344 is `done 2026-12-25`. The board audit now checks where separate ground nets join using the physical copper contact graph and path search of item 203 (`src/copper_graph.hpp`, `src/ground_join_audit.cpp`).
+With `ground_joins` in a version 1 routing plan, the audit checks the base assembly and each board variant and reports missing joins (`ground_join.missing`), extra or unpermitted joins (`ground_join.extra`) and unassessed cases (`ground_join.unassessed`), plus the distance from each signal between two ground nets to the nearest join.
+Without a plan entry, `--audit-board` lists detected joins and signal distances with no pass or fail verdict (`informational`).
+Verified with KiCad 10.0.9 on `openair-max/One-Air-Max.kicad_pcb` (passes with `FB1` and 7 crossing signals, ignores a control capacitor, and detects all four seeded faults). Default routing did not change.
 
 **25 December 2026.** Item 337 is `done 2026-12-25`. After `--place`, HyperRoute moves the visible, unlocked silkscreen reference designator of each moved part to a free position from a fixed list of candidates in one or two reading directions (`--place-designators on`, default). It keeps the board's text size, skips locked and hidden designators, leaves unplaceable designators in place, and reports unplaced designators and dense groups in `designators`. `--audit-board` now also checks silkscreen text stroke width (`>= 0.15 mm`), graphic line width (`>= 0.12 mm`), at most two non-opposite reading directions per silkscreen side, and reports one line in `hygiene.board_id` when the board name or revision cannot be read on silkscreen. On all 8 KiCad 10.0.9 demo boards (`--place all --place-only`, seed 1), KiCad silkscreen DRC violations decreased on all 8 boards compared with `--place-designators off` (971 to 285 total) with zero new violations on any placed designator, and hidden designators on `kit-dev-coldfire-xilinx_5213` dropped from 87, 96 and 86 to 22, 37 and 28 across seeds 1, 2 and 3 (every unplaced designator and dense group is listed in the report). Default routing without `--place` does not change.
 
@@ -1754,7 +1759,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.
     <!-- 342 -->
     <!-- 344 -->
-    - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
     <!-- 349 -->
     <!-- 351 -->

@@ -3082,7 +3082,7 @@ item's work can be done on a cloud machine.
 | 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | open |
 | 342 | Check the voltage and power rating of each passive part with a stated margin | CI | part_data, pin_voltage_limits, assembly_variant, audit_report, tests | 43, 204 | done 2026-12-25 |
 | 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
-| 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | open |
+| 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | done 2026-12-25 |
 | 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
 | 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | done 2026-12-23 |
 | 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | done 2026-12-25 |
@@ -3567,7 +3567,6 @@ than a wave has items, take them in the order the wave lists them.
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.
     <!-- 342 -->
     <!-- 344 -->
-    - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
     <!-- 349 -->
     <!-- 351 -->
@@ -4080,7 +4079,6 @@ flowchart LR
     i341["341 Report fast signals near a plane edge and signals that cross a foreign region"]
     %% 342
     %% 344
-    i344["344 Check where separate ground nets join"]
     %% 351
   end
   %% Lane: native large boards
@@ -4474,7 +4472,6 @@ flowchart LR
   %% 406 follows 341
   i341 --> i406
   %% 406 follows 344
-  i344 --> i406
   %% 407 follows 343
   i343 --> i407
   %% 407 follows 403
@@ -17975,7 +17972,13 @@ The AVX paper gives an inductance of 0.6 to 1.25 nH for the capacitor alone. Sie
 
 ### 344. Check where separate ground nets join
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** Added the ground-join audit (`include/kr/ground_join_audit.hpp`, `src/ground_join_audit.cpp`) reusing the physical copper contact graph and Dijkstra path search of item 203 (`src/copper_graph.hpp`, `src/protection_audit.cpp`), plus the `ground_joins` plan schema in `src/routing_plan.cpp` and JSON/HTML/finding-order reporting in `src/board_audit.cpp`, `src/audit_report.cpp`, `src/finding_groups.cpp` and `src/finding_order.cpp`.
+A join is a KiCad net tie, a fitted part below `max_join_impedance_ohm` (such as a 0 ohm resistor or a ferrite bead), a mounting hole that connects a shield, or a direct copper short; capacitors and unfitted (DNP) parts do not count as DC joins.
+Without a plan entry, `--audit-board` lists the detected joins and signal distances with no pass or fail verdict (`informational`); on boards with one ground net the check is `not_applicable`.
+With a plan entry, it checks the base assembly and each board variant and reports missing joins (`ground_join.missing`), extra or unpermitted joins (`ground_join.extra`) and unassessed cases (`ground_join.unassessed`), plus the distance from each signal between two ground nets to the nearest join.
+Verified with KiCad 10.0.9 on `openair-max/One-Air-Max.kicad_pcb` (`GND` and `PGND`): passes clean with `FB1` at `(179.24, 78.32)` mm and 7 crossing signals (`9.30` to `41.10` mm to `FB1`), passes with a seeded `100nF` control capacitor, and detects all four seeded faults (removed `FB1` -> `ground_join.missing`, extra 0 ohm `R999` -> `ground_join.extra`, DNP `FB1` -> `ground_join.missing`, direct copper short -> `ground_join.extra`). Default routing did not change.
 
 **Why.** Many designs join an analog, a power or a chassis ground to the main ground at one point, through a 0 Ω resistor, a ferrite part or a net tie. Other sources ask for one solid plane. The choice belongs to the designer.
 After the choice, a second join or a missing join is an error that an electrical check does not find, because each join is a legal part.

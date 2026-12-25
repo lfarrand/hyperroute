@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/protection_audit.hpp"
 #include "board_shapes.hpp"
+#include "copper_graph.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -24,83 +25,15 @@ namespace {
 constexpr double kContactTolUm = 5e-4;
 constexpr double kPi = 3.14159265358979323846;
 
-using LayerMask = std::uint64_t;
-
-// ---------------------------------------------------------------------------
-// Copper objects
-// ---------------------------------------------------------------------------
-
-struct Copper {
-    Shape shape;
-    LayerMask layers = 0;
-    bool certain = true;  // False: the copper can be smaller than this shape.
-    Box box;
-};
-
-enum class ObjectType { Pad, Track, Arc, Via, Zone, Graphic };
-
-const char* object_text(ObjectType type) {
-    switch (type) {
-        case ObjectType::Pad: return "pad";
-        case ObjectType::Track: return "track";
-        case ObjectType::Arc: return "arc";
-        case ObjectType::Via: return "via";
-        case ObjectType::Zone: return "zone";
-        case ObjectType::Graphic: break;
-    }
-    return "graphic";
-}
-
-struct Node {
-    ObjectType type = ObjectType::Graphic;
-    int part = -1;  // Index in BoardGraph::parts for a pad.
-    std::string ref;
-    std::string pad;
-    std::string net;
-    std::string uuid;
-    LayerMask layers = 0;
-    bool unfilled_zone = false;  // The outline can only join copper of its own net.
-    Vec2 pos;
-    Box box;
-    std::vector<Copper> copper;
-
-    void add(Shape shape, LayerMask mask, bool certain) {
-        const Box b = shape.bbox();
-        if (mask == 0 || b.empty()) return;
-        layers |= mask;
-        box.add(b);
-        copper.push_back({std::move(shape), mask, certain, b});
-    }
-};
-
-struct Part {
-    const KiCadFootprint* footprint = nullptr;
-    bool unique_ref = true;
-    bool same_numbers_joined = false;                     // KiCad: duplicate_pad_numbers_are_jumpers
-    std::vector<std::vector<std::string>> jumper_groups;  // KiCad: jumper_pad_groups
-    std::vector<int> nodes;
-    std::map<std::string, std::vector<int>> pads;
-};
-
-struct Edge {
-    int to = -1;
-    bool certain = true;
-    int part = -1;  // The part with this internal path. -1 for a copper contact.
-};
-
-using Links = std::vector<std::vector<Edge>>;
-
-struct BoardGraph {
-    std::vector<std::string> layer_names;
-    std::vector<Part> parts;
-    std::vector<Node> nodes;
-    Links contacts;
-
-    // A hub joins all pads of a part that has no data.
-    int hub(int part) const { return static_cast<int>(nodes.size()) + part; }
-    bool is_hub(int id) const { return id >= static_cast<int>(nodes.size()); }
-    std::size_t size() const { return nodes.size() + parts.size(); }
-};
+using LayerMask = detail::CopperLayerMask;
+using Copper = detail::CopperPiece;
+using ObjectType = detail::CopperObjectType;
+using Node = detail::CopperNode;
+using Part = detail::CopperPart;
+using Edge = detail::CopperEdge;
+using Links = detail::CopperLinks;
+using BoardGraph = detail::CopperGraph;
+using Reach = detail::CopperReach;
 
 Vec2 rotate_on_board(Vec2 p, double deg) {
     const double rad = deg * kPi / 180.0;
@@ -421,8 +354,7 @@ bool copper_touches(const Copper& a, const Copper& b) {
 }
 
 void add_link(Links& links, int a, int b, bool certain, int part) {
-    links[static_cast<std::size_t>(a)].push_back({b, certain, part});
-    links[static_cast<std::size_t>(b)].push_back({a, certain, part});
+    detail::add_copper_link(links, a, b, certain, part);
 }
 
 void find_contacts(BoardGraph& graph) {
@@ -550,6 +482,25 @@ private:
                     if (!group.is_list) continue;
                     auto& names = part.jumper_groups.emplace_back();
                     for (const auto& name : group.items) names.push_back(name.atom);
+                }
+            }
+            if (const KiCadSExpr* groups = record.find("net_tie_pad_groups")) {
+                for (std::size_t g = 1; g < groups->size(); ++g) {
+                    if (groups->items[g].is_list) continue;
+                    const std::string& raw = groups->items[g].atom;
+                    auto& names = part.net_tie_groups.emplace_back();
+                    std::size_t start = 0;
+                    while (start <= raw.size()) {
+                        const std::size_t comma = raw.find(',', start);
+                        const std::size_t end = comma == std::string::npos ? raw.size() : comma;
+                        std::string_view tok(raw.data() + start, end - start);
+                        while (!tok.empty() && (tok.front() == ' ' || tok.front() == '\t')) tok.remove_prefix(1);
+                        while (!tok.empty() && (tok.back() == ' ' || tok.back() == '\t')) tok.remove_suffix(1);
+                        if (!tok.empty()) names.emplace_back(tok);
+                        if (comma == std::string::npos) break;
+                        start = comma + 1;
+                    }
+                    if (names.size() < 2) part.net_tie_groups.pop_back();
                 }
             }
             const Frame frame{fp.position_um, fp.rotation_deg};
@@ -805,67 +756,13 @@ Links part_links(const BoardGraph& graph, const ProtectionCheckSpec& check, cons
 // Search
 // ---------------------------------------------------------------------------
 
-struct Reach {
-    int possible = -1;  // Number of possible links on the path. -1: not reached.
-    int hops = 0;
-    int previous = -1;
-    Edge edge;
-};
-
 // Find the paths with the smallest number of possible links, then the smallest number of links.
 std::vector<Reach> search(const BoardGraph& graph, const Links& links, const std::vector<int>& from) {
-    std::vector<Reach> reach(graph.size());
-    using Entry = std::tuple<int, int, int>;
-    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
-    for (const int n : from) {
-        reach[static_cast<std::size_t>(n)].possible = 0;
-        queue.emplace(0, 0, n);
-    }
-    while (!queue.empty()) {
-        const auto [possible, hops, at] = queue.top();
-        queue.pop();
-        const auto i = static_cast<std::size_t>(at);
-        if (reach[i].possible != possible || reach[i].hops != hops) continue;
-        for (const auto* edges : {&graph.contacts[i], &links[i]}) {
-            for (const Edge& e : *edges) {
-                // The two links of a hub are one internal path.
-                const int p = possible + (e.certain || graph.is_hub(at) ? 0 : 1);
-                const int h = hops + 1;
-                Reach& next = reach[static_cast<std::size_t>(e.to)];
-                if (next.possible >= 0 && std::tie(next.possible, next.hops) <= std::tie(p, h)) continue;
-                next = {p, h, at, e};
-                queue.emplace(p, h, e.to);
-            }
-        }
-    }
-    return reach;
-}
-
-std::string layer_text(const BoardGraph& graph, LayerMask layers) {
-    std::string out;
-    for (std::size_t i = 0; i < graph.layer_names.size() && i < 64; ++i)
-        if (layers & (LayerMask{1} << i)) out += (out.empty() ? "" : ",") + graph.layer_names[i];
-    return out;
+    return detail::search_copper_graph(graph, links, from);
 }
 
 std::vector<ProtectionPathStep> read_path(const BoardGraph& graph, const std::vector<Reach>& reach, int to) {
-    std::vector<ProtectionPathStep> out;
-    for (int at = to; at >= 0; at = reach[static_cast<std::size_t>(at)].previous) {
-        if (graph.is_hub(at)) continue;
-        const Node& n = graph.nodes[static_cast<std::size_t>(at)];
-        const Edge& edge = reach[static_cast<std::size_t>(at)].edge;
-        ProtectionPathStep step;
-        step.object = object_text(n.type);
-        if (!n.pad.empty()) step.pin = n.ref + "." + n.pad;
-        step.net = n.net;
-        step.layers = layer_text(graph, n.layers);
-        step.pos_um = n.pos;
-        if (edge.part >= 0) step.part = graph.parts[static_cast<std::size_t>(edge.part)].footprint->reference;
-        step.certain = edge.certain;
-        out.push_back(std::move(step));
-    }
-    std::reverse(out.begin(), out.end());
-    return out;
+    return detail::read_copper_path(graph, reach, to);
 }
 
 std::string possible_path_reason(const BoardGraph& graph, const std::vector<Reach>& reach, int to) {
@@ -1157,9 +1054,102 @@ void write_results(std::ostringstream& os, const std::vector<ProtectionResult>& 
 
 }  // namespace
 
+namespace detail {
+
+const char* copper_object_text(CopperObjectType type) {
+    switch (type) {
+        case CopperObjectType::Pad: return "pad";
+        case CopperObjectType::Track: return "track";
+        case CopperObjectType::Arc: return "arc";
+        case CopperObjectType::Via: return "via";
+        case CopperObjectType::Zone: return "zone";
+        case CopperObjectType::Graphic: break;
+    }
+    return "graphic";
+}
+
+void add_copper_link(CopperLinks& links, int a, int b, bool certain, int part) {
+    links[static_cast<std::size_t>(a)].push_back({b, certain, part});
+    links[static_cast<std::size_t>(b)].push_back({a, certain, part});
+}
+
+CopperGraph build_copper_graph(const KiCadPcb& pcb) { return GraphBuilder(pcb).build(); }
+
+std::vector<CopperReach> search_copper_graph(const CopperGraph& graph, const CopperLinks& links,
+                                             const std::vector<int>& from, const std::vector<bool>* blocked_nodes,
+                                             const std::set<std::pair<int, int>>* blocked_contacts) {
+    const std::size_t n_total = std::max(graph.size(), links.size());
+    std::vector<CopperReach> reach(n_total);
+    using Entry = std::tuple<int, int, int>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
+    for (const int n : from) {
+        const auto idx = static_cast<std::size_t>(n);
+        if (idx >= n_total) continue;
+        if (blocked_nodes && idx < blocked_nodes->size() && (*blocked_nodes)[idx]) continue;
+        if (reach[idx].possible == 0) continue;
+        reach[idx].possible = 0;
+        queue.emplace(0, 0, n);
+    }
+    while (!queue.empty()) {
+        const auto [possible, hops, at] = queue.top();
+        queue.pop();
+        const auto i = static_cast<std::size_t>(at);
+        if (reach[i].possible != possible || reach[i].hops != hops) continue;
+        const auto relax = [&](const std::vector<CopperEdge>& edges, bool is_contact) {
+            for (const CopperEdge& e : edges) {
+                const auto to_idx = static_cast<std::size_t>(e.to);
+                if (to_idx >= n_total) continue;
+                if (blocked_nodes && to_idx < blocked_nodes->size() && (*blocked_nodes)[to_idx]) continue;
+                if (is_contact && blocked_contacts && blocked_contacts->count(std::minmax(at, e.to))) continue;
+                // The two links of a hub are one internal path.
+                const int p = possible + (e.certain || graph.is_hub(at) ? 0 : 1);
+                const int h = hops + 1;
+                CopperReach& next = reach[to_idx];
+                if (next.possible >= 0 && std::tie(next.possible, next.hops) <= std::tie(p, h)) continue;
+                next = {p, h, at, e};
+                queue.emplace(p, h, e.to);
+            }
+        };
+        if (i < graph.contacts.size()) relax(graph.contacts[i], true);
+        if (i < links.size()) relax(links[i], false);
+    }
+    return reach;
+}
+
+std::string copper_layer_text(const CopperGraph& graph, CopperLayerMask layers) {
+    std::string out;
+    for (std::size_t i = 0; i < graph.layer_names.size() && i < 64; ++i)
+        if (layers & (CopperLayerMask{1} << i)) out += (out.empty() ? "" : ",") + graph.layer_names[i];
+    return out;
+}
+
+std::vector<ProtectionPathStep> read_copper_path(const CopperGraph& graph, const std::vector<CopperReach>& reach,
+                                                 int to) {
+    std::vector<ProtectionPathStep> out;
+    for (int at = to; at >= 0; at = reach[static_cast<std::size_t>(at)].previous) {
+        if (graph.is_hub(at)) continue;
+        const CopperNode& n = graph.nodes[static_cast<std::size_t>(at)];
+        const CopperEdge& edge = reach[static_cast<std::size_t>(at)].edge;
+        ProtectionPathStep step;
+        step.object = copper_object_text(n.type);
+        if (!n.pad.empty()) step.pin = n.ref + "." + n.pad;
+        step.net = n.net;
+        step.layers = copper_layer_text(graph, n.layers);
+        step.pos_um = n.pos;
+        if (edge.part >= 0 && static_cast<std::size_t>(edge.part) < graph.parts.size())
+            step.part = graph.parts[static_cast<std::size_t>(edge.part)].footprint->reference;
+        step.certain = edge.certain;
+        out.push_back(std::move(step));
+    }
+    std::reverse(out.begin(), out.end());
+    return out;
+}
+
+}  // namespace detail
+
 bool detail::copper_graphic_shapes(const KiCadSExpr& item, const KiCadFootprint* fp, std::vector<Shape>& shapes) {
     const Frame frame = fp ? Frame{fp->position_um, fp->rotation_deg} : Frame{};
-    Node graphic;
+    detail::CopperNode graphic;
     if (!add_exact_graphic(graphic, item, frame, 1)) return false;
     bool exact = true;
     for (auto& piece : graphic.copper) {

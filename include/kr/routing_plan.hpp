@@ -34,6 +34,7 @@
 #include "kr/diff_channel_audit.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/passive_ratings.hpp"
+#include "kr/ground_join_audit.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
@@ -247,6 +248,7 @@ struct RoutingPlan {
     std::vector<ProtectionCheckSpec> protection_checks;
     std::map<std::string, PassiveRailVoltage> rail_voltages;
     std::optional<PassiveMarginPlanConfig> passive_margins;
+    std::optional<GroundJoinSpec> ground_joins;
 
     bool operator==(const RoutingPlan&) const = default;
 };

@@ -539,6 +539,23 @@ private:
                         f.other = r.to;
                         if (const auto* pad = names_.pad(f.reference, f.pad)) at(f, pad->position_um);
                     }
+        for (const auto& v : board_.ground_joins.variants) {
+            const std::string vname = v.variant.empty() ? "base" : v.variant;
+            for (const auto& gj : v.findings) {
+                auto& f = add(ground_join_finding_kind_name(gj.kind), "ground_joins",
+                              gj.kind == GroundJoinFindingKind::Unassessed ? "warning" : "error",
+                              "Variant " + vname + ": " + gj.reason);
+                f.net = gj.net_a;
+                f.other = gj.net_b;
+                f.layer = gj.layer;
+                if (!gj.ref.empty()) {
+                    names_.name(f, gj.ref);
+                } else {
+                    f.object = gj.net_b.empty() ? "ground net " + gj.net_a : gj.net_a + " to " + gj.net_b;
+                }
+                if (gj.position_um) at(f, gj.position_um);
+            }
+        }
         for (const auto& o : res_.finding_witnesses.obligations) {
             if (o.status != ObligationStatus::Violated) continue;
             auto& f = add(o.rule_id, "finding_witnesses", "", o.message);
