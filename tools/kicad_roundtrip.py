@@ -1888,6 +1888,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
         "unconnected_nets": open_nets(opens),
         "report": report,
     }
+    if data.get("kicad_version"):
+        out["kicad_version"] = data["kicad_version"]
     if schematic_parity:
         noswig = _noswig()
         if not sch_schema["present"]:
@@ -2376,6 +2378,214 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+_DSN_HEADER_RE = re.compile(rb'^(\(pcb[ \t]+)(?:"([^"\r\n]*)"|([^\s()\r\n]+))(\r?\n)')
+
+KICAD_DEMO_ROOTS = (
+    "/usr/share/kicad/demos",
+    "/usr/local/share/kicad/demos",
+    "C:/Program Files/KiCad/10.0/share/kicad/demos",
+    "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos",
+)
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def canonical_dsn_sha256(path):
+    """SHA-256 of a Specctra DSN with only the directory prefix in its `(pcb ...)` header
+    stripped, so exporting the same board into different output directories gives one hash."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+
+    def _strip_dir(m):
+        quoted = m.group(2) is not None
+        raw = m.group(2) if quoted else m.group(3)
+        base = raw.rsplit(b"/", 1)[-1].rsplit(b"\\", 1)[-1]
+        tok = b'"' + base + b'"' if quoted else base
+        return m.group(1) + tok + m.group(4)
+
+    data = _DSN_HEADER_RE.sub(_strip_dir, data, count=1)
+    return hashlib.sha256(data).hexdigest()
+
+
+def find_demo_root(demos_dir=None):
+    """Return the directory holding KiCad's bundled demos, or None if unavailable."""
+    candidates = []
+    if demos_dir:
+        candidates.append(demos_dir)
+    env_dir = os.environ.get("KICAD_DEMOS_DIR")
+    if env_dir:
+        candidates.append(env_dir)
+    candidates.extend(KICAD_DEMO_ROOTS)
+    for root in candidates:
+        if root and os.path.isdir(root):
+            return root
+    return None
+
+
+def _rel_if_under(path, root):
+    if not path or not root:
+        return None
+    real_path = os.path.realpath(path) if os.path.exists(path) else os.path.abspath(path)
+    real_root = os.path.realpath(root) if os.path.exists(root) else os.path.abspath(root)
+    try:
+        if os.path.commonpath([real_path, real_root]) != real_root:
+            return None
+    except ValueError:
+        return None
+    rel = os.path.relpath(real_path, real_root).replace("\\", "/")
+    return "" if rel == "." else rel
+
+
+def portable_input_path(path, *, repo_root=None, demos_dir=None, outdir=None):
+    """Turn a local file path into a checkout-portable token without user home paths.
+
+    Order of tokens: `{outdir}/...`, `{kicad_demos}/...`, repo-relative POSIX path, or a
+    home-sanitized POSIX path (`~/...`).
+    """
+    if outdir:
+        rel = _rel_if_under(path, outdir)
+        if rel is not None:
+            return "{outdir}" if not rel else "{outdir}/" + rel
+    demo_roots = []
+    if demos_dir:
+        demo_roots.append(demos_dir)
+    env_dir = os.environ.get("KICAD_DEMOS_DIR")
+    if env_dir:
+        demo_roots.append(env_dir)
+    demo_roots.extend(KICAD_DEMO_ROOTS)
+    for root in demo_roots:
+        rel = _rel_if_under(path, root)
+        if rel is not None:
+            return "{kicad_demos}" if not rel else "{kicad_demos}/" + rel
+    root = repo_root or REPO_ROOT
+    rel = _rel_if_under(path, root)
+    if rel is not None:
+        return rel
+    return sanitize_provenance_path(path)
+
+
+def _option_file_path(token):
+    """Return `(flag_prefix, file_path)` if `token` names an existing file, else None."""
+    if token.startswith("--") and "=" in token:
+        flag, rhs = token.split("=", 1)
+        if rhs and os.path.isfile(rhs):
+            return flag + "=", rhs
+        return None
+    if token.startswith("-"):
+        return None
+    if ("/" in token or "\\" in token or "." in token) and os.path.isfile(token):
+        return "", token
+    return None
+
+
+def portable_run_command(board_path, router_args, *, keep_pours=False, no_swig=False,
+                         schematic_parity=False, route_timeout=None, repo_root=None,
+                         demos_dir=None):
+    """Return `(argv, option_file_inputs)` for repeating a `kicad_roundtrip.py run` invocation."""
+    cmd = ["python3", "tools/kicad_roundtrip.py"]
+    if no_swig:
+        cmd.append("--no-swig")
+    if schematic_parity:
+        cmd.append("--schematic-parity")
+    cmd += [
+        "run",
+        portable_input_path(board_path, repo_root=repo_root, demos_dir=demos_dir),
+        "{outdir}",
+        "{router}",
+    ]
+    if keep_pours:
+        cmd.append("--keep-pours")
+    if route_timeout is not None:
+        cmd += ["--route-timeout", str(route_timeout)]
+    option_files = {}
+    for token in router_args:
+        found = _option_file_path(token)
+        if found is not None:
+            prefix, fpath = found
+            digest = file_sha256(fpath)
+            portable = portable_input_path(fpath, repo_root=repo_root, demos_dir=demos_dir)
+            if digest:
+                option_files[portable] = digest
+            cmd.append(prefix + portable)
+        else:
+            cmd.append(sanitize_provenance_path(token))
+    return cmd, option_files
+
+
+def collect_run_inputs(board_path, dsn_path=None, option_file_inputs=None, *,
+                       repo_root=None, demos_dir=None, outdir=None):
+    """Return sorted `{portable_path: sha256}` for the board, companion rules, option files, and DSN."""
+    inputs = {}
+    stem = os.path.splitext(board_path)[0]
+    for path in (board_path, stem + ".kicad_pro", stem + ".kicad_dru"):
+        digest = file_sha256(path)
+        if digest:
+            key = portable_input_path(path, repo_root=repo_root, demos_dir=demos_dir)
+            inputs[key] = digest
+    for key, digest in (option_file_inputs or {}).items():
+        if digest:
+            inputs[key] = digest
+    if dsn_path:
+        dsn_digest = canonical_dsn_sha256(dsn_path)
+        if dsn_digest:
+            key = portable_input_path(dsn_path, repo_root=repo_root, demos_dir=demos_dir, outdir=outdir)
+            inputs[key] = dsn_digest
+    return {k: inputs[k] for k in sorted(inputs)}
+
+
+def _per_net_open_counts(board, excluded):
+    counts = {}
+    for net, (_, items, clusters) in _noswig()._copper_clusters(board, excluded).items():
+        pieces = sum(len(cluster) > 1 or items[cluster[0]].kind != "fill" for cluster in clusters)
+        opens = max(0, pieces - 1)
+        name = plain_net_name(net)
+        counts[name] = counts.get(name, 0) + opens
+    return counts
+
+
+def per_net_results(stripped_path, routed_path, *, refill_stripped=False, refill_routed=False):
+    """Return sorted `{net: {connections, routed, open, status}}` for every routable net,
+    or None if either file is not a KiCad board (e.g. stubbed unit-test fixtures)."""
+    if not (stripped_path and routed_path and os.path.isfile(stripped_path) and os.path.isfile(routed_path)):
+        return None
+    with open(stripped_path, encoding="utf-8") as f:
+        stripped_text = f.read()
+    with open(routed_path, encoding="utf-8") as f:
+        routed_text = f.read()
+    if not stripped_text.lstrip().startswith("(kicad_pcb") or not routed_text.lstrip().startswith("(kicad_pcb"):
+        return None
+    noswig = _noswig()
+    sb = noswig.parse_board(stripped_text, board_path=stripped_path)
+    if refill_stripped and any(not z["is_rule_area"] and z["net"] for z in sb["zones"]):
+        sb = noswig.read_for_scoring(stripped_path, refill=True)["board"]
+    off_s = noswig.off_board_pads_from_board(sb, pad_place)
+    excl_s = frozenset(i for i, p in enumerate(sb["pads"]) if id(p) in {id(x) for x, _ in off_s})
+    before = _per_net_open_counts(sb, excl_s)
+
+    rb = noswig.parse_board(routed_text, board_path=routed_path)
+    if refill_routed and any(not z["is_rule_area"] and z["net"] for z in rb["zones"]):
+        rb = noswig.read_for_scoring(routed_path, refill=True)["board"]
+    off_r = noswig.off_board_pads_from_board(rb, pad_place)
+    excl_r = frozenset(i for i, p in enumerate(rb["pads"]) if id(p) in {id(x) for x, _ in off_r})
+    after = _per_net_open_counts(rb, excl_r)
+
+    nets = {}
+    for net in sorted(set(before) | set(after)):
+        conns = before.get(net, 0)
+        opens = after.get(net, 0)
+        if conns == 0 and opens == 0:
+            continue
+        routed_n = max(0, conns - opens)
+        status = "routed" if opens == 0 else ("partial" if routed_n > 0 else "unrouted")
+        nets[net] = {"connections": conns, "routed": routed_n, "open": opens, "status": status}
+    return nets
+
+
 def _provenance_prefix_forms(raw):
     """Return slash-normalized prefix candidates (without trailing slash) for `raw`."""
     s = str(raw)
@@ -2758,6 +2968,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     # the session into the board and saves it; "drc" checks the routed board. The baseline
     # DRC of the unrouted copy and the scoring are bench-only work, listed apart.
     stages = {}
+    used_no_swig = use_no_swig(reader)
     t_stage = time.perf_counter()
     if keep_pours:
         stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True, reader=reader)
@@ -2783,9 +2994,14 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     elapsed = time.perf_counter() - t0
     timed_out = code is None
     stages["route"] = round(elapsed, 3)
+    repeat_cmd, option_files = portable_run_command(
+        board_path, router_args, keep_pours=keep_pours, no_swig=used_no_swig,
+        schematic_parity=schematic_parity, route_timeout=route_timeout,
+    )
+    run_inputs = collect_run_inputs(board_path, dsn, option_files, outdir=outdir)
     result = {"board": name, "router_kind": kind, "router_exit": code, "route_seconds": round(elapsed, 3),
               "timed_out": timed_out, "router_stderr": (err or "")[-2000:], "router_stdout": (out or "")[-2000:],
-              "stages": stages}
+              "stages": stages, "command": repeat_cmd, "inputs": run_inputs}
     t_stage = time.perf_counter()
     refill_baseline = keep_pours if refill is None else refill
     # A router can add pours under different rules. Check these pours with the project rules by default.
@@ -2794,6 +3010,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=refill_baseline)
     stages["baseline_drc"] = round(time.perf_counter() - t_stage, 3)
     result["unrouted_baseline"] = baseline
+    if baseline.get("kicad_version"):
+        result["kicad_version"] = baseline["kicad_version"]
     # For a tier, keep the session after exit 3 so KiCad can identify the errors.
     router_report = None
     tier = None
@@ -2832,11 +3050,20 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     else:
         result["drc"] = drc(routed, refill=refill_routed)
     stages["drc"] = round(time.perf_counter() - t_stage, 3)
+    if result["drc"].get("kicad_version"):
+        result["kicad_version"] = result["drc"]["kicad_version"]
+    if kind != "template-pcb":
+        ses_sha = file_sha256(ses)
+        if ses_sha:
+            result["session_sha256"] = ses_sha
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
     result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report,
                                                   reader=reader)
+    net_summary = per_net_results(stripped, routed, refill_stripped=refill_baseline, refill_routed=refill_routed)
+    if net_summary is not None:
+        result["nets"] = net_summary
     result["copper"] = copper_stats(routed, reader=reader)
     result["class_width_issues"] = class_width_issues(routed, reader=reader)
     stages["score"] = round(time.perf_counter() - t_stage, 3)

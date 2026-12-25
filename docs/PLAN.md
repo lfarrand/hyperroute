@@ -3021,7 +3021,7 @@ item's work can be done on a cloud machine.
 | 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 135 | open |
 | 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | done 2026-12-22 |
 | 282 | Publish a hard-case set of bus, fine-pitch and array regions | CI, PC | tools/corpus.py, bench corpus, BENCHMARKS |  | done 2026-12-25 |
-| 283 | Make each benchmark record repeatable from a clean checkout | CI | tools/bench_history.py, docs, CI |  | open |
+| 283 | Make each benchmark record repeatable from a clean checkout | CI | tools/bench_history.py, docs, CI |  | in progress |
 | 284 | Seal a second set of hold-out boards | VM, Lee | tools/heldout_corpus.py, heldout corpus | 135 | open |
 | 285 | Measure review time on machine routes against the designer's routes | Lee | docs, bench sweeps | 277 | open |
 | 286 | Show by test that the engine and the plugin use no network | CI | CI, tools, docs |  | in progress |
@@ -3513,7 +3513,7 @@ than a wave has items, take them in the order the wave lists them.
 27. **Wave 27.** Phase AK, evaluation and record.
     <!-- 282 -->
     <!-- 283 -->
-    - **283** Make each benchmark record repeatable from a clean checkout.
+    - **283** Make each benchmark record repeatable from a clean checkout (in progress).
     <!-- 284 -->
     - **284** Seal a second set of hold-out boards (follows 135).
     <!-- 285 -->
@@ -3981,7 +3981,7 @@ flowchart LR
   subgraph evaluation_and_record ["Lane: evaluation and record"]
     %% 282
     %% 283
-    i283["283 Make each benchmark record repeatable from a clean checkout"]
+    i283["283 Make each benchmark record repeatable from a clean checkout (in progress)"]
     %% 284
     i284["284 Seal a second set of hold-out boards"]
     %% 285
@@ -16576,7 +16576,7 @@ At `8df7a18c` with KiCad 10.0.9 (PC in use, functional/count verification only, 
 
 ### 283. Make each benchmark record repeatable from a clean checkout
 
-**Status:** open
+**Status:** in progress
 
 **Why.** A record gives counts and a commit. A person outside the project cannot repeat it without the exact commands and inputs.
 
@@ -16588,6 +16588,8 @@ At `8df7a18c` with KiCad 10.0.9 (PC in use, functional/count verification only, 
 **Tests.** Change one input byte in a test record. The repeat command must name the board.
 
 **Done when.** The newest demo record and the newest KRT record repeat on a CI runner with identical sessions.
+
+**Progress (2026-12-25).** `tools/kicad_roundtrip.py`, `tools/bench.py`, and `tools/bench_history.py` now record per-board portable `command`, `inputs` (raw source and option SHA-256 plus canonical `.dsn` SHA-256), `kicad_version`, `session_sha256`, and sorted per-net `nets` while staying compatible with historical records. `tools/bench_repeat.py` and `tools/bench_history.py repeat` verify every input hash, KiCad version, `.ses` byte hash, and per-net result, and name every mismatched board. `.github/workflows/repeat-record.yml` runs this check as a non-required KiCad 10.0.9 workflow for `pc` and `krt-boards`, and `tests/python/test_bench_repeat.py` covers input-byte, session-byte, DSN, and per-net mismatches plus a live KiCad 10.0.9 two-demo record-and-repeat check. Remaining for Done when: file fresh repeatable `pc` and `krt-boards` records with the new fields and verify `repeat-record.yml` passes on `main`.
 
 ### 284. Seal a second set of hold-out boards
 

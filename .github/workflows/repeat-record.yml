@@ -1,0 +1,77 @@
+name: repeat-record
+# Repeat the newest benchmark records from a clean checkout and verify every input hash,
+# every session byte by byte, and every per-net result (docs/PLAN.md item 283).
+# Runs weekly, by hand, and on pull requests that edit the repeat tooling, this workflow,
+# or the PC and KRT history series. It is not a required check.
+on:
+  schedule:
+    - cron: "17 8 * * 1"  # Mondays 08:17 UTC, after netlist-gate
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/repeat-record.yml
+      - tools/bench_repeat.py
+      - tools/bench_history.py
+      - tools/bench.py
+      - tools/kicad_roundtrip.py
+      - tests/python/test_bench_repeat.py
+      - bench/history/pc/**
+      - bench/history/krt-boards/**
+concurrency:
+  # A new push to a pull request replaces its run; a scheduled or hand-started run is never cut.
+  group: repeat-record-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  repeat:
+    name: repeat (${{ matrix.series }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [pc, krt-boards]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install KiCad 10
+        # From the package store, as in ci.yml and full-gate.yml (see there).
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.9"
+          packages: kicad kicad-demos
+      - name: KiCad's Python module
+        run: python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: repeat-record-ubuntu
+          max-size: 500M
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build --target hyperroute --parallel 4
+      - name: Repeat newest record
+        run: |
+          python3 tools/bench_history.py repeat --series "${{ matrix.series }}" \
+            --router build/hyperroute --route-timeout 1500 \
+            --json "repeat-${{ matrix.series }}.json" \
+            --md "repeat-${{ matrix.series }}.md"
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.series }}"; echo
+            cat "repeat-${{ matrix.series }}.md" 2>/dev/null || echo "the repeat check did not run"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: repeat-record-${{ matrix.series }}
+          path: |
+            repeat-${{ matrix.series }}.json
+            repeat-${{ matrix.series }}.md

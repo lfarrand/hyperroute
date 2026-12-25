@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "benchmark.yml",
-              "netlist-gate.yml", "offline.yml"]
+              "netlist-gate.yml", "offline.yml", "repeat-record.yml"]
 
 USES = re.compile(r"^\s*uses:\s*lfarrand/kicad-packages@(\S+)\s*\n\s*with:\s*\n\s*version:\s*(\S+)\s*\n"
                   r"\s*packages:\s*(.+?)\s*$", re.M)
@@ -300,8 +300,18 @@ class ThisRepository(unittest.TestCase):
                 self.assertIn(action, least, "%s: %s has no recorded Node 24 major" % (name, action))
                 self.assertGreaterEqual(int(major), least[action], "%s: %s@v%s" % (name, action, major))
 
+    def test_the_repeat_record_workflow_keeps_its_shape(self):
+        text = self.texts["repeat-record.yml"]
+        self.assertEqual(sorted(triggers(text)), ["pull_request", "schedule", "workflow_dispatch"])
+        body = code(text)
+        self.assertIn("series: [pc, krt-boards]", body)
+        self.assertIn("tools/bench_history.py repeat --series", body)
+        self.assertNotIn("--allow-legacy", body)
+        self.assertNotIn("repeat-record", code(self.texts["ci.yml"]))
+
     def test_the_weekly_gates_run_on_their_own_pull_requests_only(self):
-        for name in ("planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "netlist-gate.yml"):
+        for name in ("planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "netlist-gate.yml",
+                     "repeat-record.yml"):
             paths = pr_paths(self.texts[name])
             self.assertTrue(paths, name)
             self.assertIn(".github/workflows/" + name, paths, name)

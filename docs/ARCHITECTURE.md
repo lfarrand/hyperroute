@@ -1467,7 +1467,9 @@ phase made no attempts. Each other phase gives `null`, because it does not count
 combines worker counts before it makes the histogram. It accepts speculative counts
 with the corresponding work counters. The histogram does not identify changes to the tree
 or nearby copper. `tools/bench_history.py` keeps these measurements and the worker and
-conflict fields, including zeros. Route identity excludes memory, scheduling and time.
+conflict fields, including zeros. `tools/bench_repeat.py` (invoked by `tools/bench_history.py repeat`,
+plan item 283) verifies the recorded KiCad version, input SHA-256 hashes, canonical `.dsn` hash,
+byte-for-byte `.ses` session hash, and per-net results from a clean checkout. Route identity excludes memory, scheduling and time.
 
 `--profile-nets` adds every net of every pass (`nets`: its place in the pass's order, its
 batch, its window, its expansions, and whether what it routed stayed inside its window), from

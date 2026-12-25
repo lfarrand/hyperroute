@@ -3572,6 +3572,23 @@ The number in `audit.reasons` is from the audit, and the numbers in `drc` are fr
 
 The page shows at most 100 findings in each table. The JSON file has all of them.
 
+### Repeat a benchmark record
+
+Each new benchmark record stores the portable command, the SHA-256 hash of each input file,
+the KiCad version, the session SHA-256 hash, and the result for each net. Repeat a record from
+a clean checkout with one command:
+
+```bash
+python3 tools/bench_history.py repeat --series pc --router build/hyperroute
+python3 tools/bench_history.py repeat PATH/TO/RECORD.json --router build/hyperroute --boards ecc83-pp pic_programmer
+```
+
+The command verifies the KiCad version and every source input hash before it routes a board.
+It then runs the recorded command, verifies the exported `.dsn` hash, compares each `.ses`
+session byte by byte, and compares the per-net results. It exits with code 1 and names each
+mismatched board. Pass `--allow-legacy` for count-only verification of older records that
+predate item 283.
+
 ### Check foreign copper in a power pour
 
 Run a read-only audit on the saved board.
