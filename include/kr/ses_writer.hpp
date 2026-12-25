@@ -7,6 +7,7 @@
 
 #include "kr/board.hpp"
 #include "kr/router.hpp"
+#include "kr/swap_contract.hpp"
 
 namespace kr {
 
@@ -47,6 +48,12 @@ void write_ses(std::ostream& os, const Board& board, const RouteResult& result, 
 void write_ses_with_arcs(std::ostream& os, const Board& board, const RouteResult& result,
                          const std::vector<SesArc>& arcs, const std::string& session_name,
                          const std::string& base_design);
+
+// Write a Specctra session (.ses) with an optional (was_is (pins ...)) block for
+// accepted pin swaps (plan item 260). When `was_is_moves` has no non-identity moves,
+// the output is byte-identical to the 5-argument overload.
+void write_ses(std::ostream& os, const Board& board, const RouteResult& result, const std::string& session_name,
+               const std::string& base_design, const std::vector<SwapMove>& was_is_moves);
 
 // Quote a Specctra token when needed (spaces, parentheses or empty). Throws
 // std::invalid_argument for names containing '"', which a session cannot represent.

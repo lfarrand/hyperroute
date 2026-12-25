@@ -60,6 +60,7 @@
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/swap_contract.hpp"
+#include "kr/swap_change_record.hpp"
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
@@ -112,9 +113,12 @@ Usage:
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-permutation moves.json
-             [--report out.json]
+             [--swap-change-record change.json [--output swapped.kicad_pcb]] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-channels
              [--swap-permutation moves.json] [--output new.kicad_pcb] [--report out.json]
+  hyperroute --input board.kicad_pcb (--apply-swap-record change.json | --revert-swap-record change.json)
+             --output new.kicad_pcb [--report out.json]
+  hyperroute --input board.kicad_pcb --compare-schematic-netlist netlist.net [--report out.json]
   hyperroute --input board.kicad_pcb (--preflight | --infer-currents | --part-data CACHE) [--report out.json]
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
@@ -524,6 +528,12 @@ Options:
                          report gives the moves, the inverse and the net changes, or each refusal.
   --swap-channels        Select or apply complete-channel swaps from --swap-contract on a native board.
                          Use --output to write the board after verification and --report for JSON.
+  --swap-change-record FILE  Write the KiCad 10.0.9 forward and inverse change record JSON to FILE.
+                         Use with --swap-contract and --swap-permutation; permits --output FILE.kicad_pcb.
+  --apply-swap-record FILE  Apply the forward swap in change record FILE to --input and write --output.
+  --revert-swap-record FILE  Apply the inverse swap in change record FILE to --input and write --output.
+  --compare-schematic-netlist FILE  Compare a KiCad schematic netlist (.net) against --input board.kicad_pcb.
+  --swap-was-is FILE     Emit Specctra (was_is (pins ...)) in the routed .ses from change record or moves FILE.
   --preflight            Check the native board and its rules. Write JSON to stdout or --report.
   --infer-currents       Calculate currents and power from the board. Write a JSON report.
   --part-data CACHE      Read the local JSON cache. Report matches and missing parts.
@@ -1259,15 +1269,21 @@ void report_unknown_option(const std::vector<std::string>& args, std::size_t ind
 }
 
 struct NativeAction {
-    std::string pair, cache, swap_contract, swap_permutation;
+    std::string pair, cache, swap_contract, swap_permutation, swap_change_record;
+    std::string apply_swap_record, revert_swap_record, compare_schematic_netlist;
     std::vector<SwappablePinGroup> groups;
     bool infer = false;
     bool preflight = false;
     bool swap_channels = false;
 
-    bool checks_swap() const { return !swap_contract.empty() || !swap_permutation.empty() || swap_channels; }
+    bool checks_swap() const {
+        return !swap_contract.empty() || !swap_permutation.empty() || swap_channels || !swap_change_record.empty();
+    }
+    bool applies_swap_record() const { return !apply_swap_record.empty() || !revert_swap_record.empty(); }
+    bool compares_netlist() const { return !compare_schematic_netlist.empty(); }
     bool active() const {
-        return preflight || infer || !cache.empty() || !pair.empty() || !groups.empty() || checks_swap();
+        return preflight || infer || !cache.empty() || !pair.empty() || !groups.empty() || checks_swap() ||
+               applies_swap_record() || compares_netlist();
     }
 
     bool add_group(const std::string& spec) {
@@ -1326,10 +1342,15 @@ std::string lookup_board_parts(const KiCadPcb& pcb, const std::string& path) {
 
 int run_native_action(const NativeAction& action, const std::string& input, const std::string& output,
                       const std::string& report, std::ostream& out, std::ostream& err) {
+    const bool allows_output = !action.pair.empty() || !action.groups.empty() || action.swap_channels ||
+                               !action.swap_change_record.empty() || action.applies_swap_record();
     if (lower_extension(input) != ".kicad_pcb" ||
-        (!output.empty() && (lower_extension(output) != ".kicad_pcb" || action.preflight || action.infer || !action.cache.empty() ||
-                              (action.checks_swap() && !action.swap_channels)))) {
+        (!output.empty() && (lower_extension(output) != ".kicad_pcb" || !allows_output))) {
         err << "error: Use --input FILE.kicad_pcb. Only a pair, pin or channel change permits --output FILE.kicad_pcb.\n";
+        return kExitUsage;
+    }
+    if (action.applies_swap_record() && output.empty()) {
+        err << "error: --apply-swap-record and --revert-swap-record require --output FILE.kicad_pcb.\n";
         return kExitUsage;
     }
     if (action.swap_channels) {
@@ -1337,22 +1358,39 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             err << "error: Use --swap-channels with --swap-contract.\n";
             return kExitUsage;
         }
-    } else if (action.swap_contract.empty() != action.swap_permutation.empty()) {
+    } else if (action.checks_swap() && (action.swap_contract.empty() || action.swap_permutation.empty())) {
         err << "error: Use --swap-contract and --swap-permutation together.\n";
         return kExitUsage;
     }
     std::vector<fs::path> paths = {input, fs::path(input).replace_extension(".kicad_pro"),
                                   fs::path(input).replace_extension(".kicad_dru"), action.cache,
-                                  action.swap_contract, action.swap_permutation};
+                                  action.swap_contract, action.swap_permutation, action.apply_swap_record,
+                                  action.revert_swap_record, action.compare_schematic_netlist};
 #ifdef _WIN32
     if (report.ends_with('.') || report.ends_with(' ')) {
         err << "error: --report must not end with a period or space on Windows\n";
+        return kExitUsage;
+    }
+    if (action.swap_change_record.ends_with('.') || action.swap_change_record.ends_with(' ')) {
+        err << "error: --swap-change-record must not end with a period or space on Windows\n";
         return kExitUsage;
     }
 #endif
     if (!output.empty() && !report.empty() && same_output_name(output, report)) {
         err << "error: --report must not alias --output\n";
         return kExitUsage;
+    }
+    if (!action.swap_change_record.empty()) {
+        if (!output.empty() && same_output_name(action.swap_change_record, output)) {
+            err << "error: --swap-change-record must not alias --output\n";
+            return kExitUsage;
+        }
+        if (!report.empty() && same_output_name(action.swap_change_record, report)) {
+            err << "error: --swap-change-record must not alias --report\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(action.swap_change_record, "--swap-change-record", paths, err)) return kExitUsage;
+        paths.emplace_back(action.swap_change_record);
     }
     if (!check_no_path_alias(output, "--output", paths, err)) return kExitUsage;
     if (!output.empty()) paths.emplace_back(output);
@@ -1409,8 +1447,46 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
             const auto moves = parse_swap_permutation_json(read_file(action.swap_permutation));
             const auto record = verify_swap_permutation(pcb, contract, moves);
-            json = format_swap_record_json(record);
-            ok = record.accepted;
+            if (!action.swap_change_record.empty()) {
+                const auto change = build_swap_change_record(pcb, record, &board_text);
+                json = format_swap_change_record_json(change);
+                ok = change.accepted;
+            } else {
+                json = format_swap_record_json(record);
+                ok = record.accepted;
+            }
+        } else if (action.applies_swap_record()) {
+            const bool is_revert = !action.revert_swap_record.empty();
+            const std::string& rec_path = is_revert ? action.revert_swap_record : action.apply_swap_record;
+            const auto rec = parse_swap_change_record_json(read_file(rec_path));
+            if (!rec.accepted) {
+                throw std::invalid_argument("cannot apply a refused swap change record");
+            }
+            const auto& dir = is_revert ? rec.inverse : rec.forward;
+            const std::string sha_before = input_sha256(bytes);
+            board_text = apply_swap_direction_to_pcb_text(bytes, dir, true);
+            const std::string sha_after = input_sha256(board_text);
+            const std::string& expected_sha = is_revert ? rec.board_sha256_before : rec.board_sha256_after;
+            const bool matches_expected = !expected_sha.empty() && sha_after == expected_sha;
+            std::ostringstream os;
+            os.imbue(std::locale::classic());
+            os << "{\n"
+               << "  \"schema_version\": 1,\n"
+               << "  \"action\": \"" << (is_revert ? "revert" : "apply") << "\",\n"
+               << "  \"applied\": true,\n"
+               << "  \"assignments_applied\": " << dir.final_assignments.size() << ",\n"
+               << "  \"board_sha256_before\": " << json_str(sha_before) << ",\n"
+               << "  \"board_sha256_after\": " << json_str(sha_after) << ",\n"
+               << "  \"expected_sha256\": " << json_str(expected_sha) << ",\n"
+               << "  \"matches_expected_sha256\": " << (matches_expected ? "true" : "false") << "\n"
+               << "}\n";
+            json = os.str();
+            ok = true;
+        } else if (action.compares_netlist()) {
+            const auto netlist = parse_kicad_schematic_netlist(read_file(action.compare_schematic_netlist));
+            const auto cmp = compare_schematic_netlist_with_board(netlist, pcb);
+            json = format_schematic_board_comparison_json(cmp);
+            ok = cmp.matched;
         } else {
             const auto plan = optimize_pin_swaps(pcb, action.groups);
             json = format_pin_swap_eco_json(plan);
@@ -1423,6 +1499,10 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         if (action.preflight && report.empty()) out << status.json({{code, input, e.what()}});
         print_help_link(err, code);
         return status.fail(report, err, code, parsed && !action.cache.empty() ? action.cache : input, e.what());
+    }
+    if (!action.swap_change_record.empty() &&
+        !write_atomic_bytes(action.swap_change_record, json, paths, "swap change record", err)) {
+        return kExitError;
     }
     if (report.empty()) {
         out << json;
@@ -2759,7 +2839,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string position_path, position_profile;
     bool assembly_list = false;
     std::string commutation_loops_path;
-    std::string verify_against_input, eco_in_file;
+    std::string verify_against_input, eco_in_file, swap_was_is_file;
     bool no_verify_against_input = false;
     std::string floorplan_file, place_report_path, floorplan_svg, floorplan_out, bypass_loops_file, layout_templates_file;
     bool draw_floorplan_signals = true;
@@ -3030,9 +3110,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             no_verify_against_input = true;
             continue;
         }
+        if (a == "--swap-was-is") {
+            other_options = true;
+            if (!swap_was_is_file.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify --swap-was-is once with a change record or permutation JSON path\n";
+                return kExitUsage;
+            }
+            swap_was_is_file = args[++i];
+            list_file_inputs.emplace_back(swap_was_is_file);
+            continue;
+        }
         double v = 0;
         const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data" ||
-                                  a == "--swap-contract" || a == "--swap-permutation";
+                                  a == "--swap-contract" || a == "--swap-permutation" ||
+                                  a == "--swap-change-record" || a == "--apply-swap-record" ||
+                                  a == "--revert-swap-record" || a == "--compare-schematic-netlist";
         if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--swap-channels" &&
             a != "--input" && a != "--output" && a != "--report")
             other_options = true;
@@ -3139,7 +3232,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 (a == "--pin-swap" && !native.groups.empty()) ||
                 (a == "--swap-contract" && native.swap_contract.empty() && native.checks_swap()) ||
                 (a == "--swap-permutation" && native.swap_permutation.empty() && native.checks_swap()) ||
-                (a == "--swap-channels" && !native.swap_channels && native.checks_swap());
+                (a == "--swap-channels" && !native.swap_channels && native.checks_swap()) ||
+                (a == "--swap-change-record" && native.swap_change_record.empty() && native.checks_swap());
             if (native.active() && !same_operation) {
                 err << "error: Specify one native board operation.\n";
                 return kExitUsage;
@@ -3161,6 +3255,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 native.swap_contract = args[i];
             } else if (a == "--swap-permutation") {
                 native.swap_permutation = args[i];
+            } else if (a == "--swap-change-record") {
+                native.swap_change_record = args[i];
+            } else if (a == "--apply-swap-record") {
+                native.apply_swap_record = args[i];
+            } else if (a == "--revert-swap-record") {
+                native.revert_swap_record = args[i];
+            } else if (a == "--compare-schematic-netlist") {
+                native.compare_schematic_netlist = args[i];
             } else if (!native.add_group(args[i])) {
                 err << "error: Use --pin-swap REF:PAD,PAD with distinct pads.\n";
                 return kExitUsage;
@@ -7243,9 +7345,25 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // Always write via sibling temp file + atomic rename; perform durable fsync/_commit + POSIX
     // parent-dir sync only when --checkpoint is active or flushing after a stop signal so ordinary
     // non-checkpointed runs preserve their unchanged I/O overhead.
+    std::vector<SwapMove> swap_was_is_moves;
+    if (!swap_was_is_file.empty()) {
+        std::string was_is_text;
+        try {
+            was_is_text = read_file(swap_was_is_file);
+        } catch (const std::exception& e) {
+            err << "error: --swap-was-is '" << swap_was_is_file << "': " << e.what() << "\n";
+            return fail("input.read", swap_was_is_file, e.what());
+        }
+        try {
+            swap_was_is_moves = parse_swap_was_is_json(was_is_text);
+        } catch (const std::exception& e) {
+            err << "error: --swap-was-is '" << swap_was_is_file << "': " << e.what() << "\n";
+            return fail("input.invalid", swap_was_is_file, e.what());
+        }
+    }
     std::ostringstream ses;
     try {
-        write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string());
+        write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string(), swap_was_is_moves);
     } catch (const std::exception& e) {
         err << "error: " << e.what() << "\n";
         return fail("output.write", output, e.what());

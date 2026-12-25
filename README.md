@@ -707,6 +707,11 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--swap-contract FILE` | | Read the permitted swaps of pins, channels and differential pairs from a JSON contract (items 256, 259). Use it with `--input board.kicad_pcb` and `--swap-permutation` or `--swap-channels`. |
 | `--swap-permutation FILE` | | Check the moves in this JSON file against `--swap-contract`. The JSON on stdout or in `--report` gives the moves, the inverse and the net changes, or each refusal. |
 | `--swap-channels` | | Select or apply complete-channel swaps from `--swap-contract` on a native board (item 259). Keep shared pins and unequal channels fixed. Use `--output` to write the verified board and `--report` for JSON. |
+| `--swap-change-record FILE` | | Write a KiCad 10.0.9 forward and inverse swap change record JSON to `FILE` (item 260). Use with `--input board.kicad_pcb`, `--swap-contract`, and `--swap-permutation`; permits `--output swapped.kicad_pcb`. |
+| `--apply-swap-record FILE` | | Apply the forward swap in change record `FILE` to `--input board.kicad_pcb` and write `--output new.kicad_pcb` (item 260). |
+| `--revert-swap-record FILE` | | Apply the inverse swap in change record `FILE` to `--input board.kicad_pcb` and write `--output new.kicad_pcb` to restore the initial pad nets (item 260). |
+| `--compare-schematic-netlist FILE` | | Compare a KiCad schematic netlist (`.net` from `kicad-cli sch export netlist --format kicadsexpr`) against `--input board.kicad_pcb` and report each pin or net difference (item 260). |
+| `--swap-was-is FILE` | | Emit a Specctra `(was_is (pins ...))` block in the routed `.ses` file from an accepted swap change record, swap record, or permutation JSON file (item 260). |
 | `--preflight` | | Check a native board and its rules. Write all faults to stdout or `--report` as JSON. |
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. With `--input`, write matches and missing keys to stdout or `--report`. With `--pcb-in` and `--audit-board` or `--passive-ratings`, supply the cached ratings to the board audit. |

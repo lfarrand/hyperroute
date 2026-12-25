@@ -4,6 +4,7 @@
 #include "kr/board_input.hpp"
 #include "kr/exact_geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/swap_change_record.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
 
@@ -237,11 +238,15 @@ bool boxes_overlap(const Box& a, const Box& b) {
 }
 
 void write_ses_impl(std::ostream& os, const Board& b, const RouteResult& r, const std::string& session_name,
-                    const std::string& base_design) {
+                    const std::string& base_design, const std::vector<SwapMove>& was_is_moves = {}) {
     const double upu = b.units_per_um();
     auto L = [&](int layer) { return ses_token(b.layers.at(static_cast<std::size_t>(layer)).name); };
     os << "(session " << ses_token(session_name) << "\n";
     os << "  (base_design " << ses_token(base_design) << ")\n";
+    if (!was_is_moves.empty()) {
+        const std::string was_is = format_ses_was_is(was_is_moves);
+        if (!was_is.empty()) os << was_is;
+    }
     os << "  (routes\n";
     os << "    (resolution " << b.resolution_unit << " " << b.resolution_value << ")\n";
     os << "    (parser\n      (host_cad \"hyperroute\")\n      (host_version \"" KR_VERSION "\")\n    )\n";
@@ -657,13 +662,18 @@ SesClearanceCheckResult check_ses_clearance_preservation(const Board& b, const R
 
 void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std::string& session_name,
                const std::string& base_design) {
+    write_ses(os, b, r, session_name, base_design, {});
+}
+
+void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std::string& session_name,
+               const std::string& base_design, const std::vector<SwapMove>& was_is_moves) {
     // An empty session carries no copper. Check before the first byte of any other session.
     if (!r.nets.empty() || !b.fixed_wires.empty() || !b.fixed_vias.empty() || !r.fixed_wire_kept_parts.empty()) {
         require_routing_input(b);
         const SesClearanceCheckResult chk = check_ses_clearance_preservation(b, r, nullptr);
         if (!chk.ok) throw std::invalid_argument("ses.clearance_broken: " + chk.reason);
     }
-    write_ses_impl(os, b, r, session_name, base_design);
+    write_ses_impl(os, b, r, session_name, base_design, was_is_moves);
 }
 
 void write_ses_with_arcs(std::ostream& os, const Board& b, const RouteResult& r, const std::vector<SesArc>& arcs,

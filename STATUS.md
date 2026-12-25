@@ -10,13 +10,17 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 137.
 
-- In progress: 26.
+- In progress: 27.
 
-- Open: 111.
+- Open: 110.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 260 is `in progress`. HyperRoute now writes each accepted pin, channel, or differential-pair swap as a reversible KiCad 10.0.9 change record (`--swap-change-record`, `--apply-swap-record`, `--revert-swap-record`), emits Specctra `(was_is (pins ...))` in `.ses` files on request (`--swap-was-is`), and compares a KiCad schematic netlist against a board (`--compare-schematic-netlist`).
+Automated Catch2 (`tests/test_swap_change_record.cpp`) and live KiCad 10.0.9 (`tests/python/test_swap_change_record.py`) tests verify byte-for-byte forward and inverse restoration, `(was_is ...)` import via `pcbnew.ImportSpecctraSES`, `kicad-cli sch export netlist` comparison, and item 198 `--schematic-parity`. Default routing and golden sessions do not change.
+The [user guide](docs/USER_GUIDE.md#write-and-apply-a-swap-change-record-in-kicad-1009) records the verified KiCad 10.0.9 procedure. One manual check remains for Lee to close item 260: apply one swap on a real project in KiCad 10.0.9 with **Tools > Update Schematic from PCB...** and confirm that `--compare-schematic-netlist` and item 198 `--schematic-parity` pass.
 
 **25 December 2026.** Item 314 is `done 2026-12-25`. Three structure-aware libFuzzer targets (`fuzz/fuzz_altium_reader.cpp`, `fuzz/fuzz_allegro_reader.cpp`, `fuzz/fuzz_gerber_reader.cpp`), dictionaries, and fixture-seeded corpora now test the Altium, Allegro and Gerber readers and enforce `input.*` or `preflight.*` refusal codes on malformed inputs.
 The [one-hour ASan and UBSan campaign](bench/sweeps/2026-12-25_item314-reader-fuzzing/README.md) finished with zero findings after correcting five fault classes in `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, and `src/fab_profile_audit.cpp`.
@@ -1712,7 +1716,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **258** Select a bus pin assignment by matching and a bounded search (follows 257).
     <!-- 259 -->
     <!-- 260 -->
-    - **260** Write each accepted swap as a change record that KiCad can apply (follows 256).
+    - **260** Write each accepted swap as a change record that KiCad can apply (in progress; follows 256).
     <!-- 261 -->
     - **261** Swap complete differential pairs inside a declared group (follows 256).
     <!-- 262 -->

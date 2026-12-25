@@ -545,6 +545,98 @@ The contract is the only source of permission. Unlike `--pin-swap`, the check do
 or pads with routed copper. Examine these before you put them in a contract. Make the change in the
 schematic and in the board, then run the design rule check in KiCad 10.0.9.
 
+### Write and apply a swap change record in KiCad 10.0.9
+
+A pin, channel, or differential-pair swap on the board is not complete until the schematic has the same
+net change. KiCad 10.0.9 does not import a separate swap file into the schematic editor, and `kicad-cli`
+10.0.9 has no headless back-annotation command. Instead, KiCad 10.0.9 reads the changed pad nets from the
+`.kicad_pcb` file when you run **Tools > Update Schematic from PCB...**.
+
+KiCad 10.0.9 also accepts a Specctra `(was_is (pins <from> <to>) ...)` block inside a `.ses` file.
+`ImportSpecctraSES` parses that block cleanly, but it does not change footprint pad nets on its own.
+HyperRoute writes both forms: a structured JSON change record with forward and inverse operations for
+`.kicad_pcb` back-annotation, and an optional Specctra `(was_is ...)` block for `.ses` files.
+
+#### 1. Create the forward and inverse change record
+
+Run `--swap-change-record` with `--swap-contract` and `--swap-permutation`. Add `--output` to write the
+updated board file at the same time:
+
+```text
+hyperroute --input project.kicad_pcb --swap-contract contract.json --swap-permutation moves.json \
+  --swap-change-record swap_change.json --output project.swapped.kicad_pcb
+```
+
+- If the check accepts the permutation, HyperRoute writes `swap_change.json` (`schema_version: 1`) and
+  verifies that the forward change followed by the inverse change restores the board bytes exactly.
+- `swap_change.json` contains `board_sha256_before`, `board_sha256_after`, `forward`, `inverse`, and
+  top-level `final_assignments` (readable by `--eco-in`).
+- Each direction (`forward` and `inverse`) contains `permutation`, `final_assignments`, `was_is_ses`, and
+  the KiCad 10.0.9 `procedure` steps.
+- If the check refuses the permutation, HyperRoute sets `accepted` to `false`, sets `forward` and
+  `inverse` to `null`, leaves `--output` unwritten, and returns exit code 2.
+
+To include Specctra `(was_is (pins ...))` in a routed session file, pass `--swap-was-is` during routing:
+
+```text
+hyperroute --input project.dsn --output project.ses --swap-was-is swap_change.json
+```
+
+When you omit `--swap-was-is`, HyperRoute writes no `(was_is ...)` section and default sessions do not
+change.
+
+#### 2. Apply the swap in KiCad 10.0.9
+
+1. Open the project in KiCad 10.0.9 Schematic Editor.
+2. Select **Preferences > Preferences > Schematic Editor > Editing Options**, and turn on **Allow
+   unconstrained pin swaps**. Without this setting, KiCad refuses to swap pins to match the board.
+3. Replace `project.kicad_pcb` with `project.swapped.kicad_pcb`, or apply the record directly:
+
+```text
+hyperroute --input project.kicad_pcb --apply-swap-record swap_change.json --output project.swapped.kicad_pcb
+```
+
+4. In KiCad 10.0.9, select **Tools > Update Schematic from PCB...**.
+5. Turn on **Update schematic net labels to match net names from the PCB editor**.
+6. Select **Prefer symbol pin swaps over label swaps**. For multi-unit parts (gates or channels), also
+   select **Prefer symbol unit swaps over label swaps**.
+7. Select **Update Schematic**, inspect the list of changes, and save the schematic.
+
+Note on KiCad 10.0.9 limits: KiCad disables pin swaps for symbols shared across other projects or used by
+multiple sheet instances. Duplicate the sheet first if you must edit those pins independently.
+
+#### 3. Check schematic netlist parity against the board
+
+Export the updated schematic netlist with `kicad-cli` 10.0.9 and compare every pin and net against the
+board:
+
+```text
+kicad-cli sch export netlist --format kicadsexpr --output project.net project.kicad_sch
+hyperroute --input project.kicad_pcb --compare-schematic-netlist project.net --report netlist_diff.json
+python3 tools/kicad_roundtrip.py drc project.kicad_pcb --schematic-parity
+```
+
+- `--compare-schematic-netlist` returns exit code 0 when all schematic pins match the board, and exit
+  code 2 when one or more differences remain (`net_mismatch`, `only_in_schematic`, `only_in_board`, or
+  `board_pad_ambiguous`).
+- `kicad_roundtrip.py drc --schematic-parity` runs KiCad 10.0.9's own schematic parity check (item 198).
+
+#### 4. Remove the swap with the inverse record
+
+To undo an applied swap and restore the initial project state:
+
+1. Apply the inverse record to the board file:
+
+```text
+hyperroute --input project.kicad_pcb --revert-swap-record swap_change.json --output project.reverted.kicad_pcb
+```
+
+   Confirm that `matches_expected_sha256` is `true` in the JSON output.
+2. Replace `project.kicad_pcb` with `project.reverted.kicad_pcb`, then run **Tools > Update Schematic
+   from PCB...** in KiCad 10.0.9 with the same swap options and save the schematic.
+3. Export `project.net` again and re-run `--compare-schematic-netlist` and
+   `kicad_roundtrip.py drc --schematic-parity`. Both checks must pass with zero differences.
+
 ### Read local data sheets
 
 Use only PDFs that you have permission to read and quote. Keep the folder and the

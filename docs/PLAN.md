@@ -2998,7 +2998,7 @@ item's work can be done on a cloud machine.
 | 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | open |
 | 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | open |
 | 259 | Swap complete channels of a multi-channel part | CI, VM | routing_plan, kicad_pcb, tests | 256 | done 2026-12-25 |
-| 260 | Write each accepted swap as a change record that KiCad can apply | CI, VM, Lee | ses_writer, kicad_pcb, cross_format, tests | 256 | open |
+| 260 | Write each accepted swap as a change record that KiCad can apply | CI, VM, Lee | ses_writer, kicad_pcb, cross_format, tests | 256 | in progress |
 | 261 | Swap complete differential pairs inside a declared group | CI, VM | routing_plan, diff_pair_router, tests | 256 | open |
 | 262 | Try a joint selection of pins and escape paths on one small array | VM, PC | router_escape, conflict_sat, routing_plan | 258 | open |
 | 263 | Give each process profile a version, its conditions and a source | CI | fab_profile_audit, tools/rule_corpus.py, tests | 142 | in progress |
@@ -3455,7 +3455,7 @@ than a wave has items, take them in the order the wave lists them.
     - **258** Select a bus pin assignment by matching and a bounded search (follows 257).
     <!-- 259 -->
     <!-- 260 -->
-    - **260** Write each accepted swap as a change record that KiCad can apply (follows 256).
+    - **260** Write each accepted swap as a change record that KiCad can apply (in progress; follows 256).
     <!-- 261 -->
     - **261** Swap complete differential pairs inside a declared group (follows 256).
     <!-- 262 -->
@@ -3887,7 +3887,7 @@ flowchart LR
     i258["258 Select a bus pin assignment by matching and a bounded search"]
     %% 259
     %% 260
-    i260["260 Write each accepted swap as a change record that KiCad can apply"]
+    i260["260 Write each accepted swap as a change record that KiCad can apply (in progress)"]
     %% 261
     i261["261 Swap complete differential pairs inside a declared group"]
     %% 262
@@ -4764,7 +4764,7 @@ item 27.
 | open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245**, **319** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
-| pin assignment | `src/swap_contract.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
+| pin assignment | `src/swap_contract.cpp`, `src/swap_change_record.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
 | manufacture and test | `src/assembly_variant.cpp`, `src/tool_access_audit.cpp`, `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271**, **272**, **397**, **399** | Check the board against a named process and report what a test fixture can reach. |
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/review_record.py`, `tools/review_record.schema.json`, `src/rule_coverage.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323**, **398** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
@@ -16068,7 +16068,12 @@ The report gives the risks: a shared enable pin, a shared supply and channels wi
 
 ### 260. Write each accepted swap as a change record that KiCad can apply
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25).** Verified KiCad 10.0.9 back-annotation behavior directly against `kicad-cli` 10.0.9, `pcbnew` 10.0.9, and the KiCad binaries: KiCad 10.0.9 back-annotates pin and unit swaps through **Tools > Update Schematic from PCB...** from the updated `.kicad_pcb` pad nets (with **Allow unconstrained pin swaps** enabled in Schematic Editor preferences), and `ImportSpecctraSES` parses `(was_is (pins <from> <to>) ...)` cleanly without changing pad nets.
+Added `include/kr/swap_change_record.hpp` and `src/swap_change_record.cpp` with minimal hooks in `src/ses_writer.cpp` and `src/cli.cpp`: `--swap-change-record`, `--apply-swap-record`, `--revert-swap-record`, `--compare-schematic-netlist`, and `--swap-was-is`.
+Automated Catch2 (`tests/test_swap_change_record.cpp`) and live KiCad 10.0.9 Python (`tests/python/test_swap_change_record.py`) tests verify forward and inverse byte-for-byte restoration, `(was_is ...)` import in KiCad 10.0.9, `kicad-cli sch export netlist` comparison, and item 198 `--schematic-parity`. The procedure is in [docs/USER_GUIDE.md](USER_GUIDE.md#write-and-apply-a-swap-change-record-in-kicad-1009).
+**Remaining to close:** Lee applies one swap change record on a real project in KiCad 10.0.9 using **Tools > Update Schematic from PCB...**, then runs `--compare-schematic-netlist` and item 198 `--schematic-parity` to confirm both pass.
 
 **Why.** A swap on the board is wrong until the schematic has the same change.
 The report states that KiCad 10 has back annotation for swaps. It could not confirm an API that applies a swap and the schematic change as one transaction.
