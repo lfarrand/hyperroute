@@ -2063,7 +2063,7 @@ item's work can be done on a cloud machine.
 | 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | done 2026-12-25 |
 | 391 | Apply hole spacing without a net condition before final verification | CI, PC | dru_rules, router_grid, router_search, verify, tests | 358 | open |
 | 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | open |
-| 393 | Check that CI runs each Python test file and its live KiCad cases | CI | CMake, CI workflows, tests/python |  | open |
+| 393 | Check that CI runs each Python test file and its live KiCad cases | CI | CMake, CI workflows, tests/python |  | done 2026-12-25 |
 | 394 | Read pad layers and curved copper correctly without SWIG | CI | tools/kicad_noswig.py, tests |  | done 2026-12-25 |
 | 395 | Do not let `--route-tidy` leave dangling tracks | CI, PC | router_cleanup, tests | 361 | open |
 | 396 | Distinguish estimated pour connections from verified connections | CI, PC | native_plan, routing_plan, CLI, tests | 365, 387 | open |
@@ -2584,7 +2584,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 392 -->
     - **392** Correct the narrow bridge check of the Gerber audit (follows 373).
     <!-- 393 -->
-    - **393** Check that CI runs each Python test file and its live KiCad cases.
     <!-- 394 -->
     <!-- 395 -->
     - **395** Do not let `--route-tidy` leave dangling tracks (follows 361).
@@ -3060,7 +3059,6 @@ flowchart LR
     %% 392
     i392["392 Correct the narrow bridge check of the Gerber audit"]
     %% 393
-    i393["393 Check that CI runs each Python test file and its live KiCad cases"]
     %% 394
     %% 395
     i395["395 Do not let --route-tidy leave dangling tracks"]
@@ -18032,7 +18030,7 @@ Item 336 covers generic pin-proximity rules for crystals, protection parts, term
 
 ### 393. Check that CI runs each Python test file and its live KiCad cases
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** Five suites have no CI job. Six more run under CTest but skip their KiCad cases in the build job.
 

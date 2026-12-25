@@ -3380,11 +3380,27 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "<details><summary>Sources and conditions for " << html_escape(fp_aud.profile.layer_scope)
           << " copper layers</summary><table><thead><tr><th>Limit</th><th>Conditions</th>"
              "<th>Supplier page</th><th>Read on</th></tr></thead><tbody>\n";
-        for (const auto& source : fp_aud.profile.sources)
+        const auto strip_url_schemes = [](std::string_view text) {
+            std::string out;
+            out.reserve(text.size());
+            for (std::size_t pos = 0; pos < text.size();) {
+                if (text.substr(pos).starts_with("https://")) {
+                    pos += 8;
+                } else if (text.substr(pos).starts_with("http://")) {
+                    pos += 7;
+                } else {
+                    out.push_back(text[pos++]);
+                }
+            }
+            return out;
+        };
+        for (const auto& source : fp_aud.profile.sources) {
             o << "<tr><td>" << html_escape(source.limit) << "</td><td>"
               << (source.confirmed ? "" : "<strong>Not confirmed</strong> ")
-              << html_escape(source.conditions) << "</td><td>" << html_escape(source.page)
+              << html_escape(strip_url_schemes(source.conditions)) << "</td><td>"
+              << html_escape(strip_url_schemes(source.page))
               << "</td><td>" << html_escape(source.read_on) << "</td></tr>\n";
+        }
         o << "</tbody></table></details>\n";
     }
     if (!fp_aud.limits_not_checked.empty()) {

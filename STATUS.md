@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 249.
+- Done: 250.
 
-- Not done: 150.
+- Not done: 149.
 
 - In progress: 23.
 
-- Open: 127.
+- Open: 126.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 393 is `done 2026-12-25`. `tests/python/test_ci_python.py` checks CMake and workflow discovery for every Python test suite, requires `KR_REQUIRE_LIVE=1` on the six live KiCad suites, and runs the five previously unrun suites in `kicad-roundtrip`.
 
 **25 December 2026.** Item 394 is `done 2026-12-25`. `tools/kicad_noswig.py` now matches KiCad 10.0.9 for plated pad copper layers, unplated layer separation, custom pad `gr_arc` strokes and net-assigned `gr_curve` shapes, recorded in [bench/sweeps/2026-12-25_item394-pad-layers-curves/README.md](bench/sweeps/2026-12-25_item394-pad-layers-curves/README.md).
 
@@ -1792,7 +1794,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 392 -->
     - **392** Correct the narrow bridge check of the Gerber audit (follows 373).
     <!-- 393 -->
-    - **393** Check that CI runs each Python test file and its live KiCad cases.
     <!-- 394 -->
     <!-- 395 -->
     - **395** Do not let `--route-tidy` leave dangling tracks (follows 361).
