@@ -41,6 +41,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/zone_signature.hpp"
 #include "kr/insulation.hpp"
+#include "kr/copper_density.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/protection_audit.hpp"
@@ -665,6 +666,8 @@ struct BoardAuditOptions {
     AntipadSliverAuditOptions antipad_sliver{};
     CommutationLoopAuditOptions commutation_loops{};
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
+    DensityProfile density_profile{};
+    bool density_fills_stale = false;
     NetBoundsMap net_bounds{};
     InsulationSpec insulation{};
     PlacementIntent placement_intent{};
@@ -713,6 +716,7 @@ struct BoardAuditReport {
     CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
+    CopperDensity copper_density;
     NetBoundsReport net_bounds;
     InsulationReport insulation{};
     std::vector<DiffChannelAuditReport> diff_channels;

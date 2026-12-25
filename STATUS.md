@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 238.
+- Done: 239.
 
-- Not done: 161.
+- Not done: 160.
 
 - In progress: 20.
 
-- Open: 141.
+- Open: 140.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 269 is `done 2026-12-25`. The [density audit](docs/USER_GUIDE.md#review-copper-density-and-layer-symmetry)
+shows copper maps and opposite layer differences. Use `--density-profile` for user limits.
 
 **25 December 2026.** Item 268 adds a [panel profile](docs/USER_GUIDE.md#check-panel-clearance) to the C++ interface.
 A score line reserves its full length. Tabs reserve only the specified locations.
@@ -1549,7 +1552,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 267 -->
     <!-- 268 -->
     <!-- 269 -->
-    - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
