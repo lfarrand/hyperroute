@@ -458,6 +458,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 309: three declaration orders for KiCad, Altium, and Allegro native inputs.
   add_test(NAME python_native_declaration_order COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_declaration_order.py)
   set_tests_properties(python_native_declaration_order PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 248: compare HyperRoute surface creepage checks with KiCad 10.0.9 DRC at each limit.
+  add_test(NAME python_creepage_kicad_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_creepage_kicad_compare.py)
+  set_tests_properties(python_creepage_kicad_compare PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Anti-drift check: 100% of CLI options in src/cli.cpp appear in src/gui_options.cpp.
   add_test(NAME python_gui_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gui_options.py)
 endif()
