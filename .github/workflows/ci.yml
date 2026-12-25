@@ -401,6 +401,7 @@ jobs:
           run_bg test_connectivity_score 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_connectivity_score.py || rc=1'
           run_bg test_no_swig_harness 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_no_swig_harness.py || rc=1'
           run_bg test_board_nets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_board_nets.py || rc=1'
+          run_bg test_board_fact_geometry 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_board_fact_geometry.py || rc=1'
           run_bg test_outline_shapes 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_outline_shapes.py || rc=1'
           run_bg test_schematic_parity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_schematic_parity.py || rc=1'
           run_bg test_placement_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_placement_eval.py || rc=1'

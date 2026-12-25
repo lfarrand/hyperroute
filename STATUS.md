@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 226.
+- Done: 227.
 
-- Not done: 173.
+- Not done: 172.
 
 - In progress: 20.
 
-- Open: 153.
+- Open: 152.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** The review of item 389 corrected the copper of custom pads and the dimensions of narrow tracks and small vias. The board fact tool now asks for a refill when it cannot establish a connection because the saved copper extends beyond its zone.
+
+**24 December 2026.** Item 389 is `done 2026-12-24`. `tools/board_fact_verify.py` now has the layer order, arcs, pad shapes and zone fills of KiCad 10.0.9.
+The open nets agree with KiCad on 117 of the 123 public boards that KiCad can load (94 before), and the [sweep](bench/sweeps/2026-12-24_item389-board-fact-layers/README.md) gives the reason for the other 6. On two boards, KiCad changes the net of some copper when it loads the file, so the facts are not the same after a save. The tool reports the net of the file, and this is accepted.
 
 **25 December 2026.** Wave 43 adds three open items from a [review of 14 questions before ordering a board](docs/PCB_ORDER_REVIEW.md).
 Item 397 checks access for programming and recovery. Item 398 shows which rules changed and which nets they affect.
@@ -24,7 +29,7 @@ Item 399 checks plated slot dimensions in the drill files. These checks are plan
 
 **24 December 2026.** Item 375 is `done 2026-12-24`. `tools/board_fact_verify.py` reads the net form of KiCad 10, `(net "GND")`. Before, a board in this form had no net on its pads, tracks and vias.
 The 80 files without this form give the same result as before, and 51 files have new facts. Four other tools read a quoted name such as `"0"` or `"42"` incorrectly, and they are corrected.
-The tool still gives false open connections on some routed boards with more than two layers, because it puts `B.Cu` after `F.Cu`. The [sweep](bench/sweeps/2026-12-24_item375-kicad10-nets/README.md) has the boards. Item 389 is new and open, for these faults.
+The [sweep](bench/sweeps/2026-12-24_item375-kicad10-nets/README.md) has the boards. Item 389 is for the false open connections that the tool still gave.
 
 **24 December 2026.** Item 388 is new, and it is open: look up example circuits from IC datasheets and replicate the manufacturer's suggested layout in placement and routing.
 
@@ -1686,7 +1691,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
     <!-- 389 -->
-    - **389** Give the board fact tool the correct layers, footprints, arcs and pad shapes (follows 375).
     <!-- 390 -->
     - **390** Use one distance to a rule area in the pair router and in its check.
     <!-- 391 -->

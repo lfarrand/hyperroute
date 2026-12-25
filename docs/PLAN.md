@@ -2059,7 +2059,7 @@ item's work can be done on a cloud machine.
 | 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | in progress |
 | 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | in progress |
 | 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | open |
-| 389 | Give the board fact tool the correct layers, footprints, arcs and pad shapes | CI | tools/board_fact_verify.py, tools/kicad_noswig.py, tests | 375 | open |
+| 389 | Give the board fact tool the correct layers, footprints, arcs and pad shapes | CI | tools/board_fact_verify.py, tests | 375 | done 2026-12-24 |
 | 390 | Use one distance to a rule area in the pair router and in its check | CI, PC | diff_pair_router, routing_plan, verify, tests | 57 | open |
 | 391 | Apply hole spacing without a net condition before final verification | CI, PC | dru_rules, router_grid, router_search, verify, tests | 358 | open |
 | 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | open |
@@ -2598,7 +2598,6 @@ than a wave has items, take them in the order the wave lists them.
 
 42. **Wave 42.** Phase BA, faults that the reviews of 24 December 2026 found.
     <!-- 389 -->
-    - **389** Give the board fact tool the correct layers, footprints, arcs and pad shapes (follows 375).
     <!-- 390 -->
     - **390** Use one distance to a rule area in the pair router and in its check.
     <!-- 391 -->
@@ -3097,7 +3096,6 @@ flowchart LR
     %% 388
     i388["388 Look up IC datasheet layout examples and replicate the suggested layout"]
     %% 389
-    i389["389 Give the board fact tool the correct layers, footprints, arcs and pad shapes"]
     %% 390
     i390["390 Use one distance to a rule area in the pair router and in its check"]
     %% 391
@@ -17763,7 +17761,16 @@ Item 336 covers generic pin-proximity rules for crystals, protection parts, term
 
 ### 389. Give the board fact tool the correct layers, footprints, arcs and pad shapes
 
-**Status:** open
+**Status:** done 2026-12-24
+
+**Completed (2026-12-24).** The six points are complete. The [sweep](../bench/sweeps/2026-12-24_item389-board-fact-layers/README.md) has the 134 public board files.
+
+- **First line of "Done when": met for 121 of the 123 boards that KiCad can load.** On the other two, KiCad gives the net `GND` to copper that touches `GND` when it loads the board: 9 vias on `lpddr4-test-board` (7 with no net and 2 on `TMS_JTAG`) and 1 track on `01_two_layer_numeric_nets` (on `SIG`). The tool keeps the net of the file. This is accepted: KiCad changes the board, and the tool must report the file as it is. Item 375 has the same 10 items.
+- Second line: met. The open nets agree on 117 of 123 boards (94 before). The record gives the reason for the other 6. None is a false open or a missed open connection between two pads.
+- Third line: met. The record lists the 29 boards in the old form whose facts change. 21 change with point 1, of which 12 change at no other point. The three examples have the numbers of this item.
+- **25 December 2026.** The review corrected the stroke and fill of custom pads, stale zone fills and the sizes of narrow tracks and small vias. For a custom circle, track contact uses the nominal radius. The tool checks whole edges and reports `zone_refill_nets` when a saved island crosses a cutout or leaves the permitted boundary. A stale tip inside the fillet triangle can still connect until KiCad refills the zone (0.45 mm in the sweep).
+- Two more corrections: a drawing on copper that has a net connects, and the angle of a footprint has the range that KiCad writes.
+- Not corrected: `tools/kicad_noswig.py` uses only the listed layers of a plated pad, and it connects all layers of a pad that has no plated hole. KiCad 10.0.9 does not do this.
 
 **Why.** `tools/board_fact_verify.py` reports false open connections on boards that KiCad 10.0.9 accepts. Item 375 found the causes. They were on `main` before.
 

@@ -1,0 +1,2233 @@
+{
+ "kicad": "10.0.9",
+ "base": "0c568137",
+ "points": {
+  "1": "layer order",
+  "2": "track arcs and contact rules",
+  "3": "module footprints",
+  "4": "F&B.Cu and plated pads",
+  "5": "pad shapes",
+  "6": "zone fill",
+  "7": "copper drawings and footprint angles"
+ },
+ "boards": [
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/clearance/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/completion/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 6,
+   "open_nets_before": 6,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 6,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/congestion/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 19,
+   "open_nets_before": 19,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 19,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/crystal/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/decoupling-far/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/decoupling-qfn/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/fixed-connector/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 4,
+   "open_nets_before": 4,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 4,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/four-layer/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 6,
+   "open_nets_before": 6,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 6,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/keepout/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/ldo-caps/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/open/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/outside-board/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/overlap/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/power-width/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/separation/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 4,
+   "open_nets_before": 4,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 4,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/short/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/six-layer/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 19,
+   "open_nets_before": 19,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    19,
+    19,
+    19,
+    19,
+    19,
+    19,
+    19
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 19,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/copperhead/test/fixtures/microboards/via-span/board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 6,
+   "open_nets_before": 6,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    6,
+    6,
+    6,
+    6,
+    6,
+    6,
+    6
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 6,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/cap_chain.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 4,
+   "open_nets_before": 4,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": false,
+   "reason": "KiCad finds the items of its list by UUID, and two footprints have the same UUIDs. The list names the wrong pads. It has the same 4 connections. With new UUIDs it names DPB_P."
+  },
+  {
+   "board": "bench/corpus/krt/esp_prog.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 17,
+   "open_nets_before": 17,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 17,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/fb_t2q_fresh.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 59,
+   "open_nets_before": 59,
+   "changed_by_point": [
+    "7"
+   ],
+   "open_nets_after_each_point": [
+    59,
+    59,
+    59,
+    59,
+    59,
+    59,
+    59
+   ],
+   "changed_facts": [
+    "components"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 59,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/fb_t2q_human.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 7,
+   "changed_by_point": [
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    7,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "changed_facts": [
+    "copper_items",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/fb_t2q_pairs.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 59,
+   "open_nets_before": 59,
+   "changed_by_point": [
+    "7"
+   ],
+   "open_nets_after_each_point": [
+    59,
+    59,
+    59,
+    59,
+    59,
+    59,
+    59
+   ],
+   "changed_facts": [
+    "components"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 59,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/fb_t2q_pairs2.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 59,
+   "open_nets_before": 59,
+   "changed_by_point": [
+    "7"
+   ],
+   "open_nets_after_each_point": [
+    59,
+    59,
+    59,
+    59,
+    59,
+    59,
+    59
+   ],
+   "changed_facts": [
+    "components"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 59,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/flat_hierarchy.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 33,
+   "open_nets_before": 33,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 33,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/glasgow_revC.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 226,
+   "open_nets_before": 226,
+   "changed_by_point": [
+    "1",
+    "2",
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    226,
+    226,
+    226,
+    226,
+    226,
+    226,
+    226
+   ],
+   "changed_facts": [
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 226,
+   "kicad_list_in_parts": true,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 228,
+   "open_nets_before": 228,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    228,
+    228,
+    228,
+    228,
+    228,
+    228,
+    228
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 228,
+   "kicad_list_in_parts": true,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/lvds_converter_dualclk.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 14,
+   "open_nets_before": 14,
+   "changed_by_point": [
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 14,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/orangecrab_ext_pll.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 151,
+   "open_nets_before": 151,
+   "changed_by_point": [
+    "1",
+    "2",
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    151,
+    151,
+    151,
+    151,
+    151,
+    151,
+    151
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 151,
+   "kicad_list_in_parts": true,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/qfn_csi_underpad_diff.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 4,
+   "open_nets_before": 4,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 4,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/qfn_diffpair_escape.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 1,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/qfn_interior_pads.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/qfn_underpad_coupling.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/rp2350_fpga_eensy_prePlane.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 31,
+   "changed_by_point": [
+    "1",
+    "2",
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/sonde_u.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 26,
+   "open_nets_before": 26,
+   "changed_by_point": [
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    26,
+    26,
+    26,
+    26,
+    26,
+    26,
+    26
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 26,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/splitflap_driver.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 83,
+   "open_nets_before": 83,
+   "changed_by_point": [
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    83,
+    83,
+    83,
+    83,
+    83,
+    83,
+    83
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 83,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/tigard.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 85,
+   "open_nets_before": 85,
+   "changed_by_point": [
+    "1",
+    "2",
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    85,
+    85,
+    85,
+    85,
+    85,
+    85,
+    85
+   ],
+   "changed_facts": [
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 85,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/ulx3s.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 287,
+   "open_nets_before": 287,
+   "changed_by_point": [
+    "1",
+    "2",
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    287,
+    287,
+    287,
+    287,
+    287,
+    287,
+    287
+   ],
+   "changed_facts": [
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 287,
+   "kicad_list_in_parts": true,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/krt/watchy.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 53,
+   "open_nets_before": 53,
+   "changed_by_point": [
+    "1",
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    53,
+    53,
+    53,
+    53,
+    53,
+    53,
+    53
+   ],
+   "changed_facts": [
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 53,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/large/jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 371,
+   "changed_by_point": [
+    "1",
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    142,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/large/kintex-410t-devboard/k410t-devboard.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 489,
+   "changed_by_point": [
+    "1",
+    "2",
+    "4",
+    "5",
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    176,
+    11,
+    11,
+    11,
+    10,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "components",
+    "copper_items",
+    "copper_stack",
+    "groups",
+    "pads"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/large/lpddr4-test-board/lpddr4-test-board.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 112,
+   "changed_by_point": [
+    "1",
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    37,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": false,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/large/polarfire-som/polarfire-som.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 326,
+   "changed_by_point": [
+    "1",
+    "2",
+    "4",
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    177,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "components",
+    "copper_items",
+    "copper_stack",
+    "groups",
+    "pads"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/large/rdimm-ddr4-tester/data-center-rdimm-ddr4-tester.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 292,
+   "changed_by_point": [
+    "2",
+    "4"
+   ],
+   "open_nets_after_each_point": [
+    292,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "components",
+    "copper_items",
+    "groups",
+    "pads"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/corpus/large/rdimm-ddr5-tester/data-center-rdimm-ddr5-tester.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 4,
+   "open_nets_before": 419,
+   "changed_by_point": [
+    "1",
+    "2",
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    267,
+    9,
+    9,
+    9,
+    9,
+    4,
+    4
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 4,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/region_labels/empty.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/region_labels/mixed.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/region_labels/motor_hbridge.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 15,
+   "open_nets_before": 15,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 15,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_item16-via-pair-prep/fixtures/f1_th_only_via_pair/f1_th_only_via_pair.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_item16-via-pair-prep/fixtures/f2_th_only_pin_switch/f2_th_only_pin_switch.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_item16-via-pair-prep/fixtures/f3_signal_trunk_via_pair_4l/f3_signal_trunk_via_pair_4l.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_item16-via-pair-prep/fixtures/f4_smd_same_layer_bounce/f4_smd_same_layer_bounce.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_item16-via-pair-prep/fixtures/f5_necessary_via_pair_keep/f5_necessary_via_pair_keep.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_item16-via-pair-prep/fixtures/f6_power_daisy_chain_guard/f6_power_daisy_chain_guard.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case1a_fp_copper_poly_crossing.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case1a_fp_copper_poly_crossing.routed.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": false,
+   "reason": "A via that touches nothing. All pads of the net are connected."
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case1b_pad_enclosed_fp_copper_poly.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case1b_pad_enclosed_fp_copper_poly.routed.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case2_per_pad_local_clearance.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case2_per_pad_local_clearance.routed.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": false,
+   "reason": "A via that touches nothing. All pads of the net are connected."
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case3_fp_mask_opening_touching_pad.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_krt-drc-reproduction/fixtures/case3_fp_mask_opening_touching_pad.routed.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_per-pad-clearance-qualification/conditional-land/connected.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_per-pad-clearance-qualification/conditional-land/foreign.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_per-pad-clearance-qualification/conditional-land/stripped.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_ulx3s-drc-reduction/repros/nc_jumper_copper_short_and_clearance.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_ulx3s-drc-reduction/repros/nc_jumper_mask_bridge.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-11-23_ulx3s-drc-reduction/repros/pad_clearance_copper_and_hole.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-12-17_item101-layout-reuse/after-item96/corrected/after.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-12-17_item101-layout-reuse/after-item96/corrected/before.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-12-17_item90-native-arcs/tuned.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-12-17_item94-escape-lanes/fixture/blind.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-12-17_item94-escape-lanes/fixture/micro.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "bench/sweeps/2026-12-19_item116-pour-intrusion/cutout.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 1,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": false,
+   "reason": "The net has tracks and no pad."
+  },
+  {
+   "board": "demos/cm5_minima/CM5_MINIMA_3.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 41,
+   "changed_by_point": [
+    "1",
+    "2",
+    "4"
+   ],
+   "open_nets_after_each_point": [
+    17,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "components",
+    "copper_items",
+    "copper_stack",
+    "groups",
+    "pads"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/complex_hierarchy/complex_hierarchy.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/ecc83/ecc83-pp.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/ecc83/ecc83-pp_v2.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/interf_u/interf_u.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 366,
+   "changed_by_point": [
+    "1",
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    138,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 63,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/microwave/microwave.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/multichannel/multichannel_mixer-unrouted.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 61,
+   "open_nets_before": 61,
+   "changed_by_point": [
+    "4",
+    "5",
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    61,
+    61,
+    61,
+    61,
+    61,
+    61,
+    61
+   ],
+   "changed_facts": [
+    "groups",
+    "zones"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 61,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/multichannel/multichannel_mixer.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/openair-max/One-Air-Max.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 27,
+   "changed_by_point": [
+    "1",
+    "2",
+    "6",
+    "7"
+   ],
+   "open_nets_after_each_point": [
+    10,
+    8,
+    8,
+    8,
+    8,
+    1,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/pic_programmer/pic_programmer.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/royalblue54L_feather/RoyalBlue54L-Feather.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 31,
+   "changed_by_point": [
+    "1",
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/royalblue54L_feather/nfc_antenna/RoyalBlue54L-NFC-Antenna/RoyalBlue54L-NFC-Antenna.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/sonde xilinx/sonde xilinx.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/stickhub/StickHub.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 37,
+   "changed_by_point": [
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    37,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/tiny_tapeout/tinytapeout-demo.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/video/video.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 59,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "demos/vme-wren/vme-wren.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 620,
+   "changed_by_point": [
+    "1",
+    "2",
+    "5",
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    81,
+    16,
+    16,
+    16,
+    16,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "fuzz/kicad_pcb_corpus/01_two_layer_numeric_nets.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "3"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "authoritative_netlist",
+    "components",
+    "groups",
+    "pads"
+   ],
+   "same_facts_after_kicad_save": false,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": false,
+   "reason": "A via and a track that touch no pad of the net. The net has one pad."
+  },
+  {
+   "board": "fuzz/kicad_pcb_corpus/02_four_layer_stackup_vias_zones.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1",
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "fuzz/kicad_pcb_corpus/03_six_layer_bga_backdrill.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1",
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": false,
+   "reason": "Copper that touches no pad of the net. Each net has one pad."
+  },
+  {
+   "board": "fuzz/kicad_pcb_corpus/04_refusal_schematic.kicad_pcb",
+   "kicad10_net_form": false,
+   "error": "ValueError: input does not contain a top-level (kicad_pcb ...) form",
+   "error_before": "ValueError: input does not contain a top-level (kicad_pcb ...) form",
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/kicad_pcb_corpus/05_thermal_family.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "fuzz/kicad_pcb_corpus/06_refusal_version.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/kicad_pcb_corpus/07_cap_chain.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "fuzz/regressions/empty-pad-thermal.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/empty-pad-zone-connect.kicad_pcb",
+   "kicad10_net_form": true,
+   "error": "ValueError: pad R1-2: unknown form (net \"A\" \"GND\"). The known forms are (net 1 \"GND\"), (net 1) and (net \"GND\")",
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "3"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "authoritative_netlist",
+    "components",
+    "coord_frame",
+    "copper_items",
+    "copper_stack",
+    "groups",
+    "layer_types",
+    "pad_findings",
+    "pads",
+    "rules",
+    "zones"
+   ],
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/incomplete-arc.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/net-id-exhausted.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/nul-byte-root-token.kicad_pcb",
+   "kicad10_net_form": false,
+   "error": "ValueError: input does not contain a top-level (kicad_pcb ...) form",
+   "error_before": "ValueError: input does not contain a top-level (kicad_pcb ...) form",
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/wildcard-copper-layer.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/zone-cutout-arc-point.kicad_pcb",
+   "kicad10_net_form": false,
+   "error": "ValueError: incomplete point in a KiCad zone cutout",
+   "error_before": "ValueError: incomplete point in a KiCad zone cutout",
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/zone-cutout-arc.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "fuzz/regressions/zone-polygons.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "kicad": "cannot load the file"
+  },
+  {
+   "board": "rules/complex_hierarchy-rules.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "rules/pic_programmer-rules.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/arc-pair.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/bypass/alternate.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/bypass/blocked.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/bypass/slot.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 2,
+   "changed_by_point": [
+    "6"
+   ],
+   "open_nets_after_each_point": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/cross_format/kicad/hr_crossfmt_4l.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/large_board_regions/jetson-j2.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 3,
+   "open_nets_before": 3,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 3,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/large_board_regions/kintex-vdc.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/large_board_regions/lpddr4-j1.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/large_board_regions/polarfire-y5.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "changed_facts": [
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/native-back.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/native-front.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/native-layers.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 2,
+   "changed_by_point": [
+    "1",
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack",
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/native-stackup-vias-zones.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "1",
+    "2"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/netlist_check/open_and_short.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 1,
+   "open_nets_before": 1,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 1,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/operating-power.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/position.kicad_pcb",
+   "kicad10_net_form": false,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/protection_switch/usb_c.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 1,
+   "changed_by_point": [
+    "5"
+   ],
+   "open_nets_after_each_point": [
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "groups"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/release_package/special-features.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "changed_by_point": [
+    "1"
+   ],
+   "open_nets_after_each_point": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "changed_facts": [
+    "copper_items",
+    "copper_stack"
+   ],
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/reuse-reference.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/reuse-target.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 2,
+   "open_nets_before": 2,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 2,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/via_protection/filled_capped.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/via_protection/not_stated.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  },
+  {
+   "board": "tests/fixtures/via_protection/tented_only.kicad_pcb",
+   "kicad10_net_form": true,
+   "open_nets": 0,
+   "open_nets_before": 0,
+   "same_facts_after_kicad_save": true,
+   "kicad_open_nets": 0,
+   "agrees_with_kicad": true
+  }
+ ]
+}
