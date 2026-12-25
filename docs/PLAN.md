@@ -17762,6 +17762,34 @@ A user then looks for a fault on the board that is not there. A true violation c
 
 **Status:** in progress
 
+**Progress (25 December 2026).** KiCad 10.0.9 closes an outline gap of 10,000 nm and leaves a gap of 10,001 nm open.
+Both readers report the position of a larger gap. If the outer edge is open around a closed cutout, the readers use the board bounds and keep the cutout.
+For net settings versions 0 to 2, both project readers use the class members in file order in place of the patterns. They keep direct assignments.
+The DSN exporter without SWIG keeps the wide end of a trapezoid in place, includes the stroke of filled custom pads and gives each unnamed footprint with pads a unique name.
+The original references stay on the board. The two native audits use the same trapezoid corners as KiCad.
+
+On a custom pad with a filled circle of 3 mm and a stroke of 0.3 mm, KiCad exports a diameter of 3.3 mm.
+KiCad connects a 0.2 mm track that ends 1.59 mm from the centre. It reports an open connection at 1.60 mm.
+The exporter without SWIG uses the 3 mm diameter for contact and keeps other nets clear of the 3.3 mm disk.
+With this export the track reaches 1.50 mm from the centre. A track of a different net at 1.70 mm gives a clearance error.
+The router puts it at 2.00 mm. KiCad reports no open connection or new error in either routed test.
+For each board the native jobs give the same session with 1, 4 and 16 threads.
+With KiCad's own DSN export, the track on the same net still leaves two open connections.
+
+Both exporters give the same DSN files as `cf91062e` on all 29 benchmark boards.
+Functional routes on all 29 benchmark boards with both readers (58 runs, PC in use, no speed claims) give the same sessions, routed counts and expansion counts as `cf91062e`.
+On the 22 projects with old member lists, the width and clearance for each of the 2,639 nets agree with the KiCad export.
+On the 11 public example boards checked with KiCad 10.0.9 (PC in use, no speed claims):
+both open-outline boards drop from 286 and 30 off-board pads to 0 and warn with the gap positions (`WibblyGhost__southerly-split-keeb__southerly` routes 247 of 286 and `TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6_-_PCB` routes 27 of 30, with unrelated `starved_thermal` errors and `copper_edge_clearance` errors from the broken `Edge.Cuts`);
+`beekeeb__piantor__keyboard_pcb` and `beekeeb__piantor__keyboard_pcb_eaa4ba` drop from 21 and 14 clearance errors to 0 (7 and 8 unrelated `starved_thermal` errors remain);
+`0078_Hardware_Playground_buck_led_driver` and `0093_kitspace_nunchuk_breakout` route 15 of 15 and 21 of 21 with 0 opens and 0 new errors;
+`tzarc__keyboards__ghoul` drops from 6 short circuits, 271 clearance errors and 2 hole clearance errors to 0 (39 unrelated `starved_thermal` errors remain);
+`fxkuehl__mantis__mantis` drops from 7 short circuits, 7 mask bridges and 12 opens to 294 of 294 routed with 0 opens and 0 new errors;
+`dnlbauer__corax-keyboard__keyboard` routes 305 of 311 with 0 new errors;
+`dnlbauer__corax-keyboard__keyboard_5db1e9` routes 296 of 302 with 1 unrelated `solder_mask_bridge` between `_5` and `S25` pads;
+and `Spaceflight-Rocketry-Giessen-e-V__Telemetry__TelemetryGroundstationMB` stays at 190 of 222 with 0 short circuits or clearance errors (20 unrelated `starved_thermal` errors remain).
+The keepouts of solder mask openings and small holes stay open.
+
 **Progress (24 December 2026).** One of the seven faults is corrected: the keepouts at mask openings and small holes.
 A circle at a hole without copper now has only the part of the hole clearance that the net class does not give, and the pad record gives the exact rule. If the project ignores solder mask bridges, the export writes no keepout for a mask opening.
 With this, D3 board 0077 has 23 of 23 connections, and `beekeeb__piantor__keyboard_pcb` has 139 of 139 without SWIG. The [record](../bench/sweeps/2026-12-24_item384-permitted-keepouts/README.md) names the nine benchmark boards with a changed DSN file. No board has a new violation from this change.

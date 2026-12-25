@@ -1351,6 +1351,8 @@ _NO_RING = "(remove_unused_layers yes)"
 _TO_RING = _track(0, 0, 2.65, 0) + _track(3.35, 0, 6, 0)
 _FILL_TO_RING = _zone((-1, -1, 2.75, 1)) + _track(3, 0, 6, 0)
 _HALF_ARC = _arc(0, 0, 0.87868, 2.12132, 3, 3)
+_CIRCLE_CONTACT = _track(0, 0, 3, 0) + _pad(
+    "custom", 3, 0, "(options (anchor rect)) (primitives (gr_circle (center 0 0) (end 1.5 0) (width 0.3) (fill yes)))")
 
 
 def _layer_board(kind, layers, track_layer):
@@ -1452,6 +1454,8 @@ OPEN_CASES = [
     # Copper that only touches a pad does not connect.
     ("a via that touches a rectangle", _via(5.2, 0) + _track(0, 0, 5.2, 0), 1),
     ("a via that touches a circle", _pad("circle", 3, 10) + _via(3.8, 10), 3),
+    ("a track that reaches inside a filled circle", _CIRCLE_CONTACT + _track(4.59, 0, 6, 0), 0),
+    ("a track that touches only the circle stroke", _CIRCLE_CONTACT + _track(4.61, 0, 6, 0), 1),
     ("a via that overlaps a circle by 10 nm", _pad("circle", 3, 10) + _via(3.79999, 10), 2),
     ("a via 50 nm from the flat of an oval", _pad("oval", 3, 10) + _via(3.692863, 9.599975), 3),
     ("a via 50 nm from the flat of a round rectangle", _pad("roundrect", 3, 10, "(roundrect_rratio 0.25)") + _via(3.692863, 9.599975), 3),
@@ -1633,6 +1637,160 @@ class OpenConnectionsLive(unittest.TestCase):
         counts = kr.connection_counts(path, reader=kr.BoardReader(True))
         self.assertEqual((native["unconnected"], counts["unconnected"]), (601, 601))
         self.assertEqual((native["unconnected_source"], counts["unconnected_source"]), ("pcbnew", "geometry"))
+
+
+class ReaderFaults(unittest.TestCase):
+    @staticmethod
+    def board(pads="", edges=None):
+        if edges is None:
+            edges = '(gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts"))'
+        return ('(kicad_pcb (version 20240108) (generator pcbnew) '
+                '(layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user)) '
+                f'(net 0 "") (net 1 "SIG") {edges} {pads})')
+
+    @staticmethod
+    def part(ref, x, kind="rect", extra="", side="F", angle=0):
+        return (f'(footprint "X" (layer "{side}.Cu") (at {x} 10) '
+                f'(property "Reference" "{ref}") '
+                f'(pad "1" smd {kind} (at 0 0 {angle}) (size 2 1) '
+                f'(layers "{side}.Cu") (net 1 "SIG") {extra}))')
+
+    def test_trapezoid_corners(self):
+        # KiCad 10.0.9, local points in um with Y up. Rotation in DSN is anticlockwise.
+        for side in ("F", "B"):
+            for delta, corners in (
+                ("0 0.8", [(-600, 500), (600, 500), (1400, -500), (-1400, -500)]),
+                ("0.4 0", [(-1000, 700), (1000, 300), (1000, -300), (-1000, -700)]),
+            ):
+                for angle in range(0, 360, 90):
+                    with self.subTest(side=side, delta=delta, angle=angle):
+                        part = self.part("D1", 10, "trapezoid", f"(rect_delta {delta})", side, angle)
+                        dsn = ns.export_dsn_text(self.board(part), "board.dsn")
+                        points = " ".join(f"{x} {y}" for x, y in corners)
+                        self.assertIn(f"(polygon {side}.Cu 0 {points}", " ".join(dsn.split()))
+                        corners = [(-y, x) for x, y in corners]
+
+    def test_custom_pad_includes_filled_stroke(self):
+        for kind, points in (("rect", "(start -1.5 -1) (end 1.5 1)"),
+                             ("poly", "(pts (xy -1.5 -1) (xy 1.5 -1) (xy 1.5 1) (xy -1.5 1))"),
+                             ("circle", "(center 0 0) (end 1.5 0)")):
+            for width in (0, 0.3):
+                with self.subTest(kind=kind, width=width):
+                    extra = (f"(options (anchor rect)) (primitives (gr_{kind} {points} "
+                             f"(width {width}) (fill yes)))")
+                    text = self.board(self.part("J1", 10, "custom", extra))
+                    dsn = " ".join(ns.export_dsn_text(text, "board.dsn").split())
+                    if kind == "circle":
+                        self.assertIn("(shape (circle F.Cu 3000))", dsn)
+                        self.assertEqual("(circle F.Cu 3300 10000 -10000)" in dsn, bool(width))
+                        if width:
+                            self.assertIn('keepout "kr_graphic|copper|J1|F.Cu|net=534947"', dsn)
+                    else:
+                        self.assertIn("(polygon F.Cu 0 -1500 1000 1500 1000", dsn)
+                        self.assertEqual(dsn.count("(path F.Cu 300 "), 4 if width else 0)
+                        if width:
+                            shape = ns.parse_board(text)["pads"][0]["shape"]
+                            edge = ((8500000, 11000000), (8500000, 9000000), 150000)
+                            self.assertIn(("round", edge), shape["parts"])
+                            self.assertLessEqual(min(x for ring in shape["polys"] for x, _ in ring), 8350000)
+                            self.assertIn("(path F.Cu 300 -1500 -1000 -1500 1000)", dsn)
+
+    def test_circle_stroke_keeps_other_nets_out_without_extending_the_contact(self):
+        for width, outside in ((0.3, 0.18), (0.8, 0.32)):
+            for angle, side in ((0, "F"), (90, "B")):
+                with self.subTest(width=width, angle=angle):
+                    extra = (f"(options (anchor circle)) (primitives (gr_circle (center 2 0) "
+                             f"(end 0 0) (width {width}) (fill yes)))")
+                    pad = self.part("A", 10, "custom", extra, side, angle)
+                    pos = "12000 -10000" if not angle else "10000 -8000"
+                    dsn = ns.export_dsn_text(self.board(pad), "board.dsn")
+                    self.assertIn(f"(circle {side}.Cu {int(4000 + width * 1000)} {pos})", dsn)
+                    for reach, opens in ((0.09, 0), (0.11, 1), (outside, 1)):
+                        start = f"{14 + reach} 10" if not angle else f"10 {6 - reach}"
+                        end = "17 10" if not angle else "10 3"
+                        track = f'(segment (start {start}) (end {end}) (width 0.2) (layer "{side}.Cu") (net 1))'
+                        self.assertEqual(ns.open_connections(ns.parse_board(self.board(pad + track))), opens)
+
+    def test_empty_and_duplicate_references_keep_all_pads(self):
+        parts = "".join(self.part(ref, x) for x, ref in enumerate(("", "U", "U", "", "U@1", "REF@1"), 5))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            dsn = ns.export_dsn_text(self.board(parts), "board.dsn")
+            self.assertEqual(dsn, ns.export_dsn_text(self.board(parts), "board.dsn"))
+        for x, ref in enumerate(("REF@2", "U", "U@2", "REF@3", "U@1", "REF@1"), 5):
+            self.assertIn(f"(place {ref} {x}000 -10000", dsn)
+            self.assertIn(f"{ref}-1", dsn)
+        for ref in ("REF@2", "REF@3"):
+            self.assertIn(ref, err.getvalue())
+
+    def test_unnamed_graphic_does_not_take_a_pad_name(self):
+        logo = '(footprint "Logo" (layer "F.Cu") (at 5 5) (property "Reference" ""))'
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            dsn = ns.export_dsn_text(self.board(logo + self.part("", 10)), "board.dsn")
+        self.assertIn("(place REF@1 10000 -10000", dsn)
+        self.assertNotIn("REF@2", dsn)
+        self.assertIn("footprint 2", err.getvalue())
+
+    def test_failed_export_restores_empty_references(self):
+        board, fp, exporter = mock.Mock(), mock.Mock(), mock.Mock()
+        fp.GetReference.return_value = ""
+        logo = mock.Mock()
+        logo.GetReference.return_value = ""
+        logo.GetPadCount.return_value = 0
+        fp.GetPadCount.return_value = 1
+        board.GetFootprints.return_value = [logo, fp]
+        exporter.ExportSpecctraDSN.return_value = False
+        with mock.patch.object(kr, "partial_rule_area_keepouts", return_value=[]), \
+                mock.patch.object(kr, "pad_clearance_constants", return_value=[]), \
+                mock.patch.object(kr, "graphic_keepout_dsn_lines", return_value=[]), \
+                mock.patch.object(kr, "track_arcs_to_chords"), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "ExportSpecctraDSN failed"):
+                kr.export_dsn(exporter, board, "example.dsn")
+        logo.SetReference.assert_not_called()
+        self.assertEqual(fp.SetReference.call_args_list, [mock.call("REF@1"), mock.call("")])
+
+    def test_legacy_members_replace_patterns_but_keep_assignments(self):
+        settings = {"meta": {"version": 2}, "classes": [
+            {"name": "Default"}, {"name": "Wide", "nets": ["SIG"], "priority": 9, "track_width": 0.5},
+            {"name": "Other", "priority": 0, "track_width": 0.3}],
+            "netclass_patterns": [{"pattern": "S*", "netclass": "Other"}]}
+        pro = {"net_settings": settings}
+        self.assertEqual(ns._parse_net_classes(pro, ["SIG", "S2"])[1],
+                         {"SIG": ["Wide"], "S2": ["Default"]})
+        settings["netclass_assignments"] = {"SIG": ["Other"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            for first, names, width in (("Wide", ["Wide", "Other"], 500), ("Other", ["Other", "Wide"], 300)):
+                with self.subTest(first=first):
+                    self.assertEqual(ns._parse_net_classes(pro, ["SIG"])[1]["SIG"], names)
+                    with open(os.path.join(tmp, "b.kicad_pro"), "w", encoding="utf-8") as f:
+                        json.dump(pro, f)
+                    dsn = ns.export_dsn_text(self.board(self.part("R1", 10)), "b.dsn",
+                                             os.path.join(tmp, "b.kicad_pcb"))
+                    self.assertIn(f'(class "{",".join(names)}" SIG', dsn)
+                    self.assertIn(f"(width {width})", dsn)
+                    settings["classes"].reverse()
+        settings["meta"]["version"] = 3
+        self.assertEqual(ns._parse_net_classes(pro, ["SIG"])[1]["SIG"], ["Other"])
+
+    def test_outline_chaining_limit_and_lost_outer(self):
+        for gap in (0.01, 0.010001, 0.04):
+            edges = "".join(f'(gr_line (start {a}) (end {b}) (width 0.05) (layer "Edge.Cuts"))'
+                            for a, b in (("10 10", "40 10"), (f"{40 + gap:.6f} 10", "40 30"),
+                                         ("40 30", "10 30"), ("10 30", "10 10")))
+            edges += '(gr_rect (start 23 15) (end 25 17) (layer "Edge.Cuts"))'
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                text = self.board(self.part("R1", 15), edges)
+                dsn = ns.export_dsn_text(text, "board.dsn")
+            self.assertEqual(dsn.count("(boundary"), 1)
+            self.assertIn('(keepout "" (polygon signal', dsn)
+            if gap == 0.01:
+                self.assertEqual(err.getvalue(), "")
+                self.assertIn("10000 -10000", dsn)
+            else:
+                self.assertIn("Edge.Cuts", err.getvalue())
+                self.assertIn("(40, 10) mm", err.getvalue())
+                self.assertIn("9975 -9975", dsn)
 
 
 if __name__ == "__main__":

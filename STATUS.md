@@ -18,6 +18,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**25 December 2026.** Item 384 stays `in progress` after five more faults are corrected.
+
+- Item 384: both outline readers match KiCad 10.0.9's 10,000 nm join limit, report larger gaps with positions, and keep cutouts when the outer edge is open; both project readers read KiCad 6 net class member lists in file order; the exporter without SWIG keeps the wide end of a trapezoid pad, keeps other nets clear of the stroke of filled custom pad shapes without counting a circle stroke as contact, and gives each unnamed footprint with pads a unique DSN name while keeping the board references unchanged. Both native audits use the same trapezoid corners as KiCad.
+- All 29 benchmark boards produce the same DSN files and the same routed sessions, routed counts and expansion counts as `cf91062e` with both readers (58 runs, PC in use, no speed claims). On the 11 public example boards, the errors from these five causes drop to 0. The keepouts of solder mask openings and small holes stay open.
+
 **25 December 2026.** Item 390 uses the same copper-edge distance for a KiCad rule area
 in pair routing, ordinary routing and verification. Both pair strategies passed all five
 channel widths. The 29 default sessions are byte-identical with zero new KiCad errors.

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <locale>
+#include <set>
 #include <sstream>
 #include <string_view>
 
@@ -65,12 +66,55 @@ double half_stroke_um(const KiCadSExpr& node) {
     return 0.0;
 }
 
-// The largest closed polygon. The ends of the segments can be 50 um apart.
+// KiCad 10.0.9 closes 10,000 nm but not 10,001 nm.
+constexpr double kJoinUm = 10.0;
+
+// Cancel exact joins first. Most outlines then have no ends left to compare.
+class OutlineEnds {
+public:
+    void add(const OutlineShape& shape) {
+        if (shape.kind == OutlineShape::Kind::Open) {
+            toggle(shape.edges.front().a);
+            toggle(shape.edges.back().b);
+        } else if (shape.kind == OutlineShape::Kind::Curve) {
+            toggle(shape.control.front());
+            toggle(shape.control.back());
+        }
+    }
+
+    void warn(std::vector<std::string>& notes) const {
+        for (const auto& [x, y] : ends_) {
+            const double limit = kJoinUm * 1000;
+            auto it = ends_.lower_bound({x - limit, y - limit});
+            for (; it != ends_.end() && it->first <= x + limit; ++it) {
+                const double d = std::hypot(x - it->first, y - it->second);
+                if (d > 0 && d <= limit) break;
+            }
+            if (it == ends_.end() || it->first > x + limit) {
+                std::ostringstream message;
+                message.imbue(std::locale::classic());
+                message << "Open Edge.Cuts near (" << x / 1e6 << ", " << y / 1e6 << ") mm";
+                notes.push_back(message.str());
+                return;
+            }
+        }
+    }
+
+private:
+    void toggle(Vec2 p) {
+        const auto key = outline_key(p);
+        if (!ends_.erase(key)) ends_.insert(key);
+    }
+    std::set<std::pair<double, double>> ends_;
+};
+
+// The largest closed polygon.
 std::vector<Vec2> largest_polygon(const std::vector<EdgeSegment>& edges) {
     std::vector<Vec2> outline;
     if (edges.size() < 3) return outline;
     std::vector<bool> used(edges.size(), false);
     double best_area = -1.0;
+    Box open;
     for (std::size_t start_i = 0; start_i < edges.size(); ++start_i) {
         if (used[start_i]) continue;
         std::vector<Vec2> chain;
@@ -81,17 +125,17 @@ std::vector<Vec2> largest_polygon(const std::vector<EdgeSegment>& edges) {
         for (std::size_t step = 0; step < edges.size(); ++step) {
             std::size_t best_j = edges.size();
             bool flip = false;
-            double best_d = 50.0;
+            double best_d = kJoinUm;
             for (std::size_t j = 0; j < edges.size(); ++j) {
                 if (used[j]) continue;
                 const double da = norm(edges[j].a - cur);
-                if (da < best_d) {
+                if (da < best_d || (da == best_d && best_j == edges.size())) {
                     best_d = da;
                     best_j = j;
                     flip = false;
                 }
                 const double db = norm(edges[j].b - cur);
-                if (db < best_d) {
+                if (db < best_d || (db == best_d && best_j == edges.size())) {
                     best_d = db;
                     best_j = j;
                     flip = true;
@@ -99,7 +143,7 @@ std::vector<Vec2> largest_polygon(const std::vector<EdgeSegment>& edges) {
             }
             // The chords of a very small corner stay near the start, so first use an edge that is nearer.
             const double end_gap = norm(cur - chain.front());
-            if (chain.size() >= 3 && end_gap <= 50.0 && (best_j == edges.size() || end_gap <= best_d)) {
+            if (chain.size() >= 3 && end_gap <= kJoinUm && (best_j == edges.size() || end_gap <= best_d)) {
                 closed = true;
                 break;
             }
@@ -116,6 +160,27 @@ std::vector<Vec2> largest_polygon(const std::vector<EdgeSegment>& edges) {
                 best_area = abs_area;
                 outline = std::move(chain);
             }
+        } else {
+            for (Vec2 p : chain) open.add(p);
+            open.add(cur);
+        }
+    }
+    // A cutout can be the only closed ring. For a broken outer edge use KiCad's
+    // export bounds, including the stroke. Keep the actual segments for clearance.
+    if (!open.empty()) {
+        Box ring;
+        for (Vec2 p : outline) ring.add(p);
+        const bool open_outer = !ring.contains({open.x0, open.y0}) || !ring.contains({open.x1, open.y1});
+        if (open_outer) {
+            Box bounds;
+            for (const auto& edge : edges) {
+                Box segment;
+                segment.add(edge.a);
+                segment.add(edge.b);
+                bounds.add(segment.inflated(edge.half_stroke_um));
+            }
+            if (bounds.x0 < bounds.x1 && bounds.y0 < bounds.y1)
+                return {{bounds.x0, bounds.y0}, {bounds.x1, bounds.y0}, {bounds.x1, bounds.y1}, {bounds.x0, bounds.y1}};
         }
     }
     return outline;
@@ -307,25 +372,32 @@ std::vector<EdgeSegment> outline_segments(const OutlineShape& shape, double half
 
 EdgeCuts read_edge_cuts(const KiCadPcb& pcb) {
     EdgeCuts out;
+    OutlineEnds ends;
     std::vector<Box> skipped;
     for_each_shape(pcb, [&](const KiCadSExpr& node, const OutlineShape& shape) {
         if (shape.kind == OutlineShape::Kind::Unsupported) skipped.push_back(shape.box);
+        ends.add(shape);
         for (const auto& s : outline_segments(shape, half_stroke_um(node))) {
             if (norm(s.b - s.a) >= 1e-6) out.segments.push_back(s);
         }
     });
     out.outline = largest_polygon(out.segments);
     out.notes = outline_notes(skipped);
+    ends.warn(out.notes);
     return out;
 }
 
 std::vector<std::string> outline_warnings(const KiCadPcb& pcb, bool reads_old_arcs) {
     std::vector<Box> skipped;
+    OutlineEnds ends;
     for_each_shape(pcb, [&](const KiCadSExpr& node, const OutlineShape& shape) {
+        if (!reads_old_arcs) ends.add(shape);
         if (shape.kind == OutlineShape::Kind::Unsupported && !(reads_old_arcs && is_old_arc(node)))
             skipped.push_back(shape.box);
     });
-    return outline_notes(skipped);
+    auto notes = outline_notes(skipped);
+    ends.warn(notes);
+    return notes;
 }
 
 std::vector<std::string> outline_notes(const std::vector<Box>& skipped) {
