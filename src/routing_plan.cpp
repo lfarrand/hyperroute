@@ -6668,6 +6668,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         has_routed = rs.has_routed;
         via_pass = rs.via_pass;
         protected_nets = rs.protected_nets;
+        for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+            selected[ni] = rs.selected_nets.count(board.nets[ni].name) ? 1 : 0;
+        }
         any_rolled_back = rs.any_rolled_back;
         any_escalated = rs.any_escalated;
         any_stopped_early = rs.any_stopped_early;
@@ -6978,6 +6981,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             snap.has_routed = has_routed;
             snap.via_pass = via_pass;
             snap.protected_nets = protected_nets;
+            for (std::size_t ni = 0; ni < selected.size() && ni < board.nets.size(); ++ni) {
+                if (selected[ni]) snap.selected_nets.insert(board.nets[ni].name);
+            }
             snap.any_rolled_back = any_rolled_back;
             snap.any_escalated = any_escalated;
             snap.any_stopped_early = any_stopped_early;

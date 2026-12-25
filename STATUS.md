@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 287.
+- Done: 288.
 
-- Not done: 127.
+- Not done: 126.
 
 - In progress: 29.
 
-- Open: 98.
+- Open: 97.
 
 - Blocked: 0.
 
@@ -1868,7 +1868,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 349 -->
     <!-- 351 -->
     <!-- 352 -->
-    - **352** Place a board where parts share a reference or have none.
     <!-- 373 -->
     <!-- 374 -->
     <!-- 377 -->

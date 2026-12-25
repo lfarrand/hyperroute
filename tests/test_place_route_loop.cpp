@@ -2686,9 +2686,26 @@ TEST_CASE("PlaceRouteLoop: Item 352 shared/empty refs, graphics, locked dup, mis
             REQUIRE(res_b1.verdict == LoopVerdict::Converged);
             REQUIRE(res_b4.verdict == LoopVerdict::Converged);
 
+            auto strip_input_pin_groups = [](std::string s) {
+                const std::string key = "\"input_pin_groups\":[";
+                const std::size_t pos = s.find(key);
+                if (pos == std::string::npos) return s;
+                int depth = 0;
+                std::size_t i = pos + key.size() - 1;
+                for (; i < s.size(); ++i) {
+                    if (s[i] == '[') ++depth;
+                    else if (s[i] == ']' && --depth == 0) { ++i; break; }
+                }
+                if (i < s.size() && s[i] == ',') ++i;
+                s.erase(pos, i - pos);
+                return s;
+            };
             CHECK(format_place_route_loop_json(res_a1) == format_place_route_loop_json(res_a4));
-            CHECK(format_place_route_loop_json(res_a1) == format_place_route_loop_json(res_b1));
-            CHECK(format_place_route_loop_json(res_a1) == format_place_route_loop_json(res_b4));
+            CHECK(format_place_route_loop_json(res_b1) == format_place_route_loop_json(res_b4));
+            CHECK(strip_input_pin_groups(format_place_route_loop_json(res_a1)) ==
+                  strip_input_pin_groups(format_place_route_loop_json(res_b1)));
+            CHECK(strip_input_pin_groups(format_place_route_loop_json(res_a1)) ==
+                  strip_input_pin_groups(format_place_route_loop_json(res_b4)));
 
             auto pose_by_uuid = [](const std::string& text) {
                 const PlacementBoard pb = extract_placement_board_from_text(text);

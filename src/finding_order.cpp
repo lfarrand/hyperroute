@@ -566,6 +566,7 @@ private:
                 if (*c.finding == InsulationFindingKind::InnerClearanceLow && pair.inner_layer_distance_mm &&
                     c.required_mm) {
                     judge(f, *pair.inner_layer_distance_mm, *c.required_mm, "mm");
+                    f.layer = pair.inner_layer_name;
                 }
                 if (!c.witness_path.empty()) {
                     f.layer = c.witness_path.front().layer;
