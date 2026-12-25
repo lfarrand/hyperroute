@@ -2496,10 +2496,18 @@ void parse_length_match_params(const JsonValue& obj, const std::string& path, Le
                         read_opt_double(gval, gkp, group.tolerance_mm, errors);
                     } else if (gk == "tolerance_ps") {
                         read_opt_double(gval, gkp, group.tolerance_ps, errors);
+                    } else if (gk == "driver") {
+                        read_string(gval, gkp, group.driver, errors);
+                    } else if (gk == "receivers") {
+                        read_string_array(gval, gkp, group.receivers, errors);
+                    } else if (gk == "max_diff_mm") {
+                        read_opt_double(gval, gkp, group.max_diff_mm, errors);
+                    } else if (gk == "max_diff_ps") {
+                        read_opt_double(gval, gkp, group.max_diff_ps, errors);
                     } else {
                         push_unknown_key(errors, gkp, gval, "length_match group parameter", gk,
                                          {"name", "net_patterns", "target_mm", "target_ps", "tolerance_mm",
-                                          "tolerance_ps"});
+                                          "tolerance_ps", "driver", "receivers", "max_diff_mm", "max_diff_ps"});
                     }
                 }
                 out.groups.push_back(std::move(group));
@@ -4297,15 +4305,24 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                     } else if (!group_names.insert(g.name).second) {
                         push_err(errors, join_path(gp, "name"), "duplicate group name '" + g.name + "'");
                     }
-                    if (g.net_patterns.empty()) {
-                        push_err(errors, join_path(gp, "net_patterns"), "group must declare at least one net pattern");
-                    } else {
+                    if (g.net_patterns.empty() && g.driver.empty()) {
+                        push_err(errors, join_path(gp, "net_patterns"),
+                                 "group must declare at least one net pattern or a driver pin");
+                    } else if (!g.net_patterns.empty()) {
                         check_non_empty_strings(g.net_patterns, join_path(gp, "net_patterns"), errors);
+                    }
+                    if (!g.receivers.empty() && g.driver.empty()) {
+                        push_err(errors, join_path(gp, "receivers"), "receivers requires driver");
+                    }
+                    if (!g.receivers.empty()) {
+                        check_non_empty_strings(g.receivers, join_path(gp, "receivers"), errors);
                     }
                     check_positive_opt(g.target_mm, join_path(gp, "target_mm"), errors);
                     check_positive_opt(g.target_ps, join_path(gp, "target_ps"), errors);
                     check_non_negative_opt(g.tolerance_mm, join_path(gp, "tolerance_mm"), errors);
                     check_non_negative_opt(g.tolerance_ps, join_path(gp, "tolerance_ps"), errors);
+                    check_non_negative_opt(g.max_diff_mm, join_path(gp, "max_diff_mm"), errors);
+                    check_non_negative_opt(g.max_diff_ps, join_path(gp, "max_diff_ps"), errors);
                 }
                 break;
             }
@@ -5750,6 +5767,13 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                     if (g.target_ps) os << ",\n            \"target_ps\": " << json_double(*g.target_ps);
                     if (g.tolerance_mm) os << ",\n            \"tolerance_mm\": " << json_double(*g.tolerance_mm);
                     if (g.tolerance_ps) os << ",\n            \"tolerance_ps\": " << json_double(*g.tolerance_ps);
+                    if (!g.driver.empty()) os << ",\n            \"driver\": " << json_escape(g.driver);
+                    if (!g.receivers.empty()) {
+                        os << ",\n            \"receivers\": ";
+                        write_string_array(os, g.receivers);
+                    }
+                    if (g.max_diff_mm) os << ",\n            \"max_diff_mm\": " << json_double(*g.max_diff_mm);
+                    if (g.max_diff_ps) os << ",\n            \"max_diff_ps\": " << json_double(*g.max_diff_ps);
                     os << "\n          }" << (k + 1 < p.groups.size() ? ",\n" : "\n");
                 }
                 os << (p.groups.empty() ? "]\n" : "        ]\n");
@@ -5893,6 +5917,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     for (const DiffPairRuleSpec& r : dp.pair_rules) diff_pair_names.push_back(r.name);
     std::vector<std::string> length_group_strs;
     for (const PlanLengthMatchGroupSpec& g : lp.groups) {
+        if (!g.driver.empty() || !g.receivers.empty() || g.max_diff_mm || g.max_diff_ps)
+            throw std::invalid_argument("the plugin plan cannot represent driver-to-receiver length groups");
         if (!g.net_patterns.empty()) length_group_strs.push_back(g.net_patterns.front());
     }
     const FabTier tier = plan.fab_tier.value_or(FabTier::None);

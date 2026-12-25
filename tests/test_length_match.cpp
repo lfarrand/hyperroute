@@ -1221,3 +1221,846 @@ TEST_CASE("Length matching uses the cutouts of a keepout", "[length_match][zone_
     CHECK_FALSE(match_board_lengths(with_keepout(outer), nullptr, opts).all_matched);
     CHECK(match_board_lengths(with_keepout(outer + cutout), nullptr, opts).all_matched);
 }
+
+namespace {
+
+// Independent copper-graph walker (plan item 366).
+// Parses copper segments, vias, pads, and 2-pad series passives directly from `pcb`,
+// without sharing the matcher's graph code, and computes driver-to-receiver length
+// and Item 312 propagation delay along the unique path.
+struct IndependentWalkResult {
+    bool reachable = false;
+    bool has_loop = false;
+    double length_um = 0.0;
+    double copper_um = 0.0;
+    double via_barrel_um = 0.0;
+    double delay_ps = 0.0;
+    std::vector<std::string> series_refs;
+};
+
+IndependentWalkResult independent_walk_driver_to_receiver(
+    const KiCadPcb& pcb, std::string_view driver_pin, std::string_view receiver_pin,
+    bool trace_series = true, bool include_via_barrel = true) {
+    IndependentWalkResult out;
+    const auto copper_layers = pcb.copper_layer_names();
+    std::map<std::string, int> lmap;
+    for (int i = 0; i < static_cast<int>(copper_layers.size()); ++i) {
+        lmap[copper_layers[static_cast<std::size_t>(i)]] = i;
+    }
+
+    // Build Item 312 physical stackup gaps independently.
+    struct WalkGap {
+        double h_um = 0.0;
+        double er = 0.0;
+        double barrel_um = 0.0;
+    };
+    std::vector<WalkGap> gaps;
+    std::vector<double> cu_t;
+    if (pcb.stackup.has_stackup && copper_layers.size() >= 2 &&
+        pcb.stackup.copper_layers.size() == copper_layers.size()) {
+        bool ok = true;
+        cu_t.resize(copper_layers.size(), 0.0);
+        for (std::size_t i = 0; i < copper_layers.size(); ++i) {
+            const auto& cu = pcb.stackup.copper_layers[i];
+            if (cu.canonical_name != copper_layers[i] || !cu.thickness_um || *cu.thickness_um <= 0.0) {
+                ok = false;
+                break;
+            }
+            cu_t[i] = *cu.thickness_um;
+            if (i == 0) continue;
+            WalkGap g;
+            for (const auto* ply : pcb.stackup.dielectrics_between(copper_layers[i - 1], copper_layers[i])) {
+                if (!ply->thickness_um || *ply->thickness_um <= 0.0 || !ply->epsilon_r || *ply->epsilon_r < 1.0) {
+                    ok = false;
+                    break;
+                }
+                g.h_um += *ply->thickness_um;
+                g.er += (*ply->thickness_um) * (*ply->epsilon_r);
+            }
+            if (!ok || g.h_um <= 0.0) {
+                ok = false;
+                break;
+            }
+            g.er /= g.h_um;
+            g.barrel_um = g.h_um + 0.5 * (cu_t[i - 1] + cu_t[i]);
+            gaps.push_back(g);
+        }
+        if (!ok) gaps.clear();
+    }
+
+    auto track_rate_ps_per_um = [&](int layer, double width_um) -> double {
+        const int nl = static_cast<int>(copper_layers.size());
+        const bool outer = (layer <= 0 || layer >= nl - 1);
+        if (gaps.empty()) return estimated_fr4_ps_per_mm(outer) / 1000.0;
+        if (outer) {
+            const auto& g = (layer == 0) ? gaps.front() : gaps.back();
+            return microstrip_ps_per_mm(width_um, g.h_um, cu_t[static_cast<std::size_t>(layer)], g.er) / 1000.0;
+        }
+        const auto& a = gaps[static_cast<std::size_t>(layer - 1)];
+        const auto& b = gaps[static_cast<std::size_t>(layer)];
+        return dielectric_ps_per_mm((a.h_um * a.er + b.h_um * b.er) / (a.h_um + b.h_um)) / 1000.0;
+    };
+
+    auto via_gap_len_delay = [&](int lower_layer) -> std::pair<double, double> {
+        const int nl = static_cast<int>(copper_layers.size());
+        if (nl < 2) return {0.0, 0.0};
+        if (gaps.empty()) {
+            const double len = estimated_board_thickness_um() / static_cast<double>(nl - 1);
+            return {len, (len / 1000.0) * estimated_fr4_ps_per_mm(false)};
+        }
+        const auto& g = gaps[static_cast<std::size_t>(lower_layer)];
+        return {g.barrel_um, (g.barrel_um / 1000.0) * dielectric_ps_per_mm(g.er)};
+    };
+
+    // Collect all pads and find driver/receiver.
+    struct WPad {
+        const KiCadPad* pad = nullptr;
+        std::string id;
+        std::vector<int> layers;
+        Shape shape;
+    };
+    std::vector<WPad> pads;
+    std::size_t drv_idx = std::numeric_limits<std::size_t>::max();
+    std::size_t rx_idx = std::numeric_limits<std::size_t>::max();
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& p : fp.pads) {
+            if (p.net_name.empty()) continue;
+            WPad wp;
+            wp.pad = &p;
+            wp.id = fp.reference + "-" + p.pad_number;
+            for (const auto& ln : p.copper_layers) {
+                auto it = lmap.find(ln);
+                if (it != lmap.end()) wp.layers.push_back(it->second);
+            }
+            wp.shape = p.copper_shape_world();
+            if (wp.id == driver_pin) drv_idx = pads.size();
+            if (wp.id == receiver_pin) rx_idx = pads.size();
+            pads.push_back(std::move(wp));
+        }
+    }
+    if (drv_idx >= pads.size() || rx_idx >= pads.size()) return out;
+
+    struct WEdge {
+        std::size_t to = 0;
+        double copper_um = 0.0;
+        double via_um = 0.0;
+        double delay_ps = 0.0;
+        std::string series_ref;
+    };
+    std::vector<std::vector<WEdge>> adj(pads.size());
+
+    auto is_power = [](std::string_view n) {
+        return n.empty() || n == "GND" || n == "VCC" || n == "VDD" || n == "VSS";
+    };
+    auto is_two_pad_series = [&](const KiCadFootprint& fp) {
+        if (fp.pads.size() != 2 || fp.reference.size() < 2) return false;
+        const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(fp.reference[0])));
+        const bool ok_pfx = ((c0 == 'R' || c0 == 'C' || c0 == 'L') &&
+                             std::isdigit(static_cast<unsigned char>(fp.reference[1]))) ||
+                            (fp.reference.size() >= 3 && c0 == 'F' &&
+                             std::toupper(static_cast<unsigned char>(fp.reference[1])) == 'B' &&
+                             std::isdigit(static_cast<unsigned char>(fp.reference[2])));
+        if (!ok_pfx) return false;
+        const auto& a = fp.pads[0].net_name;
+        const auto& b = fp.pads[1].net_name;
+        return !a.empty() && !b.empty() && a != b && !is_power(a) && !is_power(b);
+    };
+
+    // Collect relevant nets via series passives starting from driver's net.
+    std::set<std::string> nets{pads[drv_idx].pad->net_name};
+    if (trace_series) {
+        bool grew = true;
+        while (grew) {
+            grew = false;
+            for (const auto& fp : pcb.footprints) {
+                if (!is_two_pad_series(fp)) continue;
+                const auto& a = fp.pads[0].net_name;
+                const auto& b = fp.pads[1].net_name;
+                if (nets.count(a) && !nets.count(b)) {
+                    nets.insert(b);
+                    grew = true;
+                } else if (nets.count(b) && !nets.count(a)) {
+                    nets.insert(a);
+                    grew = true;
+                }
+            }
+        }
+    }
+
+    // Build per-net split segment + via graph.
+    for (const auto& net : nets) {
+        std::vector<std::size_t> npads;
+        for (std::size_t i = 0; i < pads.size(); ++i) {
+            if (pads[i].pad->net_name == net) npads.push_back(i);
+        }
+        std::map<int, std::vector<Vec2>> pts;
+        const auto segs = pcb.segments_on_net(net);
+        for (const auto* s : segs) {
+            auto lit = lmap.find(s->layer);
+            if (lit == lmap.end() || s->length_um() <= 1e-3) continue;
+            pts[lit->second].push_back(s->start_um);
+            pts[lit->second].push_back(s->end_um);
+        }
+        std::map<int, std::vector<std::pair<Vec2, std::size_t>>> lnodes;
+        auto node = [&](int layer, Vec2 p) -> std::size_t {
+            for (std::size_t pi : npads) {
+                if (std::find(pads[pi].layers.begin(), pads[pi].layers.end(), layer) != pads[pi].layers.end() &&
+                    dist_point_shape(p, pads[pi].shape) <= 1.0) {
+                    return pi;
+                }
+            }
+            for (const auto& [kp, id] : lnodes[layer]) {
+                if (norm(kp - p) <= 1.0) return id;
+            }
+            const std::size_t id = adj.size();
+            adj.emplace_back();
+            lnodes[layer].emplace_back(p, id);
+            return id;
+        };
+        for (const auto* v : pcb.vias_on_net(net)) {
+            int lmin = static_cast<int>(copper_layers.size()), lmax = -1;
+            for (const auto& ln : v->span_layers) {
+                auto lit = lmap.find(ln);
+                if (lit != lmap.end()) {
+                    lmin = std::min(lmin, lit->second);
+                    lmax = std::max(lmax, lit->second);
+                }
+            }
+            if (lmax < lmin && !copper_layers.empty()) {
+                lmin = 0;
+                lmax = static_cast<int>(copper_layers.size()) - 1;
+            }
+            for (int l = lmin; l <= lmax; ++l) {
+                pts[l].push_back(v->position_um);
+                if (l > lmin) {
+                    const std::size_t a = node(l - 1, v->position_um);
+                    const std::size_t b = node(l, v->position_um);
+                    if (a != b) {
+                        const auto [vl, vp] = via_gap_len_delay(l - 1);
+                        adj[a].push_back({b, 0.0, vl, vp, {}});
+                        adj[b].push_back({a, 0.0, vl, vp, {}});
+                    }
+                }
+            }
+        }
+        // Pad projections and crossings.
+        for (std::size_t i = 0; i < segs.size(); ++i) {
+            const auto* s = segs[i];
+            auto lit = lmap.find(s->layer);
+            if (lit == lmap.end()) continue;
+            const Vec2 d = s->end_um - s->start_um;
+            const double d2 = dot(d, d);
+            if (d2 <= 1e-6) continue;
+            for (std::size_t pi : npads) {
+                if (std::find(pads[pi].layers.begin(), pads[pi].layers.end(), lit->second) == pads[pi].layers.end()) continue;
+                const double t = std::clamp(dot(pads[pi].pad->position_um - s->start_um, d) / d2, 0.0, 1.0);
+                const Vec2 foot = s->start_um + d * t;
+                if (dist_point_shape(foot, pads[pi].shape) <= 1.0) pts[lit->second].push_back(foot);
+            }
+            for (std::size_t j = 0; j < i; ++j) {
+                const auto* r = segs[j];
+                if (r->layer != s->layer) continue;
+                const Vec2 e = r->end_um - r->start_um;
+                const double det = cross(d, e);
+                if (std::abs(det) <= 1e-9) continue;
+                const double t = cross(r->start_um - s->start_um, e) / det;
+                const double u = cross(r->start_um - s->start_um, d) / det;
+                if (t > 1e-6 && t < 1.0 - 1e-6 && u > 1e-6 && u < 1.0 - 1e-6) {
+                    pts[lit->second].push_back(s->start_um + d * t);
+                }
+            }
+        }
+        std::map<int, std::vector<Vec2>> unique_pts;
+        for (auto& [l, vec] : pts) {
+            for (const Vec2& p : vec) {
+                bool dup = false;
+                for (const Vec2& k : unique_pts[l]) {
+                    if (norm(p - k) <= 1.0) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) unique_pts[l].push_back(p);
+            }
+        }
+        std::map<std::tuple<int, std::size_t, std::size_t>, double> ivs;
+        for (const auto* s : segs) {
+            auto lit = lmap.find(s->layer);
+            if (lit == lmap.end() || s->length_um() <= 1e-3) continue;
+            const auto& uvec = unique_pts[lit->second];
+            const Vec2 dir = (s->end_um - s->start_um) * (1.0 / s->length_um());
+            std::vector<std::pair<double, std::size_t>> cuts;
+            for (std::size_t k = 0; k < uvec.size(); ++k) {
+                if (dist_point_segment(uvec[k], s->start_um, s->end_um) <= 1.0) {
+                    cuts.emplace_back(dot(uvec[k] - s->start_um, dir), k);
+                }
+            }
+            std::sort(cuts.begin(), cuts.end());
+            for (std::size_t k = 1; k < cuts.size(); ++k) {
+                const auto [ia, ib] = std::minmax(cuts[k - 1].second, cuts[k].second);
+                if (ia == ib) continue;
+                auto& w = ivs[{lit->second, ia, ib}];
+                w = std::max(w, s->width_um);
+            }
+        }
+        for (const auto& [key, w] : ivs) {
+            const auto [l, ia, ib] = key;
+            const Vec2 pa = unique_pts[l][ia];
+            const Vec2 pb = unique_pts[l][ib];
+            const std::size_t na = node(l, pa);
+            const std::size_t nb = node(l, pb);
+            if (na == nb) continue;
+            const double len = norm(pb - pa);
+            const double ps = len * track_rate_ps_per_um(l, w);
+            adj[na].push_back({nb, len, 0.0, ps, {}});
+            adj[nb].push_back({na, len, 0.0, ps, {}});
+        }
+    }
+
+    // Bridge 2-pad series passives.
+    if (trace_series) {
+        for (const auto& fp : pcb.footprints) {
+            if (!is_two_pad_series(fp)) continue;
+            std::size_t a = pads.size(), b = pads.size();
+            for (std::size_t i = 0; i < pads.size(); ++i) {
+                if (pads[i].pad == &fp.pads[0]) a = i;
+                if (pads[i].pad == &fp.pads[1]) b = i;
+            }
+            if (a < pads.size() && b < pads.size() && a != b) {
+                adj[a].push_back({b, 0.0, 0.0, 0.0, fp.reference});
+                adj[b].push_back({a, 0.0, 0.0, 0.0, fp.reference});
+            }
+        }
+    }
+
+    // BFS from drv_idx.
+    constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+    std::vector<std::size_t> parent(adj.size(), kNone);
+    std::vector<WEdge> via_edge(adj.size());
+    std::vector<std::size_t> q{drv_idx};
+    parent[drv_idx] = drv_idx;
+    for (std::size_t qi = 0; qi < q.size(); ++qi) {
+        const std::size_t u = q[qi];
+        for (const auto& e : adj[u]) {
+            if (e.to == parent[u]) continue;
+            if (parent[e.to] != kNone) {
+                out.has_loop = true;
+                return out;
+            }
+            parent[e.to] = u;
+            via_edge[e.to] = e;
+            q.push_back(e.to);
+        }
+    }
+    if (parent[rx_idx] == kNone) return out;
+    out.reachable = true;
+    std::set<std::string> srefs;
+    for (std::size_t cur = rx_idx; cur != drv_idx; cur = parent[cur]) {
+        const auto& e = via_edge[cur];
+        out.copper_um += e.copper_um;
+        out.via_barrel_um += e.via_um;
+        out.delay_ps += e.delay_ps;
+        if (!e.series_ref.empty()) srefs.insert(e.series_ref);
+    }
+    out.series_refs.assign(srefs.begin(), srefs.end());
+    out.length_um = out.copper_um + (include_via_barrel ? out.via_barrel_um : 0.0);
+    return out;
+}
+
+bool has_exact_segment(const KiCadPcb& pcb, std::string_view net, std::string_view layer,
+                       double x0_mm, double y0_mm, double x1_mm, double y1_mm) {
+    const Vec2 a{x0_mm * 1000.0, y0_mm * 1000.0};
+    const Vec2 b{x1_mm * 1000.0, y1_mm * 1000.0};
+    for (const auto& s : pcb.segments) {
+        if (s.net_name != net || s.layer != layer) continue;
+        const bool fwd = norm(s.start_um - a) <= 1.0 && norm(s.end_um - b) <= 1.0;
+        const bool rev = norm(s.start_um - b) <= 1.0 && norm(s.end_um - a) <= 1.0;
+        if (fwd || rev) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("item366: two-branch net tunes only the short branch and preserves trunk and long branch",
+          "[length_match][item366]") {
+    LmBoardBuilder bb;
+    bb.x1 = 60.0;
+    bb.y1 = 45.0;
+    // U1-1 (5,15) --10mm trunk--> J(15,15) --20mm long branch--> U2-1 (35,15)  [30 mm]
+    //                                      --14mm short branch-> U3-1 (15,29)  [24 mm]
+    bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "CLK"});
+    bb.pads.push_back({"U2", "1", 35.0, 15.0, "F.Cu", "CLK"});
+    bb.pads.push_back({"U3", "1", 15.0, 29.0, "F.Cu", "CLK"});
+    bb.segs.push_back({5.0, 15.0, 15.0, 15.0, 0.20, "F.Cu", "CLK"});
+    bb.segs.push_back({15.0, 15.0, 35.0, 15.0, 0.20, "F.Cu", "CLK"});
+    bb.segs.push_back({15.0, 15.0, 15.0, 29.0, 0.20, "F.Cu", "CLK"});
+
+    const KiCadPcb pcb = read_kicad_pcb(bb.build());
+    LengthMatchOptions opts;
+    LengthMatchGroupSpec g;
+    REQUIRE(parse_length_group_spec("clk2:CLK;driver=U1-1;receivers=U2-1,U3-1;max_diff=0.25mm", g));
+    opts.groups.push_back(g);
+
+    const LengthMatchResult res = match_board_lengths(pcb, nullptr, opts);
+    REQUIRE(res.ok);
+    REQUIRE(res.all_matched);
+    REQUIRE(res.modified);
+    REQUIRE(res.groups.size() == 1);
+    const auto& gr = res.groups[0];
+    CHECK(gr.driver_pin == "U1-1");
+    CHECK(gr.target_length_um == Approx(30000.0).margin(1.0));
+    CHECK(gr.achieved_spread_um <= 250.0);
+    REQUIRE(gr.members.size() == 2);
+
+    const auto& m_long = gr.members[0];
+    const auto& m_short = gr.members[1];
+    CHECK(m_long.name == "U1-1->U2-1");
+    CHECK(m_long.kind == LengthMatchMemberKind::PinPair);
+    CHECK(m_long.status == "untouched");
+    CHECK(m_long.meander_count == 0);
+    CHECK(m_long.achieved_length_um == Approx(30000.0).margin(1.0));
+
+    CHECK(m_short.name == "U1-1->U3-1");
+    CHECK(m_short.kind == LengthMatchMemberKind::PinPair);
+    CHECK(m_short.status == "matched");
+    CHECK(m_short.meander_count >= 1);
+    CHECK(m_short.initial_length_um == Approx(24000.0).margin(1.0));
+    CHECK(m_short.achieved_length_um == Approx(30000.0).margin(250.0));
+
+    const KiCadPcb tuned = read_kicad_pcb(res.tuned_pcb_text);
+    // Shared trunk and long branch remain verbatim.
+    CHECK(has_exact_segment(tuned, "CLK", "F.Cu", 5.0, 15.0, 15.0, 15.0));
+    CHECK(has_exact_segment(tuned, "CLK", "F.Cu", 15.0, 15.0, 35.0, 15.0));
+
+    // Independent copper-graph walk confirms both lengths and zero loops.
+    const auto w_long = independent_walk_driver_to_receiver(tuned, "U1-1", "U2-1");
+    const auto w_short = independent_walk_driver_to_receiver(tuned, "U1-1", "U3-1");
+    REQUIRE(w_long.reachable);
+    REQUIRE_FALSE(w_long.has_loop);
+    REQUIRE(w_short.reachable);
+    REQUIRE_FALSE(w_short.has_loop);
+    CHECK(w_long.length_um == Approx(m_long.achieved_length_um).margin(1.0));
+    CHECK(w_short.length_um == Approx(m_short.achieved_length_um).margin(1.0));
+    CHECK(std::abs(w_long.length_um - w_short.length_um) <= 250.0);
+
+    verify_native_with_core_verifier(tuned, 200.0, {"CLK"});
+
+    // Deterministic across runs, idempotent on re-run, and preserved by cleanup.
+    const LengthMatchResult res2 = match_board_lengths(pcb, nullptr, opts);
+    CHECK(res2.tuned_pcb_text == res.tuned_pcb_text);
+    CHECK(format_length_match_report_json(res2) == format_length_match_report_json(res));
+    CHECK_THAT(format_length_match_report_json(res), ContainsSubstring("\"kind\": \"pin_pair\""));
+    CHECK_THAT(format_length_match_report_json(res), ContainsSubstring("\"achieved_spread_mm\""));
+
+    const LengthMatchResult rerun = match_board_lengths(tuned, nullptr, opts);
+    CHECK(rerun.all_matched);
+    CHECK_FALSE(rerun.modified);
+
+    const NativeCleanupResult clean = cleanup_native_length_matched(tuned);
+    CHECK(clean.preserved_tuned_segments >= 1);
+    const auto w_clean = independent_walk_driver_to_receiver(read_kicad_pcb(clean.cleaned_pcb_text), "U1-1", "U3-1");
+    CHECK(w_clean.length_um == Approx(w_short.length_um).margin(1.0));
+}
+
+TEST_CASE("item366: three-branch net with unsplit shared trunk tunes both short branches without altering others",
+          "[length_match][item366]") {
+    LmBoardBuilder bb;
+    bb.x1 = 60.0;
+    bb.y1 = 50.0;
+    // Single unsplit segment (5,15)->(29,15) from U1-1 to U2-1:
+    //   trunk (5,15)->(15,15) = 10mm (shared by U2-1, U3-1, U4-1)
+    //   branch U2-1 (15,15)->(29,15) = 14mm -> total 24mm (short!)
+    // Nested sub-trunk (15,15)->(15,20) = 5mm (shared by U3-1 and U4-1):
+    //   branch U3-1 (15,20)->(35,20) = 20mm -> total 35mm (longest!)
+    //   branch U4-1 (15,20)->(15,36) = 16mm -> total 31mm (short!)
+    bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "CLK3"});
+    bb.pads.push_back({"U2", "1", 29.0, 15.0, "F.Cu", "CLK3"});
+    bb.pads.push_back({"U3", "1", 35.0, 20.0, "F.Cu", "CLK3"});
+    bb.pads.push_back({"U4", "1", 15.0, 36.0, "F.Cu", "CLK3"});
+    bb.segs.push_back({5.0, 15.0, 29.0, 15.0, 0.20, "F.Cu", "CLK3"});
+    bb.segs.push_back({15.0, 15.0, 15.0, 20.0, 0.20, "F.Cu", "CLK3"});
+    bb.segs.push_back({15.0, 20.0, 35.0, 20.0, 0.20, "F.Cu", "CLK3"});
+    bb.segs.push_back({15.0, 20.0, 15.0, 36.0, 0.20, "F.Cu", "CLK3"});
+
+    const KiCadPcb pcb = read_kicad_pcb(bb.build());
+    LengthMatchOptions opts;
+    LengthMatchGroupSpec g;
+    // Empty receiver list auto-discovers all three receivers from driver pad U1-1.
+    REQUIRE(parse_length_group_spec("clk3:driver=U1-1;max_diff=0.25mm", g));
+    opts.groups.push_back(g);
+
+    const LengthMatchResult res = match_board_lengths(pcb, nullptr, opts);
+    REQUIRE(res.ok);
+    REQUIRE(res.all_matched);
+    REQUIRE(res.modified);
+    REQUIRE(res.groups.size() == 1);
+    const auto& gr = res.groups[0];
+    REQUIRE(gr.members.size() == 3);
+    CHECK(gr.target_length_um == Approx(35000.0).margin(1.0));
+    CHECK(gr.achieved_spread_um <= 250.0);
+
+    const KiCadPcb tuned = read_kicad_pcb(res.tuned_pcb_text);
+    // Root trunk piece (5,15)->(15,15), nested sub-trunk (15,15)->(15,20), and U3-1 branch stay straight.
+    CHECK(has_exact_segment(tuned, "CLK3", "F.Cu", 5.0, 15.0, 15.0, 15.0));
+    CHECK(has_exact_segment(tuned, "CLK3", "F.Cu", 15.0, 15.0, 15.0, 20.0));
+    CHECK(has_exact_segment(tuned, "CLK3", "F.Cu", 15.0, 20.0, 35.0, 20.0));
+
+    for (const auto& m : gr.members) {
+        const auto w = independent_walk_driver_to_receiver(tuned, m.driver_pin, m.receiver_pin);
+        REQUIRE(w.reachable);
+        REQUIRE_FALSE(w.has_loop);
+        CHECK(w.length_um == Approx(m.achieved_length_um).margin(1.0));
+        CHECK(w.length_um == Approx(35000.0).margin(250.0));
+        if (m.receiver_pin == "U3-1") {
+            CHECK(m.status == "untouched");
+            CHECK(w.length_um == Approx(35000.0).margin(0.5));
+        } else {
+            CHECK(m.status == "matched");
+            CHECK(m.meander_count >= 1);
+        }
+    }
+
+    verify_native_with_core_verifier(tuned, 200.0, {"CLK3"});
+}
+
+TEST_CASE("item366: series resistor on trunk and branch is included in driver-to-receiver matching",
+          "[length_match][item366]") {
+    LmBoardBuilder bb;
+    bb.x1 = 60.0;
+    bb.y1 = 45.0;
+    // Trunk: U1-1 (5,15) --6mm (CLK_IN)--> R1 (11,15 / 12.5,15) --6mm (CLK_T)--> J(18.5,15) [12 mm]
+    // Branch A (long):  J(18.5,15) --20mm (CLK_T)--> U2-1 (38.5,15) [total 32 mm, series {R1}]
+    // Branch B (short): J(18.5,15) --7mm (CLK_T)--> R2 (18.5,22 / 18.5,23.5) --8mm (CLK_B)--> U3-1 (26.5,23.5)
+    //                   [total 27 mm, deficit 5 mm, series {R1, R2}]
+    // Decoupling cap C1 from CLK_B to GND must be ignored.
+    bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "CLK_IN"});
+    bb.pads.push_back({"R1", "1", 11.0, 15.0, "F.Cu", "CLK_IN"});
+    bb.pads.push_back({"R1", "2", 12.5, 15.0, "F.Cu", "CLK_T"});
+    bb.pads.push_back({"U2", "1", 38.5, 15.0, "F.Cu", "CLK_T"});
+    bb.pads.push_back({"R2", "1", 18.5, 22.0, "F.Cu", "CLK_T"});
+    bb.pads.push_back({"R2", "2", 18.5, 23.5, "F.Cu", "CLK_B"});
+    bb.pads.push_back({"U3", "1", 26.5, 23.5, "F.Cu", "CLK_B"});
+    bb.pads.push_back({"C1", "1", 26.5, 25.5, "F.Cu", "CLK_B"});
+    bb.pads.push_back({"C1", "2", 26.5, 27.5, "F.Cu", "GND"});
+
+    bb.segs.push_back({5.0, 15.0, 11.0, 15.0, 0.20, "F.Cu", "CLK_IN"});
+    bb.segs.push_back({12.5, 15.0, 18.5, 15.0, 0.20, "F.Cu", "CLK_T"});
+    bb.segs.push_back({18.5, 15.0, 38.5, 15.0, 0.20, "F.Cu", "CLK_T"});
+    bb.segs.push_back({18.5, 15.0, 18.5, 22.0, 0.20, "F.Cu", "CLK_T"});
+    bb.segs.push_back({18.5, 23.5, 26.5, 23.5, 0.20, "F.Cu", "CLK_B"});
+    bb.segs.push_back({26.5, 23.5, 26.5, 25.5, 0.20, "F.Cu", "CLK_B"});
+
+    const KiCadPcb pcb = read_kicad_pcb(bb.build());
+    LengthMatchOptions opts;
+    LengthMatchGroupSpec g;
+    REQUIRE(parse_length_group_spec("ser_tree:CLK_IN;driver=U1-1;receivers=U2-1,U3-1;max_diff=0.25mm", g));
+    opts.groups.push_back(g);
+
+    const LengthMatchResult res = match_board_lengths(pcb, nullptr, opts);
+    REQUIRE(res.ok);
+    REQUIRE(res.all_matched);
+    REQUIRE(res.modified);
+    REQUIRE(res.groups.size() == 1);
+    const auto& gr = res.groups[0];
+    REQUIRE(gr.members.size() == 2);
+    CHECK(gr.achieved_spread_um <= 250.0);
+
+    const auto& ma = gr.members[0];
+    const auto& mb = gr.members[1];
+    CHECK(ma.receiver_pin == "U2-1");
+    CHECK(ma.status == "untouched");
+    CHECK(ma.chain.series_components == std::vector<std::string>{"R1"});
+    CHECK(ma.achieved_length_um == Approx(32000.0).margin(1.0));
+
+    CHECK(mb.receiver_pin == "U3-1");
+    CHECK(mb.status == "matched");
+    CHECK(mb.initial_length_um == Approx(27000.0).margin(1.0));
+    CHECK(mb.achieved_length_um == Approx(32000.0).margin(250.0));
+    CHECK(mb.chain.series_components == std::vector<std::string>{"R1", "R2"});
+
+    const KiCadPcb tuned = read_kicad_pcb(res.tuned_pcb_text);
+    // Trunk and branch A remain unchanged.
+    CHECK(has_exact_segment(tuned, "CLK_IN", "F.Cu", 5.0, 15.0, 11.0, 15.0));
+    CHECK(has_exact_segment(tuned, "CLK_T", "F.Cu", 12.5, 15.0, 18.5, 15.0));
+    CHECK(has_exact_segment(tuned, "CLK_T", "F.Cu", 18.5, 15.0, 38.5, 15.0));
+
+    const auto wa = independent_walk_driver_to_receiver(tuned, "U1-1", "U2-1");
+    const auto wb = independent_walk_driver_to_receiver(tuned, "U1-1", "U3-1");
+    REQUIRE(wa.reachable);
+    REQUIRE(wb.reachable);
+    CHECK(wa.length_um == Approx(ma.achieved_length_um).margin(1.0));
+    CHECK(wb.length_um == Approx(mb.achieved_length_um).margin(1.0));
+    CHECK(wa.series_refs == std::vector<std::string>{"R1"});
+    CHECK(wb.series_refs == std::vector<std::string>{"R1", "R2"});
+    CHECK(std::abs(wa.length_um - wb.length_um) <= 250.0);
+
+    verify_native_with_core_verifier(tuned, 200.0, {"CLK_IN", "CLK_T", "CLK_B"});
+}
+
+TEST_CASE("item366: time-limit tuning uses item 312 physical stackup model and fallback warning",
+          "[length_match][item366]") {
+    LmBoardBuilder bb;
+    bb.x1 = 60.0;
+    bb.y1 = 45.0;
+    // Trunk on F.Cu (10 mm, w=0.20 mm).
+    // Branch 1 on In1.Cu (20 mm stripline, w=0.20 mm) via through-hole via F.Cu..B.Cu at (15,15).
+    //   Only the F.Cu -> In1.Cu gap (235 um) is traversed; unused In1.Cu..B.Cu stub adds 0 ps!
+    // Branch 2 on F.Cu (20 mm microstrip, w=0.10 mm — narrow width for distinct microstrip er_eff).
+    // Both branches have ~30 mm physical length, but Branch 1 (stripline + via) is slower in ps!
+    bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "CLK_T"});
+    bb.pads.push_back({"U2", "1", 35.0, 15.0, "In1.Cu", "CLK_T"});
+    bb.pads.push_back({"U3", "1", 15.0, 35.0, "F.Cu", "CLK_T"});
+    bb.segs.push_back({5.0, 15.0, 15.0, 15.0, 0.20, "F.Cu", "CLK_T"});
+    bb.vias.push_back({15.0, 15.0, 0.45, 0.20, "F.Cu", "B.Cu", "CLK_T"});
+    bb.segs.push_back({15.0, 15.0, 35.0, 15.0, 0.20, "In1.Cu", "CLK_T"});
+    bb.segs.push_back({15.0, 15.0, 15.0, 35.0, 0.10, "F.Cu", "CLK_T"});
+
+    const KiCadPcb pcb = read_kicad_pcb(bb.build());
+    LengthMatchOptions opts;
+    LengthMatchGroupSpec g;
+    REQUIRE(parse_length_group_spec("clk_ps:CLK_T;driver=U1-1;receivers=U2-1,U3-1;max_diff=1.5ps", g));
+    opts.groups.push_back(g);
+
+    const LengthMatchResult res = match_board_lengths(pcb, nullptr, opts);
+    REQUIRE(res.ok);
+    REQUIRE(res.all_matched);
+    REQUIRE(res.modified);
+    REQUIRE(res.groups.size() == 1);
+    const auto& gr = res.groups[0];
+    CHECK(gr.mode == LengthMatchMode::Time);
+    CHECK(gr.achieved_spread_ps <= 1.5);
+    REQUIRE(gr.members.size() == 2);
+
+    const auto& m_strip = gr.members[0];
+    const auto& m_micro = gr.members[1];
+    CHECK(m_strip.receiver_pin == "U2-1");
+    CHECK(m_strip.status == "untouched");
+    CHECK(m_strip.chain.via_count == 1);
+    CHECK(m_strip.chain.via_barrel_length_um == Approx(235.0).margin(1.0));
+
+    CHECK(m_micro.receiver_pin == "U3-1");
+    CHECK(m_micro.status == "matched");
+    CHECK(m_micro.meander_count >= 1);
+    // Microstrip branch must become physically longer than stripline branch to match delay in ps.
+    CHECK(m_micro.achieved_length_um > m_strip.achieved_length_um + 1000.0);
+    CHECK(std::abs(m_micro.achieved_delay_ps - m_strip.achieved_delay_ps) <= 1.5);
+
+    const KiCadPcb tuned = read_kicad_pcb(res.tuned_pcb_text);
+    const auto w_strip = independent_walk_driver_to_receiver(tuned, "U1-1", "U2-1");
+    const auto w_micro = independent_walk_driver_to_receiver(tuned, "U1-1", "U3-1");
+    REQUIRE(w_strip.reachable);
+    REQUIRE(w_micro.reachable);
+    CHECK(w_strip.length_um == Approx(m_strip.achieved_length_um).margin(1.0));
+    CHECK(w_micro.length_um == Approx(m_micro.achieved_length_um).margin(1.0));
+    CHECK(w_strip.delay_ps == Approx(m_strip.achieved_delay_ps).margin(0.05));
+    CHECK(w_micro.delay_ps == Approx(m_micro.achieved_delay_ps).margin(0.05));
+    CHECK(std::abs(w_strip.delay_ps - w_micro.delay_ps) <= 1.5);
+
+    verify_native_with_core_verifier(tuned, 200.0, {"CLK_T"});
+
+    // Missing stackup falls back to Item 312 FR4 rates with a single warning.
+    LmBoardBuilder bb_ns = bb;
+    bb_ns.include_stackup = false;
+    const KiCadPcb pcb_ns = read_kicad_pcb(bb_ns.build());
+    const LengthMatchResult res_ns = match_board_lengths(pcb_ns, nullptr, opts);
+    REQUIRE(res_ns.ok);
+    REQUIRE(res_ns.all_matched);
+    bool has_fallback_warn = false;
+    for (const auto& w : res_ns.warnings) {
+        if (w.find("Missing, incomplete or mismatched stackup") != std::string::npos) has_fallback_warn = true;
+    }
+    CHECK(has_fallback_warn);
+    const KiCadPcb tuned_ns = read_kicad_pcb(res_ns.tuned_pcb_text);
+    const auto w_ns_strip = independent_walk_driver_to_receiver(tuned_ns, "U1-1", "U2-1");
+    const auto w_ns_micro = independent_walk_driver_to_receiver(tuned_ns, "U1-1", "U3-1");
+    CHECK(w_ns_strip.delay_ps == Approx(res_ns.groups[0].members[0].achieved_delay_ps).margin(0.05));
+    CHECK(w_ns_micro.delay_ps == Approx(res_ns.groups[0].members[1].achieved_delay_ps).margin(0.05));
+    CHECK(std::abs(w_ns_strip.delay_ps - w_ns_micro.delay_ps) <= 1.5);
+}
+
+TEST_CASE("item366: impossible group, zero-stub branch, copper loop, disconnected receiver, and parsers",
+          "[length_match][item366]") {
+    // 1. Short exclusive branch boxed by keepouts cannot reach 25 mm deficit -> clean shortfall.
+    {
+        LmBoardBuilder bb;
+        bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "CLK_IMP"});
+        bb.pads.push_back({"U2", "1", 40.0, 15.0, "F.Cu", "CLK_IMP"});
+        bb.pads.push_back({"U3", "1", 15.0, 21.0, "F.Cu", "CLK_IMP"});
+        bb.segs.push_back({5.0, 15.0, 15.0, 15.0, 0.20, "F.Cu", "CLK_IMP"});
+        bb.segs.push_back({15.0, 15.0, 40.0, 15.0, 0.20, "F.Cu", "CLK_IMP"});  // 35 mm total
+        bb.segs.push_back({15.0, 15.0, 15.0, 21.0, 0.20, "F.Cu", "CLK_IMP"});  // 16 mm total (needs +19 mm!)
+        bb.keepouts.push_back({10.0, 16.0, 14.2, 22.0, "F.Cu"});
+        bb.keepouts.push_back({15.8, 16.0, 20.0, 22.0, "F.Cu"});
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        LengthMatchOptions opts;
+        LengthMatchGroupSpec g;
+        REQUIRE(parse_length_group_spec("imp:CLK_IMP;driver=U1-1;receivers=U2-1,U3-1;max_diff=0.25mm", g));
+        opts.groups.push_back(g);
+
+        const auto res = match_board_lengths(pcb, nullptr, opts);
+        REQUIRE(res.ok);
+        CHECK_FALSE(res.all_matched);
+        REQUIRE(res.groups.size() == 1);
+        CHECK_FALSE(res.groups[0].all_matched);
+        CHECK(res.groups[0].max_shortfall_um > 1000.0);
+        const auto& m_short = res.groups[0].members[1];
+        CHECK(m_short.status == "shortfall");
+        CHECK(m_short.shortfall_um > 1000.0);
+
+        const KiCadPcb tuned = read_kicad_pcb(res.tuned_pcb_text);
+        CHECK(has_exact_segment(tuned, "CLK_IMP", "F.Cu", 15.0, 15.0, 40.0, 15.0));
+        const auto w_long = independent_walk_driver_to_receiver(tuned, "U1-1", "U2-1");
+        const auto w_short = independent_walk_driver_to_receiver(tuned, "U1-1", "U3-1");
+        CHECK(w_long.length_um == Approx(35000.0).margin(1.0));
+        CHECK(w_short.length_um == Approx(m_short.achieved_length_um).margin(1.0));
+        verify_native_with_core_verifier(tuned, 200.0, {"CLK_IMP"});
+    }
+
+    // 2. Receiver sitting directly on shared trunk (no exclusive segments) -> clean shortfall, untouched board.
+    {
+        LmBoardBuilder bb;
+        bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "FLY"});
+        bb.pads.push_back({"U2", "1", 15.0, 15.0, "F.Cu", "FLY"});
+        bb.pads.push_back({"U3", "1", 30.0, 15.0, "F.Cu", "FLY"});
+        bb.segs.push_back({5.0, 15.0, 30.0, 15.0, 0.20, "F.Cu", "FLY"});
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        LengthMatchOptions opts;
+        LengthMatchGroupSpec g;
+        REQUIRE(parse_length_group_spec("fly:FLY;driver=U1-1;receivers=U2-1,U3-1;max_diff=0.25mm", g));
+        opts.groups.push_back(g);
+
+        const auto res = match_board_lengths(pcb, nullptr, opts);
+        CHECK_FALSE(res.all_matched);
+        CHECK_FALSE(res.modified);
+        REQUIRE(res.groups.size() == 1);
+        CHECK(res.groups[0].members[0].status == "shortfall");
+        CHECK_THAT(res.groups[0].members[0].notes.front(), ContainsSubstring("no exclusive branch segments"));
+    }
+
+    // 3. Copper loop -> ambiguous path refused without corrupting copper.
+    {
+        LmBoardBuilder bb;
+        bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "LOOP"});
+        bb.pads.push_back({"U2", "1", 25.0, 15.0, "F.Cu", "LOOP"});
+        bb.pads.push_back({"U3", "1", 15.0, 25.0, "F.Cu", "LOOP"});
+        bb.segs.push_back({5.0, 15.0, 25.0, 15.0, 0.20, "F.Cu", "LOOP"});
+        bb.segs.push_back({15.0, 15.0, 15.0, 25.0, 0.20, "F.Cu", "LOOP"});
+        bb.segs.push_back({15.0, 25.0, 25.0, 25.0, 0.20, "F.Cu", "LOOP"});
+        bb.segs.push_back({25.0, 25.0, 25.0, 15.0, 0.20, "F.Cu", "LOOP"});
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        LengthMatchOptions opts;
+        LengthMatchGroupSpec g;
+        REQUIRE(parse_length_group_spec("lp:LOOP;driver=U1-1;receivers=U2-1,U3-1;max_diff=0.25mm", g));
+        opts.groups.push_back(g);
+
+        const auto res = match_board_lengths(pcb, nullptr, opts);
+        CHECK_FALSE(res.all_matched);
+        CHECK_FALSE(res.modified);
+        REQUIRE(res.groups.size() == 1);
+        CHECK_THAT(res.groups[0].members[0].notes.front(), ContainsSubstring("copper loop"));
+    }
+
+    // 4. Disconnected receiver and explicit target shorter than longest branch.
+    {
+        LmBoardBuilder bb;
+        bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "DISC"});
+        bb.pads.push_back({"U2", "1", 25.0, 15.0, "F.Cu", "DISC"});
+        bb.pads.push_back({"U3", "1", 15.0, 25.0, "F.Cu", "DISC"});
+        bb.segs.push_back({5.0, 15.0, 25.0, 15.0, 0.20, "F.Cu", "DISC"});
+
+        const KiCadPcb pcb = read_kicad_pcb(bb.build());
+        LengthMatchOptions opts;
+        LengthMatchGroupSpec g;
+        REQUIRE(parse_length_group_spec("disc:DISC;driver=U1-1;receivers=U2-1,U3-1;target=10mm;max_diff=0.25mm", g));
+        opts.groups.push_back(g);
+
+        const auto res = match_board_lengths(pcb, nullptr, opts);
+        CHECK_FALSE(res.all_matched);
+        CHECK_FALSE(res.modified);
+        REQUIRE(res.groups.size() == 1);
+        CHECK(res.groups[0].members[0].status == "shortfall");
+        CHECK_THAT(res.groups[0].members[0].notes.front(), ContainsSubstring("cannot shorten"));
+        CHECK(res.groups[0].members[1].status == "unrouted");
+    }
+
+    // 5. Spec & JSON parser validation for driver, receivers, max_diff_mm, max_diff_ps.
+    {
+        LengthMatchGroupSpec g;
+        std::string err;
+        CHECK_FALSE(parse_length_group_spec("bad:CLK;receivers=U2-1,U3-1", g, &err));
+        CHECK_THAT(err, ContainsSubstring("without a driver"));
+        CHECK_FALSE(parse_length_group_spec("bad:CLK;driver=U1-1;max_diff=-1mm", g, &err));
+
+        std::vector<LengthMatchGroupSpec> jg;
+        const std::string ok_json = R"({"groups": [{"name": "drv", "driver": "U1-1", "receivers": ["U2-1", "U3-1"], "max_diff_mm": 0.4, "max_diff_ps": 3.0}]})";
+        REQUIRE(parse_length_groups_json(ok_json, jg, &err));
+        REQUIRE(jg.size() == 1);
+        CHECK(jg[0].driver_pin == "U1-1");
+        CHECK(jg[0].receiver_pins == std::vector<std::string>{"U2-1", "U3-1"});
+        CHECK(jg[0].max_diff_um == Approx(400.0));
+        CHECK(jg[0].max_diff_ps == Approx(3.0));
+
+        CHECK_FALSE(parse_length_groups_json(R"({"groups": [{"name": "bad", "receivers": ["U2-1"]}]})", jg, &err));
+    }
+
+    // 6. Diagnostics: missing driver, ambiguous driver/receiver, receiver == driver, arc + die_length/die_delay,
+    //    partial stackup fallback, and hardware calibration override.
+    {
+        LmBoardBuilder bb;
+        bb.partial_stackup = true;
+        bb.pads.push_back({"U1", "1", 5.0, 15.0, "F.Cu", "NET_D", 0.30, 0.30, 0.0, 1.0, std::nullopt});
+        bb.pads.push_back({"U1", "2", 5.0, 20.0, "F.Cu", "NET_D"});  // makes bare "U1" ambiguous on NET_D
+        bb.pads.push_back({"U2", "1", 25.0, 15.0, "F.Cu", "NET_D", 0.30, 0.30, 0.0, std::nullopt, 5.0});
+        bb.pads.push_back({"U3", "1", 15.0, 29.0, "F.Cu", "NET_D"});
+        bb.segs.push_back({5.0, 15.0, 15.0, 15.0, 0.20, "F.Cu", "NET_D"});
+        bb.segs.push_back({15.0, 15.0, 25.0, 15.0, 0.20, "F.Cu", "NET_D"});
+        bb.segs.push_back({15.0, 15.0, 15.0, 29.0, 0.20, "F.Cu", "NET_D"});
+        std::string pcb_txt = bb.build();
+        // Add a small routed arc stub on NET_D to exercise ArcChord graph pathing.
+        pcb_txt.insert(pcb_txt.rfind(')'),
+                       "\t(arc (start 5 15) (mid 5 17.5) (end 5 20) (width 0.2) (layer \"F.Cu\") (net 2))\n");
+        const KiCadPcb pcb = read_kicad_pcb(pcb_txt);
+
+        // Missing driver on board
+        LengthMatchOptions o1;
+        LengthMatchGroupSpec g1;
+        REQUIRE(parse_length_group_spec("miss_drv:driver=U9-1;max_diff=0.25mm", g1));
+        o1.groups.push_back(g1);
+        CHECK_FALSE(match_board_lengths(pcb, nullptr, o1).all_matched);
+
+        // Ambiguous bare driver ref "U1"
+        LengthMatchOptions o2;
+        LengthMatchGroupSpec g2;
+        REQUIRE(parse_length_group_spec("amb_drv:NET_D;driver=U1;receivers=U2-1,U3-1;max_diff=0.25mm", g2));
+        o2.groups.push_back(g2);
+        CHECK_FALSE(match_board_lengths(pcb, nullptr, o2).all_matched);
+
+        // Missing receiver, ambiguous receiver, and receiver == driver
+        LengthMatchOptions o3;
+        LengthMatchGroupSpec g3;
+        REQUIRE(parse_length_group_spec("bad_rx:NET_D;driver=U1-1;receivers=U9-1,U1,U1-1;max_diff=0.25mm", g3));
+        o3.groups.push_back(g3);
+        const auto r3 = match_board_lengths(pcb, nullptr, o3);
+        CHECK_FALSE(r3.all_matched);
+        REQUIRE(r3.groups.size() == 1);
+        CHECK(r3.groups[0].members.size() == 3);
+
+        // Time mode with partial stackup + explicit calibration + die_length/die_delay on U1-1/U2-1
+        LengthMatchOptions o4;
+        LengthMatchGroupSpec g4;
+        REQUIRE(parse_length_group_spec("cal_ps:NET_D;driver=U1-1;receivers=U2-1,U3-1;max_diff=2.0ps", g4));
+        o4.groups.push_back(g4);
+        PairDelayCalibration cal;
+        cal.source = "vna";
+        cal.layers = {{"F.Cu", 6.5, 0.5, "vna"}};
+        o4.calibration = cal;
+        const auto r4 = match_board_lengths(pcb, nullptr, o4);
+        REQUIRE(r4.ok);
+        CHECK(r4.all_matched);
+        CHECK(r4.groups[0].members[0].chain.die_delay_source == "mixed");
+    }
+}

@@ -49,6 +49,7 @@ const char* length_match_member_kind_name(LengthMatchMemberKind kind) {
     switch (kind) {
         case LengthMatchMemberKind::SingleEnded: return "single_ended";
         case LengthMatchMemberKind::DiffPair: return "diff_pair";
+        case LengthMatchMemberKind::PinPair: return "pin_pair";
     }
     return "single_ended";
 }
@@ -976,6 +977,7 @@ struct LiveSegObstacle {
     std::size_t top_level_index = 0;  // 0 for newly added segments
     bool active = true;
     bool newly_added = false;
+    std::size_t live_id = 0;
 };
 
 struct ViaObstacle {
@@ -1107,6 +1109,7 @@ struct MatchBoardContext {
     std::map<std::string, double> net_clr_cache;
     const KiCadDesignRules* rules = nullptr;
     bool use_kicad_defaults = true;
+    std::size_t next_live_id = 1;
 
     MatchBoardContext(const KiCadPcb& p, const KiCadDesignRules* r, bool use_defaults)
         : movable_fills(p), rules(r), use_kicad_defaults(use_defaults) {
@@ -1151,7 +1154,7 @@ struct MatchBoardContext {
             const double hw = seg.width_um * 0.5;
             Box bb = Shape::capsule(seg.start_um, seg.end_um, hw).bbox();
             segs.push_back({seg.start_um, seg.end_um, hw, bb, it->second, seg.net_name,
-                            seg.top_level_index, true, false});
+                            seg.top_level_index, true, false, next_live_id++});
         };
         for (const auto& seg : p.segments) add_obstacle(seg);
         for (const auto& arc : p.arcs) {
@@ -1221,9 +1224,23 @@ struct MatchBoardContext {
         }
     }
 
-    void add_live_segment(int layer, Vec2 a, Vec2 b, double width_um, const std::string& net_name) {
+    void deactivate_live_segment(std::size_t live_id) {
+        if (live_id == 0) return;
+        for (auto& s : segs) {
+            if (s.active && s.live_id == live_id) {
+                s.active = false;
+                break;
+            }
+        }
+    }
+
+    std::size_t add_live_segment(int layer, Vec2 a, Vec2 b, double width_um, const std::string& net_name,
+                                 bool newly_added = true, std::size_t top_level_index = 0) {
         const double hw = width_um * 0.5;
-        segs.push_back({a, b, hw, Shape::capsule(a, b, hw).bbox(), layer, net_name, 0, true, true});
+        const std::size_t id = next_live_id++;
+        segs.push_back({a, b, hw, Shape::capsule(a, b, hw).bbox(), layer, net_name,
+                        top_level_index, true, newly_added, id});
+        return id;
     }
 
     bool segment_inside_edges(Vec2 a, Vec2 b, double half_w, const NetClearanceInfo& r) const {
@@ -1240,7 +1257,7 @@ struct MatchBoardContext {
     bool segment_clear(int layer, Vec2 a, Vec2 b, double half_w, std::string_view net,
                        std::string_view mate_net, std::size_t skip_top_idx,
                        const NetClearanceInfo& r, const std::vector<Box>& extra_keepouts,
-                       bool is_unchanged_lead) const {
+                       bool is_unchanged_lead, std::size_t skip_live_id = 0) const {
         const Box sbb = Shape::capsule(a, b, 0.0).bbox();
 
         if (!is_unchanged_lead) {
@@ -1314,7 +1331,10 @@ struct MatchBoardContext {
 
         for (const auto& s : segs) {
             if (!s.active || s.layer != layer) continue;
-            if (!s.newly_added && s.top_level_index == skip_top_idx) continue;
+            if (skip_live_id != 0 ? (s.live_id == skip_live_id)
+                                  : (!s.newly_added && s.top_level_index == skip_top_idx)) {
+                continue;
+            }
             if (is_unchanged_lead && !s.newly_added) continue;
             if (s.net_name == net) continue;
             const double base_clr = (!mate_net.empty() && s.net_name == mate_net)
@@ -1334,7 +1354,8 @@ struct MatchBoardContext {
                              std::string_view net, std::size_t skip_top_idx,
                              Vec2 orig_start, Vec2 orig_end, double min_self_gap_um,
                              double clearance_um, std::size_t meander_first_seg,
-                             std::size_t meander_last_seg) const {
+                             std::size_t meander_last_seg, std::size_t skip_live_id = 0,
+                             bool avoid_same_net_loops = false) const {
         const std::size_t n_segs = (pts.size() >= 2) ? (pts.size() - 1) : 0;
         const double req_finger_center = width_um + min_self_gap_um;
 
@@ -1357,7 +1378,10 @@ struct MatchBoardContext {
         // Prevent excursion segments from shorting back onto other copper of the same net.
         for (const auto& s : segs) {
             if (!s.active || s.layer != layer || s.net_name != net) continue;
-            if (!s.newly_added && s.top_level_index == skip_top_idx) continue;
+            if (skip_live_id != 0 ? (s.live_id == skip_live_id)
+                                  : (!s.newly_added && s.top_level_index == skip_top_idx)) {
+                continue;
+            }
             const bool touches_start = pts_near(s.a, orig_start) || pts_near(s.b, orig_start);
             const bool touches_end = pts_near(s.a, orig_end) || pts_near(s.b, orig_end);
             for (std::size_t i = meander_first_seg; i < meander_last_seg && i < n_segs; ++i) {
@@ -1366,6 +1390,31 @@ struct MatchBoardContext {
                 const double gap = (touches_start || touches_end) ? 1.0 : clearance_um;
                 const double req = width_um * 0.5 + s.half_w + gap;
                 if (dist_segment_segment(pts[i], pts[i + 1], s.a, s.b) + 1e-3 < req) return false;
+            }
+        }
+
+        if (avoid_same_net_loops) {
+            for (const auto& pad : pads) {
+                if (pad.net_name != net || !int_vec_contains(pad.layers, layer)) continue;
+                const bool at_start = dist_point_shape(orig_start, pad.shape) <= 1.0;
+                const bool at_end = dist_point_shape(orig_end, pad.shape) <= 1.0;
+                for (std::size_t i = meander_first_seg; i < meander_last_seg && i < n_segs; ++i) {
+                    if (i == 0 && at_start) continue;
+                    if (i + 1 == n_segs && at_end) continue;
+                    if (segment_closer_than(pts[i], pts[i + 1], pad.shape, width_um * 0.5 + 1.0)) return false;
+                }
+            }
+            for (const auto& v : vias) {
+                if (v.net_name != net || !int_vec_contains(v.span_layers, layer)) continue;
+                const bool at_start = pts_near(v.pos, orig_start, v.copper_r + 1.0);
+                const bool at_end = pts_near(v.pos, orig_end, v.copper_r + 1.0);
+                for (std::size_t i = meander_first_seg; i < meander_last_seg && i < n_segs; ++i) {
+                    if (i == 0 && at_start) continue;
+                    if (i + 1 == n_segs && at_end) continue;
+                    if (dist_point_segment(v.pos, pts[i], pts[i + 1]) + 1e-3 < v.copper_r + width_um * 0.5 + 1.0) {
+                        return false;
+                    }
+                }
             }
         }
         return true;
@@ -1485,12 +1534,17 @@ GeneratedTrombone construct_trombone_polyline(Vec2 seg_start, Vec2 seg_end, Vec2
 struct StraightRun {
     const KiCadSegment* seg = nullptr;
     int layer_idx = -1;
+    Vec2 start_um;
+    Vec2 end_um;
     double length_um = 0.0;
     double ps_per_um = 0.0;
     Vec2 tangent;
     Vec2 preferred_normal;
     bool has_mate = false;
     std::string mate_net;
+    std::size_t live_id = 0;
+    bool avoid_same_net_loops = false;
+    double max_overshoot_um = std::numeric_limits<double>::infinity();
 };
 
 Vec2 compute_preferred_normal(const KiCadSegment& seg, const KiCadPcb& pcb, std::string_view mate_net) {
@@ -1604,25 +1658,27 @@ std::optional<std::pair<TromboneSpec, GeneratedTrombone>> try_place_delta_l_on_r
 
             for (double s_start : starts) {
                 const GeneratedTrombone gp = construct_trombone_polyline(
-                    run.seg->start_um, run.seg->end_um, run.tangent, run.preferred_normal,
+                    run.start_um, run.end_um, run.tangent, run.preferred_normal,
                     run.length_um, s_start, spec);
                 if (gp.full_pts.size() < 3) continue;
+                if (gp.added_length_um > target_dl_um + run.max_overshoot_um) continue;
 
                 bool all_clear = true;
                 for (std::size_t i = 0; i + 1 < gp.full_pts.size(); ++i) {
                     const bool is_lead = (i < gp.meander_first_seg || i >= gp.meander_last_seg);
                     if (!ctx.segment_clear(run.layer_idx, gp.full_pts[i], gp.full_pts[i + 1], half_w,
                                            run.seg->net_name, run.mate_net, run.seg->top_level_index,
-                                           clr, options.extra_keepout_boxes_um, is_lead)) {
+                                           clr, options.extra_keepout_boxes_um, is_lead, run.live_id)) {
                         all_clear = false;
                         break;
                     }
                 }
                 if (all_clear) {
                     if (!ctx.polyline_self_clear(run.layer_idx, gp.full_pts, w, run.seg->net_name,
-                                                 run.seg->top_level_index, run.seg->start_um, run.seg->end_um,
+                                                 run.seg->top_level_index, run.start_um, run.end_um,
                                                  spec.min_self_gap_um, clr.clearance_um,
-                                                 gp.meander_first_seg, gp.meander_last_seg)) {
+                                                 gp.meander_first_seg, gp.meander_last_seg,
+                                                 run.live_id, run.avoid_same_net_loops)) {
                         all_clear = false;
                     }
                 }
@@ -1866,6 +1922,8 @@ LegTuneOutcome tune_chain_deficit(const KiCadPcb& pcb, const NetChainSpec& chain
             StraightRun sr;
             sr.seg = seg;
             sr.layer_idx = lidx;
+            sr.start_um = seg->start_um;
+            sr.end_um = seg->end_um;
             sr.length_um = len;
             sr.ps_per_um = delay_model.ps_per_um(seg->layer);
             sr.tangent = (seg->end_um - seg->start_um) * (1.0 / len);
@@ -1958,6 +2016,852 @@ LegTuneOutcome tune_chain_deficit(const KiCadPcb& pcb, const NetChainSpec& chain
     return out;
 }
 
+// ---------------------------------------------------------------------------
+// Driver-to-receiver path measurement and branch-exclusive tuning (Item 366)
+// Uses the physical stackup delay model of Item 312.
+// ---------------------------------------------------------------------------
+
+struct PhysicalStackupGap {
+    double height_um = 0.0;
+    double er = 0.0;
+    double barrel_um = 0.0;
+};
+
+struct NativePinDelayModel {
+    std::vector<std::string> copper_layers;
+    std::vector<double> copper_thickness_um;
+    std::vector<PhysicalStackupGap> gaps;  // Empty -> Item 312 FR4 and 1.6 mm fallback
+    std::optional<PairDelayCalibration> calibration;
+    bool used_fallback = false;
+
+    static NativePinDelayModel build(const KiCadPcb& pcb,
+                                     const std::optional<PairDelayCalibration>& cal) {
+        NativePinDelayModel m;
+        m.copper_layers = pcb.copper_layer_names();
+        m.calibration = cal;
+        const auto& stack = pcb.stackup;
+        if (!stack.has_stackup || m.copper_layers.size() < 2 ||
+            stack.copper_layers.size() != m.copper_layers.size()) {
+            m.used_fallback = true;
+            return m;
+        }
+        std::vector<double> cu_t(m.copper_layers.size(), 0.0);
+        std::vector<PhysicalStackupGap> gs;
+        bool ok = true;
+        for (std::size_t i = 0; i < m.copper_layers.size(); ++i) {
+            const auto& c = stack.copper_layers[i];
+            if (c.canonical_name != m.copper_layers[i] || c.stackup_index < 0 ||
+                !c.thickness_um || !std::isfinite(*c.thickness_um) || *c.thickness_um <= 0.0) {
+                ok = false;
+                break;
+            }
+            cu_t[i] = *c.thickness_um;
+            if (i == 0) continue;
+            const auto& prev = stack.copper_layers[i - 1];
+            if (c.stackup_index <= prev.stackup_index) {
+                ok = false;
+                break;
+            }
+            PhysicalStackupGap gap;
+            for (const auto* ply : stack.dielectrics_between(prev.canonical_name, c.canonical_name)) {
+                if (!ply->thickness_um || !std::isfinite(*ply->thickness_um) || *ply->thickness_um <= 0.0 ||
+                    !ply->epsilon_r || !std::isfinite(*ply->epsilon_r) || *ply->epsilon_r < 1.0) {
+                    ok = false;
+                    break;
+                }
+                gap.height_um += *ply->thickness_um;
+                gap.er += (*ply->thickness_um) * (*ply->epsilon_r);
+            }
+            if (!ok || gap.height_um <= 0.0 || !std::isfinite(gap.er)) {
+                ok = false;
+                break;
+            }
+            gap.er /= gap.height_um;
+            gap.barrel_um = gap.height_um + 0.5 * (cu_t[i - 1] + cu_t[i]);
+            gs.push_back(gap);
+        }
+        if (ok && gs.size() + 1 == m.copper_layers.size()) {
+            m.copper_thickness_um = std::move(cu_t);
+            m.gaps = std::move(gs);
+            m.used_fallback = false;
+        } else {
+            m.used_fallback = true;
+        }
+        return m;
+    }
+
+    double track_ps_per_um(int layer, double width_um) const {
+        if (layer >= 0 && static_cast<std::size_t>(layer) < copper_layers.size() && calibration) {
+            for (const auto& c : calibration->layers) {
+                if (c.layer == copper_layers[static_cast<std::size_t>(layer)] && c.ps_per_mm > 0.0) {
+                    return c.ps_per_mm / 1000.0;
+                }
+            }
+        }
+        const int n_layers = static_cast<int>(copper_layers.size());
+        const bool outer = (layer <= 0 || layer >= n_layers - 1);
+        if (gaps.empty()) return estimated_fr4_ps_per_mm(outer) / 1000.0;
+        if (outer) {
+            const auto& g = (layer == 0) ? gaps.front() : gaps.back();
+            const double cu_thick = copper_thickness_um[static_cast<std::size_t>(layer)];
+            return microstrip_ps_per_mm(width_um, g.height_um, cu_thick, g.er) / 1000.0;
+        }
+        const auto& a = gaps[static_cast<std::size_t>(layer - 1)];
+        const auto& b = gaps[static_cast<std::size_t>(layer)];
+        return dielectric_ps_per_mm((a.height_um * a.er + b.height_um * b.er) / (a.height_um + b.height_um)) /
+               1000.0;
+    }
+
+    std::pair<double, double> via_gap_len_um_and_delay_ps(int lower_layer_idx) const {
+        const int n_layers = static_cast<int>(copper_layers.size());
+        if (n_layers < 2 || lower_layer_idx < 0 || lower_layer_idx + 1 >= n_layers) return {0.0, 0.0};
+        if (gaps.empty()) {
+            const double len_um = estimated_board_thickness_um() / static_cast<double>(n_layers - 1);
+            return {len_um, (len_um / 1000.0) * estimated_fr4_ps_per_mm(false)};
+        }
+        const auto& g = gaps[static_cast<std::size_t>(lower_layer_idx)];
+        return {g.barrel_um, (g.barrel_um / 1000.0) * dielectric_ps_per_mm(g.er)};
+    }
+};
+
+std::string kicad_pin_id(const KiCadPad& pad) {
+    return pad.footprint_ref + "-" + pad.pad_number;
+}
+
+enum class CopperEdgeKind {
+    Segment,
+    ArcChord,
+    Via,
+    SeriesBridge,
+};
+
+struct CopperGraphPad {
+    const KiCadPad* pad = nullptr;
+    std::string pin_id;
+    std::vector<int> layer_indices;
+    Shape shape;
+};
+
+struct CopperGraphEdge {
+    std::size_t u = 0;
+    std::size_t v = 0;
+    CopperEdgeKind kind = CopperEdgeKind::Segment;
+    double length_um = 0.0;
+    double delay_ps = 0.0;
+    std::string net_name;
+    int layer_idx = -1;
+    double width_um = 0.0;
+    Vec2 start_um;
+    Vec2 end_um;
+    const KiCadSegment* orig_seg = nullptr;
+    std::size_t orig_top_level_index = 0;
+    std::size_t piece_index = 0;
+    std::size_t live_id = 0;
+    bool tunable = false;
+    std::string series_ref;
+    Vec2 via_pos;
+};
+
+struct SegmentPieceRecord {
+    Vec2 start_um;
+    Vec2 end_um;
+    std::size_t edge_id = std::numeric_limits<std::size_t>::max();
+    std::size_t live_id = 0;
+    bool replaced = false;
+    std::vector<KiCadSegment> replacement_segments;
+};
+
+struct SegmentDecomposition {
+    const KiCadSegment* orig_seg = nullptr;
+    int layer_idx = -1;
+    std::vector<SegmentPieceRecord> pieces;
+    bool split_in_ctx = false;
+    bool any_replaced = false;
+};
+
+struct BranchCopperGraph {
+    std::vector<CopperGraphPad> pads;
+    std::vector<CopperGraphEdge> edges;
+    std::vector<std::vector<std::pair<std::size_t, std::size_t>>> adj;  // node -> [(neighbor, edge_id)]
+    std::map<std::size_t, SegmentDecomposition> seg_decomp;             // orig_top_level_index -> pieces
+
+    std::size_t add_edge(CopperGraphEdge e) {
+        const std::size_t id = edges.size();
+        const std::size_t u = e.u;
+        const std::size_t v = e.v;
+        edges.push_back(std::move(e));
+        adj[u].emplace_back(v, id);
+        adj[v].emplace_back(u, id);
+        return id;
+    }
+
+    // Resolve pin spec ("REF-PIN" or unambiguous "REF") to pad node index.
+    // Returns 0 if not found, >1 if ambiguous, 1 if unique (and sets out_node).
+    int resolve_pad(std::string_view spec, std::size_t& out_node) const {
+        int matches = 0;
+        for (std::size_t i = 0; i < pads.size(); ++i) {
+            if (pads[i].pin_id == spec || pads[i].pad->footprint_ref == spec) {
+                out_node = i;
+                ++matches;
+            }
+        }
+        return matches;
+    }
+};
+
+BranchCopperGraph build_branch_copper_graph(const KiCadPcb& pcb, const NetChainSpec& chain,
+                                            const NativePinDelayModel& pin_delay,
+                                            const std::map<std::string, int>& layer_to_idx,
+                                            bool trace_series) {
+    constexpr double kGraphTouchUm = 1.0;
+    BranchCopperGraph g;
+    const std::set<std::string> chain_net_set(chain.net_names.begin(), chain.net_names.end());
+
+    // 1. Collect all pads on chain nets in canonical order.
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (!chain_net_set.count(pad.net_name)) continue;
+            CopperGraphPad gp;
+            gp.pad = &pad;
+            gp.pin_id = kicad_pin_id(pad);
+            for (const auto& ln : pad.copper_layers) {
+                auto lit = layer_to_idx.find(ln);
+                if (lit != layer_to_idx.end()) gp.layer_indices.push_back(lit->second);
+            }
+            gp.shape = pad.copper_shape_world();
+            g.pads.push_back(std::move(gp));
+        }
+    }
+    std::sort(g.pads.begin(), g.pads.end(), [](const CopperGraphPad& a, const CopperGraphPad& b) {
+        if (a.pin_id != b.pin_id) return a.pin_id < b.pin_id;
+        if (a.pad->net_name != b.pad->net_name) return a.pad->net_name < b.pad->net_name;
+        if (std::abs(a.pad->position_um.x - b.pad->position_um.x) > 1e-3) {
+            return a.pad->position_um.x < b.pad->position_um.x;
+        }
+        return a.pad->position_um.y < b.pad->position_um.y;
+    });
+    g.adj.resize(g.pads.size());
+
+    // 2. Build per-net split copper geometry.
+    const int n_layers = static_cast<int>(pin_delay.copper_layers.size());
+    for (const auto& net_name : chain.net_names) {
+        std::vector<std::size_t> net_pad_ids;
+        for (std::size_t pi = 0; pi < g.pads.size(); ++pi) {
+            if (g.pads[pi].pad->net_name == net_name) net_pad_ids.push_back(pi);
+        }
+
+        struct RawPiece {
+            int layer_idx = -1;
+            double width_um = 0.0;
+            Vec2 a;
+            Vec2 b;
+            double length_scale = 1.0;
+            bool is_arc = false;
+            const KiCadSegment* orig_seg = nullptr;
+        };
+        std::vector<RawPiece> raw_pieces;
+        std::map<int, std::vector<Vec2>> raw_points;
+
+        for (const auto* seg : pcb.segments_on_net(net_name)) {
+            if (seg->length_um() <= 1e-3) continue;
+            auto lit = layer_to_idx.find(seg->layer);
+            if (lit == layer_to_idx.end()) continue;
+            raw_pieces.push_back({lit->second, seg->width_um, seg->start_um, seg->end_um, 1.0, false, seg});
+            raw_points[lit->second].push_back(seg->start_um);
+            raw_points[lit->second].push_back(seg->end_um);
+        }
+        for (const auto* arc : pcb.arcs_on_net(net_name)) {
+            auto lit = layer_to_idx.find(arc->layer);
+            if (lit == layer_to_idx.end()) continue;
+            const auto chords = arc->chords(false);
+            double chord_sum = 0.0;
+            for (const auto& ch : chords) chord_sum += ch.length_um();
+            const double scale = (chord_sum > 1e-6) ? (arc->length_um() / chord_sum) : 1.0;
+            for (const auto& ch : chords) {
+                if (ch.length_um() <= 1e-3) continue;
+                raw_pieces.push_back({lit->second, ch.width_um, ch.start_um, ch.end_um, scale, true, nullptr});
+                raw_points[lit->second].push_back(ch.start_um);
+                raw_points[lit->second].push_back(ch.end_um);
+            }
+        }
+
+        std::map<int, std::vector<std::pair<Vec2, std::size_t>>> net_layer_nodes;
+        auto node_for = [&](int layer, Vec2 pos) -> std::size_t {
+            for (std::size_t pi : net_pad_ids) {
+                if (int_vec_contains(g.pads[pi].layer_indices, layer) &&
+                    dist_point_shape(pos, g.pads[pi].shape) <= kGraphTouchUm) {
+                    return pi;
+                }
+            }
+            for (const auto& [pt, id] : net_layer_nodes[layer]) {
+                if (norm(pt - pos) <= kGraphTouchUm) return id;
+            }
+            const std::size_t id = g.adj.size();
+            g.adj.emplace_back();
+            net_layer_nodes[layer].emplace_back(pos, id);
+            return id;
+        };
+
+        // Vias on this net: split layer points at via center and connect adjacent spanned layers.
+        std::set<std::tuple<int, std::size_t, std::size_t>> added_via_gaps;
+        for (const auto* via : pcb.vias_on_net(net_name)) {
+            int l_min = n_layers;
+            int l_max = -1;
+            for (const auto& ln : via->span_layers) {
+                auto lit = layer_to_idx.find(ln);
+                if (lit != layer_to_idx.end()) {
+                    l_min = std::min(l_min, lit->second);
+                    l_max = std::max(l_max, lit->second);
+                }
+            }
+            if (l_max < l_min && n_layers > 0) {
+                l_min = 0;
+                l_max = n_layers - 1;
+            }
+            if (l_max < l_min) continue;
+            for (int l = l_min; l <= l_max; ++l) {
+                raw_points[l].push_back(via->position_um);
+                if (l > l_min) {
+                    const std::size_t na = node_for(l - 1, via->position_um);
+                    const std::size_t nb = node_for(l, via->position_um);
+                    if (na != nb) {
+                        const auto lo_hi = std::minmax(na, nb);
+                        if (added_via_gaps.insert({l - 1, lo_hi.first, lo_hi.second}).second) {
+                            const auto [vlen, vps] = pin_delay.via_gap_len_um_and_delay_ps(l - 1);
+                            CopperGraphEdge ve;
+                            ve.u = na;
+                            ve.v = nb;
+                            ve.kind = CopperEdgeKind::Via;
+                            ve.length_um = vlen;
+                            ve.delay_ps = vps;
+                            ve.net_name = net_name;
+                            ve.layer_idx = l - 1;
+                            ve.tunable = false;
+                            ve.via_pos = via->position_um;
+                            g.add_edge(std::move(ve));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pad contact feet and non-collinear segment crossings.
+        for (std::size_t i = 0; i < raw_pieces.size(); ++i) {
+            const auto& s = raw_pieces[i];
+            const Vec2 d = s.b - s.a;
+            const double d2 = dot(d, d);
+            if (d2 <= 1e-6) continue;
+            for (std::size_t pi : net_pad_ids) {
+                if (!int_vec_contains(g.pads[pi].layer_indices, s.layer_idx)) continue;
+                const double t = std::clamp(dot(g.pads[pi].pad->position_um - s.a, d) / d2, 0.0, 1.0);
+                const Vec2 foot = s.a + d * t;
+                if (dist_point_shape(foot, g.pads[pi].shape) <= kGraphTouchUm) {
+                    raw_points[s.layer_idx].push_back(foot);
+                }
+            }
+            for (std::size_t j = 0; j < i; ++j) {
+                const auto& r = raw_pieces[j];
+                if (r.layer_idx != s.layer_idx) continue;
+                const Vec2 e = r.b - r.a;
+                const double det = cross(d, e);
+                if (std::abs(det) <= 1e-9) continue;
+                const double t = cross(r.a - s.a, e) / det;
+                const double u = cross(r.a - s.a, d) / det;
+                if (t > 1e-6 && t < 1.0 - 1e-6 && u > 1e-6 && u < 1.0 - 1e-6) {
+                    raw_points[s.layer_idx].push_back(s.a + d * t);
+                }
+            }
+        }
+
+        // Deduplicate split points per layer deterministically.
+        std::map<int, std::vector<Vec2>> kept_pts;
+        std::map<int, std::vector<std::size_t>> pt_nodes;
+        for (auto& [layer, pts] : raw_points) {
+            std::sort(pts.begin(), pts.end(), [](Vec2 p, Vec2 q) {
+                if (std::abs(p.x - q.x) > 1e-6) return p.x < q.x;
+                return p.y < q.y;
+            });
+            auto& kept = kept_pts[layer];
+            for (const Vec2& p : pts) {
+                bool dup = false;
+                for (const Vec2& kp : kept) {
+                    if (norm(p - kp) <= kGraphTouchUm) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) kept.push_back(p);
+            }
+            auto& nids = pt_nodes[layer];
+            nids.reserve(kept.size());
+            for (const Vec2& kp : kept) nids.push_back(node_for(layer, kp));
+        }
+
+        // Split every straight piece at kept points and deduplicate collinear overlaps.
+        struct IntervalAccum {
+            double width_um = 0.0;
+            double length_scale = 1.0;
+            bool is_arc = false;
+            int overlap_count = 0;
+            const KiCadSegment* orig_seg = nullptr;
+            std::size_t piece_index = 0;
+            Vec2 start_um;
+            Vec2 end_um;
+        };
+        using IntervalKey = std::tuple<int, std::size_t, std::size_t>;
+        std::map<IntervalKey, IntervalAccum> intervals;
+        std::map<IntervalKey, std::vector<std::pair<std::size_t, std::size_t>>> key_to_decomp_pieces;
+
+        for (const auto& s : raw_pieces) {
+            const auto& pts = kept_pts[s.layer_idx];
+            const Vec2 dir = s.b - s.a;
+            const double slen = norm(dir);
+            if (slen <= 1e-3) continue;
+            const Vec2 unit = dir * (1.0 / slen);
+
+            std::vector<std::pair<double, std::size_t>> cuts;
+            for (std::size_t idx = 0; idx < pts.size(); ++idx) {
+                if (dist_point_segment(pts[idx], s.a, s.b) <= kGraphTouchUm) {
+                    cuts.emplace_back(dot(pts[idx] - s.a, unit), idx);
+                }
+            }
+            std::sort(cuts.begin(), cuts.end(), [](const auto& a, const auto& b) {
+                if (std::abs(a.first - b.first) > 1e-6) return a.first < b.first;
+                return a.second < b.second;
+            });
+
+            SegmentDecomposition* decomp = nullptr;
+            if (!s.is_arc && s.orig_seg != nullptr) {
+                auto& drec = g.seg_decomp[s.orig_seg->top_level_index];
+                drec.orig_seg = s.orig_seg;
+                drec.layer_idx = s.layer_idx;
+                decomp = &drec;
+            }
+
+            for (std::size_t ci = 1; ci < cuts.size(); ++ci) {
+                const std::size_t idx0 = cuts[ci - 1].second;
+                const std::size_t idx1 = cuts[ci].second;
+                if (idx0 == idx1) continue;
+                const Vec2 pa = pts[idx0];
+                const Vec2 pb = pts[idx1];
+                if (norm(pb - pa) <= 1e-3) continue;
+
+                const auto lo_hi = std::minmax(idx0, idx1);
+                const IntervalKey key{s.layer_idx, lo_hi.first, lo_hi.second};
+                std::size_t piece_idx = 0;
+                if (decomp) {
+                    piece_idx = decomp->pieces.size();
+                    SegmentPieceRecord prec;
+                    prec.start_um = pa;
+                    prec.end_um = pb;
+                    decomp->pieces.push_back(std::move(prec));
+                    key_to_decomp_pieces[key].emplace_back(s.orig_seg->top_level_index, piece_idx);
+                }
+
+                auto it = intervals.find(key);
+                if (it == intervals.end()) {
+                    IntervalAccum acc;
+                    acc.width_um = s.width_um;
+                    acc.length_scale = s.length_scale;
+                    acc.is_arc = s.is_arc;
+                    acc.overlap_count = 1;
+                    acc.orig_seg = s.orig_seg;
+                    acc.piece_index = piece_idx;
+                    acc.start_um = pa;
+                    acc.end_um = pb;
+                    intervals.emplace(key, acc);
+                } else {
+                    it->second.width_um = std::max(it->second.width_um, s.width_um);
+                    it->second.is_arc = it->second.is_arc || s.is_arc;
+                    ++it->second.overlap_count;
+                }
+            }
+        }
+
+        for (const auto& [key, acc] : intervals) {
+            const auto [layer, ia, ib] = key;
+            const std::size_t na = pt_nodes[layer][ia];
+            const std::size_t nb = pt_nodes[layer][ib];
+            if (na == nb) continue;
+            const double len_um = norm(kept_pts[layer][ib] - kept_pts[layer][ia]) * acc.length_scale;
+            const double d_ps = len_um * pin_delay.track_ps_per_um(layer, acc.width_um);
+
+            CopperGraphEdge ce;
+            ce.u = na;
+            ce.v = nb;
+            ce.kind = acc.is_arc ? CopperEdgeKind::ArcChord : CopperEdgeKind::Segment;
+            ce.length_um = len_um;
+            ce.delay_ps = d_ps;
+            ce.net_name = net_name;
+            ce.layer_idx = layer;
+            ce.width_um = acc.width_um;
+            ce.start_um = acc.start_um;
+            ce.end_um = acc.end_um;
+            ce.orig_seg = acc.orig_seg;
+            ce.orig_top_level_index = acc.orig_seg ? acc.orig_seg->top_level_index : 0;
+            ce.piece_index = acc.piece_index;
+            ce.tunable = (!acc.is_arc && acc.overlap_count == 1 && acc.orig_seg != nullptr);
+            const std::size_t eid = g.add_edge(std::move(ce));
+
+            auto dit = key_to_decomp_pieces.find(key);
+            if (dit != key_to_decomp_pieces.end()) {
+                for (const auto& [tidx, pidx] : dit->second) {
+                    g.seg_decomp[tidx].pieces[pidx].edge_id = eid;
+                }
+            }
+        }
+    }
+
+    // 3. Connect 2-pad series passive components across their two pads.
+    if (trace_series) {
+        std::set<std::string> added_refs;
+        for (const auto& fp : pcb.footprints) {
+            if (!is_series_passive_footprint(fp)) continue;
+            if (!chain_net_set.count(fp.pads[0].net_name) || !chain_net_set.count(fp.pads[1].net_name)) continue;
+            if (!added_refs.insert(fp.reference).second) continue;
+
+            std::size_t n0 = std::numeric_limits<std::size_t>::max();
+            std::size_t n1 = std::numeric_limits<std::size_t>::max();
+            for (std::size_t pi = 0; pi < g.pads.size(); ++pi) {
+                if (g.pads[pi].pad == &fp.pads[0]) n0 = pi;
+                if (g.pads[pi].pad == &fp.pads[1]) n1 = pi;
+            }
+            if (n0 < g.pads.size() && n1 < g.pads.size() && n0 != n1) {
+                CopperGraphEdge se;
+                se.u = n0;
+                se.v = n1;
+                se.kind = CopperEdgeKind::SeriesBridge;
+                se.length_um = 0.0;
+                se.delay_ps = 0.0;
+                se.tunable = false;
+                se.series_ref = fp.reference;
+                g.add_edge(std::move(se));
+            }
+        }
+    }
+
+    // 4. Sort adjacency lists deterministically.
+    for (auto& nbrs : g.adj) {
+        std::sort(nbrs.begin(), nbrs.end());
+    }
+    return g;
+}
+
+struct BranchPathTree {
+    bool has_loop = false;
+    std::vector<std::size_t> parent_node;
+    std::vector<std::size_t> parent_edge;
+};
+
+BranchPathTree build_driver_tree(const BranchCopperGraph& g, std::size_t driver_node) {
+    constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
+    BranchPathTree tree;
+    tree.parent_node.assign(g.adj.size(), kNone);
+    tree.parent_edge.assign(g.adj.size(), kNone);
+    if (driver_node >= g.adj.size()) return tree;
+
+    std::queue<std::size_t> q;
+    tree.parent_node[driver_node] = driver_node;
+    q.push(driver_node);
+
+    while (!q.empty()) {
+        const std::size_t u = q.front();
+        q.pop();
+        for (const auto& [v, eid] : g.adj[u]) {
+            if (eid == tree.parent_edge[u]) continue;
+            if (tree.parent_node[v] != kNone) {
+                tree.has_loop = true;
+                return tree;
+            }
+            tree.parent_node[v] = u;
+            tree.parent_edge[v] = eid;
+            q.push(v);
+        }
+    }
+    return tree;
+}
+
+SeriesChainBreakdown measure_driver_to_receiver_path(const BranchCopperGraph& g,
+                                                     std::size_t driver_node,
+                                                     std::size_t receiver_node,
+                                                     const std::vector<std::size_t>& edge_path,
+                                                     const NativePinDelayModel& pin_delay,
+                                                     const LengthMatchOptions& options,
+                                                     std::vector<std::string>& assumptions) {
+    SeriesChainBreakdown br;
+    std::set<std::string> nets_used;
+    std::set<std::string> series_used;
+    std::map<std::string, std::pair<double, double>> by_layer;
+    std::set<std::tuple<std::string, long long, long long>> seen_vias;
+
+    nets_used.insert(g.pads[driver_node].pad->net_name);
+    nets_used.insert(g.pads[receiver_node].pad->net_name);
+
+    for (std::size_t eid : edge_path) {
+        const auto& e = g.edges[eid];
+        if (!e.net_name.empty()) nets_used.insert(e.net_name);
+        if (e.kind == CopperEdgeKind::Segment || e.kind == CopperEdgeKind::ArcChord) {
+            const std::string& lname = pin_delay.copper_layers[static_cast<std::size_t>(e.layer_idx)];
+            br.copper_length_um += e.length_um;
+            br.copper_delay_ps += e.delay_ps;
+            by_layer[lname].first += e.length_um;
+            by_layer[lname].second += e.delay_ps;
+        } else if (e.kind == CopperEdgeKind::Via) {
+            br.via_barrel_length_um += e.length_um;
+            br.via_barrel_delay_ps += e.delay_ps;
+            seen_vias.emplace(e.net_name, std::llround(e.via_pos.x), std::llround(e.via_pos.y));
+        } else if (e.kind == CopperEdgeKind::SeriesBridge) {
+            if (!e.series_ref.empty()) series_used.insert(e.series_ref);
+        }
+    }
+
+    br.via_count = static_cast<int>(seen_vias.size());
+    br.net_names.assign(nets_used.begin(), nets_used.end());
+    br.series_components.assign(series_used.begin(), series_used.end());
+    for (const auto& [lname, ld] : by_layer) {
+        br.layer_contributions.push_back({lname, ld.first, ld.second});
+    }
+
+    bool used_die_delay = false;
+    bool used_die_length_est = false;
+    for (std::size_t pnode : {driver_node, receiver_node}) {
+        const KiCadPad* p = g.pads[pnode].pad;
+        const bool has_len = p->package_length_um.has_value() && *p->package_length_um > 0.0;
+        const bool has_del = p->package_delay_ps.has_value() && *p->package_delay_ps > 0.0;
+        if (!has_len && !has_del) continue;
+        if (has_len) br.die_length_um += *p->package_length_um;
+        if (has_del) {
+            br.die_delay_ps += *p->package_delay_ps;
+            used_die_delay = true;
+        } else if (has_len) {
+            int pad_layer = g.pads[pnode].layer_indices.empty() ? 0 : g.pads[pnode].layer_indices.front();
+            const double p_rate = pin_delay.track_ps_per_um(pad_layer, 200.0);
+            br.die_delay_ps += (*p->package_length_um) * p_rate;
+            used_die_length_est = true;
+            push_unique(assumptions,
+                        "pad die_length without explicit die_delay converted to delay using connected "
+                        "pad-layer propagation velocity");
+        }
+    }
+
+    if (used_die_delay && used_die_length_est) br.die_delay_source = "mixed";
+    else if (used_die_delay) br.die_delay_source = "die_delay";
+    else if (used_die_length_est) br.die_delay_source = "estimated_from_die_length";
+    else br.die_delay_source = "none";
+
+    br.total_length_um = br.copper_length_um + (options.include_via_barrel ? br.via_barrel_length_um : 0.0) +
+                         br.die_length_um;
+    br.total_delay_ps = br.copper_delay_ps + br.via_barrel_delay_ps + br.die_delay_ps;
+    return br;
+}
+
+void prepare_chain_pieces_in_ctx(BranchCopperGraph& graph, MatchBoardContext& ctx,
+                                 const std::set<std::size_t>& already_replaced) {
+    for (auto& [tidx, decomp] : graph.seg_decomp) {
+        if (already_replaced.count(tidx) || decomp.pieces.empty()) continue;
+        if (decomp.pieces.size() == 1) {
+            std::size_t existing_lid = 0;
+            for (const auto& s : ctx.segs) {
+                if (s.active && !s.newly_added && s.top_level_index == tidx) {
+                    existing_lid = s.live_id;
+                    break;
+                }
+            }
+            decomp.pieces[0].live_id = existing_lid;
+            if (decomp.pieces[0].edge_id < graph.edges.size()) {
+                graph.edges[decomp.pieces[0].edge_id].live_id = existing_lid;
+            }
+        } else if (!decomp.split_in_ctx) {
+            ctx.deactivate_segment(tidx);
+            for (auto& prec : decomp.pieces) {
+                const std::size_t lid = ctx.add_live_segment(
+                    decomp.layer_idx, prec.start_um, prec.end_um, decomp.orig_seg->width_um,
+                    decomp.orig_seg->net_name, false, tidx);
+                prec.live_id = lid;
+                if (prec.edge_id < graph.edges.size()) {
+                    graph.edges[prec.edge_id].live_id = lid;
+                }
+            }
+            decomp.split_in_ctx = true;
+        }
+    }
+}
+
+LegTuneOutcome tune_branch_exclusive_deficit(
+    BranchCopperGraph& graph, const std::vector<std::size_t>& exclusive_edges,
+    double deficit_um, double deficit_ps, LengthMatchMode mode, double tol_um, double tol_ps,
+    double max_overshoot_um, const NativePinDelayModel& pin_delay, const KiCadDesignRules* rules,
+    MatchBoardContext& ctx, const std::set<std::size_t>& already_replaced,
+    const std::set<std::string>& protected_uuids, const LengthMatchOptions& options,
+    const std::string& group_name, const std::string& member_name) {
+    LegTuneOutcome out;
+    double rem_um = std::max(0.0, deficit_um);
+    double rem_ps = std::max(0.0, deficit_ps);
+
+    auto within_tol = [&]() -> bool {
+        return (mode == LengthMatchMode::Time) ? (rem_ps <= tol_ps + 1e-6) : (rem_um <= tol_um + 1e-3);
+    };
+    if (within_tol()) return out;
+
+    struct ExclusiveRun {
+        std::size_t edge_id = 0;
+        StraightRun sr;
+    };
+    std::vector<ExclusiveRun> runs;
+
+    for (std::size_t eid : exclusive_edges) {
+        const auto& e = graph.edges[eid];
+        if (!e.tunable || e.kind != CopperEdgeKind::Segment || e.orig_seg == nullptr) continue;
+        if (already_replaced.count(e.orig_top_level_index)) continue;
+        auto dit = graph.seg_decomp.find(e.orig_top_level_index);
+        if (dit == graph.seg_decomp.end() || e.piece_index >= dit->second.pieces.size()) continue;
+        if (dit->second.pieces[e.piece_index].replaced) continue;
+        if (options.respect_protected &&
+            (e.orig_seg->locked || (!e.orig_seg->uuid.empty() && protected_uuids.count(e.orig_seg->uuid)))) {
+            continue;
+        }
+        const double len = norm(e.end_um - e.start_um);
+        if (len < 3.0 * e.width_um + 100.0) continue;
+        if (e.layer_idx < 0 || e.live_id == 0) continue;
+
+        StraightRun sr;
+        sr.seg = e.orig_seg;
+        sr.layer_idx = e.layer_idx;
+        sr.start_um = e.start_um;
+        sr.end_um = e.end_um;
+        sr.length_um = len;
+        sr.ps_per_um = pin_delay.track_ps_per_um(e.layer_idx, e.width_um);
+        sr.tangent = (e.end_um - e.start_um) * (1.0 / len);
+        sr.preferred_normal = Vec2{-sr.tangent.y, sr.tangent.x};
+        sr.has_mate = false;
+        sr.live_id = e.live_id;
+        sr.avoid_same_net_loops = true;
+        sr.max_overshoot_um = max_overshoot_um;
+        runs.push_back({eid, sr});
+    }
+
+    std::stable_sort(runs.begin(), runs.end(), [&](const ExclusiveRun& a, const ExclusiveRun& b) {
+        if (std::abs(a.sr.length_um - b.sr.length_um) > 1.0) return a.sr.length_um > b.sr.length_um;
+        if (a.sr.layer_idx != b.sr.layer_idx) return a.sr.layer_idx < b.sr.layer_idx;
+        if (a.sr.seg->net_name != b.sr.seg->net_name) return a.sr.seg->net_name < b.sr.seg->net_name;
+        if (a.sr.seg->top_level_index != b.sr.seg->top_level_index) {
+            return a.sr.seg->top_level_index < b.sr.seg->top_level_index;
+        }
+        return graph.edges[a.edge_id].piece_index < graph.edges[b.edge_id].piece_index;
+    });
+
+    for (const auto& erun : runs) {
+        if (within_tol()) break;
+        const StraightRun& run = erun.sr;
+        const double local_target_um = (mode == LengthMatchMode::Time)
+                                           ? (rem_ps / std::max(1e-9, run.ps_per_um))
+                                           : rem_um;
+        if (local_target_um <= 5.0) break;
+
+        const NetClearanceInfo clr = resolve_clearance_for_net(
+            rules, run.seg->net_name, options.static_margin_um, options.routed_margin_um,
+            options.use_kicad_default_floors);
+
+        auto placed = find_best_trombone_on_run(run, local_target_um, clr, ctx, options);
+        if (!placed) continue;
+
+        const auto& [spec, gp] = *placed;
+        if (gp.added_length_um < 5.0) continue;
+
+        for (auto& fill : ctx.movable_fills.entered(run.seg->layer, gp.full_pts, run.seg->width_um * 0.5,
+                                                    run.seg->net_name, clr.clearance_um)) {
+            out.entered_fills.insert(std::move(fill));
+        }
+
+        const auto& edge = graph.edges[erun.edge_id];
+        auto& decomp = graph.seg_decomp[edge.orig_top_level_index];
+        auto& prec = decomp.pieces[edge.piece_index];
+
+        ctx.deactivate_live_segment(run.live_id);
+        prec.replaced = true;
+        decomp.any_replaced = true;
+
+        MeanderRunRecord rec;
+        rec.net_name = run.seg->net_name;
+        rec.layer = run.seg->layer;
+        rec.replaced_segment_top_level_index = run.seg->top_level_index;
+        rec.bump_count = spec.bumps;
+        rec.amplitude_um = spec.amplitude_um;
+        rec.added_length_um = gp.added_length_um;
+        rec.added_delay_ps = gp.added_length_um * run.ps_per_um;
+
+        for (std::size_t i = 0; i + 1 < gp.full_pts.size(); ++i) {
+            KiCadSegment nseg;
+            nseg.start_um = gp.full_pts[i];
+            nseg.end_um = gp.full_pts[i + 1];
+            nseg.width_um = run.seg->width_um;
+            nseg.layer = run.seg->layer;
+            nseg.net_name = run.seg->net_name;
+            nseg.net_id = run.seg->net_id;
+            const bool is_meander_seg = (i >= gp.meander_first_seg && i < gp.meander_last_seg);
+            nseg.locked = is_meander_seg && options.lock_tuned_segments;
+
+            std::ostringstream seed;
+            seed << "lm366|" << group_name << "|" << member_name << "|" << nseg.net_name << "|" << nseg.layer
+                 << "|" << run.seg->top_level_index << "|" << edge.piece_index << "|" << i << "|"
+                 << format_clean_num(nseg.start_um.x, 2) << "," << format_clean_num(nseg.start_um.y, 2) << "|"
+                 << format_clean_num(nseg.end_um.x, 2) << "," << format_clean_num(nseg.end_um.y, 2);
+            nseg.uuid = deterministic_uuid(seed.str());
+            if (is_meander_seg) {
+                rec.locked_segment_uuids.push_back(nseg.uuid);
+                out.locked_uuids.push_back(nseg.uuid);
+            }
+            ctx.add_live_segment(run.layer_idx, nseg.start_um, nseg.end_um, nseg.width_um, nseg.net_name);
+            ctx.movable_fills.add_copper(nseg.layer, nseg.start_um, nseg.end_um, nseg.width_um * 0.5,
+                                         nseg.net_name, clr.clearance_um);
+            prec.replacement_segments.push_back(std::move(nseg));
+            ++rec.emitted_segment_count;
+        }
+
+        out.added_length_um += rec.added_length_um;
+        out.added_delay_ps += rec.added_delay_ps;
+        rem_um = std::max(0.0, rem_um - rec.added_length_um);
+        rem_ps = std::max(0.0, rem_ps - rec.added_delay_ps);
+        out.runs.push_back(std::move(rec));
+    }
+
+    return out;
+}
+
+void commit_chain_piece_edits(const BranchCopperGraph& graph, KiCadEditSet& edits,
+                              std::set<std::size_t>& replaced_top_indices,
+                              const std::string& group_name) {
+    for (const auto& [tidx, decomp] : graph.seg_decomp) {
+        if (!decomp.any_replaced) continue;
+        replaced_top_indices.insert(tidx);
+        edits.remove_top_level_indices.push_back(tidx);
+        for (std::size_t pi = 0; pi < decomp.pieces.size(); ++pi) {
+            const auto& prec = decomp.pieces[pi];
+            if (prec.replaced) {
+                for (const auto& nseg : prec.replacement_segments) {
+                    edits.add_segments.push_back(nseg);
+                }
+            } else {
+                KiCadSegment kept;
+                kept.start_um = prec.start_um;
+                kept.end_um = prec.end_um;
+                kept.width_um = decomp.orig_seg->width_um;
+                kept.layer = decomp.orig_seg->layer;
+                kept.net_name = decomp.orig_seg->net_name;
+                kept.net_id = decomp.orig_seg->net_id;
+                kept.locked = decomp.orig_seg->locked;
+                std::ostringstream seed;
+                seed << "lm366_keep|" << group_name << "|" << kept.net_name << "|" << kept.layer << "|"
+                     << tidx << "|" << pi << "|" << format_clean_num(kept.start_um.x, 2) << ","
+                     << format_clean_num(kept.start_um.y, 2) << "|"
+                     << format_clean_num(kept.end_um.x, 2) << "," << format_clean_num(kept.end_um.y, 2);
+                kept.uuid = deterministic_uuid(seed.str());
+                edits.add_segments.push_back(std::move(kept));
+            }
+        }
+    }
+}
+
 }  // namespace
 
 double dielectric_ps_per_mm(double er) {
@@ -2030,9 +2934,15 @@ bool parse_length_group_spec(std::string_view spec, LengthMatchGroupSpec& out, s
         }
     };
 
-    split_commas(clauses[0], out.net_patterns);
+    std::size_t opt_start = 1;
+    if (clauses[0].find('=') != std::string::npos || to_lower_ascii(clauses[0]) == "no-series" ||
+        to_lower_ascii(clauses[0]) == "no-pairs") {
+        opt_start = 0;
+    } else {
+        split_commas(clauses[0], out.net_patterns);
+    }
 
-    for (std::size_t i = 1; i < clauses.size(); ++i) {
+    for (std::size_t i = opt_start; i < clauses.size(); ++i) {
         const std::string& cl = clauses[i];
         const std::string cl_low = to_lower_ascii(cl);
         if (cl_low == "no-series") {
@@ -2059,6 +2969,15 @@ bool parse_length_group_spec(std::string_view spec, LengthMatchGroupSpec& out, s
             }
             if (is_t) out.tolerance_ps = ps;
             else out.tolerance_um = um;
+        } else if (key == "max_diff" || key == "max-diff") {
+            double um = 0.0, ps = 0.0;
+            bool is_t = false;
+            if (!parse_length_or_time_value(val, um, ps, is_t)) {
+                if (error) *error = "invalid max_diff value '" + val + "'";
+                return false;
+            }
+            if (is_t) out.max_diff_ps = ps;
+            else out.max_diff_um = um;
         } else if (key == "target") {
             double um = 0.0, ps = 0.0;
             bool is_t = false;
@@ -2070,14 +2989,22 @@ bool parse_length_group_spec(std::string_view spec, LengthMatchGroupSpec& out, s
             else out.target_length_um = um;
         } else if (key == "pair" || key == "pairs") {
             split_commas(val, out.diff_pair_names);
+        } else if (key == "driver") {
+            out.driver_pin = val;
+        } else if (key == "receivers" || key == "rx") {
+            split_commas(val, out.receiver_pins);
         } else {
             if (error) *error = "unknown length group option '" + key + "'";
             return false;
         }
     }
 
-    if (out.net_patterns.empty() && out.diff_pair_names.empty()) {
-        if (error) *error = "length group '" + out.name + "' must specify at least one net pattern or pair";
+    if (!out.receiver_pins.empty() && out.driver_pin.empty()) {
+        if (error) *error = "length group '" + out.name + "' specifies receivers without a driver";
+        return false;
+    }
+    if (out.net_patterns.empty() && out.diff_pair_names.empty() && out.driver_pin.empty()) {
+        if (error) *error = "length group '" + out.name + "' must specify at least one net pattern, pair, or driver";
         return false;
     }
     return true;
@@ -2140,13 +3067,31 @@ bool parse_length_groups_json(std::string_view json_text, std::vector<LengthMatc
         if (const auto* t = g.get("tolerance_ps"); t && t->kind == JsonValue::Kind::Number && t->nval >= 0.0) {
             sp.tolerance_ps = t->nval;
         }
+        if (const auto* t = g.get("max_diff_mm"); t && t->kind == JsonValue::Kind::Number && t->nval >= 0.0) {
+            sp.max_diff_um = t->nval * 1000.0;
+        }
+        if (const auto* t = g.get("max_diff_ps"); t && t->kind == JsonValue::Kind::Number && t->nval >= 0.0) {
+            sp.max_diff_ps = t->nval;
+        }
+        if (const auto* d = g.get("driver"); d && d->kind == JsonValue::Kind::String && !d->sval.empty()) {
+            sp.driver_pin = d->sval;
+        }
+        if (const auto* rx = g.get("receivers"); rx && rx->kind == JsonValue::Kind::Array) {
+            for (const auto& item : rx->arr) {
+                if (item.kind == JsonValue::Kind::String && !item.sval.empty()) sp.receiver_pins.push_back(item.sval);
+            }
+        }
         if (const auto* s = g.get("trace_series_components"); s && s->kind == JsonValue::Kind::Bool) {
             sp.trace_series_components = s->bval;
         }
         if (const auto* ip = g.get("include_diff_pairs"); ip && ip->kind == JsonValue::Kind::Bool) {
             sp.include_diff_pairs = ip->bval;
         }
-        if (!sp.net_patterns.empty() || !sp.diff_pair_names.empty()) {
+        if (!sp.receiver_pins.empty() && sp.driver_pin.empty()) {
+            if (error) *error = "group '" + sp.name + "' specifies receivers without a driver";
+            return false;
+        }
+        if (!sp.net_patterns.empty() || !sp.diff_pair_names.empty() || !sp.driver_pin.empty()) {
             out.push_back(std::move(sp));
         }
     }
@@ -2560,15 +3505,475 @@ LengthMatchResult match_board_lengths(const KiCadPcb& pcb, const KiCadDesignRule
     MatchBoardContext ctx(pcb, rules, options.use_kicad_default_floors);
     res.warnings.insert(res.warnings.end(), ctx.outline_notes.begin(), ctx.outline_notes.end());
     std::set<std::size_t> replaced_top_indices;
+    const NativePinDelayModel pin_delay_model = NativePinDelayModel::build(pcb, delay_model.calibration);
 
     // 5. Process each matching group deterministically.
     for (const auto& gs : effective_groups) {
         LengthMatchGroupReport gr;
         gr.name = gs.name;
         gr.source = gs.source;
-        gr.mode = options.mode;
-        gr.tolerance_um = gs.tolerance_um.value_or(options.default_tolerance_um);
-        gr.tolerance_ps = gs.tolerance_ps.value_or(options.default_tolerance_ps);
+        gr.mode = (options.mode == LengthMatchMode::Time ||
+                   (gs.max_diff_ps.has_value() && !gs.max_diff_um.has_value()))
+                      ? LengthMatchMode::Time
+                      : LengthMatchMode::Length;
+        gr.tolerance_um = gs.max_diff_um.value_or(gs.tolerance_um.value_or(options.default_tolerance_um));
+        gr.tolerance_ps = gs.max_diff_ps.value_or(gs.tolerance_ps.value_or(options.default_tolerance_ps));
+
+        // 5a. Driver-to-receiver branch matching (plan item 366).
+        if (!gs.driver_pin.empty()) {
+            gr.driver_pin = gs.driver_pin;
+            if (gr.mode == LengthMatchMode::Time && pin_delay_model.used_fallback && !delay_model.calibration) {
+                push_unique(res.warnings,
+                            "Missing, incomplete or mismatched stackup. Using estimated FR4 and a 1.6 mm board with "
+                            "equal layer spacing.");
+            }
+
+            // Collect candidate seed chains for this driver group.
+            struct DriverChainTask {
+                NetChainSpec chain;
+                BranchCopperGraph graph;
+                std::size_t driver_node = std::numeric_limits<std::size_t>::max();
+                std::string driver_pin_id;
+                BranchPathTree tree;
+                std::vector<std::size_t> edge_use_count;
+            };
+            std::vector<DriverChainTask> tasks;
+
+            auto add_chain_task = [&](const std::string& seed_net, const std::string& driver_spec,
+                                      std::set<std::string>& seen_chain_nets) -> bool {
+                NetChainSpec ch = trace_net_chain(seed_net, series_links, gs.trace_series_components);
+                for (const auto& cn : ch.net_names) {
+                    if (seen_chain_nets.count(cn)) return false;
+                }
+                for (const auto& cn : ch.net_names) seen_chain_nets.insert(cn);
+
+                DriverChainTask task;
+                task.chain = std::move(ch);
+                task.graph = build_branch_copper_graph(pcb, task.chain, pin_delay_model, ctx.layer_to_idx,
+                                                       gs.trace_series_components);
+                std::size_t dnode = 0;
+                const int dmatch = task.graph.resolve_pad(driver_spec, dnode);
+                if (dmatch == 0) {
+                    gr.notes.push_back("driver pin '" + driver_spec + "' not found on net chain '" + seed_net + "'");
+                    gr.all_matched = false;
+                    return false;
+                }
+                if (dmatch > 1) {
+                    gr.notes.push_back("driver pin '" + driver_spec + "' is ambiguous on net chain '" + seed_net + "'");
+                    gr.all_matched = false;
+                    return false;
+                }
+                task.driver_node = dnode;
+                task.driver_pin_id = task.graph.pads[dnode].pin_id;
+                task.tree = build_driver_tree(task.graph, dnode);
+                task.edge_use_count.assign(task.graph.edges.size(), 0);
+                tasks.push_back(std::move(task));
+                return true;
+            };
+
+            std::set<std::string> seen_chain_nets;
+            if (!gs.net_patterns.empty()) {
+                std::vector<std::string> matched_nets;
+                for (const auto& net : pcb.nets) {
+                    if (net.name.empty()) continue;
+                    for (const auto& pat : gs.net_patterns) {
+                        if (glob_match_ci(pat, net.name)) {
+                            push_unique(matched_nets, net.name);
+                            break;
+                        }
+                    }
+                }
+                std::sort(matched_nets.begin(), matched_nets.end());
+                for (const auto& n : matched_nets) {
+                    if (seen_chain_nets.count(n)) continue;
+                    add_chain_task(n, gs.driver_pin, seen_chain_nets);
+                }
+            } else {
+                // Find the net(s) belonging to driver_pin directly on the board.
+                std::vector<std::string> driver_nets;
+                for (const auto& fp : pcb.footprints) {
+                    for (const auto& pad : fp.pads) {
+                        if (pad.net_name.empty()) continue;
+                        if (kicad_pin_id(pad) == gs.driver_pin || fp.reference == gs.driver_pin) {
+                            push_unique(driver_nets, pad.net_name);
+                        }
+                    }
+                }
+                std::sort(driver_nets.begin(), driver_nets.end());
+                if (driver_nets.empty()) {
+                    gr.notes.push_back("driver pin '" + gs.driver_pin + "' not found on board");
+                    gr.all_matched = false;
+                }
+                for (const auto& n : driver_nets) {
+                    if (seen_chain_nets.count(n)) continue;
+                    add_chain_task(n, gs.driver_pin, seen_chain_nets);
+                }
+            }
+
+            struct PinPairMember {
+                std::size_t task_idx = 0;
+                std::size_t receiver_node = std::numeric_limits<std::size_t>::max();
+                std::string driver_pin_id;
+                std::string receiver_pin_id;
+                std::string name;
+                bool reachable = false;
+                bool has_loop = false;
+                std::string error_note;
+                std::vector<std::size_t> edge_path;
+                SeriesChainBreakdown br;
+                double initial_len_um = 0.0;
+                double initial_delay_ps = 0.0;
+            };
+            std::vector<PinPairMember> pin_members;
+
+            constexpr std::size_t kNoNode = std::numeric_limits<std::size_t>::max();
+            for (std::size_t ti = 0; ti < tasks.size(); ++ti) {
+                auto& task = tasks[ti];
+                std::vector<std::pair<std::string, std::size_t>> rx_targets;
+                if (gs.receiver_pins.empty()) {
+                    for (std::size_t pi = 0; pi < task.graph.pads.size(); ++pi) {
+                        if (pi == task.driver_node) continue;
+                        if (task.chain.series_component_set.count(task.graph.pads[pi].pad->footprint_ref)) continue;
+                        rx_targets.emplace_back(task.graph.pads[pi].pin_id, pi);
+                    }
+                } else {
+                    for (const auto& rspec : gs.receiver_pins) {
+                        std::size_t rnode = kNoNode;
+                        const int rmatch = task.graph.resolve_pad(rspec, rnode);
+                        if (rmatch == 0) {
+                            PinPairMember pm;
+                            pm.task_idx = ti;
+                            pm.driver_pin_id = task.driver_pin_id;
+                            pm.receiver_pin_id = rspec;
+                            pm.name = task.driver_pin_id + "->" + rspec;
+                            pm.error_note = "receiver pin '" + rspec + "' not found on driver net chain";
+                            pin_members.push_back(std::move(pm));
+                            continue;
+                        }
+                        if (rmatch > 1) {
+                            PinPairMember pm;
+                            pm.task_idx = ti;
+                            pm.driver_pin_id = task.driver_pin_id;
+                            pm.receiver_pin_id = rspec;
+                            pm.name = task.driver_pin_id + "->" + rspec;
+                            pm.error_note = "receiver pin '" + rspec + "' is ambiguous on driver net chain";
+                            pin_members.push_back(std::move(pm));
+                            continue;
+                        }
+                        if (rnode == task.driver_node) {
+                            PinPairMember pm;
+                            pm.task_idx = ti;
+                            pm.driver_pin_id = task.driver_pin_id;
+                            pm.receiver_pin_id = task.graph.pads[rnode].pin_id;
+                            pm.name = task.driver_pin_id + "->" + pm.receiver_pin_id;
+                            pm.error_note = "receiver pin matches driver pin";
+                            pin_members.push_back(std::move(pm));
+                            continue;
+                        }
+                        rx_targets.emplace_back(task.graph.pads[rnode].pin_id, rnode);
+                    }
+                }
+
+                // Deduplicate receiver targets deterministically.
+                std::set<std::size_t> seen_rx;
+                for (const auto& [rpin, rnode] : rx_targets) {
+                    if (!seen_rx.insert(rnode).second) continue;
+                    PinPairMember pm;
+                    pm.task_idx = ti;
+                    pm.receiver_node = rnode;
+                    pm.driver_pin_id = task.driver_pin_id;
+                    pm.receiver_pin_id = rpin;
+                    pm.name = task.driver_pin_id + "->" + rpin;
+
+                    if (task.tree.has_loop) {
+                        pm.has_loop = true;
+                        pm.error_note = "ambiguous path: copper loop";
+                        pin_members.push_back(std::move(pm));
+                        continue;
+                    }
+                    if (task.tree.parent_node[rnode] == kNoNode) {
+                        pm.error_note = "no copper path from " + task.driver_pin_id + " to " + rpin;
+                        pin_members.push_back(std::move(pm));
+                        continue;
+                    }
+
+                    // Reconstruct unique path edges from driver_node to rnode.
+                    std::vector<std::size_t> rev_edges;
+                    for (std::size_t cur = rnode; cur != task.driver_node; cur = task.tree.parent_node[cur]) {
+                        rev_edges.push_back(task.tree.parent_edge[cur]);
+                    }
+                    std::reverse(rev_edges.begin(), rev_edges.end());
+                    for (std::size_t eid : rev_edges) ++task.edge_use_count[eid];
+
+                    pm.reachable = true;
+                    pm.edge_path = std::move(rev_edges);
+                    pm.br = measure_driver_to_receiver_path(task.graph, task.driver_node, rnode, pm.edge_path,
+                                                            pin_delay_model, options, res.model_assumptions);
+                    pm.initial_len_um = pm.br.total_length_um;
+                    pm.initial_delay_ps = pm.br.total_delay_ps;
+                    pin_members.push_back(std::move(pm));
+                }
+            }
+
+            if (pin_members.empty()) {
+                gr.notes.push_back("no receiver pins resolved for driver '" + gs.driver_pin + "'");
+                gr.all_matched = false;
+                res.all_matched = false;
+                res.groups.push_back(std::move(gr));
+                continue;
+            }
+
+            // Prepare segment piece representation in live obstacle context.
+            for (auto& task : tasks) {
+                prepare_chain_pieces_in_ctx(task.graph, ctx, replaced_top_indices);
+            }
+
+            double max_len_um = 0.0;
+            double max_delay_ps = 0.0;
+            bool any_reachable = false;
+            for (const auto& pm : pin_members) {
+                if (!pm.reachable) continue;
+                any_reachable = true;
+                max_len_um = std::max(max_len_um, pm.initial_len_um);
+                max_delay_ps = std::max(max_delay_ps, pm.initial_delay_ps);
+            }
+            gr.target_length_um = gs.target_length_um.value_or(max_len_um);
+            gr.target_delay_ps = gs.target_delay_ps.value_or(max_delay_ps);
+
+            // Track the shortest untouched member so tuned branches never overshoot past max_diff.
+            double min_untouched_um = gr.target_length_um;
+            double min_untouched_ps = gr.target_delay_ps;
+            for (const auto& pm : pin_members) {
+                if (!pm.reachable) continue;
+                const double def_um = std::max(0.0, gr.target_length_um - pm.initial_len_um);
+                const double def_ps = std::max(0.0, gr.target_delay_ps - pm.initial_delay_ps);
+                const bool within = (gr.mode == LengthMatchMode::Time)
+                                        ? (def_ps <= gr.tolerance_ps + 1e-6 &&
+                                           pm.initial_delay_ps <= gr.target_delay_ps + gr.tolerance_ps + 1e-6)
+                                        : (def_um <= gr.tolerance_um + 1e-3 &&
+                                           pm.initial_len_um <= gr.target_length_um + gr.tolerance_um + 1e-3);
+                if (within) {
+                    min_untouched_um = std::min(min_untouched_um, pm.initial_len_um);
+                    min_untouched_ps = std::min(min_untouched_ps, pm.initial_delay_ps);
+                }
+            }
+
+            std::vector<std::size_t> tune_order(pin_members.size());
+            for (std::size_t i = 0; i < pin_members.size(); ++i) tune_order[i] = i;
+            std::stable_sort(tune_order.begin(), tune_order.end(), [&](std::size_t a, std::size_t b) {
+                const double da = (gr.mode == LengthMatchMode::Time)
+                                      ? (gr.target_delay_ps - pin_members[a].initial_delay_ps)
+                                      : (gr.target_length_um - pin_members[a].initial_len_um);
+                const double db = (gr.mode == LengthMatchMode::Time)
+                                      ? (gr.target_delay_ps - pin_members[b].initial_delay_ps)
+                                      : (gr.target_length_um - pin_members[b].initial_len_um);
+                if (std::abs(da - db) > 1e-3) return da > db;
+                return pin_members[a].name < pin_members[b].name;
+            });
+
+            std::vector<LengthMatchMemberReport> member_reports(pin_members.size());
+            for (std::size_t mi : tune_order) {
+                const PinPairMember& pm = pin_members[mi];
+                LengthMatchMemberReport mr;
+                mr.name = pm.name;
+                mr.kind = LengthMatchMemberKind::PinPair;
+                mr.driver_pin = pm.driver_pin_id;
+                mr.receiver_pin = pm.receiver_pin_id;
+                mr.chain = pm.br;
+                mr.initial_length_um = pm.initial_len_um;
+                mr.achieved_length_um = pm.initial_len_um;
+                mr.initial_delay_ps = pm.initial_delay_ps;
+                mr.achieved_delay_ps = pm.initial_delay_ps;
+
+                if (!pm.reachable) {
+                    mr.status = pm.has_loop ? "shortfall" : "unrouted";
+                    mr.notes.push_back(pm.error_note);
+                    mr.shortfall_um = any_reachable ? std::max(0.0, gr.target_length_um - pm.initial_len_um) : 0.0;
+                    mr.shortfall_ps = any_reachable ? std::max(0.0, gr.target_delay_ps - pm.initial_delay_ps) : 0.0;
+                    gr.all_matched = false;
+                    gr.max_shortfall_um = std::max(gr.max_shortfall_um, mr.shortfall_um);
+                    gr.max_shortfall_ps = std::max(gr.max_shortfall_ps, mr.shortfall_ps);
+                    member_reports[mi] = std::move(mr);
+                    continue;
+                }
+
+                // Explicit target shorter than existing branch cannot be reached by adding length.
+                const bool exceeds_target =
+                    (gr.mode == LengthMatchMode::Time)
+                        ? (pm.initial_delay_ps > gr.target_delay_ps + gr.tolerance_ps + 1e-6)
+                        : (pm.initial_len_um > gr.target_length_um + gr.tolerance_um + 1e-3);
+                if (exceeds_target) {
+                    mr.status = "shortfall";
+                    mr.shortfall_um = std::max(0.0, pm.initial_len_um - gr.target_length_um);
+                    mr.shortfall_ps = std::max(0.0, pm.initial_delay_ps - gr.target_delay_ps);
+                    mr.notes.push_back("branch already exceeds target; cannot shorten");
+                    gr.all_matched = false;
+                    gr.max_shortfall_um = std::max(gr.max_shortfall_um, mr.shortfall_um);
+                    gr.max_shortfall_ps = std::max(gr.max_shortfall_ps, mr.shortfall_ps);
+                    member_reports[mi] = std::move(mr);
+                    continue;
+                }
+
+                const double def_um = std::max(0.0, gr.target_length_um - pm.initial_len_um);
+                const double def_ps = std::max(0.0, gr.target_delay_ps - pm.initial_delay_ps);
+                const bool already_ok = (gr.mode == LengthMatchMode::Time)
+                                            ? (def_ps <= gr.tolerance_ps + 1e-6)
+                                            : (def_um <= gr.tolerance_um + 1e-3);
+                if (already_ok) {
+                    mr.status = "untouched";
+                    for (const auto& n : pm.br.net_names) {
+                        if (existing_protected_nets.count(n)) mr.status = "protected";
+                        push_unique(mr.protected_nets, n);
+                        push_unique(gr.protected_nets, n);
+                        push_unique(res.protected_nets, n);
+                    }
+                    member_reports[mi] = std::move(mr);
+                    continue;
+                }
+
+                // Collect strictly exclusive edges for this receiver (use_count == 1).
+                auto& task = tasks[pm.task_idx];
+                std::vector<std::size_t> exclusive_edges;
+                for (std::size_t eid : pm.edge_path) {
+                    if (task.edge_use_count[eid] == 1 && task.graph.edges[eid].tunable) {
+                        exclusive_edges.push_back(eid);
+                    }
+                }
+
+                if (exclusive_edges.empty()) {
+                    mr.status = "shortfall";
+                    mr.shortfall_um = def_um;
+                    mr.shortfall_ps = def_ps;
+                    mr.notes.push_back("no exclusive branch segments available to tune without changing other branches");
+                    gr.all_matched = false;
+                    gr.max_shortfall_um = std::max(gr.max_shortfall_um, def_um);
+                    gr.max_shortfall_ps = std::max(gr.max_shortfall_ps, def_ps);
+                    member_reports[mi] = std::move(mr);
+                    continue;
+                }
+
+                // Cap overshoot so tuning this branch never widens group spread beyond tolerance.
+                double max_over_um = 50.0;
+                if (gr.mode == LengthMatchMode::Time) {
+                    const double slack_ps = std::max(0.0, gr.tolerance_ps - (gr.target_delay_ps - min_untouched_ps));
+                    max_over_um = std::max(5.0, slack_ps / 0.008);
+                } else {
+                    const double slack_um = std::max(0.0, gr.tolerance_um - (gr.target_length_um - min_untouched_um));
+                    max_over_um = std::max(5.0, slack_um);
+                }
+
+                LegTuneOutcome outcome = tune_branch_exclusive_deficit(
+                    task.graph, exclusive_edges, def_um, def_ps, gr.mode, gr.tolerance_um, gr.tolerance_ps,
+                    max_over_um, pin_delay_model, rules, ctx, replaced_top_indices, protected_uuids, options,
+                    gs.name, mr.name);
+
+                for (const auto& r : outcome.runs) {
+                    bool found_layer = false;
+                    for (auto& lc : mr.chain.layer_contributions) {
+                        if (lc.layer == r.layer) {
+                            lc.length_um += r.added_length_um;
+                            lc.delay_ps += r.added_delay_ps;
+                            found_layer = true;
+                            break;
+                        }
+                    }
+                    if (!found_layer) mr.chain.layer_contributions.push_back({r.layer, r.added_length_um, r.added_delay_ps});
+                }
+                mr.achieved_length_um = pm.initial_len_um + outcome.added_length_um;
+                mr.achieved_delay_ps = pm.initial_delay_ps + outcome.added_delay_ps;
+                mr.chain.copper_length_um += outcome.added_length_um;
+                mr.chain.copper_delay_ps += outcome.added_delay_ps;
+                mr.chain.total_length_um += outcome.added_length_um;
+                mr.chain.total_delay_ps += outcome.added_delay_ps;
+                mr.meander_runs = std::move(outcome.runs);
+                for (const auto& fill : outcome.entered_fills) mr.notes.push_back(MovableFills::refill_note(fill));
+                mr.meander_count = static_cast<int>(mr.meander_runs.size());
+                gr.total_meanders += mr.meander_count;
+                if (mr.meander_count > 0) res.modified = true;
+
+                const double rem_um = std::max(0.0, gr.target_length_um - mr.achieved_length_um);
+                const double rem_ps = std::max(0.0, gr.target_delay_ps - mr.achieved_delay_ps);
+                const bool ok_now = (gr.mode == LengthMatchMode::Time)
+                                        ? (rem_ps <= gr.tolerance_ps + 1e-6 &&
+                                           mr.achieved_delay_ps <= gr.target_delay_ps + gr.tolerance_ps + 1e-6)
+                                        : (rem_um <= gr.tolerance_um + 1e-3 &&
+                                           mr.achieved_length_um <= gr.target_length_um + gr.tolerance_um + 1e-3);
+                if (ok_now) {
+                    mr.status = "matched";
+                    mr.shortfall_um = 0.0;
+                    mr.shortfall_ps = 0.0;
+                } else {
+                    mr.status = "shortfall";
+                    mr.shortfall_um = rem_um;
+                    mr.shortfall_ps = rem_ps;
+                    gr.all_matched = false;
+                    gr.max_shortfall_um = std::max(gr.max_shortfall_um, rem_um);
+                    gr.max_shortfall_ps = std::max(gr.max_shortfall_ps, rem_ps);
+                    mr.notes.push_back("physical room exhausted on exclusive branch without violating DRC; kept best DRC-clean tune");
+                }
+
+                if (mr.meander_count > 0 || ok_now) {
+                    ProtectedLengthNetMetadata pmeta;
+                    pmeta.group_name = gs.name;
+                    pmeta.member_name = mr.name;
+                    pmeta.nets = pm.br.net_names;
+                    pmeta.locked_segment_uuids = outcome.locked_uuids;
+                    for (const auto& n : pmeta.nets) {
+                        push_unique(mr.protected_nets, n);
+                        push_unique(gr.protected_nets, n);
+                        push_unique(res.protected_nets, n);
+                    }
+                    if (!pmeta.locked_segment_uuids.empty()) {
+                        protected_meta.erase(
+                            std::remove_if(protected_meta.begin(), protected_meta.end(),
+                                           [&](const ProtectedLengthNetMetadata& e) {
+                                               return e.group_name == pmeta.group_name &&
+                                                      e.member_name == pmeta.member_name;
+                                           }),
+                            protected_meta.end());
+                        protected_meta.push_back(std::move(pmeta));
+                    }
+                }
+                member_reports[mi] = std::move(mr);
+            }
+
+            // Emit edits for any original segment whose exclusive piece(s) were tuned.
+            for (const auto& task : tasks) {
+                commit_chain_piece_edits(task.graph, res.edits, replaced_top_indices, gs.name);
+            }
+
+            // Compute final receiver spread across all reachable members.
+            double min_ach_um = std::numeric_limits<double>::infinity();
+            double max_ach_um = 0.0;
+            double min_ach_ps = std::numeric_limits<double>::infinity();
+            double max_ach_ps = 0.0;
+            int reachable_count = 0;
+            for (std::size_t mi = 0; mi < pin_members.size(); ++mi) {
+                if (!pin_members[mi].reachable) continue;
+                ++reachable_count;
+                min_ach_um = std::min(min_ach_um, member_reports[mi].achieved_length_um);
+                max_ach_um = std::max(max_ach_um, member_reports[mi].achieved_length_um);
+                min_ach_ps = std::min(min_ach_ps, member_reports[mi].achieved_delay_ps);
+                max_ach_ps = std::max(max_ach_ps, member_reports[mi].achieved_delay_ps);
+            }
+            if (reachable_count >= 2) {
+                gr.achieved_spread_um = std::max(0.0, max_ach_um - min_ach_um);
+                gr.achieved_spread_ps = std::max(0.0, max_ach_ps - min_ach_ps);
+                const bool spread_ok = (gr.mode == LengthMatchMode::Time)
+                                           ? (gr.achieved_spread_ps <= gr.tolerance_ps + 1e-6)
+                                           : (gr.achieved_spread_um <= gr.tolerance_um + 1e-3);
+                if (!spread_ok) gr.all_matched = false;
+            }
+
+            std::sort(member_reports.begin(), member_reports.end(),
+                      [](const LengthMatchMemberReport& a, const LengthMatchMemberReport& b) {
+                          return a.name < b.name;
+                      });
+            gr.members = std::move(member_reports);
+            if (!gr.all_matched) res.all_matched = false;
+            res.groups.push_back(std::move(gr));
+            continue;
+        }
 
         // Resolve matching net names on this board.
         std::vector<std::string> matched_nets;
@@ -3282,6 +4687,9 @@ std::string format_length_match_report_json(const LengthMatchResult& result) {
         o << "      \"name\": " << json_escape(g.name) << ",\n";
         o << "      \"source\": " << json_escape(length_group_source_name(g.source)) << ",\n";
         o << "      \"mode\": " << json_escape(length_match_mode_name(g.mode)) << ",\n";
+        if (!g.driver_pin.empty()) {
+            o << "      \"driver_pin\": " << json_escape(g.driver_pin) << ",\n";
+        }
         o << "      \"target_length_mm\": " << json_num(g.target_length_um / 1000.0, 4) << ",\n";
         o << "      \"target_delay_ps\": " << json_num(g.target_delay_ps, 4) << ",\n";
         o << "      \"tolerance_mm\": " << json_num(g.tolerance_um / 1000.0, 4) << ",\n";
@@ -3289,6 +4697,10 @@ std::string format_length_match_report_json(const LengthMatchResult& result) {
         o << "      \"all_matched\": " << json_bool(g.all_matched) << ",\n";
         o << "      \"max_shortfall_mm\": " << json_num(g.max_shortfall_um / 1000.0, 4) << ",\n";
         o << "      \"max_shortfall_ps\": " << json_num(g.max_shortfall_ps, 4) << ",\n";
+        if (!g.driver_pin.empty()) {
+            o << "      \"achieved_spread_mm\": " << json_num(g.achieved_spread_um / 1000.0, 4) << ",\n";
+            o << "      \"achieved_spread_ps\": " << json_num(g.achieved_spread_ps, 4) << ",\n";
+        }
         o << "      \"total_meanders\": " << g.total_meanders << ",\n";
         o << "      \"protected_nets\": [";
         for (std::size_t k = 0; k < g.protected_nets.size(); ++k) {
@@ -3302,6 +4714,12 @@ std::string format_length_match_report_json(const LengthMatchResult& result) {
             o << (mi ? ",\n        " : "\n        ") << "{\n";
             o << "          \"name\": " << json_escape(m.name) << ",\n";
             o << "          \"kind\": " << json_escape(length_match_member_kind_name(m.kind)) << ",\n";
+            if (!m.driver_pin.empty()) {
+                o << "          \"driver_pin\": " << json_escape(m.driver_pin) << ",\n";
+            }
+            if (!m.receiver_pin.empty()) {
+                o << "          \"receiver_pin\": " << json_escape(m.receiver_pin) << ",\n";
+            }
             o << "          \"status\": " << json_escape(m.status) << ",\n";
             o << "          \"initial_length_mm\": " << json_num(m.initial_length_um / 1000.0, 4) << ",\n";
             o << "          \"achieved_length_mm\": " << json_num(m.achieved_length_um / 1000.0, 4) << ",\n";
@@ -3310,7 +4728,7 @@ std::string format_length_match_report_json(const LengthMatchResult& result) {
             o << "          \"shortfall_mm\": " << json_num(m.shortfall_um / 1000.0, 4) << ",\n";
             o << "          \"shortfall_ps\": " << json_num(m.shortfall_ps, 4) << ",\n";
             o << "          \"meander_count\": " << m.meander_count << ",\n";
-            if (m.kind == LengthMatchMemberKind::SingleEnded) {
+            if (m.kind == LengthMatchMemberKind::SingleEnded || m.kind == LengthMatchMemberKind::PinPair) {
                 o << "          \"breakdown\": " << format_chain_json(m.chain, "          ") << ",\n";
             } else {
                 o << "          \"leg_p\": " << format_chain_json(*m.leg_p, "          ") << ",\n";

@@ -6110,3 +6110,123 @@ TEST_CASE("verify refill_zones matches live KiCad 10.0.9 refill and DRC", "[plan
     }
 }
 #endif
+
+TEST_CASE("item366: routing plan serializes, validates, executes and rolls back driver-to-receiver length matching",
+          "[plan_contract][item366]") {
+    // 1. Round-trip serialization and validation of driver/receivers/max_diff fields.
+    RoutingPlan plan;
+    plan.name = "drv_rx_plan";
+    LengthMatchStageParams lp;
+    PlanLengthMatchGroupSpec grp;
+    grp.name = "clk_tree";
+    grp.driver = "U1-1";
+    grp.receivers = {"U2-1", "U3-1"};
+    grp.max_diff_mm = 0.25;
+    lp.groups.push_back(grp);
+    plan.stages = {{"match", PlanStageKind::LengthMatch, true, true, false, lp}};
+
+    const std::string json = serialize_routing_plan_json(plan);
+    CHECK_THAT(json, ContainsSubstring("\"driver\": \"U1-1\""));
+    CHECK_THAT(json, ContainsSubstring("\"max_diff_mm\": 0.25"));
+    const auto parsed = parse_routing_plan_json(json);
+    REQUIRE(parsed.ok);
+    CHECK(parsed.plan == plan);
+
+    CHECK_THROWS_WITH(serialize_plugin_routing_plan_json(plan),
+                      ContainsSubstring("driver-to-receiver length groups"));
+
+    // receivers without driver is rejected.
+    RoutingPlan bad_plan = plan;
+    std::get<LengthMatchStageParams>(bad_plan.stages[0].params).groups[0].driver.clear();
+    const auto errs = validate_routing_plan(bad_plan);
+    CHECK(has_error_at(errs, "stages[0].params.groups[0].receivers", "driver"));
+
+    // 2. Native stage execution on a 2-branch board: clean pass and clean rollback on impossible limit.
+    constexpr const char* kBranchPcb = R"pcb((kicad_pcb
+      (version 20260206) (generator "pcbnew") (general (thickness 1.6))
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+      (net 0 "") (net 1 "CLK")
+      (gr_rect (start 0 0) (end 50 40) (stroke (width 0.1)) (layer "Edge.Cuts"))
+      (footprint "Test:FP" (layer "F.Cu") (at 0 0) (property "Reference" "U1")
+        (pad "1" smd rect (at 5 15) (size 0.3 0.3) (layers "F.Cu") (net 1 "CLK")))
+      (footprint "Test:FP" (layer "F.Cu") (at 0 0) (property "Reference" "U2")
+        (pad "1" smd rect (at 35 15) (size 0.3 0.3) (layers "F.Cu") (net 1 "CLK")))
+      (footprint "Test:FP" (layer "F.Cu") (at 0 0) (property "Reference" "U3")
+        (pad "1" smd rect (at 15 29) (size 0.3 0.3) (layers "F.Cu") (net 1 "CLK")))
+    ))pcb";
+    Board board;
+    board.layers = {{"F.Cu"}, {"B.Cu"}};
+    board.default_width = 200.0;
+    board.default_clearance = 200.0;
+    board.boundaries = {{{0, -40000}, {50000, -40000}, {50000, 0}, {0, 0}}};
+    board.vias.push_back({"Via_Default", 450.0, 200.0, 0, 1});
+    Net clk_net;
+    clk_net.name = "CLK";
+    clk_net.pads = {0, 1, 2};
+    clk_net.width = 200.0;
+    clk_net.clearance = 200.0;
+    clk_net.via = 0;
+    board.nets.push_back(std::move(clk_net));
+    auto add_pad = [&](std::string ref, Vec2 pos) {
+        Pad p;
+        p.ref = std::move(ref);
+        p.pin = "1";
+        p.net = 0;
+        p.pos = pos;
+        p.copper.push_back({0, Shape::polygon({{pos.x - 150, pos.y - 150}, {pos.x + 150, pos.y - 150},
+                                               {pos.x + 150, pos.y + 150}, {pos.x - 150, pos.y + 150}})});
+        board.pads.push_back(std::move(p));
+    };
+    add_pad("U1", {5000, -15000});
+    add_pad("U2", {35000, -15000});
+    add_pad("U3", {15000, -29000});
+    const KiCadPcb pcb = read_kicad_pcb(kBranchPcb);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+
+    RouterOptions ropt;
+    RouteResult copper;
+    copper.nets.resize(1);
+    copper.nets[0].wires.push_back({0, 200.0, {{5000, -15000}, {15000, -15000}}});
+    copper.nets[0].wires.push_back({0, 200.0, {{15000, -15000}, {35000, -15000}}});
+    copper.nets[0].wires.push_back({0, 200.0, {{15000, -15000}, {15000, -29000}}});
+
+    PlanStageContext ctx{board, ropt, copper, true, 0};
+    std::string text = pcb.raw_text;
+    std::set<std::string> keep;
+    PlanStageOutcome out;
+    apply_native_stage({"route", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+                       ctx, inputs, keep, text, out);
+    apply_native_stage(plan.stages[0], ctx, inputs, keep, text, out);
+    CHECK_THAT(out.note, ContainsSubstring("clk_tree meanders="));
+    CHECK(verify_routes(board, copper, ropt).empty());
+    CHECK(krtest::copper_connected(board, copper, 0));
+
+    // Impossible target in a full RoutingPlanRunner triggers clean rollback.
+    RoutingPlanRunnerOptions runner_opts;
+    runner_opts.native = &inputs;
+    RoutingPlanRunner runner(runner_opts);
+    RoutingPlan rb_plan;
+    LengthMatchStageParams bad_lp = lp;
+    bad_lp.groups[0].target_mm = 10.0;  // shorter than existing 30 mm branch -> cannot shorten
+    rb_plan.stages = {
+        {"seed", PlanStageKind::Route, true, true, false, RouteStageParams{}},
+        {"match", PlanStageKind::LengthMatch, true, true, false, bad_lp},
+    };
+    runner.set_stage_id_handler("seed", [&](const PlanStage&, PlanStageContext& sctx) {
+        sctx.result = copper;
+        sctx.has_routed = true;
+        return PlanStageOutcome{};
+    });
+    const auto rep = runner.run(board, rb_plan);
+    REQUIRE(rep.stages.size() == 2);
+    CHECK_FALSE(rep.ok);
+    CHECK(rep.stages[1].rolled_back);
+    CHECK(rep.final_metrics.drc_violations == 0);
+    CHECK(krtest::copper_connected(board, rep.result, 0));
+
+    // Mode/unit mismatch: time_matching=true with max_diff_mm is rejected by validate_native_plan.
+    RoutingPlan mismatch_plan = plan;
+    std::get<LengthMatchStageParams>(mismatch_plan.stages[0].params).time_matching = true;
+    const auto mm_rep = runner.run(board, mismatch_plan);
+    CHECK(has_error_at(mm_rep.validation_errors, "stages[0].params.groups[0]", "matching mode"));
+}
