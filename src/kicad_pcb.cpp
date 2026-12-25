@@ -2657,6 +2657,12 @@ std::string board_facts(const KiCadPcb& pcb) {
             quote_kicad_string(fp.layer) + " at_mm=" + format_mm(fp.position_um.x) + "," +
             format_mm(fp.position_um.y) + " deg=" + format_clean_double(fp.rotation_deg) +
             (fp.locked ? " locked" : ""));
+        std::vector<std::string> pads;
+        for (const auto& pad : fp.pads)
+            pads.push_back(quote_kicad_string(pad.pad_number) + ":" + quote_kicad_string(pad.net_name));
+        std::sort(pads.begin(), pads.end());
+        for (std::size_t i = 0; i < pads.size(); ++i)
+            footprints.back() += (i == 0 ? " pads=" : ",") + pads[i];
         // Footprint rule areas are children of the footprint, outside pcb.zones.
         for (const auto* zone : pcb.root.items.at(fp.top_level_index).find_all("zone")) {
             const auto* name = zone->find("name");

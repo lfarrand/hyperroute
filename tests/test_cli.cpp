@@ -4646,6 +4646,23 @@ TEST_CASE("cli: board facts ignore item order and isolate copper changes", "[cli
         (uuid "22222222-2222-4222-8222-222222222222") (size 0.6) (at 2 2)))";
     CHECK(facts(second + reordered + first) == original);
 
+    const std::string pad1 = R"((pad "1" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (net 1 "A")))";
+    const std::string pad2 = R"((pad "2" smd rect (at 2 0) (size 1 1) (layers "F.Cu") (net "B")))";
+    const auto with_pads = [&](const std::string& pads) {
+        auto body = first;
+        body.insert(body.find("(at 4 5 90)") + 11, pads);
+        return facts(body + via + second);
+    };
+    const auto connected = with_pads(pad2 + pad1);
+    REQUIRE(connected.size() == original.size());
+    CHECK(connected[3] == original[3] + R"( pads="1":"A","2":"B")");
+    CHECK(with_pads(pad1 + pad2) == connected);
+    auto reassigned = pad1;
+    reassigned.replace(reassigned.find("1 \"A\""), 5, "\"B\"");
+    auto expected = connected;
+    expected[3] = original[3] + R"( pads="1":"B","2":"B")";
+    CHECK(with_pads(reassigned + pad2) == expected);
+
     auto footprint = first;
     footprint.replace(footprint.find("4 5 90"), 6, "5 5 90");
     auto placed = facts(footprint + via + second);

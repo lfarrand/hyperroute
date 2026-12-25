@@ -16,7 +16,7 @@ deterministic, self-contained HTML report with three publication-grade inline-SV
      refdes/pad labels, and a red highlight ring at the exact finding locus.
   3. Side-by-Side Before / After Zoomed Copper Diff Crops: when `--before` is given, paired
      `(a) Before` and `(b) After` crops at identical mm viewBoxes highlighting changed nets
-     with exact segment, via, zone, and connectivity deltas.
+     with a list of changed nets and other board records.
 
 Usage:
   python3 tools/visual_report.py --pcb BOARD.kicad_pcb --out REPORT.html
@@ -27,7 +27,7 @@ Usage:
       [--title "Title"] [--json-summary SUMMARY.json]
 """
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 import hashlib
 import html
@@ -513,6 +513,8 @@ class BoardData:
     uuid_index: dict = field(default_factory=dict)
     is_empty: bool = False
     outline_warning: str = ""
+    # The renderer discards saved fields and tessellates arcs. Compare the original forms.
+    _root: list = field(default_factory=list, repr=False, compare=False)
 
 
 def _parse_edge_item(item, fx=0.0, fy=0.0, frot=0.0, skipped=None):
@@ -860,6 +862,7 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
 
     bbox, is_empty = _compute_board_bbox(outline_paths, outline_circles, pads, segments, arcs, vias, zones)
     return BoardData(
+        _root=root,
         board_name=board_name,
         version=version,
         copper_layers=copper_layers,
@@ -1444,16 +1447,110 @@ def _pad_pts_for_net(board, net):
     return [(p.x, p.y) for p in board.pads if p.net == net]
 
 
-def _seg_key(s):
-    a = (round(s.x1, 3), round(s.y1, 3))
-    b = (round(s.x2, 3), round(s.y2, 3))
-    if b < a:
-        a, b = b, a
-    return (s.layer, a, b, round(s.width, 3))
+_DIFF_SCOPE = (
+    "Compare segments, arcs, vias, zone outlines, saved zone fills and pad nets by net. "
+    "Use integer nanometres for track, via and zone geometry. Compare other board records by kind, "
+    "including pads, footprints, setup, graphics and items without a net. "
+    "Ignore UUIDs. Compare DRC counts only with two DRC files. Exclude external project files. "
+    "The pictures show selected layers and can omit small changes. "
+    "A divided track or a different vertex order can give a difference."
+)
 
 
-def _via_key(v):
-    return (round(v.x, 3), round(v.y, 3), round(v.size, 3), round(v.drill, 3), tuple(v.layers))
+_UUID = re.compile(r"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b")
+_DISTANCE = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+def _record(node, omit=(), *, geometry=False):
+    """Keep child order and multiplicity. Omit direct fields by name and UUIDs at all depths."""
+    head = node[0] if node else None
+    measure = geometry and head in ("xy", "start", "mid", "end", "at", "width", "size", "drill")
+    fields = []
+    for v in node:
+        if isinstance(v, list):
+            if v and (v[0] in ("uuid", "tstamp", "tstamps") or v[0] in omit):
+                continue
+            fields.append(_record(v, geometry=geometry))
+        elif measure and _DISTANCE.fullmatch(v):
+            fields.append(ns._mm_to_nm(v))
+        elif head in ("members", "id", "path"):
+            # Some groups and schematic paths contain UUID references.
+            fields.append(_UUID.sub("<uuid>", v))
+        else:
+            fields.append(v)
+    return tuple(fields)
+
+
+def _track_key(node):
+    # A reversed segment or arc has the same end points and the same arc middle point.
+    ends = []
+    fields = []
+    for v in node[1:]:
+        if not isinstance(v, list) or not v:
+            fields.append(v)
+        elif v[0] in ("start", "end"):
+            ends.append(("xy", *_record(v, geometry=True)[1:]))
+        elif v[0] not in ("net", "uuid", "tstamp", "tstamps"):
+            fields.append(_record(v, geometry=True))
+    return tuple(sorted(ends, key=repr)) + tuple(fields)
+
+
+def _changed_points(key):
+    for field in key:
+        if isinstance(field, tuple):
+            if (len(field) >= 3 and field[0] in ("xy", "start", "mid", "end", "at")
+                    and isinstance(field[1], int) and isinstance(field[2], int)):
+                yield field[1] / 1_000_000, field[2] / 1_000_000
+            else:
+                yield from _changed_points(field)
+
+
+def _comparison_records(board):
+    """Group the saved records by net or, for other board data, by record kind."""
+    root, nets = board._root, board.nets
+    records = defaultdict(lambda: defaultdict(Counter))
+    other = defaultdict(Counter)
+    for node in root[1:]:
+        if not isinstance(node, list) or not node or node[0] in ("uuid", "tstamp", "tstamps", "footprint", "module"):
+            continue
+        kind = node[0]
+        if kind in ("segment", "arc", "via", "zone"):
+            name = _child(node, "net_name")
+            net = (str(name[1]).strip() if name and len(name) > 1 else "") or _resolve_net(_child(node, "net"), nets)
+            if net and kind == "zone":
+                layers = _child(node, "layers") or _child(node, "layer") or ["layer"]
+                outline = (tuple(layers[1:]), tuple(_record(p, geometry=True) for p in _children(node, "polygon")))
+                records[net]["zone outlines"][outline] += 1
+                for fill in _children(node, "filled_polygon") + _children(node, "fill_segments"):
+                    layer = _child(fill, "layer") or layers
+                    records[net]["zone fills"][(tuple(layer[1:]), _record(fill, geometry=True))] += 1
+                settings = _record(node, ("net", "net_name", "layer", "layers", "polygon",
+                                          "filled_polygon", "fill_segments"))
+                if len(settings) > 1:
+                    other[kind][(net, settings)] += 1
+                continue
+            if kind in ("segment", "arc", "via"):
+                # Rendering uses defaults and skips incomplete records. Keep all saved fields.
+                if not net:
+                    other[kind][(_record(_child(node, "net") or []), _track_key(node))] += 1
+                    continue
+                layer = _child(node, "layer") or _child(node, "layers") or ["layer"]
+                records[net][kind + "s"][(tuple(layer[1:]), _track_key(node))] += 1
+                continue
+        other[kind][_record(node)] += 1
+
+    for fp, model in zip(_children(root, "footprint") + _children(root, "module"), board.footprints):
+        other["footprint"][_record(fp, ("pad",))] += 1
+        pads = _children(fp, "pad")
+        numbers = Counter(pad[1] for pad in pads if len(pad) > 1)
+        for pad in pads:
+            net = _resolve_net(_child(pad, "net"), nets)
+            other["pad"][(model.ref, _record(pad, ("net",)))] += 1
+            if net and len(pad) > 1:
+                # Duplicate pad numbers need a location to distinguish net exchanges.
+                position = _record(_child(pad, "at") or [], geometry=True) if numbers[pad[1]] > 1 else ()
+                records[net]["pad nets"][((model.layer,), (model.ref, pad[1], position))] += 1
+    return dict(records), dict(other)
 
 
 @dataclass
@@ -1483,37 +1580,20 @@ def compute_board_diff(before_board, after_board, diff_nets=None, max_diffs=4,
     b_viol, b_unconn = _drc_counts_by_net(before_drc, before_board)
     a_viol, a_unconn = _drc_counts_by_net(after_drc, after_board)
 
+    b_records, b_other = _comparison_records(before_board)
+    a_records, a_other = _comparison_records(after_board)
     all_nets = sorted(
-        set(b_stats.keys()) | set(a_stats.keys())
+        set(b_records) | set(a_records)
         | set(b_viol.keys()) | set(a_viol.keys())
         | set(b_unconn.keys()) | set(a_unconn.keys())
         | set(diff_nets or ())
     )
 
-    # Index exact segment/via sets per net to locate changed coordinates cleanly.
-    b_segs_by_net = defaultdict(dict)
-    for s in before_board.segments:
-        if s.net:
-            b_segs_by_net[s.net][_seg_key(s)] = s
-    a_segs_by_net = defaultdict(dict)
-    for s in after_board.segments:
-        if s.net:
-            a_segs_by_net[s.net][_seg_key(s)] = s
-
-    b_vias_by_net = defaultdict(dict)
-    for v in before_board.vias:
-        if v.net:
-            b_vias_by_net[v.net][_via_key(v)] = v
-    a_vias_by_net = defaultdict(dict)
-    for v in after_board.vias:
-        if v.net:
-            a_vias_by_net[v.net][_via_key(v)] = v
-
+    other = sorted(kind for kind in b_other.keys() | a_other.keys() if b_other.get(kind) != a_other.get(kind))
+    net_changes = {}
     candidates = []
     explicit_set = set(diff_nets or ())
     for net in all_nets:
-        if explicit_set and net not in explicit_set:
-            continue
         bs = b_stats.get(net)
         as_ = a_stats.get(net)
         sb = bs["segments"] if bs else 0
@@ -1525,37 +1605,39 @@ def compute_board_diff(before_board, after_board, diff_nets=None, max_diffs=4,
         lb = bs["length_mm"] if bs else 0.0
         la = as_["length_mm"] if as_ else 0.0
 
-        changed_segs = set(b_segs_by_net[net].keys()) ^ set(a_segs_by_net[net].keys())
-        changed_vias = set(b_vias_by_net[net].keys()) ^ set(a_vias_by_net[net].keys())
+        before = b_records.get(net, {})
+        after = a_records.get(net, {})
+        changes = []
+        change_mag = 0
+        delta_pts = []
+        layer_votes = defaultdict(int)
+        for kind in sorted(before.keys() | after.keys()):
+            old, new = before.get(kind, Counter()), after.get(kind, Counter())
+            if old == new:
+                continue
+            changes.append(kind)
+            for (layers, key), count in ((old - new) + (new - old)).items():
+                change_mag += count
+                for layer in layers:
+                    layer_votes[layer] += count
+                if kind != "pad nets":
+                    delta_pts.extend(_changed_points(key))
         db = b_viol.get(net, 0) if before_drc else None
         da = a_viol.get(net, 0) if after_drc else None
         ub = b_unconn.get(net, 0) if before_drc else None
         ua = a_unconn.get(net, 0) if after_drc else None
-        drc_delta = abs((da or 0) - (db or 0)) + abs((ua or 0) - (ub or 0))
-        change_mag = max(len(changed_segs), abs(sa - sb)) + 2 * len(changed_vias) + 3 * abs(za - zb) + 4 * drc_delta
-
-        if not explicit_set and change_mag == 0:
+        if before_drc is not None and after_drc is not None:
+            drc_delta = abs((da or 0) - (db or 0)) + abs((ua or 0) - (ub or 0))
+            if drc_delta:
+                changes.append("DRC counts")
+                change_mag += 4 * drc_delta
+        if changes:
+            net_changes[net] = changes
+        # The crop controls do not restrict the board comparison.
+        show_crop = net in explicit_set if explicit_set else bool(changes)
+        if not show_crop:
             continue
 
-        # Gather coordinates of changed items to build a focused shared mm crop box.
-        delta_pts = []
-        layer_votes = defaultdict(int)
-        for k in changed_segs:
-            seg = a_segs_by_net[net].get(k) or b_segs_by_net[net].get(k)
-            delta_pts.extend([(seg.x1, seg.y1), (seg.x2, seg.y2)])
-            layer_votes[seg.layer] += 2
-        for k in changed_vias:
-            via = a_vias_by_net[net].get(k) or b_vias_by_net[net].get(k)
-            delta_pts.append((via.x, via.y))
-            for l in via.layers:
-                layer_votes[l] += 1
-        if za != zb:
-            for z in after_board.zones + before_board.zones:
-                if z.net == net and z.polygons:
-                    layer_votes[z.layer] += 3
-                    for poly in z.polygons:
-                        if poly:
-                            delta_pts.extend(poly[::max(1, len(poly) // 12)])
         if not delta_pts:
             delta_pts.extend(_pad_pts_for_net(after_board, net) or _pad_pts_for_net(before_board, net))
             if as_:
@@ -1584,7 +1666,7 @@ def compute_board_diff(before_board, after_board, diff_nets=None, max_diffs=4,
             min(bx1 + 2.0, cx + half_w),
             min(by1 + 2.0, cy + half_h),
         )
-        if crop_bbox[2] - crop_bbox[0] < 2.0:
+        if crop_bbox[2] - crop_bbox[0] < 2.0 or crop_bbox[3] - crop_bbox[1] < 2.0:
             crop_bbox = (cx - 4.0, cy - 3.0, cx + 4.0, cy + 3.0)
 
         if layer_votes:
@@ -1625,7 +1707,10 @@ def compute_board_diff(before_board, after_board, diff_nets=None, max_diffs=4,
 
     chosen = [item[2] for item in candidates[:max(0, int(max_diffs))]]
     totals = {
-        "changed_nets": len(candidates),
+        "changed_nets": len(net_changes),
+        "net_changes": net_changes,
+        "other_board_data": other,
+        "scope": _DIFF_SCOPE,
         "segments_before": len(before_board.segments) + len(before_board.arcs),
         "segments_after": len(after_board.segments) + len(after_board.arcs),
         "vias_before": len(before_board.vias),
@@ -2405,6 +2490,15 @@ def build_report_html(
             f'<span>Filled Zones: <strong>{_delta_str(totals.get("zones_before", 0), totals.get("zones_after", 0))}</strong></span>'
             '</div>'
         )
+        changes = totals.get("net_changes", {})
+        other = totals.get("other_board_data", [])
+        summary_bar += f'<p class="panel-sub">{_esc(_DIFF_SCOPE)}</p>'
+        if other:
+            summary_bar += f'<p class="outline-warning"><strong>other board data differs</strong> ({_esc(", ".join(other))})</p>'
+        if changes:
+            summary_bar += "<ul>" + "".join(
+                f'<li><strong>{_esc(net)}</strong> ({_esc(", ".join(kinds))})</li>'
+                for net, kinds in changes.items()) + "</ul>"
         if diffs:
             diff_blocks = []
             for idx, d in enumerate(diffs):
@@ -2437,16 +2531,18 @@ def build_report_html(
                     f'</div>'
                 )
             p3_body = "".join(diff_blocks)
+        elif other or changes:
+            p3_body = ""
         else:
             p3_body = (
                 '<div class="pass-banner" data-no-copper-diff="true">'
-                'No copper differences detected between Before and After boards.'
+                'The compared board records agree.'
                 '</div>'
             )
         panel3_html = (
             '<section class="panel" id="panel-diff">'
             '<h2>3. Before / After Zoomed Copper Diff Crops</h2>'
-            '<p class="panel-sub">Paired crops at identical mm bounds. Only the changed net is colored; surrounding copper is muted grey.</p>'
+            '<p class="panel-sub">Each pair shows the same area. Colour identifies the selected net.</p>'
             f'{summary_bar}{p3_body}'
             '</section>'
         )
@@ -2649,7 +2745,7 @@ def build_parser():
     p.add_argument("--max-cards", type=int, default=6, help="Maximum worst-first finding cards in Panel 2 (default: 6).")
     p.add_argument("--max-diffs", type=int, default=4, help="Maximum paired before/after diff crops in Panel 3 (default: 4).")
     p.add_argument("--highlight-nets", action="append", default=[], help="Comma-separated or repeated rail net names to color in Panel 1.")
-    p.add_argument("--diff-nets", action="append", default=[], help="Comma-separated or repeated net names to show in Panel 3.")
+    p.add_argument("--diff-nets", action="append", default=[], help="Select crops by net name. Use commas or repeat the option.")
     p.add_argument("--title", default=None, help="Optional custom HTML report title.")
     p.add_argument("--json-summary", default=None, help="Optional output path for deterministic JSON summary.")
     return p

@@ -468,12 +468,24 @@ The `--` lets Git pass a file name that starts with a hyphen.
 Use `git diff -- board.kicad_pcb` to see the changes. Git supplies the file
 name. The first two lines identify the board outline (board graphics on
 `Edge.Cuts`) and the copper layers. Then each footprint, net and zone has
-one line. Footprint positions are in millimetres. Each net has a count and
-a digest of its segments, arcs and vias. A via move changes only that net's
-line. Zone lines include keepouts in footprints and exclude cached fills.
+one line. Footprint lines give the position in millimetres, the angle, the
+lock state, and the sorted pad numbers with their net names (`pads=...`).
+Each net has a count and a digest of its segments, arcs and vias. A via move
+changes only that net's line. Zone lines include keepouts in footprints and
+exclude cached fills.
 
-This summary omits details such as pad geometry, UUIDs and project settings.
+This summary omits these board items:
+
+- cached zone fills (`filled_polygon` and `fill_segments`)
+- pad geometry, pad positions, drills and pad layers
+- board graphics outside `Edge.Cuts`, such as copper lines and silkscreen
+- graphics and `Edge.Cuts` cutouts inside footprints
+- board setup, stackup dielectric thickness and solder mask clearances
+- UUIDs, timestamps and external project files (`.kicad_pro`, `.kicad_dru`)
+
 Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
+Use `tools/visual_report.py --before OLD.kicad_pcb --pcb NEW.kicad_pcb` to
+compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 
 ## Command-line reference
 
