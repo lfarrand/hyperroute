@@ -19,6 +19,8 @@
 #include <tuple>
 #include <utility>
 
+#include "board_shapes.hpp"
+
 namespace kr {
 
 const char* antipad_slot_source_name(AntipadSlotSource source) {
@@ -315,8 +317,6 @@ bool prim_filled(const KiCadSExpr& node) {
 std::vector<Shape> build_exact_pad_shapes(const KiCadPad& pad, const KiCadSExpr* pad_node) {
     std::vector<Shape> out;
     const Vec2 center = pad.position_um + kicad_rotate_um(pad.drill_offset_um, pad.rotation_deg);
-    const double hx = std::max(0.0, pad.size_um.x * 0.5);
-    const double hy = std::max(0.0, pad.size_um.y * 0.5);
 
     if (pad.pad_shape == "roundrect") {
         double rratio = 0.25;
@@ -332,21 +332,7 @@ std::vector<Shape> build_exact_pad_shapes(const KiCadPad& pad, const KiCadSExpr*
             return out;
         }
     } else if (pad.pad_shape == "trapezoid") {
-        double dx = 0.0;
-        double dy = 0.0;
-        if (pad_node) {
-            if (const auto* rd = pad_node->find("rect_delta"); rd && rd->size() >= 3) {
-                dx = rd->number_at(1) * 1000.0;
-                dy = rd->number_at(2) * 1000.0;
-            }
-        }
-        std::vector<Vec2> corners = {
-            center + kicad_rotate_um({-hx - 0.5 * dy, -hy - 0.5 * dx}, pad.rotation_deg),
-            center + kicad_rotate_um({hx + 0.5 * dy, -hy + 0.5 * dx}, pad.rotation_deg),
-            center + kicad_rotate_um({hx - 0.5 * dy, hy - 0.5 * dx}, pad.rotation_deg),
-            center + kicad_rotate_um({-hx + 0.5 * dy, hy + 0.5 * dx}, pad.rotation_deg),
-        };
-        out.push_back(Shape::polygon(std::move(corners)));
+        out.push_back(detail::trapezoid_pad_shape(pad, pad_node));
         return out;
     } else if (pad.pad_shape == "custom") {
         if (pad.size_um.x > 0.0 && pad.size_um.y > 0.0) {

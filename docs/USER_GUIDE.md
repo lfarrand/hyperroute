@@ -1067,8 +1067,13 @@ The board audit compares the copper of a `.kicad_pcb` file with the fabrication 
 - `below_min_via_annular_ring`: half of the difference between the via diameter and the drill diameter.
 - `copper_to_board_edge`: the distance from copper to each `Edge.Cuts` curve, with the limit for a routed edge.
 
-The project rules do not change these limits. With `--fab-profile`, one finding gives the verdict `drc-failed` and exit code 3.
-Without `--fab-profile`, the profile for the copper layer count is only a reference. The report lists the findings, but the verdict does not change.
+The project rules do not change these limits. With `--fab-profile`, one finding for a confirmed limit gives the verdict `drc-failed` and exit code 3. These are the limits for the track width, copper spacing, routed edge, via ring, via drill, via pad, component-hole ring and the hole distances (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via` and `via_to_copper`).
+The supplier does not confirm each limit of a profile. `profile.unconfirmed_limits` gives these limits: the component-hole ring and the hole distances of `oshpark_2l` and `oshpark_4l`, and the track width and spacing of `jlcpcb_8l_hdi`. The report lists their findings with `"confirmed": false`, but they do not change the verdict.
+Without `--fab-profile`, the profile for the copper layer count is only a reference. The report lists the findings, but the verdict and exit code do not change.
+
+The edge check does not compare castellated pads (`pad_prop_castellated`), and it lists them in `limits_not_checked`. It compares pads of the type `connect`. This type means a pad without paste. It does not show an edge connector: the KiCad library also uses it for the copper round mounting holes, and `StickHub` uses it for the solder jumper `JP1`. KiCad 10.0.9 does not compare `connect` pads with the board edge.
+
+The distance from a hole uses the real shape of a slot and of a rounded, oval, rotated or custom pad.
 
 | Profile | Via ring | Copper to a routed edge | Copper to a V-cut edge | Source |
 |---|---|---|---|---|
@@ -2466,13 +2471,23 @@ The tool does not look for other features, such as text notes on a drawing layer
 |---|---|
 | `0` | The check passed. With `--write-package`, the package is in the folder. |
 | `1` | A program or a file is not available. |
-| `2` | The connectivity check failed. |
+| `2` | The connectivity check failed, or copper in the Gerber files is narrower than the minimum track width. |
 | `3` | `--strict-labels` found a label mismatch. |
 | `4` | The formats lose board intent. There is no package. |
 | `5` | A package finding is present. |
 | `64` | The command line or an input file is not valid. |
 
 If `--gerber-dir` has a `release-manifest.json`, the tool does the same package check.
+
+The connectivity check also measures the copper in the Gerber files. It rejects the files for these two findings:
+
+- `fragile_sliver_connection`: a bridge between two copper regions is narrower than the minimum track width.
+- `below_min_track_width`: a complete copper island is too narrow, for example an isolated thin track.
+
+The key `fragile_sliver_connections` in the JSON report holds the findings of both codes.
+The limit comes from `--fab-profile`. Without this option, the tool uses the reference profile `2026-standard-multilayer`, with a limit of 90 um.
+The tool rejects the files also if the supplier does not confirm the limit. This is different from `--audit-board`, which only lists such a finding.
+
 The hashes find accidental changes. The manifest has no signature, so it cannot prove who made the package.
 
 ## Check vertical tool access
@@ -2896,9 +2911,9 @@ or `status` field is an explanation and has no row.
 | `referee.eco_invalid` | The ECO file does not agree with the reference board. | Component and pad names, old nets, duplicate entries and net balance. | Make the ECO file again from the reference board. |
 | `referee.zone_semantic_drift` | A copper zone changed. | Layers, priority, pad connection, settings, outline and filled copper. The `kind` field gives the specific change. | Find the `kind` in this table and restore that property. |
 | `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Smallest copper width around the hole against the profile minimum. In a board file, the check includes the shape, the rotation and the offset of the hole. | Enlarge the pad diameter or reduce the finished drill diameter. |
-| `below_min_track_width` | A track segment or a track arc is narrower than the fabrication profile limit. | Width of each segment and arc in the board file against the profile minimum. The check does not measure copper in zones, teardrops or pad necks. | Make the track wider, or select a profile that permits the width. |
+| `below_min_track_width` | A track segment, a track arc or a complete copper island of a Gerber file is narrower than the fabrication profile limit. | Width of each segment and arc in the board file, or width of a Gerber island, against the profile minimum. The width of an island is the diameter of the largest circle in it. If the island consists of narrow tracks, it is the width of the tracks, because a bend or a junction is wider. In a board file, the check does not measure copper in zones, teardrops or pad necks. In a Gerber file, it does not report a narrow track if a different track of the same island is wide enough, or if the island has a place, for example a pad, that is 2 times as wide as the track, and it permits 0.4 um for the polygons that replace circles. | Make the track wider, or select a profile that permits the width. |
 | `below_min_via_annular_ring` | The copper ring of a via is below the fabrication profile limit. | Half of the difference between the via diameter and the drill diameter, against the profile minimum. | Enlarge the via or decrease its drill diameter. |
-| `copper_to_board_edge` | Copper is too close to the edge of the board or of a cut-out. | Distance from tracks, arcs, vias, pads and filled zones to the `Edge.Cuts` curves, against the limit for a routed edge. Castellated pads are not compared. | Move the copper away from the edge. Then refill the zones. |
+| `copper_to_board_edge` | Copper is too close to the edge of the board or of a cut-out. | Distance from tracks, arcs, vias, pads (including `connect` pads) and filled zones to the `Edge.Cuts` curves, against the limit for a routed edge. Castellated pads (`pad_prop_castellated`) are not compared. | Move the copper away from the edge. Then refill the zones. |
 | `below_min_via_drill` | A via finished drill diameter is below the fabrication profile hard minimum. | Finished via drill diameter against the profile hard minimum. | Increase the via drill diameter or select a tighter fabrication capability profile. |
 | `below_min_via_pad` | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
 | `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features of a Gerber package, or between tracks, arcs, vias, pads and filled zones of a board file, against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |

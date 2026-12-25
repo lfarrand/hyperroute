@@ -154,8 +154,6 @@ void build_exact_pad_shapes(const KiCadPad& pad,
     out_shapes.clear();
     out_unverified = false;
     const Vec2 center = pad.position_um + kicad_rotate_um(pad.drill_offset_um, pad.rotation_deg);
-    const double hx = std::max(0.0, pad.size_um.x * 0.5);
-    const double hy = std::max(0.0, pad.size_um.y * 0.5);
 
     if (pad.pad_shape == "circle" || pad.pad_shape == "oval" || pad.pad_shape == "rect") {
         out_shapes.push_back(pad.copper_shape_world());
@@ -180,21 +178,7 @@ void build_exact_pad_shapes(const KiCadPad& pad,
     }
 
     if (pad.pad_shape == "trapezoid") {
-        double dx = 0.0;
-        double dy = 0.0;
-        if (pad_node) {
-            if (const auto* rd = pad_node->find("rect_delta"); rd && rd->size() >= 3) {
-                dx = rd->number_at(1) * 1000.0;
-                dy = rd->number_at(2) * 1000.0;
-            }
-        }
-        std::vector<Vec2> corners = {
-            center + kicad_rotate_um({-hx - 0.5 * dy, -hy - 0.5 * dx}, pad.rotation_deg),
-            center + kicad_rotate_um({hx + 0.5 * dy, -hy + 0.5 * dx}, pad.rotation_deg),
-            center + kicad_rotate_um({hx - 0.5 * dy, hy - 0.5 * dx}, pad.rotation_deg),
-            center + kicad_rotate_um({-hx + 0.5 * dy, hy + 0.5 * dx}, pad.rotation_deg),
-        };
-        out_shapes.push_back(Shape::polygon(std::move(corners)));
+        out_shapes.push_back(detail::trapezoid_pad_shape(pad, pad_node));
         return;
     }
 
@@ -1355,6 +1339,18 @@ const char* verdict_badge_class(BoardVerdict v) {
 
 }  // namespace
 
+Shape detail::trapezoid_pad_shape(const KiCadPad& pad, const KiCadSExpr* pad_node) {
+    double dx = 0.0, dy = 0.0;
+    if (const auto* rd = pad_node ? pad_node->find("rect_delta") : nullptr; rd && rd->size() >= 3) {
+        dx = rd->number_at(1) * 500.0;
+        dy = rd->number_at(2) * 500.0;
+    }
+    const double hx = std::max(0.0, pad.size_um.x * 0.5), hy = std::max(0.0, pad.size_um.y * 0.5);
+    std::vector<Vec2> corners{{-hx + dy, -hy - dx}, {hx - dy, -hy + dx}, {hx + dy, hy - dx}, {-hx - dy, hy + dx}};
+    for (Vec2& corner : corners) corner = pad.position_um + kicad_rotate_um(corner + pad.drill_offset_um, pad.rotation_deg);
+    return Shape::polygon(std::move(corners));
+}
+
 std::map<const KiCadPad*, ExactPadGeom> detail::exact_pad_geometry(const KiCadPcb& pcb) {
     return build_exact_pad_geom_map(pcb);
 }
@@ -1716,6 +1712,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     }
     if (res.board_audit.open_pins.pins_checked == 0) vi.checks_not_run.push_back("open_pins");
     const int fab_failures = res.board_audit.fab_profile.board_limit_failures();
+    const int fab_unconfirmed =
+        static_cast<int>(res.board_audit.fab_profile.hard_limit_findings.size()) - fab_failures;
     // Without a selected profile the limits are only a reference, so they do not change the verdict.
     if (opt.board_audit.fab_profile) vi.fab_limits_failed = fab_failures;
     for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
@@ -1733,6 +1731,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
 
     if (!opt.board_audit.fab_profile && fab_failures > 0) {
         res.verdict.reasons.push_back("fab_reference_limit_findings=" + std::to_string(fab_failures));
+    }
+    if (fab_unconfirmed > 0) {
+        res.verdict.reasons.push_back("fab_unconfirmed_limit_findings=" + std::to_string(fab_unconfirmed));
     }
     if (res.unverified_pad_shapes) {
         res.verdict.reasons.push_back("unverified_pad_shapes=true");
@@ -3282,7 +3283,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     if (!fp_aud.hard_limit_findings.empty()) {
         o << "<h3>Hard Capability Limits</h3>\n"
           << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"
-          << "<th>Measured (mm)</th><th>Limit (mm)</th><th>Position (mm)</th></tr></thead><tbody>\n";
+          << "<th>Measured (mm)</th><th>Limit (mm)</th><th>Confirmed</th><th>Position (mm)</th></tr></thead><tbody>\n";
         for (const auto& f : fp_aud.hard_limit_findings) {
             o << "<tr><td><code>" << html_escape(f.code) << "</code></td>"
               << "<td><code>" << html_escape(f.layer) << "</code></td>"
@@ -3290,6 +3291,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td><code>" << html_escape(f.other.empty() ? "-" : f.other) << "</code></td>"
               << "<td class=\"num\">" << html_num(f.measured_um / 1000.0, 4) << "</td>"
               << "<td class=\"num\">" << html_num(f.limit_um / 1000.0, 4) << "</td>"
+              << "<td>" << (fp_aud.profile.finding_confirmed(f.code) ? "yes" : "no") << "</td>"
               << "<td class=\"num\">(" << html_num(f.x_um / 1000.0, 3) << ", "
               << html_num(f.y_um / 1000.0, 3) << ")</td></tr>\n";
         }

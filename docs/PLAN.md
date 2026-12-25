@@ -2043,7 +2043,7 @@ item's work can be done on a cloud machine.
 | 370 | Route from the board file without a DSN | CI, PC | kicad_pcb, board_input, CLI, tests | 353, 364 | open |
 | 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | open |
 | 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | open |
-| 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | open |
+| 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | done 2026-12-24 |
 | 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | open |
 | 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | done 2026-12-24 |
 | 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
@@ -2510,7 +2510,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
     <!-- 373 -->
-    - **373** Let each confirmed fabrication limit change the verdict, and correct three audit defects (follows 329, 330).
     <!-- 374 -->
     - **374** Read the KiCad custom rules as KiCad 10 reads them (follows 332, 351).
     <!-- 377 -->
@@ -3072,7 +3071,6 @@ flowchart LR
     %% 376
     i376["376 Use one list of supply and ground net names for the placer and the decoupling audit"]
     %% 373
-    i373["373 Let each confirmed fabrication limit change the verdict, and correct three audit defects"]
     %% 374
     i374["374 Read the KiCad custom rules as KiCad 10 reads them"]
     %% 377
@@ -3350,7 +3348,6 @@ flowchart LR
   %% 391 follows 358
   i358 --> i391
   %% 392 follows 373
-  i373 --> i392
   %% 395 follows 361
   i361 --> i395
   %% 396 follows 365
@@ -3368,7 +3365,6 @@ flowchart LR
   %% 399 follows 263
   i263 --> i399
   %% 399 follows 373
-  i373 --> i399
 ```
 
 <!-- plan_graph: end graph -->
@@ -17281,7 +17277,7 @@ Test distances near 4,096 cells, near the largest cell price and near the 32-bit
 
 ### 373. Let each confirmed fabrication limit change the verdict, and correct three audit defects
 
-**Status:** open
+**Status:** done 2026-12-24
 
 **Why.** The agent of item 329 ([PR #444](https://github.com/lfarrand/hyperroute/pull/444)) found four defects in the fabrication audit and did not correct them.
 1. With `--fab-profile`, only the findings for track width, copper spacing, via ring and edge distance change the verdict (`FabProfileAuditReport::board_limit_failures()`). A finding for via drill, via pad, the ring of a component hole or a hole clearance does not.
@@ -17301,6 +17297,18 @@ Test distances near 4,096 cells, near the largest cell price and near the 32-bit
 Record the verdict of the 29 boards before and after the change. Explain each changed verdict.
 
 **Done when.** Each confirmed limit of the selected profile changes the verdict, and each of the four defects has a correction or a record that it does not occur. Default routes stay byte-identical.
+
+**Result (2026-12-24).** Each of the four defects occurred, and each has a correction and tests.
+1. With `--fab-profile`, one finding for a confirmed limit gives `drc-failed`. `FabCapabilityProfile::unconfirmed_limits` has the limits that the supplier does not confirm: the component-hole ring and the hole distances of the OSH Park profiles, and the track width and spacing of `jlcpcb_8l_hdi`. Their findings stay in the report with `"confirmed": false`.
+2. The two holes of a `via_to_via` or `pth_to_hole` finding are in the order of their positions. If a hole has two pieces of copper at the same distance, the first label in the alphabet is in the report.
+3. The Gerber check reports an island that is too narrow as `below_min_track_width`. The width of an island is the diameter of the largest circle in it, also for a pointed shape. An island that consists of narrow tracks has the width of the tracks, because a bend or a junction is wider. `tools/fab_output_check.py` rejects a package for this finding, also without `--fab-profile`.
+4. The distances from a hole use the exact pad shape. The exact shape of a trapezoid pad had its wide end on the wrong side for the second number of `rect_delta`. This is corrected for each check that uses the shape, and it agrees with KiCad 10.0.9. The distances also used a round hole for a slot, with the first number of the drill size as its diameter. This gave false findings and missed real ones, and it is corrected.
+
+A pad of the type `connect` is compared with the board edge. The type means a pad without paste, and it does not show an edge connector. KiCad 10.0.9 does not compare these pads: a test board with a pad at 0.135 mm gives a KiCad finding for the type `smd` and none for `connect`.
+
+On the [29 boards](../bench/sweeps/2026-12-24_item373-fab-verdicts/README.md), 7 boards change from `complete-clean` or `incomplete` to `drc-failed` with `--fab-profile`. No verdict changes without it. The KiCad DRC gives the same distances for the hole findings that change a verdict. The default routes of the 29 boards are byte-identical.
+
+Not corrected here: the older check for a narrow bridge (`fragile_sliver_connection`) can give false findings for a bent and rotated Gerber track that is up to approximately 6 um wider than the limit. It can also give a false finding for a pointed island that is wide enough, for example a star with a width of 160 um. A narrow branch of a Gerber island that is wide in another place gives no finding. Gerber findings name a hole by its number in the drill file, so this number changes with the order of the file.
 
 ### 374. Read the KiCad custom rules as KiCad 10 reads them
 
