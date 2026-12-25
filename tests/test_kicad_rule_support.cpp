@@ -411,18 +411,31 @@ TEST_CASE("KiCad rules: routing reacts to exactly the arguments in the table", "
     }
 }
 
-TEST_CASE("KiCad rules: unsupported KiCad expressions stop routing by name", "[kicad_rules][cli]") {
+TEST_CASE("KiCad rules: unsupported KiCad expressions warn or stop routing by name", "[kicad_rules][cli]") {
     const SmallBoard b;
-    for (const std::string type : {"assertion", "zone_connection", "fromTo"}) {
-        const auto text = type == "fromTo" ? rule("probe", constraint("clearance", "min"),
-                                                  R"cond((condition "A.fromTo('U1-1', 'U2-1')"))cond")
-                                           : rule("probe", constraint(type, type == "assertion" ? "expression" : "solid"));
+    for (const std::string type : {"assertion", "zone_connection"}) {
+        const auto text = rule("probe", constraint(type, type == "assertion" ? "expression" : "solid"));
         const Run r = run(b, text, kRouteArgs, "o.ses");
         CHECK(r.code == kExitError);
         CHECK(r.copper.empty());
         CHECK_THAT(r.err, ContainsSubstring("probe"));
         CHECK_THAT(r.err, ContainsSubstring(type));
     }
+    // Unsupported KiCad 10 condition functions warn and allow routing unless --stop-on-ignored-rule is set.
+    const auto from_to = rule("probe", constraint("clearance", "min"),
+                              R"cond((condition "A.fromTo('U1-1', 'U2-1')"))cond");
+    const Run warn_run = run(b, from_to, kRouteArgs, "o.ses");
+    CHECK(warn_run.code == kExitOk);
+    CHECK_THAT(warn_run.err, ContainsSubstring("probe"));
+    CHECK_THAT(warn_run.err, ContainsSubstring("fromTo"));
+
+    auto strict_args = kRouteArgs;
+    strict_args.push_back("--stop-on-ignored-rule");
+    const Run stop_run = run(b, from_to, strict_args, "o.ses");
+    CHECK(stop_run.code == kExitError);
+    CHECK(stop_run.copper.empty());
+    CHECK_THAT(stop_run.err, ContainsSubstring("probe"));
+    CHECK_THAT(stop_run.err, ContainsSubstring("fromTo"));
 }
 
 TEST_CASE("KiCad rules: the check layer is not a literal", "[kicad_rules]") {

@@ -6905,6 +6905,48 @@ class CopperAuditHistory(unittest.TestCase):
         self.assertTrue(any("| board | vias | segments |" in line for line in tbl))
         self.assertTrue(any("| interf_u | 67 | 420 | 1234.6 | 3 | 1 | 0 | 2 | 4/0 | 12.35 |" in line for line in tbl))
 
+    def test_prepare_keep_pours_preserves_pour_only_rule_area(self):
+        pcb = (
+            '(kicad_pcb (version 20241229) (generator "test")\n'
+            '  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))\n'
+            '  (net 0 "") (net 1 "GND")\n'
+            '  (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))\n'
+            '  (footprint "Test:FP" (layer "F.Cu") (at 10 15)\n'
+            '    (property "Reference" "U1")\n'
+            '    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "GND")))\n'
+            '  (zone (net 1) (net_name "GND") (layer "B.Cu")\n'
+            '    (polygon (pts (xy 2 2) (xy 38 2) (xy 38 28) (xy 2 28))))\n'
+            '  (zone (net 0) (net_name "") (layers "F.Cu" "B.Cu") (name "POUR_ONLY_STRIP")\n'
+            '    (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour not_allowed) (footprints allowed))\n'
+            '    (polygon (pts (xy 18 2) (xy 22 2) (xy 22 28) (xy 18 28))))\n'
+            ')\n'
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "b.kicad_pcb")
+            with open(src, "w", encoding="utf-8") as f:
+                f.write(pcb)
+            stripped, dsn, pours = kr.prepare(src, os.path.join(d, "noswig"), keep_pours=True,
+                                              reader=kr.BoardReader(no_swig=True))
+            self.assertEqual(pours, ["GND"])
+            with open(stripped, encoding="utf-8") as f:
+                self.assertIn("POUR_ONLY_STRIP", f.read())
+            with open(dsn, encoding="utf-8") as f:
+                dsn_txt = f.read()
+            self.assertNotIn("POUR_ONLY_STRIP", dsn_txt)
+            self.assertNotIn("(keepout", dsn_txt)
+            try:
+                import pcbnew  # noqa: F401
+            except ImportError:
+                pcbnew = None
+            if pcbnew is not None:
+                s2, d2, p2 = kr.prepare(src, os.path.join(d, "swig"), keep_pours=True,
+                                        reader=kr.BoardReader(no_swig=False))
+                self.assertEqual(p2, ["GND"])
+                with open(s2, encoding="utf-8") as f:
+                    self.assertIn("POUR_ONLY_STRIP", f.read())
+                with open(d2, encoding="utf-8") as f:
+                    self.assertNotIn("POUR_ONLY_STRIP", f.read())
+
 
 if HERE not in sys.path:
     sys.path.insert(0, HERE)

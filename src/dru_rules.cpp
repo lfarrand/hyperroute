@@ -454,6 +454,10 @@ enum class DruAttr {
     BLayer,
     AFootprint,
     BFootprint,
+    APadType,
+    BPadType,
+    AFabProperty,
+    BFabProperty,
 };
 
 DruAttr parse_attr(std::string_view ident) {
@@ -470,12 +474,49 @@ DruAttr parse_attr(std::string_view ident) {
     if (k == "b.layer") return DruAttr::BLayer;
     if (k == "a.reference") return DruAttr::AFootprint;
     if (k == "b.reference") return DruAttr::BFootprint;
+    if (k == "a.pad_type") return DruAttr::APadType;
+    if (k == "b.pad_type") return DruAttr::BPadType;
+    if (k == "a.fabrication_property") return DruAttr::AFabProperty;
+    if (k == "b.fabrication_property") return DruAttr::BFabProperty;
     return DruAttr::None;
 }
 
 bool attr_is_b(DruAttr a) {
     return a == DruAttr::BNetClass || a == DruAttr::BNetName || a == DruAttr::BNet || a == DruAttr::BType ||
-           a == DruAttr::BLayer || a == DruAttr::BFootprint;
+           a == DruAttr::BLayer || a == DruAttr::BFootprint || a == DruAttr::BPadType || a == DruAttr::BFabProperty;
+}
+
+std::string kicad_pad_type_display(std::string_view raw_pad_type) {
+    const std::string t = to_lower_ascii(raw_pad_type);
+    if (t == "thru_hole") return "Through-hole";
+    if (t == "smd") return "SMD";
+    if (t == "np_thru_hole") return "NPTH, mechanical";
+    if (t == "connect") return "Edge connector";
+    return std::string(raw_pad_type);
+}
+
+std::string kicad_fab_property_display(std::string_view raw_prop) {
+    const std::string p = to_lower_ascii(raw_prop);
+    if (p == "pad_prop_castellated") return "Castellated pad";
+    if (p == "pad_prop_bga") return "BGA pad";
+    if (p == "pad_prop_fiducial_glob") return "Fiducial, global to board";
+    if (p == "pad_prop_fiducial_loc") return "Fiducial, local to footprint";
+    if (p == "pad_prop_testpoint") return "Test point pad";
+    if (p == "pad_prop_heatsink") return "Heatsink pad";
+    if (p.empty() || p == "pad_prop_none") return "None";
+    return std::string(raw_prop);
+}
+
+bool rule_has_routing_constraint(const DruRule& r) {
+    for (const auto& c : r.constraints) {
+        if (c.kind == "clearance" || c.kind == "track_width" || c.kind == "via_diameter" ||
+            c.kind == "via_drill" || c.kind == "via_span" || c.kind == "hole_clearance" ||
+            c.kind == "hole_to_hole" || c.kind == "disallow" || c.kind == "diff_pair_gap" ||
+            c.kind == "annular_width") {
+            return true;
+        }
+    }
+    return false;
 }
 
 constexpr int kMaxConditionDepth = 64;
@@ -496,6 +537,10 @@ struct CompiledExpr {
         AttrCompareAttr,  // e.g. A.NetClass == B.NetClass, A.NetName == B.NetName, A.Layer == B.Layer
         AreaInside,       // A/B/AB insideArea or withinArea (pre-resolved area_ids)
         AreaIntersects,   // A/B/AB intersectsArea (pre-resolved area_ids)
+        CourtyardIntersects, // A/B/AB intersectsCourtyard (pre-resolved courtyard indices in area_ids)
+        IsPlated,         // A/B isPlated()
+        PadTypeMatch,     // A/B.Pad_Type glob match
+        FabPropMatch,     // A/B.Fabrication_Property glob match
         PairSameDiffPair, // AB.inDiffPair('pattern')
     };
 
@@ -650,6 +695,26 @@ struct CompiledRule {
     Box required_area_bbox;
 };
 
+struct CompiledCourtyard {
+    std::string fp_ref;
+    Box bbox_um;
+
+    bool intersects_point(Vec2 p, double expand = 0.0) const {
+        return !bbox_um.empty() && bbox_um.inflated(expand + kZeroGap).contains(p);
+    }
+    bool intersects_segment(Vec2 a, Vec2 b, double expand = 0.0) const {
+        if (bbox_um.empty()) return false;
+        const Shape rect = Shape::rect(bbox_um.x0, bbox_um.y0, bbox_um.x1, bbox_um.y1);
+        return dist_segment_shape(a, b, rect) <= expand + kZeroGap;
+    }
+};
+
+struct PadDruMeta {
+    std::string pad_type;      // KiCad display name, e.g. "Through-hole", "SMD", "NPTH, mechanical"
+    std::string fab_property;  // KiCad display name, e.g. "Castellated pad", "None"
+    bool plated = true;
+};
+
 struct EvalEnv {
     int net_a = -1;
     int net_b = -1;
@@ -663,6 +728,8 @@ struct EvalEnv {
     DruItemType type_b = DruItemType::Track;
     std::string_view fp_a;
     std::string_view fp_b;
+    std::string_view pad_uuid_a;
+    std::string_view pad_uuid_b;
     std::optional<Vec2> point_a_um;
     std::optional<std::pair<Vec2, Vec2>> segment_a_um;
     std::optional<Vec2> point_b_um;
@@ -675,6 +742,7 @@ struct EvalEnv {
 // Negations (`!A.insideArea(...)`) and disjunctions with non-area branches return false!
 bool analyze_required_area_overlap(const CompiledExpr& e,
                                    const std::vector<CompiledRuleArea>& areas,
+                                   const std::vector<CompiledCourtyard>& courtyards,
                                    Box& out_bbox) {
     switch (e.op) {
         case CompiledExpr::Op::AreaInside:
@@ -688,12 +756,22 @@ bool analyze_required_area_overlap(const CompiledExpr& e,
             out_bbox = bb;
             return true;
         }
+        case CompiledExpr::Op::CourtyardIntersects: {
+            Box bb;
+            for (int cid : e.area_ids) {
+                if (cid >= 0 && cid < static_cast<int>(courtyards.size())) {
+                    bb.add(courtyards[static_cast<std::size_t>(cid)].bbox_um);
+                }
+            }
+            out_bbox = bb;
+            return true;
+        }
         case CompiledExpr::Op::And: {
             bool any_req = false;
             Box combined;
             for (const auto& ch : e.children) {
                 Box bc;
-                if (analyze_required_area_overlap(*ch, areas, bc)) {
+                if (analyze_required_area_overlap(*ch, areas, courtyards, bc)) {
                     // Since A and B may hold different geometries in two-item queries,
                     // unioning their required bboxes stays sound for both sides.
                     combined.add(bc);
@@ -711,7 +789,7 @@ bool analyze_required_area_overlap(const CompiledExpr& e,
             Box combined;
             for (const auto& ch : e.children) {
                 Box bc;
-                if (!analyze_required_area_overlap(*ch, areas, bc)) return false;
+                if (!analyze_required_area_overlap(*ch, areas, courtyards, bc)) return false;
                 combined.add(bc);
             }
             out_bbox = combined;
@@ -1276,6 +1354,7 @@ std::string EscalationReport::to_json() const {
 
 struct DruRuleEngine::Impl {
     std::vector<std::string> errors;
+    std::size_t non_fatal_error_count = 0;
     std::vector<std::string> warnings;
 
     // Interned layers (copper layers in stackup order 0..L-1)
@@ -1307,9 +1386,11 @@ struct DruRuleEngine::Impl {
     std::map<std::string, double> pad_clearance_by_uuid;
     std::map<std::pair<std::string, std::string>, double> pad_clearance_by_ref_pin;
     std::map<std::string, double> fp_clearance_by_ref;
+    std::map<std::string, PadDruMeta> pad_meta_by_uuid;
 
-    // Spatial rule areas & keepouts
+    // Spatial rule areas, footprint courtyards & keepouts
     std::vector<CompiledRuleArea> areas;
+    std::vector<CompiledCourtyard> courtyards;
     std::vector<Box> area_union_bbox_per_layer;
 
     // Exact-shape solder-mask openings
@@ -1351,6 +1432,17 @@ struct DruRuleEngine::Impl {
     std::vector<std::size_t> area_rule_indices;
     bool has_non_bbox_area_rule = false;  // true if any area rule can match outside its bbox (e.g. !insideArea or ||)
     std::vector<Box> active_area_rule_bbox_per_layer;
+
+    // Per-clearance-rule net match tables for tight O(1)/O(R) pairwise clearance bounds.
+    struct ClearanceRuleBound {
+        std::size_t rule_idx = 0;
+        double bound_um = 0.0;
+        bool net_pair_dep = false;  // true if condition compares A and B nets/classes directly
+        std::vector<std::uint8_t> can_a;  // size N + 1 (index N = netless)
+        std::vector<std::uint8_t> can_b;  // size N + 1 (index N = netless)
+    };
+    std::vector<ClearanceRuleBound> clearance_rule_bounds;
+    std::vector<double> net_base_max_clearance;  // size N + 1 (index N = netless)
 
     // Pre-compiled O(1) lookup tables
     std::vector<ResolvedScalarRule> base_width_table;
@@ -1423,14 +1515,17 @@ struct DruRuleEngine::Impl {
     public:
         ExprCompiler(const Impl& impl, const std::vector<DruToken>& toks,
                      const std::string& rule_name, const std::string& raw_cond,
-                     bool& uses_area, bool& uses_b, std::vector<std::string>& out_errors)
+                     bool& uses_area, bool& uses_b, std::vector<std::string>& out_errors,
+                     std::size_t& out_non_fatal_errors, bool rule_is_routing_ignored = false)
             : impl_(impl),
               toks_(toks),
               rule_name_(rule_name),
               raw_cond_(raw_cond),
               uses_area_(uses_area),
               uses_b_(uses_b),
-              errors_(out_errors) {}
+              errors_(out_errors),
+              non_fatal_errors_(out_non_fatal_errors),
+              rule_is_routing_ignored_(rule_is_routing_ignored) {}
 
         std::unique_ptr<CompiledExpr> compile() {
             if (peek().kind == DruToken::Kind::End) {
@@ -1469,12 +1564,15 @@ struct DruRuleEngine::Impl {
         bool& uses_area_;
         bool& uses_b_;
         std::vector<std::string>& errors_;
+        std::size_t& non_fatal_errors_;
+        bool rule_is_routing_ignored_ = false;
 
         const DruToken& peek() const { return toks_[idx_]; }
         const DruToken& take() { return toks_[idx_++]; }
 
-        void report_error(const std::string& detail) {
+        void report_error(const std::string& detail, bool non_fatal = false) {
             errors_.push_back("rule '" + rule_name_ + "' condition \"" + raw_cond_ + "\": " + detail);
+            if (non_fatal || rule_is_routing_ignored_) ++non_fatal_errors_;
         }
 
         std::unique_ptr<CompiledExpr> make_node(CompiledExpr::Op op) {
@@ -1671,12 +1769,28 @@ struct DruRuleEngine::Impl {
                     node->pattern = lit;
                     return node;
                 }
+                case DruAttr::APadType:
+                case DruAttr::BPadType: {
+                    auto node = make_node(CompiledExpr::Op::PadTypeMatch);
+                    node->side = side;
+                    node->negate = negate;
+                    node->pattern = lit;
+                    return node;
+                }
+                case DruAttr::AFabProperty:
+                case DruAttr::BFabProperty: {
+                    auto node = make_node(CompiledExpr::Op::FabPropMatch);
+                    node->side = side;
+                    node->negate = negate;
+                    node->pattern = lit;
+                    return node;
+                }
                 case DruAttr::ANet:
                 case DruAttr::BNet:
                 case DruAttr::None:
                     break;
             }
-            report_error("unsupported attribute");
+            report_error("unsupported attribute", true);
             return make_node(CompiledExpr::Op::ConstUnknown);
         }
 
@@ -1747,7 +1861,26 @@ struct DruRuleEngine::Impl {
                     node->layer_mask = impl_.match_layer_mask(arg0);
                     return node;
                 }
-                report_error("unsupported function '" + lhs.text + "'");
+                if (method == "isplated") {
+                    if (side >= 1) uses_b_ = true;
+                    auto node = make_node(CompiledExpr::Op::IsPlated);
+                    node->side = side;
+                    return node;
+                }
+                if (method == "intersectscourtyard") {
+                    uses_area_ = true;
+                    if (side >= 1) uses_b_ = true;
+                    auto node = make_node(CompiledExpr::Op::CourtyardIntersects);
+                    node->side = side;
+                    node->pattern = arg0;
+                    for (std::size_t ci = 0; ci < impl_.courtyards.size(); ++ci) {
+                        if (!impl_.courtyards[ci].fp_ref.empty() && glob_match(arg0, impl_.courtyards[ci].fp_ref)) {
+                            node->area_ids.push_back(static_cast<int>(ci));
+                        }
+                    }
+                    return node;
+                }
+                report_error("unsupported function '" + lhs.text + "'", true);
                 return make_node(CompiledExpr::Op::ConstUnknown);
             }
 
@@ -1761,7 +1894,7 @@ struct DruRuleEngine::Impl {
                 // L is the DRC check layer, not either object's span. Never fold it as literal text.
                 if ((lhs.kind == DruToken::Kind::Ident && lhs.text == "L") ||
                     (rhs.kind == DruToken::Kind::Ident && rhs.text == "L")) {
-                    report_error("unsupported check layer L; use a layer clause");
+                    report_error("unsupported check layer L; use a layer clause", true);
                     return make_node(CompiledExpr::Op::ConstUnknown);
                 }
                 DruAttr la = (lhs.kind == DruToken::Kind::Ident) ? parse_attr(lhs.text) : DruAttr::None;
@@ -1769,11 +1902,11 @@ struct DruRuleEngine::Impl {
                 // Validate attribute-like identifier operands BEFORE attribute-vs-literal shortcuts
                 // so typos like `A.NetClass == B.NetClas` or `A.NetClas == B.NetClass` are rejected!
                 if (is_invalid_attr_ident(lhs, ra)) {
-                    report_error("unrecognized attribute '" + lhs.text + "'");
+                    report_error("unrecognized attribute '" + lhs.text + "'", true);
                     return make_node(CompiledExpr::Op::ConstUnknown);
                 }
                 if (is_invalid_attr_ident(rhs, la)) {
-                    report_error("unrecognized attribute '" + rhs.text + "'");
+                    report_error("unrecognized attribute '" + rhs.text + "'", true);
                     return make_node(CompiledExpr::Op::ConstUnknown);
                 }
                 // KiCad gives A.Net as a net code. Two codes compare as two net names do,
@@ -1979,6 +2112,80 @@ struct DruRuleEngine::Impl {
                 }
                 return eval_area_for_side(e, e.side, env);
             }
+            case CompiledExpr::Op::CourtyardIntersects: {
+                auto eval_cy = [&](int side) -> Tri {
+                    const bool use_b = (side == 1 && (env.point_b_um || env.segment_b_um));
+                    const auto& pt = use_b ? env.point_b_um : env.point_a_um;
+                    const auto& seg = use_b ? env.segment_b_um : env.segment_a_um;
+                    const double expand = use_b ? env.geom_expand_b_um : env.geom_expand_a_um;
+                    if (!pt && !seg) return Tri::Unknown;
+                    if (e.area_ids.empty()) return Tri::False;
+                    for (int cid : e.area_ids) {
+                        const auto& cy = courtyards[static_cast<std::size_t>(cid)];
+                        if (seg ? cy.intersects_segment(seg->first, seg->second, expand)
+                                : cy.intersects_point(*pt, expand)) {
+                            return Tri::True;
+                        }
+                    }
+                    return Tri::False;
+                };
+                if (e.side == 2) return tri_and(eval_cy(0), eval_cy(1));
+                return eval_cy(e.side);
+            }
+            case CompiledExpr::Op::IsPlated: {
+                auto side_plated = [&](int side) -> Tri {
+                    const DruItemType t = (side == 1) ? env.type_b : env.type_a;
+                    const std::string_view puuid = (side == 1) ? env.pad_uuid_b : env.pad_uuid_a;
+                    if (!puuid.empty()) {
+                        auto it = pad_meta_by_uuid.find(std::string(puuid));
+                        if (it != pad_meta_by_uuid.end()) return it->second.plated ? Tri::True : Tri::False;
+                    }
+                    switch (t) {
+                        case DruItemType::NPTH: return Tri::False;
+                        case DruItemType::PTH:
+                        case DruItemType::Via:
+                        case DruItemType::Pad: return Tri::True;
+                        case DruItemType::Track:
+                        case DruItemType::Zone:
+                        case DruItemType::BoardEdge: return Tri::False;
+                        case DruItemType::Hole:
+                        case DruItemType::Any: return Tri::Unknown;
+                    }
+                    return Tri::Unknown;
+                };
+                if (e.side == 2) return tri_and(side_plated(0), side_plated(1));
+                return side_plated(e.side);
+            }
+            case CompiledExpr::Op::PadTypeMatch: {
+                const DruItemType t = (e.side == 1) ? env.type_b : env.type_a;
+                const std::string_view puuid = (e.side == 1) ? env.pad_uuid_b : env.pad_uuid_a;
+                std::string ptype;
+                if (!puuid.empty()) {
+                    auto it = pad_meta_by_uuid.find(std::string(puuid));
+                    if (it != pad_meta_by_uuid.end()) ptype = it->second.pad_type;
+                }
+                if (ptype.empty()) {
+                    if (t == DruItemType::PTH) ptype = "Through-hole";
+                    else if (t == DruItemType::NPTH) ptype = "NPTH, mechanical";
+                    else if (t == DruItemType::Pad) ptype = "SMD";
+                }
+                const bool m = !ptype.empty() && glob_match(e.pattern, ptype);
+                return (m != e.negate) ? Tri::True : Tri::False;
+            }
+            case CompiledExpr::Op::FabPropMatch: {
+                const DruItemType t = (e.side == 1) ? env.type_b : env.type_a;
+                const std::string_view puuid = (e.side == 1) ? env.pad_uuid_b : env.pad_uuid_a;
+                std::string fprop;
+                if (!puuid.empty()) {
+                    auto it = pad_meta_by_uuid.find(std::string(puuid));
+                    if (it != pad_meta_by_uuid.end()) fprop = it->second.fab_property;
+                }
+                if (fprop.empty() && (t == DruItemType::Pad || t == DruItemType::PTH || t == DruItemType::NPTH)) {
+                    fprop = "None";
+                }
+                const bool m = !fprop.empty() && glob_match(e.pattern, fprop);
+                return (m != e.negate) ? Tri::True : Tri::False;
+            }
         }
         return Tri::Unknown;
     }
@@ -2061,6 +2268,16 @@ struct DruRuleEngine::Impl {
                                     : area_exists_on_side(e.side);
                 return ok ? Possibility{true, true} : Possibility{false, true};
             }
+            case CompiledExpr::Op::CourtyardIntersects: {
+                if (!unknown_geom) return from_tri(eval_expr(e, env));
+                return e.area_ids.empty() ? Possibility{false, true} : Possibility{true, true};
+            }
+            case CompiledExpr::Op::IsPlated:
+            case CompiledExpr::Op::PadTypeMatch:
+            case CompiledExpr::Op::FabPropMatch: {
+                if (e.side == 2 ? (unknown_side_a || unknown_side_b) : side_unknown(e.side)) return {true, true};
+                return from_tri(eval_expr(e, env));
+            }
             case CompiledExpr::Op::NetMaskMatch: {
                 if (!side_unknown(e.side)) return from_tri(eval_expr(e, env));
                 const int known_net = (e.side == 1) ? env.net_a : env.net_b;
@@ -2114,6 +2331,139 @@ struct DruRuleEngine::Impl {
         return {false, true};
     }
 
+    // Sound net-only possibility evaluator: treats layer, type, footprint, pad metadata,
+    // and geometry as arbitrary (`{true, true}`), evaluating only net constraints exactly.
+    Possibility expr_possible_nets_only(const CompiledExpr& e, int net_a, int net_b,
+                                        bool unknown_a, bool unknown_b) const {
+        auto side_unknown = [&](int side) -> bool {
+            return (side == 0 && unknown_a) || (side == 1 && unknown_b);
+        };
+        switch (e.op) {
+            case CompiledExpr::Op::ConstTrue: return {true, false};
+            case CompiledExpr::Op::ConstFalse: return {false, true};
+            case CompiledExpr::Op::ConstUnknown: return {false, true};
+            case CompiledExpr::Op::Not: {
+                const Possibility c = expr_possible_nets_only(*e.left, net_a, net_b, unknown_a, unknown_b);
+                return {c.can_be_false, c.can_be_true};
+            }
+            case CompiledExpr::Op::And: {
+                Possibility acc{true, false};
+                for (const auto& ch : e.children) {
+                    const Possibility c = expr_possible_nets_only(*ch, net_a, net_b, unknown_a, unknown_b);
+                    acc.can_be_true = acc.can_be_true && c.can_be_true;
+                    acc.can_be_false = acc.can_be_false || c.can_be_false;
+                }
+                return acc;
+            }
+            case CompiledExpr::Op::Or: {
+                Possibility acc{false, true};
+                for (const auto& ch : e.children) {
+                    const Possibility c = expr_possible_nets_only(*ch, net_a, net_b, unknown_a, unknown_b);
+                    acc.can_be_true = acc.can_be_true || c.can_be_true;
+                    acc.can_be_false = acc.can_be_false && c.can_be_false;
+                }
+                return acc;
+            }
+            case CompiledExpr::Op::NetMaskMatch: {
+                if (side_unknown(e.side)) {
+                    bool any_m = e.match_netless;
+                    bool any_nm = !e.match_netless;
+                    for (std::uint8_t v : e.net_match) {
+                        if (v) any_m = true;
+                        else any_nm = true;
+                    }
+                    return e.negate ? Possibility{any_nm, any_m} : Possibility{any_m, any_nm};
+                }
+                const int nid = (e.side == 1) ? net_b : net_a;
+                const bool m = (nid >= 0 && nid < static_cast<int>(e.net_match.size()))
+                                   ? (e.net_match[static_cast<std::size_t>(nid)] != 0)
+                                   : e.match_netless;
+                const bool r = (m != e.negate);
+                return {r, !r};
+            }
+            case CompiledExpr::Op::PairSameDiffPair: {
+                if (!unknown_a && !unknown_b) {
+                    if (net_a < 0 || net_b < 0 || net_a == net_b) return {false, true};
+                    const std::size_t ia = static_cast<std::size_t>(net_a);
+                    const std::size_t ib = static_cast<std::size_t>(net_b);
+                    if (ia >= e.net_match.size() || ib >= e.net_match.size() || !e.net_match[ia] || !e.net_match[ib])
+                        return {false, true};
+                    const bool same = (!net_pair_name[ia].empty() && net_pair_name[ia] == net_pair_name[ib]);
+                    return {same, !same};
+                }
+                const int known = unknown_b ? net_a : net_b;
+                if (known < 0 || known >= static_cast<int>(e.net_match.size()) ||
+                    !e.net_match[static_cast<std::size_t>(known)]) {
+                    return {false, true};
+                }
+                return {true, true};
+            }
+            case CompiledExpr::Op::AttrCompareAttr: {
+                auto same_pair = [&](DruAttr a, DruAttr b) {
+                    return (e.lhs_attr == a && e.rhs_attr == b) || (e.lhs_attr == b && e.rhs_attr == a);
+                };
+                if (same_pair(DruAttr::ANetName, DruAttr::BNetName)) {
+                    if (unknown_a || unknown_b) return {true, true};
+                    const bool r = ((net_a == net_b) != e.negate);
+                    return {r, !r};
+                }
+                if (same_pair(DruAttr::ANetClass, DruAttr::BNetClass)) {
+                    if (unknown_a || unknown_b || net_a < 0 || net_b < 0 ||
+                        net_a >= static_cast<int>(net_classes.size()) ||
+                        net_b >= static_cast<int>(net_classes.size())) {
+                        return {true, true};
+                    }
+                    const auto& ca = net_classes[static_cast<std::size_t>(net_a)];
+                    const auto& cb = net_classes[static_cast<std::size_t>(net_b)];
+                    bool overlap = false;
+                    for (const auto& x : ca) {
+                        for (const auto& y : cb) {
+                            if (to_lower_ascii(x) == to_lower_ascii(y)) {
+                                overlap = true;
+                                break;
+                            }
+                        }
+                        if (overlap) break;
+                    }
+                    const bool r = (overlap != e.negate);
+                    return {r, !r};
+                }
+                return {true, true};
+            }
+            case CompiledExpr::Op::AreaInside:
+            case CompiledExpr::Op::AreaIntersects:
+            case CompiledExpr::Op::CourtyardIntersects:
+                return e.area_ids.empty() ? Possibility{false, true} : Possibility{true, true};
+            case CompiledExpr::Op::LayerMaskMatch:
+                return e.layer_mask == 0 ? Possibility{e.negate, !e.negate} : Possibility{true, true};
+            case CompiledExpr::Op::TypeMatch:
+            case CompiledExpr::Op::FootprintMatch:
+            case CompiledExpr::Op::IsPlated:
+            case CompiledExpr::Op::PadTypeMatch:
+            case CompiledExpr::Op::FabPropMatch:
+                return {true, true};
+        }
+        return {true, true};
+    }
+
+    static bool expr_has_net_pair_dep(const CompiledExpr& e) {
+        if (e.op == CompiledExpr::Op::PairSameDiffPair) return true;
+        if (e.op == CompiledExpr::Op::AttrCompareAttr) {
+            auto same_pair = [&](DruAttr a, DruAttr b) {
+                return (e.lhs_attr == a && e.rhs_attr == b) || (e.lhs_attr == b && e.rhs_attr == a);
+            };
+            if (same_pair(DruAttr::ANetName, DruAttr::BNetName) ||
+                same_pair(DruAttr::ANetClass, DruAttr::BNetClass)) {
+                return true;
+            }
+        }
+        if (e.left && expr_has_net_pair_dep(*e.left)) return true;
+        for (const auto& ch : e.children) {
+            if (expr_has_net_pair_dep(*ch)) return true;
+        }
+        return false;
+    }
+
     Possibility rule_possible(const CompiledRule& r, const EvalEnv& env,
                               bool allow_swapped_ab, bool unknown_geom, bool unknown_b) const {
         if (!rule_layer_matches(r, env)) return {false, true};
@@ -2129,6 +2479,7 @@ struct DruRuleEngine::Impl {
         std::swap(swapped.layer_mask_a, swapped.layer_mask_b);
         std::swap(swapped.type_a, swapped.type_b);
         std::swap(swapped.fp_a, swapped.fp_b);
+        std::swap(swapped.pad_uuid_a, swapped.pad_uuid_b);
         std::swap(swapped.point_a_um, swapped.point_b_um);
         std::swap(swapped.segment_a_um, swapped.segment_b_um);
         Possibility p2 = expr_possible(*r.expr, swapped, unknown_geom, unknown_b, false);
@@ -2161,6 +2512,7 @@ struct DruRuleEngine::Impl {
             std::swap(swapped.layer_mask_a, swapped.layer_mask_b);
             std::swap(swapped.type_a, swapped.type_b);
             std::swap(swapped.fp_a, swapped.fp_b);
+            std::swap(swapped.pad_uuid_a, swapped.pad_uuid_b);
             std::swap(swapped.point_a_um, swapped.point_b_um);
             std::swap(swapped.segment_a_um, swapped.segment_b_um);
             std::swap(swapped.geom_expand_a_um, swapped.geom_expand_b_um);
@@ -2474,7 +2826,8 @@ struct DruRuleEngine::Impl {
             enforce_board_min_floor(res, board_min);
         } else {
             // 3. Evaluate matching .kicad_dru custom rules (priority DESC, source_order DESC),
-            //    testing BOTH (A, B) and (B, A) orientations for full symmetry!
+            //    testing BOTH (A, B) and (B, A) orientations for full symmetry when item B is present.
+            const bool has_b_item = !q.single_net;
             EvalEnv env;
             env.net_a = q.net_a;
             env.net_b = q.net_b;
@@ -2487,12 +2840,15 @@ struct DruRuleEngine::Impl {
             env.type_b = q.type_b;
             env.fp_a = q.footprint_ref_a;
             env.fp_b = q.footprint_ref_b;
+            env.pad_uuid_a = q.pad_uuid_a;
+            env.pad_uuid_b = q.pad_uuid_b;
             env.point_a_um = q.point_um;
             env.segment_a_um = q.segment_um;
             env.point_b_um = q.point_b_um;
             env.segment_b_um = q.segment_b_um;
 
             for (const auto& r : compiled_rules) {
+                if (!has_b_item && r.uses_b) continue;
                 const DruConstraint* c_found = nullptr;
                 for (const auto& c : r.raw.constraints) {
                     if (c.kind == "clearance" && c.min_um) {
@@ -2501,7 +2857,7 @@ struct DruRuleEngine::Impl {
                     }
                 }
                 if (!c_found) continue;
-                if (!rule_matches(r, env, true)) continue;
+                if (!rule_matches(r, env, has_b_item)) continue;
                 apply_scalar_bounds(res, *c_found, board_min, false, r.raw.name, r.raw.priority);
                 break;
             }
@@ -3391,6 +3747,38 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                         if (!puuid.empty()) pad_drills_by_uuid[puuid] = dr;
                         if (!fp_ref.empty()) pad_drills_by_ref_pin[{fp_ref, pad_num}] = dr;
                     }
+                    if (!puuid.empty()) {
+                        PadDruMeta meta;
+                        const std::string raw_ptype = padn->atom_at(2);
+                        meta.pad_type = kicad_pad_type_display(raw_ptype);
+                        meta.plated = (to_lower_ascii(raw_ptype) != "np_thru_hole");
+                        const auto* prop = padn->find("property");
+                        meta.fab_property = (prop && prop->size() >= 2 && !prop->items[1].is_list)
+                                                ? kicad_fab_property_display(prop->items[1].atom)
+                                                : "None";
+                        d.pad_meta_by_uuid[puuid] = std::move(meta);
+                    }
+                }
+                // Footprint courtyard geometry (for A/B/AB.intersectsCourtyard(...))
+                if (!fp_ref.empty()) {
+                    CompiledCourtyard cy;
+                    cy.fp_ref = fp_ref;
+                    for (std::size_t k = 1; k < item.size(); ++k) {
+                        const auto& sub = item.items[k];
+                        if (!sub.is_list) continue;
+                        const std::string& sh = sub.head();
+                        if (sh != "fp_poly" && sh != "fp_rect" && sh != "fp_circle" &&
+                            sh != "fp_line" && sh != "fp_arc") {
+                            continue;
+                        }
+                        const auto* ln = sub.find("layer");
+                        if (!ln || ln->size() < 2 || ln->items[1].is_list) continue;
+                        const std::string& clayer = ln->items[1].atom;
+                        if (clayer != "F.CrtYd" && clayer != "B.CrtYd") continue;
+                        auto shapes = extract_graphic_shapes_um(sub, true, fp_pos_um, fp_rot_deg);
+                        for (const auto& shp : shapes) cy.bbox_um.add(shp.bbox());
+                    }
+                    if (!cy.bbox_um.empty()) d.courtyards.push_back(std::move(cy));
                 }
                 // Footprint-nested zones (KiCad stores polygon pts in board coordinates)
                 for (const auto* zn : item.find_all("zone")) {
@@ -3728,10 +4116,12 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         CompiledRule cr;
         cr.layer_mask = d.custom_layer_mask(r.layer_filter, true);
         const auto toks = tokenize_condition(r.condition);
-        Impl::ExprCompiler compiler(d, toks, r.name, r.condition, cr.uses_area, cr.uses_b, d.errors);
+        const bool routing_ignored = !rule_has_routing_constraint(r);
+        Impl::ExprCompiler compiler(d, toks, r.name, r.condition, cr.uses_area, cr.uses_b,
+                                    d.errors, d.non_fatal_error_count, routing_ignored);
         cr.expr = compiler.compile();
         if (cr.uses_area) {
-            cr.requires_area_overlap = analyze_required_area_overlap(*cr.expr, d.areas, cr.required_area_bbox);
+            cr.requires_area_overlap = analyze_required_area_overlap(*cr.expr, d.areas, d.courtyards, cr.required_area_bbox);
         }
         cr.raw = std::move(r);
         // A clearance query knows the two nets. A hole-to-hole query knows only if they are equal.
@@ -3779,6 +4169,38 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             d.base_clearance_table[slot] = d.compute_base_single_clearance(nid, lid);
             d.base_hole_clearance_table[slot] = d.compute_base_hole_clearance(nid, lid);
         }
+    }
+    d.net_base_max_clearance.assign(N + 1, 0.0);
+    for (std::size_t n = 0; n <= N; ++n) {
+        double mc = 0.0;
+        for (std::size_t l = 0; l <= L; ++l) {
+            mc = std::max(mc, d.base_clearance_table[n * (L + 1) + l].effective_um);
+        }
+        d.net_base_max_clearance[n] = mc;
+    }
+    for (std::size_t ri = 0; ri < d.compiled_rules.size(); ++ri) {
+        const auto& r = d.compiled_rules[ri];
+        double bound = 0.0;
+        bool has_clr = false;
+        for (const auto& c : r.raw.constraints) {
+            if (c.kind == "clearance") {
+                has_clr = true;
+                bound = std::max({bound, c.min_um.value_or(0.0), c.opt_um.value_or(0.0), c.max_um.value_or(0.0)});
+            }
+        }
+        if (!has_clr) continue;
+        Impl::ClearanceRuleBound rb;
+        rb.rule_idx = ri;
+        rb.bound_um = bound;
+        rb.net_pair_dep = Impl::expr_has_net_pair_dep(*r.expr);
+        rb.can_a.assign(N + 1, 0);
+        rb.can_b.assign(N + 1, 0);
+        for (std::size_t n = 0; n <= N; ++n) {
+            const int nid = (n < N) ? static_cast<int>(n) : -1;
+            rb.can_a[n] = d.expr_possible_nets_only(*r.expr, nid, -1, false, true).can_be_true ? 1 : 0;
+            rb.can_b[n] = d.expr_possible_nets_only(*r.expr, -1, nid, true, false).can_be_true ? 1 : 0;
+        }
+        d.clearance_rule_bounds.push_back(std::move(rb));
     }
 
     // 7. Index netless pads & mounting holes from pcb.footprints (preserving oval/slotted drills!).
@@ -4176,6 +4598,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
 // ---------------------------------------------------------------------------
 
 bool DruRuleEngine::ok() const { return impl_->errors.empty(); }
+bool DruRuleEngine::has_fatal_errors() const { return impl_->errors.size() > impl_->non_fatal_error_count; }
 const std::vector<std::string>& DruRuleEngine::errors() const { return impl_->errors; }
 const std::vector<std::string>& DruRuleEngine::warnings() const { return impl_->warnings; }
 int DruRuleEngine::num_layers() const { return static_cast<int>(impl_->layers.size()); }
@@ -4270,6 +4693,76 @@ double DruRuleEngine::pair_clearance_bound_um() const {
                 bound = std::max({bound, c.min_um.value_or(0), c.opt_um.value_or(0), c.max_um.value_or(0)});
     }
     return bound;
+}
+
+double DruRuleEngine::net_pair_clearance_bound_um(int net_idx) const {
+    const Impl& d = *impl_;
+    const std::size_t N = d.nets.size();
+    const std::size_t slot = (net_idx >= 0 && static_cast<std::size_t>(net_idx) < N)
+                                 ? static_cast<std::size_t>(net_idx)
+                                 : N;
+    double bound = slot < d.net_base_max_clearance.size() ? d.net_base_max_clearance[slot] : 0.0;
+    if (net_idx >= 0 && net_idx < static_cast<int>(d.keep_away_group.size()) && d.num_keep_away_groups > 0) {
+        const int ga = d.keep_away_group[static_cast<std::size_t>(net_idx)];
+        if (ga >= 0) {
+            for (int gb = 0; gb < d.num_keep_away_groups; ++gb) {
+                const auto& ka =
+                    d.keep_away_matrix[static_cast<std::size_t>(ga) * static_cast<std::size_t>(d.num_keep_away_groups) +
+                                       static_cast<std::size_t>(gb)];
+                bound = std::max(bound, ka.hard_clearance_um);
+            }
+        }
+    }
+    for (const auto& rb : d.clearance_rule_bounds) {
+        if ((slot < rb.can_a.size() && rb.can_a[slot]) || (slot < rb.can_b.size() && rb.can_b[slot])) {
+            bound = std::max(bound, rb.bound_um);
+        }
+    }
+    return bound;
+}
+
+double DruRuleEngine::pair_clearance_upper_bound_um(int net_a, int net_b) const {
+    const Impl& d = *impl_;
+    const std::size_t N = d.nets.size();
+    const std::size_t ia = (net_a >= 0 && static_cast<std::size_t>(net_a) < N) ? static_cast<std::size_t>(net_a) : N;
+    const std::size_t ib = (net_b >= 0 && static_cast<std::size_t>(net_b) < N) ? static_cast<std::size_t>(net_b) : N;
+    double bound = 0.0;
+    if (ia < d.net_base_max_clearance.size()) bound = std::max(bound, d.net_base_max_clearance[ia]);
+    if (ib < d.net_base_max_clearance.size()) bound = std::max(bound, d.net_base_max_clearance[ib]);
+    bound = std::max(bound, d.lookup_keep_away(net_a, net_b).hard_clearance_um);
+    for (const auto& rb : d.clearance_rule_bounds) {
+        const bool ab = (ia < rb.can_a.size() && rb.can_a[ia]) && (ib < rb.can_b.size() && rb.can_b[ib]);
+        const bool ba = (ib < rb.can_a.size() && rb.can_a[ib]) && (ia < rb.can_b.size() && rb.can_b[ia]);
+        if (!ab && !ba) continue;
+        if (rb.net_pair_dep) {
+            const auto& expr = *d.compiled_rules[rb.rule_idx].expr;
+            const bool ok_ab = ab && d.expr_possible_nets_only(expr, net_a, net_b, false, false).can_be_true;
+            const bool ok_ba = ba && d.expr_possible_nets_only(expr, net_b, net_a, false, false).can_be_true;
+            if (!ok_ab && !ok_ba) continue;
+        }
+        bound = std::max(bound, rb.bound_um);
+    }
+    return bound;
+}
+
+bool DruRuleEngine::pair_may_have_custom_clearance(int net_a, int net_b) const {
+    const Impl& d = *impl_;
+    const std::size_t N = d.nets.size();
+    const std::size_t ia = (net_a >= 0 && static_cast<std::size_t>(net_a) < N) ? static_cast<std::size_t>(net_a) : N;
+    const std::size_t ib = (net_b >= 0 && static_cast<std::size_t>(net_b) < N) ? static_cast<std::size_t>(net_b) : N;
+    for (const auto& rb : d.clearance_rule_bounds) {
+        const bool ab = (ia < rb.can_a.size() && rb.can_a[ia]) && (ib < rb.can_b.size() && rb.can_b[ib]);
+        const bool ba = (ib < rb.can_a.size() && rb.can_a[ib]) && (ia < rb.can_b.size() && rb.can_b[ia]);
+        if (!ab && !ba) continue;
+        if (rb.net_pair_dep) {
+            const auto& expr = *d.compiled_rules[rb.rule_idx].expr;
+            const bool ok_ab = ab && d.expr_possible_nets_only(expr, net_a, net_b, false, false).can_be_true;
+            const bool ok_ba = ba && d.expr_possible_nets_only(expr, net_b, net_a, false, false).can_be_true;
+            if (!ok_ab && !ok_ba) continue;
+        }
+        return true;
+    }
+    return false;
 }
 
 ResolvedScalarRule DruRuleEngine::query_hole_clearance(
@@ -5322,6 +5815,7 @@ EscalationDisclosureEntry DruRuleEngine::evaluate_escalation(const EscalationReq
         cq.layer_idx = li;
         cq.point_um = req.point_um;
         cq.segment_um = req.segment_um;
+        cq.single_net = (peer_nid < 0);
         merge_conservative(base_c, has_c, query_clearance(cq));
 
         const auto v = query_via_rules(nid, li, li, req.point_um);

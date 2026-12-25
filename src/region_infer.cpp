@@ -2640,7 +2640,12 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
                 });
                 for (const auto& sn : sup_rails) {
                     for (const auto& rn : ret_rails) {
+                        const bool is_named_vin =
+                            (!input_net.empty() && sn == input_net) ||
+                            (supply_pin_rank(*ic, sn) >= 2 && !step_up_diode &&
+                             inductor_other_nets.count(sn) == 0);
                         const bool is_boost =
+                            !is_named_vin &&
                             contains_sv(to_upper_ascii(strip_net_leaf(sn)), "OUT") &&
                             !contains_sv(to_upper_ascii(strip_net_leaf(sn)), "IN");
                         const bool diode_low = catch_diode && !is_boost && rn == catch_diode->other_net;

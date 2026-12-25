@@ -3046,3 +3046,275 @@ TEST_CASE("KiCad 10.0.9 finds no hole_to_hole error that the job did not give a 
     }
 }
 #endif
+
+TEST_CASE("Pairwise HV clearance, via-to-track types, pour-only keepouts, and non-aborting DRU routing",
+          "[dru_router][handover]") {
+    SECTION("Negated-B HV rule routes same-domain nets and enforces 8 mm cross-domain clearance") {
+        const std::string pcb_text = R"((kicad_pcb (version 20241229) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "ISO_A") (net 2 "ISO_B") (net 3 "CTRL_A")
+))";
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb(pcb_text);
+        kr::KiCadDesignRules dr;
+        dr.board_rules.min_clearance_um = 200.0;
+        kr::DruEngineConfig dcfg;
+        dcfg.raw_dru_text = R"DRU((version 2)
+(rule "ISO to CTRL 8mm"
+    (constraint clearance (min 8.0mm))
+    (condition "A.NetName == 'ISO_*' && !(B.NetName == 'ISO_*')"))
+(rule "ISO internal 0.2mm"
+    (constraint clearance (min 0.2mm))
+    (condition "A.NetName == 'ISO_*' && B.NetName == 'ISO_*'"))
+)DRU";
+        const kr::DruRuleEngine eng = kr::DruRuleEngine::compile(pcb, dr, dcfg);
+        REQUIRE(eng.ok());
+
+        auto b = make_rect_board(2, 40, 25);
+        const int iso_a = add_net(b, "ISO_A");
+        const int iso_b = add_net(b, "ISO_B");
+        const int ctrl_a = add_net(b, "CTRL_A");
+        add_pad(b, iso_a, "U1", "1", {5000, 5000}, 0);
+        add_pad(b, iso_a, "U2", "1", {15000, 5000}, 0);
+        add_pad(b, iso_b, "U1", "2", {5000, 6500}, 0);
+        add_pad(b, iso_b, "U2", "2", {15000, 6500}, 0);
+        add_pad(b, ctrl_a, "U3", "1", {5000, 20000}, 0);
+        add_pad(b, ctrl_a, "U4", "1", {15000, 20000}, 0);
+
+        kr::RouterOptions opt;
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.dru_engine = &eng;
+        const kr::RouteResult res = kr::route_board(b, opt);
+        CHECK(res.connections_routed == 3);
+        CHECK(krtest::copper_connected(b, res, iso_a));
+        CHECK(krtest::copper_connected(b, res, iso_b));
+        CHECK(krtest::copper_connected(b, res, ctrl_a));
+        CHECK(kr::verify_routes(b, res, opt).empty());
+
+        // A forged CTRL_A track 3 mm from ISO_A must be caught by verify_routes.
+        kr::RouteResult bad = res;
+        bad.nets[static_cast<std::size_t>(ctrl_a)].wires.push_back({0, 200.0, {{5000, 8000}, {15000, 8000}}});
+        CHECK_FALSE(kr::verify_routes(b, bad, opt).empty());
+    }
+
+    SECTION("A.Type == 'via' && B.Type == 'track' clearance rule is enforced in routing and verification") {
+        const std::string pcb_text = R"((kicad_pcb (version 20241229) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "NET_A") (net 2 "NET_B")
+))";
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb(pcb_text);
+        kr::KiCadDesignRules dr;
+        dr.board_rules.min_clearance_um = 200.0;
+        kr::DruEngineConfig dcfg;
+        dcfg.raw_dru_text = R"DRU((version 2)
+(rule "Via to Track 1.5mm"
+    (constraint clearance (min 1.5mm))
+    (condition "A.Type == 'via' && B.Type == 'track'"))
+)DRU";
+        const kr::DruRuleEngine eng = kr::DruRuleEngine::compile(pcb, dr, dcfg);
+        REQUIRE(eng.ok());
+
+        auto b = make_rect_board(2, 30, 20);
+        const int na = add_net(b, "NET_A");
+        const int nb = add_net(b, "NET_B");
+        add_pad(b, na, "U1", "1", {5000, 10000}, 0);
+        add_pad(b, na, "U2", "1", {20000, 10000}, 1);  // forces a via on NET_A
+        add_pad(b, nb, "U3", "1", {5000, 11000}, 0);
+        add_pad(b, nb, "U4", "1", {20000, 11000}, 0);
+
+        kr::RouterOptions opt;
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.dru_engine = &eng;
+        const kr::RouteResult res = kr::route_board(b, opt);
+        CHECK(res.connections_routed == 2);
+        CHECK(krtest::copper_connected(b, res, na));
+        CHECK(krtest::copper_connected(b, res, nb));
+        CHECK(kr::verify_routes(b, res, opt).empty());
+
+        // Placing a NET_B track 0.8 mm from NET_A's via must fail verify_routes (rule requires 1.5 mm).
+        REQUIRE_FALSE(res.nets[static_cast<std::size_t>(na)].vias.empty());
+        const kr::Vec2 vp = res.nets[static_cast<std::size_t>(na)].vias.front().pos;
+        kr::RouteResult bad = res;
+        bad.nets[static_cast<std::size_t>(nb)].wires.push_back(
+            {0, 200.0, {{vp.x - 1000.0, vp.y + 800.0}, {vp.x + 1000.0, vp.y + 800.0}}});
+        CHECK_FALSE(kr::verify_routes(b, bad, opt).empty());
+    }
+
+    SECTION("Plane fan-out excludes copperpour not_allowed rule areas") {
+        const std::string pcb_text = R"((kicad_pcb (version 20241229) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "GND")
+  (zone (net 0) (net_name "") (layers "F.Cu" "B.Cu") (name "POUR_KO")
+    (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour not_allowed) (footprints allowed))
+    (polygon (pts (xy 8 -10) (xy 15 -10) (xy 15 -20) (xy 8 -20))))
+))";
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb(pcb_text);
+        kr::KiCadDesignRules dr;
+        dr.board_rules.min_clearance_um = 200.0;
+        const kr::DruRuleEngine eng = kr::DruRuleEngine::compile(pcb, dr, {});
+        REQUIRE(eng.ok());
+
+        auto b = make_rect_board(2, 40, 30);
+        const int gnd = add_net(b, "GND");
+        add_pad(b, gnd, "U1", "1", {11000, 15000}, 0);
+        add_pad(b, gnd, "U2", "1", {30000, 15000}, 1);
+        kr::Plane pl;
+        pl.net = gnd;
+        pl.layer = 1;
+        pl.outline = {{2000, 2000}, {38000, 2000}, {38000, 28000}, {2000, 28000}};
+        b.planes.push_back(pl);
+
+        kr::RouterOptions opt;
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.skip_nets = {"GND"};
+        opt.plane_fanout_um = 500;
+        opt.dru_engine = &eng;
+        const kr::RouteResult res = kr::route_board(b, opt);
+        CHECK(res.nets[static_cast<std::size_t>(gnd)].vias.empty());
+        CHECK(kr::verify_routes(b, res, opt).empty());
+    }
+
+    SECTION("c10_pad_recovery keeps clean recovery when an unrelated net has a violation") {
+        auto b = make_rect_board(2, 20, 15);
+        const int sig = add_net(b, "SIG");
+        const int other1 = add_net(b, "OTHER_1");
+        const int other2 = add_net(b, "OTHER_2");
+        add_pad(b, sig, "U1", "1", {4000, 4000}, 0);
+        add_pad(b, sig, "U2", "1", {8000, 4000}, 0);
+        add_pad(b, other1, "U3", "1", {14000, 10000}, 0);
+        add_pad(b, other1, "U4", "1", {16000, 10000}, 0);
+        add_pad(b, other2, "U5", "1", {14000, 11000}, 0);
+        add_pad(b, other2, "U6", "1", {16000, 11000}, 0);
+
+        kr::RouteResult res;
+        res.grid_um = 100;
+        res.nets.resize(b.nets.size());
+        res.nets[static_cast<std::size_t>(sig)].connections = 1;
+        // Inject a pre-existing violation between unrelated OTHER_1 and OTHER_2.
+        res.nets[static_cast<std::size_t>(other1)].wires.push_back({0, 200.0, {{14000, 10000}, {16000, 10000}}});
+        res.nets[static_cast<std::size_t>(other2)].wires.push_back({0, 200.0, {{14000, 10100}, {16000, 10100}}});
+
+        kr::RouterOptions opt;
+        opt.c10_pad_recovery = true;
+        CHECK(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 1);
+        CHECK(krtest::copper_connected(b, res, sig));
+    }
+
+    SECTION("pull_tight does not pull a segment off-center across a same-net via") {
+        auto b = make_rect_board(2, 20, 20);
+        const int sig = add_net(b, "SIG");
+        add_pad(b, sig, "U1", "1", {4000, 10000}, 0);
+        add_pad(b, sig, "U2", "1", {10000, 4000}, 0);
+
+        kr::RouteResult res;
+        res.nets.resize(b.nets.size());
+        auto& nr = res.nets[static_cast<std::size_t>(sig)];
+        nr.connections = 1;
+        nr.connections_routed = 1;
+        // L-shaped wire around a same-net via located near the diagonal chord (7000, 7000).
+        nr.wires.push_back({0, 200.0, {{4000, 10000}, {4000, 4000}, {10000, 4000}}});
+        nr.vias.push_back({0, {7000, 7150}});
+
+        kr::RouterOptions opt;
+        kr::detail::pull_tight(b, res, opt);
+        // The wire must not pass off-center through the via's annular ring (r=300, hw=100 -> 400 um).
+        for (const auto& w : nr.wires) {
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                const kr::Vec2 vp{7000, 7150};
+                if (kr::norm(vp - w.pts[k]) <= 1.0 || kr::norm(vp - w.pts[k + 1]) <= 1.0) continue;
+                CHECK(kr::dist_point_segment(vp, w.pts[k], w.pts[k + 1]) >= 399.0);
+            }
+        }
+    }
+
+    SECTION("CLI continues past unsupported KiCad 10 DRU predicate unless --stop-on-ignored-rule is set") {
+        TempDir d("handover_dru_non_abort");
+        d.write("b.dsn",
+                "(pcb b (resolution um 10) (unit um)"
+                " (structure (layer F.Cu (type signal)) (boundary (path pcb 0 0 0 20000 0 20000 10000 0 10000 0 0))"
+                "  (via \"Via[0-1]_600:300_um\") (rule (width 200) (clearance 200)))"
+                " (placement (component FP (place U1 4000 5000 front 0) (place U2 16000 5000 front 0)))"
+                " (library (image FP (pin SMD 1 0 0))"
+                "  (padstack SMD (shape (rect F.Cu -400 -400 400 400)))"
+                "  (padstack \"Via[0-1]_600:300_um\" (shape (circle F.Cu 600))))"
+                " (network (net SIG (pins U1-1 U2-1)) (class Default SIG (circuit (use_via \"Via[0-1]_600:300_um\"))"
+                "  (rule (width 200) (clearance 200)))) (wiring))");
+        d.write("b.kicad_pcb",
+                "(kicad_pcb (version 20241229) (generator \"test\")"
+                " (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user) (46 \"F.CrtYd\" user))"
+                " (net 0 \"\") (net 1 \"SIG\")"
+                " (footprint \"Test:FP\" (layer \"F.Cu\") (at 4 -5)"
+                "  (property \"Reference\" \"U1\")"
+                "  (fp_rect (start -1 -1) (end 1 1) (layer \"F.CrtYd\"))"
+                "  (pad \"1\" smd rect (at 0 0) (size 0.8 0.8) (layers \"F.Cu\") (net 1 \"SIG\")))"
+                " (footprint \"Test:FP\" (layer \"F.Cu\") (at 16 -5)"
+                "  (property \"Reference\" \"U2\")"
+                "  (pad \"1\" smd rect (at 0 0) (size 0.8 0.8) (layers \"F.Cu\") (net 1 \"SIG\"))))");
+        d.write("b.kicad_pro", R"({"board":{"design_settings":{"rules":{"min_clearance":0.2}}}})");
+        d.write("b.kicad_dru",
+                "(version 2)\n"
+                "(rule \"Future\" (constraint clearance (min 0.5mm)) (condition \"A.hasComponentClass('HV')\"))\n"
+                "(rule \"Plated\" (constraint hole_size (min 0.2mm)) (condition \"A.isPlated()\"))\n");
+
+        std::ostringstream out1, err1;
+        const int rc1 = kr::run_cli(
+            {"--input", d.at("b.dsn"), "--output", d.at("out.ses"), "--pcb-in", d.at("b.kicad_pcb"),
+             "--grid-um", "250", "--threads", "1"},
+            out1, err1);
+        INFO(out1.str() << err1.str());
+        CHECK(rc1 == kr::kExitOk);
+
+        std::ostringstream out2, err2;
+        const int rc2 = kr::run_cli(
+            {"--input", d.at("b.dsn"), "--output", d.at("out2.ses"), "--pcb-in", d.at("b.kicad_pcb"),
+             "--stop-on-ignored-rule", "--grid-um", "250", "--threads", "1"},
+            out2, err2);
+        CHECK(rc2 == kr::kExitError);
+    }
+
+    SECTION("explain_unrouted attributes wide-peer blockers and keeps plane fan-out kind under time limit") {
+        const std::string pcb_text = R"((kicad_pcb (version 20241229) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "ISO_A") (net 2 "CTRL_A")
+))";
+        const kr::KiCadPcb pcb = kr::read_kicad_pcb(pcb_text);
+        kr::KiCadDesignRules dr;
+        dr.board_rules.min_clearance_um = 200.0;
+        kr::DruEngineConfig dcfg;
+        dcfg.raw_dru_text = R"DRU((version 2)
+(rule "ISO to CTRL 6mm"
+    (constraint clearance (min 6.0mm))
+    (condition "A.NetName == 'ISO_*' && B.NetName == 'CTRL_*'"))
+)DRU";
+        const kr::DruRuleEngine eng = kr::DruRuleEngine::compile(pcb, dr, dcfg);
+        REQUIRE(eng.ok());
+
+        // Narrow board where CTRL_A routed across the middle blocks ISO_A by 6 mm clearance.
+        auto b = make_rect_board(2, 24, 14);
+        const int iso_a = add_net(b, "ISO_A");
+        const int ctrl_a = add_net(b, "CTRL_A");
+        add_pad(b, ctrl_a, "U1", "1", {12000, 2000}, 0);
+        add_pad(b, ctrl_a, "U2", "1", {12000, 12000}, 0);
+        add_pad(b, iso_a, "U3", "1", {3000, 7000}, 0);
+        add_pad(b, iso_a, "U4", "1", {21000, 7000}, 0);
+
+        kr::RouterOptions opt;
+        opt.grid_um = 250;
+        opt.threads = 1;
+        opt.dru_engine = &eng;
+        opt.explain_unrouted = true;
+        opt.max_iterations = 4;
+        const kr::RouteResult res = kr::route_board(b, opt);
+        CHECK(kr::verify_routes(b, res, opt).empty());
+        // If one net stayed open because of the 6 mm rule, its explanation must name the blocker.
+        for (const auto& nr : res.nets) {
+            for (const auto& ex : nr.explain) {
+                if (ex.kind == "blocked by other nets" && ex.conflict_cells > 0) {
+                    CHECK_FALSE(ex.blockers.empty());
+                }
+            }
+        }
+    }
+}

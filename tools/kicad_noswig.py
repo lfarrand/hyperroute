@@ -1836,6 +1836,15 @@ def _zone_keepout_flags(zone_node):
     return True, no_tracks, no_vias
 
 
+def _zone_forbids_copperpour(zone_node):
+    """True when a KiCad rule area forbids copper pours (`copperpour not_allowed`)."""
+    ko = zone_node.find("keepout")
+    if ko is None:
+        return False
+    cp = ko.find("copperpour")
+    return cp is not None and cp.atom(1) == "not_allowed"
+
+
 def _is_round_keepout(shape_kind, size_nm, drill_nm, cu_layers):
     """True for a round pad that KiCad's DSN export writes as a keepout around its hole.
 
@@ -2305,6 +2314,7 @@ def parse_board(text, board_path=None):
             "is_temp_keepout": _zone_is_temporary_keepout(child),
             "no_tracks": no_tracks,
             "no_vias": no_vias,
+            "no_copperpour": is_rule and _zone_forbids_copperpour(child),
             "layers": z_layers,
             "net": net_name,
             "outline": outline,
@@ -2666,7 +2676,7 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
             s, e = _node_removal_span(text, node)
             edits.append((s, e, ""))
         elif z["is_rule_area"]:
-            if not (z["no_tracks"] or z["no_vias"]):
+            if not (z["no_tracks"] or z["no_vias"] or (keep_pours and z.get("no_copperpour"))):
                 s, e = _node_removal_span(text, z["node"])
                 edits.append((s, e, ""))
         elif teardrop:

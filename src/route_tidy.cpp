@@ -764,8 +764,10 @@ public:
                     if (st.net == net_idx && net_idx >= 0) return;
                     need = std::max(c, st.clearance);
                     if (pol_on_) {
+                        const DruItemType tb = detail::static_item_dru_type(
+                            st.kind, st.multilayer, st.is_fixed_via, st.drill, st.pad_hole);
                         need = pol_.effective_pair_clearance(net_idx, st.net, layer, a, b, need,
-                                                             opt_.clearance_margin_um);
+                                                             opt_.clearance_margin_um, DruItemType::Track, tb);
                     }
                     if (st.drill > 0.0 && dist_point_shape(st.shape.a, seg) < st.drill * 0.5 + opt_.hole_clearance_um) {
                         ok = false;
@@ -782,7 +784,8 @@ public:
             double need = std::max(detail::routed_clearance(board_, net_idx, opt_),
                                    detail::routed_clearance(board_, other.net, opt_));
             if (pol_on_) {
-                need = pol_.effective_pair_clearance(net_idx, other.net, layer, a, b, need, rm_);
+                const DruItemType tb = (other.layer < 0 || other.drill > 0.0) ? DruItemType::Via : DruItemType::Track;
+                need = pol_.effective_pair_clearance(net_idx, other.net, layer, a, b, need, rm_, DruItemType::Track, tb);
             }
             const double d = dist_shape_shape(seg, other.shape);
             if (d < need || d <= kZeroGap) ok = false;

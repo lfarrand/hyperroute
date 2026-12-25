@@ -1019,3 +1019,32 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
 
     fs::remove_all(tmp_dir);
 }
+
+TEST_CASE("Monolithic buck converter fed by an upstream *_OUT rail is classified as buck_monolithic",
+          "[commutation_loop][handover]") {
+    const std::vector<std::pair<int, std::string>> nets = {
+        {1, "RAIL_VOUT"}, {2, "Net-(U1-SW)"}, {3, "GND"}, {4, "+5V"},
+    };
+    const std::vector<TestFpSpec> fps = {
+        {"Package_SO:TSOT-23-8", "U1", "BUCK_REG", 12.0, 10.0, {
+            {"1", 11.0, 9.0, 0.8, 0.8, 1, "RAIL_VOUT", "VIN"},
+            {"2", 13.0, 10.0, 0.8, 0.8, 2, "Net-(U1-SW)", "SW"},
+            {"3", 11.0, 11.0, 0.8, 0.8, 3, "GND", "GND"},
+        }},
+        {"Capacitor_SMD:C_0603", "C1", "4.7uF", 8.5, 10.0, {
+            {"1", 8.5, 9.2, 0.8, 0.8, 1, "RAIL_VOUT", ""},
+            {"2", 8.5, 10.8, 0.8, 0.8, 3, "GND", ""},
+        }},
+        {"Inductor_SMD:L_4x4", "L1", "22uH", 16.5, 10.0, {
+            {"1", 15.5, 10.0, 1.2, 1.2, 2, "Net-(U1-SW)", ""},
+            {"2", 17.5, 10.0, 1.2, 1.2, 4, "+5V", ""},
+        }},
+    };
+    const kr::KiCadPcb pcb = kr::read_kicad_pcb(build_pcb_text(true, 0.21, 1.065, nets, fps, {}, {}, {}));
+    const kr::InferBoard ib = kr::build_infer_board_from_kicad_pcb(pcb);
+    const kr::RegionInferReport reg = kr::discover_functional_regions(ib);
+    REQUIRE(reg.commutation_loops.size() == 1);
+    CHECK(reg.commutation_loops[0].topology == "buck_monolithic");
+    CHECK(reg.commutation_loops[0].high_switch_ref == "U1");
+    CHECK(reg.commutation_loops[0].supply_net == "RAIL_VOUT");
+}

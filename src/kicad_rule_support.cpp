@@ -37,7 +37,7 @@ constexpr KiCadRuleSupport kTable[] = {
     {"bridged_mask", "", "", RuleOrigin::Manual, {}},
     {"clearance", "min", "PRA", RuleOrigin::Manual,
      {{kNone,
-       Cell{"min", "track", "pad", "", RuleFeature::DiffPairStage, "max"},
+       Cell{"min", "track via", "pad", "", RuleFeature::DiffPairStage, "max"},
        Cell{"min", "track via pad", "zone", "", RuleFeature::None, ""}}}},
     {"connection_width", "min", "RA", RuleOrigin::Manual, {}},
     {"courtyard_clearance", "min", "PA", RuleOrigin::Manual, {{kCourtyardGap, kNone, kCourtyardGap}}},

@@ -45,11 +45,24 @@ struct StaticItem {
     bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
     bool is_cutout = false; // true when Kind::Edge comes from Board::cutouts (never relaxed by edge-pad windows)
     bool is_hole = false;   // true when Kind::Keepout represents an NPTH mounting/drilled hole
+    bool is_fixed_via = false;  // true when Kind::FixedCopper comes from Board::fixed_vias
     int pad_index = -1;  // use the pin origin to identify a pad in clearance reports
     int keepout_index = -1;        // index into Board::keepouts (-1 if not from a keepout)
     int cutout_index = -1;         // index into Board::cutouts or inner boundary loop (-1 if none)
     int pad_clearance_index = -1;  // index into Board::pad_clearances (-1 if none)
 };
+
+inline DruItemType static_item_dru_type(StaticItem::Kind kind, bool multilayer, bool is_fixed_via,
+                                        double drill, bool pad_hole) {
+    if (kind == StaticItem::Kind::Pad) {
+        if (pad_hole) return DruItemType::Hole;
+        return multilayer ? DruItemType::PTH : DruItemType::Pad;
+    }
+    if (kind == StaticItem::Kind::FixedCopper) {
+        return (is_fixed_via || drill > 0.0) ? DruItemType::Via : DruItemType::Track;
+    }
+    return DruItemType::Track;
+}
 
 // Why a via cannot touch a pad of its own net.
 inline const char* via_on_pad_reason(const Board& b) {
@@ -367,8 +380,14 @@ struct PolicyContext {
     std::vector<double> net_layer_clearance;  // flat [ni * nl + l]
     std::vector<double> net_max_width;
     std::vector<double> net_max_clearance;
+    std::vector<double> net_max_dru_clearance;  // per-net upper bound including pairwise DRU rules
+    double netless_max_dru_clearance = 0.0;
     double global_max_dru_clearance = 0.0;
     bool has_layer_width_variation = false;
+    // Compact O(1) pairwise lookup tables (populated when nn <= kMaxPairTableNets).
+    static constexpr int kMaxPairTableNets = 2048;
+    std::vector<float> pair_bound_um;         // flat [a * nn + b]: upper bound on clearance(a, b)
+    std::vector<uint8_t> pair_has_custom_dru; // flat [a * nn + b]: 1 if any custom DRU clearance rule can match (a, b)
 
     std::vector<uint8_t> net_escalated;
     std::vector<double> net_esc_width;
@@ -576,10 +595,46 @@ struct PolicyContext {
         return m;
     }
 
+    inline double net_max_pair_clearance(int net) const {
+        double c = 0.0;
+        if (keep_away_hard_active && net >= 0 && static_cast<std::size_t>(net) < net_max_hard_ka.size())
+            c = std::max(c, net_max_hard_ka[static_cast<std::size_t>(net)]);
+        if (dru_active && net >= 0 && static_cast<std::size_t>(net) < net_max_dru_clearance.size())
+            c = std::max(c, net_max_dru_clearance[static_cast<std::size_t>(net)]);
+        return c;
+    }
+
+    inline double pair_clearance_upper_bound(int a, int b) const {
+        if (!pair_bound_um.empty() && a >= 0 && a < nn && b >= 0 && b < nn) {
+            return static_cast<double>(
+                pair_bound_um[static_cast<std::size_t>(a) * static_cast<std::size_t>(nn) +
+                              static_cast<std::size_t>(b)]);
+        }
+        double c = std::max(pair_hard_clearance(a, b), 0.0);
+        if (dru_active && dru) {
+            const int dna = (a >= 0 && a < nn) ? board_to_dru_net[static_cast<std::size_t>(a)] : -1;
+            const int dnb = (b >= 0 && b < nn) ? board_to_dru_net[static_cast<std::size_t>(b)] : -1;
+            c = std::max(c, dru->pair_clearance_upper_bound_um(dna, dnb));
+        }
+        return c;
+    }
+
+    inline bool pair_has_custom_dru_rule(int a, int b) const {
+        if (!dru_active) return false;
+        if (!pair_has_custom_dru.empty() && a >= 0 && a < nn && b >= 0 && b < nn) {
+            return pair_has_custom_dru[static_cast<std::size_t>(a) * static_cast<std::size_t>(nn) +
+                                       static_cast<std::size_t>(b)] != 0;
+        }
+        return true;
+    }
+
     double effective_pair_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need_um,
-                                    double margin_um) const;
+                                    double margin_um, DruItemType type_a = DruItemType::Track,
+                                    DruItemType type_b = DruItemType::Track) const;
     double effective_pair_clearance_span(int net_a, int net_b, int l_lo, int l_hi, const Shape& shape_a,
-                                         const Shape& shape_b, double base_need_um, double margin_um) const;
+                                         const Shape& shape_b, double base_need_um, double margin_um,
+                                         DruItemType type_a = DruItemType::Track,
+                                         DruItemType type_b = DruItemType::Track) const;
     bool check_dru_segment(int net, int layer, Vec2 a, Vec2 b, double width_um, double margin_um,
                            std::string* reason = nullptr) const;
     bool check_dru_via(int net, Vec2 pos, double diameter_um, double drill_um, int l_from, int l_to, ViaKind kind,

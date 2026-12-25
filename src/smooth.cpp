@@ -312,7 +312,10 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
                     if (s.net == net && net >= 0) return;
                     need = std::max(c, s.clearance);
                     if (pol_on) {
-                        need = pol.effective_pair_clearance(net, s.net, layer, seg.a, seg.b, need, opt.clearance_margin_um);
+                        const DruItemType tb = detail::static_item_dru_type(
+                            s.kind, s.multilayer, s.is_fixed_via, s.drill, s.pad_hole);
+                        need = pol.effective_pair_clearance(net, s.net, layer, seg.a, seg.b, need,
+                                                            opt.clearance_margin_um, DruItemType::Track, tb);
                     }
                     if (s.drill > 0 && dist_point_shape(s.shape.a, seg) < s.drill / 2 + opt.hole_clearance_um) ok = false;
                     break;
@@ -326,7 +329,8 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
             if (o.layer >= 0 && o.layer != layer) return;
             double need = std::max(routed_clearance(b, net, opt), routed_clearance(b, o.net, opt));
             if (pol_on) {
-                need = pol.effective_pair_clearance(net, o.net, layer, seg.a, seg.b, need, rm);
+                const DruItemType tb = (o.layer < 0 || o.drill > 0.0) ? DruItemType::Via : DruItemType::Track;
+                need = pol.effective_pair_clearance(net, o.net, layer, seg.a, seg.b, need, rm, DruItemType::Track, tb);
             }
             double d = dist_shape_shape(seg, o.shape);
             if (d < need || d <= kZeroGap) ok = false;
@@ -377,7 +381,36 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
             continue;
         // Same-net attachment points: wire ends on each layer, and vias on every layer.
         std::set<PtKey> via_pts;
-        for (const auto& v : nr.vias) via_pts.insert(key(v.pos));
+        const int nl = static_cast<int>(b.layers.size());
+        struct OwnVia {
+            Vec2 pos;
+            double r = 0.0;
+            LayerSpan span{0, 0};
+        };
+        std::vector<OwnVia> own_vias;
+        for (const auto& v : nr.vias) {
+            via_pts.insert(key(v.pos));
+            if (v.padstack >= 0 && v.padstack < static_cast<int>(b.vias.size())) {
+                const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
+                if (vp.diameter > 0.0) own_vias.push_back({v.pos, vp.diameter * 0.5, effective_via_span(vp, nl)});
+            }
+        }
+        for (const auto& fv : b.fixed_vias) {
+            if (fv.net != net) continue;
+            if (fv.padstack >= 0 && fv.padstack < static_cast<int>(b.vias.size())) {
+                const ViaPadstack& vp = b.vias[static_cast<std::size_t>(fv.padstack)];
+                if (vp.diameter > 0.0) own_vias.push_back({fv.pos, vp.diameter * 0.5, effective_via_span(vp, nl)});
+            }
+        }
+        auto off_center_via_hit = [&](const std::vector<Shape>& run, int layer, const OwnVia& ov) -> bool {
+            if (!via_touches_layer(ov.span, layer)) return false;
+            for (const auto& s : run) {
+                if (norm(ov.pos - s.a) <= 1.0 || norm(ov.pos - s.b) <= 1.0) continue;
+                const double d = dist_point_segment(ov.pos, s.a, s.b);
+                if (d > 1.0 && d < ov.r + s.r - 1e-3) return true;
+            }
+            return false;
+        };
         std::vector<const LayerShape*> pads;
         if (net < static_cast<int>(b.nets.size()))
             for (int pi : b.nets[net].pads)
@@ -443,6 +476,13 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
                             const LayerShape* cs = pads[p];
                             if (cs->layer != -1 && cs->layer != w.layer) continue;
                             if (connects(old_segs, cs) && !connects(segs, cs)) ok = false;
+                        }
+                        // Do not pull a segment off-center across a same-net via annular ring
+                        // (KiCad DRC `track_not_centered_on_via`).
+                        for (const auto& ov : own_vias) {
+                            if (!ok) break;
+                            if (off_center_via_hit(segs, w.layer, ov) && !off_center_via_hit(old_segs, w.layer, ov))
+                                ok = false;
                         }
                         if (!ok) continue;
                         out.insert(out.end(), cand.begin(), cand.end());
@@ -568,6 +608,15 @@ int pull_tight(const Board& b, RouteResult& r, const RouterOptions& opt,
                                         }
                                     }
                                     if (!pads_ok) continue;
+                                    bool vias_ok = true;
+                                    for (const auto& ov : own_vias) {
+                                        if (off_center_via_hit(new_segs, w.layer, ov) &&
+                                            !off_center_via_hit(old_segs, w.layer, ov)) {
+                                            vias_ok = false;
+                                            break;
+                                        }
+                                    }
+                                    if (!vias_ok) continue;
                                     std::vector<Vec2> spliced;
                                     for (std::size_t q = 0; q <= s; ++q) spliced.push_back(poly[q]);
                                     if (norm(jpt - spliced.back()) > 1e-5 && norm(jpt - poly[s + 1]) > 1e-5)
@@ -1661,8 +1710,10 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
                     if (s.net == net && net >= 0) return;
                     need = std::max(c, s.clearance);
                     if (pol_on) {
+                        const DruItemType tb = detail::static_item_dru_type(
+                            s.kind, s.multilayer, s.is_fixed_via, s.drill, s.pad_hole);
                         need = pol.effective_pair_clearance_span(net, s.net, layer, layer, seg, s.shape, need,
-                                                                 opt.clearance_margin_um);
+                                                                 opt.clearance_margin_um, DruItemType::Track, tb);
                     }
                     if (s.drill > 0.0) {
                         const double eff_hc = pol_on
@@ -1697,7 +1748,9 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
             if (!copper_hit) return;
             double need = std::max(rc, detail::routed_clearance(b, o.net, opt));
             if (pol_on) {
-                need = pol.effective_pair_clearance_span(net, o.net, layer, layer, seg, o.shape, need, rm);
+                const DruItemType tb = o.via ? DruItemType::Via : DruItemType::Track;
+                need = pol.effective_pair_clearance_span(net, o.net, layer, layer, seg, o.shape, need, rm,
+                                                         DruItemType::Track, tb);
             }
             const double d = dist_shape_shape(seg, o.shape);
             if (d < need || d <= kZeroGap) ok = false;
@@ -1841,8 +1894,10 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
                     if (s.net == net && net >= 0) return;
                     need = std::max(net_c, s.clearance);
                     if (pol_on) {
+                        const DruItemType tb = detail::static_item_dru_type(
+                            s.kind, s.multilayer, s.is_fixed_via, s.drill, s.pad_hole);
                         need = pol.effective_pair_clearance_span(net, s.net, layer, layer, chord_probe, s.shape, need,
-                                                                 opt.clearance_margin_um);
+                                                                 opt.clearance_margin_um, DruItemType::Track, tb);
                     }
                     if (s.drill > 0.0) {
                         const double eff_hc = pol_on
@@ -1867,7 +1922,9 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
             if (!copper_hit && !drill_hit) return;
             double need = std::max(net_rc, detail::routed_clearance(b, o.net, opt));
             if (pol_on) {
-                need = pol.effective_pair_clearance_span(net, o.net, layer, layer, chord_probe, o.shape, need, rm);
+                const DruItemType tb = o.via ? DruItemType::Via : DruItemType::Track;
+                need = pol.effective_pair_clearance_span(net, o.net, layer, layer, chord_probe, o.shape, need, rm,
+                                                         DruItemType::Track, tb);
             }
             double drill_req = 0.0;
             if (drill_hit) {

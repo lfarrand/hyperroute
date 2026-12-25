@@ -255,6 +255,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.net = v.net;
             it.clearance = net_clearance(b, v.net, opt);
             it.multilayer = true;
+            it.is_fixed_via = true;
             it.shape = Shape::circle(v.pos, vp.diameter / 2);
             items.push_back(std::move(it));
         };
@@ -1290,8 +1291,11 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                     const int nl = static_cast<int>(b.layers.size());
                     const int l_lo = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
                     const int l_hi = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : std::max(0, nl - 1));
+                    const DruItemType ta = via ? DruItemType::Via : DruItemType::Track;
+                    const DruItemType tb =
+                        static_item_dru_type(s.kind, s.multilayer, s.is_fixed_via, s.drill, s.pad_hole);
                     need = pol->effective_pair_clearance_span(net, s.net, l_lo, l_hi, shape, s.shape, need,
-                                                              opt.clearance_margin_um);
+                                                              opt.clearance_margin_um, ta, tb);
                 }
                 break;
         }
@@ -1836,6 +1840,7 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                     cq.net_a = dn;
                     cq.net_b = -1;
                     cq.layer_idx = dl;
+                    cq.single_net = true;
                     const ResolvedScalarRule cl = ctx.dru->query_clearance(cq);
                     if (cl.source_kind == RuleSourceKind::CustomDruRule && cl.effective_um > 0.0) {
                         c = cl.effective_um;
@@ -1864,14 +1869,53 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                 }
             }
         }
-        // A routed via can be farther away than any pad or copper clearance. Keep it in
-        // the spatial query until the exact hole rule has seen both objects.
-        ctx.global_max_dru_clearance = std::max({ctx.global_max_dru_clearance, ctx.dru->hole_clearance_bound_um(),
-                                                 ctx.dru->hole_to_hole_bound_um()});
-        // Account for netless-pad / mounting-hole clearances in conservative reach.
+        // A routed via or pairwise custom DRU rule can require more clearance than any
+        // single-net base rule. Keep global_max_dru_clearance sound for spatial queries, while
+        // tracking tight per-net and per-pair bounds so low-voltage nets stay fast.
+        ctx.net_max_dru_clearance = ctx.net_max_clearance;
+        const double hole_bound = std::max(ctx.dru->hole_clearance_bound_um(), ctx.dru->hole_to_hole_bound_um());
+        double netless_obs_bound = 0.0;
         for (const auto& obs : ctx.dru->netless_pad_obstacles()) {
-            ctx.global_max_dru_clearance =
-                std::max({ctx.global_max_dru_clearance, obs.copper_clearance_um, obs.hole_clearance_um});
+            netless_obs_bound = std::max({netless_obs_bound, obs.copper_clearance_um, obs.hole_clearance_um});
+        }
+        ctx.netless_max_dru_clearance = std::max({netless_obs_bound, hole_bound,
+                                                  ctx.dru->net_pair_clearance_bound_um(-1)});
+        for (int ni = 0; ni < ctx.nn; ++ni) {
+            const int dn = ctx.board_to_dru_net[static_cast<std::size_t>(ni)];
+            double nc = std::max({ctx.net_max_dru_clearance[static_cast<std::size_t>(ni)], hole_bound,
+                                  netless_obs_bound});
+            if (dn >= 0) nc = std::max(nc, ctx.dru->net_pair_clearance_bound_um(dn));
+            ctx.net_max_dru_clearance[static_cast<std::size_t>(ni)] = nc;
+            ctx.global_max_dru_clearance = std::max(ctx.global_max_dru_clearance, nc);
+        }
+        ctx.global_max_dru_clearance = std::max({ctx.global_max_dru_clearance, ctx.dru->pair_clearance_bound_um(),
+                                                 hole_bound, netless_obs_bound});
+    }
+
+    // Build O(1) pairwise bound & custom-rule tables for fast spatial pruning and hot-loop checks.
+    if ((ctx.dru_active || ctx.keep_away_hard_active) && ctx.nn > 0 && ctx.nn <= PolicyContext::kMaxPairTableNets) {
+        const std::size_t nsz = static_cast<std::size_t>(ctx.nn);
+        ctx.pair_bound_um.assign(nsz * nsz, 0.0f);
+        if (ctx.dru_active) ctx.pair_has_custom_dru.assign(nsz * nsz, 0);
+        for (int a = 0; a < ctx.nn; ++a) {
+            const int dna = ctx.dru_active ? ctx.board_to_dru_net[static_cast<std::size_t>(a)] : -1;
+            for (int b_i = a; b_i < ctx.nn; ++b_i) {
+                const int dnb = ctx.dru_active ? ctx.board_to_dru_net[static_cast<std::size_t>(b_i)] : -1;
+                double ub = (a != b_i) ? ctx.pair_hard_clearance(a, b_i) : 0.0;
+                uint8_t has_custom = 0;
+                if (ctx.dru_active && ctx.dru) {
+                    ub = std::max(ub, ctx.dru->pair_clearance_upper_bound_um(dna, dnb));
+                    has_custom = ctx.dru->pair_may_have_custom_clearance(dna, dnb) ? 1 : 0;
+                }
+                const std::size_t idx_ab = static_cast<std::size_t>(a) * nsz + static_cast<std::size_t>(b_i);
+                const std::size_t idx_ba = static_cast<std::size_t>(b_i) * nsz + static_cast<std::size_t>(a);
+                ctx.pair_bound_um[idx_ab] = static_cast<float>(ub);
+                ctx.pair_bound_um[idx_ba] = static_cast<float>(ub);
+                if (ctx.dru_active) {
+                    ctx.pair_has_custom_dru[idx_ab] = has_custom;
+                    ctx.pair_has_custom_dru[idx_ba] = has_custom;
+                }
+            }
         }
     }
 
@@ -2123,7 +2167,7 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
 }
 
 double PolicyContext::effective_pair_clearance(int net_a, int net_b, int layer, Vec2 a, Vec2 b, double base_need_um,
-                                               double margin_um) const {
+                                               double margin_um, DruItemType type_a, DruItemType type_b) const {
     double need = base_need_um;
     const double ka = pair_hard_clearance(net_a, net_b);
     if (ka > 0.0) need = std::max(need, ka + margin_um);
@@ -2134,14 +2178,31 @@ double PolicyContext::effective_pair_clearance(int net_a, int net_b, int layer, 
     const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
     if (dna < 0 && dnb < 0) return need;
 
+    // Fast path: when no custom .kicad_dru clearance rule can match (net_a, net_b), use the
+    // precomputed per-(net, layer) base clearances without running AST evaluation.
+    if (net_a >= 0 && net_a < nn && net_b >= 0 && net_b < nn && !pair_has_custom_dru_rule(net_a, net_b)) {
+        if (layer >= 0 && layer < nl && !net_layer_clearance.empty()) {
+            const double ca = net_layer_clearance[static_cast<std::size_t>(net_a) * static_cast<std::size_t>(nl) +
+                                                  static_cast<std::size_t>(layer)];
+            const double cb = net_layer_clearance[static_cast<std::size_t>(net_b) * static_cast<std::size_t>(nl) +
+                                                  static_cast<std::size_t>(layer)];
+            const double dru_base = std::max(ca, cb);
+            if (dru_base > 0.0) need = std::max(need, dru_base + margin_um);
+        }
+        return need;
+    }
+
     ClearanceQuery cq;
     cq.net_a = dna;
     cq.net_b = dnb;
     cq.layer_idx = dl;
+    cq.type_a = type_a;
+    cq.type_b = type_b;
     const Vec2 k_a = to_kicad(a);
     const Vec2 k_b = to_kicad(b);
     if (norm(k_b - k_a) > kZeroGap) cq.segment_um = std::make_pair(k_a, k_b);
     else cq.point_um = k_a;
+    if (dnb < 0) cq.point_b_um = k_a;
 
     const ResolvedScalarRule cl = dru->query_clearance(cq);
     if (cl.effective_um <= 0.0) return need;
@@ -2170,7 +2231,8 @@ double PolicyContext::effective_pair_clearance(int net_a, int net_b, int layer, 
 }
 
 double PolicyContext::effective_pair_clearance_span(int net_a, int net_b, int l_lo, int l_hi, const Shape& shape_a,
-                                                    const Shape& shape_b, double base_need_um, double margin_um) const {
+                                                    const Shape& shape_b, double base_need_um, double margin_um,
+                                                    DruItemType type_a, DruItemType type_b) const {
     if (!keep_away_hard_active && !dru_active) return base_need_um;
     const double ka = pair_hard_clearance(net_a, net_b);
     const double ka_floor = ka > 0.0 ? (ka + margin_um) : 0.0;
@@ -2191,8 +2253,8 @@ double PolicyContext::effective_pair_clearance_span(int net_a, int net_b, int l_
     const int hi = std::clamp(l_hi < 0 ? std::max(0, nl - 1) : l_hi, lo, std::max(0, nl - 1));
     double need = ka_floor;
     for (int l = lo; l <= hi; ++l) {
-        need = std::max(need, effective_pair_clearance(net_a, net_b, l, aa, ab, base_need_um, margin_um));
-        need = std::max(need, effective_pair_clearance(net_b, net_a, l, ba, bb, base_need_um, margin_um));
+        need = std::max(need, effective_pair_clearance(net_a, net_b, l, aa, ab, base_need_um, margin_um, type_a, type_b));
+        need = std::max(need, effective_pair_clearance(net_b, net_a, l, ba, bb, base_need_um, margin_um, type_b, type_a));
     }
     return need;
 }

@@ -136,17 +136,13 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
     }
     double reach = std::max({p.c + sx_, opt_.edge_clearance_um, c_def_ + sx_, max_item_clearance_}) + w / 2 + 2 * g_;
     if (policy_.keep_away_hard_active || policy_.dru_active) {
-        const double extra =
-            std::max(policy_.net_has_hard_keep_away(net) ? policy_.net_max_hard_ka[static_cast<std::size_t>(net)] : 0.0,
-                     policy_.global_max_dru_clearance);
-        reach = std::max(reach, extra + opt_.clearance_margin_um + w / 2 + 2 * g_);
+        reach = std::max(reach, base_max_pair_c_ + opt_.clearance_margin_um + w / 2 + 2 * g_);
     }
     bool ok = true;
     const double seg_x0 = std::min(a.x, b.x), seg_x1 = std::max(a.x, b.x);
     const double seg_y0 = std::min(a.y, b.y), seg_y1 = std::max(a.y, b.y);
-    Box qq{seg_x0 - reach, seg_y0 - reach, seg_x1 + reach, seg_y1 + reach};
-    index_.query(qq, qs, [&](int i) -> bool {
-        const StaticItem& it = items_[i];
+    auto check_static_item = [&](int i) -> bool {
+        const StaticItem& it = items_[static_cast<std::size_t>(i)];
         if (it.layer >= 0 && it.layer != layer) return true;
         if (it.kind == StaticItem::Kind::ViaKeepout) return true;
         if ((it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper ||
@@ -161,7 +157,10 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
         if ((policy_.keep_away_hard_active || policy_.dru_active) &&
             (it.kind == StaticItem::Kind::Pad || it.kind == StaticItem::Kind::FixedCopper)) {
             const double base_c = std::max(p.c + sx_, it.clearance);
-            need = policy_.effective_pair_clearance(net, it.net, layer, a, b, base_c, opt_.clearance_margin_um) +
+            const DruItemType tb = detail::static_item_dru_type(
+                it.kind, it.multilayer, it.is_fixed_via, it.drill, it.pad_hole);
+            need = policy_.effective_pair_clearance(net, it.net, layer, a, b, base_c, opt_.clearance_margin_um,
+                                                    DruItemType::Track, tb) +
                    w / 2;
         }
         const Box& ib = index_.box(i);
@@ -171,8 +170,29 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
             return false;
         }
         return true;
-    });
+    };
+    Box qq{seg_x0 - reach, seg_y0 - reach, seg_x1 + reach, seg_y1 + reach};
+    index_.query(qq, qs, check_static_item);
     if (!ok) return false;
+    if (static_cast<std::size_t>(net) < has_wide_peer_.size() && has_wide_peer_[static_cast<std::size_t>(net)]) {
+        for (int other : wide_peers_[static_cast<std::size_t>(net)]) {
+            const auto oi = static_cast<std::size_t>(other);
+            if (oi >= static_items_by_net_.size() || static_items_by_net_[oi].empty()) continue;
+            const double pad_r = policy_.pair_clearance_upper_bound(net, other) + opt_.clearance_margin_um + w / 2;
+            const Box& nb = static_net_box_[oi];
+            if (nb.x1 < seg_x0 - pad_r || nb.x0 > seg_x1 + pad_r || nb.y1 < seg_y0 - pad_r || nb.y0 > seg_y1 + pad_r)
+                continue;
+            for (int si : static_items_by_net_[oi]) {
+                if (!check_static_item(si)) return false;
+            }
+        }
+    }
+    if (static_cast<std::size_t>(net) < net_has_wide_netless_.size() &&
+        net_has_wide_netless_[static_cast<std::size_t>(net)]) {
+        for (int si : wide_netless_static_items_) {
+            if (!check_static_item(si)) return false;
+        }
+    }
     if (!b_.boundaries.empty() && (!b_.inside_outline(a) || !b_.inside_outline(b))) return false;
     return true;
 }
@@ -186,10 +206,10 @@ bool GridRouter::via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 po
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     const double vr = diameter * 0.5;
     const double dr = drill > 0.0 ? drill * 0.5 : 0.0;
-    const double extra_c =
-        std::max(policy_.net_has_hard_keep_away(net) ? policy_.net_max_hard_ka[static_cast<std::size_t>(net)] : 0.0,
-                 policy_.global_max_dru_clearance);
-    if (extra_c <= 0.0 && !policy_.dru_active) return true;
+    const double extra_c = std::max(base_max_pair_c_, p.c);
+    if (extra_c <= 0.0 && !policy_.dru_active &&
+        !(static_cast<std::size_t>(net) < has_wide_peer_.size() && has_wide_peer_[static_cast<std::size_t>(net)]))
+        return true;
     const double qreach = std::max(vr + extra_c + opt_.clearance_margin_um,
                                    dr > 0.0 ? dr + opt_.hole_clearance_um + extra_c : 0.0) +
                           1.0;
@@ -197,15 +217,17 @@ bool GridRouter::via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 po
     const int lo = std::max(0, std::min(l_from, l_to));
     const int hi = std::min(nl_ - 1, std::max(l_from, l_to));
     bool ok = true;
-    index_.query(qq, qs, [&](int i) -> bool {
+    auto check_via_static = [&](int i) -> bool {
         const StaticItem& it = items_[static_cast<std::size_t>(i)];
         if (it.kind != StaticItem::Kind::Pad && it.kind != StaticItem::Kind::FixedCopper) return true;
         if (it.layer >= 0 && (it.layer < lo || it.layer > hi)) return true;
         if (it.net == net && it.net >= 0) return true;
         const int eff_l = it.layer >= 0 ? it.layer : lo;
         const double base_c = std::max(p.c + sx_, it.clearance);
-        const double need_c =
-            policy_.effective_pair_clearance(net, it.net, eff_l, pos, pos, base_c, opt_.clearance_margin_um);
+        const DruItemType tb =
+            detail::static_item_dru_type(it.kind, it.multilayer, it.is_fixed_via, it.drill, it.pad_hole);
+        const double need_c = policy_.effective_pair_clearance(net, it.net, eff_l, pos, pos, base_c,
+                                                               opt_.clearance_margin_um, DruItemType::Via, tb);
         const double need_cu = vr + std::max(need_c, kZeroGap) + 1e-6;
         const double eff_hc =
             dr > 0.0 ? policy_.dru_hole_clearance(net, eff_l, pos, std::max(opt_.hole_clearance_um, it.pad_floor),
@@ -222,7 +244,28 @@ bool GridRouter::via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 po
             return false;
         }
         return true;
-    });
+    };
+    index_.query(qq, qs, check_via_static);
+    if (!ok) return false;
+    if (static_cast<std::size_t>(net) < has_wide_peer_.size() && has_wide_peer_[static_cast<std::size_t>(net)]) {
+        for (int other : wide_peers_[static_cast<std::size_t>(net)]) {
+            const auto oi = static_cast<std::size_t>(other);
+            if (oi >= static_items_by_net_.size() || static_items_by_net_[oi].empty()) continue;
+            const double pad_r = vr + policy_.pair_clearance_upper_bound(net, other) + opt_.clearance_margin_um + 1.0;
+            const Box& nb = static_net_box_[oi];
+            if (nb.x1 < pos.x - pad_r || nb.x0 > pos.x + pad_r || nb.y1 < pos.y - pad_r || nb.y0 > pos.y + pad_r)
+                continue;
+            for (int si : static_items_by_net_[oi]) {
+                if (!check_via_static(si)) return false;
+            }
+        }
+    }
+    if (static_cast<std::size_t>(net) < net_has_wide_netless_.size() &&
+        net_has_wide_netless_[static_cast<std::size_t>(net)]) {
+        for (int si : wide_netless_static_items_) {
+            if (!check_via_static(si)) return false;
+        }
+    }
     return ok;
 }
 
@@ -5689,6 +5732,15 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         for (const auto& pv : p.partial_vias) via_r = std::min(via_r, pv.diameter * 0.5);
     }
     const double inset = via_r + p.c + sx_;
+    const int dru_net = (policy_.dru_active && policy_.dru && net >= 0 && net < policy_.nn)
+                            ? policy_.board_to_dru_net[static_cast<std::size_t>(net)]
+                            : -1;
+    auto pour_blocked = [&](Vec2 c, int layer, double margin) -> bool {
+        if (!policy_.dru_active || !policy_.dru || layer < 0 || layer >= policy_.nl) return false;
+        const int dl = policy_.board_to_dru_layer[static_cast<std::size_t>(layer)];
+        if (dl < 0) return false;
+        return policy_.dru->is_pour_blocked_at(Vec2{c.x, -c.y}, margin, dl, dru_net);
+    };
     auto far_inside = [&](Vec2 c, const std::vector<Vec2>& poly, double margin) {
         for (std::size_t i = 0; i < poly.size(); ++i)
             if (dist_point_shape(c, Shape::capsule(poly[i], poly[(i + 1) % poly.size()], 0)) < margin) return false;
@@ -5731,7 +5783,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                         bool in_hole = false;
                         for (const auto& w : pl.windows)
                             if (point_in_polygon(c, w) || !far_inside(c, w, inset)) in_hole = true;
-                        if (in_hole) continue;
+                        if (in_hole || pour_blocked(c, pl.layer, inset)) continue;
                         const std::size_t gn = idx(pl.layer, x, y);
                         NodeRec& gr = cx.nodes.mut(pl.layer, x, y);
                         if (!(gr.flags & kFlagGoal)) {
@@ -5806,7 +5858,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
             for (const auto& pl : b_.planes) {
                 if (pl.net != net) continue;
                 if (pl.layer < std::min(ps.top, ps.bot) || pl.layer > std::max(ps.top, ps.bot)) continue;
-                if (point_in_polygon(fv.pos, pl.outline)) {
+                if (point_in_polygon(fv.pos, pl.outline) && !pour_blocked(fv.pos, pl.layer, via_r)) {
                     hits_zone = true;
                     break;
                 }
@@ -6021,7 +6073,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                         bool in_hole = false;
                         for (const auto& w : pl.windows)
                             if (point_in_polygon(c, w) || !far_inside(c, w, margin_um)) in_hole = true;
-                        if (in_hole) continue;
+                        if (in_hole || pour_blocked(c, pl.layer, margin_um)) continue;
                         mark_goal_node(pl.layer, x, y, goals, goal_box);
                     }
             }
@@ -6054,6 +6106,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
                         for (int x = ox0; x <= ox1; x += stride) {
                             const Vec2 c = center(x, y);
                             if (!point_in_polygon(c, pl.outline) || !far_inside(c, pl.outline, margin_um)) continue;
+                            if (pour_blocked(c, pl.layer, margin_um)) continue;
                             const double d = norm(c - pad.pos);
                             if (d < best_d) {
                                 best_d = d;
