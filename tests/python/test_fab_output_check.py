@@ -622,6 +622,19 @@ class TestFabOutputFiveFaults(unittest.TestCase):
                                    (0.05, "jlcpcb_8l_hdi", 2), (0.08, "jlcpcb_8l_hdi", 0)):
             with self.subTest(width=width, profile=profile), tempfile.TemporaryDirectory() as tmp:
                 gdir, ipc = _write_two_net_fixture(tmp)
+                if profile == "jlcpcb_8l_hdi":
+                    bpath = os.path.join(gdir, "b.gbl")
+                    with open(bpath, encoding="utf-8") as bf:
+                        btxt = bf.read().replace("%TF.FileFunction,Copper,L2,Bot*%", "%TF.FileFunction,Copper,L8,Bot*%")
+                    with open(bpath, "w", encoding="utf-8", newline="\n") as bf:
+                        bf.write(btxt)
+                    for idx in range(2, 8):
+                        ipath = os.path.join(gdir, f"in{idx - 1}.g{idx - 1}")
+                        with open(ipath, "w", encoding="utf-8", newline="\n") as inf:
+                            inf.write(
+                                "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,FIX147*%\n"
+                                f"%TF.FileFunction,Copper,L{idx},Inr*%\nM02*\n"
+                            )
                 path = os.path.join(gdir, "f.gtl")
                 with open(path, encoding="utf-8") as f:
                     text = f.read()

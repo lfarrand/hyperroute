@@ -62,7 +62,7 @@ class PairPourRefill(unittest.TestCase):
         return json.loads(report.read_text(encoding="utf-8"))
 
     def drc(self, board):
-        data = self.drc_report(board, "--severity-error")
+        data = PairPourRefill.drc_report(self, board, "--severity-error")
         return collections.Counter(v["type"] for v in data["violations"]), len(data["unconnected_items"])
 
     def test_rule_area_tangency_and_overlap(self):
