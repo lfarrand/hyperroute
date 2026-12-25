@@ -89,6 +89,39 @@ jobs:
         run: cmake --build build --parallel 4
       - name: Golden sessions and the corrected code paths
         run: build/tests/kr_tests "[golden],[item220]"
+  golden-aarch64:
+    # Linux aarch64 golden-session check (plan item 317). Builds at -O3 with warnings as errors
+    # and -ffp-contract=off (from CMakeLists.txt) on a native ARM64 Linux runner, then runs the
+    # three golden sessions and the item 220 regression paths. Stays optional until it passes
+    # five consecutive runs on main.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify host architecture
+        run: |
+          uname -m
+          test "$(uname -m)" = "aarch64"
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: golden-aarch64-ubuntu-24.04-arm
+          max-size: 500M
+      - name: Configure
+        # KR_WERROR covers kr_core; CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
+        # CMakeLists.txt sets -ffp-contract=off as a PUBLIC compile option on kr_core.
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Verify -ffp-contract=off in build rules
+        run: grep -q -- "-ffp-contract=off" build/build.ninja
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Golden sessions and the corrected code paths
+        run: build/tests/kr_tests "[golden],[item220]"
   coverage:
     # Clang source-based coverage at -O1 across 4 Catch2 shards. Python tests are excluded here
     # because this job gates C++ coverage of src/ and include/ (Python coverage runs in
@@ -454,6 +487,7 @@ jobs:
           run_bg test_fab_output_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_output_check.py || rc=1'
           run_bg test_tutorial 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tutorial.py || rc=1'
           run_bg test_bench_repeat 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_bench_repeat.py || rc=1'
+          run_bg test_golden_aarch64 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_golden_aarch64.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

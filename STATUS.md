@@ -10,13 +10,17 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 163.
 
-- In progress: 25.
+- In progress: 26.
 
-- Open: 138.
+- Open: 137.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 317 is `in progress`. `.github/workflows/ci.yml` adds the optional `golden-aarch64` job on `ubuntu-24.04-arm`, and `AGENTS.md` names Linux aarch64 as the fourth golden-session platform.
+A local cross-build (`aarch64-linux-gnu-g++` 13.3.0, `-O3`, warnings as errors, `-ffp-contract=off`) and `qemu-aarch64` 8.2.2 passed `kr_tests "[golden],[item220]"` with the same three golden hashes.
+Five consecutive passing runs on `main` remain before this item is done.
 
 **25 December 2026.** Item 283 is `in progress`. New benchmark records from `tools/bench.py` and `tools/bench_history.py record` now store each board's portable command, input file SHA-256 hashes (including canonical `.dsn`), KiCad version, `.ses` session SHA-256 hash, and per-net results while staying compatible with older records. `tools/bench_history.py repeat` (`tools/bench_repeat.py`) checks the KiCad version and every input hash, re-routes each board, and compares the `.ses` session byte by byte and the per-net results, naming every mismatched board. The non-required workflow `.github/workflows/repeat-record.yml` runs this check with KiCad 10.0.9 for `pc` and `krt-boards`. Item 283 stays `in progress` until fresh repeatable demo and KRT records are filed and `repeat-record.yml` passes on `main`.
 
@@ -1567,7 +1571,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 316 -->
     - **316** Make the release binaries reproducible (follows 137).
     <!-- 317 -->
-    - **317** Add Linux aarch64 to the golden-session matrix.
+    - **317** Add Linux aarch64 to the golden-session matrix (in progress).
 
 22. **Wave 22.** Phase AF, free-angle studies.
     <!-- 238 -->
