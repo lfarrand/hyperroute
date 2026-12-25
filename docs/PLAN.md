@@ -3039,7 +3039,7 @@ item's work can be done on a cloud machine.
 | 298 | Act on the IBS cache-miss profile | PC | router_search, bench sweeps | 82 | open |
 | 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
 | 300 | Calibrate the inferred net weights on routed results | PC | placer, region_infer, bench sweeps | 299 | open |
-| 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | open |
+| 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | done 2026-12-25 |
 | 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
 | 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | in progress |
 | 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | done 2026-12-25 |
@@ -3387,7 +3387,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
-    - **301** Increase region agreement with the designer's groups to 90% (follows 96).
     <!-- 302 -->
     - **302** Apply floorplan part rules as forces in the placer.
     <!-- 303 -->
@@ -3960,7 +3959,6 @@ flowchart LR
     %% 300
     i300["300 Calibrate the inferred net weights on routed results"]
     %% 301
-    i301["301 Increase region agreement with the designer's groups to 90%"]
     %% 302
     i302["302 Apply floorplan part rules as forces in the placer"]
     %% 303
@@ -4284,7 +4282,6 @@ flowchart LR
   i82 --> i298
   %% 300 follows 299
   %% 301 follows 96
-  i96 --> i301
   %% 316 follows 137
   i137 --> i316
   %% 319 follows 240
@@ -16911,7 +16908,13 @@ The weights are not evidence until a routed result supports them.
 
 ### 301. Increase region agreement with the designer's groups to 90%
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (25 December 2026).** Locked `tools/region_agreement.py` against the frozen Item 175 manifest (`bench/region_labels/labels.json`, 29 boards) before changing `src/region_infer.cpp` and recorded all 22 baseline part mismatches with exact root causes in the [item 301 record](../bench/sweeps/2026-12-25_item301-region-agreement/README.md).
+Fixing the two largest causes using only netlists, part values, footprints, and pin functions raised verification part agreement from `49/66` (`74.2%`) to **`65/66` (`98.5%`)**, verification region agreement from `23/35` (`65.7%`) to `28/35` (`80.0%`), calibration part agreement from `53/58` (`91.4%`) to `54/58` (`93.1%`), and cut unclassified misses from `3/2/0` to `0/0/0`.
+Cause 1 removed spurious cross-domain evidence (thermal dissipation `power_diss_w` on non-power parts and global-rail `current_a` inflating `power_score`, `ThermalVias`/`ThermalPad` matching `"THERM"` in `is_analog_rf_part()`, and connectors/ESD arrays matching `is_digital_ic()` and `fine-pitch IC`).
+Cause 2 added missing general domain cues (linear regulators, chargers, and eFuses by family and two-rail+ground topology, plus vacuum tubes, analog audio/video ICs, numeric `ns`/`ps` delay lines, and signal-path filter inductors).
+Frozen `empty.svg` and `motor_hbridge.svg` SHA-256 hashes, `[golden]` sessions, and `1t == 4t` / input-order determinism stayed identical.
 
 **Why.** The inferred regions agree with the designer's groups on 74.2% of parts. The target of item 175 is 90%.
 

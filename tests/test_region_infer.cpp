@@ -960,3 +960,224 @@ TEST_CASE("region_infer real-board KRT corpus sanity, determinism, and permutati
         }
     }
 }
+
+TEST_CASE("region_infer item 301 cause 1: non-power dissipation, ThermalVias, connectors, and ESD arrays",
+          "[region_infer]") {
+    // 1. Digital CPU with thermal dissipation and global rail current stays digital,
+    //    while thermal_weight still increases with total_power_w.
+    {
+        InferBoard b;
+        b.board_name = "digital_dissipation";
+        InferPart cpu{"U1", "MCF5213", "Package_QFP:LQFP-100_ThermalPad", 100, 500.0};
+        cpu.power_diss_w = 2.5;
+        cpu.max_current_a = 1.2;
+        InferPart r1{"R1", "10k", "Resistor_SMD:R_0603", 2};
+        r1.power_diss_w = 0.25;
+        InferPart r2{"R2", "10k", "Resistor_SMD:R_0603", 2};
+        r2.power_diss_w = 0.25;
+        b.parts = {cpu, r1, r2};
+
+        InferNet vcc{"+3.3V", {0, 1, 2}, 3};
+        vcc.current_a = 3.0;
+        InferNet gnd{"GND", {0, 1, 2}, 3};
+        InferNet clk{"SYS_CLK", {0, 1}, 2};
+        InferNet sig{"DATA0", {0, 2}, 2};
+        b.nets = {vcc, gnd, clk, sig};
+
+        const RegionInferReport rep = discover_functional_regions(b);
+        verify_complete_partition(rep);
+        const DiscoveredRegion* reg = rep.find_region_of_part("U1");
+        REQUIRE(reg != nullptr);
+        CHECK(reg->kind == RegionKind::Digital);
+        CHECK(reg->evidence.power_score == Catch::Approx(0.0));
+        CHECK(reg->evidence.total_power_w == Catch::Approx(3.0));
+        CHECK(reg->evidence.max_current_a == Catch::Approx(3.0));
+        CHECK(discover_functional_regions(permute_board(b)).to_json() == rep.to_json());
+    }
+
+    // 2. QFN MCU with ThermalVias in footprint and 8-pin SPI memory stay digital;
+    //    real thermistor value still classifies as analog_rf.
+    {
+        InferBoard b;
+        b.board_name = "thermal_vias_vs_thermistor";
+        InferPart mcu{"U6", "RP2354A", "Package_DFN_QFN:QFN-60_ThermalVias", 60, 400.0};
+        mcu.pins = {{"1", "+3V3", "IOVDD", "power_in"},
+                    {"2", "GND", "GND", "power_in"},
+                    {"3", "SPI_SCLK", "GPIO2", "bidirectional"}};
+        InferPart psram{"U1", "MEM8", "Package_SO:SOIC-8", 8, 1270.0};
+        psram.pins = {{"1", "+3V3", "VDD", "power_in"},
+                      {"2", "GND", "VSS", "power_in"},
+                      {"6", "SPI_SCLK", "SCLK_6", "input"},
+                      {"5", "SPI_IO0", "SI/SIO0_5", "bidirectional"}};
+        InferPart therm{"TH1", "THERM_10K", "Resistor_SMD:R_0603", 2};
+        InferPart r_div{"R10", "10k", "Resistor_SMD:R_0603", 2};
+        b.parts = {mcu, psram, therm, r_div};
+
+        b.nets = {
+            InferNet{"+3V3", {0, 1, 3}, 3},
+            InferNet{"GND", {0, 1, 2}, 3},
+            InferNet{"SPI_SCLK", {0, 1}, 2},
+            InferNet{"SPI_IO0", {0, 1}, 2},
+            InferNet{"TEMP_NODE", {2, 3}, 2},
+        };
+
+        const RegionInferReport rep = discover_functional_regions(b);
+        verify_complete_partition(rep);
+        const DiscoveredRegion* r_mcu = rep.find_region_of_part("U6");
+        const DiscoveredRegion* r_mem = rep.find_region_of_part("U1");
+        const DiscoveredRegion* r_th = rep.find_region_of_part("TH1");
+        REQUIRE(r_mcu != nullptr);
+        REQUIRE(r_mem != nullptr);
+        REQUIRE(r_th != nullptr);
+        CHECK(r_mcu->kind == RegionKind::Digital);
+        CHECK(r_mem == r_mcu);
+        CHECK(r_mcu->evidence.analog_rf_score == Catch::Approx(0.0));
+        CHECK(r_mcu->evidence.digital_part_count >= 2);
+        CHECK(r_th->kind == RegionKind::AnalogRf);
+    }
+
+    // 3. USB connector and ESD array on a power sheet do not flip the power stage to mixed.
+    {
+        InferBoard b;
+        b.board_name = "usb_power_sheet";
+        InferPart j1{"J1", "USB_C_Receptacle", "Connector_USB:USB_C", 16, 500.0};
+        j1.sheet_name = "PowerUSB";
+        InferPart u3{"U3", "USBLC6-2P6", "Package_TO_SOT_SMD:SOT-666", 6, 500.0};
+        u3.sheet_name = "PowerUSB";
+        InferPart u5{"U5", "LM73100RPWR", "Package_DFN_QFN:VQFN-10", 10, 475.0};
+        u5.sheet_name = "PowerUSB";
+        u5.power_diss_w = 0.4;
+        u5.max_current_a = 2.0;
+        InferPart u7{"U7", "TPS62162", "Package_SON:WSON-8", 8, 500.0};
+        u7.sheet_name = "PowerUSB";
+        InferPart l2{"L2", "2.2uH", "Inductor_SMD:L_2010", 2};
+        l2.sheet_name = "PowerUSB";
+        InferPart u_dig{"U9", "STM32F405", "Package_QFP:LQFP-64", 64, 500.0};
+        u_dig.sheet_name = "Logic";
+        InferPart r_dig{"R9", "10k", "Resistor_SMD:R_0402", 2};
+        r_dig.sheet_name = "Logic";
+        b.parts = {j1, u3, u5, u7, l2, u_dig, r_dig};
+
+        InferNet sw{"SW_BUCK", {3, 4}, 2};
+        sw.current_a = 2.0;
+        b.nets = {
+            InferNet{"VBUS", {0, 2}, 2},
+            InferNet{"+5V", {2, 3}, 2},
+            InferNet{"+3V3", {4, 5, 6}, 3},
+            InferNet{"GND", {0, 1, 2, 3, 5}, 5},
+            sw,
+            InferNet{"USB_D+", {0, 1, 5}, 3, "", 0.0, 0.0, true},
+            InferNet{"USB_D-", {0, 1, 5}, 3, "", 0.0, 0.0, true},
+            InferNet{"LOGIC_SIG", {5, 6}, 2},
+        };
+
+        const RegionInferReport rep = discover_functional_regions(b);
+        verify_complete_partition(rep);
+        const DiscoveredRegion* reg_pwr = rep.find_region("PowerUSB");
+        const DiscoveredRegion* reg_dig = rep.find_region("Logic");
+        REQUIRE(reg_pwr != nullptr);
+        REQUIRE(reg_dig != nullptr);
+        CHECK(reg_pwr->kind == RegionKind::Power);
+        CHECK(reg_pwr->evidence.digital_part_count == 0);
+        CHECK(reg_pwr->evidence.fine_pitch_part_count == 0);
+        CHECK(reg_dig->kind == RegionKind::Digital);
+    }
+}
+
+TEST_CASE("region_infer item 301 cause 2: regulators, topological power ICs, delay lines, and analog cues",
+          "[region_infer]") {
+    // 1. Linear regulators by value (78L05, AP7365, TP4054) and unknown part by rail topology.
+    {
+        InferBoard b;
+        b.board_name = "regulators_and_topology";
+        InferPart u1{"U1", "78L05", "Package_TO_SOT_THT:TO-92", 3};
+        InferPart u2{"U2", "AP7365-33", "SOT-23-5", 5};
+        InferPart u3{"U3", "TP4054", "SOT-23-5", 5};
+        // Unknown part number with rail-only topology (two power rails + ground, zero signal nets).
+        InferPart u4{"U4", "UNKNOWN_REG_A", "SOT-23-5", 5};
+        // Unknown part number with two power rails + ground + power-control pins (EN, PROG).
+        InferPart u5{"U5", "UNKNOWN_CHG_B", "SOT-23-5", 5};
+        u5.pins = {{"1", "+5V", "IN", "power_in"},
+                   {"2", "GND", "GND", "power_in"},
+                   {"3", "+BATT", "BAT", "power_out"},
+                   {"4", "CHG_PROG", "PROG", "passive"},
+                   {"5", "CHG_EN", "EN", "input"}};
+        InferPart r_prog{"R5", "2k", "R_0603", 2};
+        // Level shifter with two power rails + ground + data signal pin must stay digital, not power.
+        InferPart u6{"U6", "CUSTOM_XCVR", "SOT-23-6", 6};
+        u6.pins = {{"1", "+3V3", "VCCA", "power_in"},
+                   {"2", "GND", "GND", "power_in"},
+                   {"3", "BUS_A", "A", "bidirectional"},
+                   {"4", "BUS_B", "B", "bidirectional"},
+                   {"5", "+5V", "VCCB", "power_in"}};
+        InferPart r_bus{"R6", "10k", "R_0603", 2};
+        b.parts = {u1, u2, u3, u4, u5, r_prog, u6, r_bus};
+
+        b.nets = {
+            InferNet{"+12V", {0}, 1},
+            InferNet{"+5V", {0, 1, 2, 3, 4, 6}, 6},
+            InferNet{"+3V3", {1, 3, 6}, 3},
+            InferNet{"+BATT", {2, 4}, 2},
+            InferNet{"GND", {0, 1, 2, 3, 4, 5, 6}, 7},
+            InferNet{"CHG_PROG", {4, 5}, 2},
+            InferNet{"CHG_EN", {4}, 1},
+            InferNet{"BUS_A", {6, 7}, 2},
+            InferNet{"BUS_B", {6}, 1},
+        };
+
+        const RegionInferReport rep = discover_functional_regions(b);
+        verify_complete_partition(rep);
+        for (const char* ref : {"U1", "U2", "U3", "U4", "U5"}) {
+            const DiscoveredRegion* reg = rep.find_region_of_part(ref);
+            REQUIRE(reg != nullptr);
+            CHECK(reg->evidence.has_evidence);
+            CHECK(reg->kind == RegionKind::Power);
+        }
+        const DiscoveredRegion* r_xcvr = rep.find_region_of_part("U6");
+        REQUIRE(r_xcvr != nullptr);
+        CHECK(r_xcvr->kind == RegionKind::Digital);
+    }
+
+    // 2. Vacuum tube amplifier, analog video modulator with delay line (470ns) and signal filter
+    //    inductor (no power/switch nets), vs digital IC with NS package suffix (SN74HC00NS).
+    {
+        InferBoard b;
+        b.board_name = "analog_cues_and_delay_line";
+        InferPart tube{"U1", "ECC83", "Footprints:Valve_ECC-83-1", 9};
+        InferPart r_grid{"R1", "1.5k", "R_Axial", 2};
+        InferPart mod{"U20", "TDA8501", "Package_SO:SOIC-24W", 24};
+        InferPart l_sig{"L1", "2.2uH", "Resistor_SMD:R_1812", 2};
+        InferPart l_dl{"L6", "470ns", "footprints:LRTDK", 3};
+        InferPart dig_ns{"U30", "SN74HC00NS", "Package_SO:SOIC-14", 14};
+        InferPart r_dig{"R30", "10k", "R_0603", 2};
+        b.parts = {tube, r_grid, mod, l_sig, l_dl, dig_ns, r_dig};
+
+        b.nets = {
+            InferNet{"GND", {0, 1, 2, 4, 5}, 5},
+            InferNet{"+5V", {2, 5}, 2},
+            InferNet{"TUBE_GRID", {0, 1}, 2},
+            InferNet{"NOTCH_SIG", {2, 3}, 2},
+            InferNet{"NOTCH_RET", {3, 2}, 2},
+            InferNet{"LUMA_IN", {2, 4}, 2},
+            InferNet{"GATE_OUT", {5, 6}, 2},
+        };
+
+        const RegionInferReport rep = discover_functional_regions(b);
+        verify_complete_partition(rep);
+        const DiscoveredRegion* reg_tube = rep.find_region_of_part("U1");
+        const DiscoveredRegion* reg_mod = rep.find_region_of_part("U20");
+        const DiscoveredRegion* reg_dig = rep.find_region_of_part("U30");
+        REQUIRE(reg_tube != nullptr);
+        REQUIRE(reg_mod != nullptr);
+        REQUIRE(reg_dig != nullptr);
+        CHECK(reg_tube->kind == RegionKind::AnalogRf);
+        CHECK(rep.find_region_of_part("R1") == reg_tube);
+        CHECK(reg_mod->kind == RegionKind::AnalogRf);
+        CHECK(rep.find_region_of_part("L1") == reg_mod);
+        CHECK(rep.find_region_of_part("L6") == reg_mod);
+        CHECK(reg_mod->evidence.power_score == Catch::Approx(0.0));
+        // SN74HC00NS ends in "NS" but is a U* logic gate, never a delay line.
+        CHECK(reg_dig->kind == RegionKind::Digital);
+        CHECK(discover_functional_regions(permute_board(b)).to_json() == rep.to_json());
+    }
+}
