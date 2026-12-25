@@ -609,6 +609,10 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--place-weights MODE` | `inferred` | Select net weights for `--place`: `inferred` (default, use region inference) or `uniform` (keep all net weights at `1.0` without inferred region rules). |
 | `--place-decoupling V` | `off` | With `on`, `--place` puts each decoupling capacitor near one supply pin of one IC (items 328 and 376). The placer and the proximity audit also check reference and bias pins such as `VREF` and `VBIAS`. The placement report gives the pin, the distance, the limit and the reason for a missed limit. |
 | `--place-seed N` | `1` | Set the deterministic integer seed (`1..1000000000`) for `--place`. |
+| `--region-switching-analog-mm N` | `8` | Set the soft gap from switching power to analog or RF. All four region gaps are engineering assumptions. Use inferred placement and 0 to 1000 mm. Zero disables one gap. A floorplan distance has priority. |
+| `--region-linear-analog-mm N` | `5` | Set the soft gap from linear power to analog or RF, in mm. |
+| `--region-switching-clock-mm N` | `5` | Set the soft gap from switching power to a clock or high-speed region, in mm. |
+| `--region-digital-analog-mm N` | `5` | Set the soft gap from a digital or high-speed region to analog or RF, in mm. |
 | `--place-gap-um N` | `250` | Set the minimum gap between two courtyards on one side for `--place` (`0..10000` µm). A larger `courtyard_clearance` or `physical_clearance` rule of the board applies. |
 | `--place-grid-um N` | `250` | Set the grid for the part positions for `--place` (`1..10000` µm). |
 | `--global-route`, `--no-global-route` | off | Run a capacity-constrained coarse global router before detailed negotiation (plan item 11), guiding detailed searches along adaptively widened corridors and re-planning conflicting nets on real occupancy once after pass 3. Opt-in: cuts expansions by ~41% on `video` with 5 fewer routed connections, while costing 3–9 connections on 2-layer `interf_u`. `--no-global-route` turns it off again. |

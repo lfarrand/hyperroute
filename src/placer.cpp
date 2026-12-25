@@ -3641,6 +3641,10 @@ Box placer_part_courtyard_world(const PlacerPart& part) {
     return transform_local_box(part, part.local_courtyard_um);
 }
 
+double placer_courtyard_gap_um(const PlacerPart& a, const PlacerPart& b) {
+    return box_box_distance(placer_part_courtyard_world(a), placer_part_courtyard_world(b));
+}
+
 std::vector<Box> placer_part_keepouts_world(const PlacerPart& part) {
     std::vector<Box> out;
     out.reserve(part.local_keepouts_um.size());
@@ -5956,7 +5960,31 @@ std::string PlacerSpacingReport::to_json() const {
     for (std::size_t i = 0; i < board_rule_findings.size(); ++i) {
         os << (i ? ", " : "") << json_escape(board_rule_findings[i]);
     }
-    os << "]}";
+    os << "]";
+    if (!region_settings.empty()) {
+        // Do not round a small positive option to zero (off).
+        os << std::defaultfloat << std::setprecision(std::numeric_limits<double>::max_digits10);
+        os << ", \"region_settings\":{";
+        for (std::size_t i = 0; i < region_settings.size(); ++i) {
+            const auto& s = region_settings[i];
+            os << (i ? "," : "") << json_escape(s.name) << ":{\"mm\":" << s.mm
+               << ",\"source\":" << json_escape(s.source) << "}";
+        }
+        os << "}, \"region_pairs\":[";
+        for (std::size_t i = 0; i < region_pairs.size(); ++i) {
+            const auto& p = region_pairs[i];
+            os << (i ? "," : "") << "{\"region_a\":" << json_escape(p.region_a)
+               << ",\"region_b\":" << json_escape(p.region_b)
+               << ",\"setting\":" << (p.setting.empty() ? "null" : json_escape(p.setting))
+               << ",\"source\":" << json_escape(p.source) << ",\"minimum_mm\":" << p.minimum_mm
+               << ",\"actual_mm\":";
+            if (p.actual_mm) os << *p.actual_mm;
+            else os << "null";
+            os << ",\"applied\":" << (p.applied ? "true" : "false") << "}";
+        }
+        os << "]";
+    }
+    os << "}";
     return os.str();
 }
 

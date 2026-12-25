@@ -720,6 +720,39 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Set the gap between regions
+
+Use these options with `--place missing` or `--place all` and the default inferred weights.
+Each default is an engineering assumption. No standard gives a general distance for these pairs.
+A soft rule adds a cost if the parts are too close. It cannot guarantee electrical isolation.
+
+| Regions | Option | Default |
+| --- | --- | --- |
+| Switching power and analog or RF | `--region-switching-analog-mm N` | 8 mm |
+| Linear power and analog or RF | `--region-linear-analog-mm N` | 5 mm |
+| Switching power and clock or high speed | `--region-switching-clock-mm N` | 5 mm |
+| Digital or high speed and analog or RF | `--region-digital-analog-mm N` | 5 mm |
+
+Set each distance separately from 0 to 1000 mm. Zero disables only that soft rule.
+A `keep_away` distance in the floorplan has priority for that pair, even when the option is zero.
+The floorplan uses µm. The board clearance rules still apply.
+
+```text
+hyperroute --pcb-in board.kicad_pcb --place all --place-only --region-linear-analog-mm 3 --region-switching-clock-mm 0 --place-report gaps.json
+```
+
+Read `spacing.region_settings` for all four values and their sources (`engineering_assumption` or `option`).
+Read `spacing.region_pairs` for each pair, its setting, source and effective `minimum_mm`.
+The source `floorplan` identifies an explicit distance. A pair outside the four groups has a null setting.
+The placer uses an inferred rule only if both regions have at least two parts and the distance is positive.
+`applied` shows whether the placer used the rule. It does not tell you that the parts meet the target.
+
+Compare `actual_mm` with `minimum_mm`. The actual gap is the shortest distance between the two sets
+of courtyard boxes after the last placement. The placer uses the view from above, including parts on opposite sides.
+The gap is zero if two boxes touch or overlap. The report gives a null value if placement stops before the search.
+It also gives a null value if a part is missing or there is no distinct pair.
+Check the placement result before you use the distances.
+
 ### Set the gap between the parts
 
 `--place-gap-um N` sets the minimum gap between two courtyards on one side of the board.

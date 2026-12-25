@@ -408,6 +408,12 @@ Options:
   --place-gap-um N       minimum gap between two courtyards for --place (0..10000, default 250).
                          A larger courtyard_clearance or physical_clearance rule of the board applies.
   --place-grid-um N      grid for the part positions for --place (1..10000, default 250)
+  --region-switching-analog-mm N  switching power to analog/RF (default 8 mm)
+  --region-linear-analog-mm N     linear power to analog/RF (default 5 mm)
+  --region-switching-clock-mm N   switching power to clock/high-speed (default 5 mm)
+  --region-digital-analog-mm N    digital/high-speed to analog/RF (default 5 mm)
+                         These soft gaps require inferred placement. Use 0..1000 mm, 0 to disable.
+                         An explicit floorplan distance has priority.
   --bypass-loops FILE    with --place or --floorplan, read decoupling_loops from a JSON file or a routing plan,
                          and try the loops with reserve_before_routing before the other nets
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
@@ -2678,6 +2684,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::uint64_t place_seed = 1;
     bool place_seed_set = false;
     std::optional<double> place_gap_um, place_grid_um;
+    RegionInferOptions region_options;
     int place_rounds = 4;
     bool place_rounds_set = false;
     bool autoroute = false;
@@ -2752,6 +2759,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             a != "--threads" && a != "--place" && a != "--place-only" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-seed" &&
             a != "--place-gap-um" && a != "--place-grid-um" &&
+            a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
+            a != "--region-switching-clock-mm" && a != "--region-digital-analog-mm" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
         if ((a == "--currents-file" && (!currents_file.empty() || i + 1 >= args.size() ||
                                        args[i + 1].empty() || args[i + 1].starts_with('-'))) ||
@@ -3703,6 +3712,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             place_weights_set = true;
             continue;
         }
+        if (a == "--region-switching-analog-mm" || a == "--region-linear-analog-mm" ||
+            a == "--region-switching-clock-mm" || a == "--region-digital-analog-mm") {
+            if (!need(v, 0, kMaxLength / 1000.0)) return kExitUsage;
+            if (a == "--region-switching-analog-mm") {
+                region_options.switching_to_analog_keep_away_mm = v;
+                region_options.explicit_gaps.insert(RegionGap::SwitchingAnalog);
+            } else if (a == "--region-linear-analog-mm") {
+                region_options.linear_power_to_analog_keep_away_mm = v;
+                region_options.explicit_gaps.insert(RegionGap::LinearAnalog);
+            } else if (a == "--region-switching-clock-mm") {
+                region_options.switching_to_clock_keep_away_mm = v;
+                region_options.explicit_gaps.insert(RegionGap::SwitchingClock);
+            } else {
+                region_options.high_speed_digital_to_analog_keep_away_mm = v;
+                region_options.explicit_gaps.insert(RegionGap::DigitalAnalog);
+            }
+            continue;
+        }
         if (a == "--place-gap-um" || a == "--place-grid-um") {
             const bool gap = a == "--place-gap-um";
             if (!need(v, gap ? 0 : 1, 10000)) return kExitUsage;
@@ -4265,6 +4292,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     const bool preview_only = !floorplan_svg.empty() && !place_set;
+    if (!region_options.explicit_gaps.empty() &&
+        (!place_weights_inferred || !reuse_file.empty() || preview_only ||
+         (place_mode == PlacementMode::Off && (place_set || floorplan_file.empty())))) {
+        err << "error: region distances require --place missing|all or --floorplan with inferred weights\n";
+        return kExitUsage;
+    }
     if (!floorplan_svg.empty()) {
         if (!preview_conflict.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
             !native_path_error.empty() || (place_set && place_mode == PlacementMode::Off) ||
@@ -5406,6 +5439,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.max_rounds = place_rounds;
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
+        lopt.region_infer_options = region_options;
         lopt.place_decoupling = place_decoupling;
         lopt.placer_options.seed = place_seed;
         if (place_gap_um) {

@@ -389,6 +389,7 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
 
 Vec2 placer_part_pin_world(const PlacerPart& part, const PlacerPin& pin);
 Box placer_part_courtyard_world(const PlacerPart& part);
+double placer_courtyard_gap_um(const PlacerPart& a, const PlacerPart& b);
 std::vector<Box> placer_part_keepouts_world(const PlacerPart& part);
 
 // Item 36 / decision 35 on-board check: every pad circle wholly inside outline and clear
@@ -522,6 +523,21 @@ struct ConnectorPlacement {
 
 std::string connector_placements_json(const std::vector<ConnectorPlacement>& decisions);
 
+struct RegionGapSetting {
+    std::string name;
+    double mm;
+    std::string source;
+};
+
+struct RegionGapResult {
+    std::string region_a, region_b;
+    std::string setting;  // empty for a floorplan pair without an inferred rule
+    std::string source;
+    double minimum_mm;
+    std::optional<double> actual_mm;
+    bool applied;
+};
+
 // The gap and the grid that the placer used (plan item 332).
 struct PlacerSpacingReport {
     double gap_um = 0.0;
@@ -530,6 +546,8 @@ struct PlacerSpacingReport {
     std::string grid_source;
     std::vector<KiCadPlacementRule> board_rules;
     std::vector<std::string> board_rule_findings;  // from the check of the placed board
+    std::vector<RegionGapSetting> region_settings;
+    std::vector<RegionGapResult> region_pairs;
 
     std::string to_json() const;
 };

@@ -3882,7 +3882,8 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     // 6d. Inter-region keep_away rules (explicit floorplan hints first, then automatic noisy vs sensitive isolation).
     std::map<std::pair<std::string, std::string>, RegionKeepAwayRule> keep_away_map;
     auto upsert_keep_away = [&](const std::string& ra, const std::string& rb, double sep_mm,
-                                double pen, bool from_fp, const std::string& reason) {
+                                double pen, std::optional<RegionGap> gap, const std::string& reason) {
+        const bool from_fp = !gap;
         if (ra.empty() || rb.empty() || ra == rb) return;
         const std::pair<std::string, std::string> key = (ra < rb) ? std::make_pair(ra, rb) : std::make_pair(rb, ra);
         auto it = keep_away_map.find(key);
@@ -3893,9 +3894,13 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
             r.min_separation_mm = sep_mm;
             r.penalty_weight = pen;
             r.from_floorplan = from_fp;
+            r.gap = gap;
             r.reason = reason;
             keep_away_map.emplace(key, std::move(r));
-        } else if (from_fp || (!it->second.from_floorplan && sep_mm > it->second.min_separation_mm)) {
+        } else if (!from_fp && it->second.from_floorplan) {
+            // Retain the domain pair for the report. The floorplan supplies the distance.
+            it->second.gap = gap;
+        } else if (from_fp || sep_mm > it->second.min_separation_mm) {
             it->second.min_separation_mm = std::max(it->second.min_separation_mm, sep_mm);
             it->second.penalty_weight = std::max(it->second.penalty_weight, pen);
             it->second.from_floorplan = it->second.from_floorplan || from_fp;
@@ -3906,7 +3911,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     for (const InferFloorplanPairHint& kh : board.floorplan.keep_away) {
         const double sep = (kh.strength > 0.0) ? kh.strength : options.switching_to_analog_keep_away_mm;
         const std::string reason = kh.reason.empty() ? "explicit floorplan keep_away" : kh.reason;
-        upsert_keep_away(kh.block_a, kh.block_b, sep, 10.0, true, reason);
+        upsert_keep_away(kh.block_a, kh.block_b, sep, 10.0, std::nullopt, reason);
     }
 
     for (std::size_t a = 0; a < report.regions.size(); ++a) {
@@ -3932,22 +3937,32 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                                        (b_power && rb.evidence.has_switching_node);
                 const double sep = switching ? options.switching_to_analog_keep_away_mm
                                              : options.linear_power_to_analog_keep_away_mm;
-                upsert_keep_away(ra.name, rb.name, sep, switching ? 8.0 : 5.0, false,
+                upsert_keep_away(ra.name, rb.name, sep, switching ? 8.0 : 5.0,
+                                 switching ? RegionGap::SwitchingAnalog : RegionGap::LinearAnalog,
                                  switching ? "isolate noisy switching power stage from analog/RF region"
                                            : "isolate power stage from analog/RF region");
             } else if ((a_power && ra.evidence.has_switching_node && is_clock_domain_region(rb) && !b_power) ||
                        (b_power && rb.evidence.has_switching_node && is_clock_domain_region(ra) && !a_power)) {
-                upsert_keep_away(ra.name, rb.name, options.switching_to_clock_keep_away_mm, 6.0, false,
+                upsert_keep_away(ra.name, rb.name, options.switching_to_clock_keep_away_mm, 6.0,
+                                 RegionGap::SwitchingClock,
                                  "isolate noisy switching power stage from clock/high-speed region");
             } else if ((a_hs_dig && b_analog) || (b_hs_dig && a_analog)) {
-                upsert_keep_away(ra.name, rb.name, options.high_speed_digital_to_analog_keep_away_mm, 5.0, false,
+                upsert_keep_away(ra.name, rb.name, options.high_speed_digital_to_analog_keep_away_mm, 5.0,
+                                 RegionGap::DigitalAnalog,
                                  "isolate digital/high-speed region from sensitive analog/RF region");
             }
         }
     }
 
-    for (auto& [_, kr_rule] : keep_away_map) {
-        rules.keep_away.push_back(std::move(kr_rule));
+    for (auto it = keep_away_map.begin(); it != keep_away_map.end();) {
+        auto& rule = it->second;
+        if (!rule.from_floorplan && rule.min_separation_mm == 0.0) {
+            rules.disabled_keep_away.push_back(std::move(rule));
+            it = keep_away_map.erase(it);
+        } else {
+            rules.keep_away.push_back(std::move(rule));
+            ++it;
+        }
     }
 
     // 6e. Inter-region adjacency rules (explicit floorplan hints + signal-flow adjacency).

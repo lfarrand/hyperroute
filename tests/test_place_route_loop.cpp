@@ -1546,6 +1546,10 @@ TEST_CASE("PlaceRouteLoop: floorplan SVG preview ON matches OFF across multi-rou
         CHECK(on.final_pcb_text == on_repeat.final_pcb_text);
         CHECK(fnv1a_64(off.final_pcb_text) == fnv1a_64(on.final_pcb_text));
 
+        REQUIRE(on.placement_spacing);
+        CHECK(on.placement_spacing->region_settings.size() == 4);
+        CHECK(json_on.find("\"region_pairs\"") != std::string::npos);
+
         // Exact region counts, per-round actions/metrics, and final placement poses.
         CHECK(off.region_count == on.region_count);
         CHECK(off.region_other_parts == on.region_other_parts);
