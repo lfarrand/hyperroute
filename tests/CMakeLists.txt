@@ -147,6 +147,7 @@ add_executable(kr_tests
   test_route_connection.cpp
   test_input_referee.cpp
   test_zone_signature.cpp
+  test_zone_fill_check.cpp
   test_zone_cutouts.cpp
   test_workflow_parity.cpp
   test_widen_kept.cpp
@@ -342,6 +343,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 326: zone cutouts compared with KiCad DRC, zone fill and the DSN of pcbnew.
   add_test(NAME python_zone_cutouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_cutouts.py)
   set_tests_properties(python_zone_cutouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 325: exact integer check of saved zone fills before DC results.
+  add_test(NAME python_zone_fill_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_fill_check.py)
+  set_tests_properties(python_zone_fill_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
   add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
   add_test(NAME python_outline_shapes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_outline_shapes.py)

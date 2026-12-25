@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 257.
+- Done: 258.
 
-- Not done: 157.
+- Not done: 156.
 
 - In progress: 26.
 
-- Open: 131.
+- Open: 130.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 325 is `done 2026-12-25`. `src/zone_fill_check.cpp` checks saved KiCad zone fills with exact 64-bit integer geometry before `--dc-cases` solves, refuses old fills that touch or overlap copper of another net, warns on unfilled zone layers and adds them to "no copper path" failures, and records `zone_fill_check` and its limitations in JSON. The same check runs in `--audit-board` (including `V_min` sign-off), `--inspect-diff-pair`, and `--inspect-channel`. Both `ecc83-pp` and `StickHub` pass all four states, and all 29 benchmark boards give zero false refusals after a KiCad 10.0.9 refill (`video` median 25.563 ms, PC in use, screen only; see [the record](bench/sweeps/2026-12-25_item325-zone-fill-check/README.md)).
 
 **25 December 2026.** Item 308 is `done 2026-12-25`. The return-path checks in `board_audit.cpp` now use exact circular arc and circle/shape geometry for contacts between vias, pads, tracks, arcs, and pours (`KiCadArc::distance_to_shape_um`). Stitching capacitors are checked for parseable capacitance and capacitive reactance `|X_C| = 1 / (2 * pi * f * C)` at `--return-cap-mhz` (default `10` MHz) against `--return-cap-max-ohm` (default `10` ohm), with `capacitance_f`, `frequency_hz`, `impedance_ohm`, and `max_impedance_ohm` in JSON and HTML; a capacitor without a parseable value reports `unknown`. Across all 29 benchmark boards (`KiCad 10.0.9`, [sweep record](bench/sweeps/2026-12-25_item308-return-path-arcs-caps/README.md)), `0` of `1,310` transitions changed (`0` differences against `pcbnew 10.0.9`) because all `443` stitching capacitors (`100 nF`, `4.7 uF`, `220 uF`) have reactance `<= 0.159 ohm` at `10 MHz` and no arc lies in the concave chord-sagitta band.
 
@@ -1712,10 +1714,9 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (follows 321).
 
-30. **Wave 30.** Phase AQ, inputs of the DC load check.
+30. **Wave 30.** Phase AQ, inputs of the DC load check. No open items.
     <!-- 324 -->
     <!-- 325 -->
-    - **325** Check the zone fills before a DC result.
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->

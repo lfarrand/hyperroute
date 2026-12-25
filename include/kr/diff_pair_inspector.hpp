@@ -22,6 +22,7 @@
 
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/zone_fill_check.hpp"
 
 namespace kr {
 
@@ -370,6 +371,7 @@ struct DiffPairInspectReport {
     std::vector<std::string> model_assumptions;
     std::vector<std::string> missing_inputs;
     std::vector<std::string> warnings;
+    ZoneFillCheckReport zone_fill_check;
 };
 
 // Resolve a declared pair by name (explicit board property first, then naming-convention
