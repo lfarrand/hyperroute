@@ -240,7 +240,7 @@ if(KR_ARCH_X86_64)
 endif()
 
 if(MSVC)
-  target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8)
+  target_compile_options(kr_core PRIVATE /W4 /permissive- /utf-8 /bigobj)
   target_compile_definitions(kr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     # clang-cl sets MSVC=TRUE and skips the else() branch below; with /arch:AVX2 or higher it
