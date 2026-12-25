@@ -1,6 +1,7 @@
 """Local copper replay extraction, with an optional real KiCad import check."""
 
 import importlib.util
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -71,7 +72,8 @@ class GridlessReplayExtract(unittest.TestCase):
         self.assertEqual(probes[3][2:4], probes[4][:2])
         self.assertEqual(probes[3][:2], probes[5][:2])
 
-    @unittest.skipUnless(importlib.util.find_spec("pcbnew"), "KiCad Python required")
+    @unittest.skipUnless(os.environ.get("KR_REQUIRE_LIVE") == "1" or importlib.util.find_spec("pcbnew"),
+                         "KiCad Python required")
     def test_real_four_layer_board_has_ordered_physical_spans(self):
         board = ROOT / "bench/corpus/krt/orangecrab_ext_pll.kicad_pcb"
         copper, _, stack = replay.read_board(board)

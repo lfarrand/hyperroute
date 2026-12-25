@@ -211,6 +211,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_corridor_bound COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corridor_bound.py)
   # The workflows install KiCad from the package store, one pinned release, never from the PPA.
   add_test(NAME python_ci_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ci_kicad.py)
+  add_test(NAME python_ci_python COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ci_python.py)
+  set_tests_properties(python_ci_python PROPERTIES ENVIRONMENT "KR_CTEST_BUILD=${CMAKE_BINARY_DIR};KR_CTEST_CONFIG=$<CONFIG>")
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
   # its origin and licence recorded, and their manifest is what tools/corpus.py reads.
   add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)

@@ -114,11 +114,11 @@ class CopperheadParity115Tests(unittest.TestCase):
 
     def test_live_cli_audit_probe_and_determinism(self):
         router = os.environ.get("KR_ROUTER", "")
-        if not router or not os.path.isfile(router):
-            self.skipTest("KR_ROUTER not set")
         kicad_cli = shutil.which("kicad-cli")
-        if not kicad_cli:
-            self.skipTest("kicad-cli not installed")
+        if not os.path.isfile(router) or not kicad_cli:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("Set KR_ROUTER and install kicad-cli")
+            self.skipTest("Requires KR_ROUTER and kicad-cli")
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_p = Path(tmp)

@@ -287,6 +287,11 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --target hyperroute kr_tests kr_verify_fixture --parallel 4
+      # Run outside CTest too, so excluding Python from build-test cannot silence this check.
+      - name: Check Python test discovery
+        env:
+          KR_CTEST_BUILD: build
+        run: python3 tests/python/test_ci_python.py
       - name: Verify live KiCad via-span write-back DRC
         env:
           KR_REQUIRE_LIVE: "1"
@@ -353,8 +358,14 @@ jobs:
           rc=0
           active=0
           names=()
+          declare -A started=()
           run_bg() {
             local name="$1"; shift
+            if [[ -n "${started[$name]:-}" ]]; then
+              echo "Duplicate background test name: $name" >&2
+              return 1
+            fi
+            started[$name]=1
             while [ "$active" -ge 4 ]; do
               wait -n || true
               active=$((active - 1))
@@ -373,6 +384,18 @@ jobs:
           run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
           run_bg test_fab_rules 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_rules.py || rc=1'
           run_bg test_native_roundtrip 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_roundtrip.py || rc=1'
+          # The manual comparison in this suite skips if the runner lacks kicad-doc-en.
+          run_bg test_kicad_rule_support 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kicad_rule_support.py || rc=1'
+          run_bg test_native_job 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_job.py || rc=1'
+          run_bg test_pair_pour_refill 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pair_pour_refill.py || rc=1'
+          run_bg test_permitted_keepouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_permitted_keepouts.py || rc=1'
+          run_bg test_movable_fills 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_movable_fills.py || rc=1'
+          run_bg test_assembly_variant 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_assembly_variant.py || rc=1'
+          run_bg test_copperhead_parity_115 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead_parity_115.py || rc=1'
+          run_bg test_gridless_replay_extract 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gridless_replay_extract.py || rc=1'
+          run_bg test_operating_power 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_operating_power.py || rc=1'
+          run_bg test_pick_and_place 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pick_and_place.py || rc=1'
+          run_bg test_zone_cutouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_cutouts.py || rc=1'
           run_bg test_route_preview 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1'
           run_bg test_pad_explain 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1'
           run_bg test_graphic_keepouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_graphic_keepouts.py || rc=1'
