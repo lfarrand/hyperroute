@@ -575,7 +575,16 @@ public:
         std::optional<std::pair<Vec2, Vec2>> track_segment = std::nullopt) const;
     ResolvedScalarRule query_hole_to_hole(int layer_idx = -1,
                                           std::optional<Vec2> pos_a = std::nullopt,
-                                          std::optional<Vec2> pos_b = std::nullopt) const;
+                                          std::optional<Vec2> pos_b = std::nullopt,
+                                          std::optional<bool> same_net = std::nullopt) const;
+    // The hole distances for one net and for different nets, for the full board. Empty if no hole_to_hole rule
+    // depends only on the nets of the two holes. A rule that compares two nets and has a different term, such as
+    // a net class or an area, gives a warning and has no effect.
+    struct NetHoleDistances {
+        double same_um = 0.0;
+        double other_um = 0.0;
+    };
+    std::optional<NetHoleDistances> net_hole_distances() const;
     ViaRuleResolution query_via_rules(int net_idx, int from_layer_idx, int to_layer_idx,
                                       std::optional<Vec2> pos = std::nullopt) const;
     DisallowCheck query_disallow(DruItemType item_type, int net_idx, int layer_idx,
@@ -620,7 +629,8 @@ public:
     double hole_clearance_bound_um() const;
     HoleClearanceCheck check_hole_to_hole_spacing(Vec2 hole_a, double drill_a_um,
                                                   Vec2 hole_b, double drill_b_um,
-                                                  int layer_idx = -1) const;
+                                                  int layer_idx = -1,
+                                                  std::optional<bool> same_net = std::nullopt) const;
 
     // Routing policy controls (O(1) pre-compiled queries)
     bool has_layer_cost_override(int layer_idx) const;

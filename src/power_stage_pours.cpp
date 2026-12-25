@@ -614,7 +614,7 @@ PowerStageTransferCluster build_transfer_cluster(
         pt.via_drill_um + opt.hole_to_hole_um + opt.clearance_margin_um + 20.0
     });
     const double pad_clr = clearance_um + opt.clearance_margin_um + via_r;
-    const double hole_clr = opt.hole_to_hole_um + opt.clearance_margin_um + drill_r;
+    auto hole_clr = [&](int net) { return opt.hole_gap(net == net_idx) + opt.clearance_margin_um + drill_r; };
 
     Box sbb, tbb;
     for (const Vec2& p : source_outline_dsn) sbb.add(p);
@@ -653,12 +653,12 @@ PowerStageTransferCluster build_transfer_cluster(
                 }
             } else if (op.on_layer(0) && op.on_layer(static_cast<int>(board.layers.size()) - 1)) {
                 // Through-hole same-net pad drill guard.
-                if (norm(cand - op.pos) < hole_clr + 200.0) return false;
+                if (norm(cand - op.pos) < hole_clr(op.net) + 200.0) return false;
             }
         }
         for (const auto& pc : board.pad_clearances) {
             for (const auto& h : pc.holes) {
-                if (dist_point_shape(cand, h) < hole_clr) return false;
+                if (dist_point_shape(cand, h) < hole_clr(pc.net)) return false;
             }
         }
         return true;

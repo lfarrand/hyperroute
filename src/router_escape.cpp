@@ -186,7 +186,7 @@ bool GridRouter::escape_clear(const Escape& c) const {
         // `verify.cpp` and `LaneLedger::check_candidate()`.
         const bool via_drill_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_raw, e_raw);
         const bool via_copper_overlap = c.dia > 0 && e.dia > 0 && spans_overlap(c_eff, e_eff);
-        if (via_drill_overlap && norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_to_hole_um) return false;
+        if (via_drill_overlap && norm(c.to - e.to) < (c.drill + e.drill) / 2 + opt_.hole_gap(c.net == e.net)) return false;
         // Same net: copper may touch, but two vias with overlapping spans may not overlap (the
         // verifier drops a net with overlapping vias, and with it every connection the net had).
         if (e.net == c.net) {

@@ -395,7 +395,7 @@ int32_t GridRouter::exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, dou
             case StaticItem::Kind::FixedCopper: {
                 const double need_cu = r_via + std::max({c, it.clearance, kZeroGap}) + 1e-6;
                 const double need_h = drill > 0 ? drill / 2.0 + std::max(opt_.hole_clearance_um, it.pad_floor) + 1e-6 : 0.0;
-                const double need_h2h = (drill > 0 && (it.drill > 0 || it.pad_hole)) ? drill / 2.0 + opt_.hole_to_hole_um + 1e-6 : 0.0;
+                const double need_h2h = (drill > 0 && (it.drill > 0 || it.pad_hole)) ? drill / 2.0 + opt_.hole_gap(false) + 1e-6 : 0.0;
                 const double need_ml = it.multilayer ? r_via + 1e-3 + 1e-6 : 0.0;
                 const double max_need = std::max({need_cu, need_h, need_h2h, need_ml});
                 if (ib.x1 < pos.x - max_need || ib.x0 > pos.x + max_need || ib.y1 < pos.y - max_need || ib.y0 > pos.y + max_need)
@@ -414,7 +414,10 @@ int32_t GridRouter::exact_via_blocker_at(detail::QueryScratch& qs, Vec2 pos, dou
                     res = kBlocked;
                     return false;
                 }
-                if (d > std::max(need_cu, need_h)) return true;
+                const bool near_hole =
+                    drill > 0 && ((it.drill > 0 && norm(pos - it.shape.a) <= (drill + it.drill) / 2.0 + opt_.hole_gap(false) + 1e-6) ||
+                                  (it.pad_hole && d <= drill / 2.0 + opt_.hole_gap(false) + 1e-6));
+                if (!near_hole && d > std::max(need_cu, need_h)) return true;
                 const int owner = it.net >= 0 ? it.net : -1;
                 if (owner < 0 || (res != kFree && res != owner)) {
                     res = kBlocked;
@@ -502,7 +505,11 @@ bool GridRouter::via_ok_ro(const Ctx& cx, int net, int x, int y) const {
                 break;
             }
     }
-    if (!any_blk) return true;
+    if (!any_blk) {
+        if (extra_via_hole_check())
+            return !vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx);
+        return true;
+    }
     const bool center_hit = p.via_dia >= w_def_ - 1e-9 && site_occ_exact_ctx(cx, c, x, y) > 0;
     if (center_hit) return false;
     bool hit = um ? site_occ_margin_ctx(cx, c, x, y) : (site_occ_exact_ctx(cx, c, x, y) > 0);
@@ -524,7 +531,11 @@ bool GridRouter::via_ok_ro(const Ctx& cx, int net, int x, int y) const {
             if (hit) break;
         }
     }
-    if (!hit) return true;
+    if (!hit) {
+        if (extra_via_hole_check())
+            return !vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx);
+        return true;
+    }
     if (p.via_padded || p.via_dia < w_def_ - 1e-9)
         return !vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx);
     return false;
@@ -1280,7 +1291,7 @@ int GridRouter::via_check_impl(Ctx& cx, int net, int x, int y) {
                 occ = m;
             }
         }
-        if ((policy_.dru_active || policy_.keep_away_hard_active) && occ == 0 &&
+        if ((policy_.dru_active || policy_.keep_away_hard_active || extra_via_hole_check()) && occ == 0 &&
             vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx)) {
             occ = 1;
         }
@@ -1441,6 +1452,10 @@ int GridRouter::via_check_ro(const Ctx& cx, int net, int x, int y, uint32_t sgen
                 }
                 occ = m;
             }
+        }
+        if (extra_via_hole_check() && occ == 0 &&
+            vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, &cx)) {
+            occ = 1;
         }
     }
     return ok ? occ : -1;

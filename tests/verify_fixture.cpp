@@ -141,7 +141,8 @@ int main(int argc, char** argv) try {
         const std::map<std::string, double*> rules{{"--edge-clearance-um", &opt.edge_clearance_um},
                                                    {"--min-clearance-um", &opt.min_clearance_um},
                                                    {"--hole-clearance-um", &opt.hole_clearance_um},
-                                                   {"--hole-to-hole-um", &opt.hole_to_hole_um}};
+                                                   {"--hole-to-hole-um", &opt.hole_to_hole_um},
+                                                   {"--hole-to-hole-other-net-um", &opt.hole_to_hole_other_net_um}};
         for (int i = 3; i < argc; i += 2) {
             const auto rule = rules.find(argv[i]);
             if (rule == rules.end() || i + 1 == argc) throw std::runtime_error(std::string("bad rule: ") + argv[i]);

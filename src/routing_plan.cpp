@@ -6484,7 +6484,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         return report;
     }
 
-    const auto* native = needs_native_board(plan) ? options_.native : nullptr;
+    const auto* native = (needs_native_board(plan) || needs_zone_refill(plan)) ? options_.native : nullptr;
     if (native) {
         // Native stages can edit copper before a route or session write checks the DSN.
         require_routing_input(board);
@@ -6579,9 +6579,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             }
             case PlanStageKind::Verify: {
                 const auto& p = std::get<VerifyStageParams>(st.params);
-                if (p.refill_zones) {
+                if (p.refill_zones && !native) {
                     push_err(report.validation_errors, join_path(pp, "refill_zones"),
-                             "refill_zones=true requires a zone refill backend. Register a verify stage handler.");
+                             "refill_zones=true requires a native board or a zone refill backend. Register a verify stage handler.");
                 }
                 break;
             }
@@ -6616,6 +6616,19 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     bool any_stage_failed_unrecovered = false;
     bool aborted_early = false;
     bool halted_fast = false;
+    struct RefillSnapshot {
+        std::string pcb;
+        RouteResult result;
+        RouterOptions options;
+        std::set<std::string> protected_nets;
+        std::vector<uint8_t> selected;
+        StageMetrics metrics;
+        std::vector<Violation> violations;
+        bool has_routed;
+        bool via_pass;
+    };
+    std::optional<RefillSnapshot> last_pass;
+    int refill_opens = -1;  // open connections after the last refill; negative without a refill
     double required_min_routed_ratio = 1.0;
 
     for (std::size_t i = 0; i < plan.stages.size(); ++i) {
@@ -6674,16 +6687,27 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         bool candidate_via_pass = via_pass;
         std::vector<uint8_t> stage_selection;
         const auto* handler = find_handler(st);
+        const bool builtin_refill_verify =
+            !handler && native && st.kind == PlanStageKind::Verify && std::get<VerifyStageParams>(st.params).refill_zones;
         if (handler) {
             outcome = (*handler)(st, ctx);
             if (st.kind == PlanStageKind::Route) {
                 stage_selection.assign(board.nets.size(), 0);
                 mark_selected_nets(board, ctx.options, stage_selection);
             }
+        } else if (builtin_refill_verify) {
+            try {
+                verify_native_refill(std::get<VerifyStageParams>(st.params), ctx, *native,
+                                     options_.kicad_cli_command, protected_nets, candidate, outcome);
+            } catch (const std::exception& e) {
+                outcome.ok = outcome.partial = false;
+                outcome.error = e.what();
+            }
         } else {
             outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass, stage_selection);
         }
-        if (native && outcome.ok) {
+        for (const auto& [ck, cv] : outcome.checker_versions) report.checker_versions[ck] = cv;
+        if (native && outcome.ok && !builtin_refill_verify) {
             try {
                 apply_native_stage(st, ctx, *native, protected_nets, candidate, outcome);
                 if (st.kind == PlanStageKind::DiffPairs || st.kind == PlanStageKind::LengthMatch) {
@@ -6711,6 +6735,11 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         StageMetrics after_metrics = compute_stage_metrics(board, active_result, active_options, &after_violations, skipped);
         if (outcome.drc_violations_override && *outcome.drc_violations_override > after_metrics.drc_violations) {
             after_metrics.drc_violations = *outcome.drc_violations_override;
+        }
+        if (outcome.unrouted_override) {
+            const int open = std::max(0, *outcome.unrouted_override);
+            after_metrics.unrouted_connections = open;
+            after_metrics.connections_routed = std::max(0, after_metrics.connections - open);
         }
 
         const bool stage_stopped_early =
@@ -6774,7 +6803,36 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             }
         }
 
-        if (!rollback_reason.empty()) {
+        if (builtin_refill_verify && !outcome.ok) {
+            any_stage_failed_unrecovered = true;
+            if (last_pass) {
+                report.native_pcb_text = last_pass->pcb;
+                active_result = last_pass->result;
+                active_options = last_pass->options;
+                protected_nets = last_pass->protected_nets;
+                selected = last_pass->selected;
+                current_metrics = last_pass->metrics;
+                current_violations = last_pass->violations;
+                has_routed = last_pass->has_routed;
+                via_pass = last_pass->via_pass;
+                refill_opens = current_metrics.unrouted_connections;
+            } else {
+                active_result = std::move(snapshot_result);
+                active_options = std::move(snapshot_options);
+                has_routed = snapshot_has_routed;
+                protected_nets = std::move(snapshot_protected);
+                if (outcome.unrouted_override) {
+                    refill_opens = outcome.unrouted_override.value_or(-1);
+                    current_metrics = after_metrics;
+                }
+            }
+            srep.rolled_back = true;
+            srep.rollback_reason = outcome.error.empty() ? "verify failed" : outcome.error;
+            srep.kept = current_metrics;
+            any_rolled_back = true;
+            ++report.stages_rolled_back;
+            if (plan.fail_fast) halted_fast = true;
+        } else if (!rollback_reason.empty()) {
             if (native || (st.kind == PlanStageKind::CleanupHygiene &&
                            std::get<CleanupHygieneStageParams>(st.params).via_reduce))
                 any_stage_failed_unrecovered = true;
@@ -6800,6 +6858,15 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             current_metrics = after_metrics;
             current_violations = std::move(after_violations);
             srep.kept = after_metrics;
+            if (builtin_refill_verify && outcome.ok) {
+                refill_opens = outcome.unrouted_override.value_or(-1);
+                last_pass.emplace(RefillSnapshot{report.native_pcb_text, active_result, active_options,
+                                                 protected_nets, selected, current_metrics, current_violations,
+                                                 has_routed, via_pass});
+            } else if (st.kind != PlanStageKind::Verify) {
+                // A later routing stage can change the copper that KiCad checked.
+                refill_opens = -1;
+            }
             if (outcome.escalated) any_escalated = true;
             if (stage_stopped_early) {
                 active_result.stopped_early = true;
@@ -6836,8 +6903,8 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     report_selection(input, active_options, selected, active_result);
     detail::count_skipped_nets(input, active_options, active_result);
     if (native) {
-        // Item 365: the count of the connections uses an estimate of the fill, without the rule areas.
-        if (const auto pours = pours_with_rule_areas(native->pcb); !pours.empty()) {
+        // When zone refill did not run, the count of the connections uses an estimate of the fill, without the rule areas.
+        if (const auto pours = pours_with_rule_areas(native->pcb); refill_opens < 0 && !pours.empty()) {
             Board without = input;
             without.planes.clear();
             std::vector<int> conn, routed;
@@ -6849,6 +6916,12 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                                               ". The connection count does not include this. Fill the zones and check the net in KiCad.");
             }
         }
+    }
+    if (refill_opens >= 0) {
+        const int open = refill_opens;
+        current_metrics.unrouted_connections = open;
+        current_metrics.connections_routed = std::max(0, current_metrics.connections - open);
+        active_result.connections_routed = std::max(0, active_result.connections - open);
     }
     report.stopped_early = active_result.stopped_early || any_stopped_early;
     if (report.time_limit_phase.empty() && !active_result.time_limit_phase.empty())
@@ -6921,7 +6994,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     report.fab_profile = !options_.fab_profile.empty()
                              ? options_.fab_profile
                              : default_fab_capability_profile(static_cast<int>(board.layers.size())).id;
-    report.checker_versions = options_.checker_versions;
+    for (const auto& [ck, cv] : options_.checker_versions) {
+        if (report.checker_versions.find(ck) == report.checker_versions.end()) report.checker_versions[ck] = cv;
+    }
     if (report.checker_versions.find("hyperroute") == report.checker_versions.end()) {
         report.checker_versions["hyperroute"] = KR_VERSION;
     }

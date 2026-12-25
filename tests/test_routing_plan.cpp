@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include <cstdlib>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#include "strict_json.hpp"
+#endif
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -21,6 +29,8 @@
 #include "native_plan.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
+
+#include "kr/cli.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
 
@@ -3428,6 +3438,283 @@ TEST_CASE("A blocked pair names the obstacle and the place", "[plan_contract][it
     }
 }
 
+namespace {
+// The pair router goes nearer to a rule area than the check of a DSN board permits. A test with a bend at the gap
+// thus gives the walls only to the KiCad board.
+// Rule areas divide the board. Their one gap is on F.Cu and has space for one pair only.
+struct GapPad {
+    std::string ref;
+    int net;
+    double x, y;
+};
+
+struct ClosedArea {
+    double x1, y1, x2, y2;
+    std::vector<int> layers = {0, 1};
+    bool in_dsn = true;
+};
+
+// Each pair name gives the nets <name>_P and <name>_N. The pads of one part have the numbers 1, 2, ...
+StagePairBoard gap_board(const std::vector<std::string>& pairs, const std::vector<GapPad>& pads, std::vector<ClosedArea> closed = {},
+                         bool walls_in_dsn = false) {
+    StagePairBoard out;
+    out.board.layers = {{"F.Cu"}, {"B.Cu"}};
+    out.board.vias.push_back({"Via[0-1]_600:300_um", 600, 300, 0, 1});
+    std::ostringstream body;
+    for (const auto& pair : pairs) {
+        out.gap_um[pair] = 200;
+        for (const char* leg : {"_P", "_N"}) {
+            Net net;
+            net.name = pair + leg;
+            net.width = 200;
+            net.clearance = 150;
+            net.via = 0;
+            out.board.nets.push_back(net);
+            body << "(net " << out.board.nets.size() << " \"" << net.name << "\")\n";
+        }
+    }
+    std::map<std::string, int> pins;
+    for (const auto& pad : pads) {
+        const std::string pin = std::to_string(++pins[pad.ref]);
+        const Vec2 at{pad.x * 1000, -pad.y * 1000};
+        const std::vector<Vec2> box = {{at.x - 100, at.y - 100}, {at.x + 100, at.y - 100},
+                                       {at.x + 100, at.y + 100}, {at.x - 100, at.y + 100}};
+        out.board.nets[pad.net].pads.push_back(static_cast<int>(out.board.pads.size()));
+        out.board.pads.push_back({pad.ref, pin, pad.net, at, {{0, Shape::polygon(box)}}});
+        body << "(footprint \"T\" (layer \"F.Cu\") (at " << pad.x << " " << pad.y << ") (property \"Reference\" \"" << pad.ref
+             << "\" (at 0 0) (layer \"F.SilkS\")) (pad \"" << pin << "\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net "
+             << pad.net + 1 << " \"" << out.board.nets[pad.net].name << "\")))\n";
+    }
+    closed.push_back({14, 0, 16, 9.4, {0}, walls_in_dsn});
+    closed.push_back({14, 10.6, 16, 20, {0}, walls_in_dsn});
+    closed.push_back({14, 0, 16, 20, {1}, walls_in_dsn});
+    for (const auto& a : closed) {
+        body << "(zone (net 0) (net_name \"\") (layers";
+        for (const int layer : a.layers) body << " \"" << out.board.layers[layer].name << "\"";
+        body << ") (keepout (tracks not_allowed) (vias not_allowed)) (polygon (pts (xy " << a.x1 << ' ' << a.y1 << ") (xy " << a.x2 << ' ' << a.y1 << ") (xy " << a.x2 << ' ' << a.y2 << ") (xy " << a.x1 << ' ' << a.y2
+             << "))))\n";
+        if (!a.in_dsn) continue;
+        for (const int layer : a.layers) {
+            Keepout ko;
+            ko.layer = layer;
+            ko.shape = Shape::polygon({{a.x1 * 1000, -a.y1 * 1000}, {a.x2 * 1000, -a.y1 * 1000},
+                                       {a.x2 * 1000, -a.y2 * 1000}, {a.x1 * 1000, -a.y2 * 1000}});
+            out.board.keepouts.push_back(ko);
+        }
+    }
+    out.pcb = "(kicad_pcb (version 20260101) (generator \"test\") (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n" + body.str() +
+              "(gr_rect (start 0 0) (end 30 20) (layer \"Edge.Cuts\")))\n";
+    return out;
+}
+
+// The part U<name> is the start and the part J<name> is the end of each pair.
+PlanExecutionReport run_gap(const StagePairBoard& b, const std::vector<std::string>& order, int threads = 1, double time_limit_s = 0,
+                            DiffPairStageMode mode = DiffPairStageMode::Joint) {
+    const auto pcb = read_kicad_pcb(b.pcb);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    options.threads_override = threads;
+    options.base_options.time_limit_s = time_limit_s;
+    DiffPairsStageParams params;
+    params.mode = mode;
+    for (const auto& name : order)
+        params.pair_rules.push_back({name, 200, 200, {}, {},
+                                     {{"U" + name + "-1", "U" + name + "-2"}, {"J" + name + "-1", "J" + name + "-2"}}});
+    RoutingPlan plan;
+    plan.stages = {{"pairs", PlanStageKind::DiffPairs, true, true, false, params},
+                   {"verify", PlanStageKind::Verify, true, true, false, VerifyStageParams{}}};
+    return RoutingPlanRunner(options).run(b.board, plan);
+}
+
+// Give the four pads of a pair that goes through the gap. `y` is the place of its first net.
+std::vector<GapPad> through_gap(const std::string& name, int net, double y) {
+    return {{"U" + name, net, 5, y}, {"U" + name, net + 1, 5, y + 0.6}, {"J" + name, net, 25, y}, {"J" + name, net + 1, 25, y + 0.6}};
+}
+
+void append(std::vector<GapPad>& to, const std::vector<GapPad>& from) { to.insert(to.end(), from.begin(), from.end()); }
+
+// The opposite order of the request and each number of threads give the same result.
+void check_same_for_each_run(const StagePairBoard& b, std::vector<std::string> order, const PlanExecutionReport& report) {
+    std::reverse(order.begin(), order.end());
+    for (const int threads : {1, 4, 16}) {
+        const auto other = run_gap(b, order, threads);
+        CHECK(other.native_pcb_text == report.native_pcb_text);
+        CHECK(format_plan_report_json(other, false) == format_plan_report_json(report, false));
+    }
+}
+}  // namespace
+
+TEST_CASE("A refused pair gets a second try after the pair in its gap is removed", "[plan_contract][item363][second_try]") {
+    // Pair A takes the gap first. Then the closed pad TA-1 removes pair A.
+    auto pads = through_gap("A", 0, 5);
+    append(pads, through_gap("B", 2, 14));
+    pads.push_back({"TA", 0, 8, 2});
+    const auto b = gap_board({"A", "B"}, pads, {{7, 1, 9, 3}});
+    for (const auto mode : {DiffPairStageMode::Joint, DiffPairStageMode::LeadAndFollow}) {
+        const auto report = run_gap(b, {"A", "B"}, 1, 0, mode);
+        REQUIRE(report.validation_errors.empty());
+        const auto& stage = report.stages.at(0);
+        INFO(stage.error << stage.note);
+        CHECK_FALSE(stage.rolled_back);
+        REQUIRE(stage.pairs.size() == 2);
+        CHECK_FALSE(stage.pairs[0].ok);
+        CHECK_THAT(stage.pairs[0].reason, ContainsSubstring("Incomplete native connection on A_P: pad TA-1"));
+        CHECK(stage.pairs[1].ok);
+        CHECK(stage.pairs[1].reason.empty());
+        CHECK_THAT(stage.note, ContainsSubstring("tried again=1"));
+        CHECK(report.verdict == PlanVerdict::Incomplete);
+        CHECK(report.final_metrics.drc_violations == 0);
+        CHECK(report.final_metrics.connections_routed == 2);
+        const auto pcb = read_kicad_pcb(report.native_pcb_text);
+        CHECK(pcb.segments_on_net("A_P").empty());
+        CHECK(pcb.segments_on_net("A_N").empty());
+        CHECK_FALSE(pcb.segments_on_net("B_P").empty());
+    }
+    check_same_for_each_run(b, {"A", "B"}, run_gap(b, {"A", "B"}));
+}
+
+TEST_CASE("The second try keeps the pairs that are already good", "[plan_contract][item363][second_try]") {
+    // Pair A loses the gap. Pair B gets it, so pair C cannot have it. Pair D is good from the start.
+    auto pads = through_gap("A", 0, 5);
+    append(pads, through_gap("B", 2, 14));
+    append(pads, through_gap("C", 4, 17));
+    append(pads, {{"UD", 6, 18, 2}, {"UD", 7, 18, 2.6}, {"JD", 6, 26, 2}, {"JD", 7, 26, 2.6}});
+    pads.push_back({"TA", 0, 8, 2});
+    const auto b = gap_board({"A", "B", "C", "D"}, pads, {{7, 1, 9, 3}});
+    const auto report = run_gap(b, {"A", "B", "C", "D"});
+    REQUIRE(report.validation_errors.empty());
+    const auto& stage = report.stages.at(0);
+    INFO(stage.error << stage.note);
+    REQUIRE(stage.pairs.size() == 4);
+    std::vector<bool> ok;
+    for (const auto& pair : stage.pairs) ok.push_back(pair.ok);
+    CHECK(ok == std::vector<bool>{false, true, false, true});
+    CHECK_FALSE(stage.pairs[2].reason.empty());
+    CHECK_THAT(stage.note, ContainsSubstring("tried again=2"));
+    CHECK(report.final_metrics.connections_routed == 4);
+    CHECK(report.final_metrics.drc_violations == 0);
+    check_same_for_each_run(b, {"A", "B", "C", "D"}, report);
+
+    // Pair D has the same tracks as in a job without the other pairs.
+    const auto alone = read_kicad_pcb(run_gap(b, {"D"}).native_pcb_text);
+    const auto pcb = read_kicad_pcb(report.native_pcb_text);
+    for (const char* net : {"D_P", "D_N"}) {
+        const auto one = alone.segments_on_net(net), two = pcb.segments_on_net(net);
+        REQUIRE(one.size() == two.size());
+        REQUIRE_FALSE(one.empty());
+        for (std::size_t i = 0; i < one.size(); ++i) {
+            CHECK(norm(one[i]->start_um - two[i]->start_um) < 0.01);
+            CHECK(norm(one[i]->end_um - two[i]->end_um) < 0.01);
+        }
+    }
+}
+
+TEST_CASE("A removed pair gets a second try when a different pair is removed also", "[plan_contract][item363][second_try]") {
+    // Pair A is on the left, but its pad TA-1 is on the right. Pair B takes the gap, and its own pad TB-1 is closed.
+    std::vector<GapPad> pads = {{"UA", 0, 3, 4}, {"UA", 1, 3, 4.6}, {"JA", 0, 11, 4}, {"JA", 1, 11, 4.6}, {"TA", 0, 20, 4}};
+    append(pads, through_gap("B", 2, 9.7));
+    pads.push_back({"TB", 2, 8, 18});
+    const auto b = gap_board({"A", "B"}, pads, {{7, 17, 9, 19}}, true);
+    const auto report = run_gap(b, {"A", "B"});
+    REQUIRE(report.validation_errors.empty());
+    const auto& stage = report.stages.at(0);
+    INFO(stage.error << stage.note);
+    REQUIRE(stage.pairs.size() == 2);
+    CHECK(stage.pairs[0].ok);
+    CHECK_FALSE(stage.pairs[1].ok);
+    // Pair A has the gap now, so the second try of pair B finds no route.
+    CHECK_THAT(stage.pairs[1].reason, ContainsSubstring("no legal coupled route"));
+    CHECK_THAT(stage.note, ContainsSubstring("tried again=2"));
+    CHECK(report.final_metrics.connections_routed == 3);
+    CHECK(report.final_metrics.drc_violations == 0);
+    check_same_for_each_run(b, {"A", "B"}, report);
+}
+
+TEST_CASE("The report has each violation of a pair one time after a second try", "[plan_contract][item363][second_try]") {
+    // Only the board of the job has the keepout in the path of pair A, so each route of pair A has a violation.
+    std::vector<GapPad> pads = {{"UA", 0, 3, 4}, {"UA", 1, 3, 4.6}, {"JA", 0, 11, 4}, {"JA", 1, 11, 4.6}};
+    append(pads, through_gap("B", 2, 9.7));
+    append(pads, {{"UC", 4, 18, 2}, {"UC", 5, 18, 2.6}, {"JC", 4, 26, 2}, {"JC", 5, 26, 2.6}});
+    pads.push_back({"TB", 2, 8, 18});
+    auto b = gap_board({"A", "B", "C"}, pads, {{7, 17, 9, 19}});
+    for (const int layer : {0, 1}) {
+        Keepout ko;
+        ko.layer = layer;
+        ko.shape = Shape::polygon({{6000, 0}, {8000, 0}, {8000, -8000}, {6000, -8000}});
+        b.board.keepouts.push_back(ko);
+    }
+    const auto report = run_gap(b, {"A", "B", "C"});
+    REQUIRE(report.validation_errors.empty());
+    const auto& stage = report.stages.at(0);
+    INFO(stage.error << stage.note);
+    REQUIRE(stage.pairs.size() == 3);
+    CHECK_FALSE(stage.pairs[0].ok);
+    CHECK_FALSE(stage.pairs[1].ok);
+    CHECK(stage.pairs[2].ok);
+    CHECK_THAT(stage.note, ContainsSubstring("tried again=2"));
+    REQUIRE_FALSE(stage.violations.empty());
+    for (std::size_t i = 0; i < stage.violations.size(); ++i)
+        for (std::size_t j = 0; j < i; ++j) {
+            const auto &v = stage.violations[i], &w = stage.violations[j];
+            CHECK_FALSE((v.type == w.type && v.net == w.net && v.other == w.other && v.layer == w.layer && norm(v.where - w.where) < 0.01));
+        }
+}
+
+TEST_CASE("A pair stage does not do a second try that cannot help", "[plan_contract][item363][second_try]") {
+    SECTION("no pair was removed") {
+        auto pads = through_gap("A", 0, 5);
+        append(pads, through_gap("B", 2, 14));
+        const auto report = run_gap(gap_board({"A", "B"}, pads), {"A", "B"});
+        const auto& stage = report.stages.at(0);
+        REQUIRE(stage.pairs.size() == 2);
+        CHECK(stage.pairs[0].ok);
+        CHECK_FALSE(stage.pairs[1].ok);
+        CHECK_THAT(stage.note, !ContainsSubstring("tried again"));
+    }
+    SECTION("only one pair was removed, and the others are good") {
+        auto pads = through_gap("A", 0, 5);
+        append(pads, {{"UB", 2, 18, 14}, {"UB", 3, 18, 14.6}, {"JB", 2, 26, 14}, {"JB", 3, 26, 14.6}});
+        pads.push_back({"TA", 0, 8, 2});
+        const auto report = run_gap(gap_board({"A", "B"}, pads, {{7, 1, 9, 3}}), {"A", "B"});
+        const auto& stage = report.stages.at(0);
+        REQUIRE(stage.pairs.size() == 2);
+        CHECK_FALSE(stage.pairs[0].ok);
+        CHECK(stage.pairs[1].ok);
+        CHECK_THAT(stage.note, !ContainsSubstring("tried again"));
+    }
+    SECTION("each pair fails its second try") {
+        auto pads = through_gap("A", 0, 5);
+        append(pads, through_gap("B", 2, 14));
+        pads.push_back({"TA", 0, 8, 2});
+        pads.push_back({"TB", 2, 8, 18});
+        const auto b = gap_board({"A", "B"}, pads, {{7, 1, 9, 3}, {7, 17, 9, 19}});
+        const auto report = run_gap(b, {"A", "B"});
+        const auto& stage = report.stages.at(0);
+        CHECK(stage.rolled_back);
+        REQUIRE(stage.pairs.size() == 2);
+        // Pair B has the cause of its last try, not the cause of the gap.
+        CHECK_THAT(stage.pairs[0].reason, ContainsSubstring("Incomplete native connection on A_P: pad TA-1"));
+        CHECK_THAT(stage.pairs[1].reason, ContainsSubstring("Incomplete native connection on B_P: pad TB-1"));
+        CHECK(report.native_pcb_text == b.pcb);
+        CHECK(report.verdict == PlanVerdict::Incomplete);
+    }
+    SECTION("the time limit of the job ended") {
+        auto pads = through_gap("A", 0, 5);
+        append(pads, through_gap("B", 2, 14));
+        pads.push_back({"TA", 0, 8, 2});
+        const auto b = gap_board({"A", "B"}, pads, {{7, 1, 9, 3}});
+        const auto report = run_gap(b, {"A", "B"}, 1, 1e-9);
+        const auto& stage = report.stages.at(0);
+        CHECK(stage.stopped_early);
+        REQUIRE(stage.pairs.size() == 2);
+        CHECK_FALSE(stage.pairs[1].ok);
+        CHECK_THAT(stage.pairs[1].reason, ContainsSubstring("The time limit of the job stopped the second try."));
+        CHECK(report.native_pcb_text == b.pcb);
+        CHECK(run_gap(b, {"A", "B"}, 1, 1e6).native_pcb_text == run_gap(b, {"A", "B"}).native_pcb_text);
+    }
+}
+
 TEST_CASE("A pair path stays the same after a write and a read", "[plan_contract][item363]") {
     RoutingPlan plan;
     DiffPairsStageParams params;
@@ -4742,3 +5029,1082 @@ TEST_CASE("Native diff_pairs stage enforces trunk width, breakout length and leg
         CHECK_THAT(rep_bad.stages.at(0).pairs[0].reason, ContainsSubstring("max_narrow_share"));
     }
 }
+
+namespace {
+
+struct PourRefillFixture {
+    Board board;
+    std::string dsn;
+    std::string pcb;
+    std::string pro;
+};
+
+// 2-layer 20x12 mm board:
+// - GND pour on F.Cu covering [1..19] x [1..11] connecting GND pads P1 (3, 6) and P2 (17, 6)
+// - SIG pads S1 (10, 1.5) and S2 (10, 10.5) on F.Cu: routing SIG straight on F.Cu slices the GND pour in two!
+// - Optional B.Cu keepout blocks SIG from crossing on B.Cu so repair fails.
+PourRefillFixture make_pour_refill_fixture(bool block_bcu) {
+    PourRefillFixture fx;
+    std::ostringstream dsn;
+    dsn << "(pcb pour.dsn\n"
+        << " (resolution um 10)\n"
+        << " (unit um)\n"
+        << " (structure\n"
+        << "  (layer F.Cu (type signal))\n"
+        << "  (layer B.Cu (type signal))\n"
+        << "  (boundary (path pcb 0 0 0 20000 0 20000 -12000 0 -12000 0 0))\n";
+    if (block_bcu) {
+        dsn << "  (keepout \"\" (polygon B.Cu 0 0 0 20000 0 20000 -12000 0 -12000))\n";
+    }
+    dsn << "  (via \"Via[0-1]_600:300_um\")\n"
+        << "  (rule (width 250) (clearance 200)))\n"
+        << " (placement\n"
+        << "  (component P\n"
+        << "   (place P1 3000 -6000 front 0)\n"
+        << "   (place P2 17000 -6000 front 0)\n"
+        << "   (place S1 10000 -1500 front 0)\n"
+        << "   (place S2 10000 -10500 front 0)))\n"
+        << " (library\n"
+        << "  (image P (pin SMD 1 0 0))\n"
+        << "  (padstack SMD (shape (rect F.Cu -300 -300 300 300)))\n"
+        << "  (padstack \"Via[0-1]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle B.Cu 600))))\n"
+        << " (network\n"
+        << "  (net GND (pins P1-1 P2-1))\n"
+        << "  (net SIG (pins S1-1 S2-1))\n"
+        << "  (class default GND SIG (circuit (use_via \"Via[0-1]_600:300_um\")) (rule (width 250) (clearance 200)))))\n";
+    fx.dsn = dsn.str();
+    fx.board = read_dsn(fx.dsn);
+    // Add the GND pour plane to the DSN board model so initial estimate treats GND as pour-connected.
+    fx.board.planes.push_back({fx.board.net_index("GND"), 0,
+                               {{1000, -1000}, {19000, -1000}, {19000, -11000}, {1000, -11000}}, {}});
+
+    std::ostringstream pcb;
+    pcb << "(kicad_pcb (version 20241229) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+        << " (general (thickness 1.6) (legacy_teardrops no))\n"
+        << " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n"
+        << " (setup (pad_to_mask_clearance 0))\n"
+        << " (net 0 \"\") (net 1 \"GND\") (net 2 \"SIG\")\n"
+        << " (gr_rect (start 0 0) (end 20 12) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n"
+        << " (footprint \"T:P\" (layer \"F.Cu\") (at 3 6) (property \"Reference\" \"P1\" (at 0 0) (layer \"F.SilkS\") (hide yes))\n"
+        << "  (pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net 1 \"GND\")))\n"
+        << " (footprint \"T:P\" (layer \"F.Cu\") (at 17 6) (property \"Reference\" \"P2\" (at 0 0) (layer \"F.SilkS\") (hide yes))\n"
+        << "  (pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net 1 \"GND\")))\n"
+        << " (footprint \"T:P\" (layer \"F.Cu\") (at 10 1.5) (property \"Reference\" \"S1\" (at 0 0) (layer \"F.SilkS\") (hide yes))\n"
+        << "  (pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net 2 \"SIG\")))\n"
+        << " (footprint \"T:P\" (layer \"F.Cu\") (at 10 10.5) (property \"Reference\" \"S2\" (at 0 0) (layer \"F.SilkS\") (hide yes))\n"
+        << "  (pad \"1\" smd rect (at 0 0) (size 0.6 0.6) (layers \"F.Cu\") (net 2 \"SIG\")))\n"
+        << " (zone (net 1) (net_name \"GND\") (layer \"F.Cu\") (hatch edge 0.5)\n"
+        << "  (connect_pads (clearance 0.2)) (min_thickness 0.2)\n"
+        << "  (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))\n"
+        << "  (polygon (pts (xy 1 1) (xy 19 1) (xy 19 11) (xy 1 11))))\n";
+    if (block_bcu) {
+        pcb << " (zone (net 0) (net_name \"\") (layer \"B.Cu\") (hatch edge 0.5)\n"
+            << "  (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))\n"
+            << "  (polygon (pts (xy 0 0) (xy 20 0) (xy 20 12) (xy 0 12))))\n";
+    }
+    pcb << ")\n";
+    fx.pcb = pcb.str();
+    fx.pro = R"({"board":{"design_settings":{"rules":{)"
+             R"("min_clearance":0.15,"min_track_width":0.15,"min_via_diameter":0.5,)"
+             R"("min_through_hole_diameter":0.25,"min_hole_clearance":0.15,"min_hole_to_hole":0.25,)"
+             R"("min_copper_edge_clearance":0.3}}},)"
+             R"("net_settings":{"classes":[{"name":"Default","clearance":0.2,"track_width":0.25,)"
+             R"("via_diameter":0.6,"via_drill":0.3}]}})";
+    return fx;
+}
+
+std::string replace_all(std::string text, const std::string& from, const std::string& to) {
+    for (std::size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size()) text.replace(at, from.size(), to);
+    return text;
+}
+
+// The board file has KiCad's codes such as {slash}. A KiCad report has the characters, and brackets around the name.
+void rename_net(PourRefillFixture& fx, const std::string& net) {
+    const std::string name = "/BUS[1]{slash}" + net + "[0]";
+    fx.pcb = replace_all(fx.pcb, "\"" + net + "\"", "\"" + name + "\"");
+    fx.board.nets.at(static_cast<std::size_t>(fx.board.net_index(net))).name = name;
+}
+
+RoutingPlan make_route_and_refill_verify_plan() {
+    RoutingPlan plan;
+    plan.name = "refill_check";
+    RouteStageParams rp;
+    rp.net_patterns = {"SIG"};
+    rp.max_iterations = 10;
+    VerifyStageParams vp;
+    vp.require_zero_drc = true;
+    vp.min_routed_ratio = 1.0;
+    vp.refill_zones = true;
+    plan.stages = {
+        {"route_sig", PlanStageKind::Route, true, true, false, rp},
+        {"verify_refill", PlanStageKind::Verify, true, true, false, vp},
+    };
+    return plan;
+}
+
+}  // namespace
+
+TEST_CASE("verify refill_zones reports a missing KiCad program cleanly", "[plan_contract][item365]") {
+    const auto fx = make_pour_refill_fixture(false);
+    const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+    NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+    RoutingPlanRunnerOptions ropt;
+    ropt.base_options.grid_um = 200;
+    ropt.base_options.threads = 1;
+    ropt.native = &native;
+    ropt.kicad_cli_command = "hyperroute_missing_kicad_cli_item365";
+
+    RoutingPlanRunner runner(ropt);
+    const PlanExecutionReport rep = runner.run(fx.board, make_route_and_refill_verify_plan());
+    for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+    REQUIRE(rep.validation_errors.empty());
+    REQUIRE(rep.stages.size() == 2);
+    CHECK(rep.stages[0].ok);
+    CHECK_FALSE(rep.stages[1].ok);
+    CHECK_THAT(rep.stages[1].error, ContainsSubstring("Cannot find KiCad command"));
+    CHECK(rep.verdict == PlanVerdict::Incomplete);
+    CHECK_FALSE(rep.ok);
+}
+
+#ifndef _WIN32
+namespace {
+
+struct RefillTestDir {
+    std::filesystem::path path;
+    RefillTestDir() {
+        std::string name = (std::filesystem::temp_directory_path() / "kr-refill-XXXXXX").string();
+        REQUIRE(::mkdtemp(name.data()) != nullptr);
+        path = name;
+    }
+    ~RefillTestDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
+// Fake kicad-cli 10.0.9 that detects whether a SIG track crosses y in [3.5..8.5] on F.Cu (dividing GND pour),
+// appends a synthetic marker on --save-board, and optionally reports a new DRC error.
+const char* const kFakeKiCad1009Script = R"SH(#!/usr/bin/env python3
+import json, re, sys
+if len(sys.argv) >= 2 and sys.argv[1] == "version":
+    print("10.0.9")
+    sys.exit(0)
+out_json = None
+save_board = False
+pcb_path = sys.argv[-1]
+i = 1
+while i < len(sys.argv):
+    if sys.argv[i] == "--output" and i + 1 < len(sys.argv):
+        out_json = sys.argv[i + 1]
+        i += 2
+        continue
+    if sys.argv[i] == "--save-board":
+        save_board = True
+    i += 1
+txt = open(pcb_path, "r", encoding="utf-8").read()
+# Detect whether any F.Cu segment on net 2 ("SIG") crosses the middle of the GND pour (y between 3.5 and 8.5).
+cut = False
+for blk in re.findall(r'\(segment\b(?:(?!\(segment\b).)*?\(net\s+(?:2|"SIG")\)\s*(?:\(uuid\s+"[^"]*"\)\s*)?\)', txt, re.S):
+    if '(layer "F.Cu")' not in blk:
+        continue
+    ms = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', blk)
+    me = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', blk)
+    if ms and me:
+        y0, y1 = float(ms.group(2)), float(me.group(2))
+        if min(y0, y1) < 8.5 and max(y0, y1) > 3.5:
+            cut = True
+unconn = []
+if "(segment" not in txt:
+    unconn.append({
+        "description": "Missing connection between items",
+        "severity": "error",
+        "type": "unconnected_items",
+        "items": [
+            {"description": "Pad 1 [SIG] of S1 on F.Cu", "pos": {"x": 10.0, "y": 1.5}},
+            {"description": "Pad 1 [SIG] of S2 on F.Cu", "pos": {"x": 10.0, "y": 10.5}},
+        ],
+    })
+if cut:
+    unconn.append({
+        "description": "Missing connection between items",
+        "severity": "error",
+        "type": "unconnected_items",
+        "items": [
+            {"description": "Zone [GND] on F.Cu, priority 0", "pos": {"x": 1.0, "y": 1.0}},
+            {"description": "Zone [GND] on F.Cu, priority 0", "pos": {"x": 19.0, "y": 1.0}},
+        ],
+    })
+viols = [
+    {"type": "missing_courtyard", "severity": "warning", "description": "Pre-existing warning",
+     "items": [{"description": "Footprint P1", "pos": {"x": 3.0, "y": 6.0}}]},
+]
+if "INJECT_NEW_DRC_ERROR" in txt:
+    viols.append({
+        "type": "clearance", "severity": "error", "description": "Clearance violation",
+        "items": [
+            {"description": "Track [SIG] on F.Cu, length 2.0000 mm", "pos": {"x": 10.0, "y": 6.0}},
+            {"description": "Zone [GND] on F.Cu, priority 0", "pos": {"x": 10.0, "y": 6.0}},
+        ],
+    })
+if save_board and "(filled_polygon" not in txt:
+    idx = txt.rfind(")")
+    txt = txt[:idx] + " (property \"kr.refilled\" \"1\")\n)\n"
+    open(pcb_path, "w", encoding="utf-8").write(txt)
+json.dump({"kicad_version": "10.0.9", "coordinate_units": "mm", "ignored_checks": [], "unconnected_items": unconn, "violations": viols}, open(out_json, "w"))
+)SH";
+
+std::string write_executable_script(const std::filesystem::path& dir, const std::string& name, const std::string& body) {
+    namespace fs = std::filesystem;
+    const fs::path sp = dir / name;
+    std::ofstream f(sp, std::ios::binary | std::ios::trunc);
+    REQUIRE(f.good());
+    f << body;
+    f.close();
+    fs::permissions(sp, fs::perms::owner_exec | fs::perms::owner_read | fs::perms::owner_write);
+    return sp.string();
+}
+
+void check_separate_refill(const PlanExecutionReport& report, const std::string& project) {
+    RefillTestDir tmp;
+    const auto board = tmp.path / "board.kicad_pcb";
+    const auto output = tmp.path / "check.json";
+    std::ofstream(board) << report.native_pcb_text;
+    std::ofstream(tmp.path / "board.kicad_pro") << project;
+    const auto pid = ::fork();
+    if (pid == 0) {
+        ::execlp("kicad-cli", "kicad-cli", "pcb", "drc", "--refill-zones", "--format", "json",
+                 "--output", output.c_str(), board.c_str(), static_cast<char*>(nullptr));
+        ::_exit(127);
+    }
+    REQUIRE(pid > 0);
+    int status = 0;
+    REQUIRE(::waitpid(pid, &status, 0) == pid);
+    REQUIRE(status == 0);
+    std::ifstream file(output);
+    const std::string json((std::istreambuf_iterator<char>(file)), {});
+    kr::detail::JsonValue root;
+    std::string error;
+    REQUIRE(kr::detail::StrictJsonParser(json).parse(root, error));
+    const auto& opens = root.obj_val.at("unconnected_items").arr_val;
+    CHECK(report.final_metrics.unrouted_connections == static_cast<int>(opens.size()));
+    CHECK(report.result.connections - report.result.connections_routed == static_cast<int>(opens.size()));
+}
+
+}  // namespace
+
+TEST_CASE("verify refill_zones checks KiCad version, repairs divided pours, and keeps the last passing board",
+          "[plan_contract][item365]") {
+    RefillTestDir folder;
+    const auto& tmp = folder.path;
+
+    auto write_script = [&](const std::string& name, const std::string& body) -> std::string {
+        return write_executable_script(tmp, name, body);
+    };
+
+    SECTION("A different KiCad version is refused and recorded in checker_versions") {
+        const std::string fake_old = write_script("kicad-10-0-8", "#!/bin/sh\necho 10.0.8\n");
+        const auto fx = make_pour_refill_fixture(false);
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_old;
+
+        RoutingPlanRunner runner(ropt);
+        const PlanExecutionReport rep = runner.run(fx.board, make_route_and_refill_verify_plan());
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        CHECK_FALSE(rep.stages[1].ok);
+        CHECK_THAT(rep.stages[1].error, ContainsSubstring("Unsupported KiCad version '10.0.8'") && ContainsSubstring("10.0.9"));
+        REQUIRE(rep.checker_versions.count("kicad-cli") == 1);
+        CHECK(rep.checker_versions.at("kicad-cli") == "10.0.8");
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+    }
+
+    const std::string fake_kicad_body = kFakeKiCad1009Script;
+    const std::string fake_kicad = write_script("kicad-fake-10-0-9", fake_kicad_body);
+
+    SECTION("A divided ground pour triggers bounded repair and passes") {
+        const auto fx = make_pour_refill_fixture(false);
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_kicad;
+
+        RoutingPlanRunner runner(ropt);
+        const PlanExecutionReport rep = runner.run(fx.board, make_route_and_refill_verify_plan());
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        REQUIRE(rep.stages.size() == 2);
+        CHECK(rep.stages[1].ok);
+        CHECK_THAT(rep.stages[1].note, ContainsSubstring("repaired in"));
+        CHECK(rep.final_metrics.unrouted_connections == 0);
+        CHECK(rep.checker_versions.at("kicad-cli") == "10.0.9");
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        CHECK(rep.native_pcb_text.find("(property \"kr.refilled\" \"1\")") != std::string::npos);
+        // SIG was moved onto B.Cu to avoid dividing the F.Cu ground pour.
+        const auto repaired = read_kicad_pcb(rep.native_pcb_text);
+        const auto sig_segs = repaired.segments_on_net("SIG");
+        CHECK(std::any_of(sig_segs.begin(), sig_segs.end(), [](const KiCadSegment* s) { return s->layer == "B.Cu"; }));
+    }
+
+    SECTION("The repair finds a net with brackets and an escaped slash in its name") {
+        auto fx = make_pour_refill_fixture(false);
+        rename_net(fx, "GND");
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command =
+            write_script("kicad-fake-names", replace_all(fake_kicad_body, "[GND]", "[/BUS[1]/GND[0]]"));
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+        REQUIRE(rep.stages.size() == 2);
+        INFO(rep.stages[1].error);
+        CHECK(rep.stages[1].ok);
+        CHECK_THAT(rep.stages[1].note, ContainsSubstring("repaired in"));
+        CHECK(rep.final_metrics.unrouted_connections == 0);
+    }
+
+    SECTION("An open connection of a skipped net with brackets in its name does not count") {
+        for (const bool skip : {true, false}) {
+            auto fx = make_pour_refill_fixture(true);
+            rename_net(fx, "SIG");
+            const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+            NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+            RoutingPlanRunnerOptions ropt;
+            ropt.base_options.grid_um = 200;
+            if (skip) ropt.base_options.skip_nets = {"/BUS[1]{slash}SIG[0]"};
+            ropt.native = &native;
+            ropt.kicad_cli_command = write_script("kicad-fake-skipped" + std::to_string(skip),
+                                                  replace_all(fake_kicad_body, "[SIG]", "[/BUS[1]/SIG[0]]"));
+            auto plan = make_route_and_refill_verify_plan();
+            plan.stages.erase(plan.stages.begin());  // no route stage: the net stays open
+            const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(fx.board, plan);
+            REQUIRE(rep.stages.size() == 1);
+            INFO("skip " << skip << ": " << rep.stages[0].error);
+            CHECK(rep.stages[0].ok == skip);
+            CHECK(rep.final_metrics.unrouted_connections == (skip ? 0 : 1));
+        }
+    }
+
+    SECTION("When repair cannot fix the divided pour, verify reports the KiCad open count and fails cleanly") {
+        const auto fx = make_pour_refill_fixture(true);  // B.Cu blocked by keepout
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_kicad;
+
+        RoutingPlanRunner runner(ropt);
+        const PlanExecutionReport rep = runner.run(fx.board, make_route_and_refill_verify_plan());
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        CHECK_FALSE(rep.stages[1].ok);
+        CHECK_THAT(rep.stages[1].error, ContainsSubstring("1 open") && ContainsSubstring("repair failed"));
+        CHECK(rep.final_metrics.unrouted_connections == 1);
+        CHECK(rep.checker_versions.at("kicad-cli") == "10.0.9");
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+    }
+
+    SECTION("When a later verify fails and repair fails, the last board that passed is kept") {
+        const auto fx = make_pour_refill_fixture(true);  // B.Cu blocked so repair cannot fix a cut pour
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_kicad;
+
+        RoutingPlan plan;
+        plan.name = "keep_last_passed";
+        VerifyStageParams vp;
+        vp.require_zero_drc = true;
+        vp.min_routed_ratio = 0.0;  // allow passing before SIG is routed
+        vp.refill_zones = true;
+        VerifyStageParams vp2 = vp;
+        vp2.min_routed_ratio = 1.0;
+        RouteStageParams rp;
+        rp.net_patterns = {"SIG"};
+        rp.max_iterations = 10;
+        plan.stages = {
+            {"verify_before", PlanStageKind::Verify, true, true, false, vp},
+            {"route_cut", PlanStageKind::Route, true, true, false, rp},
+            {"verify_after", PlanStageKind::Verify, true, true, false, vp2},
+        };
+
+        RoutingPlanRunner runner(ropt);
+        const PlanExecutionReport rep = runner.run(fx.board, plan);
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        REQUIRE(rep.stages.size() == 3);
+        CHECK(rep.stages[0].ok);
+        CHECK(rep.stages[1].ok);
+        std::ostringstream dbg;
+        for (const auto& s : rep.stages) dbg << s.id << " ok=" << s.ok << " rb=" << s.rolled_back << " rr=" << s.rollback_reason << " note=" << s.note << " err=" << s.error << " | ";
+        INFO(dbg.str());
+        CHECK_FALSE(rep.stages[2].ok);
+        CHECK(rep.stages[2].rolled_back);
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+        // The kept board is the board from verify_before (no SIG segments cutting the pour, and refilled).
+        CHECK(rep.native_pcb_text.find("(property \"kr.refilled\" \"1\")") != std::string::npos);
+        CHECK(read_kicad_pcb(rep.native_pcb_text).segments_on_net("SIG").empty());
+    }
+
+    SECTION("New KiCad DRC errors are reported as StageViolation items while baseline warnings are ignored") {
+        const auto fx = make_pour_refill_fixture(true);
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+
+        const std::string fake_err_body = R"ERR(#!/usr/bin/env python3
+import json, sys
+if len(sys.argv) >= 2 and sys.argv[1] == "version":
+    print("10.0.9")
+    sys.exit(0)
+out_json = None
+save_board = False
+pcb_path = sys.argv[-1]
+i = 1
+while i < len(sys.argv):
+    if sys.argv[i] == "--output" and i + 1 < len(sys.argv):
+        out_json = sys.argv[i + 1]
+        i += 2
+        continue
+    if sys.argv[i] == "--save-board":
+        save_board = True
+    i += 1
+txt = open(pcb_path, "r", encoding="utf-8").read()
+viols = [
+    {"type": "missing_courtyard", "severity": "warning", "description": "Pre-existing warning",
+     "items": [{"description": "Footprint P1", "pos": {"x": 3.0, "y": 6.0}}]},
+]
+if "(segment" in txt:
+    viols.append({
+        "type": "clearance", "severity": "error", "description": "Clearance violation",
+        "items": [
+            {"description": "Track [SIG] on F.Cu, length 2.0000 mm", "pos": {"x": 10.0, "y": 6.0}},
+            {"description": "Zone [GND] on F.Cu, priority 0", "pos": {"x": 10.0, "y": 6.0}},
+        ],
+    })
+if save_board and '(property "kr.refilled"' not in txt:
+    idx = txt.rfind(")")
+    txt = txt[:idx] + ' (property "kr.refilled" "1")\n)\n'
+    open(pcb_path, "w", encoding="utf-8").write(txt)
+json.dump({"kicad_version": "10.0.9", "coordinate_units": "mm", "ignored_checks": [], "unconnected_items": [], "violations": viols}, open(out_json, "w"))
+)ERR";
+        ropt.kicad_cli_command = write_script("kicad-fake-drc-err", fake_err_body);
+
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        CHECK_FALSE(rep.stages[1].ok);
+        REQUIRE(rep.stages[1].violations.size() == 1);
+        CHECK(rep.stages[1].violations[0].type == "clearance");
+        CHECK(rep.stages[1].violations[0].net == "SIG");
+        CHECK(rep.stages[1].violations[0].other == "GND");
+        CHECK(rep.stages[1].violations[0].layer == "F.Cu");
+        CHECK(rep.verdict == PlanVerdict::DrcFailed);
+    }
+
+    // Write the requested report and leave the temporary board unchanged.
+    const std::string fixed_report = R"PY(#!/usr/bin/env python3
+import json, sys
+if sys.argv[1] == "version":
+    print("10.0.9")
+    sys.exit(0)
+routed = "--save-board" in sys.argv
+def item(net):
+    return {"description": "Track [" + net + "] on F.Cu", "pos": {"x": 10.0, "y": 6.0}}
+opens = [{"type": "unconnected_items", "severity": "error", "items": [item(n)]} for n in [@OPENS@] if routed]
+errors = [{"type": "clearance", "severity": "error", "items": [item(n)]} for n in [@ERRORS@] if routed]
+report = {"kicad_version": "10.0.9", "coordinate_units": "mm", "ignored_checks": [], "unconnected_items": opens, "violations": errors}
+json.dump(report, open(sys.argv[sys.argv.index("--output") + 1], "w"))
+sys.exit(@EXIT@)
+)PY";
+    auto fixed_program = [&](const std::string& name, const std::string& opens, const std::string& errors, const std::string& exit) {
+        return write_script(name, replace_all(replace_all(replace_all(fixed_report, "@OPENS@", opens), "@ERRORS@", errors), "@EXIT@", exit));
+    };
+
+    SECTION("A KiCad check that ends with an error is not a pass, also with a good report file") {
+        for (const std::string exit : {"0", "5"}) {
+            const auto fx = make_pour_refill_fixture(true);
+            const auto pcb = read_kicad_pcb(fx.pcb);
+            NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+            RoutingPlanRunnerOptions ropt;
+            ropt.base_options.grid_um = 200;
+            ropt.native = &native;
+            ropt.kicad_cli_command = fixed_program("exit-" + exit, "", "", exit);
+            const auto rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+            REQUIRE(rep.stages.size() == 2);
+            INFO(rep.stages[1].error);
+            CHECK(rep.stages[1].ok == (exit == "0"));
+            if (exit == "5") CHECK_THAT(rep.stages[1].error, ContainsSubstring("kicad-cli pcb drc failed (exit 5)"));
+        }
+    }
+
+    SECTION("The open count of KiCad replaces the count of the program in the stage and in the report") {
+        // The program counts one open connection, because the track of SIG divides the pour in its own model of the board.
+        for (const int opens : {0, 2}) {
+            const auto fx = make_pour_refill_fixture(true);
+            const auto pcb = read_kicad_pcb(fx.pcb);
+            NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+            RoutingPlanRunnerOptions ropt;
+            ropt.base_options.grid_um = 200;
+            ropt.native = &native;
+            ropt.kicad_cli_command = fixed_program("open" + std::to_string(opens), opens ? "\"GND\", \"SIG\"" : "", "", "0");
+            const auto rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+            REQUIRE(rep.stages.size() == 2);
+            INFO(rep.stages[1].error);
+            CHECK(rep.stages[0].after.unrouted_connections == 1);
+            CHECK(rep.stages[1].ok == (opens == 0));
+            CHECK(rep.stages[1].after.unrouted_connections == opens);
+            CHECK(rep.stages[1].after.connections_routed == rep.stages[1].after.connections - opens);
+            CHECK(rep.final_metrics.unrouted_connections == opens);
+            CHECK(rep.result.connections_routed == rep.result.connections - opens);
+        }
+    }
+
+    SECTION("A repair must not add an internal violation even when the plan permits existing errors") {
+        // SIG crosses the pour on F.Cu. The repair can move it to B.Cu, where it runs near a switching trace.
+        // The repair search omits the quiet zone. The check of the complete result must enforce it.
+        auto fx = make_pour_refill_fixture(false);
+        Net sw;
+        sw.name = "SW";
+        fx.board.nets.push_back(sw);
+        fx.board.fixed_wires.push_back({fx.board.net_index("SW"), 1, 200, {{11000, -4000}, {11000, -8000}}, true});
+        fx.pcb.insert(fx.pcb.rfind(')'), R"((net 3 "SW")
+ (segment (start 11 4) (end 11 8) (width 0.2) (layer "B.Cu") (net 3)))");
+        const auto pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_kicad;
+        auto plan = make_route_and_refill_verify_plan();
+        std::get<VerifyStageParams>(plan.stages.back().params).require_zero_drc = false;
+        const auto repaired = RoutingPlanRunner(ropt).run(fx.board, plan);
+        for (const auto& error : repaired.validation_errors) UNSCOPED_INFO(error.format());
+        REQUIRE(repaired.stages.size() == 2);
+        INFO(repaired.stages[1].error);
+        REQUIRE(repaired.stages[1].ok);
+        REQUIRE_THAT(repaired.stages[1].note, ContainsSubstring("repaired in"));
+
+        auto& tap = ropt.base_options.sense_taps.emplace_back();
+        tap.net = "SIG";
+        tap.sense_pin = "S1:1";
+        auto& rule = tap.quiet_keep_away.emplace_back();
+        rule.net = "SW";
+        rule.min_clearance_um = 1800;
+        rule.adjacent_layer_guard = false;
+        REQUIRE_FALSE(verify_routes(fx.board, repaired.result, ropt.base_options).empty());
+        const auto rejected = RoutingPlanRunner(ropt).run(fx.board, plan);
+        for (const auto& error : rejected.validation_errors) UNSCOPED_INFO(error.format());
+        REQUIRE(rejected.stages.size() == 2);
+        INFO(rejected.stages[1].note);
+        CHECK(rejected.stages[0].ok);
+        CHECK_FALSE(rejected.stages[1].ok);
+        CHECK_THAT(rejected.stages[1].error, ContainsSubstring("repair failed after 2 rounds"));
+        CHECK(verify_routes(fx.board, rejected.result, ropt.base_options).empty());
+    }
+
+    SECTION("The repair does not change a protected net") {
+        // The first program gives an error on the net SIG. The second gives an open pour that the track of SIG crosses.
+        for (const bool open_pour : {false, true})
+            for (const bool protect : {false, true}) {
+                const auto fx = make_pour_refill_fixture(false);
+                const auto pcb = read_kicad_pcb(fx.pcb);
+                NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+                RoutingPlanRunnerOptions ropt;
+                ropt.base_options.grid_um = 200;
+                ropt.native = &native;
+                ropt.kicad_cli_command = fixed_program("protect" + std::to_string(2 * open_pour + protect), open_pour ? "\"GND\"" : "",
+                                                       open_pour ? "" : "\"SIG\"", "0");
+                auto plan = make_route_and_refill_verify_plan();
+                RouteStageParams second;
+                second.net_patterns = {"SIG"};
+                if (protect) second.protect_nets = {"SIG"};
+                plan.stages.insert(plan.stages.begin() + 1, {"route_again", PlanStageKind::Route, true, true, false, second});
+                const auto rep = RoutingPlanRunner(ropt).run(fx.board, plan);
+                for (const auto& e : rep.validation_errors) UNSCOPED_INFO(e.format());
+                REQUIRE(rep.stages.size() == 3);
+                INFO("open pour " << open_pour << ", protect " << protect << ": " << rep.stages[2].error);
+                CHECK_FALSE(rep.stages[2].ok);
+                CHECK_THAT(rep.stages[2].error, ContainsSubstring(protect     ? "repair failed after 0 rounds"
+                                                                      : open_pour ? "repair failed after 2 rounds"
+                                                                                  : "repair failed after 1 round"));
+            }
+    }
+
+    SECTION("A missing count in the KiCad report is not a pass") {
+        const auto fx = make_pour_refill_fixture(false);
+        const auto pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.native = &native;
+        ropt.kicad_cli_command = write_script("incomplete", R"SH(#!/bin/sh
+if [ "$1" = version ]; then echo 10.0.9; exit 0; fi
+while [ "$1" != --output ]; do shift; done
+echo '{"kicad_version":"10.0.9","coordinate_units":"mm","ignored_checks":[],"violations":[]}' > "$2"
+)SH");
+        const auto rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+        REQUIRE(rep.stages.size() == 2);
+        CHECK_FALSE(rep.stages.back().ok);
+        CHECK_THAT(rep.stages.back().error, ContainsSubstring("unconnected_items"));
+    }
+
+    SECTION("A KiCad list that can be cut short is not a pass") {
+        struct Case { const char* list; int entries; const char* text; bool ok; };
+        for (const Case& c : {Case{"unconnected_items", 499, "499 open connections", false},
+                              Case{"unconnected_items", 498, "", true},
+                              Case{"violations", 199, "199 findings of the type 'clearance'", false}}) {
+            const auto fx = make_pour_refill_fixture(true);
+            const auto pcb = read_kicad_pcb(fx.pcb);
+            NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+            RoutingPlanRunnerOptions ropt;
+            ropt.base_options.grid_um = 200;
+            ropt.native = &native;
+            const std::string body = R"PY(#!/usr/bin/env python3
+import json, sys
+if sys.argv[1] == "version":
+    print("10.0.9")
+    sys.exit(0)
+report = {"kicad_version": "10.0.9", "coordinate_units": "mm", "ignored_checks": [], "unconnected_items": [], "violations": []}
+report["@LIST@"] = [{"type": "clearance", "severity": "error", "items": []}] * @COUNT@
+json.dump(report, open(sys.argv[sys.argv.index("--output") + 1], "w"))
+)PY";
+            ropt.kicad_cli_command = write_script(
+                std::string("full-") + c.list + std::to_string(c.entries),
+                replace_all(replace_all(body, "@LIST@", c.list), "@COUNT@", std::to_string(c.entries)));
+            auto plan = make_route_and_refill_verify_plan();
+            std::get<VerifyStageParams>(plan.stages.back().params).min_routed_ratio = 0.0;
+            const auto rep = RoutingPlanRunner(ropt).run(fx.board, plan);
+            REQUIRE(rep.stages.size() == 2);
+            INFO(c.list << " " << c.entries << ": " << rep.stages.back().error);
+            CHECK(rep.stages.back().ok == c.ok);
+            CHECK_THAT(rep.stages.back().error, ContainsSubstring(c.text));
+        }
+    }
+
+    SECTION("A KiCad report that does not prove a pass fails the stage") {
+        const std::string item = R"({"description": "Track [SIG] on F.Cu", "pos": {"x": 1.0, "y": 2.0}, "uuid": "u"})";
+        auto finding = [&](const std::string& fields, const std::string& items) {
+            return "{" + fields + ", \"description\": \"d\", \"items\": [" + items + "]}";
+        };
+        const std::string error = R"("type": "clearance", "severity": "error")";
+        const std::string warning = R"("type": "clearance", "severity": "warning")";
+        struct Case {
+            std::string name, violations, opens, fields, text;  // an empty text: the stage passes
+        };
+        const std::string fields = R"("coordinate_units": "mm", "ignored_checks": [])";
+        const std::string full = R"(] * 199 + [)";
+        const std::vector<Case> cases = {
+            {"no-findings", "", "", fields, ""},
+            {"one-warning", finding(warning, item + "," + item), "", fields, ""},
+            {"excluded-warning", finding(warning + R"(, "excluded": true, "comment": "c")", item), "", fields, ""},
+            {"other-check-ignored", "", "", R"("coordinate_units": "mm", "ignored_checks": [{"key": "silk_overlap"}])", ""},
+            {"opens-ignored", "", "", R"("coordinate_units": "mm", "ignored_checks": [{"key": "unconnected_items"}])",
+             "ignores 'unconnected_items'"},
+            {"no-ignored-checks", "", "", R"("coordinate_units": "mm")", "ignored_checks"},
+            {"mils", "", "", R"("coordinate_units": "mils", "ignored_checks": [])", "the unit 'mils'"},
+            {"no-units", "", "", R"("ignored_checks": [])", "coordinate_units"},
+            {"no-severity", finding(R"("type": "clearance")", item), "", fields, "severity"},
+            {"number-severity", finding(R"("type": "clearance", "severity": 2)", item), "", fields, "severity"},
+            {"case-severity", finding(R"("type": "clearance", "severity": "Error")", item), "", fields, "severity 'Error'"},
+            {"exclusion-severity", finding(R"("type": "clearance", "severity": "exclusion")", item), "", fields,
+             "severity 'exclusion'"},
+            {"no-type", finding(R"("severity": "warning")", item), "", fields, "'type'"},
+            {"null-finding", "None", "", fields, "'type'"},
+            {"null-open", "", "None", fields, "'type'"},
+            {"no-items", R"({"type": "clearance", "severity": "warning"})", "", fields, "'items'"},
+            {"no-position", finding(warning, R"({"description": "d"})"), "", fields, "'pos'"},
+            {"text-position", finding(warning, R"({"description": "d", "pos": {"x": "1", "y": 2}})"), "", fields, "'x'"},
+            {"199-warnings", finding(warning, item) + full, "", fields, "199 findings of the type 'clearance'"},
+            {"198-warnings", finding(warning, item) + R"(] * 198 + [)", "", fields, ""},
+            {"mixed", finding(warning, item) + R"(] * 198 + [)" + finding(error, item), "", fields,
+             "199 findings of the type 'clearance'"},
+        };
+        const std::string body = R"PY(#!/usr/bin/env python3
+import json, sys
+true = True
+if sys.argv[1] == "version":
+    print("10.0.9")
+    sys.exit(0)
+report = {"kicad_version": "10.0.9", "unconnected_items": [@OPENS@], "violations": [@VIOLATIONS@], @FIELDS@}
+if "@INPUT@" and "--save-board" in sys.argv:  # the second call checks the routed board
+    report["violations"] = []
+json.dump(report, open(sys.argv[sys.argv.index("--output") + 1], "w"))
+)PY";
+        auto run = [&](const Case& c, bool only_input, bool zero_drc) {
+            const auto fx = make_pour_refill_fixture(true);
+            const auto pcb = read_kicad_pcb(fx.pcb);
+            NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+            RoutingPlanRunnerOptions ropt;
+            ropt.base_options.grid_um = 200;
+            ropt.native = &native;
+            std::string script = replace_all(replace_all(body, "@OPENS@", c.opens), "@VIOLATIONS@", c.violations);
+            script = replace_all(replace_all(script, "@FIELDS@", c.fields), "@INPUT@", only_input ? "1" : "");
+            ropt.kicad_cli_command = write_script(c.name, script);
+            auto plan = make_route_and_refill_verify_plan();
+            auto& verify = std::get<VerifyStageParams>(plan.stages.back().params);
+            verify.min_routed_ratio = 0.0;
+            verify.require_zero_drc = zero_drc;
+            return RoutingPlanRunner(ropt).run(fx.board, plan);
+        };
+        for (const auto& c : cases) {
+            const auto rep = run(c, false, true);
+            REQUIRE(rep.stages.size() == 2);
+            INFO(c.name << ": " << rep.stages.back().error);
+            CHECK(rep.stages.back().ok == c.text.empty());
+            CHECK_THAT(rep.stages.back().error, ContainsSubstring(c.text));
+            CHECK((rep.verdict == PlanVerdict::CompleteClean) == c.text.empty());
+        }
+        const Case input{"input-199-warnings", finding(warning, item) + full, "", fields, ""};
+        const auto cut = run(input, true, true);
+        CHECK_FALSE(cut.stages.back().ok);
+        CHECK_THAT(cut.stages.back().error, ContainsSubstring("for the input board, KiCad lists 199 findings"));
+        CHECK(run(input, true, false).stages.back().ok);
+        CHECK(run(input, false, false).stages.back().ok);
+    }
+
+    SECTION("A failing kicad-cli process is reported cleanly") {
+        const std::string fake_fail = write_script("kicad-fail", "#!/bin/sh\necho bad >&2\nexit 2\n");
+        const auto fx = make_pour_refill_fixture(false);
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_fail;
+
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        CHECK_FALSE(rep.stages[1].ok);
+        CHECK_THAT(rep.stages[1].error, ContainsSubstring("kicad-cli version failed"));
+    }
+}
+
+TEST_CASE("A failed zone refill rollback restores the net selection of the last passing board",
+          "[plan_contract][item365][item387]") {
+    RefillTestDir folder;
+    const std::string fake_kicad = write_executable_script(folder.path, "kicad-fake-selection", kFakeKiCad1009Script);
+    const std::string unselected_note = "1 nets not selected (--only-nets, --only-parts): left as they are";
+
+    auto make_two_refill_plan = [](const std::string& second_route_id) {
+        RoutingPlan plan;
+        plan.name = "refill_selection_rollback";
+        RouteStageParams rp_gnd;
+        rp_gnd.net_patterns = {"GND"};
+        rp_gnd.max_iterations = 10;
+        VerifyStageParams vp_first;
+        vp_first.require_zero_drc = true;
+        vp_first.min_routed_ratio = 0.0;
+        vp_first.refill_zones = true;
+        RouteStageParams rp_sig;
+        rp_sig.net_patterns = {"SIG"};
+        rp_sig.max_iterations = 10;
+        VerifyStageParams vp_second = vp_first;
+        vp_second.min_routed_ratio = 1.0;
+        plan.stages = {
+            {"route_gnd", PlanStageKind::Route, true, true, false, rp_gnd},
+            {"verify_first", PlanStageKind::Verify, true, true, false, vp_first},
+            {second_route_id, PlanStageKind::Route, true, true, false, rp_sig},
+            {"verify_second", PlanStageKind::Verify, true, true, false, vp_second},
+        };
+        return plan;
+    };
+
+    auto register_custom_sig_handler = [](RoutingPlanRunner& runner, const std::string& stage_id) {
+        runner.set_stage_id_handler(stage_id, [](const PlanStage&, PlanStageContext& ctx) {
+            ctx.options.only_nets = {"SIG"};
+            const int sig = ctx.board.net_index("SIG");
+            REQUIRE(sig >= 0);
+            if (ctx.result.nets.size() < ctx.board.nets.size()) ctx.result.nets.resize(ctx.board.nets.size());
+            // Route around P2 on F.Cu so the track clears GND copper while still crossing the F.Cu pour.
+            ctx.result.nets[static_cast<std::size_t>(sig)].wires.push_back(
+                {0, 250.0, {{10000.0, -1500.0}, {18400.0, -1500.0}, {18400.0, -10500.0}, {10000.0, -10500.0}}});
+            ctx.has_routed = true;
+            return PlanStageOutcome{};
+        });
+    };
+
+    SECTION("Built-in route stage rollback restores nets_not_selected and the unselected-net note") {
+        const auto fx = make_pour_refill_fixture(true);  // B.Cu blocked so second refill fails
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_kicad;
+
+        auto plan = make_two_refill_plan("route_sig");
+        RoutingPlan base_plan = plan;
+        base_plan.stages.resize(2);
+        const PlanExecutionReport before = RoutingPlanRunner(ropt).run(fx.board, base_plan);
+        REQUIRE(before.validation_errors.empty());
+        REQUIRE(before.stages.size() == 2);
+        REQUIRE(before.stages[0].ok);
+        REQUIRE(before.stages[1].ok);
+        REQUIRE(before.result.nets_not_selected == 1);
+        REQUIRE(std::find(before.result.notes.begin(), before.result.notes.end(), unselected_note) !=
+                before.result.notes.end());
+
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(fx.board, plan);
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        REQUIRE(rep.stages.size() == 4);
+        CHECK(rep.stages[0].ok);
+        CHECK(rep.stages[1].ok);
+        CHECK(rep.stages[2].ok);
+        CHECK_FALSE(rep.stages[2].rolled_back);
+        CHECK_FALSE(rep.stages[3].ok);
+        CHECK(rep.stages[3].rolled_back);
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+        CHECK(read_kicad_pcb(rep.native_pcb_text).segments_on_net("SIG").empty());
+        CHECK(rep.result.nets_not_selected == 1);
+        CHECK(std::find(rep.result.notes.begin(), rep.result.notes.end(), unselected_note) != rep.result.notes.end());
+        CHECK(rep.result.notes == before.result.notes);
+    }
+
+    SECTION("Custom route handler rollback restores nets_not_selected and the unselected-net note") {
+        const auto fx = make_pour_refill_fixture(true);  // B.Cu blocked so second refill fails
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_kicad;
+
+        auto plan = make_two_refill_plan("route_sig_custom");
+        RoutingPlanRunner runner(ropt);
+        register_custom_sig_handler(runner, "route_sig_custom");
+        const PlanExecutionReport rep = runner.run(fx.board, plan);
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        REQUIRE(rep.stages.size() == 4);
+        CHECK(rep.stages[0].ok);
+        CHECK(rep.stages[1].ok);
+        CHECK(rep.stages[2].ok);
+        CHECK_FALSE(rep.stages[2].rolled_back);
+        CHECK_FALSE(rep.stages[3].ok);
+        CHECK(rep.stages[3].rolled_back);
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+        CHECK(read_kicad_pcb(rep.native_pcb_text).segments_on_net("SIG").empty());
+        CHECK(rep.result.nets_not_selected == 1);
+        CHECK(std::find(rep.result.notes.begin(), rep.result.notes.end(), unselected_note) != rep.result.notes.end());
+    }
+
+    SECTION("Passing second refill preserves both selections and reports zero unselected nets") {
+        const bool custom_handler = GENERATE(false, true);
+        const auto fx = make_pour_refill_fixture(false);  // B.Cu open so second refill repairs and passes
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+        ropt.kicad_cli_command = fake_kicad;
+
+        const std::string second_id = custom_handler ? "route_sig_custom" : "route_sig";
+        auto plan = make_two_refill_plan(second_id);
+        RoutingPlanRunner runner(ropt);
+        if (custom_handler) register_custom_sig_handler(runner, second_id);
+        const PlanExecutionReport rep = runner.run(fx.board, plan);
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        REQUIRE(rep.stages.size() == 4);
+        CHECK(rep.stages[0].ok);
+        CHECK(rep.stages[1].ok);
+        CHECK(rep.stages[2].ok);
+        CHECK_FALSE(rep.stages[2].rolled_back);
+        CHECK(rep.stages[3].ok);
+        CHECK_FALSE(rep.stages[3].rolled_back);
+        CHECK(rep.verdict == PlanVerdict::CompleteClean);
+        CHECK(rep.final_metrics.unrouted_connections == 0);
+        CHECK(rep.result.nets_not_selected == 0);
+        CHECK(std::none_of(rep.result.notes.begin(), rep.result.notes.end(),
+                           [](const std::string& n) { return n.find("nets not selected") != std::string::npos; }));
+        const auto sig_segs = read_kicad_pcb(rep.native_pcb_text).segments_on_net("SIG");
+        CHECK(std::any_of(sig_segs.begin(), sig_segs.end(), [](const KiCadSegment* s) { return s->layer == "B.Cu"; }));
+    }
+}
+
+TEST_CASE("verify refill_zones matches live KiCad 10.0.9 refill and DRC", "[plan_contract][item365][live_kicad]") {
+    // Check whether KiCad 10.0.9 is installed in this environment.
+    const bool require_live = std::getenv("KR_REQUIRE_LIVE") && std::string(std::getenv("KR_REQUIRE_LIVE")) == "1";
+    const auto fx_probe = make_pour_refill_fixture(false);
+    const KiCadPcb pcb_probe = read_kicad_pcb(fx_probe.pcb);
+    NativePlanInputs probe_native{pcb_probe, KiCadDesignRules{}, TeardropOptions{}, fx_probe.pro, {}};
+    RoutingPlanRunnerOptions probe_opt;
+    probe_opt.base_options.grid_um = 200;
+    probe_opt.base_options.threads = 1;
+    probe_opt.native = &probe_native;
+    RoutingPlan probe_plan;
+    VerifyStageParams pvp;
+    pvp.min_routed_ratio = 0.0;
+    pvp.refill_zones = true;
+    probe_plan.stages = {{"probe", PlanStageKind::Verify, true, true, false, pvp}};
+    const auto probe_rep = RoutingPlanRunner(probe_opt).run(fx_probe.board, probe_plan);
+    const bool have_kicad_1009 =
+        probe_rep.checker_versions.count("kicad-cli") && probe_rep.checker_versions.at("kicad-cli").rfind("10.0.9", 0) == 0;
+    if (!have_kicad_1009) {
+        if (require_live) FAIL("KR_REQUIRE_LIVE=1 but KiCad 10.0.9 kicad-cli is unavailable: " << (probe_rep.stages.empty() ? (probe_rep.validation_errors.empty() ? std::string("no stages") : probe_rep.validation_errors[0].format()) : probe_rep.stages[0].error));
+        SKIP("KiCad 10.0.9 kicad-cli not installed");
+    }
+
+    SECTION("Live KiCad 10.0.9 detects divided ground pour, repairs SIG to B.Cu, and agrees with separate DRC") {
+        const auto fx = make_pour_refill_fixture(false);
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+
+        const PlanExecutionReport rep1 = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+        REQUIRE(rep1.validation_errors.empty());
+        INFO(rep1.stages[1].note << " | " << rep1.stages[1].error);
+        REQUIRE(rep1.stages[1].ok);
+        CHECK(rep1.verdict == PlanVerdict::CompleteClean);
+        check_separate_refill(rep1, fx.pro);
+        CHECK(rep1.final_metrics.unrouted_connections == 0);
+        CHECK(rep1.final_metrics.drc_violations == 0);
+        CHECK(rep1.checker_versions.at("kicad-cli") == "10.0.9");
+        CHECK(rep1.native_pcb_text.find("(filled_polygon") != std::string::npos);
+
+        // Determinism across 1, 4 and 16 threads (compare routed copper geometry).
+        for (int th : {4, 16}) {
+            ropt.base_options.threads = th;
+            const PlanExecutionReport repn = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+            REQUIRE(repn.stages[1].ok);
+            CHECK(repn.final_metrics.unrouted_connections == rep1.final_metrics.unrouted_connections);
+            CHECK(repn.final_metrics.vias == rep1.final_metrics.vias);
+            CHECK(repn.final_metrics.track_um_quantized == rep1.final_metrics.track_um_quantized);
+        }
+
+        // End-to-end CLI check: write refilled --pcb-out and verify --plan-report records kicad-cli 10.0.9.
+        RefillTestDir folder;
+        const auto& cdir = folder.path;
+        auto put = [&](const std::string& name, const std::string& content) {
+            std::ofstream f(cdir / name, std::ios::binary | std::ios::trunc);
+            REQUIRE(f.good());
+            f.write(content.data(), static_cast<std::streamsize>(content.size()));
+            return (cdir / name).string();
+        };
+        const std::string dsn_p = put("b.dsn", fx.dsn);
+        const std::string pcb_p = put("b.kicad_pcb", fx.pcb);
+        put("b.kicad_pro", fx.pro);
+        const std::string plan_p = put("p.json", serialize_routing_plan_json(make_route_and_refill_verify_plan()));
+        const std::string ses_out = (cdir / "out.ses").string();
+        const std::string pcb_out = (cdir / "out.kicad_pcb").string();
+        const std::string prep_out = (cdir / "plan_report.json").string();
+        std::ostringstream cout, cerr;
+        const int rc = run_cli({"--input", dsn_p, "--output", ses_out, "--pcb-in", pcb_p, "--pcb-out", pcb_out,
+                                "--plan", plan_p, "--plan-report", prep_out, "--grid-um", "200", "--threads", "1"},
+                               cout, cerr);
+        INFO(cout.str() << cerr.str());
+        REQUIRE(rc == kExitOk);
+        std::ifstream prf(prep_out, std::ios::binary);
+        const std::string pr_json((std::istreambuf_iterator<char>(prf)), {});
+        CHECK_THAT(pr_json, ContainsSubstring("\"kicad-cli\": \"10.0.9\""));
+        CHECK_THAT(pr_json, ContainsSubstring("\"verdict\": \"complete-clean\""));
+        std::ifstream pof(pcb_out, std::ios::binary);
+        const std::string po_txt((std::istreambuf_iterator<char>(pof)), {});
+        CHECK(po_txt.find("(filled_polygon") != std::string::npos);
+    }
+
+    SECTION("A project that ignores the open connections does not pass, and the plan does not change the project") {
+        for (const std::string severity : {"ignore", "warning"}) {
+            const auto fx = make_pour_refill_fixture(true);
+            const std::string rules = R"("design_settings":{)";
+            REQUIRE(fx.pro.find(rules) != std::string::npos);
+            const std::string project =
+                replace_all(fx.pro, rules, rules + R"("rule_severities":{"unconnected_items":")" + severity + R"("},)");
+            const auto pcb = read_kicad_pcb(fx.pcb);
+            NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, project, {}};
+            RoutingPlanRunnerOptions ropt;
+            ropt.base_options.grid_um = 200;
+            ropt.native = &native;
+            auto plan = make_route_and_refill_verify_plan();
+            plan.stages.erase(plan.stages.begin());  // SIG stays open
+            const auto rep = RoutingPlanRunner(ropt).run(fx.board, plan);
+            REQUIRE(rep.stages.size() == 1);
+            INFO(severity << ": " << rep.stages[0].error);
+            CHECK_FALSE(rep.stages[0].ok);
+            CHECK(rep.verdict == PlanVerdict::Incomplete);
+            CHECK_THAT(rep.stages[0].error,
+                       ContainsSubstring(severity == "ignore" ? "ignores 'unconnected_items'" : "1 open"));
+            CHECK(native.project == project);
+        }
+    }
+
+    SECTION("KiCad 10.0.9 prints the characters of an escaped net name, and the repair finds the net") {
+        auto fx = make_pour_refill_fixture(false);
+        rename_net(fx, "GND");
+        const auto pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.native = &native;
+        const auto rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+        REQUIRE(rep.stages.size() == 2);
+        INFO(rep.stages[1].note << " | " << rep.stages[1].error);
+        CHECK(rep.stages[1].ok);
+        CHECK_THAT(rep.stages[1].note, ContainsSubstring("repaired in"));
+        check_separate_refill(rep, fx.pro);
+    }
+
+    SECTION("A permitted open is still in the route and plan counts") {
+        const auto fx = make_pour_refill_fixture(true);
+        const auto pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.native = &native;
+        auto plan = make_route_and_refill_verify_plan();
+        std::get<VerifyStageParams>(plan.stages.back().params).min_routed_ratio = 0.0;
+        const auto rep = RoutingPlanRunner(ropt).run(fx.board, plan);
+        REQUIRE(rep.stages.size() == 2);
+        REQUIRE(rep.stages.back().ok);
+        CHECK(rep.final_metrics.unrouted_connections == 1);
+        check_separate_refill(rep, fx.pro);
+    }
+
+    SECTION("Live KiCad 10.0.9 unrepairable divided ground pour reports the same open count as separate KiCad DRC") {
+        const auto fx = make_pour_refill_fixture(true);  // B.Cu blocked by keepout
+        const KiCadPcb pcb = read_kicad_pcb(fx.pcb);
+        NativePlanInputs native{pcb, KiCadDesignRules{}, TeardropOptions{}, fx.pro, {}};
+        RoutingPlanRunnerOptions ropt;
+        ropt.base_options.grid_um = 200;
+        ropt.base_options.threads = 1;
+        ropt.native = &native;
+
+        const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(fx.board, make_route_and_refill_verify_plan());
+        for (const auto& ve : rep.validation_errors) UNSCOPED_INFO("ve: " << ve.format());
+        REQUIRE(rep.validation_errors.empty());
+        INFO(rep.stages[1].note << " | " << rep.stages[1].error);
+        CHECK_FALSE(rep.stages[1].ok);
+        CHECK_THAT(rep.stages[1].error, ContainsSubstring("1 open") && ContainsSubstring("repair failed"));
+        check_separate_refill(rep, fx.pro);
+        CHECK(rep.final_metrics.unrouted_connections == 1);
+        CHECK(rep.checker_versions.at("kicad-cli") == "10.0.9");
+        CHECK(rep.verdict == PlanVerdict::Incomplete);
+    }
+}
+#endif

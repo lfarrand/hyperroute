@@ -50,9 +50,16 @@ double routed_clearance(const Board& b, int net, const RouterOptions& opt) {
 
 RouterOptions with_margin(const RouterOptions& opt) {
     RouterOptions o = opt;
+    if (opt.dru_engine) {
+        if (const auto holes = opt.dru_engine->net_hole_distances()) {
+            o.hole_to_hole_um = std::max(o.hole_to_hole_um, holes->same_um);
+            o.hole_to_hole_other_net_um = std::max(o.hole_to_hole_other_net_um, holes->other_um);
+        }
+    }
     o.edge_clearance_um += opt.clearance_margin_um;
     o.hole_clearance_um += opt.clearance_margin_um;
     o.hole_to_hole_um += opt.clearance_margin_um;
+    o.hole_to_hole_other_net_um += opt.clearance_margin_um;
     return o;
 }
 
@@ -1253,12 +1260,12 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper:
                 if (via && drill > 0 && s.drill > 0 &&
-                    norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + opt.hole_to_hole_um - kTol) {
+                    norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + opt.hole_gap(s.net == net) - kTol) {
                     out.push_back({describe_static(b, "via holes too close", net, s.net), net, s.net, shape.a});
                     return;
                 }
                 if (s.pad_hole && via && drill > 0 &&
-                    dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_to_hole_um - kTol) {
+                    dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_gap(s.net == net) - kTol) {
                     out.push_back({describe_static(b, "via hole too close to pad hole", net, s.net), net, s.net, shape.a});
                     return;
                 }
@@ -2325,7 +2332,7 @@ bool PolicyContext::check_dru_via(int net, Vec2 pos, double diameter_um, double 
                 if (norm(obs.hole_position_um - kpos) > hole_radii + bound) continue;
                 const HoleClearanceCheck h2h =
                     dru->check_hole_to_hole_spacing(kpos, drill_um + 2.0 * margin_um, obs.hole_position_um,
-                                                    obs.drill_um, dl0);
+                                                    obs.drill_um, dl0, dn < 0);
                 if (!h2h.clear) {
                     if (reason) *reason = "DRU via hole-to-hole clearance: " + obs.footprint_ref + "." + obs.pad_number;
                     return false;
@@ -2345,10 +2352,11 @@ double PolicyContext::dru_hole_clearance(int net, int layer, Vec2 pos, double ba
     return std::max(base_hole_um, hr.effective_um + margin_um);
 }
 
-double PolicyContext::dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, double base_h2h_um, double margin_um) const {
+double PolicyContext::dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, bool same_net, double base_h2h_um,
+                                       double margin_um) const {
     if (!dru_active || !dru) return base_h2h_um;
     const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
-    const ResolvedScalarRule h2h = dru->query_hole_to_hole(dl, to_kicad(pos_a), to_kicad(pos_b));
+    const ResolvedScalarRule h2h = dru->query_hole_to_hole(dl, to_kicad(pos_a), to_kicad(pos_b), same_net);
     return std::max(base_h2h_um, h2h.effective_um + margin_um);
 }
 

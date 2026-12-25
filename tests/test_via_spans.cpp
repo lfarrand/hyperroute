@@ -181,6 +181,47 @@ TEST_CASE("Export the Glasgow sessions for KiCad", "[.glasgow_ses]") {
 namespace kr::grid_router {
 
 struct ViaReductionTest {
+    static void blind_via_conflicts(GridRouter& router) {
+        RouteResult result;
+        REQUIRE(router.prepare_for_test(result));
+        REQUIRE(router.g_ == 100);
+        REQUIRE(router.partial_vias_active_);
+        const int x = router.to_cx(9000), y = router.to_cy(5000);
+        auto& state = router.states_[0];
+        auto& via = state.conns.emplace_back();
+        via.nodes = {static_cast<int>(router.idx(0, x, y)), static_cast<int>(router.idx(1, x, y))};
+        via.narrow = {0, 0};
+        via.via_padstacks = {1, -1};
+        router.stamp_net(0, +1);
+        // Both drills are 300 um. The hole gaps are 700 and 900 um. All three queries must agree.
+        for (const int dx : {10, 12}) {
+            CAPTURE(dx);
+            for (const int other : {-1, 0}) {
+                CAPTURE(other);
+                CHECK(router.partial_exact_vias_vertex_conflict(1, 0, x + dx, y, 0, true, false, 0, other, nullptr)
+                      == (dx == 10));
+            }
+            CHECK(router.partial_ov_vias_vertex_conflict(1, 0, x + dx, y, 0, true, false, 0, 0, state,
+                                                       router.net_box_[0].data()) == (dx == 10));
+        }
+    }
+
+    static void via_capacity(GridRouter& router) {
+        RouteResult result;
+        REQUIRE(router.prepare_for_test(result));
+        router.run_global_route({0, 1});
+        const auto& capacity = router.global_graph_.cap_v;
+        REQUIRE_FALSE(capacity.empty());
+        // A free 1 mm square has space for 1 / 0.8^2 small vias. A large via needs 1 / 0.8^2 times the area.
+        CHECK(std::abs(*std::max_element(capacity.begin(), capacity.end()) - 1.5625) < 1e-5);
+        REQUIRE(router.global_inputs_.size() == 2);
+        for (const auto& net : router.global_inputs_) {
+            CHECK(std::abs(net.via_demand - (net.net_id == 0 ? 1.0 : 1.5625)) < 1e-5);
+        }
+        // The exact search must see a fixed via even when both copper rings are outside copper clearance.
+        CHECK(router.via_exact_reach(400, 200, 150) >= 900);
+    }
+
     static RouteResult export_transition(GridRouter& router) {
         RouteResult result;
         REQUIRE(router.prepare_for_test(result));
@@ -240,6 +281,39 @@ struct ViaReductionTest {
 };
 
 }  // namespace kr::grid_router
+
+TEST_CASE("The via index and the repair overlay apply the same hole clearance", "[item358][via_spans]") {
+    Board b = make_multilayer_board(4);
+    for (const char* name : {"A", "B"}) {
+        const int net = add_net(b, name);
+        const double y = 5000 + 1000 * net;
+        add_smd_pad(b, net, "J1", name, 0, {3000, y});
+        add_smd_pad(b, net, "J2", name, 1, {16000, y});
+        b.nets[net].via = 0;
+    }
+    auto opt = clean_opts();
+    opt.grid_um = 100;
+    opt.threads = 1;
+    SECTION("Blind via against a through via") {
+        add_via_padstack(b, "through", 600, 300, ViaKind::Through, 0, 3);
+        add_via_padstack(b, "blind", 600, 300, ViaKind::Blind, 0, 1);
+        opt.allow_partial_vias = true;
+        opt.hole_to_hole_um = 600;
+        opt.hole_to_hole_other_net_um = 800;
+        grid_router::GridRouter router(b, opt, opt);
+        grid_router::ViaReductionTest::blind_via_conflicts(router);
+    }
+    SECTION("Via capacity and demand use the pitch for different nets") {
+        add_via_padstack(b, "small", 400, 200, ViaKind::Through, 0, 3);
+        b.nets[1].via = add_via_padstack(b, "large", 600, 400, ViaKind::Through, 0, 3);
+        b.fixed_vias.push_back({1, 1, {12000, 8000}});
+        opt.global_route = true;
+        opt.global_min_cells = 1;
+        opt.hole_to_hole_other_net_um = 600;
+        grid_router::GridRouter router(b, opt, opt);
+        grid_router::ViaReductionTest::via_capacity(router);
+    }
+}
 
 TEST_CASE("Glasgow: count a pad on a third layer only if the via reaches it", "[via_spans][glasgow]") {
     // The via center is at (6000, 5000). Its radius is 300 um.

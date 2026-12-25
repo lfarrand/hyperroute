@@ -788,17 +788,18 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
         for (int pi : board.nets[static_cast<std::size_t>(net_id)].pads)
             for (const auto& cs : board.pads[static_cast<std::size_t>(pi)].copper)
                 if (dist_shape_shape(disc, cs.shape) <= kNarrowTouchTol) return false;
-        auto holes_apart = [&](Vec2 other, double drill) {
-            const double need = pol_on ? pol.dru_hole_to_hole(0, at, other, opt.hole_to_hole_um, rm) : opt.hole_to_hole_um;
+        auto holes_apart = [&](Vec2 other, double drill, bool same_net) {
+            const double gap = opt.hole_gap(same_net);
+            const double need = pol_on ? pol.dru_hole_to_hole(0, at, other, same_net, gap, rm) : gap;
             return norm(at - other) >= (vp.drill + drill) * 0.5 + need + kNarrowSafetyEps;
         };
         for (const auto& own : result.nets[static_cast<std::size_t>(net_id)].vias) {
             const ViaPadstack& op = board.vias[static_cast<std::size_t>(own.padstack)];
-            if (!holes_apart(own.pos, op.drill) || norm(at - own.pos) < (vp.diameter + op.diameter) * 0.5) return false;
+            if (!holes_apart(own.pos, op.drill, true) || norm(at - own.pos) < (vp.diameter + op.diameter) * 0.5) return false;
         }
         const double rcl = routed_clearance(board, net_id, opt);
         bool ok = true;
-        dyn.query(disc.bbox().inflated(reach + opt.hole_to_hole_um), [&](const DynItem& other) {
+        dyn.query(disc.bbox().inflated(reach + opt.hole_gap(false)), [&](const DynItem& other) {
             if (!ok || other.net == net_id) return;
             double need = std::max(rcl, routed_clearance(board, other.net, opt));
             double hole = opt.hole_clearance_um, other_hole = hole;
@@ -810,7 +811,7 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
             }
             if (dist_shape_shape(disc, other.shape) < need + kNarrowSafetyEps ||
                 dist_point_shape(at, other.shape) < vp.drill * 0.5 + hole + kNarrowSafetyEps ||
-                (other.drill > 0.0 && (!holes_apart(other.shape.a, other.drill) ||
+                (other.drill > 0.0 && (!holes_apart(other.shape.a, other.drill, false) ||
                                        dist_point_shape(other.shape.a, disc) < other.drill * 0.5 + other_hole + kNarrowSafetyEps))) {
                 ok = false;
                 if (blockers) ++(*blockers)[other.net];

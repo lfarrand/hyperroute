@@ -182,7 +182,7 @@ bool geoms_conflict(const CandidateGeom& ga,
     if (ga.items.empty() || gb.items.empty()) return false;
     const double max_drill = std::max(ga.max_drill, gb.max_drill);
     const double reach =
-        std::max({copper_need, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_to_hole_um + max_drill}) + 1.0;
+        std::max({copper_need, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_gap(false) + max_drill}) + 1.0;
     if (!boxes_within(ga.bbox, gb.bbox, reach)) return false;
 
     for (const auto& a : ga.items) {
@@ -192,7 +192,7 @@ bool geoms_conflict(const CandidateGeom& ga,
 
             // Via hole-to-hole rule (matches verify.cpp:180-184).
             if (a.via && b.via && a.drill > 0.0 && b.drill > 0.0 &&
-                norm(a.p0 - b.p0) < (a.drill + b.drill) * 0.5 + opt_m.hole_to_hole_um - kVerifyTolUm) {
+                norm(a.p0 - b.p0) < (a.drill + b.drill) * 0.5 + opt_m.hole_gap(false) - kVerifyTolUm) {
                 return true;
             }
 
@@ -1881,7 +1881,7 @@ std::vector<CandidateConflictSite> find_candidate_conflict_sites(const Board& bo
     if (!ga.items.empty() && !gb.items.empty()) {
         const double max_drill = std::max(ga.max_drill, gb.max_drill);
         const double reach =
-            std::max({copper_need, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_to_hole_um + max_drill}) +
+            std::max({copper_need, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_gap(false) + max_drill}) +
             1.0;
         if (boxes_within(ga.bbox, gb.bbox, reach)) {
             for (const auto& a : ga.items) {
@@ -1892,7 +1892,7 @@ std::vector<CandidateConflictSite> find_candidate_conflict_sites(const Board& bo
 
                     bool clash = false;
                     if (a.via && b.via && a.drill > 0.0 && b.drill > 0.0 &&
-                        norm(a.p0 - b.p0) < (a.drill + b.drill) * 0.5 + opt_m.hole_to_hole_um - kVerifyTolUm) {
+                        norm(a.p0 - b.p0) < (a.drill + b.drill) * 0.5 + opt_m.hole_gap(false) - kVerifyTolUm) {
                         clash = true;
                     }
                     if (!clash && a.via && a.drill > 0.0) {

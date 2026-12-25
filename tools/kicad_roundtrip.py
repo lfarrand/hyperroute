@@ -1076,6 +1076,45 @@ def _plated_to_track(cond):
     return False
 
 
+def _is_different_nets_condition(cond):
+    """Return True when cond is only a different-net check (A.Net != B.Net or A.NetName != B.NetName)."""
+    def _strip_outer(text):
+        while text.startswith("(") and text.endswith(")"):
+            inner = text[1:-1].strip()
+            depth = 0
+            balanced = True
+            for ch in inner:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth < 0:
+                        balanced = False
+                        break
+            if balanced and depth == 0:
+                text = inner
+            else:
+                break
+        return text
+    s = _strip_outer(cond.strip())
+    negated = False
+    if s.startswith("!"):
+        negated = True
+        s = _strip_outer(s[1:].strip())
+    op = "==" if negated else "!="
+    m = re.fullmatch(
+        r"([ab]\.(?:netname|net))\s*" + re.escape(op) + r"\s*([ab]\.(?:netname|net))",
+        s, re.IGNORECASE,
+    )
+    if not m:
+        return False
+    lhs, rhs = m.group(1).lower(), m.group(2).lower()
+    return (lhs, rhs) in (
+        ("a.net", "b.net"), ("b.net", "a.net"),
+        ("a.netname", "b.netname"), ("b.netname", "a.netname"),
+    )
+
+
 def custom_rule_floors(dru_path):
     """Router options for the KiCad custom rules (.kicad_dru) the DSN can't carry, and notes on
     the rules left out. Translated, as floors that only ever tighten the routing:
@@ -1130,6 +1169,9 @@ def custom_rule_floors(dru_path):
                     continue
                 board[opt] = max(board.get(opt, 0.0), value)
                 continue
+            if kind == "hole_to_hole" and _is_different_nets_condition(cond):
+                board["--hole-to-hole-other-net-um"] = max(board.get("--hole-to-hole-other-net-um", 0.0), value)
+                continue
             targets = _condition_targets(cond)
             if kind not in ("clearance", "track_width") or targets is None:
                 notes.append("rule '%s': %s for condition %r is not applied; KiCad's DRC still checks it"
@@ -1152,7 +1194,8 @@ def merge_board_options(args):
     i = 0
     while i < len(args):
         a = args[i]
-        if a in ("--min-clearance-um", "--hole-clearance-um", "--edge-clearance-um", "--hole-to-hole-um") \
+        if a in ("--min-clearance-um", "--hole-clearance-um", "--edge-clearance-um", "--hole-to-hole-um",
+                 "--hole-to-hole-other-net-um") \
                 and i + 1 < len(args):
             v = float(args[i + 1])
             if a in seen:

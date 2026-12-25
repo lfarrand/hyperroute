@@ -573,6 +573,7 @@ TEST_CASE("power-stage buck synthesis: priority 4>3>0, 0 SW vias, 5-via L1 trans
     REQUIRE(l1_cl != nullptr);
     REQUIRE(l1_cl->required_vias == 5);
     REQUIRE(l1_cl->placed_vias == 5);
+    REQUIRE(l1_cl->via_positions_dsn.size() == 5);
     REQUIRE(r1t.nets[static_cast<std::size_t>(vout_idx)].vias.size() >= 5);
 
     // Verify zero router clearance violations and full connectivity across all nets.
@@ -581,6 +582,32 @@ TEST_CASE("power-stage buck synthesis: priority 4>3>0, 0 SW vias, 5-via L1 trans
         if (board.nets[ni].pads.size() >= 2) {
             REQUIRE(power_stage_copper_connected(board, r1t, static_cast<int>(ni)));
         }
+    }
+
+    // Plan item 358: a hole at a gap of 700 um from the first via of the group. The distance is 600 um for one net and
+    // 800 um for two nets.
+    for (const bool same : {true, false}) {
+        INFO("same net " << same);
+        const Vec2 first = l1_cl->via_positions_dsn.front();
+        Board holes = board;
+        PadClearance hole;
+        hole.uuid = "hole";
+        hole.net = same ? vout_idx : sw_idx;
+        hole.holes.push_back(Shape::circle({first.x, first.y + 150 + 700 + 200}, 200));
+        holes.pad_clearances.push_back(hole);
+        RouterOptions opt = ps_opt;
+        opt.power_stage_pours = false;
+        opt.hole_to_hole_um = 600;
+        opt.hole_to_hole_other_net_um = 800;
+        const auto report = synthesize_power_stage_pours(holes, opt, r1t.power_planes.resolved_zone_families);
+        const auto cluster = std::find_if(report.transfer_clusters.begin(), report.transfer_clusters.end(),
+                                          [](const auto& c) { return c.anchor_pad == "L1-2"; });
+        REQUIRE(cluster != report.transfer_clusters.end());
+        REQUIRE_FALSE(cluster->via_positions_dsn.empty());
+        double nearest = 1e9;
+        for (const Vec2& via : cluster->via_positions_dsn) nearest = std::min(nearest, dist_point_shape(via, hole.holes[0]) - 150);
+        REQUIRE(nearest >= (same ? 600 : 800));
+        REQUIRE((nearest < 701) == same);
     }
 
     // Verify native multilayer emission via planned_zone_to_kicad + KiCadZone::on_layer.

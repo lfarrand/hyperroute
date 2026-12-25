@@ -145,6 +145,8 @@ Options:
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
   --hole-clearance-um N  via drill to other-net copper (default 250)
   --hole-to-hole-um N    via drill to drill (default 250)
+  --hole-to-hole-other-net-um N
+                         via drill to drill of different nets, if larger (default: no difference)
   --clearance-margin-um N  safety margin added to clearance rules against pads, keepouts, pours,
                          existing copper, the edge and holes (default 10)
   --routed-margin-um N   margin between routed tracks and vias of different nets, instead of
@@ -2808,7 +2810,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const std::string& a = args[i];
         if (a != "--query-point" && a != "--query-via-sites" && a != "--input" && a != "--grid-um" &&
             a != "--edge-clearance-um" && a != "--min-clearance-um" && a != "--hole-clearance-um" &&
-            a != "--hole-to-hole-um" && a != "--clearance-margin-um" && a != "--class-width-um" &&
+            a != "--hole-to-hole-um" && a != "--hole-to-hole-other-net-um" && a != "--clearance-margin-um" && a != "--class-width-um" &&
             a != "--class-clearance-um" && a != "--net-width-um" && a != "--net-clearance-um")
             query_conflict = true;
         if (a == "--without-dnp") {
@@ -3196,6 +3198,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.hole_to_hole_um = v;
             hole_to_hole_set = true;
+            continue;
+        }
+        if (a == "--hole-to-hole-other-net-um") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            opt.hole_to_hole_other_net_um = v;
             continue;
         }
         if (a == "--clearance-margin-um") {
@@ -6124,8 +6131,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!apply_plan_rules(*parsed_plan)) return kExitUsage;
     }
 
-    const bool native_plan = parsed_plan && needs_native_board(*parsed_plan);
-    if (native_plan && (input.empty() || output.empty() || pcb_in.empty() || pcb_out.empty())) {
+    const bool needs_native = parsed_plan && needs_native_board(*parsed_plan);
+    const bool native_plan = needs_native || (parsed_plan && needs_zone_refill(*parsed_plan) && !pcb_in.empty());
+    if (native_plan && (input.empty() || output.empty() || pcb_in.empty() || (needs_native && pcb_out.empty()))) {
         err << "error: Native plan stages require --input, --output, --pcb-in and --pcb-out.\n";
         return kExitUsage;
     }
@@ -6909,6 +6917,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     return fail("preflight.rules", pcb_in, compiled_dru->errors().front());
                 }
                 opt.dru_engine = compiled_dru.get();
+                // Give the search the values that the check uses.
+                if (const auto holes = compiled_dru->net_hole_distances()) {
+                    opt.hole_to_hole_um = std::max(opt.hole_to_hole_um, holes->same_um);
+                    opt.hole_to_hole_other_net_um = std::max(opt.hole_to_hole_other_net_um, holes->other_um);
+                }
             } catch (const std::exception& e) {
                 err << "error: failed to compile DRU rules for '" << pcb_in << "': " << e.what() << "\n";
                 return fail("preflight.rules", pcb_in, e.what());
@@ -7027,7 +7040,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 const auto project = fs::path(pcb_in).replace_extension(".kicad_pro");
                 native_inputs.emplace(
                     NativePlanInputs{*pcb_in_doc, std::move(rules), audit.teardrops,
-                                     fs::exists(project) ? read_file(project.string()) : std::string{}});
+                                     fs::exists(project) ? read_file(project.string()) : std::string{},
+                                     load_companion_dru_text(pcb_in)});
                 runner_opt.native = &*native_inputs;
             }
             if (opt.threads > 0) runner_opt.threads_override = opt.threads;

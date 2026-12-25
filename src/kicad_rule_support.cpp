@@ -309,6 +309,8 @@ struct ParsedCondition {
     bool has_alternative = false;
     bool negated = false;
     std::vector<std::string> object_types;
+    bool applied_to_hole_pairs = false;  // a hole_to_hole rule that depends only on the two nets
+    bool not_applied_to_holes = false;   // a hole_to_hole rule that compares two nets, but has a different term
 };
 
 // Use the compiler of the rule engine, so that this report and the stages agree.
@@ -322,6 +324,8 @@ ParsedCondition read_condition(const std::string& condition, const KiCadPcb& lay
     constraint.kind = "clearance";
     constraint.min_um = 1.0;
     rule.constraints.push_back(constraint);
+    constraint.kind = "hole_to_hole";
+    rule.constraints.push_back(constraint);
     DruEngineConfig config;
     config.extra_rules.push_back(std::move(rule));
     const auto engine = DruRuleEngine::compile(layers_only, KiCadDesignRules{}, config);
@@ -329,6 +333,11 @@ ParsedCondition read_condition(const std::string& condition, const KiCadPcb& lay
     for (std::size_t at = condition.find('!'); at != std::string::npos; at = condition.find('!', at + 1))
         if (at + 1 >= condition.size() || condition[at + 1] != '=') out.negated = true;
     out.object_types = condition_object_types(condition);
+    out.applied_to_hole_pairs = engine.ok() && engine.net_hole_distances().has_value();
+    out.not_applied_to_holes =
+        engine.ok() && std::any_of(engine.warnings().begin(), engine.warnings().end(), [](const std::string& w) {
+            return w.find("hole_to_hole is not applied in full") != std::string::npos;
+        });
     if (!engine.ok()) {
         std::vector<std::string> messages;
         bool only_functions = true;
@@ -464,7 +473,12 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
             reasons.push_back(reason);
         }
     }
-    if (!cell.limit.empty()) reasons.emplace_back(cell.limit);
+    const bool holes = row->type == "hole_to_hole";
+    if (holes && cond.not_applied_to_holes)
+        reasons.emplace_back("it applies a condition that compares two nets only if the condition has no term for "
+                             "a net, a net class, an area or one type of hole");
+    else if (!cell.limit.empty() && !(holes && cond.applied_to_hole_pairs))
+        reasons.emplace_back(cell.limit);
     if (!cond.error.empty()) reasons.emplace_back("a part of the condition cannot be read");
     out.state = reasons.empty() ? RuleState::Applied : RuleState::AppliedInPart;
     out.reason = join(reasons, "; ");

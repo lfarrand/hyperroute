@@ -278,7 +278,7 @@ bool GridRouter::ov_net_exact_conflict(int net, int l, int x, int y, double widt
                 if (too_near(d, vd_half + qvd_half, need_c)) return true;
                 if (vdrill > 0 && too_near(d, vdrill * 0.5 + qvd_half, opt_.hole_clearance_um)) return true;
                 if (qdrill > 0 && too_near(d, qdrill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
-                if (vdrill > 0 && qdrill > 0 && too_near(d, (vdrill + qdrill) * 0.5, opt_.hole_to_hole_um)) return true;
+                if (vdrill > 0 && qdrill > 0 && too_near(d, (vdrill + qdrill) * 0.5, opt_.hole_gap(false))) return true;
             }
         }
         if (!is_via && (!check_track || ul != l)) return false;
@@ -527,7 +527,7 @@ double GridRouter::exact_via_max_um(const NetPlan& p, double hw, bool is_via, bo
             d = std::max(d, exact_max_qdr_ + vd_half + opt_.hole_clearance_um + extra_margin + eps);
             d = std::max(d, exact_max_qdr_ + vd_half + kZeroGap);
             if (p.via_drill > 0.0) {
-                d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ + opt_.hole_to_hole_um + extra_margin + eps);
+                d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ + opt_.hole_gap(false) + extra_margin + eps);
                 d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ + kZeroGap);
             }
         }
@@ -590,7 +590,7 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
             int net, l, x, y;
             bool fast, pol_pair;
         } vcb{exact_via_buckets_.data(), &p, this, hw, vd_half, vdrill, extra_margin, eps, inv_g, g_,
-              opt_.hole_clearance_um, opt_.hole_to_hole_um, net, l, x, y, max_b.fast,
+              opt_.hole_clearance_um, opt_.hole_gap(false), net, l, x, y, max_b.fast,
               policy_.keep_away_hard_active || policy_.dru_active};
         auto on_via = +[](void* raw, std::size_t bi, uint32_t i, int64_t d2) -> bool {
             const auto& c = *static_cast<const ViaCb*>(raw);
@@ -1173,6 +1173,9 @@ bool GridRouter::vertex_conflict(int net, const Conn& c, std::size_t k, const Ct
             return vertex_exact_conflict(net, l, x, y, net_layer_width(net, l, narrow), is_via, /*check_track=*/true,
                                          0.0, cx);
         }
+        if (is_via && extra_via_hole_check()) {
+            return vertex_exact_conflict(net, -1, x, y, 0.0, /*is_via=*/true, /*check_track=*/false, 0.0, cx);
+        }
         return false;
     }
     // Plan item 40: confirm padded-disk rim hits against exact routed copper geometry so legal
@@ -1451,7 +1454,7 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
     if (!b_.vias.empty()) {
         double best = 1e300;
         for (const auto& v : b_.vias) {
-            const double vp = std::max(v.diameter + c_def_, v.drill > 0 ? v.drill + opt_.hole_to_hole_um : 0.0);
+            const double vp = std::max(v.diameter + c_def_, v.drill > 0 ? v.drill + opt_.hole_gap(false) : 0.0);
             if (vp > 0 && vp < best) best = vp;
         }
         if (best < 1e299) via_pitch_def = best;
@@ -1473,7 +1476,7 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
         in.via_demand = 1.0f;
         if (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size()) {
             const auto& vd = b_.vias[static_cast<std::size_t>(p.via)];
-            const double vp = std::max(vd.diameter + p.c, vd.drill > 0 ? vd.drill + opt_.hole_to_hole_um : 0.0);
+            const double vp = std::max(vd.diameter + p.c, vd.drill > 0 ? vd.drill + opt_.hole_gap(false) : 0.0);
             const double ratio = (vp * vp) / std::max(1.0, via_pitch_def * via_pitch_def);
             in.via_demand = std::clamp(static_cast<float>(ratio), 1.0f, 16.0f);
         }

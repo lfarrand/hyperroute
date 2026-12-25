@@ -2859,21 +2859,28 @@ TEST_CASE("A net comparison gives the KiCad result for an item without a net", "
             const auto near = eng.check_netless_pad_and_hole_clearance(a, b, 100.0, eng.layer_index("F.Cu"), sig);
             CHECK(near.clear == (op == " == "));
 
-            // The hole queries do not know the net of each hole, so the job gives a warning.
-            for (const char* kind : {"hole_to_hole", "hole_clearance"}) {
-                INFO(kind);
-                const auto holes = compile(condition, kind);
-                REQUIRE(holes.ok());
-                REQUIRE(holes.warnings().size() == 1);
-                CHECK_THAT(holes.warnings()[0], ContainsSubstring("rule 'r': " + std::string(kind) + " is not applied in full"));
-                CHECK(holes.query_hole_to_hole(0, Vec2{0, 0}, Vec2{1000, 0}).effective_um < 900.0);
-                CHECK(holes.query_hole_clearance(sig, 0, Vec2{0, 0}).effective_um < 900.0);
+            // hole_to_hole applies two-net comparisons; hole_clearance still warns.
+            {
+                const auto h2h = compile(condition, "hole_to_hole");
+                REQUIRE(h2h.ok());
+                CHECK(h2h.warnings().empty());
+                const bool want_diff = (op == " != ");
+                CHECK((h2h.query_hole_to_hole(0, Vec2{0, 0}, Vec2{1000, 0}, false).effective_um >= 900.0) == want_diff);
+                CHECK((h2h.query_hole_to_hole(0, Vec2{0, 0}, Vec2{1000, 0}, true).effective_um >= 900.0) == !want_diff);
+                CHECK(h2h.query_hole_to_hole(0, Vec2{0, 0}, Vec2{1000, 0}).effective_um < 900.0);
+            }
+            {
+                const auto hclr = compile(condition, "hole_clearance");
+                REQUIRE(hclr.ok());
+                REQUIRE(hclr.warnings().size() == 1);
+                CHECK_THAT(hclr.warnings()[0], ContainsSubstring("rule 'r': hole_clearance is not applied in full"));
+                CHECK(hclr.query_hole_clearance(sig, 0, Vec2{0, 0}).effective_um < 900.0);
             }
         }
     }
-    const auto nested = compile("A.NetClass == 'HV' && !(B.Net == A.Net)", "hole_to_hole");
+    const auto nested = compile("A.NetClass == 'HV' && !(B.Net == A.Net)", "hole_clearance");
     REQUIRE(nested.warnings().size() == 1);
-    CHECK(compile("A.NetClass == 'HV'", "hole_to_hole").warnings().empty());
+    CHECK(compile("A.NetClass == 'HV'", "hole_clearance").warnings().empty());
 }
 
 TEST_CASE("A.Net and B.Net compare nets as A.NetName and B.NetName do", "[dru_rules][item353]") {
@@ -3123,4 +3130,86 @@ TEST_CASE("An obstacle outside its reach needs no rule lookup", "[dru_rules][ite
     };
     CHECK(lookups(10900) == 1);  // in the reach of the copper, but not of the hole
     CHECK(lookups(14000) == 0);
+}
+
+
+TEST_CASE("hole_to_hole rules distinguish same net and different nets", "[dru_rules][item358]") {
+    const KiCadPcb pcb = read_kicad_pcb(make_test_pcb());
+    KiCadDesignRules rules = make_test_rules();
+    rules.board_rules.min_hole_to_hole_um = 254.0;
+
+    auto compile = [&](const std::string& dru_text) {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = dru_text;
+        return DruRuleEngine::compile(pcb, rules, cfg);
+    };
+
+    const auto plain = compile("(version 1)\n");
+    REQUIRE(plain.ok());
+    CHECK_FALSE(plain.net_hole_distances().has_value());
+    CHECK(plain.hole_to_hole_bound_um() == Approx(254.0));
+
+    const auto diff = compile("(version 1)\n"
+                              "(rule \"diff_holes\" (condition \"A.Net != B.Net\")\n"
+                              "  (constraint hole_to_hole (min 0.5mm)))\n");
+    REQUIRE(diff.ok());
+    CHECK(diff.warnings().empty());
+    CHECK(diff.hole_to_hole_bound_um() == Approx(500.0));
+    const auto d_net = diff.net_hole_distances();
+    REQUIRE(d_net.has_value());
+    CHECK(d_net->same_um == Approx(254.0));
+    CHECK(d_net->other_um == Approx(500.0));
+    CHECK(diff.query_hole_to_hole(0, std::nullopt, std::nullopt, true).effective_um == Approx(254.0));
+    CHECK(diff.query_hole_to_hole(0, std::nullopt, std::nullopt, false).effective_um == Approx(500.0));
+    CHECK(diff.query_hole_to_hole(0, std::nullopt, std::nullopt, std::nullopt).effective_um == Approx(254.0));
+
+    // At 650 um center-to-center with 300 um drills, the wall gap is 350 um:
+    // legal for same net (>= 254 um) and illegal for different nets (< 500 um).
+    CHECK(diff.check_hole_to_hole_spacing({0, 0}, 300.0, {650, 0}, 300.0, 0, true).clear);
+    CHECK_FALSE(diff.check_hole_to_hole_spacing({0, 0}, 300.0, {650, 0}, 300.0, 0, false).clear);
+    CHECK(diff.check_hole_to_hole_spacing({0, 0}, 300.0, {800, 0}, 300.0, 0, false).clear);
+
+    // State fingerprint distinguishes a different-net hole rule from no rule and from a wider rule.
+    const auto wider = compile("(version 1)\n"
+                               "(rule \"diff_holes\" (condition \"A.Net != B.Net\")\n"
+                               "  (constraint hole_to_hole (min 0.6mm)))\n");
+    REQUIRE(wider.ok());
+    CHECK(diff.state_fingerprint() != plain.state_fingerprint());
+    CHECK(diff.state_fingerprint() != wider.state_fingerprint());
+
+    // Equivalent negated form !(A.Net == B.Net) matches the same distances.
+    const auto neg = compile("(version 1)\n"
+                             "(rule \"diff_holes\" (condition \"!(A.Net == B.Net)\")\n"
+                             "  (constraint hole_to_hole (min 0.5mm)))\n");
+    REQUIRE(neg.ok());
+    REQUIRE(neg.net_hole_distances().has_value());
+    CHECK(neg.net_hole_distances()->same_um == Approx(254.0));
+    CHECK(neg.net_hole_distances()->other_um == Approx(500.0));
+
+    // The router applies a rule only if the two nets decide the result. Each other rule that compares two nets
+    // gives a warning, and the check does not apply it, because the search does not know it.
+    const std::string nets = "A.Net != B.Net";
+    struct Case { std::string condition; bool applied; };
+    for (const Case& c : {Case{nets + " && A.Type == 'Via'", true},
+                          Case{nets + " && (A.Type == 'Via' || B.Type == 'Pad')", true},
+                          Case{nets + " && A.Type != 'Track'", true},
+                          Case{nets + " && A.Type == 'Via' && B.Type == 'Via'", false},
+                          Case{nets + " && A.Type == B.Type", false},
+                          Case{nets + " && A.Type == 'Pad'", false},
+                          Case{nets + " && A.Type == 'Hole'", false},
+                          Case{nets + " && A.NetClass == 'Default'", false},
+                          Case{nets + " && A.NetName == '*'", false},
+                          Case{nets + " || A.NetName == 'no such net'", false},
+                          Case{nets + " && A.Layer == 'F.Cu'", false}}) {
+        INFO(c.condition);
+        const auto engine = compile("(version 1)\n(rule \"r\" (condition \"" + c.condition +
+                                    "\") (constraint hole_to_hole (min 0.5mm)))\n");
+        REQUIRE(engine.ok());
+        CHECK(engine.net_hole_distances().has_value() == c.applied);
+        CHECK(engine.warnings().size() == (c.applied ? 0u : 1u));
+        const double other = c.applied ? 500.0 : 254.0;
+        CHECK(engine.query_hole_to_hole(0, std::nullopt, std::nullopt, false).effective_um == Approx(other));
+        CHECK(engine.query_hole_to_hole(0, Vec2{0, 0}, Vec2{650, 0}, false).effective_um == Approx(other));
+        CHECK(engine.query_hole_to_hole(0, Vec2{0, 0}, Vec2{650, 0}, true).effective_um == Approx(254.0));
+    }
 }

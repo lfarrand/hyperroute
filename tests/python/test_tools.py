@@ -2119,6 +2119,24 @@ class CustomRules(unittest.TestCase):
         self.assertIn("'except'", notes[0])
         self.assertIn("'same'", notes[1])
 
+    def test_different_net_hole_to_hole_floor(self):
+        args, notes = self.floors("""
+(rule "h2h_other" (condition "A.Net != B.Net") (constraint hole_to_hole (min 0.5mm)))
+(rule "h2h_name" (condition "(B.NetName != A.NetName)") (constraint hole_to_hole (min 0.45mm)))
+(rule "h2h_neg" (condition "!(A.Net == B.Net)") (constraint hole_to_hole (min 0.6mm)))
+(rule "h2h_same" (condition "A.Net == B.Net") (constraint hole_to_hole (min 0.3mm)))
+(rule "h2h_all" (constraint hole_to_hole (min 0.254mm)))
+""")
+        self.assertEqual(args, ["--hole-to-hole-other-net-um", "600.0", "--hole-to-hole-um", "254.0"])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("'h2h_same'", notes[0])
+        merged = kr.merge_board_options([
+            "--hole-to-hole-other-net-um", "500.0",
+            "--hole-to-hole-um", "254.0",
+            "--hole-to-hole-other-net-um", "600.0",
+        ])
+        self.assertEqual(merged, ["--hole-to-hole-other-net-um", "600.0", "--hole-to-hole-um", "254.0"])
+
     def test_translates_what_it_can_and_reports_the_rest(self):
         args, notes = self.floors(self.DRU)
         self.assertEqual(args, [

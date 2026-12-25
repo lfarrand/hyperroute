@@ -448,13 +448,13 @@ struct AcceptedImportIndex {
     }
 
     bool check_via(const Board& board, int net, ViaKind via_kind, LayerSpan span, Vec2 pos, const Shape& circle,
-                   double drill, double clearance, double hole_clr, double hole_to_hole, std::string& reason) const {
+                   double drill, double clearance, double hole_clr, const RouterOptions& opt, std::string& reason) const {
         const double dr = drill > 0.0 ? drill * 0.5 : 0.0;
         const double align_tol = board.via_span_rules.stack_alignment_tol_um;
         double max_stagger = board.via_span_rules.min_stagger_um;
         for (const auto& dp : board.via_span_rules.drill_pairs) max_stagger = std::max(max_stagger, dp.min_stagger_um);
         const double pad = std::max({clearance, max_clearance, dr + hole_clr, max_drill_r + hole_clr,
-                                     dr + max_drill_r + hole_to_hole, circle.r * 2.0, max_stagger, align_tol}) +
+                                     dr + max_drill_r + opt.hole_gap(false), circle.r * 2.0, max_stagger, align_tol}) +
                            1.0;
         const Box q = circle.bbox().inflated(pad);
         const int nl = static_cast<int>(board.layers.size());
@@ -465,6 +465,7 @@ struct AcceptedImportIndex {
         return query_box(q, [&](const Item& o) {
             if (!spans_overlap(span, o.span)) return true;
             if (o.is_via) {
+                const double hole_to_hole = opt.hole_gap(o.net == net);
                 // Match verify.cpp: same-net adjacent micro-vias follow stack/stagger rules.
                 if (o.net == net && via_kind == ViaKind::Micro && o.via_kind == ViaKind::Micro &&
                     spans_adjacent(span, o.span)) {
@@ -1013,7 +1014,7 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         std::string inter_why;
         touched_masks.clear();
         if (!import_index.check_via(board, fv.net, via_kind, via_span, fv.pos, via_circle, ps.drill, via_clr,
-                                    check_opt.hole_clearance_um, check_opt.hole_to_hole_um, inter_why) ||
+                                    check_opt.hole_clearance_um, check_opt, inter_why) ||
             !mask_tracker.check(board, fv.net, -1, via_circle, true, via_span, touched_masks, inter_why)) {
             if (board.vias.size() > vias_before) board.vias.pop_back();
             ++stats.vias_skipped;

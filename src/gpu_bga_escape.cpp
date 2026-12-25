@@ -346,7 +346,7 @@ public:
 
                     if (cand.via && o.via && cand.drill > 0.0 && o.drill > 0.0) {
                         if (norm(cand.shape.a - o.shape.a) <
-                            (cand.drill + o.drill) * 0.5 + opt_m.hole_to_hole_um + kSafetyEps) {
+                            (cand.drill + o.drill) * 0.5 + opt_m.hole_gap(cand.net == o.net) + kSafetyEps) {
                             return true;
                         }
                     }
@@ -1302,7 +1302,7 @@ BgaEscapeResult solve_bga_escapes_cpu_authoritative(const Board& board,
     }
     double max_drill = 0.0;
     for (const auto& vp : board.vias) max_drill = std::max(max_drill, vp.drill);
-    max_reach = std::max({max_reach, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_to_hole_um + max_drill});
+    max_reach = std::max({max_reach, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_gap(false) + max_drill});
 
     CommittedGrid committed(max_pitch);
     // Track committed peers per (bga_idx, bus_group_id, exit_side) for dynamic crossing-inversion scoring.

@@ -6,17 +6,26 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 270.
+- Done: 272.
 
-- Not done: 144.
+- Not done: 142.
 
 - In progress: 26.
 
-- Open: 118.
+- Open: 116.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Items 358 and 365 are `done 2026-12-25`. The router uses separate
+drill spacing for one net and for different nets. The default sessions on all 29 boards
+match the base after normalization of the session name. KiCad 10.0.9 found no new
+DRC violations on any of the 29 boards. A native plan can refill zones
+with KiCad 10.0.9 and try two repairs. A separate KiCad check agrees on zero opens after
+repair and one open with the second layer blocked. A failed refill rollback restores the
+last board that passed and its net selection. The pair stage also retries a refused
+pair if the check removed a different pair. It keeps each accepted pair.
 
 **25 December 2026.** Item 244 is `done 2026-12-25`. A deterministic fixture with ten non-45° segments, three circular arcs, and close-clearance neighbors now runs through Specctra `.ses`, native `.kicad_pcb`, and RS-274X Gerber (`tests/test_free_angle_formats.cpp` and `tests/python/test_free_angle_formats.py`, wired into `ctest` and `.github/workflows/ci.yml`'s `kicad-roundtrip` job).
 [CROSS_FORMAT.md](docs/CROSS_FORMAT.md#free-angle-copper-across-output-formats-plan-item-244) gives the measured error table: native `.kicad_pcb` (`1 nm`) stays within `0.000635 um`, KiCad 10.0.9 Gerber `4.6` keeps `0.000635 um` endpoint error and `0.199735 um` reader arc sagitta, and default `.ses` (`um 10`) stays within `0.063655 um` endpoint error and `0.541494 um` chorded arc error; coarser `.ses` (`um 1`, `mil 10`) and Gerber (`4.2`) exceed `1 um`.
@@ -1809,14 +1818,13 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 350 -->
     - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
 
-35. **Wave 35.** Phase AU, native input and search on large boards.
+35. **Wave 35.** Phase AU, native input and search on large boards. No open items.
     <!-- 353 -->
     <!-- 354 -->
     <!-- 355 -->
     <!-- 356 -->
     <!-- 357 -->
     <!-- 358 -->
-    - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->
     <!-- 360 -->
     <!-- 361 -->
@@ -1826,7 +1834,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 363 -->
     <!-- 364 -->
     <!-- 365 -->
-    - **365** Refill the zones and check them in a routing plan (follows 364).
     <!-- 366 -->
     - **366** Tune the length from the driver to each receiver (follows 312).
     <!-- 367 -->

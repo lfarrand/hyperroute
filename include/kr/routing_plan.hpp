@@ -417,6 +417,10 @@ struct PlanStageOutcome {
     // Optional floor override for tests/external checks that add simulated DRC violations
     // beyond exact verify_routes() findings. Never lowers real measured violations.
     std::optional<int> drc_violations_override;
+    // Optional authoritative open connection count from an external refilled-zone check.
+    std::optional<int> unrouted_override;
+    // External checker versions discovered while running the stage (for example, kicad-cli).
+    std::map<std::string, std::string> checker_versions;
     // With `ok` false: a part of the request passed. The runner keeps that part, and the plan is incomplete.
     bool partial = false;
     std::vector<StagePair> pairs;
@@ -531,6 +535,8 @@ struct RoutingPlanRunnerOptions {
     std::string fab_profile;
     std::map<std::string, std::string> checker_versions;
     std::string budget;
+    // Executable name or path for KiCad zone refill and DRC checks (verify refill_zones=true).
+    std::string kicad_cli_command = "kicad-cli";
 };
 
 class RoutingPlanRunner {
