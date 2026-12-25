@@ -1,0 +1,123 @@
+(pcb array_escape.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "HyperRoute")
+    (host_version "noswig")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 1)
+      )
+    )
+    (boundary
+      (path pcb 0  100000 -100000  140000 -100000  140000 -130000  100000 -130000  100000 -100000)
+    )
+    (via Via[0-1]_800:400_um)
+    (rule
+      (width 250)
+      (clearance 250)
+    )
+  )
+  (placement
+    (component Img_0_U1
+      (place U1 112000 -115000 front 0 (PN BGA_3x3))
+    )
+    (component Img_1_J1
+      (place J1 132000 -115000 front 0 (PN Breakout_1x09))
+    )
+  )
+  (library
+    (image Img_0_U1
+      (pin Pad_1 A1 -800 800)
+      (pin Pad_1 A2 0 800)
+      (pin Pad_1 A3 800 800)
+      (pin Pad_1 B1 -800 0)
+      (pin Pad_1 B2 0 0)
+      (pin Pad_1 B3 800 0)
+      (pin Pad_1 C1 -800 -800)
+      (pin Pad_1 C2 0 -800)
+      (pin Pad_1 C3 800 -800)
+    )
+    (image Img_1_J1
+      (pin Pad_2 1 0 10160)
+      (pin Pad_3 2 0 7620)
+      (pin Pad_3 3 0 5080)
+      (pin Pad_3 4 0 2540)
+      (pin Pad_3 5 0 0)
+      (pin Pad_3 6 0 -2540)
+      (pin Pad_3 7 0 -5080)
+      (pin Pad_3 8 0 -7620)
+      (pin Pad_3 9 0 -10160)
+    )
+    (padstack Pad_1
+      (shape (circle F.Cu 450))
+      (attach off)
+    )
+    (padstack Pad_2
+      (shape (rect F.Cu -800 -800 800 800))
+      (shape (rect B.Cu -800 -800 800 800))
+      (attach off)
+    )
+    (padstack Pad_3
+      (shape (circle F.Cu 1600))
+      (shape (circle B.Cu 1600))
+      (attach off)
+    )
+    (padstack Via[0-1]_800:400_um
+      (shape (circle F.Cu 800))
+      (shape (circle B.Cu 800))
+      (attach off)
+    )
+  )
+  (network
+    (net A1
+      (pins U1-A1 J1-1)
+    )
+    (net A2
+      (pins U1-A2 J1-2)
+    )
+    (net A3
+      (pins U1-A3 J1-3)
+    )
+    (net B1
+      (pins U1-B1 J1-4)
+    )
+    (net B2
+      (pins U1-B2 J1-5)
+    )
+    (net B3
+      (pins U1-B3 J1-6)
+    )
+    (net C1
+      (pins U1-C1 J1-7)
+    )
+    (net C2
+      (pins U1-C2 J1-8)
+    )
+    (net C3
+      (pins U1-C3 J1-9)
+    )
+    (class kicad_default A1 A2 A3 B1 B2 B3 C1 C2 C3
+      (circuit
+        (use_via Via[0-1]_800:400_um)
+      )
+      (rule
+        (width 250)
+        (clearance 250)
+      )
+    )
+  )
+  (wiring
+  )
+)

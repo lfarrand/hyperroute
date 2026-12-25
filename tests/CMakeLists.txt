@@ -400,4 +400,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_tscircuit_bridge COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tscircuit_bridge.py)
   # Plan item 286: offline workflow, trace parser and dependency list checks (no KiCad required).
   add_test(NAME python_offline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_offline.py)
+  # Plan item 287: first-run tutorial with three example projects (hashes, opens, --explain-unrouted, live KiCad DRC).
+  add_test(NAME python_tutorial COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tutorial.py)
+  set_tests_properties(python_tutorial PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

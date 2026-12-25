@@ -1,0 +1,125 @@
+(pcb simple_board.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "HyperRoute")
+    (host_version "noswig")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 1)
+      )
+    )
+    (boundary
+      (path pcb 0  100000 -100000  132000 -100000  132000 -122000  100000 -122000  100000 -100000)
+    )
+    (via Via[0-1]_800:400_um)
+    (rule
+      (width 250)
+      (clearance 200)
+    )
+  )
+  (placement
+    (component Img_0_J1
+      (place J1 105000 -111000 front 0 (PN Conn_01x03))
+    )
+    (component Img_1_R1
+      (place R1 115000 -107000 front 0 (PN 10k))
+    )
+    (component Img_2_R2
+      (place R2 115000 -115000 front 0 (PN 1k))
+    )
+    (component Img_3_C1
+      (place C1 125000 -106000 front 0 (PN 100nF))
+    )
+    (component Img_4_D1
+      (place D1 125000 -115000 front 0 (PN LED))
+    )
+  )
+  (library
+    (image Img_0_J1
+      (pin Pad_1 1 0 2540)
+      (pin Pad_2 2 0 0)
+      (pin Pad_2 3 0 -2540)
+    )
+    (image Img_1_R1
+      (pin Pad_3 1 -1000 0)
+      (pin Pad_3 2 1000 0)
+    )
+    (image Img_2_R2
+      (pin Pad_3 1 -1000 0)
+      (pin Pad_3 2 1000 0)
+    )
+    (image Img_3_C1
+      (pin Pad_3 1 -1000 0)
+      (pin Pad_3 2 1000 0)
+    )
+    (image Img_4_D1
+      (pin Pad_3 1 -1000 0)
+      (pin Pad_3 2 1000 0)
+    )
+    (padstack Pad_1
+      (shape (rect F.Cu -800 -800 800 800))
+      (shape (rect B.Cu -800 -800 800 800))
+      (attach off)
+    )
+    (padstack Pad_2
+      (shape (circle F.Cu 1600))
+      (shape (circle B.Cu 1600))
+      (attach off)
+    )
+    (padstack Pad_3
+      (shape (rect F.Cu -500 -650 500 650))
+      (attach off)
+    )
+    (padstack Via[0-1]_800:400_um
+      (shape (circle F.Cu 800))
+      (shape (circle B.Cu 800))
+      (attach off)
+    )
+  )
+  (network
+    (net VCC
+      (pins J1-1 R1-1 C1-1)
+    )
+    (net GND
+      (pins J1-3 C1-2 D1-2)
+    )
+    (net SIG
+      (pins J1-2 R2-1)
+    )
+    (net LED_DRV
+      (pins R1-2 R2-2 D1-1)
+    )
+    (class kicad_default SIG LED_DRV
+      (circuit
+        (use_via Via[0-1]_800:400_um)
+      )
+      (rule
+        (width 250)
+        (clearance 200)
+      )
+    )
+    (class Power VCC GND
+      (circuit
+        (use_via Via[0-1]_800:400_um)
+      )
+      (rule
+        (width 400)
+        (clearance 200)
+      )
+    )
+  )
+  (wiring
+  )
+)

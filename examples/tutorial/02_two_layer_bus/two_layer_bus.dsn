@@ -1,0 +1,127 @@
+(pcb two_layer_bus.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "HyperRoute")
+    (host_version "noswig")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 1)
+      )
+    )
+    (boundary
+      (path pcb 0  100000 -100000  152000 -100000  152000 -132000  100000 -132000  100000 -100000)
+    )
+    (via Via[0-1]_700:350_um)
+    (rule
+      (width 250)
+      (clearance 200)
+    )
+  )
+  (placement
+    (component Img_0_U1
+      (place U1 108000 -116000 front 0 (PN Bus_Source))
+    )
+    (component Img_1_U2
+      (place U2 144000 -116000 front 0 (PN Bus_Sink))
+    )
+  )
+  (library
+    (image Img_0_U1
+      (pin Pad_1 1 0 9000)
+      (pin Pad_1 2 0 7000)
+      (pin Pad_1 3 0 5000)
+      (pin Pad_1 4 0 3000)
+      (pin Pad_1 5 0 1000)
+      (pin Pad_1 6 0 -1000)
+      (pin Pad_1 7 0 -3000)
+      (pin Pad_1 8 0 -5000)
+      (pin Pad_1 9 0 -7000)
+      (pin Pad_1 10 0 -9000)
+    )
+    (image Img_1_U2
+      (pin Pad_1 1 0 9000)
+      (pin Pad_1 2 0 7000)
+      (pin Pad_1 3 0 5000)
+      (pin Pad_1 4 0 3000)
+      (pin Pad_1 5 0 1000)
+      (pin Pad_1 6 0 -1000)
+      (pin Pad_1 7 0 -3000)
+      (pin Pad_1 8 0 -5000)
+      (pin Pad_1 9 0 -7000)
+      (pin Pad_1 10 0 -9000)
+    )
+    (padstack Pad_1
+      (shape (rect F.Cu -800 -500 800 500))
+      (attach off)
+    )
+    (padstack Via[0-1]_700:350_um
+      (shape (circle F.Cu 700))
+      (shape (circle B.Cu 700))
+      (attach off)
+    )
+  )
+  (network
+    (net D0
+      (pins U1-2 U2-4)
+    )
+    (net D1
+      (pins U1-3 U2-3)
+    )
+    (net D2
+      (pins U1-4 U2-2)
+    )
+    (net D3
+      (pins U1-5 U2-1)
+    )
+    (net D4
+      (pins U1-6 U2-10)
+    )
+    (net D5
+      (pins U1-7 U2-9)
+    )
+    (net D6
+      (pins U1-8 U2-8)
+    )
+    (net D7
+      (pins U1-9 U2-7)
+    )
+    (net CLK
+      (pins U1-1 U2-5)
+    )
+    (net GND
+      (pins U1-10 U2-6)
+    )
+    (class kicad_default CLK GND
+      (circuit
+        (use_via Via[0-1]_700:350_um)
+      )
+      (rule
+        (width 250)
+        (clearance 200)
+      )
+    )
+    (class Bus D0 D1 D2 D3 D4 D5 D6 D7
+      (circuit
+        (use_via Via[0-1]_700:350_um)
+      )
+      (rule
+        (width 200)
+        (clearance 200)
+      )
+    )
+  )
+  (wiring
+  )
+)
