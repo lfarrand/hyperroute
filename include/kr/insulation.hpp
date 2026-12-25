@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "kr/geometry.hpp"
+#include "kr/insulation_construction.hpp"
 
 namespace kr {
 
@@ -30,6 +31,10 @@ struct InsulationRecord {
     std::optional<double> min_clearance_mm;
     std::optional<double> min_creepage_mm;
     std::optional<double> min_slot_width_mm;  // Optional unless a slot or unplated hole affects creepage.
+    std::optional<double> min_inner_clearance_mm;  // Optional. Separate inner-layer spacing requirement.
+    std::optional<double> reduced_clearance_mm;    // Optional. Applies only with a qualified coating construction.
+    std::optional<double> reduced_creepage_mm;     // Optional. Applies only with a qualified coating construction.
+    InsulationConstruction construction;           // Optional per-pair construction record override.
 };
 
 // One field of a record for the checks and the reports, in a fixed order.
@@ -54,6 +59,7 @@ struct InsulationPair {
 struct InsulationSpec {
     std::vector<InsulationDomain> domains;  // In name order.
     std::vector<InsulationPair> pairs;      // In file order. One pair can have more than one record.
+    InsulationConstruction construction;    // Optional board-level default construction record.
 
     bool empty() const { return domains.empty(); }
 };
@@ -64,7 +70,15 @@ InsulationSpec parse_insulation_json(std::string_view text);
 enum class InsulationResult { Pass, Unknown, Fail };
 const char* insulation_result_name(InsulationResult result);
 
-enum class InsulationFindingKind { ClearanceLow, CreepageLow, InputMissing, RecordConflict, NotMeasured };
+enum class InsulationFindingKind {
+    ClearanceLow,
+    CreepageLow,
+    InnerClearanceLow,
+    InputMissing,
+    RecordConflict,
+    NotMeasured,
+    UnqualifiedCoating,
+};
 const char* insulation_finding_kind_name(InsulationFindingKind kind);
 
 // One point along a measured air or surface path (plan item 247).
@@ -74,9 +88,12 @@ struct InsulationPathPoint {
 };
 
 struct InsulationCheck {
-    std::string requirement;            // clearance or creepage
-    std::optional<double> required_mm;  // Empty if a record lacks the value or if records disagree.
-    std::optional<double> measured_mm;  // Measured air or surface distance, when available.
+    std::string requirement;                          // clearance, creepage, inner_clearance or coating_credit
+    std::optional<double> required_mm;                // Applied distance (reduced only when qualified).
+    std::optional<double> base_required_mm;           // Unreduced distance supplied by the user.
+    std::optional<double> measured_mm;                // Measured air, surface or inner distance, when available.
+    bool reduced_applied = false;                     // True only when a qualified coating reduced required_mm.
+    std::optional<std::string> qualifying_document;   // Document that qualifies the reduced distance.
     InsulationResult result = InsulationResult::Unknown;
     std::optional<InsulationFindingKind> finding;
     std::vector<std::string> reasons;
@@ -85,18 +102,26 @@ struct InsulationCheck {
 
 struct InsulationPairResult {
     std::string a, b;
-    std::vector<InsulationRecord> records;          // Every record for the pair, in file order.
-    std::vector<std::string> missing;               // Required fields that a record lacks.
-    std::vector<std::string> conflicts;             // Fields with different values.
-    std::optional<double> air_distance_mm;          // Straight distance on one outer face.
-    std::vector<std::string> air_between;           // The two objects at that distance.
-    std::vector<InsulationPathPoint> air_path;      // The two endpoints of the shortest air path.
-    std::optional<double> surface_distance_mm;      // Shortest path along the outer board surface.
-    std::vector<std::string> surface_between;       // The two objects at that distance.
-    std::vector<InsulationPathPoint> surface_path;  // Waypoints of the shortest surface path.
-    std::vector<std::string> surface_uncovered;     // Reasons when the surface model does not cover the board.
-    std::optional<double> lower_bound_mm;           // No path between the domains is shorter than this.
-    std::vector<std::string> bound_through;         // The other domains, nets and objects on that path.
+    std::vector<InsulationRecord> records;                         // Every record for the pair, in file order.
+    InsulationConstruction construction;                           // Effective construction record when records agree.
+    CoatingCreditDecision coating_credit;                          // Coating reduction decision for this pair.
+    std::vector<std::string> missing;                              // Required fields that a record lacks.
+    std::vector<std::string> conflicts;                            // Fields with different values.
+    std::optional<double> air_distance_mm;                         // Straight distance on one outer face.
+    std::vector<std::string> air_between;                          // The two objects at that distance.
+    std::vector<InsulationPathPoint> air_path;                     // The two endpoints of the shortest air path.
+    std::vector<InsulationLayerDistance> outer_surface_distances;  // Shortest distance per outer face.
+    std::optional<double> surface_distance_mm;                     // Shortest path along the outer board surface.
+    std::vector<std::string> surface_between;                      // The two objects at that distance.
+    std::vector<InsulationPathPoint> surface_path;                 // Waypoints of the shortest surface path.
+    std::vector<std::string> surface_uncovered;                    // Reasons when the surface model does not cover the board.
+    std::optional<double> inner_layer_distance_mm;                 // Straight distance on one inner copper layer.
+    std::string inner_layer_name;                                  // Inner layer of inner_layer_distance_mm.
+    std::vector<std::string> inner_layer_between;                  // The two objects at inner_layer_distance_mm.
+    std::vector<InsulationLayerDistance> inner_layer_distances;    // Shortest distance per inner copper layer.
+    std::optional<double> lower_bound_mm;                          // No path between the domains is shorter than this.
+    std::optional<double> inner_lower_bound_mm;                    // Plan-view lower bound across inner copper.
+    std::vector<std::string> bound_through;                        // The other domains, nets and objects on that path.
     std::vector<InsulationCheck> checks;
     InsulationResult result = InsulationResult::Unknown;  // The worst result of the checks.
 };
@@ -107,11 +132,14 @@ struct InsulationDomainNets {
 };
 
 struct InsulationReport {
+    InsulationConstruction construction;    // Board-level construction record, if supplied.
     std::vector<InsulationDomainNets> domains;
     std::vector<InsulationPairResult> pairs;
 
     bool empty() const { return pairs.empty(); }
     int count(InsulationResult result) const;
+    int count_reduced_applied() const;
+    int count_unqualified_coating() const;
 };
 
 // Check every pair of declared domains. A pair without a record is unknown.

@@ -6619,7 +6619,7 @@ std::string format_insulation_json(const InsulationReport& report) {
         }
         o << "]";
     };
-    o << "{\"domains\":{";
+    o << "{\"construction\":" << format_insulation_construction_json(report.construction) << ",\"domains\":{";
     for (std::size_t i = 0; i < report.domains.size(); ++i) {
         o << (i ? "," : "") << json_escape(report.domains[i].name) << ":";
         list(report.domains[i].nets);
@@ -6640,9 +6640,14 @@ std::string format_insulation_json(const InsulationReport& report) {
             const auto& check = row.checks[k];
             o << (k ? "," : "") << "{\"code\":"
               << (check.finding ? json_escape(insulation_finding_kind_name(*check.finding)) : "null")
-              << ",\"measured_mm\":" << net_bound_number(check.measured_mm) << ",\"reasons\":";
+              << ",\"base_required_mm\":" << net_bound_number(check.base_required_mm)
+              << ",\"measured_mm\":" << net_bound_number(check.measured_mm)
+              << ",\"qualifying_document\":"
+              << (check.qualifying_document ? json_escape(*check.qualifying_document) : "null")
+              << ",\"reasons\":";
             list(check.reasons);
-            o << ",\"required_mm\":" << net_bound_number(check.required_mm)
+            o << ",\"reduced_applied\":" << (check.reduced_applied ? "true" : "false")
+              << ",\"required_mm\":" << net_bound_number(check.required_mm)
               << ",\"requirement\":" << json_escape(check.requirement)
               << ",\"result\":" << json_escape(insulation_result_name(check.result))
               << ",\"witness_path\":";
@@ -6651,17 +6656,34 @@ std::string format_insulation_json(const InsulationReport& report) {
         }
         o << "],\"conflicts\":";
         list(row.conflicts);
-        o << ",\"lower_bound_mm\":" << net_bound_number(row.lower_bound_mm) << ",\"missing\":";
+        o << ",\"construction\":" << format_insulation_construction_json(row.construction)
+          << ",\"inner_layer_between\":";
+        list(row.inner_layer_between);
+        o << ",\"inner_layer_distance_mm\":" << net_bound_number(row.inner_layer_distance_mm)
+          << ",\"inner_layer_distances\":" << format_insulation_layer_distances_json(row.inner_layer_distances)
+          << ",\"inner_layer_name\":" << (row.inner_layer_name.empty() ? "null" : json_escape(row.inner_layer_name))
+          << ",\"inner_lower_bound_mm\":" << net_bound_number(row.inner_lower_bound_mm)
+          << ",\"lower_bound_mm\":" << net_bound_number(row.lower_bound_mm) << ",\"missing\":";
         list(row.missing);
-        o << ",\"records\":[";
+        o << ",\"outer_surface_distances\":" << format_insulation_layer_distances_json(row.outer_surface_distances)
+          << ",\"records\":[";
         for (std::size_t k = 0; k < row.records.size(); ++k) {
+            const auto& rec = row.records[k];
             o << (k ? ",{" : "{");
             bool first = true;
-            for (const auto& field : insulation_fields(row.records[k])) {
+            for (const auto& field : insulation_fields(rec)) {
                 o << (first ? "" : ",") << json_escape(field.name) << ":"
                   << (!field.value ? "null" : field.is_text ? json_escape(*field.value) : *field.value);
                 first = false;
             }
+            if (rec.min_inner_clearance_mm)
+                o << ",\"min_inner_clearance_mm\":" << net_bound_number(rec.min_inner_clearance_mm);
+            if (rec.reduced_clearance_mm)
+                o << ",\"reduced_clearance_mm\":" << net_bound_number(rec.reduced_clearance_mm);
+            if (rec.reduced_creepage_mm)
+                o << ",\"reduced_creepage_mm\":" << net_bound_number(rec.reduced_creepage_mm);
+            if (!rec.construction.empty())
+                o << ",\"construction\":" << format_insulation_construction_json(rec.construction);
             o << "}";
         }
         o << "],\"result\":" << json_escape(insulation_result_name(row.result))

@@ -3,8 +3,10 @@
 #pragma once
 // Internal surface-distance solver for insulation creepage checks (plan item 247).
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "kr/geometry.hpp"
@@ -22,7 +24,14 @@ struct SurfaceCopper {
     double grow = 0.0;
     bool front = false;
     bool back = false;
+    std::vector<std::string> inner_layers;
     std::string label;
+
+    bool on_layer(std::string_view layer) const {
+        if (layer == "F.Cu") return front;
+        if (layer == "B.Cu") return back;
+        return std::find(inner_layers.begin(), inner_layers.end(), layer) != inner_layers.end();
+    }
 };
 
 struct SurfaceGap {

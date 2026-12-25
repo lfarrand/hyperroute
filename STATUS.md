@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 275.
+- Done: 276.
 
-- Not done: 139.
+- Not done: 138.
 
 - In progress: 26.
 
-- Open: 113.
+- Open: 112.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 250 is `done 2026-12-25`. `--insulation-domains` now records the board and pair construction (`outer_surface`, `inner_layer`, `coating_type` and `qualifying_document`), refuses credit for ordinary solder mask or an unqualified coating (`insulation.unqualified-coating`), names the qualifying document beside every reduced distance, and reports inner-layer copper distances separately from outer-surface distances (`insulation.inner-clearance-low`). The presence of `F.Mask` or `B.Mask` layers changes zero distances. Default routing did not change.
 
 **25 December 2026.** Item 259 is `done 2026-12-25`. `src/swap_contract.cpp` now supports `shared_pins`, per-channel `equal`, and per-channel `class` in version 1 channel groups, with distinct refusal codes `swap.channel_split`, `swap.shared_pin_moved`, and `swap.channel_unequal`. `optimize_channel_swaps()`, `apply_verified_swap_to_pcb()`, and `--swap-channels` move complete equal channels together, keep shared pins and unequal channels fixed, and make a lossless round trip through `.kicad_pcb` verified by the input referee. Default routing does not change.
 
@@ -1690,7 +1692,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 249 -->
     - **249** Use the surface distance check when the router accepts a path (follows 247).
     <!-- 250 -->
-    - **250** Record the construction and refuse credit for an unqualified coating (follows 246).
     <!-- 251 -->
     - **251** Include conductive hardware and package bodies in the insulation checks (follows 247).
     <!-- 252 -->
