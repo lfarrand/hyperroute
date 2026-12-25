@@ -3441,6 +3441,59 @@ These results are advisory. The existing via-only check uses its own limit and c
 flag a change between different nets when a capacitor connects them. The advisory does
 not change the routing score, board verdict or exit code.
 
+### Review copper density and layer symmetry
+
+Refill the copper zones in KiCad. Save the board. Then run the audit.
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-board --audit-json audit.json --report-html audit.html
+```
+
+Use the maps as a review aid only. They do not predict board warp.
+The audit adds no copper. Density flags do not change the verdict or the exit code.
+
+For limits, add `--density-profile limits.json` to this command.
+Use values that apply to your process and stackup. The example gives **test values only**.
+No supplier has confirmed these values. The audit does not take limits from `--fab-profile`.
+
+```json
+{
+  "schema_version": 1,
+  "min_fraction": 0.1,
+  "max_fraction": 0.5,
+  "max_pair_delta": 0.2,
+  "max_dielectric_delta_um": 50
+}
+```
+
+Supply at least one limit. Omit limits that you do not know.
+The audit accepts a value equal to a limit. Without a profile, it gives measurements only.
+
+- `min_fraction` and `max_fraction` apply to each cell. Use fractions from 0 to 1.
+- `max_pair_delta` limits the absolute difference between opposite layers and between cells at the same position.
+  For example, 0.2 means 20 percentage points.
+- `max_dielectric_delta_um` limits the absolute difference between opposite dielectric gaps in micrometres.
+  Add the thicknesses of all plies between two adjacent copper layers to get one gap.
+  A centre gap has no opposite gap. If the stackup is missing or incomplete, check `stackup_issue`.
+  The audit can still compare copper layers in board order, from the outside to the centre.
+
+In `copper_density`, the first cell starts at the minimum X and Y of the board outline.
+Each cell is 5 mm square. Read cells from left to right, then from top to bottom.
+`board_mm2` gives the board area in each cell. A cutout removes board area.
+A cell with no board area has a null result. The layer total is the total copper area divided by the total board area.
+The maps show C for a cell outside its limits and P for a difference outside the pair limit.
+
+The audit estimates area with horizontal strips up to 5 µm high. It uses chords for arcs.
+It counts tracks, pads, via lands and saved zone fills once where they overlap.
+Drills remove copper from the affected layers. They do not change the board area.
+Check values near a limit against the fabrication files.
+
+If a copper zone lacks a saved fill on any of its layers, the report gives no density.
+This also applies to an empty zone with no saved fill polygons.
+The audit cannot confirm the date of a saved fill. After routing or a repair, refill the zones and save again.
+Open contours, copper graphics, custom pads, some layer-specific pad and via shapes, and grids above 250000 layer cells
+can also prevent measurement. Read `issue` for the cause.
+
 ### Check limits for a net
 
 Supply a UTF-8 JSON file with `--net-bounds`. Use `--pcb-in` for the native board.

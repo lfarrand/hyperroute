@@ -5563,6 +5563,17 @@ std::vector<OutlineLoop> outline_loops(const std::vector<detail::BoardEdge>& edg
 
 }  // namespace
 
+std::vector<std::vector<Vec2>> detail::density_contours(const KiCadPcb& pcb) {
+    std::vector<Box> skipped;
+    const auto edges = board_edges(pcb, skipped, kArcChordErrorUm);
+    int missing = 0;
+    auto loops = outline_loops(edges, missing);
+    if (!skipped.empty() || missing) return {};
+    std::vector<std::vector<Vec2>> contours;
+    for (auto& loop : loops) contours.push_back(std::move(loop.polygon));
+    return contours;
+}
+
 int PlacementRulesAudit::failed() const {
     return static_cast<int>(std::count_if(findings.begin(), findings.end(), [](const auto& f) {
         return f.kind != PlacementViolationKind::RuleNotEvaluated && f.severity != "warning";
@@ -5829,6 +5840,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         pcb, options.fab_profile ? *options.fab_profile
                                  : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
     report.zone_signature = compute_board_zone_signature(pcb);
+    report.copper_density = audit_copper_density(pcb, options.density_profile, options.density_fills_stale);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (!options.insulation.empty()) report.insulation = audit_insulation(pcb, options.insulation);
     if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
@@ -6383,6 +6395,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"open_pins\": " << format_open_pins_json(report.open_pins) << ",\n";
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
+    o << "  \"copper_density\": " << format_density_json(report.copper_density, json_escape) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
     if (!report.insulation.empty())

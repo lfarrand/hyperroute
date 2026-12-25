@@ -4,6 +4,11 @@
 This page records what was built and why. Where a "Next" list below disagrees with the plan, the
 plan is right: speed and incremental routing now come before the remaining completion work.
 
+## Copper density and layer symmetry (item 269, 25 December 2026)
+
+The [board audit](USER_GUIDE.md#review-copper-density-and-layer-symmetry) shows each copper layer after a zone refill.
+It compares opposite cells, layer totals and dielectric gaps. Use these results for review only.
+
 ## Done: v0.1, correct CPU baseline
 - Clean-room DSN reader and SES writer; KiCad 10 round trip verified.
 - Grid router with negotiated congestion, through vias and exact clearance enforcement.

@@ -1641,6 +1641,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (final_audit_opt.raw_dru_text.empty() && !opt.raw_dru_text.empty()) {
         final_audit_opt.raw_dru_text = opt.raw_dru_text;
     }
+    final_audit_opt.density_fills_stale |= state.modified;
     res.board_audit = audit_board(state.pcb, rules, final_audit_opt);
     if (pcb_has_teardrop_zones(state.pcb)) {
         res.board_audit.si =
@@ -2160,6 +2161,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"placement_rules\": " << format_placement_rules_json(res.board_audit.placement_rules) << ",\n";
     if (!res.board_audit.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
+    o << "  \"copper_density\": " << format_density_json(res.board_audit.copper_density, json_escape) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     if (!res.board_audit.insulation.empty())
@@ -2848,6 +2850,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</ul>\n<p>KiCad can check these rules. The audit JSON has the full list.</p>\n</div>\n";
     }
 
+    o << render_density_html(res.board_audit.copper_density, html_escape);
     if (!res.board_audit.net_bounds.empty()) {
         o << "<h2>Net bounds</h2>\n<div class=\"panel\">\n"
           << "<p>These checks do not change the board verdict.</p>\n";

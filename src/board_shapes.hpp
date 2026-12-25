@@ -81,6 +81,9 @@ std::vector<Vec2> curve_points(const std::array<Vec2, 4>& control, double max_er
 // does not support. Set curve_error_um to get the chords of the curves; with 0 they are in `skipped`.
 std::vector<BoardEdge> board_edges(const KiCadPcb& pcb, std::vector<Box>& skipped, double curve_error_um = 0.0);
 
+// Closed Edge.Cuts contours for the density audit. Empty if any part is missing.
+std::vector<std::vector<Vec2>> density_contours(const KiCadPcb& pcb);
+
 // The board edge for the pair router, the pair tuner and the length matcher.
 struct EdgeSegment {
     Vec2 a, b;

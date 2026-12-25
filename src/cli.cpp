@@ -217,6 +217,7 @@ Options:
   --bom-revision REV     check the BOM revision against the board title block
   --bom-exclude-dnp      omit DNP parts from the two export sets
   --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
+  --density-profile FILE  compare saved copper with JSON density limits (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
@@ -894,6 +895,7 @@ void print_audit_summary(std::ostream& out,
         << ", decoupling=" << ures.decoupling.findings.size();
     const auto& fab = ures.board_audit.fab_profile;
     out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
+    out << ", " << detail::single_line(density_summary(ures.board_audit.copper_density));
     if (!ures.board_audit.net_bounds.empty()) {
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
@@ -2655,6 +2657,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::vector<std::pair<FindingNumber, std::string>> finding_pages;
+    std::string density_path;
     std::string bounds_path;
     std::string insulation_path;
     std::string tool_access_path;
@@ -2817,8 +2820,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
-        if (a == "--net-bounds" || a == "--insulation-domains") {
-            auto& path = a == "--net-bounds" ? bounds_path : insulation_path;
+        if (a == "--net-bounds" || a == "--insulation-domains" || a == "--density-profile") {
+            auto& path = a == "--density-profile" ? density_path :
+                         a == "--net-bounds" ? bounds_path : insulation_path;
             if (!path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
                 args[i + 1].starts_with("--")) {
                 err << "error: specify one path for " << a << "\n";
@@ -4579,6 +4583,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!report.empty()) status.completed.push_back(path);
         return true;
     };
+    DensityProfile density_profile;
+    if (!density_path.empty()) {
+        if (pcb_in.empty() || !input.empty() || repair_hygiene || add_teardrops ||
+            !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --density-profile requires a read-only audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(density_path, "--density-profile",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            density_profile = parse_density_profile(read_file(density_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --density-profile '" << density_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --density-profile '" << density_path << "': " << e.what() << "\n";
+            return fail("input.read", density_path, e.what());
+        }
+    }
     NetBoundsMap net_bounds;
     if (!bounds_path.empty()) {
         if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
@@ -5952,6 +5977,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
+        uopt.board_audit.density_profile = density_profile;
         uopt.board_audit.net_bounds = std::move(net_bounds);
         uopt.board_audit.insulation = std::move(insulation);
         if (parsed_plan) {
@@ -7099,6 +7125,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
+                uopt.board_audit.density_fills_stale = true;
                 uopt.board_audit.net_bounds = std::move(net_bounds);
                 uopt.board_audit.insulation = std::move(insulation);
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;

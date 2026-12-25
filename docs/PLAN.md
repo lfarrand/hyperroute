@@ -1939,7 +1939,7 @@ item's work can be done on a cloud machine.
 | 266 | Check equal track entry at the two pads of a small passive part | CI, VM | board_audit, router_cleanup, tests |  | open |
 | 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | done 2026-12-22 |
 | 268 | Reserve panel edges and fiducials before placement and routing | CI | panel, placer, board_audit, tests |  | done 2026-12-25 |
-| 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | open |
+| 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | done 2026-12-25 |
 | 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | done 2026-12-22 |
 | 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | open |
 | 272 | Check the board outline in the exported files | CI | gerber_reader, tools/fab_output_check.py, tests |  | open |
@@ -2404,7 +2404,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 267 -->
     <!-- 268 -->
     <!-- 269 -->
-    - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
@@ -2836,7 +2835,6 @@ flowchart LR
     %% 267
     %% 268
     %% 269
-    i269["269 Report copper density and layer symmetry"]
     %% 271
     i271["271 Report the features that put a board in a higher price class"]
     %% 272
@@ -15087,7 +15085,18 @@ synthetic examples were byte-identical to those at `8df7a18c`. This check did no
 
 ### 269. Report copper density and layer symmetry
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**25 December 2026.** The [density audit](USER_GUIDE.md#review-copper-density-and-layer-symmetry) uses 5 mm cells.
+It reads saved fills after a KiCad refill. It compares opposite cells, layer totals and dielectric gaps.
+`--density-profile` supplies user limits. There are no default limits or claims about a supplier.
+The maps are a review aid. They give no warp value.
+
+**Checks.** With 12.5 mm² of copper on a 35 mm² board, the fractions in the two cells were 0.5 and 0.
+The total was 12.5/35. Overlaps did not change it. With copper on one side only and a 4 mm² cutout,
+the fractions were 1 and 0 on the two layers. The test for dielectric gaps compared two 100 µm plies with one 300 µm ply.
+After a KiCad 10.0.9 refill on two synthetic boards, each filled layer had 95.984522 mm² of copper on 200 mm² of board.
+The audit gave 0.479922611, in agreement with the area from the saved vertices.
 
 **Why.** Item 142 lists copper density for each layer as a probable gap. The report agrees and warns against a claim about board warp.
 
