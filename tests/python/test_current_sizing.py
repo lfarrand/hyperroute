@@ -201,6 +201,48 @@ class TestIpc2152Calibration(unittest.TestCase):
         self.assertFalse(cal.preview_trace_width(1.0, 35.0, ambient_c=-50.0)["resolved"])
         self.assertFalse(cal.preview_trace_width(0.05, 35.0)["resolved"])
 
+    def test_via_coupon_calibration_audit_item254(self):
+        lim_10c = cal.via_barrel_ampacity_a(254.0, 30.0, 10.0, 1587.5)
+        self.assertAlmostEqual(lim_10c, 1.07, delta=0.03)
+        lim_long = cal.via_barrel_ampacity_a(254.0, 30.0, 10.0, 3200.0)
+        self.assertAlmostEqual(lim_long, lim_10c * math.sqrt(1600.0 / 3200.0), places=9)
+
+        for bad in ((0.0, 30.0, 10.0, 1600.0), (254.0, 0.0, 10.0, 1600.0), (254.0, 30.0, 0.0, 1600.0), (254.0, 30.0, 10.0, 0.0)):
+            with self.assertRaises(ValueError):
+                cal.via_barrel_ampacity_a(*bad)
+
+        rep = cal.run_via_coupon_audit()
+        self.assertFalse(rep["validated"])
+        self.assertEqual(rep["current_range_a"], [4.75, 8.55])
+        self.assertEqual(len(rep["rows"]), 4)
+        self.assertEqual([r["hotter_location"] for r in rep["rows"]], ["trace", "trace", "via", "via"])
+        for r in rep["rows"]:
+            self.assertGreater(r["measured_over_item306_ratio"], 2.0)
+
+        for flags, needle in (
+            (["--via-coupons"], "Brooks & Adam via-coupon comparison"),
+            (["--via-coupons", "--markdown"], "# Item 254 Via Heating Coupon Comparison"),
+        ):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cal.main(flags)
+            self.assertEqual(rc, 0)
+            self.assertIn(needle, buf.getvalue())
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cal.main(["--via-coupons", "--json", "--via-plating-um", "25"])
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue())
+        self.assertFalse(parsed["validated"])
+        self.assertEqual(parsed["via_plating_um"], 25.0)
+
+        err_buf = io.StringIO()
+        with redirect_stderr(err_buf):
+            rc = cal.main(["--via-coupons", "--via-plating-um", "-1"])
+        self.assertEqual(rc, 2)
+        self.assertIn("INVALID", err_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

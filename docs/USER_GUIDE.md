@@ -2586,7 +2586,13 @@ Finding `dc.via_barrel_current` gives the net, position, current and limit of ea
 The status `unassessed` means that the solver has no barrel for the via, or that an input is outside the range of the chart.
 The net does not pass if a via is above its limit or unassessed. The exit code does not change.
 The limit includes only the plating. It does not include copper fill. The list does not include plated component holes.
-The limit has no check against measured vias. Do not use it as the only evidence for a power path.
+Via heating and neck-down heating are not validated.
+The [Brooks and Adam coupon comparison](../bench/sweeps/2026-12-25_item254-via-heating-coupons/README.md) covers currents from 4.75 A to 8.55 A across four points on one 2-layer FR-4 test board.
+Those articles omit the measured via barrel wall thickness, the via pad diameter, the end-pad geometry, the trace coordinates, and the surface emissivity.
+No published measured neck-down coupon with full geometry was found.
+On those four coupons, the `dc.via_barrel_current` limit is 2.4 to 5.9 times below the measured currents and ignores cooling into the connected trace.
+With 30 um nominal via plating and a trace-aligned grid, the coupled thermal and DC solver gives the measured hot-spot order on all four coupons, but its narrow-trace rises are 18% to 25% above the measurements, and 25 um plating reverses the order on the 27 mil coupons.
+Do not use `dc.via_barrel_current` or the coupled solver as the only evidence for a power path, and do not extrapolate the 4.75 A to 8.55 A coupon comparison to higher currents or other stackups.
 
 ### Power-rail V_min sign-off and sense-branch separation
 

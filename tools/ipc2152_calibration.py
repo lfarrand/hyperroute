@@ -496,12 +496,174 @@ def format_markdown_report(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Plan Item 254: Brooks & Adam (2016/2019) published via-heating coupon measurements.
+# Factual experimental measurements cited from copyrighted primary articles (no text/figures copied).
+DEFAULT_VIA_SPAN_UM = 1600.0
+BROOKS_ADAM_COUPONS_AMBIENT_C = 25.0
+BROOKS_ADAM_COUPONS_VIA_DRILL_UM = 254.0
+BROOKS_ADAM_COUPONS_VIA_PLATING_UM = 30.0
+BROOKS_ADAM_COUPONS_VIA_SPAN_UM = 1587.5  # 1524 um FR-4 + 0.5 * (53.34 + 73.66) um Cu
+BROOKS_ADAM_COUPONS_CURRENT_RANGE_A = (4.75, 8.55)
+
+BROOKS_ADAM_VIA_COUPONS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "brooks_adam_27mil_4p75a",
+        "trace_width_mil": 27.0,
+        "current_a": 4.75,
+        "measured_trace_c": 66.0,
+        "measured_via_c": 64.5,
+        "hotter_location": "trace",
+    },
+    {
+        "id": "brooks_adam_27mil_6p65a",
+        "trace_width_mil": 27.0,
+        "current_a": 6.65,
+        "measured_trace_c": 114.0,
+        "measured_via_c": 109.0,
+        "hotter_location": "trace",
+    },
+    {
+        "id": "brooks_adam_200mil_4p75a",
+        "trace_width_mil": 200.0,
+        "current_a": 4.75,
+        "measured_trace_c": 30.5,
+        "measured_via_c": 31.5,
+        "hotter_location": "via",
+    },
+    {
+        "id": "brooks_adam_200mil_8p55a",
+        "trace_width_mil": 200.0,
+        "current_a": 8.55,
+        "measured_trace_c": 40.5,
+        "measured_via_c": 44.5,
+        "hotter_location": "via",
+    },
+)
+
+
+def via_barrel_ampacity_a(
+    drill_um: float,
+    plating_um: float = 25.0,
+    delta_t_c: float = DEFAULT_DELTA_T_C,
+    span_um: float = DEFAULT_VIA_SPAN_UM,
+) -> float:
+    """Item 306 standalone IPC-2152 via-barrel ampacity limit (A).
+
+    Matches include/kr/current_sizing.hpp:
+      I_limit = 0.0470 * 0.85 * dT^0.44 * (pi * d * t in mil^2)^0.63 * min(1, sqrt(1600 / span_um)).
+    """
+    if not math.isfinite(drill_um) or drill_um <= 0.0:
+        raise ValueError("drill_um must be finite and positive")
+    if not math.isfinite(plating_um) or plating_um <= 0.0:
+        raise ValueError("plating_um must be finite and positive")
+    if not math.isfinite(delta_t_c) or delta_t_c <= 0.0:
+        raise ValueError("delta_t_c must be finite and positive")
+    if not math.isfinite(span_um) or span_um <= 0.0:
+        raise ValueError("span_um must be finite and positive")
+    area_mil2 = (math.pi * drill_um * plating_um) / (UM_PER_MIL * UM_PER_MIL)
+    span_factor = min(1.0, math.sqrt(DEFAULT_VIA_SPAN_UM / span_um))
+    return (
+        IPC2152_UNIVERSAL_K
+        * IPC2152_INNER_COOLING
+        * (delta_t_c ** IPC2152_UNIVERSAL_DT_EXP)
+        * (area_mil2 ** IPC2152_UNIVERSAL_AREA_EXP)
+        * span_factor
+    )
+
+
+def run_via_coupon_audit(
+    plating_um: float = BROOKS_ADAM_COUPONS_VIA_PLATING_UM,
+) -> dict[str, Any]:
+    """Compare Item 306 standalone via-barrel limits against Brooks & Adam (2016/2019) coupons."""
+    rows: list[dict[str, Any]] = []
+    for c in BROOKS_ADAM_VIA_COUPONS:
+        meas_trace_dt = c["measured_trace_c"] - BROOKS_ADAM_COUPONS_AMBIENT_C
+        meas_via_dt = c["measured_via_c"] - BROOKS_ADAM_COUPONS_AMBIENT_C
+        lim_10c = via_barrel_ampacity_a(
+            BROOKS_ADAM_COUPONS_VIA_DRILL_UM, plating_um, 10.0, BROOKS_ADAM_COUPONS_VIA_SPAN_UM
+        )
+        lim_meas_dt = via_barrel_ampacity_a(
+            BROOKS_ADAM_COUPONS_VIA_DRILL_UM, plating_um, meas_via_dt, BROOKS_ADAM_COUPONS_VIA_SPAN_UM
+        )
+        rows.append(
+            {
+                "id": c["id"],
+                "trace_width_mil": c["trace_width_mil"],
+                "current_a": c["current_a"],
+                "measured_trace_c": c["measured_trace_c"],
+                "measured_via_c": c["measured_via_c"],
+                "measured_trace_rise_c": meas_trace_dt,
+                "measured_via_rise_c": meas_via_dt,
+                "hotter_location": c["hotter_location"],
+                "item306_limit_10c_a": lim_10c,
+                "item306_limit_at_measured_rise_a": lim_meas_dt,
+                "measured_over_item306_ratio": c["current_a"] / lim_meas_dt,
+            }
+        )
+    return {
+        "schema_version": "1",
+        "validated": False,
+        "current_range_a": list(BROOKS_ADAM_COUPONS_CURRENT_RANGE_A),
+        "ambient_c": BROOKS_ADAM_COUPONS_AMBIENT_C,
+        "via_drill_um": BROOKS_ADAM_COUPONS_VIA_DRILL_UM,
+        "via_plating_um": plating_um,
+        "via_span_um": BROOKS_ADAM_COUPONS_VIA_SPAN_UM,
+        "missing_published_geometry": [
+            "microsectioned via barrel wall plating thickness",
+            "via pad (annular ring) diameter",
+            "end-pad geometry and trace Y coordinates",
+            "measured surface emissivity",
+            "measured neck-down coupon dataset",
+        ],
+        "sources": [
+            "D. G. Brooks, Empirical Confirmation of Via Temperatures, PCD&F, 29 January 2016",
+            "J. Adam and D. Brooks, TRM Case Study No. 2, ADAM Research / UltraCAD, February 2016",
+            "D. Brooks and J. Adam, Vias Are Cooler Than We Think, Signal Integrity Journal, 26 November 2019",
+        ],
+        "rows": rows,
+    }
+
+
+def format_via_coupon_markdown(report: dict[str, Any]) -> str:
+    """Format the Item 254 Brooks & Adam via-coupon comparison as Markdown."""
+    lo_a, hi_a = report["current_range_a"]
+    lines = [
+        "# Item 254 Via Heating Coupon Comparison (Brooks & Adam 2016/2019)",
+        "",
+        f"- **Validation status:** Not validated (missing published geometry: {', '.join(report['missing_published_geometry'])})",
+        f"- **Current range covered:** {lo_a:.2f} A to {hi_a:.2f} A ({len(report['rows'])} operating points, ambient {report['ambient_c']:.1f} C)",
+        f"- **Assumed via barrel:** drill {report['via_drill_um']:.1f} um, plating {report['via_plating_um']:.1f} um, span {report['via_span_um']:.1f} um",
+        "",
+        "| Coupon | Trace (mil) | I (A) | Meas trace (C) | Meas via (C) | Hot spot | Item 306 @ 10 C (A) | Item 306 @ meas dT (A) | I / Item 306 |",
+        "|---|---:|---:|---:|---:|---|---:|---:|---:|",
+    ]
+    for r in report["rows"]:
+        lines.append(
+            f"| {r['id']} | {r['trace_width_mil']:.0f} | {r['current_a']:.2f} | "
+            f"{r['measured_trace_c']:.1f} | {r['measured_via_c']:.1f} | {r['hotter_location']} | "
+            f"{r['item306_limit_10c_a']:.2f} | {r['item306_limit_at_measured_rise_a']:.2f} | "
+            f"{r['measured_over_item306_ratio']:.2f}x |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="IPC-2152 steady-state ampacity calibration audit and pre-route width preview."
     )
     parser.add_argument("--json", action="store_true", help="Emit structured JSON output")
     parser.add_argument("--markdown", action="store_true", help="Emit Markdown audit summary")
+    parser.add_argument(
+        "--via-coupons",
+        action="store_true",
+        help="Compare Item 306 standalone via-barrel limits against Brooks & Adam (2016/2019) coupons",
+    )
+    parser.add_argument(
+        "--via-plating-um",
+        type=float,
+        default=BROOKS_ADAM_COUPONS_VIA_PLATING_UM,
+        help="Via barrel plating thickness in um (--via-coupons)",
+    )
     parser.add_argument("--preview", action="store_true", help="Run single-trace pre-route width preview")
     parser.add_argument("--current", type=float, default=1.0, help="Continuous current in A (--preview)")
     parser.add_argument("--copper-oz", type=float, default=None, help="Copper weight in oz/ft^2 (--preview)")
@@ -519,6 +681,30 @@ def main(argv: list[str] | None = None) -> int:
         help="Sizing model for --preview",
     )
     args = parser.parse_args(argv)
+
+    if args.via_coupons:
+        try:
+            via_report = run_via_coupon_audit(plating_um=args.via_plating_um)
+        except ValueError as exc:
+            print(f"INVALID: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(via_report, indent=2, sort_keys=True))
+        elif args.markdown:
+            print(format_via_coupon_markdown(via_report), end="")
+        else:
+            lo_a, hi_a = via_report["current_range_a"]
+            print(
+                f"Brooks & Adam via-coupon comparison ({lo_a:.2f}..{hi_a:.2f} A, "
+                f"plating={via_report['via_plating_um']:.1f} um, validated={via_report['validated']}):"
+            )
+            for r in via_report["rows"]:
+                print(
+                    f"  {r['id']}: meas trace={r['measured_trace_c']:.1f} C, via={r['measured_via_c']:.1f} C "
+                    f"({r['hotter_location']} hotter), Item 306 @ meas dT={r['item306_limit_at_measured_rise_a']:.2f} A "
+                    f"({r['measured_over_item306_ratio']:.2f}x conservative)"
+                )
+        return 0
 
     if args.preview:
         if args.thickness_um is not None:
