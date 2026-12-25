@@ -532,6 +532,10 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--via-stub-net-um NET=N` | none | Set the maximum via stub length in µm for one net. Repeat for other nets. |
 | `--via-stub-class-um CLASS=N` | none | Set the maximum via stub length in µm for a net class. The smallest applicable limit controls the check. |
 | `--backdrill-tolerance-um N` | unknown | Set the depth tolerance in µm in both directions. The audit compares the longest possible stub with the limit. |
+| `--passive-ratings` | off | Check capacitor voltage ratios, resistor power ratios and inductor current ratios against cached qualified ratings and stated class margins. Starts the read-only board audit. Use `--part-data CACHE` to supply cached ratings and `--plan FILE` for rail voltages and margins. |
+| `--passive-cap-margin N` | `2.0` | Set the rated-to-working voltage margin factor (`1 <= N <= 1000`) for capacitors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
+| `--passive-res-margin N` | `2.0` | Set the rated-to-operating power margin factor (`1 <= N <= 1000`) for resistors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
+| `--passive-ind-margin N` | `2.0` | Set the rated-to-operating current margin factor (`1 <= N <= 1000`) for inductors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
 | `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
 | `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. This is an assumed limit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
@@ -662,7 +666,7 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--swap-permutation FILE` | | Check the moves in this JSON file against `--swap-contract`. The JSON on stdout or in `--report` gives the moves, the inverse and the net changes, or each refusal. |
 | `--preflight` | | Check a native board and its rules. Write all faults to stdout or `--report` as JSON. |
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
-| `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
+| `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. With `--input`, write matches and missing keys to stdout or `--report`. With `--pcb-in` and `--audit-board` or `--passive-ratings`, supply the cached ratings to the board audit. |
 | `--board-facts [--] FILE` | | Print a stable summary of a KiCad board for Git. Use this option alone. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
 | `--inspect-channel SPEC` | | Check a differential channel on the board from `--input` (item 189). With `--plan FILE`, give a channel name or `all`. Without a plan, give the path to a channel JSON file. The command sends JSON to standard output or `--report FILE`. It does not change the board. |

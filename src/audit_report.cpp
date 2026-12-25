@@ -1786,6 +1786,14 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         res.verdict.reasons.push_back("protection_failures=" + std::to_string(n));
     if (const auto n = count_protection_results(res.board_audit.protection_checks, ProtectionStatus::Unassessed))
         res.verdict.reasons.push_back("protection_unassessed=" + std::to_string(n));
+    if (res.board_audit.passive_ratings) {
+        const auto& pr = *res.board_audit.passive_ratings;
+        const int failed = pr.rating_exceeded_count + pr.margin_failed_count;
+        if (failed > 0)
+            res.verdict.reasons.push_back("passive_rating_findings=" + std::to_string(failed));
+        if (pr.unknown_count > 0)
+            res.verdict.reasons.push_back("passive_rating_unknown=" + std::to_string(pr.unknown_count));
+    }
     if (res.board_audit.rule_coverage && res.board_audit.rule_coverage->has_findings()) {
         res.verdict.reasons.push_back("rule_coverage_findings=" +
                                       std::to_string(res.board_audit.rule_coverage->diagnostics.size()));
@@ -2170,6 +2178,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"insulation\": " << format_insulation_json(res.board_audit.insulation) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
+    if (res.board_audit.passive_ratings)
+        o << "  \"passive_ratings\": " << format_passive_ratings_json(*res.board_audit.passive_ratings) << ",\n";
     if (!res.board_audit.vmin_signoff.empty()) {
         o << "  \"via_currents\": [";
         for (std::size_t i = 0; i < res.board_audit.vmin_signoff.size(); ++i) {
@@ -2939,6 +2949,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             for (const auto& vias : vc.via_currents) o << render_via_current_html(vias) << "\n";
         }
         o << "</div>\n";
+    }
+    if (res.board_audit.passive_ratings) {
+        o << render_passive_ratings_html(*res.board_audit.passive_ratings);
     }
     if (!res.board_audit.sense_tap_audit.empty()) {
         o << "<h2>Kelvin Sense-Tap &amp; Decoupling-Loop Audit</h2>\n<div class=\"panel\">\n"

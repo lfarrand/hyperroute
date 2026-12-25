@@ -2012,7 +2012,7 @@ item's work can be done on a cloud machine.
 | 339 | Add a cost for long parallel runs to the search | CI, PC | router_search, router_negotiate, routing_plan, tests | 338 | open |
 | 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | done 2026-12-25 |
 | 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | open |
-| 342 | Check the voltage and power rating of each passive part with a stated margin | CI | part_data, pin_voltage_limits, assembly_variant, audit_report, tests | 43, 204 | open |
+| 342 | Check the voltage and power rating of each passive part with a stated margin | CI | part_data, pin_voltage_limits, assembly_variant, audit_report, tests | 43, 204 | done 2026-12-25 |
 | 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
 | 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | open |
 | 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
@@ -2494,7 +2494,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 341 -->
     - **341** Report fast signals near a plane edge and signals that cross a foreign region.
     <!-- 342 -->
-    - **342** Check the voltage and power rating of each passive part with a stated margin (follows 204).
     <!-- 344 -->
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
@@ -2993,7 +2992,6 @@ flowchart LR
     %% 341
     i341["341 Report fast signals near a plane edge and signals that cross a foreign region"]
     %% 342
-    i342["342 Check the voltage and power rating of each passive part with a stated margin"]
     %% 344
     i344["344 Check where separate ground nets join"]
     %% 351
@@ -3271,7 +3269,6 @@ flowchart LR
   %% 343 follows 205
   %% 343 follows 328
   %% 343 follows 342
-  i342 --> i343
   %% 344 follows 203
   %% 345 follows 264
   i264 --> i345
@@ -16660,7 +16657,13 @@ The second is the area of the return current: on a common ground plane, a digita
 
 ### 342. Check the voltage and power rating of each passive part with a stated margin
 
-**Status:** open
+**Status:** done 2026-12-25
+
+Implemented in `include/kr/passive_ratings.hpp`, `src/passive_ratings.cpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/finding_groups.cpp`, `src/finding_order.cpp` and `src/cli.cpp`, with unit tests in `tests/test_passive_ratings.cpp`, `tests/test_part_data.cpp` and `tests/python/test_part_data_fetch.py`.
+`PartThermalElectricalRecord` now stores `rated_voltage_v` (maximum bound, `TypicalOnly` rejected) and `dc_bias_capacitance` (voltage-capacitance curve with source and qualification; linear interpolation only, no extrapolation).
+`audit_passive_ratings()` checks capacitor voltage ratios, resistor power ratios and inductor current ratios against configurable per-class margins (`--passive-cap-margin`, `--passive-res-margin`, `--passive-ind-margin` or `passive_margins` in `--plan`, with the default factor of 2.0 stated as an assumption with no published source).
+Rail voltages come from `rail_voltages` in `--plan` or from `current_infer`; any voltage from a net name sets `inferred_from_net_name` and adds an explicit note. Unfitted (`dnp` or `--assembly-variant`) parts report `not_fitted`. Missing or unqualified ratings, or unknown rail voltages or currents, give `unknown` (`passive_rating.unknown`) and report `unknown_count`.
+Verified on `usb_c` and on two KiCad 10.0.9 demo boards (`StickHub` and `pic_programmer`) with cached part data ([record](../bench/sweeps/2026-12-25_item342-passive-ratings/README.md)). Default routing does not change.
 
 **Why.** Item 204 compares the pin voltage of an IC with its limits. Nothing compares a capacitor, a resistor or an inductor with the circuit.
 `PartThermalElectricalRecord` in `include/kr/part_data.hpp` has no field for the voltage rating of a capacitor.

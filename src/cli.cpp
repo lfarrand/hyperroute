@@ -241,6 +241,14 @@ Options:
   --via-stub-net-um NET=N    maximum via stub for this net in um (repeatable)
   --via-stub-class-um CLASS=N maximum via stub for this net class in um (repeatable)
   --backdrill-tolerance-um N  symmetric depth tolerance for back drills in um
+  --passive-ratings      check passive part voltage, power and current ratings against stated margins
+                         (implies --audit-board; use --part-data CACHE for qualified ratings)
+  --passive-cap-margin N rated-to-working voltage margin factor for capacitors (assumed 2.0, >= 1.0;
+                         implies --passive-ratings)
+  --passive-res-margin N rated-to-operating power margin factor for resistors (assumed 2.0, >= 1.0;
+                         implies --passive-ratings)
+  --passive-ind-margin N rated-to-operating current margin factor for inductors (assumed 2.0, >= 1.0;
+                         implies --passive-ratings)
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
@@ -935,6 +943,13 @@ void print_audit_summary(std::ostream& out,
             << ", commutation_slot_crossings=" << ures.board_audit.commutation_loops.loops_with_slot_crossings;
         if (const int n = ures.board_audit.commutation_loops.input_capacitor_findings; n > 0)
             out << ", converter_input_capacitor_findings=" << n;
+    }
+    if (ures.board_audit.passive_ratings) {
+        const auto& pr = *ures.board_audit.passive_ratings;
+        out << ", passive_ratings_pass=" << pr.passed_count
+            << ", passive_ratings_fail=" << pr.margin_failed_count
+            << ", passive_ratings_exceeded=" << pr.rating_exceeded_count
+            << ", passive_ratings_unknown=" << pr.unknown_count;
     }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
@@ -2717,6 +2732,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
     std::optional<double> converter_input_cap_mm;
+    bool passive_ratings_flag = false;
+    std::optional<double> passive_cap_margin;
+    std::optional<double> passive_res_margin;
+    std::optional<double> passive_ind_margin;
+    std::string audit_part_data_path;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -3390,6 +3410,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--converter-input-cap-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             converter_input_cap_mm = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--passive-ratings") {
+            passive_ratings_flag = true;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--passive-cap-margin" || a == "--passive-res-margin" || a == "--passive-ind-margin") {
+            if (!need(v, 1.0, 1000.0)) return kExitUsage;
+            if (a == "--passive-cap-margin") passive_cap_margin = v;
+            else if (a == "--passive-res-margin") passive_res_margin = v;
+            else passive_ind_margin = v;
+            passive_ratings_flag = true;
             audit_board_flag = true;
             continue;
         }
@@ -4399,6 +4433,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                                       place_set || place_only)) {
         err << "error: --tool-access requires a read-only assembly audit\n";
         return kExitUsage;
+    }
+    const bool audit_uses_part_data =
+        !native.cache.empty() && native.pair.empty() && !native.infer && !native.preflight &&
+        native.groups.empty() && !native.checks_swap() && dc_cases_file.empty() && !pcb_in.empty() &&
+        (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty() || passive_ratings_flag ||
+         assembly_list || !plan_file.empty());
+    if (audit_uses_part_data) {
+        audit_part_data_path = std::move(native.cache);
+        native.cache.clear();
+        list_file_inputs.emplace_back(audit_part_data_path);
+        passive_ratings_flag = true;
+        audit_board_flag = true;
     }
     if (assembly_list && (pcb_in.empty() || !input.empty() || !inspect_diff_pair_name.empty() ||
                           !match_lengths_file.empty() || !inspect_gerber_path.empty() || autoroute ||
@@ -6022,6 +6068,57 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
         uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
 
+        std::optional<PartDataCache> audit_part_cache;
+        if (!audit_part_data_path.empty()) {
+            PartDataCache loaded;
+            std::string cache_err;
+            if (!loaded.load_from_file(audit_part_data_path, &cache_err)) {
+                err << "error: --part-data '" << audit_part_data_path << "': " << cache_err << "\n";
+                return fail("input.invalid", audit_part_data_path, cache_err);
+            }
+            audit_part_cache = std::move(loaded);
+            uopt.board_audit.vmin_part_cache = &(*audit_part_cache);
+        }
+        const bool run_passive_audit =
+            passive_ratings_flag || audit_part_cache.has_value() ||
+            (parsed_plan && (!parsed_plan->rail_voltages.empty() || parsed_plan->passive_margins.has_value()));
+        if (run_passive_audit) {
+            PassiveRatingOptions pr_opt;
+            if (audit_part_cache) pr_opt.part_cache = &(*audit_part_cache);
+            if (parsed_plan) {
+                pr_opt.rail_voltages = parsed_plan->rail_voltages;
+                if (parsed_plan->passive_margins) {
+                    const auto& pm = *parsed_plan->passive_margins;
+                    if (pm.capacitor_voltage_margin) {
+                        pr_opt.margins.capacitor_voltage_margin = *pm.capacitor_voltage_margin;
+                        pr_opt.margins.capacitor_margin_is_default = false;
+                    }
+                    if (pm.resistor_power_margin) {
+                        pr_opt.margins.resistor_power_margin = *pm.resistor_power_margin;
+                        pr_opt.margins.resistor_margin_is_default = false;
+                    }
+                    if (pm.inductor_current_margin) {
+                        pr_opt.margins.inductor_current_margin = *pm.inductor_current_margin;
+                        pr_opt.margins.inductor_margin_is_default = false;
+                    }
+                }
+            }
+            if (passive_cap_margin) {
+                pr_opt.margins.capacitor_voltage_margin = *passive_cap_margin;
+                pr_opt.margins.capacitor_margin_is_default = false;
+            }
+            if (passive_res_margin) {
+                pr_opt.margins.resistor_power_margin = *passive_res_margin;
+                pr_opt.margins.resistor_margin_is_default = false;
+            }
+            if (passive_ind_margin) {
+                pr_opt.margins.inductor_current_margin = *passive_ind_margin;
+                pr_opt.margins.inductor_margin_is_default = false;
+            }
+            pr_opt.net_currents = opt.net_currents;
+            uopt.board_audit.passive_ratings = std::move(pr_opt);
+        }
+
         UnifiedAuditResult ures;
         try {
             if (assembly_list) {
@@ -7167,6 +7264,55 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
+                std::optional<PartDataCache> post_part_cache;
+                if (!audit_part_data_path.empty()) {
+                    PartDataCache loaded;
+                    std::string cache_err;
+                    if (!loaded.load_from_file(audit_part_data_path, &cache_err)) {
+                        throw std::runtime_error("cannot load --part-data: " + cache_err);
+                    }
+                    post_part_cache = std::move(loaded);
+                    uopt.board_audit.vmin_part_cache = &(*post_part_cache);
+                }
+                const bool run_post_passive =
+                    passive_ratings_flag || post_part_cache.has_value() ||
+                    (parsed_plan && (!parsed_plan->rail_voltages.empty() || parsed_plan->passive_margins.has_value()));
+                if (run_post_passive) {
+                    PassiveRatingOptions pr_opt;
+                    if (post_part_cache) pr_opt.part_cache = &(*post_part_cache);
+                    if (parsed_plan) {
+                        pr_opt.rail_voltages = parsed_plan->rail_voltages;
+                        if (parsed_plan->passive_margins) {
+                            const auto& pm = *parsed_plan->passive_margins;
+                            if (pm.capacitor_voltage_margin) {
+                                pr_opt.margins.capacitor_voltage_margin = *pm.capacitor_voltage_margin;
+                                pr_opt.margins.capacitor_margin_is_default = false;
+                            }
+                            if (pm.resistor_power_margin) {
+                                pr_opt.margins.resistor_power_margin = *pm.resistor_power_margin;
+                                pr_opt.margins.resistor_margin_is_default = false;
+                            }
+                            if (pm.inductor_current_margin) {
+                                pr_opt.margins.inductor_current_margin = *pm.inductor_current_margin;
+                                pr_opt.margins.inductor_margin_is_default = false;
+                            }
+                        }
+                    }
+                    if (passive_cap_margin) {
+                        pr_opt.margins.capacitor_voltage_margin = *passive_cap_margin;
+                        pr_opt.margins.capacitor_margin_is_default = false;
+                    }
+                    if (passive_res_margin) {
+                        pr_opt.margins.resistor_power_margin = *passive_res_margin;
+                        pr_opt.margins.resistor_margin_is_default = false;
+                    }
+                    if (passive_ind_margin) {
+                        pr_opt.margins.inductor_current_margin = *passive_ind_margin;
+                        pr_opt.margins.inductor_margin_is_default = false;
+                    }
+                    pr_opt.net_currents = opt.net_currents;
+                    uopt.board_audit.passive_ratings = std::move(pr_opt);
+                }
                 if (!res.power_planes.resolved_zone_families.empty()) {
                     uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;
                 } else if (parsed_plan && !parsed_plan->zone_families.empty()) {

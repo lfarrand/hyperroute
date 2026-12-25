@@ -437,6 +437,21 @@ private:
                 judge(f, q.measured_clearance_um, q.min_clearance_um, "um");
             }
         }
+        if (board_.passive_ratings) {
+            for (const auto& p : board_.passive_ratings->parts) {
+                if (!p.finding_code) continue;
+                const char* sev = p.status == PassiveRatingStatus::RatingExceeded ? "error" : "warning";
+                auto& f = add(passive_rating_code_name(*p.finding_code), "passive_ratings", sev, p.message);
+                f.layer = p.layer;
+                if (!p.nets.empty()) f.net = p.nets.front();
+                names_.set(f, p.reference, {});
+                at(f, p.position_um);
+                if (p.ratio) {
+                    const double lim = p.status == PassiveRatingStatus::RatingExceeded ? 1.0 : p.max_allowed_ratio;
+                    judge(f, *p.ratio, lim, "ratio");
+                }
+            }
+        }
     }
 
     void assembly() {

@@ -33,6 +33,7 @@
 #include "kr/bypass_reserve.hpp"
 #include "kr/diff_channel_audit.hpp"
 #include "kr/gate_loop.hpp"
+#include "kr/passive_ratings.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
@@ -222,6 +223,13 @@ struct PinConstraint {
     bool operator==(const PinConstraint&) const = default;
 };
 
+struct PassiveMarginPlanConfig {
+    std::optional<double> capacitor_voltage_margin;
+    std::optional<double> resistor_power_margin;
+    std::optional<double> inductor_current_margin;
+    bool operator==(const PassiveMarginPlanConfig&) const = default;
+};
+
 struct RoutingPlan {
     int schema_version = kRoutingPlanSchemaVersion;
     std::string name;
@@ -237,6 +245,8 @@ struct RoutingPlan {
     std::vector<ZoneFamilySpec> zone_families;
     std::vector<GateLoopSpec> gate_loops;
     std::vector<ProtectionCheckSpec> protection_checks;
+    std::map<std::string, PassiveRailVoltage> rail_voltages;
+    std::optional<PassiveMarginPlanConfig> passive_margins;
 
     bool operator==(const RoutingPlan&) const = default;
 };

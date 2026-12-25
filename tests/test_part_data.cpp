@@ -1196,3 +1196,122 @@ TEST_CASE("part_data: local_pdf multi-type cache replay and five negative gates"
     }
     CHECK(replay.serialize_canonical_json() == canonical);
 }
+
+TEST_CASE("part_data: rated voltage and DC-bias capacitance schema, interpolation and validation",
+          "[part_data][item342]") {
+    PartThermalElectricalRecord rec;
+    rec.key.mpn = "GRM188R61A106ME69D";
+    rec.key.manufacturer = "Murata";
+    rec.key.value = "10u 10V";
+    rec.key.footprint_name = "Capacitor_SMD:C_0603_1608Metric";
+    rec.key.package_hint = "0603";
+    rec.role = PartRole::Capacitor;
+    rec.provenance.provider = "manufacturer";
+    rec.provenance.datasheet_ref = "Murata GRM188R61A106ME69 datasheet p.2";
+    rec.provenance.read_method = "datasheet_answer";
+    rec.provenance.fetched_utc = "2026-12-25T00:00:00Z";
+    rec.nominal_capacitance_f = {10e-6, PartValueQualification::Nominal, "1 kHz, 0.5 Vrms", "F"};
+    rec.rated_voltage_v = {10.0, PartValueQualification::ExactMax, "DC rated -55..85C", "V"};
+    rec.dc_bias_capacitance.qualification = PartValueQualification::TypicalOnly;
+    rec.dc_bias_capacitance.conditions = "1 kHz, 0.5 Vrms, 25 C";
+    rec.dc_bias_capacitance.source = "Murata SimSurfing DC bias characteristic";
+    rec.dc_bias_capacitance.points = {{0.0, 10e-6}, {2.0, 8.0e-6}, {5.0, 5.0e-6}, {10.0, 2.5e-6}};
+
+    std::vector<std::string> errs;
+    REQUIRE(validate_part_record(rec, &errs));
+    CHECK(errs.empty());
+
+    // Exact points and linear interpolation (sign-invariant for negative rails).
+    REQUIRE(rec.capacitance_at_dc_bias_f(0.0).has_value());
+    CHECK(*rec.capacitance_at_dc_bias_f(0.0) == Approx(10e-6));
+    REQUIRE(rec.capacitance_at_dc_bias_f(3.5).has_value());
+    CHECK(*rec.capacitance_at_dc_bias_f(3.5) == Approx(6.5e-6));
+    REQUIRE(rec.capacitance_at_dc_bias_f(-5.0).has_value());
+    CHECK(*rec.capacitance_at_dc_bias_f(-5.0) == Approx(5.0e-6));
+    // Never extrapolates beyond measured curve range.
+    CHECK_FALSE(rec.capacitance_at_dc_bias_f(12.0).has_value());
+    CHECK_FALSE(rec.capacitance_at_dc_bias_f(std::numeric_limits<double>::quiet_NaN()).has_value());
+
+    // Lookup by canonical rating field name.
+    const PartQualifiedValue* rv = find_part_rating_field(rec, "rated_voltage_v");
+    REQUIRE(rv != nullptr);
+    REQUIRE(rv->value.has_value());
+    CHECK(*rv->value == Approx(10.0));
+
+    // Canonical JSON round-trip preserves rated_voltage_v and dc_bias_capacitance byte-for-byte.
+    PartDataCache cache;
+    REQUIRE(cache.put(rec));
+    const std::string json1 = cache.serialize_canonical_json();
+    CHECK_THAT(json1, ContainsSubstring("\"rated_voltage_v\""));
+    CHECK_THAT(json1, ContainsSubstring("\"dc_bias_capacitance\""));
+    PartDataCache cache2;
+    std::string load_err;
+    REQUIRE(cache2.load_from_string(json1, &load_err));
+    CHECK(cache2.serialize_canonical_json() == json1);
+    const auto* got = cache2.peek(rec.key);
+    REQUIRE(got != nullptr);
+    REQUIRE(got->rated_voltage_v.value.has_value());
+    CHECK(*got->rated_voltage_v.value == Approx(10.0));
+    REQUIRE(got->dc_bias_capacitance.points.size() == 4);
+    CHECK(got->dc_bias_capacitance.source == "Murata SimSurfing DC bias characteristic");
+    CHECK(got->dc_bias_capacitance.qualification == PartValueQualification::TypicalOnly);
+
+    // Validation rejections: TypicalOnly rated_voltage_v, negative voltage, non-increasing DC bias, missing source.
+    PartThermalElectricalRecord bad_typ = rec;
+    bad_typ.rated_voltage_v.qualification = PartValueQualification::TypicalOnly;
+    CHECK_FALSE(validate_part_record(bad_typ));
+
+    PartThermalElectricalRecord bad_neg = rec;
+    bad_neg.rated_voltage_v.value = -5.0;
+    CHECK_FALSE(validate_part_record(bad_neg));
+
+    PartThermalElectricalRecord bad_order = rec;
+    bad_order.dc_bias_capacitance.points = {{2.0, 8e-6}, {2.0, 6e-6}};
+    CHECK_FALSE(validate_part_record(bad_order));
+
+    PartThermalElectricalRecord bad_src = rec;
+    bad_src.dc_bias_capacitance.source.clear();
+    bad_src.provenance.datasheet_ref.clear();
+    bad_src.provenance.source_url.clear();
+    bad_src.provenance.read_method = "structured_field";
+    CHECK_FALSE(validate_part_record(bad_src));
+
+    // Omitted or explicit "unknown" qualification on dc_bias_capacitance is rejected.
+    PartThermalElectricalRecord bad_unknown_q = rec;
+    bad_unknown_q.dc_bias_capacitance.qualification = PartValueQualification::Unknown;
+    CHECK_FALSE(validate_part_record(bad_unknown_q));
+    CHECK_FALSE(cache.put(bad_unknown_q));
+
+    const std::string omitted_q_json = R"({
+      "schema_version": 1,
+      "entries": {
+        "mpn=CAP-OMIT|mfr=|val=10UF|fp=C_0603|pkg=0603": {
+          "key": {"mpn": "CAP-OMIT", "manufacturer": "", "value": "10uF", "footprint_name": "C_0603", "package_hint": "0603"},
+          "role": "capacitor",
+          "provenance": {"provider": "manufacturer", "datasheet_ref": "DS p.2", "read_method": "datasheet_answer", "schema_version": 1},
+          "ratings": {"rated_voltage_v": {"value": 10, "qualification": "exact_max", "unit": "V"}},
+          "dc_bias_capacitance": {"source": "DS p.2", "points": [{"dc_voltage_v": 0, "capacitance_f": 1e-5}, {"dc_voltage_v": 5, "capacitance_f": 5e-6}]}
+        }
+      }
+    })";
+    PartDataCache reject_cache;
+    std::string reject_err;
+    CHECK_FALSE(reject_cache.load_from_string(omitted_q_json, &reject_err));
+    CHECK_THAT(reject_err, ContainsSubstring("qualification"));
+
+    const std::string explicit_unknown_json = R"({
+      "schema_version": 1,
+      "entries": {
+        "mpn=CAP-UNK|mfr=|val=10UF|fp=C_0603|pkg=0603": {
+          "key": {"mpn": "CAP-UNK", "manufacturer": "", "value": "10uF", "footprint_name": "C_0603", "package_hint": "0603"},
+          "role": "capacitor",
+          "provenance": {"provider": "manufacturer", "datasheet_ref": "DS p.2", "read_method": "datasheet_answer", "schema_version": 1},
+          "ratings": {"rated_voltage_v": {"value": 10, "qualification": "exact_max", "unit": "V"}},
+          "dc_bias_capacitance": {"qualification": "unknown", "source": "DS p.2", "points": [{"dc_voltage_v": 0, "capacitance_f": 1e-5}, {"dc_voltage_v": 5, "capacitance_f": 5e-6}]}
+        }
+      }
+    })";
+    reject_err.clear();
+    CHECK_FALSE(reject_cache.load_from_string(explicit_unknown_json, &reject_err));
+    CHECK_THAT(reject_err, ContainsSubstring("qualification"));
+}

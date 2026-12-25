@@ -2931,6 +2931,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `power_stage.terminal_unconnected`, `power_stage.terminal_disconnected`, `power_stage.missing_zone`, `power_stage.unfilled_zone` | The copper that must supply a power pin is absent. |
 | `backdrill_cuts_copper` | The backdrill removes a connection that the net needs. |
 | `pin_voltage.definite_excess` | Each permitted input voltage is above the limit of the pin, so the part can fail at once. |
+| `passive_rating.voltage_exceeded`, `passive_rating.power_exceeded`, `passive_rating.current_exceeded` | The working voltage, power or current of a passive part is above its rated limit, so the part can fail. |
 | `vmin.pin_undervoltage` | The supply at the pin is below the minimum of the part. |
 | `channel_polarity_inversion` | P and N change places, so the receiver gets the opposite signal. |
 | `referee.net_partition_changed`, `swap.not_permutation`, `swap.outside_contract`, `swap.crosses_groups`, `swap.role_changed`, `swap.channel_split`, `swap.pair_split`, `swap.polarity_reversed`, `swap.inverse_failed` | A pin is on an incorrect net, so the board is not the circuit of the schematic. |
@@ -2955,6 +2956,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `fragile_sliver_connection`, `below_min_track_width` | The copper is too narrow, so production can break the connection. |
 | `below_min_pth_annular_ring`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring or the plating of the hole can be bad, so the connection can open later. |
 | `pin_voltage.possible_excess` | A part of the permitted input range is above the limit of the pin. |
+| `passive_rating.voltage_margin`, `passive_rating.power_margin`, `passive_rating.current_margin` | A passive part operates within its absolute limit, but above the stated margin. |
 | `MisplacedPin1Marker`, `MissingPin1Marker`, `HiddenPin1Marker`, `PolarityLabelMismatch` | A person can fit the part or the plug in the wrong direction. |
 | `position.rotation`, `position.x`, `position.y`, `position.duplicate`, `position.extra`, `position.excluded` | The machine can put the part at an incorrect position or angle. |
 | `assembly.fit`, `assembly.alternate`, `assembly.duplicate`, `assembly.extra`, `assembly.quantity` | The parts list and the board disagree, so an incorrect part can be on the board. |
@@ -2973,7 +2975,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
 | `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
-| `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `protection_unassessed` | The check has no result, so a voltage or protection fault can stay on the board. |
+| `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `protection_unassessed` | The check has no result, so a voltage or protection fault can stay on the board. |
 | `thermal_contact.gap_blocked`, `thermal_contact.zero_overlap`, `thermal_contact.partial_overlap`, `thermal_contact.unconfirmed`, `thermal_contact.uncertain_geometry`, `thermal_contact.curve_extrapolated`, `thermal_contact.airflow_deferred`, `thermal_contact.lumped_chassis_limit`, `thermal_contact.invalid_parameter`, `thermal_contact.invalid_units`, `thermal_contact.missing_target`, `thermal_dc_solver` | The heat path is bad or not known, so a part can become too hot. |
 | `assembly.unassessed`, `position.unassessed`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, position or connection can stay on the board. |
 | `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
@@ -3343,6 +3345,13 @@ or `status` field is an explanation and has no row.
 | [`copper_current`](troubleshooting/more-drc-errors.md) | The copper of a net cannot carry its design current. | Smallest current limit against the design current, or temperature rise against the limit. | Make the copper wider or add parallel vias. |
 | [`part_thermal`](troubleshooting/more-drc-errors.md) | The simulated temperature of a part exceeds its limit. | Part temperature against the derated limit. | Add copper or cooling, or move the part away from heat sources. |
 | [`thermal_dc_solver`](troubleshooting/rule-not-supported.md) | The thermal and current calculation did not finish. | Result of the solver. | Correct the input data that the detail gives. |
+| [`passive_rating.voltage_exceeded`](troubleshooting/more-drc-errors.md) | The working DC voltage across a capacitor is above its rated voltage. | Ratio of working voltage across the pads to cached `rated_voltage_v` against `1.0`. | Select a capacitor with a higher rated voltage or decrease the rail difference. |
+| [`passive_rating.voltage_margin`](troubleshooting/more-drc-errors.md) | The working DC voltage across a capacitor is above the permitted margin fraction. | Ratio of working voltage to cached `rated_voltage_v` against `1 / margin`. | Select a capacitor with a higher voltage rating, or set `--passive-cap-margin` to match your design rule. |
+| [`passive_rating.power_exceeded`](troubleshooting/more-drc-errors.md) | The operating power of a resistor is above its rated power. | Ratio of operating power (`I^2 * R`, `V^2 / R` or `PowerDissipation`) to cached `max_power_w` against `1.0`. | Select a resistor with a higher power rating or reduce the current. |
+| [`passive_rating.power_margin`](troubleshooting/more-drc-errors.md) | The operating power of a resistor is above the permitted margin fraction. | Ratio of operating power to cached `max_power_w` against `1 / margin`. | Select a resistor with a higher power rating, or set `--passive-res-margin` to match your design rule. |
+| [`passive_rating.current_exceeded`](troubleshooting/more-drc-errors.md) | The operating current of an inductor is above its lowest qualified current rating. | Ratio of operating current to the lowest qualified value among `max_current_a`, `rms_current_a` and `saturation_current_a` against `1.0`. | Select an inductor with a higher current rating or reduce the load current. |
+| [`passive_rating.current_margin`](troubleshooting/more-drc-errors.md) | The operating current of an inductor is above the permitted margin fraction. | Ratio of operating current to the lowest qualified current rating against `1 / margin`. | Select an inductor with a higher current rating, or set `--passive-ind-margin` to match your design rule. |
+| [`passive_rating.unknown`](troubleshooting/rule-not-supported.md) | A fitted passive part lacks a qualified rating, rail voltage or operating current. | Presence of qualified cached ratings and known rail voltages or currents. | Add qualified ratings to the part cache and declare rail voltages or currents in `--plan` or `--currents-file`. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
@@ -3671,6 +3680,23 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+### Check passive part ratings
+
+Check the voltage ratio of each capacitor, the power ratio of each resistor with a known current or power, and the current ratio of each inductor against cached part ratings:
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --part-data parts.json --plan plan.json --passive-ratings --audit-json audit.json --report-html audit.html
+```
+
+Read `passive_ratings` in `--audit-json` or **Passive part ratings** in `--report-html`.
+
+- **Margins.** A margin factor `M` (`>= 1.0`) requires `working / rated <= 1 / M`. Set the margin for each class with `--passive-cap-margin`, `--passive-res-margin` and `--passive-ind-margin`, or with top-level `passive_margins` in `--plan`. The default factor of `2.0` for each class is an assumption of HyperRoute with no published source.
+- **Rail voltages.** Supply rail voltages in `--plan` under `rail_voltages`, for example `{"+3V3": {"voltage_v": 3.3, "source": "U1 LDO"}, "-12V": {"voltage_v": -12.0, "source": "inverting stage"}, "GND": {"voltage_v": 0, "source": "reference"}}`. HyperRoute also uses rail voltages from regulator analysis. If a rail voltage comes from a net name, the report sets `inferred_from_net_name` to `true` and adds an explicit note for that net.
+- **Part ratings and DC bias.** Supply qualified ratings (`rated_voltage_v`, `max_power_w`, `max_current_a`, `rms_current_a`, `saturation_current_a`) in the local JSON cache (`--part-data`). Typical-only values are not accepted as maximum limits. When a capacitor record includes `dc_bias_capacitance` with a source and qualification, the report interpolates the effective capacitance at the working DC voltage and never extrapolates outside the measured range.
+- **Unknown and unfitted parts.** A missing rating, an unqualified rating, an unknown rail voltage or an unknown current gives `unknown` (`passive_rating.unknown`) and never a pass. The report gives the total `unknown_count`. An unfitted part (`dnp` on the footprint or in `--assembly-variant`) gives `not_fitted` and no finding.
+
+These findings do not change the routed copper or the exit code.
 
 ### Check insulation between voltage domains
 

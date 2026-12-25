@@ -5895,6 +5895,19 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
                 dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
         }
     }
+    if (options.passive_ratings) {
+        PassiveRatingOptions pr_opt = *options.passive_ratings;
+        if (pr_opt.part_cache == nullptr && options.vmin_part_cache != nullptr) {
+            pr_opt.part_cache = options.vmin_part_cache;
+        }
+        if (pr_opt.assembly_variant == nullptr && report.assembly_variant) {
+            pr_opt.assembly_variant = &(*report.assembly_variant);
+        }
+        if (pr_opt.net_currents.empty() && !options.hygiene.net_currents.empty()) {
+            pr_opt.net_currents = options.hygiene.net_currents;
+        }
+        report.passive_ratings = audit_passive_ratings(pcb, pr_opt);
+    }
     if (!options.sense_taps.empty() || !options.decoupling_loops.empty()) {
         report.sense_tap_audit = audit_sense_taps_kicad(pcb, options.sense_taps, options.decoupling_loops);
     }
@@ -6490,6 +6503,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "  \"rule_coverage\": " << format_rule_coverage_json(*report.rule_coverage) << ",\n";
     if (!report.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
+    if (report.passive_ratings)
+        o << "  \"passive_ratings\": " << format_passive_ratings_json(*report.passive_ratings) << ",\n";
     if (!report.sense_tap_audit.empty())
         o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(report.sense_tap_audit) << ",\n";
     if (report.power_stage_pours.enabled)
