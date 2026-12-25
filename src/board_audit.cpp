@@ -5601,6 +5601,36 @@ PlacementRulesAudit audit_placement_rules(const KiCadPcb& pcb, const KiCadDesign
     return audit;
 }
 
+std::string format_passive_entry_json(const PassiveEntryReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::boolalpha << std::setprecision(15)
+      << "{\"max_body_mm\":" << report.profile.max_body_mm << ",\"max_ratio\":" << report.profile.max_ratio
+      << ",\"checked\":" << report.checked << ",\"missing_body\":" << report.missing_body
+      << ",\"unsupported_pads\":" << report.unsupported_pads << ",\"findings\":[";
+    for (const auto& f : report.findings) {
+        if (&f != &report.findings.front()) o << ',';
+        o << "{\"reference\":" << json_escape(f.reference) << ",\"body_mm\":" << f.body_mm
+          << ",\"width_ratio\":";
+        if (f.pads[0].widths_um.empty() || f.pads[1].widths_um.empty()) o << "null";
+        else o << f.width_ratio;
+        o << ",\"count_mismatch\":" << f.count_mismatch
+          << ",\"pour_mismatch\":" << f.pour_mismatch << ",\"pads\":[";
+        for (const auto& pad : f.pads) {
+            if (&pad != &f.pads.front()) o << ',';
+            o << "{\"pad\":" << json_escape(pad.pad) << ",\"solid\":" << pad.solid
+              << ",\"thermal\":" << pad.thermal << ",\"min_width_um\":" << pad.min_width_um
+              << ",\"max_width_um\":" << pad.max_width_um << ",\"widths_um\":[";
+            for (std::size_t i = 0; i < pad.widths_um.size(); ++i)
+                o << (i ? "," : "") << pad.widths_um[i];
+            o << "]}";
+        }
+        o << "]}";
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_placement_rules_json(const PlacementRulesAudit& audit) {
     std::ostringstream o;
     o << "{\"failed\":" << audit.failed() << ",\"findings\":[";
@@ -5836,6 +5866,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
+    report.passive_entry = audit_passive_entries(pcb, options.passive_entry);
     if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.open_pins = audit_open_pins(pcb);
@@ -6388,6 +6419,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "  \"tool_access\": " << format_tool_access_json(*report.tool_access) << ",\n";
     if (report.assembly_variant)
         o << "  \"assembly_variant\": " << format_assembly_variant_json(*report.assembly_variant) << ",\n";
+    o << "  \"passive_entry\": " << format_passive_entry_json(report.passive_entry) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "

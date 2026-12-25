@@ -1985,6 +1985,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"tool_access\": " << format_tool_access_json(*res.board_audit.tool_access) << ",\n";
     if (res.board_audit.assembly_variant)
         o << "  \"assembly_variant\": " << format_assembly_variant_json(*res.board_audit.assembly_variant) << ",\n";
+    o << "  \"passive_entry\": " << format_passive_entry_json(res.board_audit.passive_entry) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
@@ -3190,6 +3191,28 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+    const auto& entries = res.board_audit.passive_entry;
+    o << "<h2>Small passive parts</h2><p>Unequal entries (advisory) " << entries.findings.size()
+      << " of " << entries.checked << ". Maximum body " << entries.profile.max_body_mm
+      << " mm. Ratio limit " << entries.profile.max_ratio << ". Missing body dimensions "
+      << entries.missing_body << ". Unsupported pad pairs " << entries.unsupported_pads << ".</p>\n";
+    for (const auto& f : entries.findings) {
+        o << "<p>" << html_escape(f.reference);
+        if (!f.pads[0].widths_um.empty() && !f.pads[1].widths_um.empty())
+            o << " (width ratio " << f.width_ratio << ")";
+        for (const auto& pad : f.pads) {
+            o << " &middot; Pad " << html_escape(pad.pad) << ", " << pad.widths_um.size()
+              << (pad.widths_um.size() == 1 ? " entry" : " entries");
+            if (!pad.widths_um.empty()) {
+                o << ", " << pad.min_width_um;
+                if (pad.min_width_um != pad.max_width_um) o << " to " << pad.max_width_um;
+                o << " &micro;m";
+            }
+            if (pad.solid) o << ", solid";
+            if (pad.thermal) o << ", thermal";
+        }
+        o << "</p>\n";
+    }
     // 4b. Plane Antipad Slots & Same-Net Etching Slivers
     o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
 

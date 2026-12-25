@@ -1,0 +1,870 @@
+{
+  "base": "8df7a18c",
+  "kicad": "10.0.9",
+  "max_body_mm": 1.6,
+  "max_ratio": 1.5,
+  "krt_router_sha256": "da8cad53a7a9d42356dad7bbf0bb84eaaeee82d71e050c3b7f56654f23b090d2",
+  "krt_record_0031_commit": "ec92aa96498a1ba260aba12b8f37b254e6b6f69d",
+  "totals": {
+    "designer": {
+      "checked": 544,
+      "missing": 2,
+      "skipped": 0,
+      "count": 51,
+      "track": 48,
+      "pour": 15
+    },
+    "routed": {
+      "checked": 544,
+      "missing": 2,
+      "skipped": 0,
+      "count": 305,
+      "track": 305,
+      "pour": 0
+    }
+  },
+  "boards": [
+    {
+      "board": "StickHub",
+      "threads": 4,
+      "source_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "dsn_body_sha256": "d87bc702fe428ea345c131a36a641f37495872c542105d25ad145085f453f942",
+      "session_body_sha256": "e7218a362515ef23d65ae0a780ba83381552143622dec3c8533e229b99ab9a2c",
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 42,
+        "missing": 0,
+        "skipped": 0,
+        "count": 35,
+        "track": 32,
+        "pour": 15
+      },
+      "routed": {
+        "checked": 42,
+        "missing": 0,
+        "skipped": 0,
+        "count": 20,
+        "track": 20,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 1293
+    },
+    {
+      "board": "cap_chain",
+      "threads": 16,
+      "source_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "dsn_body_sha256": "e39c979d83ae5b01820caa13527cdf165be6613b53628354d357b48379aa250d",
+      "session_body_sha256": "3b2ee82662395c1984dba96c3187d489ae14684a84acfb8ba6d6df323fdd318c",
+      "rule_options": [],
+      "designer": {
+        "checked": 2,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 2,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "complex_hierarchy",
+      "threads": 4,
+      "source_sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "dsn_body_sha256": "eaa9989f8eb8d060f717ac1f3dcb9f5a708ed48f4f0a6cb77301ab6f9b009b51",
+      "session_body_sha256": "bd3ddcb36c5294e8fa4e18821e7e769f90e62a7840c408f2a6064d7e28269be0",
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 365
+    },
+    {
+      "board": "ecc83-pp",
+      "threads": 4,
+      "source_sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "dsn_body_sha256": "346ed2c288af58b0c504b2053f4a0dbf57f836d2d8c633c7a8fead7ef7b09f02",
+      "session_body_sha256": "28c58a7798af60c8917a210cc9fe53038ea825f26fb67e0c56209a50dc18ce7a",
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 59
+    },
+    {
+      "board": "esp_prog",
+      "threads": 16,
+      "source_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "dsn_body_sha256": "732e76166ad517a8ff1934689c84078d91654e955c6e8ad700b9977b89ef2e6a",
+      "session_body_sha256": "2c11fae7df45d38a73afc1312210246ebb1a959955a088184441b894d9942bfc",
+      "rule_options": [],
+      "designer": {
+        "checked": 8,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 8,
+        "missing": 0,
+        "skipped": 0,
+        "count": 2,
+        "track": 2,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "threads": 16,
+      "source_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5",
+      "session_body_sha256": "ccdccfa79469128294ce5cbe93f25a5a79ee55d2e64ed0951c77d559ad46a057",
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "designer": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 11,
+        "track": 11,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 531
+    },
+    {
+      "board": "fb_t2q_human",
+      "threads": 16,
+      "source_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "dsn_body_sha256": "a15c15627546a9663b05719813af12d0ac5abb6d117b7c3ad98df3afb320aa1e",
+      "session_body_sha256": "5c9c4b3e88bfea36fb056f09d15b3bed36962fab51139e2ec6f926f65bc9a31e",
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "designer": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 14,
+        "track": 14,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 14,
+        "track": 14,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 1320
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "threads": 16,
+      "source_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5",
+      "session_body_sha256": "f61f28b3a8f82d8fa29fd75d861fdd60748c75e804ab0ce81f9dcd8e28888757",
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "designer": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 11,
+        "track": 11,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 531
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "threads": 16,
+      "source_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "dsn_body_sha256": "30e12b6ae997c34e98fca61f75c978295f496ad811bf733e9366d44e22ee91f5",
+      "session_body_sha256": "b0637c8b255dd984d0a6f5fc90e3d9103fe2b0117d49b67995d358cd0651cacd",
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "designer": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 18,
+        "missing": 0,
+        "skipped": 0,
+        "count": 13,
+        "track": 13,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 528
+    },
+    {
+      "board": "flat_hierarchy",
+      "threads": 16,
+      "source_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "dsn_body_sha256": "819b88962c70b35a7ed42c470ebbda36d81abe51788624189852e6c2be6ce18e",
+      "session_body_sha256": "f483a65e0e883a8692e9e64dc3823c7cf422108d821a6ea45fd7f62a5949ac36",
+      "rule_options": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "glasgow_revC",
+      "threads": 16,
+      "source_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "dsn_body_sha256": "7cda11de8631b8c8298b80e4005db239ff1ea5360cb4c34b20e65a9a0da3ba4e",
+      "session_body_sha256": "4ea820b98cb7bd6c083387e85911f46c6f4426b284e583e67643ce3c2d3cf176",
+      "rule_options": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 152,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 152,
+        "missing": 0,
+        "skipped": 0,
+        "count": 85,
+        "track": 85,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "threads": 16,
+      "source_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "dsn_body_sha256": "a8d7dcf34c2e812b39cb0561b9c1e76a4b0603cbd56239fac02df4f52f4a1396",
+      "session_body_sha256": "548c9779ccde993f26bdb38e46a4ec938130b86460d9ee58f1359d077ea3de8f",
+      "rule_options": [],
+      "designer": {
+        "checked": 4,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 4,
+        "missing": 0,
+        "skipped": 0,
+        "count": 4,
+        "track": 4,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "interf_u",
+      "threads": 4,
+      "source_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "dsn_body_sha256": "4698ca88c3831e8f78a529a523efe4f0240e6e897828cf0ad20794aacee23aba",
+      "session_body_sha256": "09cae336f87667f12f7acc1a638807fb43ccf6af580a802bb06fbebfa4615765",
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 731
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "threads": 4,
+      "source_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "dsn_body_sha256": "cbfc54e2441c8def97d41d17da63f9379d9c827125c8dbec5ea5d04056a35a18",
+      "session_body_sha256": "e010ff8879a05712f937cf8a19e8533b8088523b544e6f5a3de3794c20cf4156",
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 0,
+        "missing": 2,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 2,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 2934
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "threads": 16,
+      "source_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "dsn_body_sha256": "c7a37aa80889224c5feab2a1af6d8336d211fd647b253d2cb06a69b30ab43a00",
+      "session_body_sha256": "605bdce479de067d49916793988bba9788a9e69c9b2f1ddac81f78ea77404245",
+      "rule_options": [],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "threads": 4,
+      "source_sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "dsn_body_sha256": "9909eddcfc2bc6d4cbb9f38886af9da704463fbb12c299ed6790dec204da587c",
+      "session_body_sha256": "8aa29a36d0d7fb9a5e6dddceab6826d701f2aa3c45b50be5b9d52334f20b3fac",
+      "rule_options": [],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 140
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "threads": 16,
+      "source_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "dsn_body_sha256": "8eb746f161688d20cf53f1a405341b0512d1cbb0601e02f46d7609ebb8a5db18",
+      "session_body_sha256": "55bbe7295b0c3595bcdb8f7fad7681aa8a6645be14eea5d7aadb7c2c8755f635",
+      "rule_options": [],
+      "designer": {
+        "checked": 27,
+        "missing": 0,
+        "skipped": 0,
+        "count": 1,
+        "track": 1,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 27,
+        "missing": 0,
+        "skipped": 0,
+        "count": 18,
+        "track": 18,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 742
+    },
+    {
+      "board": "pic_programmer",
+      "threads": 4,
+      "source_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "dsn_body_sha256": "0a75c58bc99c605b355c51365e963c716545eb5f9ceed6f6acb508746fcdb30c",
+      "session_body_sha256": "c434c0e2c2af221703a31a1ed974ca4c2980036017dd68da9ca9e34bcfcc36e6",
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 370
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "threads": 16,
+      "source_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "dsn_body_sha256": "36db2ecff399039a90c791b53c0960ad1af9110a0707d18c81f0ca534ba2d97c",
+      "session_body_sha256": "66705ca3233388fd7c4019684023981a1e1700089d8cea0f68938ad11776b553",
+      "rule_options": [],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "threads": 16,
+      "source_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "dsn_body_sha256": "4aef48f3a67ccd3ff42802e0118c37f79e2a7ef43849a96d5f57f7e3b02085fc",
+      "session_body_sha256": "7bca7e9a0824aef83f30bde9ce3c18f10b97d0f22d486d8705d8832f40a9c5ec",
+      "rule_options": [],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 3
+    },
+    {
+      "board": "qfn_interior_pads",
+      "threads": 16,
+      "source_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "dsn_body_sha256": "55870b8646dbba2c72ddc18b9ebd894d3b841096bf5e4c7d79e1603a2422efe0",
+      "session_body_sha256": "7cd804912c960acc21ad59ba33bc621a09c3f453b745c5221687ec193dad5da4",
+      "rule_options": [],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 3
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "threads": 16,
+      "source_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "dsn_body_sha256": "f3f86767881400d894748d0af85250b9e2cc992e08185a7e0d230dcbf38ec5d9",
+      "session_body_sha256": "08dffa8469ff6a5f0abb8da810c16c2b04aa9f4f1e2745359183e119e894ff57",
+      "rule_options": [],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 1
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "threads": 16,
+      "source_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "dsn_body_sha256": "d3fd03d846491b4389ae1b341b406ddfdaad57cd38b103fd610ce6ddec093717",
+      "session_body_sha256": "4d5e31984f58ff285c5d26f9484ce51a75accb0264e0fabd3a76d4d7df9e1c85",
+      "rule_options": [],
+      "designer": {
+        "checked": 1,
+        "missing": 0,
+        "skipped": 0,
+        "count": 1,
+        "track": 1,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 1,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 904
+    },
+    {
+      "board": "sonde_u",
+      "threads": 16,
+      "source_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "dsn_body_sha256": "cabd9362078512d06f2992f3563d8b87c0622e86a8ba21e9272f40ae35d5b7d2",
+      "session_body_sha256": "17372e671d5e95449443a787725752919cbc7ee3143a4c6ce8a75814a8b4f08b",
+      "rule_options": [],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "splitflap_driver",
+      "threads": 16,
+      "source_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "dsn_body_sha256": "d5b57ba4d4ac22b813016091b1f611e359c53cba50e4aa22e75f93b85c95f41d",
+      "session_body_sha256": "7d092399065b60c6ab48d67c3f8372b841e2dbf173848ff76464f913532c0077",
+      "rule_options": [],
+      "designer": {
+        "checked": 23,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 23,
+        "missing": 0,
+        "skipped": 0,
+        "count": 12,
+        "track": 12,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "tigard",
+      "threads": 16,
+      "source_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "dsn_body_sha256": "6dece89eb17a57372f18b20cf8daf63e1110fb7a4059769e330363feebfdebf2",
+      "session_body_sha256": "f8cda442eb8bd2eae096de01e44740b64a8ebdded3e962d88d742fcb98dd8644",
+      "rule_options": [],
+      "designer": {
+        "checked": 52,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 52,
+        "missing": 0,
+        "skipped": 0,
+        "count": 30,
+        "track": 30,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "ulx3s",
+      "threads": 16,
+      "source_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_body_sha256": "75d2f6397503fed28dd98f577a7ab8be720712f56044568e7cb5e5f235f1d208",
+      "session_body_sha256": "8b7e492638f7fbf9418fe1e0d753745fcc66a45c71c228ba9849ab86518d27fc",
+      "rule_options": [],
+      "designer": {
+        "checked": 112,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 112,
+        "missing": 0,
+        "skipped": 0,
+        "count": 57,
+        "track": 57,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    },
+    {
+      "board": "video",
+      "threads": 4,
+      "source_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "dsn_body_sha256": "23f2838c5c5d8ea162da00352672cca2fce225295698c6a4527f70b0f702d94b",
+      "session_body_sha256": "7c342e204b484bffb2a7ef1f500619f20d41a1999ae616b1fe327c4f54e935a7",
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "designer": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 0,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 7932
+    },
+    {
+      "board": "watchy",
+      "threads": 16,
+      "source_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "dsn_body_sha256": "577a3a0c82457093289f5c293fea447c450e9fd410db52010e7a3dc914ec8901",
+      "session_body_sha256": "1f64e1bf083668fb9aed393d7dec71688189c992040c867981afc9b636ae6d16",
+      "rule_options": [],
+      "designer": {
+        "checked": 49,
+        "missing": 0,
+        "skipped": 0,
+        "count": 0,
+        "track": 0,
+        "pour": 0
+      },
+      "routed": {
+        "checked": 49,
+        "missing": 0,
+        "skipped": 0,
+        "count": 28,
+        "track": 28,
+        "pour": 0
+      },
+      "designer_segments_and_arcs": 0
+    }
+  ]
+}

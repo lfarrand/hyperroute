@@ -129,6 +129,7 @@ add_executable(kr_tests
   test_finding_order.cpp
   test_assembly_variant.cpp
   test_pick_and_place_audit.cpp
+  test_passive_entry_audit.cpp
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
