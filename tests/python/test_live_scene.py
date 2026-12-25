@@ -227,6 +227,53 @@ class SceneTest(unittest.TestCase):
             self.assertIn("KICAD10_3DMODEL_DIR}/case.step", (root / "copy").read_text())
             self.assertIn((root / "part.step").as_posix(), (root / "copy").read_text())
 
+    def test_projections_and_offline_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with launch(root, False) as process:
+                try:
+                    line = process.stderr.readline()
+                    self.assertTrue(line.startswith("Live viewer: "), line)
+                    url = line.split()[-1]
+                    with urllib.request.urlopen(url, timeout=5) as response:
+                        html = response.read().decode("utf-8")
+                    token = re.search(r'const STOP_TOKEN = "([a-z0-9]+)"', html)[1]
+                    projections = (
+                        "plan", "elevation", "first-angle", "third-angle",
+                        "isometric", "dimetric", "trimetric",
+                        "cabinet", "cavalier", "military",
+                        "1-point", "2-point", "3-point", "curvilinear",
+                    )
+                    for proj in projections:
+                        self.assertIn(f'data-proj="{proj}"', html)
+                        self.assertIn(f'data-proj3d="{proj}"', html)
+                    self.assertIn('id="scene-save"', html)
+                    self.assertIn('id="scene-stage"', html)
+                    self.assertIn('id="sel-stage"', html)
+                    self.assertIn("Studio Gray", html)
+                    self.assertIn("Lightbox White", html)
+                    self.assertIn("Studio Dark", html)
+                    self.assertIn('id="scene-video"', html)
+                    self.assertIn('id="scene-flythrough"', html)
+                    self.assertIn('id="scene-flythrough-video"', html)
+                    self.assertIn('id="btn-3d-png"', html)
+                    self.assertIn('id="btn-3d-video"', html)
+                    self.assertIn('id="btn-3d-flythrough"', html)
+                    self.assertIn('id="btn-3d-flythrough-video"', html)
+                    self.assertIn("setFlythrough", html)
+                    self.assertIn("MediaRecorder", html)
+                    self.assertIn("captureStream", html)
+                    self.assertNotIn("http://", html)
+                    self.assertNotIn("https://", html)
+                    req = urllib.request.Request(url + "api/stop", data=b"",
+                                                 headers={"X-HyperRoute-Token": token})
+                    with urllib.request.urlopen(req, timeout=5) as response:
+                        self.assertEqual(response.status, 200)
+                    self.assertEqual(process.wait(timeout=5), 0)
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+
 
 if __name__ == "__main__":
     if "--serve" in sys.argv:

@@ -5,9 +5,9 @@
 // for LiveViewServer (plan item 85, Step P5).
 // Clean-room implementation: hardware-accelerated fragment-shader ray tracing with
 // progressive multi-sample accumulation (1..64 spp), Cook-Torrance GGX PBR BRDF,
-// ENIG gold pads/fingers, glossy solder-mask clearcoat, FR-4 slab sidewalls, drilled
-// plated barrels, ray-traced soft area-light shadows, RTAO, 1-bounce reflections,
-// and translucent X-Ray inner copper layers.
+// ENIG gold pads/fingers, glossy solder-mask clearcoat, layered FR-4 slab sidewalls,
+// drilled plated barrels, ray-traced soft area-light shadows, RTAO, 1-bounce
+// reflections, translucent X-Ray inner copper layers, and all 14 graphical projections.
 
 #include <string>
 
@@ -17,12 +17,12 @@ const char* live_view_3d_js() {
     // Split into chunks well under MSVC's 16,380-byte single string literal limit (C2026).
     static const std::string js = []() {
         std::string s;
-        s.reserve(28000);
+        s.reserve(44000);
 
         s += R"HR_3D(
 window.__createHR3D = function(cfg) {
   const canvas = cfg.canvas;
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
   if (!gl) return null;
 
   const hasHalfFloat = !!gl.getExtension('EXT_color_buffer_float');
@@ -46,6 +46,7 @@ in vec2 vUv;
 out vec4 fragColor;
 
 vec3 acesFilm(vec3 x) {
+  x *= 1.14;
   const float a = 2.51;
   const float b = 0.03;
   const float c = 2.43;
@@ -71,6 +72,7 @@ uniform sampler2D uMaskTex;
 uniform sampler2D uTopTex;
 uniform sampler2D uBotTex;
 uniform sampler2D uInnerTex;
+uniform sampler2D uCompTex;
 
 uniform vec2 uRes;
 uniform vec2 uTexSize;
@@ -81,10 +83,18 @@ uniform vec3 uCamPos;
 uniform vec3 uCamRight;
 uniform vec3 uCamUp;
 uniform vec3 uCamFwd;
+uniform vec3 uTarget;
 uniform float uFovTan;
+uniform float uOrthoHalf;
+uniform float uCurve;
+uniform vec2 uShear;
+uniform vec2 uLensShift;
+uniform int uProjMode;
 uniform int uSample;
 uniform int uMaskPreset;
+uniform int uStageMode;
 uniform float uXray;
+uniform float uFly;
 uniform int uInnerCount;
 uniform int uLinearAccum;
 
@@ -145,7 +155,7 @@ vec3 reliefNormal(vec2 p, bool topFace) {
   float hR = copperHeight(p + vec2(stepW.x, 0.0), topFace);
   float hD = copperHeight(p - vec2(0.0, stepW.y), topFace);
   float hU = copperHeight(p + vec2(0.0, stepW.y), topFace);
-  float s = 0.24;
+  float s = 0.28;
   vec3 n = normalize(vec3((hL - hR) * s, (hD - hU) * s, topFace ? 1.0 : -1.0));
   return n;
 }
@@ -180,9 +190,30 @@ struct Hit {
   float t;
   vec3 pos;
   vec3 n;
-  int kind;     // 0=sky, 1=top, 2=bot, 3=fr4_side, 4=via_barrel, 5=ground
-  vec3 matVal;  // outer tex rgb or inner info
+  int kind;     // 0=sky, 1=top, 2=bot, 3=fr4_side, 4=via_barrel, 5=ground, 6=component
+  vec3 matVal;  // outer tex rgb or comp info
 };
+
+vec4 sampleComp(vec2 p) {
+  vec2 uv = worldToUv(p);
+  if (!inUv(uv)) return vec4(0.0);
+  return texture(uCompTex, uv);
+}
+
+bool compBoundsAt(vec2 p, out float zLo, out float zHi, out float matKind) {
+  vec4 c = sampleComp(p);
+  if (c.r < 0.04 || uFly < 0.66) return false;
+  float t0 = 0.66 + c.g * 0.135;
+  float local = clamp((uFly - t0) / 0.065, 0.0, 1.0);
+  if (local <= 0.0) return false;
+  float ease = 1.0 - pow(1.0 - local, 3.0);
+  float drop = 0.42 * (1.0 - ease);
+  float h = max(0.025, c.r * 0.16);
+  zLo = uHalfH + drop;
+  zHi = zLo + h;
+  matKind = c.b;
+  return true;
+}
 
 Hit traceScene(vec3 ro, vec3 rd, bool allowGround) {
   Hit h;
@@ -191,12 +222,40 @@ Hit traceScene(vec3 ro, vec3 rd, bool allowGround) {
   h.kind = 0;
   h.matVal = vec3(0.0);
 
+  // During fly-through placement phase, ray-march procedural 3D component packages dropping onto pads.
+  if (uFly >= 0.66) {
+    vec3 cmin = vec3(-uHalfXY, uHalfH);
+    vec3 cmax = vec3(uHalfXY, uHalfH + 0.60);
+    float ct0, ct1;
+    if (intersectBox(ro, rd, cmin, cmax, ct0, ct1)) {
+      float cts = max(ct0, 0.0005);
+      if (cts < ct1) {
+        const int CSTEPS = 40;
+        float cdt = (ct1 - cts) / float(CSTEPS);
+        for (int ci = 0; ci <= CSTEPS; ci++) {
+          float tc = cts + cdt * float(ci);
+          vec3 pc = ro + rd * tc;
+          float zLo, zHi, mk;
+          if (compBoundsAt(pc.xy, zLo, zHi, mk) && pc.z >= zLo && pc.z <= zHi) {
+            h.hit = true;
+            h.t = tc;
+            h.pos = pc;
+            h.kind = 6;
+            h.matVal = vec3(mk, 0.0, 0.0);
+            h.n = (abs(pc.z - zHi) < 0.015) ? vec3(0.0, 0.0, 1.0) : normalize(vec3(-rd.x, -rd.y, 0.25));
+            break;
+          }
+        }
+      }
+    }
+  }
+
   vec3 bmin = vec3(-uHalfXY, -uHalfH);
   vec3 bmax = vec3(uHalfXY, uHalfH);
   float t0, t1;
   if (intersectBox(ro, rd, bmin, bmax, t0, t1)) {
     float ts = max(t0, 0.0005);
-    if (ts < t1) {
+    if (ts < t1 && ts < h.t) {
       vec3 pe = ro + rd * ts;
       bool onTop = (pe.z >= uHalfH - 1.5e-4 && rd.z < 0.0);
       bool onBot = (pe.z <= -uHalfH + 1.5e-4 && rd.z > 0.0);
@@ -211,19 +270,19 @@ Hit traceScene(vec3 ro, vec3 rd, bool allowGround) {
           h.matVal = sampleOuter(pe.xy, onTop);
         }
       }
-      if (!h.hit) {
+      if (!h.hit || h.t > ts + 1e-4) {
         const int STEPS = 44;
-        float dt = (t1 - ts) / float(STEPS);
+        float dt = (min(t1, h.t) - ts) / float(STEPS);
         float prevT = ts;
         vec4 prevM = sampleMask(pe.xy);
         bool prevIn = prevM.r > 0.5;
-        if (prevIn) {
+        if (!h.hit && prevIn) {
           h.hit = true;
           h.t = ts;
           h.pos = pe;
           h.kind = (prevM.g > 0.35) ? 4 : 3;
           h.n = sideNormal(pe.xy);
-        } else {
+        } else if (!h.hit) {
           for (int i = 1; i <= STEPS; i++) {
             float tc = ts + dt * float(i);
             vec3 pc = ro + rd * tc;
@@ -252,7 +311,7 @@ Hit traceScene(vec3 ro, vec3 rd, bool allowGround) {
     }
   }
 
-  if (allowGround && rd.z < -1e-5) {
+  if (allowGround && rd.z < -0.04) {
     float tg = (uGroundZ - ro.z) / rd.z;
     if (tg > 0.0005 && tg < h.t) {
       vec3 pg = ro + rd * tg;
@@ -287,26 +346,44 @@ float traceShadow(vec3 ro, vec3 rd, float maxT) {
   return 1.0;
 }
 
+vec3 studioBackdrop(vec2 uv) {
+  vec2 g = (uv - vec2(0.32, 0.72)) * vec2(1.12, 1.0);
+  float glow = exp(-1.7 * dot(g, g));
+  vec2 c = (uv - 0.5) * vec2(1.12, 1.0);
+  float vig = clamp(1.0 - 0.58 * dot(c, c), 0.48, 1.0);
+  if (uFly >= 0.0 && uFly < 0.66) {
+    float dvig = clamp(1.0 - 0.78 * dot(c, c), 0.25, 1.0);
+    return mix(vec3(0.005, 0.008, 0.014), vec3(0.028, 0.042, 0.064), glow) * dvig;
+  }
+  if (uStageMode == 1) {
+    return mix(vec3(0.64, 0.64, 0.615), vec3(0.88, 0.88, 0.855), glow) * mix(0.86, 1.0, vig);
+  }
+  if (uStageMode == 2) {
+    float dvig = clamp(1.0 - 0.78 * dot(c, c), 0.25, 1.0);
+    return mix(vec3(0.005, 0.008, 0.014), vec3(0.028, 0.042, 0.064), glow) * dvig;
+  }
+  return mix(vec3(0.115, 0.113, 0.108), vec3(0.235, 0.231, 0.222), glow) * vig;
+}
+
 vec3 envStudio(vec3 d) {
   float z = clamp(d.z, -1.0, 1.0);
-  vec3 sky = mix(vec3(0.055, 0.068, 0.090), vec3(0.16, 0.21, 0.29), smoothstep(-0.2, 0.85, z));
+  vec3 sky = mix(vec3(0.052, 0.052, 0.050), vec3(0.30, 0.30, 0.295), smoothstep(-0.15, 0.90, z));
   if (z < 0.0) {
-    sky = mix(vec3(0.06, 0.072, 0.095), vec3(0.028, 0.032, 0.042), smoothstep(0.0, -0.7, z));
+    sky = mix(vec3(0.052, 0.052, 0.050), vec3(0.020, 0.020, 0.020), smoothstep(0.0, -0.7, z));
   }
-  // Overhead key softbox panel
-  vec3 kDir = normalize(vec3(-0.46, 0.42, 0.78));
-  float kSpot = pow(max(dot(d, kDir), 0.0), 18.0);
-  float kCore = smoothstep(0.89, 0.94, dot(d, kDir));
-  sky += vec3(1.0, 0.96, 0.90) * (0.9 * kSpot + 3.2 * kCore);
-  // Cool rim softbox strip
-  vec3 rDir = normalize(vec3(0.55, -0.45, 0.70));
-  float rSpot = pow(max(dot(d, rDir), 0.0), 14.0);
-  float rCore = smoothstep(0.87, 0.93, dot(d, rDir));
-  sky += vec3(0.75, 0.88, 1.0) * (0.65 * rSpot + 2.1 * rCore);
-  // Subtle under-studio bounce card for inspecting B.Cu
+  vec3 kDir = normalize(vec3(-0.48, 0.42, 0.76));
+  float kSpot = pow(max(dot(d, kDir), 0.0), 14.0);
+  float kCore = smoothstep(0.86, 0.93, dot(d, kDir));
+  sky += vec3(1.0, 0.995, 0.985) * (0.95 * kSpot + 2.8 * kCore);
+  vec3 rDir = normalize(vec3(0.58, -0.42, 0.68));
+  float rSpot = pow(max(dot(d, rDir), 0.0), 12.0);
+  float rCore = smoothstep(0.86, 0.93, dot(d, rDir));
+  sky += vec3(0.95, 0.96, 0.98) * (0.72 * rSpot + 2.0 * rCore);
+  vec3 tDir = normalize(vec3(-0.12, 0.10, 0.98));
+  sky += vec3(0.76, 0.76, 0.75) * pow(max(dot(d, tDir), 0.0), 6.0);
   vec3 uDir = normalize(vec3(0.25, 0.35, -0.90));
   float uSpot = pow(max(dot(d, uDir), 0.0), 10.0);
-  sky += vec3(0.70, 0.78, 0.92) * (0.55 * uSpot);
+  sky += vec3(0.82, 0.82, 0.84) * (0.50 * uSpot);
   return sky;
 }
 
@@ -369,45 +446,50 @@ void getPcbMaterial(Hit h, out vec3 albedo, out float metallic, out float rough,
     vec3 maskBase, maskCu;
     float mRough, mCoat, mCoatR;
     if (uMaskPreset == 1) {
-      // Matte Black
-      maskBase = vec3(0.028, 0.031, 0.036);
-      maskCu = vec3(0.085, 0.095, 0.108);
-      mRough = 0.44; mCoat = 0.35; mCoatR = 0.26;
+      // Satin Matte Black
+      maskBase = vec3(0.022, 0.024, 0.028);
+      maskCu = vec3(0.072, 0.076, 0.084);
+      mRough = 0.38; mCoat = 0.38; mCoatR = 0.24;
     } else if (uMaskPreset == 2) {
       // Royal Blue
-      maskBase = vec3(0.018, 0.075, 0.26);
-      maskCu = vec3(0.055, 0.195, 0.50);
-      mRough = 0.32; mCoat = 0.78; mCoatR = 0.12;
+      maskBase = vec3(0.014, 0.068, 0.26);
+      maskCu = vec3(0.050, 0.195, 0.52);
+      mRough = 0.28; mCoat = 0.78; mCoatR = 0.12;
     } else if (uMaskPreset == 3) {
       // Bare FR-4 + exposed bright copper
       float weave = 0.94 + 0.06 * sin(h.pos.x * 260.0) * sin(h.pos.y * 260.0);
-      maskBase = vec3(0.28, 0.24, 0.12) * weave;
-      maskCu = vec3(0.95, 0.56, 0.38);
-      mRough = 0.48; mCoat = 0.22; mCoatR = 0.24;
+      maskBase = vec3(0.32, 0.24, 0.10) * weave;
+      maskCu = vec3(0.95, 0.54, 0.34);
+      mRough = 0.46; mCoat = 0.20; mCoatR = 0.24;
+    } else if (uMaskPreset == 4) {
+      // Studio Red translucent solder mask
+      maskBase = vec3(0.28, 0.015, 0.015);
+      maskCu = vec3(0.54, 0.045, 0.032);
+      mRough = 0.26; mCoat = 0.80; mCoatR = 0.12;
     } else {
       // Emerald Green (default)
-      maskBase = vec3(0.018, 0.165, 0.072);
-      maskCu = vec3(0.055, 0.34, 0.155);
-      mRough = 0.30; mCoat = 0.80; mCoatR = 0.11;
+      maskBase = vec3(0.015, 0.155, 0.066);
+      maskCu = vec3(0.048, 0.33, 0.145);
+      mRough = 0.28; mCoat = 0.80; mCoatR = 0.11;
     }
 
     if (gold > 0.35) {
-      // ENIG Gold pads & PCI gold fingers
-      float brush = 0.96 + 0.04 * sin(h.pos.y * 420.0 + h.pos.x * 40.0);
-      albedo = vec3(1.0, 0.78, 0.34) * brush;
-      metallic = 0.96;
-      rough = 0.16;
+      // Brushed ENIG Gold pads & gold fingers
+      float brush = 0.95 + 0.05 * sin(h.pos.y * 420.0 + h.pos.x * 48.0);
+      albedo = vec3(1.0, 0.80, 0.38) * brush;
+      metallic = 0.94;
+      rough = 0.18;
       coat = 0.0;
     } else if (trace > 0.35 && uMaskPreset == 3) {
       albedo = maskCu;
-      metallic = 0.92;
+      metallic = 0.90;
       rough = 0.22;
       coat = 0.0;
     } else {
       float tMix = smoothstep(0.15, 0.65, trace);
       albedo = mix(maskBase, maskCu, tMix);
       metallic = 0.04;
-      rough = mix(mRough, mRough * 0.85, tMix);
+      rough = mix(mRough, mRough * 0.84, tMix);
       coat = mCoat;
       coatRough = mCoatR;
     }
@@ -417,25 +499,41 @@ void getPcbMaterial(Hit h, out vec3 albedo, out float metallic, out float rough,
     }
   } else if (h.kind == 4) {
     // Plated copper via drill barrel
-    albedo = vec3(0.94, 0.54, 0.36);
+    albedo = vec3(0.95, 0.54, 0.32);
     metallic = 0.92;
-    rough = 0.24;
+    rough = 0.22;
+  } else if (h.kind == 6) {
+    // Procedural 3D component package (dark satin IC epoxy or satin aluminum shield)
+    bool isMetal = h.matVal.r > 0.5;
+    albedo = isMetal ? vec3(0.84, 0.86, 0.89) : vec3(0.032, 0.035, 0.042);
+    metallic = isMetal ? 0.88 : 0.04;
+    rough = isMetal ? 0.24 : 0.42;
+    coat = isMetal ? 0.0 : 0.22;
+    coatRough = 0.28;
   } else if (h.kind == 3) {
-    // FR-4 fiberglass woven edge
-    float layers = 0.90 + 0.10 * sin(h.pos.z * 900.0);
-    float weave = 0.93 + 0.07 * sin((h.pos.x + h.pos.y) * 320.0);
-    albedo = vec3(0.30, 0.27, 0.14) * layers * weave;
+    // Layered FR-4 glass-epoxy edge plies across board thickness
+    float zNorm = h.pos.z / max(uHalfH, 1e-4);
+    float plies = 0.78 + 0.18 * sin(zNorm * 14.0) + 0.08 * sin(zNorm * 34.0 + 1.1);
+    float weave = 0.94 + 0.06 * sin((h.pos.x + h.pos.y) * 280.0);
+    albedo = vec3(0.56, 0.30, 0.08) * plies * weave;
     metallic = 0.02;
-    rough = 0.58;
+    rough = 0.46;
+    coat = 0.16;
+    coatRough = 0.32;
   } else {
-    // Satin dark studio workbench
-    float grid = 0.97 + 0.03 * smoothstep(0.95, 1.0, abs(sin(h.pos.x * 16.0)) * abs(sin(h.pos.y * 16.0)));
-    float rad = smoothstep(4.5, 0.0, length(h.pos.xy));
-    albedo = vec3(0.055, 0.062, 0.076) * grid * mix(0.65, 1.0, rad);
-    metallic = 0.05;
-    rough = 0.34;
-    coat = 0.18;
-    coatRough = 0.22;
+    // Seamless studio stage floor (Studio Gray / Lightbox White / Studio Dark)
+    float rad = smoothstep(4.8, 0.0, length(h.pos.xy));
+    if (uStageMode == 1 && !(uFly >= 0.0 && uFly < 0.66)) {
+      albedo = mix(vec3(0.64, 0.64, 0.615), vec3(0.86, 0.86, 0.84), rad);
+    } else if (uStageMode == 2 || (uFly >= 0.0 && uFly < 0.66)) {
+      albedo = mix(vec3(0.010, 0.015, 0.024), vec3(0.032, 0.046, 0.068), rad);
+    } else {
+      albedo = mix(vec3(0.115, 0.113, 0.108), vec3(0.225, 0.222, 0.214), rad);
+    }
+    metallic = 0.02;
+    rough = 0.52;
+    coat = 0.04;
+    coatRough = 0.40;
   }
 }
 
@@ -450,7 +548,7 @@ vec3 sampleHemisphereCosine(vec3 N, vec2 u) {
 }
 
 vec3 evalInnerXray(vec3 entryPos, vec3 rd) {
-  if (uXray <= 0.01 || abs(rd.z) < 1e-4) return vec3(0.0);
+  if ((uXray <= 0.01 && uFly < 0.0) || abs(rd.z) < 1e-4) return vec3(0.0);
   vec3 acc = vec3(0.0);
   vec3 absorb = (uMaskPreset == 2) ? vec3(2.4, 1.3, 0.6) : vec3(1.9, 0.75, 1.45);
   int count = max(uInnerCount, 1);
@@ -530,8 +628,8 @@ vec3 shadeHit(Hit h, vec3 V, inout uint rng) {
     float tg = (uGroundZ - h.pos.z) / aoDir.z;
     if (tg > 0.0 && tg < 0.35) aoVis *= 0.65;
   }
-  vec3 ambEnv = envStudio(N) * mix(0.28, 1.0, aoVis);
-  col += albedo * (1.0 - metallic) * ambEnv * 0.42;
+  vec3 ambEnv = envStudio(N) * mix(0.24, 1.0, aoVis);
+  col += albedo * (1.0 - metallic) * ambEnv * 0.44;
 
   // 1-bounce ray-traced specular reflection
   vec3 R = reflect(-V, N);
@@ -551,16 +649,42 @@ vec3 shadeHit(Hit h, vec3 V, inout uint rng) {
   vec3 Frefl = fresnelSchlick(max(dot(N, V), 0.0), F0);
   col += reflRad * (Frefl * mix(1.0, 0.35, rough) + vec3(coat * 0.25 * (1.0 - coatRough)));
 
-  // Translucent X-Ray FR-4 showing inner copper layers in true 3D depth
-  if ((h.kind == 1 || h.kind == 2) && uXray > 0.01 && h.matVal.r < 0.35) {
+  // Translucent X-Ray FR-4 showing inner copper layers in true 3D depth (and bottom-up fly-through reveal)
+  float effXray = uXray;
+  if (uFly >= 0.0 && uFly < 0.66 && (h.kind == 1 || h.kind == 2)) {
+    float maskSettle = smoothstep(0.56, 0.66, uFly);
+    effXray = max(effXray, 0.84 * (1.0 - maskSettle));
+    float sweepCoord = (worldToUv(h.pos.xy).x * 0.72 + worldToUv(h.pos.xy).y * 0.28);
+    // Layer buildup bottom-to-top: B.Cu (0.12..0.28) -> Inner (0.24..0.44) -> F.Cu (0.38..0.54)
+    float botProg = smoothstep(0.12, 0.28, uFly);
+    float topProg = smoothstep(0.38, 0.54, uFly);
+    vec3 glassCol = vec3(0.018, 0.022, 0.029) + envStudio(reflect(-V, N)) * 0.14;
+    vec3 layerCol = vec3(0.0);
+    // Bottom copper visible through translucent substrate
+    vec3 botC = sampleOuter(h.pos.xy, false);
+    if (botProg > 0.01 && sweepCoord <= mix(-0.1, 1.25, botProg) && max(botC.r, botC.g) > 0.25) {
+      layerCol += vec3(0.95, 0.55, 0.24) * max(botC.r, botC.g) * 0.72;
+    }
+    // Inner copper layers
+    float inProg = smoothstep(0.24, 0.44, uFly);
+    if (inProg > 0.01 && uInnerCount > 0 && sweepCoord <= mix(-0.1, 1.25, inProg)) {
+      layerCol += evalInnerXray(h.pos, -V) * 1.15;
+    }
+    // Top copper & pads gleaming bright metallic copper
+    if (topProg > 0.01 && sweepCoord <= mix(-0.1, 1.25, topProg) && max(h.matVal.r, h.matVal.g) > 0.25) {
+      layerCol += vec3(1.0, 0.70, 0.34) * max(h.matVal.r, h.matVal.g) * 1.15;
+    }
+    col = mix(glassCol + layerCol, col, maskSettle);
+  } else if ((h.kind == 1 || h.kind == 2) && effXray > 0.01 && h.matVal.r < 0.35) {
     vec3 innerCol = evalInnerXray(h.pos, -V);
-    float maskAlpha = (h.matVal.g > 0.35) ? (uXray * 0.45) : uXray;
+    float maskAlpha = (h.matVal.g > 0.35) ? (effXray * 0.45) : effXray;
     col = mix(col, col * 0.35 + innerCol, clamp(maskAlpha, 0.0, 0.88));
   }
   return col;
 }
 
 vec3 acesInline(vec3 x) {
+  x *= 1.14;
   const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
   return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
@@ -570,12 +694,73 @@ void main() {
   uint rng = hashU32(px.x + 1973u * px.y + 9277u * uint(uSample + 1) + 26699u);
 
   vec2 jitter = (uSample == 0) ? vec2(0.0) : (r2Seq(uSample) - 0.5);
-  vec2 ndc = ((gl_FragCoord.xy + jitter) / uRes) * 2.0 - 1.0;
+  vec2 uv = (gl_FragCoord.xy + jitter) / uRes;
+  vec2 ndc = uv * 2.0 - 1.0;
   float aspect = uRes.x / max(uRes.y, 1.0);
-  vec3 rd = normalize(uCamFwd + ndc.x * aspect * uFovTan * uCamRight + ndc.y * uFovTan * uCamUp);
 
-  Hit h = traceScene(uCamPos, rd, true);
-  vec3 col = h.hit ? shadeHit(h, -rd, rng) : envStudio(rd);
+  vec3 ro = uCamPos;
+  vec3 rd = uCamFwd;
+  bool traceActive = true;
+  bool divider = false;
+  vec2 bgUv = uv;
+
+  if (uProjMode == 4 || uProjMode == 5) {
+    vec2 distMid = abs(uv - 0.5) * uRes;
+    if (min(distMid.x, distMid.y) < 1.0) divider = true;
+    bool rightHalf = uv.x >= 0.5;
+    bool topHalf = uv.y >= 0.5;
+    vec2 luv = fract(uv * 2.0);
+    bgUv = luv;
+    vec2 lndc = luv * 2.0 - 1.0;
+    vec3 pr, pu, pf;
+    if (uProjMode == 4) {
+      // ISO First-angle: Top-L=Right, Top-R=Front, Bot-R=Plan
+      if (!rightHalf && topHalf)      { pr = vec3(0.0, 1.0, 0.0); pu = vec3(0.0, 0.0, 1.0); pf = vec3(-1.0, 0.0, 0.0); }
+      else if (rightHalf && topHalf)  { pr = vec3(1.0, 0.0, 0.0); pu = vec3(0.0, 0.0, 1.0); pf = vec3(0.0, 1.0, 0.0); }
+      else if (rightHalf && !topHalf) { pr = vec3(1.0, 0.0, 0.0); pu = vec3(0.0, 1.0, 0.0); pf = vec3(0.0, 0.0, -1.0); }
+      else { traceActive = false; }
+    } else {
+      // ASME Third-angle: Top-L=Plan, Bot-L=Front, Bot-R=Right
+      if (!rightHalf && topHalf)      { pr = vec3(1.0, 0.0, 0.0); pu = vec3(0.0, 1.0, 0.0); pf = vec3(0.0, 0.0, -1.0); }
+      else if (!rightHalf && !topHalf){ pr = vec3(1.0, 0.0, 0.0); pu = vec3(0.0, 0.0, 1.0); pf = vec3(0.0, 1.0, 0.0); }
+      else if (rightHalf && !topHalf) { pr = vec3(0.0, 1.0, 0.0); pu = vec3(0.0, 0.0, 1.0); pf = vec3(-1.0, 0.0, 0.0); }
+      else { traceActive = false; }
+    }
+    if (traceActive) {
+      ro = uTarget - pf * 5.0 + lndc.x * aspect * uOrthoHalf * pr + lndc.y * uOrthoHalf * pu;
+      rd = pf;
+    }
+  } else if (uProjMode == 1) {
+    // Orthographic parallel rays
+    ro = uTarget - uCamFwd * 5.0 + ndc.x * aspect * uOrthoHalf * uCamRight + ndc.y * uOrthoHalf * uCamUp;
+    rd = uCamFwd;
+  } else if (uProjMode == 2) {
+    // Oblique parallel shear rays (Cabinet, Cavalier, Military)
+    vec3 p0 = uTarget + ndc.x * aspect * uOrthoHalf * uCamRight + ndc.y * uOrthoHalf * uCamUp;
+    rd = normalize(uCamFwd - uShear.x * uCamRight - uShear.y * uCamUp);
+    ro = p0 - rd * 5.0;
+  } else if (uProjMode == 3) {
+    // True spherical equidistant curvilinear fisheye ray
+    vec2 q = ndc * vec2(aspect, 1.0);
+    float r = length(q);
+    float maxR = length(vec2(aspect, 1.0));
+    float theta = (r / maxR) * uCurve;
+    vec2 d2 = (r > 1e-5) ? (q / r) : vec2(1.0, 0.0);
+    rd = normalize(cos(theta) * uCamFwd + sin(theta) * (d2.x * uCamRight + d2.y * uCamUp));
+    ro = uCamPos;
+  } else {
+    // Perspective (1-point, 2-point with architectural lensShift, 3-point hero)
+    vec2 s = ndc - uLensShift;
+    rd = normalize(uCamFwd + s.x * aspect * uFovTan * uCamRight + s.y * uFovTan * uCamUp);
+    ro = uCamPos;
+  }
+
+  vec3 col = studioBackdrop(bgUv);
+  if (traceActive) {
+    Hit h = traceScene(ro, rd, true);
+    if (h.hit) col = shadeHit(h, -rd, rng);
+  }
+  if (divider) col = mix(col, vec3(0.08, 0.11, 0.16), 0.8);
   if (uLinearAccum == 0) {
     col = pow(acesInline(max(col, vec3(0.0))), vec3(1.0 / 2.2));
   }
@@ -641,6 +826,7 @@ void main() {
   const topTex = makeDataTex();
   const botTex = makeDataTex();
   const innerTex = makeDataTex();
+  const compTex = makeDataTex();
 
   let accumTex = [null, null];
   let accumFbo = [null, null];
@@ -685,10 +871,18 @@ void main() {
   let sampleIdx = 0;
   const MAX_SPP = 64;
   let maskPreset = 0;
+  let stageMode = 0;
   let xray = 0.0;
   let lastSyncKey = '';
+  let recording = null;
+  let flyPlay = null;
+  let flyProgress = -1.0;
 
-  const cam = { yaw: -0.58, pitch: 0.78, dist: 2.55, tx: 0.0, ty: 0.0 };
+  const cam = {
+    yaw: -0.58, pitch: 0.78, dist: 2.55, tx: 0.0, ty: 0.0,
+    proj: '3-point', projMode: 0, orthoHalf: 1.25, fovTan: 0.44,
+    curve: 0.0, shear: [0.0, 0.0], lensShift: [0.0, 0.0], lift: 0.0
+  };
 
   function resetAccum() {
     sampleIdx = 0;
@@ -911,6 +1105,38 @@ void main() {
       }
     }
     uploadCanvas(innerTex);
+
+    // 5. Procedural 3D component package footprints (R=height, G=drop order, B=metal hint)
+    offCtx.globalCompositeOperation = 'source-over';
+    offCtx.fillStyle = '#000000';
+    offCtx.fillRect(0, 0, texW, texH);
+    if (state.pads && state.pads.length) {
+      const refBoxes = new Map();
+      for (const p of state.pads) {
+        if (!p.ref) continue;
+        let box = refBoxes.get(p.ref);
+        if (!box) { box = { ref: p.ref, x0: p.x, y0: p.y, x1: p.x, y1: p.y, r: p.r || 300, n: 0 }; refBoxes.set(p.ref, box); }
+        box.x0 = Math.min(box.x0, p.x - (p.r || 300));
+        box.y0 = Math.min(box.y0, p.y - (p.r || 300));
+        box.x1 = Math.max(box.x1, p.x + (p.r || 300));
+        box.y1 = Math.max(box.y1, p.y + (p.r || 300));
+        box.n++;
+      }
+      const list = Array.from(refBoxes.values()).map(b => ({
+        ...b, area: Math.max(1, (b.x1 - b.x0) * (b.y1 - b.y0))
+      })).sort((a, b) => b.area - a.area);
+      for (let idx = 0; idx < list.length; idx++) {
+        const b = list[idx];
+        const x0 = mapX(b.x0), x1 = mapX(b.x1), y0 = mapY(b.y1), y1 = mapY(b.y0);
+        const wPx = Math.max(3, Math.abs(x1 - x0)), hPx = Math.max(3, Math.abs(y1 - y0));
+        const hVal = Math.round(Math.min(255, Math.max(70, 80 + Math.log10(b.area + 10) * 24)));
+        const ordVal = Math.round((list.length > 1 ? idx / (list.length - 1) : 0) * 255);
+        const isMetal = (/^(J|P|U|CN|USB|CON)/i.test(b.ref) && b.n >= 4) ? 200 : 0;
+        offCtx.fillStyle = `rgb(${hVal},${ordVal},${isMetal})`;
+        offCtx.fillRect(Math.min(x0, x1), Math.min(y0, y1), wPx, hPx);
+      }
+    }
+    uploadCanvas(compTex);
     resetAccum();
   }
 )HR_3D";
@@ -930,15 +1156,26 @@ void main() {
     }
     ensureAccum(w, h);
 
+    if (recording) {
+      const idx = Math.min(recording.frame, recording.total - 1);
+      if (recording.kind === 'flythrough') {
+        const t = recording.total > 1 ? idx / (recording.total - 1) : 1.0;
+        applyFlyCamera(t);
+      } else {
+        cam.yaw = recording.startYaw + (idx / recording.total) * Math.PI * 2.0;
+      }
+      sampleIdx = 0;
+    }
+
     const sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     const tgt = [cam.tx, cam.ty, 0.0];
-    const pos = [tgt[0] + cam.dist * sp * sy, tgt[1] - cam.dist * sp * cy, tgt[2] + cam.dist * cp];
-    let fx = tgt[0] - pos[0], fy = tgt[1] - pos[1], fz = tgt[2] - pos[2];
+    const pos = [tgt[0] + cam.dist * sp * sy, tgt[1] - cam.dist * sp * cy, tgt[2] + cam.dist * cp + cam.lift];
+    let fx = -sp * sy, fy = sp * cy, fz = -cp;
     const fl = Math.hypot(fx, fy, fz) || 1.0;
     fx /= fl; fy /= fl; fz /= fl;
 
-    // Smooth tangent frame even near zenith (Top) and nadir (Bottom)
+    // Smooth tangent frame even near zenith (Plan) and nadir (Bottom)
     let rx = cy, ry = sy, rz = 0.0;
     let ux = ry * fz - rz * fy;
     let uy = rz * fx - rx * fz;
@@ -963,6 +1200,8 @@ void main() {
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uBotTex'), 3);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, innerTex);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uInnerTex'), 4);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, compTex);
+    gl.uniform1i(gl.getUniformLocation(traceProg, 'uCompTex'), 5);
 
     gl.uniform2f(gl.getUniformLocation(traceProg, 'uRes'), accumW, accumH);
     gl.uniform2f(gl.getUniformLocation(traceProg, 'uTexSize'), texW, texH);
@@ -973,10 +1212,18 @@ void main() {
     gl.uniform3f(gl.getUniformLocation(traceProg, 'uCamRight'), rx, ry, rz);
     gl.uniform3f(gl.getUniformLocation(traceProg, 'uCamUp'), ux, uy, uz);
     gl.uniform3f(gl.getUniformLocation(traceProg, 'uCamFwd'), fx, fy, fz);
-    gl.uniform1f(gl.getUniformLocation(traceProg, 'uFovTan'), 0.44);
+    gl.uniform3f(gl.getUniformLocation(traceProg, 'uTarget'), tgt[0], tgt[1], tgt[2]);
+    gl.uniform1f(gl.getUniformLocation(traceProg, 'uFovTan'), cam.fovTan);
+    gl.uniform1f(gl.getUniformLocation(traceProg, 'uOrthoHalf'), cam.orthoHalf);
+    gl.uniform1f(gl.getUniformLocation(traceProg, 'uCurve'), cam.curve);
+    gl.uniform2f(gl.getUniformLocation(traceProg, 'uShear'), cam.shear[0], cam.shear[1]);
+    gl.uniform2f(gl.getUniformLocation(traceProg, 'uLensShift'), cam.lensShift[0], cam.lensShift[1]);
+    gl.uniform1i(gl.getUniformLocation(traceProg, 'uProjMode'), cam.projMode);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uSample'), sampleIdx);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uMaskPreset'), maskPreset);
+    gl.uniform1i(gl.getUniformLocation(traceProg, 'uStageMode'), stageMode);
     gl.uniform1f(gl.getUniformLocation(traceProg, 'uXray'), xray);
+    gl.uniform1f(gl.getUniformLocation(traceProg, 'uFly'), flyProgress);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uInnerCount'), innerCount);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uLinearAccum'), hasHalfFloat ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -991,6 +1238,7 @@ void main() {
 
     ping = dst;
     sampleIdx++;
+    if (recording) return;
     if (cfg.onSpp) cfg.onSpp(sampleIdx, MAX_SPP);
     if (sampleIdx < MAX_SPP) scheduleFrame();
   }
@@ -999,10 +1247,201 @@ void main() {
     if (!rafId && active) rafId = requestAnimationFrame(renderStep);
   }
 
+  function triggerDownload(blob, filename) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+
+  function savePng() {
+    if (!active) return;
+    canvas.toBlob(blob => { if (blob) triggerDownload(blob, 'HyperRoute-3D.png'); }, 'image/png');
+  }
+
+  function smooth01(a, b, x) {
+    const t = Math.max(0.0, Math.min(1.0, (x - a) / Math.max(1e-6, b - a)));
+    return t * t * (3.0 - 2.0 * t);
+  }
+
+  function applyFlyCamera(t) {
+    const u = Math.max(0.0, Math.min(1.0, Number(t) || 0.0));
+    flyProgress = u;
+    const p1 = smooth01(0.0, 0.14, u), p2 = smooth01(0.14, 0.58, u),
+          p3 = smooth01(0.58, 0.86, u), p4 = smooth01(0.88, 1.0, u);
+    cam.proj = '3-point'; cam.projMode = 0; cam.shear = [0.0, 0.0]; cam.lensShift = [0.0, 0.0];
+    cam.lift = 0.0; cam.fovTan = 0.44; cam.curve = 0.0;
+    cam.yaw = -0.90 + 0.40 * p1 + 0.45 * p2 - 0.53 * p3 + 0.58 * p4;
+    cam.pitch = 1.24 - 0.14 * p1 - 0.18 * p2 - 0.14 * p3 - 0.77 * p4;
+    cam.dist = 2.05 - 0.45 * p1 + 0.25 * p2 + 0.70 * p3;
+    cam.tx = -0.22 * (1.0 - p2) + 0.14 * p2 * (1.0 - p3);
+    cam.ty = -0.14 * (1.0 - p2) + 0.10 * p2 * (1.0 - p3);
+  }
+
+  function stopFlythrough(restore) {
+)HR_3D";
+        s += R"HR_3D(
+    if (!flyPlay) return;
+    const fp = flyPlay;
+    flyPlay = null;
+    if (fp.raf) cancelAnimationFrame(fp.raf);
+    flyProgress = -1.0;
+    if (restore && fp.saved) Object.assign(cam, fp.saved);
+    if (cfg.onFly) cfg.onFly(0, false);
+    resetAccum();
+  }
+
+  function toggleFlythrough() {
+    if (!active) return false;
+    if (recording) stopVideo(true);
+    if (flyPlay) { stopFlythrough(true); return false; }
+    const saved = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty,
+                    proj: cam.proj, projMode: cam.projMode };
+    const fp = { start: performance.now(), duration: 12000, saved, raf: 0 };
+    flyPlay = fp;
+    if (cfg.onFly) cfg.onFly(0, true);
+    function tick(now) {
+      if (flyPlay !== fp || !active) return;
+      const u = Math.min(1.0, (now - fp.start) / fp.duration);
+      applyFlyCamera(u);
+      sampleIdx = 0;
+      renderStep();
+      if (cfg.onFly) cfg.onFly(Math.round(u * 100), true);
+      if (u >= 1.0) { stopFlythrough(false); return; }
+      fp.raf = requestAnimationFrame(tick);
+    }
+    fp.raf = requestAnimationFrame(tick);
+    return true;
+  }
+
+  function stopVideo(discard) {
+    if (!recording) return;
+    const rec = recording;
+    recording = null;
+    flyProgress = -1.0;
+    cam.yaw = rec.startYaw;
+    if (rec.saved) Object.assign(cam, rec.saved);
+    if (discard) rec.discard = true;
+    if (rec.timer) { clearTimeout(rec.timer); rec.timer = 0; }
+    if (rec.recorder && rec.recorder.state !== 'inactive') {
+      rec.recorder.stop();
+    } else if (rec.stream) {
+      for (const t of rec.stream.getTracks()) t.stop();
+    }
+    if (cfg.onVideo) cfg.onVideo(0, rec.total, false, rec.kind);
+    if (!discard) resetAccum();
+  }
+
+  function toggleVideo(kind) {
+    const recKind = kind === 'flythrough' ? 'flythrough' : 'turntable';
+    if (!active) return false;
+    if (flyPlay) stopFlythrough(true);
+    if (recording) {
+      const same = recording.kind === recKind;
+      stopVideo(!same);
+      if (same) return false;
+    }
+    if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder !== 'function') return false;
+    const mimes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    const mime = mimes.find(m => !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(m)) || '';
+    const stream = canvas.captureStream(30);
+    const vTrack = stream.getVideoTracks()[0];
+    const chunks = [];
+    const recorder = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 })
+                          : new MediaRecorder(stream, { videoBitsPerSecond: 6000000 });
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    const total = recKind === 'flythrough' ? 240 : 120;
+    const filename = recKind === 'flythrough' ? ('HyperRoute-3D-flythrough.' + ext) : ('HyperRoute-3D.' + ext);
+    const saved = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty,
+                    proj: cam.proj, projMode: cam.projMode };
+    const rec = { kind: recKind, recorder, stream, vTrack, chunks, ext, filename,
+                  frame: 0, total, startYaw: cam.yaw, saved, discard: false, timer: 0 };
+    recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      if (rec.stream) for (const t of rec.stream.getTracks()) t.stop();
+      if (!rec.discard && chunks.length) {
+        triggerDownload(new Blob(chunks, { type: mime || 'video/webm' }), rec.filename);
+      }
+    };
+    recording = rec;
+    recorder.start(200);
+    if (cfg.onVideo) cfg.onVideo(0, rec.total, true, recKind);
+    function stepRec() {
+      if (recording !== rec || !active) return;
+      renderStep();
+      if (rec.vTrack && typeof rec.vTrack.requestFrame === 'function') rec.vTrack.requestFrame();
+      rec.frame++;
+      if (cfg.onVideo) cfg.onVideo(Math.min(rec.frame, rec.total), rec.total, true, recKind);
+      if (rec.frame >= rec.total) {
+        if (!chunks.length && rec.frame < rec.total + 40) {
+          rec.timer = setTimeout(stepRec, 40);
+          return;
+        }
+        rec.timer = setTimeout(() => stopVideo(false), 200);
+        return;
+      }
+      rec.timer = setTimeout(stepRec, 33);
+    }
+    stepRec();
+    return true;
+  }
+
+  function setProjection(name) {
+    const alias = { hero: '3-point', top: 'plan' };
+    const id = alias[name] || name;
+    cam.tx = 0.0; cam.ty = 0.0;
+    cam.shear = [0.0, 0.0];
+    cam.lensShift = [0.0, 0.0];
+    cam.lift = 0.0;
+    cam.fovTan = 0.44;
+    cam.curve = 0.0;
+    cam.orthoHalf = Math.max(halfXY[0], halfXY[1]) * 1.25;
+    cam.proj = id;
+    if (id === 'bottom') {
+      cam.projMode = 0; cam.yaw = 0.0; cam.pitch = Math.PI - 0.03; cam.dist = 2.55;
+    } else if (id === 'plan') {
+      cam.projMode = 1; cam.yaw = 0.0; cam.pitch = 0.001; cam.dist = 2.55;
+    } else if (id === 'elevation') {
+      cam.projMode = 1; cam.yaw = 0.0; cam.pitch = Math.PI * 0.5; cam.dist = 2.55;
+    } else if (id === 'first-angle') {
+      cam.projMode = 4; cam.yaw = 0.0; cam.pitch = 0.001; cam.orthoHalf = Math.max(halfXY[0], halfXY[1]) * 1.35;
+    } else if (id === 'third-angle') {
+      cam.projMode = 5; cam.yaw = 0.0; cam.pitch = 0.001; cam.orthoHalf = Math.max(halfXY[0], halfXY[1]) * 1.35;
+    } else if (id === 'isometric') {
+      cam.projMode = 1; cam.yaw = -Math.PI * 0.25; cam.pitch = Math.PI * 0.5 - Math.asin(Math.tan(Math.PI / 6.0));
+    } else if (id === 'dimetric') {
+      cam.projMode = 1; cam.yaw = -Math.PI * 0.25; cam.pitch = (90.0 - 22.0) * Math.PI / 180.0;
+    } else if (id === 'trimetric') {
+      cam.projMode = 1; cam.yaw = -28.0 * Math.PI / 180.0; cam.pitch = (90.0 - 31.0) * Math.PI / 180.0;
+    } else if (id === 'cabinet') {
+      cam.projMode = 2; cam.yaw = 0.0; cam.pitch = Math.PI * 0.5; cam.shear = [0.35355, 0.35355];
+      cam.orthoHalf = Math.max(halfXY[0], halfXY[1]) * 1.45;
+    } else if (id === 'cavalier') {
+      cam.projMode = 2; cam.yaw = 0.0; cam.pitch = Math.PI * 0.5; cam.shear = [0.70711, 0.70711];
+      cam.orthoHalf = Math.max(halfXY[0], halfXY[1]) * 1.65;
+    } else if (id === 'military') {
+      cam.projMode = 2; cam.yaw = -Math.PI * 0.25; cam.pitch = 0.001; cam.shear = [0.0, -0.95];
+      cam.orthoHalf = Math.max(halfXY[0], halfXY[1]) * 1.55;
+    } else if (id === '1-point') {
+      cam.projMode = 0; cam.yaw = 0.0; cam.pitch = Math.PI * 0.5; cam.dist = 2.75;
+      cam.lift = 1.05; cam.lensShift = [0.0, (cam.lift / (cam.fovTan * cam.dist)) * 0.85];
+    } else if (id === '2-point') {
+      cam.projMode = 0; cam.yaw = -0.58; cam.pitch = Math.PI * 0.5; cam.dist = 2.85;
+      cam.lift = 1.15; cam.lensShift = [0.0, (cam.lift / (cam.fovTan * cam.dist)) * 0.88];
+    } else if (id === 'curvilinear') {
+      cam.projMode = 3; cam.yaw = -0.52; cam.pitch = 0.80; cam.dist = 1.25; cam.curve = 1.24;
+    } else {
+      cam.proj = '3-point'; cam.projMode = 0; cam.yaw = -0.58; cam.pitch = 0.78; cam.dist = 2.55;
+    }
+    resetAccum();
+  }
+
   // Smooth 3D turntable orbit, pan, and wheel zoom
   let mode = 0, lx = 0, ly = 0;
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('mousedown', e => {
+    if (recording) return;
     mode = (e.button === 2 || e.shiftKey) ? 2 : 1;
     lx = e.clientX; ly = e.clientY;
     canvas.classList.add('dragging');
@@ -1011,14 +1450,15 @@ void main() {
     if (mode) { mode = 0; canvas.classList.remove('dragging'); }
   });
   window.addEventListener('mousemove', e => {
-    if (!active || !mode) return;
+    if (!active || !mode || recording) return;
     const dx = e.clientX - lx, dy = e.clientY - ly;
     lx = e.clientX; ly = e.clientY;
     if (mode === 1) {
+      if (cam.projMode === 4 || cam.projMode === 5) cam.projMode = 0;
       cam.yaw -= dx * 0.007;
-      cam.pitch = Math.max(0.03, Math.min(Math.PI - 0.03, cam.pitch - dy * 0.007));
+      cam.pitch = Math.max(0.005, Math.min(Math.PI - 0.005, cam.pitch - dy * 0.007));
     } else {
-      const panScale = cam.dist * 0.0014;
+      const panScale = (cam.projMode === 1 || cam.projMode === 2 ? cam.orthoHalf * 1.4 : cam.dist) * 0.0014;
       const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
       const sgn = Math.cos(cam.pitch) >= 0 ? 1.0 : -1.0;
       cam.tx += (-dx * cy - dy * sy * sgn) * panScale;
@@ -1027,10 +1467,11 @@ void main() {
     resetAccum();
   });
   canvas.addEventListener('wheel', e => {
-    if (!active) return;
+    if (!active || recording) return;
     e.preventDefault();
     const f = e.deltaY < 0 ? 0.88 : 1.136;
     cam.dist = Math.max(0.45, Math.min(8.0, cam.dist * f));
+    cam.orthoHalf = Math.max(0.25, Math.min(5.0, cam.orthoHalf * f));
     resetAccum();
   }, { passive: false });
 
@@ -1038,16 +1479,30 @@ void main() {
     setActive(on) {
       active = !!on;
       if (active) resetAccum();
-      else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      else {
+        stopFlythrough(true);
+        stopVideo(true);
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      }
     },
-    setView(name) {
-      if (name === 'top') { cam.yaw = 0.0; cam.pitch = 0.03; cam.dist = 2.55; cam.tx = 0; cam.ty = 0; }
-      else if (name === 'bottom') { cam.yaw = 0.0; cam.pitch = Math.PI - 0.03; cam.dist = 2.55; cam.tx = 0; cam.ty = 0; }
-      else { cam.yaw = -0.58; cam.pitch = 0.78; cam.dist = 2.55; cam.tx = 0; cam.ty = 0; }
+    setView(name) { stopFlythrough(false); setProjection(name); },
+    setProjection(name) { stopFlythrough(false); setProjection(name); },
+    getProjection() { return cam.proj; },
+    savePng() { savePng(); },
+    toggleVideo() { return toggleVideo('turntable'); },
+    toggleFlythrough() { return toggleFlythrough(); },
+    toggleFlythroughVideo() { return toggleVideo('flythrough'); },
+    setFlythrough(t) {
+      if (t === null || t === undefined) { flyProgress = -1.0; resetAccum(); return; }
+      applyFlyCamera(t);
       resetAccum();
     },
     setMaskPreset(idx) {
       maskPreset = idx | 0;
+      resetAccum();
+    },
+    setStageMode(idx) {
+      stageMode = idx | 0;
       resetAccum();
     },
     setXray(v) {

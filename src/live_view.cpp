@@ -1131,9 +1131,12 @@ main{flex:1;display:flex;min-height:0;}
 #board,#board3d{width:100%;height:100%;display:block;cursor:grab;}
 #board.dragging,#board3d.dragging{cursor:grabbing;}
 #board3d{display:none;}
-#bar3d{position:absolute;left:10px;top:10px;display:none;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(20,25,34,.88);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;z-index:5;}
+#bar3d{position:absolute;left:10px;top:10px;right:10px;display:none;align-items:center;gap:6px;flex-wrap:wrap;background:rgba(18,23,34,.90);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;z-index:5;}
 #bar3d.show{display:flex;}
-#bar3d button{padding:3px 8px;font-size:12px;}
+#bar3d button{padding:3px 7px;font-size:11px;}
+#bar3d button[aria-pressed=true]{background:#3a3154;border-color:#8d73c2;color:#fff;}
+#bar3d .pgrp{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;background:#131823;border:1px solid var(--border);border-radius:5px;}
+#bar3d .plbl{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:0 3px;}
 #bar3d select{background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:inherit;}
 #bar3d label{display:flex;align-items:center;gap:5px;color:var(--muted);}
 #bar3d input[type=range]{width:82px;accent-color:var(--accent);}
@@ -1178,17 +1181,47 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     <canvas id="board"></canvas>
     <canvas id="board3d"></canvas>
     <div id="bar3d">
-      <button id="btn-3d-top" type="button">Top</button>
-      <button id="btn-3d-hero" type="button">3/4 Hero</button>
-      <button id="btn-3d-bot" type="button">Bottom (B.Cu)</button>
+      <span class="pgrp"><span class="plbl">Multiview</span>
+        <button id="btn-3d-top" data-proj3d="plan" type="button">Plan</button>
+        <button data-proj3d="elevation" type="button">Elevation</button>
+        <button data-proj3d="first-angle" type="button">First-angle</button>
+        <button data-proj3d="third-angle" type="button">Third-angle</button>
+      </span>
+      <span class="pgrp"><span class="plbl">Axonometric</span>
+        <button data-proj3d="isometric" type="button">Isometric</button>
+        <button data-proj3d="dimetric" type="button">Dimetric</button>
+        <button data-proj3d="trimetric" type="button">Trimetric</button>
+      </span>
+      <span class="pgrp"><span class="plbl">Oblique</span>
+        <button data-proj3d="cabinet" type="button">Cabinet</button>
+        <button data-proj3d="cavalier" type="button">Cavalier</button>
+        <button data-proj3d="military" type="button">Military</button>
+      </span>
+      <span class="pgrp"><span class="plbl">Perspective</span>
+        <button data-proj3d="1-point" type="button">1-point</button>
+        <button data-proj3d="2-point" type="button">2-point</button>
+        <button id="btn-3d-hero" data-proj3d="3-point" aria-pressed="true" type="button">3-point</button>
+        <button data-proj3d="curvilinear" type="button">Curvilinear</button>
+      </span>
+      <button id="btn-3d-bot" data-proj3d="bottom" type="button">Bottom (B.Cu)</button>
       <button id="btn-3d-reset" type="button">Reset</button>
       <label>Mask <select id="sel-mask">
         <option value="0">Emerald Green</option>
         <option value="1">Matte Black</option>
+        <option value="4">Studio Red</option>
         <option value="2">Royal Blue</option>
         <option value="3">Bare FR-4</option>
       </select></label>
+      <label>Stage <select id="sel-stage">
+        <option value="0">Studio Gray</option>
+        <option value="1">Lightbox White</option>
+        <option value="2">Studio Dark</option>
+      </select></label>
       <label>X-Ray <input id="rng-xray" type="range" min="0" max="85" value="0"><span id="xray-val">0%</span></label>
+      <button id="btn-3d-png" type="button">Save PNG</button>
+      <button id="btn-3d-video" type="button" aria-pressed="false">Save Video</button>
+      <button id="btn-3d-flythrough" type="button" aria-pressed="false">Fly-through</button>
+      <button id="btn-3d-flythrough-video" type="button" aria-pressed="false">Fly-through Video</button>
       <span id="spp-badge" class="badge">0/64 spp</span>
     </div>
     <div id="coords">x: 0.00 mm, y: 0.00 mm</div>
@@ -1251,6 +1284,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   const bar3d = document.getElementById('bar3d');
   const sppBadge = document.getElementById('spp-badge');
   const selMask = document.getElementById('sel-mask');
+  const selStage = document.getElementById('sel-stage');
   const rngXray = document.getElementById('rng-xray');
   const xrayVal = document.getElementById('xray-val');
 
@@ -1269,7 +1303,20 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   const r3d = (typeof window.__createHR3D === 'function')
     ? window.__createHR3D({
         canvas: board3dCanvas,
-        onSpp: (cur, max) => { sppBadge.textContent = cur + '/' + max + ' spp'; }
+        onSpp: (cur, max) => { sppBadge.textContent = cur + '/' + max + ' spp'; },
+        onFly: (pct, on) => {
+          const fb = document.getElementById('btn-3d-flythrough');
+          fb.setAttribute('aria-pressed', String(on));
+          fb.textContent = on ? 'Stop Fly-through' : 'Fly-through';
+          if (on) sppBadge.textContent = 'Fly ' + pct + '%';
+        },
+        onVideo: (cur, max, on, kind) => {
+          const isFly = kind === 'flythrough';
+          const vb = document.getElementById(isFly ? 'btn-3d-flythrough-video' : 'btn-3d-video');
+          vb.setAttribute('aria-pressed', String(on));
+          vb.textContent = on ? (isFly ? 'Stop Fly-through' : 'Stop Video') : (isFly ? 'Fly-through Video' : 'Save Video');
+          if (on) sppBadge.textContent = (isFly ? 'Fly ' : 'Video ') + cur + '/' + max;
+        }
       })
     : null;
   if (!r3d) {
@@ -1707,11 +1754,20 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   };
   btnMode2d.onclick = () => setViewMode('2d');
   btnMode3d.onclick = () => setViewMode('3d');
-  document.getElementById('btn-3d-top').onclick = () => { if (r3d) r3d.setView('top'); };
-  document.getElementById('btn-3d-hero').onclick = () => { if (r3d) r3d.setView('hero'); };
-  document.getElementById('btn-3d-bot').onclick = () => { if (r3d) r3d.setView('bottom'); };
-  document.getElementById('btn-3d-reset').onclick = () => { if (r3d) r3d.setView('hero'); };
+  const proj3dBtns = Array.from(bar3d.querySelectorAll('[data-proj3d]'));
+  function set3dProj(id) {
+    if (!r3d) return;
+    r3d.setProjection(id);
+    for (const b of proj3dBtns) b.setAttribute('aria-pressed', String(b.dataset.proj3d === r3d.getProjection()));
+  }
+  for (const b of proj3dBtns) b.onclick = () => set3dProj(b.dataset.proj3d);
+  document.getElementById('btn-3d-reset').onclick = () => set3dProj('3-point');
+  document.getElementById('btn-3d-png').onclick = () => { if (r3d) r3d.savePng(); };
+  document.getElementById('btn-3d-video').onclick = () => { if (r3d) r3d.toggleVideo(); };
+  document.getElementById('btn-3d-flythrough').onclick = () => { if (r3d) r3d.toggleFlythrough(); };
+  document.getElementById('btn-3d-flythrough-video').onclick = () => { if (r3d) r3d.toggleFlythroughVideo(); };
   selMask.onchange = () => { if (r3d) r3d.setMaskPreset(Number(selMask.value)); };
+  selStage.onchange = () => { if (r3d) r3d.setStageMode(Number(selStage.value)); };
   rngXray.oninput = () => {
     const pct = Number(rngXray.value);
     xrayVal.textContent = pct + '%';

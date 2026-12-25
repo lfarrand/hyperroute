@@ -225,8 +225,8 @@ int export_glb(const fs::path& dir, const fs::path& project, const std::string& 
     const auto log = dir / "export.log";
     const auto program = executable(command);
     std::vector<fs::path> args{program, "pcb", "export", "glb", "--no-dnp", "--subst-models",
-        "--cut-vias-in-body", "--include-tracks", "--include-pads", "--include-zones", "--include-silkscreen",
-        "--include-soldermask"};
+        "--cut-vias-in-body", "--include-tracks", "--include-pads", "--include-zones", "--include-inner-copper",
+        "--include-silkscreen", "--include-soldermask"};
     // Only the caller can name the project share. Keep it out of the board.
     if (portable_path(project).starts_with("//")) {
         args.emplace_back("--define-var");
