@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 282.
+- Done: 283.
 
-- Not done: 132.
+- Not done: 131.
 
 - In progress: 29.
 
-- Open: 103.
+- Open: 102.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 372 is `done 2026-12-25`. The Kill-gate probe on `8df7a18c` showed that searches hitting the 4,096-cell stop account for 6,045.4M of the 10,328.5M cells in `--search-contract straight` on the 29 benchmark boards (113.5% of the +5,328.2M excess over `main`, and 87.1% in forward cells after the fine bound activates).
+Replacing float backward distances with exact 32-bit integer units (`FineBackwardHeuristic::build_units`) and removing `kMaxBoundCells` cuts `straight` work at 4 threads from 10,328.5M to 6,050.7M cells (-41.4%, 1.210x `main` forward cells, 1.020x `main` total including coarse and heuristic cells; 5,092.9M at 1 thread and 8,742.9M at 16 threads).
+On `lpddr4-test-board` (8 passes, 4 threads), cells drop from 235.1M to 199.6M (0.728x `main`, 1,326 vs 1,327 routed). On `polarfire-som`, cells drop from 3,438.2M to 2,281.6M (1.158x `main` forward, 0.928x `main` total, 1,575 vs 1,567 routed).
+All 29 benchmark boards and both large boards are byte-identical to `straight` on `8df7a18c` with 0 new KiCad 10.0.9 DRC violations, and all 29 boards match at 1, 4 and 16 threads and with the reversed heap ([record](bench/sweeps/2026-12-25_item372-search-contract-bound/README.md), PC in use, no speed claims).
+Default routing (`--search-contract off`) is byte-identical on all 29 boards. Condition 4 of decision 50 is still not met at 4 or 16 threads, so item 207 stays closed until Lee decides.
 
 **25 December 2026.** Item 366 is `done 2026-12-25`. `match_board_lengths`, `--length-group`, JSON
 length groups and the pipeline plan `length_match` stage now accept `driver`, optional `receivers`,
@@ -1621,7 +1627,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 202 -->
     - **202** Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels (follows 83, 84, 206, 207, 208, 209, 210).
     <!-- 372 -->
-    - **372** Test a lower bound that does not stop at 4,096 cells in the search contract (follows 207).
 
 17. **Wave 17.** Phase AD, merge queue and release.
     <!-- 218 -->

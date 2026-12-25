@@ -3110,7 +3110,7 @@ item's work can be done on a cloud machine.
 | 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | open |
 | 370 | Route from the board file without a DSN | CI, PC | kicad_pcb, board_input, CLI, tests | 353, 364 | open |
 | 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | open |
-| 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | open |
+| 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | done 2026-12-25 |
 | 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | done 2026-12-24 |
 | 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | done 2026-12-25 |
 | 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | done 2026-12-24 |
@@ -3327,7 +3327,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 202 -->
     - **202** Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels (follows 83, 84, 206, 207, 208, 209, 210).
     <!-- 372 -->
-    - **372** Test a lower bound that does not stop at 4,096 cells in the search contract (follows 207).
 
 17. **Wave 17.** Phase AD, merge queue and release.
     <!-- 218 -->
@@ -4121,7 +4120,6 @@ flowchart LR
     %% 118
     %% 131
     %% 372
-    i372["372 Test a lower bound that does not stop at 4,096 cells in the search contract"]
     %% 231
     %% 299
     %% 270
@@ -18722,7 +18720,14 @@ No board has a new DRC violation. Routes can change with this item, so Lee accep
 
 ### 372. Test a lower bound that does not stop at 4,096 cells in the search contract
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.** The Kill gate passed, and the exact integer backward bound is in the search contract ([record](../bench/sweeps/2026-12-25_item372-search-contract-bound/README.md), base `8df7a18c`, GCC 13, KiCad 10.0.9, PC in use, no speed claims).
+On `8df7a18c` across the 29 benchmark boards, `--search-contract straight` expands 10,328.5M cells against 5,000.3M forward cells on `main` (+5,328.2M excess; `main` total including coarse and heuristic cells is 5,932.6M). Searches whose fine backward bound hit the 4,096-cell stop expanded 6,045.4M cells total (113.5% of the excess) and 4,640.1M forward cells after the fine bound activated (87.1% of the excess), above the 50% threshold.
+Replacing float backward distances with exact 32-bit integer units (`FineBackwardHeuristic::build_units`, `box_octile_units`, `unsettled_bound_units`) and removing `kMaxBoundCells` cuts `straight` work at 4 threads from 10,328.5M to 6,050.7M cells (-41.4%, from 2.066x to 1.210x `main` forward cells, and 1.020x `main` total). At 1 thread it is 5,092.9M (1.019x forward, 0.858x total); at 16 threads it is 8,742.9M (1.748x forward) because each worker keeps its own backward heuristic cache.
+On `lpddr4-test-board` (8 passes, 4 threads), work drops from 235.1M to 199.6M (0.728x `main` 274.4M, 1,326 vs 1,327 routed). On `polarfire-som`, work drops from 3,438.2M to 2,281.6M (1.158x `main` forward 1,970.1M, 0.928x `main` total 2,459.2M, 1,575 vs 1,567 routed).
+All 29 benchmark boards and both large boards produce byte-identical `.ses` files to `straight` on `8df7a18c`, with 0 new KiCad 10.0.9 DRC violations and 0 verifier violations, and all 29 boards match at 1, 4 and 16 threads and with the reversed heap. With `--search-contract off`, all 29 boards match `8df7a18c` in `.ses` bytes and expansion counts.
+Condition 4 of decision 50 is still not met at 4 or 16 threads on the 29 boards. The default search does not change, and item 207 stays closed until Lee decides.
 
 **Why.** With the charge of [PR #442](https://github.com/lfarrand/hyperroute/pull/442), `--search-contract straight` meets the first three conditions of decision 50 on the 29 boards. It expands 2.1 times the cells of `main`, so it does not meet the fourth.
 The lower bound of the contract stops at 4,096 cells (`kMaxBoundCells` in `src/search_contract.hpp`), because the backward distances are floats. One shared cell can cost 1,000 cells in the second chance.
