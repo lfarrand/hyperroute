@@ -2088,6 +2088,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     for (std::vector<int>& part : soft_keep_away_groups(W)) apart.push_back(std::move(part));
                 waves.swap(apart);
             }
+            int wave_order_base = 0;
             for (const auto& W : waves) {
                 if (W.empty() || out_of_time()) continue;
                 const bool use_seed = partial && pass_index_ > 0;
@@ -2120,8 +2121,18 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     wcx.clip_failed = false;
                     mark_own_stamp(wcx, n, old_states[k]);
                     wcx.wave_log = wave_rec ? &wave_logs[k] : nullptr;
+                    if (pass_corr_prof_) {
+                        wcx.corr_pass_order = wave_order_base + static_cast<int>(k);
+                        wcx.corr_attempt_phase = 0;
+                        wcx.corr_seq = 0;
+                        wcx.corr_pending_coarse = 0;
+                    }
                     if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
                     else route_net(wcx, n);
+                    if (pass_corr_prof_) {
+                        wcx.corr_pass_order = -1;
+                        wcx.corr_pending_coarse = 0;
+                    }
                     wcx.wave_log = nullptr;
                     clear_own_stamp(wcx);
                     maybe_recycle_scratch(wcx);
@@ -2149,6 +2160,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 }
                 if (wave_rec) finish_wave_record(*wave_rec, wave_logs);
                 commit_search_tables();
+                if (pass_corr_prof_) merge_corridor_batch();
                 std::vector<NetState> new_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) {
                     new_states[k] = std::move(states_[W[k]]);
@@ -2162,6 +2174,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 ++phase_open_.batches;
                 phase_open_.batched_nets += static_cast<int>(W.size());
                 if (W.size() > 1) phase_open_.parallel_expansions += work_now().expansions - e0;
+                wave_order_base += static_cast<int>(W.size());
             }
             return;
         }
@@ -2361,16 +2374,27 @@ NetConflict GridRouter::conflict_record(int net, std::vector<int> cells) const {
     return c;
 }
 
-void GridRouter::finish_corridor_pass() {
-    std::vector<detail::CorridorSearchRec> recs;
-    std::size_t total = 0;
-    for (const auto& c : ctx_) total += c.corr_recs.size();
-    recs.reserve(total);
+void GridRouter::merge_corridor_batch() {
+    std::size_t added = 0;
+    for (const auto& c : ctx_) added += c.corr_recs.size();
+    if (added == 0) return;
+    const std::size_t start = pass_corr_recs_.size();
+    pass_corr_recs_.reserve(start + added);
     for (auto& c : ctx_) {
-        for (auto& r : c.corr_recs) recs.push_back(std::move(r));
+        for (auto& r : c.corr_recs) pass_corr_recs_.push_back(std::move(r));
         c.corr_recs.clear();
     }
-    phase_open_.corridors = detail::analyse_corridor_pass(nx_, ny_, recs);
+    std::sort(pass_corr_recs_.begin() + static_cast<std::ptrdiff_t>(start), pass_corr_recs_.end(),
+              [](const detail::CorridorSearchRec& a, const detail::CorridorSearchRec& b) {
+                  return std::tie(a.pass_order, a.attempt_phase, a.seq) <
+                         std::tie(b.pass_order, b.attempt_phase, b.seq);
+              });
+}
+
+void GridRouter::finish_corridor_pass() {
+    merge_corridor_batch();
+    phase_open_.corridors = detail::analyse_corridor_pass(nx_, ny_, pass_corr_recs_);
+    pass_corr_recs_.clear();
 }
 
 void GridRouter::restore_all_states(const std::vector<NetState>& target_states) {
@@ -3014,6 +3038,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         pass_index_ = iter;
         const bool tail = cv.tail_partial > 0 && iter > 0 && todo.size() <= static_cast<std::size_t>(cv.tail_partial);
         pass_corr_prof_ = opt_.profile_corridors;
+        if (pass_corr_prof_) pass_corr_recs_.clear();
         route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
         const bool pass_interrupted = out_of_time() || live_stop_requested();
         if (pass_corr_prof_) {

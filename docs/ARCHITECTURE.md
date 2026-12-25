@@ -1356,6 +1356,16 @@ A `WaveKernel` takes the record and the static cells, and gives one result for e
 kernel is the reference on the CPU, without the experimental GPU prices. For a kernel of class B
 (`filter`), the only error is a search with a path that the kernel says has none.
 
+**Corridor profiles in wide-batch waves** (plan item 291, `src/router_negotiate.cpp`,
+`src/corridor_profile.hpp`). When `--profile-corridors` is on, each worker in a wide-batch wave
+records its search footprints in its own context (`Ctx::corr_recs`). Each net in wave `W` gets a
+fixed order index `wave_order_base + k` from its position in `W`, independent of worker assignment
+or thread count. After the wave ends, the routing thread merges the worker lists into
+`pass_corr_recs_` in `(pass_order, attempt_phase, seq)` order (`merge_corridor_batch`). At the end
+of the pass, `finish_corridor_pass` runs `analyse_corridor_pass` on the merged list. No corridor
+counter enters a routing decision, so routes stay byte-identical with `--profile-corridors` on or
+off and across thread counts.
+
 **Units run ahead on replicas** (plan item 13, `src/router_speculate.cpp`). The second chance and
 repair take the incomplete nets one at a time, and most attempts leave the board exactly as it
 was: a pass that gains nothing puts the net back, and a repair chain that does not pay is undone
