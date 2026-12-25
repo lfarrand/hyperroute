@@ -1991,7 +1991,7 @@ item's work can be done on a cloud machine.
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | open |
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | open |
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | open |
-| 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | open |
+| 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | in progress |
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | open |
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | done 2026-12-25 |
@@ -2453,7 +2453,7 @@ than a wave has items, take them in the order the wave lists them.
 
 29. **Wave 29.** Phase AP, board comparison.
     <!-- 321 -->
-    - **321** Show each kind of board change, or name it as not compared.
+    - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 322 -->
     - **322** Do not report a divided track as a copper change (follows 321).
     <!-- 323 -->
@@ -2856,7 +2856,7 @@ flowchart LR
     %% 320
     i320["320 Identify copper from a previous job after a board reload"]
     %% 321
-    i321["321 Show each kind of board change, or name it as not compared"]
+    i321["321 Show each kind of board change, or name it as not compared (in progress)"]
     %% 322
     i322["322 Do not report a divided track as a copper change"]
     %% 323
@@ -16121,7 +16121,10 @@ Use the ideas only. Write each check independently. No item changes the router o
 
 ### 321. Show each kind of board change, or name it as not compared
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-25).** `tools/visual_report.py`, `--board-facts` pad nets, the README limits and the 18-board plus UUID-only tests are complete.
+Before and after wall-clock timing on `video.kicad_pcb` waits for an exclusive PC slot.
 
 **Why.** We made [18 boards with one change each](research/pcb-diff-action-2026-12-22/NOTES.md#the-same-test-on-our-tools).
 `compute_board_diff` in `tools/visual_report.py` missed 13 of the 16 real changes. Three are arcs, zone outlines and zone fills.

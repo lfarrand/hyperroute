@@ -1142,9 +1142,11 @@ Use the optional `intent` object to state limits that the placer does not use as
 ### Compare two board revisions
 
 Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing it.
-The command prints the outline, copper layers, footprints, nets and zones.
-See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) to set up Git.
-Use the full board diff to check pad geometry and other details that the summary omits.
+The command prints the outline, copper layers, footprints with pad nets, nets and zones.
+See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) to set up Git and to check what the summary omits.
+Use `tools/visual_report.py --before OLD.kicad_pcb --pcb NEW.kicad_pcb --out diff.html` to compare segments, arcs, vias, zone outlines, saved zone fills and pad nets in integer nanometres.
+The report also compares other board records by kind without UUIDs, and writes `other board data differs` when they do not agree.
+Use the full board diff for a patch or to inspect external project files.
 
 ## Use a layout from an earlier revision
 

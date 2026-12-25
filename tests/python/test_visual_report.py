@@ -285,6 +285,153 @@ def _make_synthetic_drc(leak_path=r"C:\Users\secret_user\projects\secret_board.k
     }
 
 
+def _comparison_board():
+    return """(kicad_pcb (version 20260101)
+      (layers (0 "F.Cu" signal) (2 "In1.Cu" signal) (31 "B.Cu" signal))
+      (setup (stackup (layer "dielectric 1" (thickness 0.21))) (pad_to_mask_clearance 0.05))
+      (net 1 "A") (net 2 "GND")
+      (gr_poly (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20)) (layer "Edge.Cuts"))
+      (footprint "Lib:X" (layer "F.Cu") (at 4 4) (property "Reference" "U1")
+        (uuid "00000000-0000-4000-8000-000000000001")
+        (fp_circle (center 0 0) (end 0 1) (layer "Edge.Cuts"))
+        (pad "1" smd rect (at 2 0) (size 1 1) (layers "F.Cu") (net 1 "A")
+          (uuid "00000000-0000-4000-8000-000000000002")))
+      (segment (start 1 1) (end 5 1) (width 0.2) (layer "F.Cu") (net 1))
+      (via (at 5 1) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+      (arc (start 1 5) (mid 2 6) (end 3 5) (width 0.1) (layer "B.Cu") (net 1))
+      (zone (net 2) (net_name "GND") (layers "F.Cu" "B.Cu")
+        (connect_pads (clearance 0.3))
+        (polygon (pts (xy 8 8) (xy 18 8) (xy 18 18) (xy 8 18)))
+        (filled_polygon (layer "B.Cu") (pts (xy 9 9) (xy 17 9) (xy 17 17) (xy 9 17)))
+        (uuid "00000000-0000-4000-8000-000000000003")))"""
+
+
+class BoardComparisonTests(unittest.TestCase):
+    def test_one_change_boards(self):
+        base = _comparison_board()
+        track = '(segment (start 1 1) (end 5 1) (width 0.2) (layer "F.Cu") (net 1))'
+        split = track.replace("end 5", "end 3") + track.replace("start 1", "start 3")
+        # In review order. Item 322 owns the divided track.
+        cases = [
+            (track, split, {"A": ["segments"]}, []),
+            ("(start 1 1) (end 5 1)", "(start 5 1) (end 1 1)", {}, []),
+            ("width 0.2", "width 0.200001", {"A": ["segments"]}, []),
+            ("at 5 1", "at 5.1 1", {"A": ["vias"]}, []),
+            ('layers "F.Cu" "B.Cu") (net 1', 'layers "F.Cu" "In1.Cu") (net 1', {"A": ["vias"]}, []),
+            ("mid 2 6", "mid 2 6.000001", {"A": ["arcs"]}, []),
+            ("(xy 17 9)", "(xy 16 9) (xy 17 10)", {"GND": ["zone fills"]}, []),
+            ("xy 18 18", "xy 18 17.999999", {"GND": ["zone outlines"]}, []),
+            ("clearance 0.3", "clearance 0.31", {}, ["zone"]),
+            ('(net 1 "A")\n          (uuid', '(net 2 "GND")\n          (uuid',
+             {"A": ["pad nets"], "GND": ["pad nets"]}, []),
+            ("size 1 1", "size 1 1.1", {}, ["pad"]),
+            ("at 2 0", "at 2.1 0", {}, ["pad"]),
+            ("(setup", '(gr_line (start 1 2) (end 3 2) (layer "F.Cu")) (setup', {}, ["gr_line"]),
+            ("end 0 1", "end 0 1.1", {}, ["footprint"]),
+            ("xy 20 20", "xy 19 20", {}, ["gr_poly"]),
+            ("thickness 0.21", "thickness 0.22", {}, ["setup"]),
+            ("clearance 0.05", "clearance 0.06", {}, ["setup"]),
+            ("at 4 4", "at 5 4", {}, ["footprint"]),
+            ("00000000-", "11111111-", {}, []),
+            ("(start 1 5) (mid 2 6) (end 3 5)", "(start 3 5) (mid 2 6) (end 1 5)", {}, []),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            before, after, out, summary = [os.path.join(folder, name) for name in
+                                           ("before.kicad_pcb", "after.kicad_pcb", "out.html", "out.json")]
+            with open(before, "w", encoding="utf-8") as f:
+                f.write(base)
+            for old, new, nets, other in cases:
+                with self.subTest(change=new):
+                    self.assertIn(old, base)
+                    with open(after, "w", encoding="utf-8") as f:
+                        f.write(base.replace(old, new))
+                    def report():
+                        vr.generate_visual_report(after, out, before_path=before, json_summary_path=summary)
+                        with open(out, "rb") as h, open(summary, "rb") as j:
+                            return h.read(), j.read()
+                    page, data = report()
+                    self.assertEqual((page, data), report())
+                    totals = json.loads(data)["diff"]["totals"]
+                    self.assertEqual(totals["net_changes"], nets)
+                    self.assertEqual(totals["changed_nets"], len(nets))
+                    self.assertEqual(totals["other_board_data"], other)
+                    html = page.decode()
+                    self.assertIn(totals["scope"], html)
+                    self.assertIn("integer nanometres", totals["scope"])
+                    self.assertEqual("other board data differs" in html, bool(other))
+                    self.assertEqual('data-no-copper-diff="true"' in html, not (nets or other))
+                    panel = html.split('id="panel-diff"', 1)[1]
+                    for kind in other + [k for kinds in nets.values() for k in kinds]:
+                        self.assertIn(kind, panel)
+                    _extract_svgs(html)
+
+    def test_compare_every_record_even_without_crops(self):
+        base = _comparison_board()
+        extra = '(polygon (pts (xy 10 10) (xy 11 10) (xy 11 11)))'
+        base = base.replace("(filled_polygon", extra + "(filled_polygon")
+        after = base.replace("xy 11 11", "xy 11 11.000001").replace("xy 17 17", "xy 17 16.999999")
+        after = after.replace("at 5 1", "at 5.000001 1")
+        items, totals = vr.compute_board_diff(vr.parse_kicad_pcb(base), vr.parse_kicad_pcb(after),
+                                             diff_nets=["A"], max_diffs=0)
+        self.assertEqual(items, [])
+        self.assertEqual(totals["net_changes"], {"A": ["vias"], "GND": ["zone fills", "zone outlines"]})
+
+    def test_netless_copper_duplicate_pads_nested_uuids_and_drc_deltas(self):
+        base = _comparison_board().replace(
+            '(pad "1" smd rect (at 2 0) (size 1 1) (layers "F.Cu") (net 1 "A")',
+            '(path "/00000000-0000-4000-8000-000000000004") '
+            '(tstamps "00000000-0000-4000-8000-000000000005") '
+            '(pad "1" smd rect (at 2 0) (size 1 1) (layers "F.Cu") (net 1 "A")',
+        )
+        base = base[:-1] + (
+            ' (group "G1" (uuid "00000000-0000-4000-8000-000000000006") '
+            '(members "00000000-0000-4000-8000-000000000001"))'
+            ' (segment (start 0 2) (end 1 2) (width 0.2) (layer "F.Cu") (net 0)))'
+        )
+        # Replacing UUIDs in path, tstamps and group members causes no change.
+        re_uuid = base.replace("00000000-", "22222222-")
+        _, totals = vr.compute_board_diff(vr.parse_kicad_pcb(base), vr.parse_kicad_pcb(re_uuid))
+        self.assertEqual(totals["net_changes"], {})
+        self.assertEqual(totals["other_board_data"], [])
+
+        # Moving netless copper reports the record kind in other_board_data.
+        moved_netless = base.replace("(start 0 2) (end 1 2)", "(start 0 2) (end 2 2)")
+        _, totals = vr.compute_board_diff(vr.parse_kicad_pcb(base), vr.parse_kicad_pcb(moved_netless))
+        self.assertEqual(totals["net_changes"], {})
+        self.assertEqual(totals["other_board_data"], ["segment"])
+
+        # Duplicate pad numbers distinguish exchanged nets by pad position.
+        dup_before = base.replace(
+            '(uuid "00000000-0000-4000-8000-000000000002")))',
+            '(uuid "00000000-0000-4000-8000-000000000002")) '
+            '(pad "1" smd rect (at 4 0) (size 1 1) (layers "F.Cu") (net 2 "GND")))',
+        )
+        dup_after = dup_before.replace('(at 2 0) (size 1 1) (layers "F.Cu") (net 1 "A")',
+                                       '(at 2 0) (size 1 1) (layers "F.Cu") (net 2 "GND")').replace(
+            '(at 4 0) (size 1 1) (layers "F.Cu") (net 2 "GND")',
+            '(at 4 0) (size 1 1) (layers "F.Cu") (net 1 "A")',
+        )
+        _, totals = vr.compute_board_diff(vr.parse_kicad_pcb(dup_before), vr.parse_kicad_pcb(dup_after))
+        self.assertEqual(totals["net_changes"], {"A": ["pad nets"], "GND": ["pad nets"]})
+        self.assertEqual(totals["other_board_data"], [])
+
+        # Two DRC files with different counts for net A report a DRC count change.
+        b = vr.parse_kicad_pcb(base)
+        before_drc = {"violations": [], "unconnected_items": []}
+        after_drc = {
+            "violations": [{
+                "type": "clearance",
+                "severity": "error",
+                "description": "Clearance violation",
+                "items": [{"pos": {"x": 1.0, "y": 1.0}, "description": "Track [A] on F.Cu"}],
+            }],
+            "unconnected_items": [],
+        }
+        _, totals = vr.compute_board_diff(b, b, before_drc=before_drc, after_drc=after_drc)
+        self.assertEqual(totals["net_changes"], {"A": ["DRC counts"]})
+        self.assertEqual(totals["other_board_data"], [])
+
+
 class VisualReportUnitTests(unittest.TestCase):
     def test_synthetic_4layer_all_three_panels_determinism_and_no_path_leaks(self):
         with tempfile.TemporaryDirectory(prefix="hr_vis_unit_") as d:

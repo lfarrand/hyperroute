@@ -10,13 +10,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 153.
 
-- In progress: 22.
+- In progress: 23.
 
-- Open: 131.
+- Open: 130.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 321 is `in progress`.
+`compute_board_diff` in `tools/visual_report.py` now compares segments, arcs, vias, zone outlines, saved zone fills and pad nets by net in integer nanometres, and compares the remaining board records by kind without UUIDs.
+The HTML report and JSON summary state what the tool compares and write `other board data differs` with the record kinds instead of a no-change banner when other board data differs.
+`--board-facts` in `src/kicad_pcb.cpp` now adds sorted pad numbers and net names to each footprint line, and `README.md` lists its remaining limits.
+All 18 review boards plus UUID-only and reversed-arc fixtures pass, and UUID-only replacement reports zero changes across all 29 benchmark boards.
+Before and after wall-clock timing on `video.kicad_pcb` waits for an exclusive PC slot. No route changed.
 
 **25 December 2026.** Item 384 stays `in progress` after five more faults are corrected.
 
@@ -1642,7 +1649,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 29. **Wave 29.** Phase AP, board comparison.
     <!-- 321 -->
-    - **321** Show each kind of board change, or name it as not compared.
+    - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 322 -->
     - **322** Do not report a divided track as a copper change (follows 321).
     <!-- 323 -->
