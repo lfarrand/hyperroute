@@ -2957,15 +2957,32 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     if (!res.board_audit.insulation.empty()) {
         o << "<h2>Insulation requirements</h2>\n<div class=\"panel\">\n"
           << "<p>The user supplied each value. This check does not certify the board.</p>\n";
+        if (!res.board_audit.insulation.construction.empty()) {
+            const auto& con = res.board_audit.insulation.construction;
+            o << "<h3>Board construction</h3>\n<table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>\n";
+            for (const auto& field : construction_fields(con))
+                o << "<tr><td>" << field.name << "</td><td>"
+                  << (field.value ? html_escape(*field.value) : "Not supplied") << "</td></tr>\n";
+            o << "<tr><td>qualified</td><td>" << (is_qualified_construction(con) ? "yes" : "no")
+              << "</td></tr>\n</tbody></table>\n";
+        }
         for (const auto& row : res.board_audit.insulation.pairs) {
             o << "<h3><code>" << html_escape(row.a) << "</code> / <code>" << html_escape(row.b)
               << "</code> &mdash; " << insulation_result_name(row.result) << "</h3>\n"
-              << "<table><thead><tr><th>Requirement</th><th>Measured (mm)</th><th>Required (mm)</th><th>Result</th>"
-              << "<th>Code</th><th>Reason</th></tr></thead><tbody>\n";
+              << "<table><thead><tr><th>Requirement</th><th>Measured (mm)</th><th>Required (mm)</th>"
+              << "<th>Qualifying document</th><th>Result</th><th>Code</th><th>Reason</th></tr></thead><tbody>\n";
             for (const auto& check : row.checks) {
                 o << "<tr><td>" << check.requirement << "</td><td>"
-                  << (check.measured_mm ? net_bound_number(check.measured_mm) : "Unavailable") << "</td><td>"
-                  << (check.required_mm ? net_bound_number(check.required_mm) : "Unavailable") << "</td><td>"
+                  << (check.measured_mm ? net_bound_number(check.measured_mm) : "Unavailable") << "</td><td>";
+                if (check.required_mm) {
+                    o << net_bound_number(check.required_mm);
+                    if (check.reduced_applied && check.base_required_mm)
+                        o << " (reduced from " << net_bound_number(check.base_required_mm) << ")";
+                } else {
+                    o << "Unavailable";
+                }
+                o << "</td><td>"
+                  << (check.qualifying_document ? html_escape(*check.qualifying_document) : "None") << "</td><td>"
                   << insulation_result_name(check.result) << "</td><td>"
                   << (check.finding ? insulation_finding_kind_name(*check.finding) : "") << "</td><td>";
                 for (const auto& reason : check.reasons) o << html_escape(reason) << " ";
@@ -2982,11 +2999,51 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
                 o << "</td></tr>\n";
             }
             o << "</tbody></table>\n";
+            o << "<table><thead><tr><th>Region</th><th>Layer</th><th>Measured distance (mm)</th>"
+              << "<th>Objects</th></tr></thead><tbody>\n";
+            if (row.outer_surface_distances.empty()) {
+                o << "<tr><td>Outer surface</td><td>-</td><td>None on same outer face</td><td>-</td></tr>\n";
+            } else {
+                for (const auto& d : row.outer_surface_distances) {
+                    o << "<tr><td>Outer surface</td><td>" << html_escape(d.layer) << "</td><td>"
+                      << net_bound_number(d.distance_mm) << "</td><td>"
+                      << (d.between.size() == 2 ? html_escape(d.between[0] + " to " + d.between[1]) : "-")
+                      << "</td></tr>\n";
+                }
+            }
+            if (row.inner_layer_distances.empty()) {
+                o << "<tr><td>Inner layer</td><td>-</td><td>None on same inner layer</td><td>-</td></tr>\n";
+            } else {
+                for (const auto& d : row.inner_layer_distances) {
+                    o << "<tr><td>Inner layer</td><td>" << html_escape(d.layer) << "</td><td>"
+                      << net_bound_number(d.distance_mm) << "</td><td>"
+                      << (d.between.size() == 2 ? html_escape(d.between[0] + " to " + d.between[1]) : "-")
+                      << "</td></tr>\n";
+                }
+            }
+            o << "</tbody></table>\n";
+            if (!row.construction.empty()) {
+                o << "<table><thead><tr><th>Construction</th><th>Value</th></tr></thead><tbody>\n";
+                for (const auto& field : construction_fields(row.construction))
+                    o << "<tr><td>" << field.name << "</td><td>"
+                      << (field.value ? html_escape(*field.value) : "Not supplied") << "</td></tr>\n";
+                o << "<tr><td>qualified</td><td>" << (is_qualified_construction(row.construction) ? "yes" : "no")
+                  << "</td></tr>\n</tbody></table>\n";
+            }
             for (const auto& record : row.records) {
                 o << "<table><thead><tr><th>Record</th><th>Value</th></tr></thead><tbody>\n";
                 for (const auto& field : insulation_fields(record))
                     o << "<tr><td>" << field.name << "</td><td>"
                       << (field.value ? html_escape(*field.value) : "Not supplied") << "</td></tr>\n";
+                if (record.min_inner_clearance_mm)
+                    o << "<tr><td>min_inner_clearance_mm</td><td>"
+                      << net_bound_number(record.min_inner_clearance_mm) << "</td></tr>\n";
+                if (record.reduced_clearance_mm)
+                    o << "<tr><td>reduced_clearance_mm</td><td>"
+                      << net_bound_number(record.reduced_clearance_mm) << "</td></tr>\n";
+                if (record.reduced_creepage_mm)
+                    o << "<tr><td>reduced_creepage_mm</td><td>"
+                      << net_bound_number(record.reduced_creepage_mm) << "</td></tr>\n";
                 o << "</tbody></table>\n";
             }
         }

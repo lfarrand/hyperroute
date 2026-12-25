@@ -2988,7 +2988,7 @@ item's work can be done on a cloud machine.
 | 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | done 2026-12-25 |
 | 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | open |
 | 249 | Use the surface distance check when the router accepts a path | VM, PC, Lee | router_search, obstacles, router_repair | 247 | open |
-| 250 | Record the construction and refuse credit for an unqualified coating | CI | fab_profile_audit, board model, tests | 246 | open |
+| 250 | Record the construction and refuse credit for an unqualified coating | CI | fab_profile_audit, board model, tests | 246 | done 2026-12-25 |
 | 251 | Include conductive hardware and package bodies in the insulation checks | CI | board_audit, assembly_placement_audit, tests | 247 | open |
 | 252 | Limit copper overlap at switching nodes and across isolation barriers | CI | copper_overlap, board_audit, audit_report, routing_plan, cli, tests |  | done 2026-12-25 |
 | 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | open |
@@ -3439,7 +3439,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 249 -->
     - **249** Use the surface distance check when the router accepts a path (follows 247).
     <!-- 250 -->
-    - **250** Record the construction and refuse credit for an unqualified coating (follows 246).
     <!-- 251 -->
     - **251** Include conductive hardware and package bodies in the insulation checks (follows 247).
     <!-- 252 -->
@@ -3871,7 +3870,6 @@ flowchart LR
     %% 249
     i249["249 Use the surface distance check when the router accepts a path"]
     %% 250
-    i250["250 Record the construction and refuse credit for an unqualified coating"]
     %% 251
     i251["251 Include conductive hardware and package bodies in the insulation checks"]
     %% 252
@@ -15852,7 +15850,13 @@ With the check of item 247 the router can keep the air distance as the obstacle 
 
 ### 250. Record the construction and refuse credit for an unqualified coating
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (2026-12-25).** Added the construction record and coating-qualification checks in `include/kr/insulation_construction.hpp` and `src/insulation_construction.cpp`. Connected them to `include/kr/insulation.hpp`, `src/insulation.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/finding_groups.cpp` and `src/finding_order.cpp`.
+- The `--insulation-domains` JSON file accepts an optional `construction` object at the top level or in a pair record (`outer_surface`, `inner_layer`, `coating_type`, `qualifying_document`) plus optional `min_inner_clearance_mm`, `reduced_clearance_mm` and `reduced_creepage_mm`.
+- Ordinary solder mask and `F.Mask`/`B.Mask` layers change zero distances. Unqualified coating requests report `insulation.unqualified-coating` and use the unreduced distance. Qualified reductions name their `qualifying_document`.
+- Outer-surface distances (`F.Cu`, `B.Cu`) and inner-layer distances (`In*.Cu`) are reported separately, with `insulation.inner-clearance-low` when `min_inner_clearance_mm` is not met.
+- Verified in `tests/test_insulation_construction.cpp` and `tests/test_insulation.cpp`. Default routing does not change.
 
 **Why.** The report states that solder mask or a coating reduces a required distance only when the process is qualified for that purpose.
 A drawing of a coating is not that evidence.

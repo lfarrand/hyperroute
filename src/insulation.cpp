@@ -20,6 +20,9 @@
 #include "strict_json.hpp"
 
 namespace kr {
+namespace detail {
+InsulationConstruction read_insulation_construction(const JsonValue& value, const std::string& where);
+}  // namespace detail
 namespace {
 
 using Kind = detail::JsonValue::Kind;
@@ -65,6 +68,10 @@ void read_field(InsulationRecord& r, const std::string& key, const detail::JsonV
     else if (key == "min_clearance_mm") number(r.min_clearance_mm);
     else if (key == "min_creepage_mm") number(r.min_creepage_mm);
     else if (key == "min_slot_width_mm") number(r.min_slot_width_mm);
+    else if (key == "min_inner_clearance_mm") number(r.min_inner_clearance_mm);
+    else if (key == "reduced_clearance_mm") number(r.reduced_clearance_mm);
+    else if (key == "reduced_creepage_mm") number(r.reduced_creepage_mm);
+    else if (key == "construction") r.construction = detail::read_insulation_construction(value, where);
     else reject("Unknown key " + where + ".");
 }
 
@@ -93,13 +100,18 @@ InsulationSpec parse_insulation_json(std::string_view text) {
     detail::JsonValue root;
     std::string error;
     if (!detail::StrictJsonParser(text).parse(root, error)) reject(error);
+    if (root.kind != Kind::Object) reject("Specify only schema_version 1, domains and pairs.");
     const auto& fields = root.obj_val;
-    if (fields.size() != 3 || !fields.contains("schema_version") || !fields.contains("domains") ||
-        !fields.contains("pairs") || fields.at("schema_version").kind != Kind::Number ||
-        fields.at("schema_version").num_val != 1)
+    if (!fields.contains("schema_version") || !fields.contains("domains") || !fields.contains("pairs") ||
+        fields.at("schema_version").kind != Kind::Number || fields.at("schema_version").num_val != 1)
         reject("Specify only schema_version 1, domains and pairs.");
+    for (const auto& [key, _] : fields)
+        if (key != "schema_version" && key != "domains" && key != "pairs" && key != "construction")
+            reject("Specify only schema_version 1, domains and pairs.");
 
     InsulationSpec spec;
+    if (fields.contains("construction"))
+        spec.construction = detail::read_insulation_construction(fields.at("construction"), "construction");
     std::set<std::string> names;
     for (const auto& [name, nets] : fields.at("domains").obj_val) {
         if (!detail::valid_name(name)) reject("Invalid domain name.");
@@ -128,6 +140,10 @@ InsulationSpec parse_insulation_json(std::string_view text) {
         const auto& r = pair.record;
         if (r.working_voltage_v && r.peak_voltage_v && *r.peak_voltage_v < *r.working_voltage_v)
             reject("The peak voltage is below the working voltage for " + label + ".");
+        if (r.min_clearance_mm && r.reduced_clearance_mm && *r.reduced_clearance_mm >= *r.min_clearance_mm)
+            reject("The reduced clearance must be less than min_clearance_mm for " + label + ".");
+        if (r.min_creepage_mm && r.reduced_creepage_mm && *r.reduced_creepage_mm >= *r.min_creepage_mm)
+            reject("The reduced creepage must be less than min_creepage_mm for " + label + ".");
         spec.pairs.push_back(std::move(pair));
     }
     return spec;
@@ -141,14 +157,32 @@ const char* insulation_result_name(InsulationResult result) {
 const char* insulation_finding_kind_name(InsulationFindingKind kind) {
     if (kind == InsulationFindingKind::ClearanceLow) return "insulation.clearance-low";
     if (kind == InsulationFindingKind::CreepageLow) return "insulation.creepage-low";
+    if (kind == InsulationFindingKind::InnerClearanceLow) return "insulation.inner-clearance-low";
     if (kind == InsulationFindingKind::InputMissing) return "insulation.input-missing";
     if (kind == InsulationFindingKind::RecordConflict) return "insulation.record-conflict";
+    if (kind == InsulationFindingKind::UnqualifiedCoating) return "insulation.unqualified-coating";
     return "insulation.not-measured";
 }
 
 int InsulationReport::count(InsulationResult result) const {
     return static_cast<int>(std::count_if(pairs.begin(), pairs.end(),
                                           [&](const auto& pair) { return pair.result == result; }));
+}
+
+int InsulationReport::count_reduced_applied() const {
+    int total = 0;
+    for (const auto& pair : pairs)
+        for (const auto& check : pair.checks)
+            if (check.reduced_applied) ++total;
+    return total;
+}
+
+int InsulationReport::count_unqualified_coating() const {
+    int total = 0;
+    for (const auto& pair : pairs)
+        for (const auto& check : pair.checks)
+            if (check.finding == InsulationFindingKind::UnqualifiedCoating) ++total;
+    return total;
 }
 
 namespace {
@@ -371,6 +405,11 @@ private:
         auto& g = group(item.net_name, label);
         auto on = [&](const char* name) { return std::find(layers.begin(), layers.end(), name) != layers.end(); };
         const bool front = on("F.Cu"), back = on("B.Cu");
+        std::vector<std::string> inner_layers;
+        for (const auto& layer : layers)
+            if (layer.ends_with(".Cu") && layer != "F.Cu" && layer != "B.Cu" &&
+                std::find(inner_layers.begin(), inner_layers.end(), layer) == inner_layers.end())
+                inner_layers.push_back(layer);
         const auto full = label + " on " + (layers.size() == 1 ? layers[0] : front && back ? "all faces" : "some layers");
         for (auto& shape : shapes) {
             const Box box = shape.bbox().inflated(grow);
@@ -379,7 +418,7 @@ private:
                 return;
             }
             g.box.add(box);
-            g.items.push_back({std::move(shape), box, grow, front, back, full});
+            g.items.push_back({std::move(shape), box, grow, front, back, inner_layers, full});
         }
     }
 
@@ -494,6 +533,34 @@ void min_gap(const Group& a, const Group& b, bool one_face, Gap& best) {
     }
 }
 
+void min_gap_on_layer(const Group& a, const Group& b, std::string_view layer, Gap& best) {
+    if (a.items.empty() || b.items.empty() || box_gap(a.box, b.box) >= best.um) return;
+    for (const auto& x : a.items) {
+        if (!x.on_layer(layer) || box_gap(x.box, b.box) >= best.um) continue;
+        for (const auto& y : b.items) {
+            if (!y.on_layer(layer) || box_gap(x.box, y.box) >= best.um) continue;
+            const double gap = std::max(0.0, dist_shape_shape(x.shape, y.shape) - x.grow - y.grow);
+            if (gap < best.um) best = {gap, &x, &y};
+        }
+    }
+}
+
+void min_gap_inner(const Group& a, const Group& b, Gap& best) {
+    if (a.items.empty() || b.items.empty() || box_gap(a.box, b.box) >= best.um) return;
+    for (const auto& x : a.items) {
+        if (x.inner_layers.empty() || box_gap(x.box, b.box) >= best.um) continue;
+        for (const auto& y : b.items) {
+            if (y.inner_layers.empty() || box_gap(x.box, y.box) >= best.um) continue;
+            const double gap = std::max(0.0, dist_shape_shape(x.shape, y.shape) - x.grow - y.grow);
+            if (gap < best.um) best = {gap, &x, &y};
+        }
+    }
+}
+
+bool has_inner_copper(const Group& g) {
+    return std::any_of(g.items.begin(), g.items.end(), [](const Copper& item) { return !item.inner_layers.empty(); });
+}
+
 struct Bound {
     double direct_um = unlimited;
     double um = unlimited;
@@ -507,10 +574,14 @@ struct Bound {
 // indirect path passing through at least one other copper group k != a, b.
 // The path can cross all other copper at no cost, also the copper of the other domains.
 // No path through air or along a surface is shorter.
-Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b) {
+Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b, bool inner_only = false) {
+    auto measure = [&](const Group& x, const Group& y, Gap& best) {
+        if (inner_only) min_gap_inner(x, y, best);
+        else min_gap(x, y, false, best);
+    };
     Bound out;
     Gap direct;
-    min_gap(groups[a], groups[b], false, direct);
+    measure(groups[a], groups[b], direct);
     out.direct_um = direct.um;
 
     const std::size_t none = groups.size();
@@ -521,7 +592,7 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b
     for (std::size_t i = 0; i < groups.size(); ++i) {
         if (done[i]) continue;
         Gap gap;
-        min_gap(groups[a], groups[i], false, gap);
+        measure(groups[a], groups[i], gap);
         if (gap.a) dist[i] = gap.um;
     }
     std::size_t last = none;
@@ -532,7 +603,7 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b
         if (next == none) break;
         done[next] = true;
         Gap end{out.indirect_um - dist[next]};
-        min_gap(groups[next], groups[b], false, end);
+        measure(groups[next], groups[b], end);
         if (end.a) {
             out.indirect_um = dist[next] + end.um;
             last = next;
@@ -540,7 +611,7 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b
         for (std::size_t i = 0; i < groups.size(); ++i) {
             if (done[i]) continue;
             Gap step{std::min(out.indirect_um, dist[i]) - dist[next]};
-            min_gap(groups[next], groups[i], false, step);
+            measure(groups[next], groups[i], step);
             if (!step.a) continue;
             dist[i] = dist[next] + step.um;
             from[i] = next;
@@ -591,6 +662,7 @@ struct DomainFaults {
 
 InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec) {
     InsulationReport report;
+    report.construction = spec.construction;
     const std::size_t count = spec.domains.size();
     std::map<std::string, std::size_t> owner;
     std::vector<DomainFaults> faults(count);
@@ -621,10 +693,23 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
     const CopperMap copper(pcb, names, owner);
     const auto& groups = copper.groups;
     const auto surface_model = detail::build_board_surface_model(pcb);
+    // Canonical order of inner copper layers for separate inner-layer distance reporting.
+    std::vector<std::string> inner_layers;
+    for (const auto& layer : pcb.copper_layer_names())
+        if (layer != "F.Cu" && layer != "B.Cu") inner_layers.push_back(layer);
+    for (const auto& group : groups)
+        for (const auto& item : group.items)
+            for (const auto& layer : item.inner_layers)
+                if (std::find(inner_layers.begin(), inner_layers.end(), layer) == inner_layers.end())
+                    inner_layers.push_back(layer);
     // A path between two domains can go through this copper. Thus it applies to every pair.
     std::vector<std::string> unmeasured;
     for (const auto& group : groups)
         unmeasured.insert(unmeasured.end(), group.unmeasured.begin(), group.unmeasured.end());
+
+    auto effective_construction = [&](const InsulationRecord& r) -> const InsulationConstruction& {
+        return r.construction.empty() ? spec.construction : r.construction;
+    };
 
     for (std::size_t a = 0; a < count; ++a) {
         for (std::size_t b = a + 1; b < count; ++b) {
@@ -647,8 +732,33 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                     }
                 }
             }
+            if (row.records.size() > 1) {
+                const auto& base_rec = row.records[0];
+                const auto& base_con = effective_construction(base_rec);
+                for (std::size_t k = 1; k < row.records.size(); ++k) {
+                    const auto& rec = row.records[k];
+                    const auto& con = effective_construction(rec);
+                    if (rec.min_inner_clearance_mm != base_rec.min_inner_clearance_mm)
+                        conflicts.insert("min_inner_clearance_mm");
+                    if (rec.reduced_clearance_mm != base_rec.reduced_clearance_mm)
+                        conflicts.insert("reduced_clearance_mm");
+                    if (rec.reduced_creepage_mm != base_rec.reduced_creepage_mm)
+                        conflicts.insert("reduced_creepage_mm");
+                    if (con.outer_surface != base_con.outer_surface) conflicts.insert("construction.outer_surface");
+                    if (con.inner_layer != base_con.inner_layer) conflicts.insert("construction.inner_layer");
+                    if (con.coating_type != base_con.coating_type) conflicts.insert("construction.coating_type");
+                    if (con.qualifying_document != base_con.qualifying_document)
+                        conflicts.insert("construction.qualifying_document");
+                }
+            }
             row.missing.assign(missing.begin(), missing.end());
             row.conflicts.assign(conflicts.begin(), conflicts.end());
+
+            const bool construction_conflict =
+                std::any_of(row.conflicts.begin(), row.conflicts.end(),
+                            [](const std::string& name) { return name.starts_with("construction."); });
+            if (row.records.empty()) row.construction = spec.construction;
+            else if (!construction_conflict) row.construction = effective_construction(row.records[0]);
 
             std::vector<std::string> conflict_text, missing_text;
             if (!row.conflicts.empty())
@@ -671,12 +781,40 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                 row.air_between = {air.a->label, air.b->label};
                 row.air_path = {{air.point_a, air.layer}, {air.point_b, air.layer}};
             }
-            const auto bound = lower_bound(groups, a, b);
+            for (const char* face : {"F.Cu", "B.Cu"}) {
+                Gap face_gap;
+                min_gap_on_layer(groups[a], groups[b], face, face_gap);
+                if (face_gap.a)
+                    row.outer_surface_distances.push_back(
+                        {face, to_mm(face_gap.um), {face_gap.a->label, face_gap.b->label}});
+            }
+            for (const auto& layer : inner_layers) {
+                Gap inner_gap;
+                min_gap_on_layer(groups[a], groups[b], layer, inner_gap);
+                if (!inner_gap.a) continue;
+                const double mm = to_mm(inner_gap.um);
+                row.inner_layer_distances.push_back({layer, mm, {inner_gap.a->label, inner_gap.b->label}});
+                if (!row.inner_layer_distance_mm || mm < *row.inner_layer_distance_mm) {
+                    row.inner_layer_distance_mm = mm;
+                    row.inner_layer_name = layer;
+                    row.inner_layer_between = {inner_gap.a->label, inner_gap.b->label};
+                }
+            }
+            const auto bound = lower_bound(groups, a, b, false);
             if (bound.um < unlimited) row.lower_bound_mm = to_mm(bound.um);
             row.bound_through = bound.through;
             const double inner_gap_um = inner_direct_gap(groups[a], groups[b]);
+            const auto inner_bound = lower_bound(groups, a, b, true);
+            if (inner_bound.um < unlimited) row.inner_lower_bound_mm = to_mm(inner_bound.um);
+
+            if (!row.records.empty() && conflict_text.empty()) {
+                row.coating_credit = evaluate_coating_credit(row.construction,
+                                                             row.records[0].reduced_clearance_mm.has_value(),
+                                                             row.records[0].reduced_creepage_mm.has_value());
+            }
 
             const bool complete = !row.records.empty() && row.missing.empty() && row.conflicts.empty();
+            const auto between = row.a + " and " + row.b;
             std::optional<double> min_slot_um;
             if (complete) {
                 for (const auto& record : row.records) {
@@ -699,14 +837,25 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
             for (const bool creepage : {false, true}) {
                 InsulationCheck check;
                 check.requirement = creepage ? "creepage" : "clearance";
-                if (complete)
-                    check.required_mm = creepage ? row.records[0].min_creepage_mm : row.records[0].min_clearance_mm;
+                if (complete) {
+                    const auto base = creepage ? row.records[0].min_creepage_mm : row.records[0].min_clearance_mm;
+                    check.base_required_mm = base;
+                    const bool apply_reduced =
+                        creepage ? row.coating_credit.applied_creepage : row.coating_credit.applied_clearance;
+                    if (apply_reduced) {
+                        check.required_mm =
+                            creepage ? row.records[0].reduced_creepage_mm : row.records[0].reduced_clearance_mm;
+                        check.reduced_applied = true;
+                        check.qualifying_document = row.coating_credit.qualifying_document;
+                    } else {
+                        check.required_mm = base;
+                    }
+                }
                 check.measured_mm = creepage ? row.surface_distance_mm : row.air_distance_mm;
                 auto unknown = [&](InsulationFindingKind kind, std::vector<std::string> reasons) {
                     check.finding = kind;
                     check.reasons = std::move(reasons);
                 };
-                const auto between = row.a + " and " + row.b;
                 if (!conflict_text.empty()) {
                     unknown(InsulationFindingKind::RecordConflict, conflict_text);
                 } else if (!missing_text.empty()) {
@@ -777,8 +926,68 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                         check.result = InsulationResult::Pass;
                     }
                 }
+                if (check.reduced_applied && !check.reasons.empty()) {
+                    check.reasons.push_back("Reduced distance applied under qualifying document " +
+                                            *check.qualifying_document + ".");
+                }
                 row.result = std::max(row.result, check.result);
                 row.checks.push_back(std::move(check));
+            }
+
+            const bool any_inner_req =
+                std::any_of(row.records.begin(), row.records.end(),
+                            [](const InsulationRecord& r) { return r.min_inner_clearance_mm.has_value(); });
+            if (any_inner_req) {
+                InsulationCheck inner_check;
+                inner_check.requirement = "inner_clearance";
+                inner_check.measured_mm = row.inner_layer_distance_mm;
+                if (complete && row.records[0].min_inner_clearance_mm) {
+                    inner_check.base_required_mm = row.records[0].min_inner_clearance_mm;
+                    inner_check.required_mm = row.records[0].min_inner_clearance_mm;
+                }
+                if (!conflict_text.empty()) {
+                    inner_check.finding = InsulationFindingKind::RecordConflict;
+                    inner_check.reasons = conflict_text;
+                } else if (!missing_text.empty()) {
+                    inner_check.finding = InsulationFindingKind::InputMissing;
+                    inner_check.reasons = missing_text;
+                } else if (row.inner_layer_distance_mm && *row.inner_layer_distance_mm < *inner_check.required_mm) {
+                    inner_check.result = InsulationResult::Fail;
+                    inner_check.finding = InsulationFindingKind::InnerClearanceLow;
+                    inner_check.reasons = {"The inner-layer distance on " + row.inner_layer_name + " from " +
+                                           row.inner_layer_between[0] + " to " + row.inner_layer_between[1] + " is " +
+                                           net_bound_number(row.inner_layer_distance_mm) + " mm."};
+                } else if (!unmeasured_text.empty()) {
+                    inner_check.finding = InsulationFindingKind::NotMeasured;
+                    inner_check.reasons = unmeasured_text;
+                } else if (!has_inner_copper(groups[a]) || !has_inner_copper(groups[b])) {
+                    inner_check.result = InsulationResult::Pass;
+                } else if (row.inner_lower_bound_mm && *row.inner_lower_bound_mm >= *inner_check.required_mm) {
+                    inner_check.result = InsulationResult::Pass;
+                } else if (to_mm(inner_bound.direct_um) >= *inner_check.required_mm) {
+                    inner_check.finding = InsulationFindingKind::NotMeasured;
+                    inner_check.reasons = {"Other inner-layer copper is between " + between + ": " +
+                                           joined(inner_bound.through) + ". The inner-layer path through it can be " +
+                                           net_bound_number(row.inner_lower_bound_mm) + " mm."};
+                } else {
+                    inner_check.finding = InsulationFindingKind::NotMeasured;
+                    inner_check.reasons = {"Copper of " + between + " on different inner layers is " +
+                                           net_bound_number(to_mm(inner_bound.direct_um)) +
+                                           " mm apart in plan view. This check does not measure through-dielectric "
+                                           "distance."};
+                }
+                row.result = std::max(row.result, inner_check.result);
+                row.checks.push_back(std::move(inner_check));
+            }
+
+            if (row.coating_credit.refused) {
+                InsulationCheck credit_check;
+                credit_check.requirement = "coating_credit";
+                credit_check.result = InsulationResult::Unknown;
+                credit_check.finding = InsulationFindingKind::UnqualifiedCoating;
+                credit_check.reasons = row.coating_credit.refusal_reasons;
+                row.result = std::max(row.result, credit_check.result);
+                row.checks.push_back(std::move(credit_check));
             }
         }
     }

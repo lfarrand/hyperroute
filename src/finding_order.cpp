@@ -556,6 +556,10 @@ private:
                     c.measured_mm && c.required_mm) {
                     judge(f, *c.measured_mm, *c.required_mm, "mm");
                 }
+                if (*c.finding == InsulationFindingKind::InnerClearanceLow && pair.inner_layer_distance_mm &&
+                    c.required_mm) {
+                    judge(f, *pair.inner_layer_distance_mm, *c.required_mm, "mm");
+                }
                 if (!c.witness_path.empty()) {
                     f.layer = c.witness_path.front().layer;
                     if (c.witness_path.size() >= 2)

@@ -96,6 +96,7 @@ add_library(kr_core STATIC
   src/copper_density.cpp
   src/copper_density_report.cpp
   src/net_bounds.cpp
+  src/insulation_construction.cpp
   src/insulation.cpp
   src/insulation_surface.cpp
   src/copper_overlap.cpp

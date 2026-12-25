@@ -947,6 +947,9 @@ void print_audit_summary(std::ostream& out,
         out << ", insulation_passed=" << insulation.count(InsulationResult::Pass)
             << ", insulation_failed=" << insulation.count(InsulationResult::Fail)
             << ", insulation_unknown=" << insulation.count(InsulationResult::Unknown);
+        if (const int n = insulation.count_reduced_applied(); n > 0) out << ", insulation_reduced=" << n;
+        if (const int n = insulation.count_unqualified_coating(); n > 0)
+            out << ", insulation_unqualified_coating=" << n;
     }
     if (const auto& overlap = ures.board_audit.copper_overlap; !overlap.empty()) {
         out << ", copper_overlap_passed=" << overlap.count(CopperOverlapStatus::Pass)

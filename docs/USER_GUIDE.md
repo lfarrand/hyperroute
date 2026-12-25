@@ -3332,7 +3332,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 
 | Codes of this group | Reason |
 | --- | --- |
-| `insulation.clearance-low`, `insulation.creepage-low` | The air gap or surface path between two voltage domains is too small, so a voltage peak or tracking can cross it. |
+| `insulation.clearance-low`, `insulation.creepage-low`, `insulation.inner-clearance-low` | The air gap or surface path between two voltage domains is too small, so a voltage peak or tracking can cross it. |
 | `protection_bypass_path` | A fault current has a path around the protection switch. |
 | `ground_join.extra` | An extra or unpermitted connection joins two separate ground nets. |
 | `drc_violation`, `copper_spacing_violation`, `clearance_violation` | Copper of two nets is too close, so a small production error makes a short circuit. |
@@ -3515,9 +3515,11 @@ or `status` field is an explanation and has no row.
 | [`rule_coverage.unused-net-class`](troubleshooting/rule-not-supported.md) | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
 | [`insulation.clearance-low`](troubleshooting/more-drc-errors.md) | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
 | [`insulation.creepage-low`](troubleshooting/more-drc-errors.md) | The shortest surface path between two voltage domains is too short. | Shortest path along the outer board surface around qualifying slots, cutouts, unplated holes and board edges in mm against `min_creepage_mm` of the record. | Move the copper apart, add or widen an isolation slot to at least `min_slot_width_mm`, or correct the record if its value is wrong. |
+| [`insulation.inner-clearance-low`](troubleshooting/more-drc-errors.md) | The inner-layer copper distance between two voltage domains is less than `min_inner_clearance_mm`. | Measured inner-layer distance against `min_inner_clearance_mm`. | Increase the inner-layer copper spacing between the two domains. |
 | [`insulation.input-missing`](troubleshooting/rule-not-supported.md) | The check lacks an input for this pair, so the result is unknown. | Record fields, `min_slot_width_mm` when an opening affects the surface path, and net patterns. | Supply the missing value, or correct the net pattern. |
 | [`insulation.record-conflict`](troubleshooting/rule-not-supported.md) | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
 | [`insulation.not-measured`](troubleshooting/rule-not-supported.md) | The check cannot measure some copper or the board surface, so the result is unknown. | Copper without a measured shape, inner-layer or intermediate copper, or board surface geometry that the model does not cover against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Supply the board outline and thickness, move the copper that the reason names, or measure the path with an independent tool. |
+| [`insulation.unqualified-coating`](troubleshooting/rule-not-supported.md) | A record requests a reduced distance without a qualified coating construction or qualifying document. | Construction record (`outer_surface`, `inner_layer`, `coating_type`, `qualifying_document`) against `reduced_clearance_mm` and `reduced_creepage_mm`. | Supply a qualified coating construction and its qualifying document, or remove the reduced distance and meet the unreduced value. |
 | [`copper-overlap.capacitance-exceeded`](troubleshooting/more-drc-errors.md) | The parallel-plate capacitance estimate between two nets on different layers exceeds the configured limit. | Unshielded cross-layer overlap area, stackup dielectric thickness and `epsilon_r` against `max_capacitance_pf` in pF. | Remove or cut back overlapping copper under the switching node or across the isolation barrier, move the trace to a different layer, or add an intermediate driven shield. |
 | [`copper-overlap.stackup-missing`](troubleshooting/rule-not-supported.md) | The stackup lacks dielectric thickness or `epsilon_r` between overlapping layers, so the capacitance estimate is unknown. | Stackup copper layer order, dielectric plies, `thickness` and `epsilon_r` (>= 1.0) between each overlapping layer pair. | Enter the physical stackup thicknesses and `epsilon_r` values in Board Setup and save the board. |
 | [`copper-overlap.not-measured`](troubleshooting/rule-not-supported.md) | Some copper on the net pair cannot be measured, or a declared net is absent from the board, so the capacitance estimate is unknown. | Presence of both nets on the board, saved zone fills on every copper layer of each zone, and supported pad, track, arc and via shapes. | Fill all zones and save the board, or correct the net name in the overlap specification. |
@@ -4226,6 +4228,10 @@ Give one record for each pair of domains. A pair without a record is unknown.
 | `min_clearance_mm` | The minimum distance through air, in mm. |
 | `min_creepage_mm` | The minimum distance along the surface, in mm. |
 | `min_slot_width_mm` | Optional unless a slot, cutout or unplated hole lies between the two domains. A slot or unplated hole narrower than this width gives no creepage credit and is bridged straight across. |
+| `min_inner_clearance_mm` | Optional. The minimum copper distance on inner layers, in mm. Checked separately from outer-surface distances. |
+| `reduced_clearance_mm` | Optional. A reduced air distance in mm, less than `min_clearance_mm`. Applies only with a qualified coating construction and a qualifying document. |
+| `reduced_creepage_mm` | Optional. A reduced surface distance in mm, less than `min_creepage_mm`. Applies only with a qualified coating construction and a qualifying document. |
+| `construction` | Optional. A board-level or pair-level construction object with `outer_surface`, `inner_layer`, `coating_type` and `qualifying_document`. |
 
 A pass needs all the fields except `min_slot_width_mm`, which is required only when a slot, cutout or unplated hole affects whether the creepage path passes. If you do not know a value, omit the field or use `null`.
 The result for that pair is then unknown.
@@ -4247,7 +4253,44 @@ The lower limit is the shortest path in plan view over all copper layers. The pa
 Other copper is the copper of the other domains, of nets without a domain and of objects without a net.
 For example, `HV` and `LV` are 10 mm apart, and a third domain has copper from 2 mm to 8 mm between them.
 The lower limit for `HV / LV` is then 4 mm. If the requirement is 8 mm, the result is unknown, and the reason names the third domain.
-Solder mask and coatings also get no credit.
+Ordinary solder mask and unqualified coatings also get no credit.
+
+#### Construction record and coating credit
+
+Record the board construction at the top level of the JSON file or inside a pair record:
+
+```json
+"construction": {
+  "outer_surface": "coated",
+  "inner_layer": "laminate",
+  "coating_type": "qualified_type1",
+  "qualifying_document": "QUAL-REPORT-2026-01"
+}
+```
+
+| Construction field | Permitted values |
+| --- | --- |
+| `outer_surface` | `uncoated`, `solder_mask`, `coated`, `potted` or `moulded`. |
+| `inner_layer` | `none`, `laminate`, `cemented` or `potted`. |
+| `coating_type` | `none`, `ordinary_solder_mask`, `unqualified_coating`, `qualified_type1`, `qualified_type2` or `qualified_coating`. |
+| `qualifying_document` | Non-empty text that names the document that qualifies the coating construction. Use `null` if none exists. |
+
+Ordinary solder mask and `F.Mask` or `B.Mask` layers never reduce a required distance.
+A reduced distance applies only when all of these conditions are true:
+
+- The construction record names `coated`, `potted` or `moulded` for `outer_surface`.
+- The construction record names `inner_layer`.
+- The construction record names `qualified_type1`, `qualified_type2` or `qualified_coating` for `coating_type`.
+- The construction record gives a non-empty `qualifying_document`.
+- The user supplies `reduced_clearance_mm` or `reduced_creepage_mm` in the pair record.
+
+If a pair asks for a reduced distance without a qualified construction or qualifying document, the audit refuses credit. It reports `insulation.unqualified-coating` and uses the unreduced distance.
+Each reduced distance in the JSON, HTML and text reports names its `qualifying_document`.
+
+The audit reports inner-layer copper distances (`In*.Cu`) separately from outer-surface distances (`F.Cu` and `B.Cu`).
+When a record gives `min_inner_clearance_mm`, the audit checks same-layer inner copper against it and reports `insulation.inner-clearance-low` if an inner layer is below the limit.
+Outer coating credit never reduces `min_inner_clearance_mm`.
+
 
 If two records for one pair disagree, the report prints the two records and the fields that differ.
 It does not select a value. A different `supplied_by` alone is not a conflict.
