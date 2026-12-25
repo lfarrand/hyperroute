@@ -794,26 +794,41 @@ ViaProtection read_via_protection(const KiCadSExpr& item, const std::string& tex
 }
 
 // First file version in which a via can take covering, plugging, capping and filling from the
-// board. KiCad 10 reads an older via without these fields as "no".
+// board. KiCad 10.0.9 tents both faces by default across all versions (4..20260206) and reads
+// covering, plugging, capping and filling of an older unstated via as "no".
 constexpr int kViaCoveringVersion = 20250228;
 
 void read_board_via_defaults(const KiCadSExpr& setup, int version, ViaProtection& d) {
-    const auto faces = [&](std::string_view key, ViaFeature& front, ViaFeature& back) {
-        const KiCadSExpr* node = setup.find(key);
-        if (!node) return;
-        front = back = ViaFeature::No;
-        read_via_faces(*node, front, back);
-    };
-    faces("tenting", d.tent_front, d.tent_back);
-    if (version >= kViaCoveringVersion) {
-        faces("covering", d.cover_front, d.cover_back);
-        faces("plugging", d.plug_front, d.plug_back);
-        if (const auto* node = setup.find("capping")) read_via_flag(*node, d.capped);
-        if (const auto* node = setup.find("filling")) read_via_flag(*node, d.filled);
+    // KiCad 10.0.9 applies (tenting ...) and (pcbplotparams (viasonmask ...)) in document order,
+    // so the later entry wins for both faces.
+    for (std::size_t i = 1; i < setup.size(); ++i) {
+        const KiCadSExpr& child = setup.items[i];
+        if (!child.is_list) continue;
+        const std::string& key = child.head();
+        if (key == "tenting") {
+            d.tent_front = d.tent_back = ViaFeature::No;
+            read_via_faces(child, d.tent_front, d.tent_back);
+        } else if (key == "pcbplotparams") {
+            if (const auto* vm = child.find("viasonmask"); vm && vm->size() >= 2 && !vm->items[1].is_list) {
+                bool on_mask = false;
+                if (parse_yes_no(vm->items[1].atom, on_mask)) {
+                    d.tent_front = d.tent_back = on_mask ? ViaFeature::No : ViaFeature::Yes;
+                }
+            }
+        } else if (version >= kViaCoveringVersion) {
+            if (key == "covering") {
+                d.cover_front = d.cover_back = ViaFeature::No;
+                read_via_faces(child, d.cover_front, d.cover_back);
+            } else if (key == "plugging") {
+                d.plug_front = d.plug_back = ViaFeature::No;
+                read_via_faces(child, d.plug_front, d.plug_back);
+            } else if (key == "capping") {
+                read_via_flag(child, d.capped);
+            } else if (key == "filling") {
+                read_via_flag(child, d.filled);
+            }
+        }
     }
-    // The KiCad 8 plot option wins over (tenting ...).
-    if (const auto* plot = setup.find("pcbplotparams"); plot && node_has_flag(*plot, "viasonmask"))
-        d.tent_front = d.tent_back = ViaFeature::No;
 }
 
 // Finds a via by net, place and layer pair. A DSN export can move a coordinate by 0.5 um and the

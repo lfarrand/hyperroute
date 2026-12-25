@@ -3065,7 +3065,7 @@ item's work can be done on a cloud machine.
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | done 2026-12-25 |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, zone_fill_check, USER_GUIDE, tests |  | done 2026-12-25 |
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | done 2026-12-23 |
-| 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
+| 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | done 2026-12-25 |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | done 2026-12-23 |
 | 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | done 2026-12-23 |
 | 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | done 2026-12-23 |
@@ -3530,7 +3530,6 @@ than a wave has items, take them in the order the wave lists them.
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
     <!-- 327 -->
-    - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
     <!-- 371 -->
     - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
@@ -4024,7 +4023,6 @@ flowchart LR
     %% 318
     %% 326
     %% 327
-    i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
     %% 329
     %% 330
     %% 331
@@ -17561,7 +17559,9 @@ Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](
 
 ### 327. Use the KiCad default for via tenting in the SWIG-free path
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** Live KiCad 10.0.9 probes across 13 `.kicad_pcb` file versions (4 through 20260206) show that KiCad tents both via faces by default when `(setup ...)` omits `(tenting ...)` and `(pcbplotparams (viasonmask ...))`. Inside `(setup ...)`, `(tenting ...)` and `(pcbplotparams (viasonmask ...))` apply in document order, so the last entry sets both faces. Below version 20250228, unstated via covering, plugging, capping and filling stay off; from version 20250228 onward, they inherit from the board. Both `tools/kicad_noswig.py` and `src/kicad_pcb.cpp` now use these rules and match KiCad 10.0.9 on all 70 repository and demo boards (WSL) and all 114 repository `.kicad_pcb` files (Windows). On the 29 benchmark boards, SWIG and SWIG-free `prepare` DSN mask keepouts match on 29 of 29 boards (4 KRT boards fixed: `esp_prog`, `orangecrab_ext_pll`, `ulx3s`, `watchy`). On the 29-board `--no-swig` run (PC in use; functional check only, no speed claim), HyperRoute connects 2,796 of 2,835 on the 8 demos (40 off-board not counted) and 3,941 of 4,688 on the 21 KRT boards, with 0 new KiCad 10.0.9 DRC violations.
 
 **Why.** If a board file has no `tenting` entry, KiCad 10.0.9 uses tented vias. The SWIG-free reader uses vias without a tent, so it keeps more distance than necessary. The agent of item 223 found this on 23 December 2026.
 

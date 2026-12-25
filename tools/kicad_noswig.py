@@ -1954,7 +1954,6 @@ def parse_board(text, board_path=None):
     pro = _read_project_json(board_path)
     setup_n = root.find("setup")
     board_rules = pro.get("board", {}).get("design_settings", {}).get("rules", {}) if isinstance(pro, dict) else {}
-    board_defaults = pro.get("board", {}).get("design_settings", {}).get("defaults", {}) if isinstance(pro, dict) else {}
 
     def _rule_nm(pro_key, setup_key=None, default_mm=0.0):
         if pro_key in board_rules and board_rules[pro_key] is not None:
@@ -1965,25 +1964,22 @@ def parse_board(text, board_path=None):
                 return _mm_to_nm(sn.num(1, default_mm))
         return _mm_to_nm(default_mm)
 
+    def _setup_nm(setup_key, default_mm=0.0):
+        if setup_n is not None:
+            sn = setup_n.find(setup_key)
+            if sn is not None:
+                return _mm_to_nm(sn.num(1, default_mm))
+        return _mm_to_nm(default_mm)
+
     sm_to_cu_nm = _rule_nm("solder_mask_to_copper_clearance", "solder_mask_to_copper_clearance", 0.0)
-    sm_min_web_nm = _rule_nm("solder_mask_min_width", "solder_mask_min_width", 0.0)
-    sm_expansion_nm = _rule_nm("solder_mask_clearance", "pad_to_mask_clearance", 0.0)
+    # KiCad 10.0.9 reads board solder-mask minimum width and expansion from (setup ...), not .kicad_pro.
+    sm_min_web_nm = _setup_nm("solder_mask_min_width", 0.0)
+    sm_expansion_nm = _setup_nm("pad_to_mask_clearance", 0.0)
     min_clearance_nm = _rule_nm("min_clearance", None, 0.0)
     hole_clearance_nm = _rule_nm("min_hole_clearance", None, DEFAULT_HOLE_CLEARANCE_MM)
-    tent_front = bool(board_defaults.get("tent_vias_front", False))
-    tent_back = bool(board_defaults.get("tent_vias_back", False))
-    if setup_n is not None:
-        tvf = setup_n.find("tent_vias_front")
-        if tvf is not None:
-            tent_front = tvf.atom(1) == "yes"
-        tvb = setup_n.find("tent_vias_back")
-        if tvb is not None:
-            tent_back = tvb.atom(1) == "yes"
-        tenting = setup_n.find("tenting")
-        if tenting is not None:
-            # KiCad 9 writes (tenting front back) and KiCad 10 (tenting (front yes) (back yes)).
-            faces = dict((c.head, c.atom(1) == "yes") if c.is_list else (c.value, True) for c in tenting.items[1:])
-            tent_front, tent_back = faces.get("front", False), faces.get("back", False)
+    via_defaults = _board_via_defaults(setup_n, version)
+    tent_front = via_defaults["tenting", "front"]
+    tent_back = via_defaults["tenting", "back"]
 
     # Footprints and pads
     footprints = []
@@ -2131,6 +2127,7 @@ def parse_board(text, board_path=None):
             if net_name:
                 seen_nets.add(net_name)
             v_layers = [c.value for c in ln.items[1:] if not c.is_list] if ln is not None else [copper_canonical[0], copper_canonical[-1]]
+            via_prot = _read_via_protection(child, dict(via_defaults))
             vias.append({
                 "node": child,
                 "pos_nm": (_mm_to_nm(at.num(1)), _mm_to_nm(at.num(2))),
@@ -2139,6 +2136,8 @@ def parse_board(text, board_path=None):
                 "layers": v_layers,
                 "net": net_name,
                 "locked": _is_locked(child),
+                "tent_front": via_prot["tenting", "front"],
+                "tent_back": via_prot["tenting", "back"],
             })
 
     # Graphics on copper that have a net: KiCad connects through them.
@@ -2409,10 +2408,14 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
                 if tpolys and tbbox:
                     items.append((tpolys, tbbox, tr["net"] or None, False, 0, 0))
             for v in board["vias"]:
+                if cu_layer not in via_layers(board, v):
+                    continue
                 vpoly = _circle_polygon_nm(v["pos_nm"][0], v["pos_nm"][1], v["size_nm"] / 2.0, GRAPHIC_ARC_NM)
                 vbbox = _bbox_of_polys([vpoly]) if vpoly else None
                 if vpoly and vbbox:
-                    items.append(([vpoly], vbbox, v["net"] or None, False, 0, 0))
+                    has_mask = not (v["tent_front"] if cu_layer == "F.Cu" else v["tent_back"])
+                    sm_margin = ds["solder_mask_expansion_nm"] if has_mask else 0
+                    items.append(([vpoly], vbbox, v["net"] or None, has_mask, sm_margin, 0))
         if keep_pours:
             for z in board["zones"]:
                 if z["is_rule_area"] or not z["net"]:
@@ -2452,15 +2455,21 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
                 "ref": ref,
             }
             if kind == "mask":
-                reach = max(0, sm_to_cu)
+                is_text = node.head in ("gr_text", "gr_text_box", "fp_text", "property")
+                if is_text:
+                    item_exp = 0
+                else:
+                    sm_n = node.find("solder_mask_margin")
+                    item_exp = _mm_to_nm(sm_n.num(1, 0.0)) if sm_n is not None else ds["solder_mask_expansion_nm"]
+                reach = max(0, sm_to_cu + item_exp)
                 copper = fixed_copper_on(cu_layer)
                 exposed = set()
                 has_nearby_fixed = False
                 for cpolys, cbbox, cnet, c_has_mask, c_sm_margin, c_lclr in copper:
                     if cnet is not None:
-                        c_reach = max(0, sm_to_cu)
+                        c_reach = max(0, sm_to_cu + item_exp)
                         if c_has_mask:
-                            c_reach = max(c_reach, max(sm_to_cu, sm_web) + c_sm_margin)
+                            c_reach = max(c_reach, max(sm_to_cu, sm_web) + item_exp + c_sm_margin)
                         if _boxes_overlap_nm(cbbox, bbox, c_reach) and _poly_distance_within(polys, cpolys, c_reach):
                             exposed.add(cnet)
                     if not has_nearby_fixed:
@@ -2470,7 +2479,7 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
                 allowed_net = next(iter(exposed)) if len(exposed) == 1 else None
                 claimable = not exposed
                 clearance_um = reach / 1000.0
-                via_clearance_um = _via_mask_reach_nm(ds, cu_layer, 0, reach) / 1000.0
+                via_clearance_um = _via_mask_reach_nm(ds, cu_layer, item_exp, reach) / 1000.0
                 if claimable and not has_nearby_fixed and bbox is not None:
                     box_poly = [(bbox[0], bbox[1]), (bbox[2], bbox[1]), (bbox[2], bbox[3]), (bbox[0], bbox[3])]
                     entries.append(dict(location, kind="copper", polygons=[box_poly], clearance_um=None,
@@ -3044,44 +3053,66 @@ def _resolve_board_net_name(board, ses_net):
     return ses_net
 
 
+def _apply_via_protection_node(node, state, unstated_face=None):
+    """Apply one IPC-4761 via-protection S-expression node to `state`."""
+    key = node.head
+    if key in ("tenting", "covering", "plugging"):
+        if unstated_face is not None:
+            state[key, "front"] = state[key, "back"] = unstated_face
+        for item in node.items[1:]:
+            face, value = (item.head, item.atom(1)) if item.is_list else (item.value, "yes")
+            if face in ("front", "back") and value in ("yes", "no", "true", "false"):
+                state[key, face] = value in ("yes", "true")
+    elif key in ("capping", "filling"):
+        value = "yes" if len(node.items) == 1 else node.atom(1)
+        if value in ("yes", "no", "true", "false"):
+            state[key] = value in ("yes", "true")
+
+
 def _read_via_protection(node, state, unstated_face=None):
     """Update `state` with the IPC-4761 protection fields of a via or of the board setup.
 
     KiCad writes `(tenting front back)` or `(tenting (front yes) (back none))`. A board list
     clears the face that it does not name, so the caller passes `unstated_face=False` for it."""
-    for key in ("tenting", "covering", "plugging"):
-        field = node.find(key)
-        if field is None:
+    for child in node.items[1:]:
+        if child.is_list and child.head in ("tenting", "covering", "plugging", "capping", "filling"):
+            _apply_via_protection_node(child, state, unstated_face=unstated_face)
+    return state
+
+
+def _board_via_defaults(setup, version):
+    """Board-level via protection defaults matching KiCad 10.0.9 across all file versions.
+
+    Across all `.kicad_pcb` versions (4 through 20260206), KiCad 10.0.9 tents both faces by
+    default when `(setup ...)` omits `(tenting ...)` and `(pcbplotparams (viasonmask ...))`.
+    Inside `(setup ...)`, `(tenting ...)` and `(pcbplotparams (viasonmask ...))` apply in
+    document order so the later entry wins. For files older than version 20250228, unstated vias
+    resolve covering, plugging, capping, and filling to False."""
+    state = {(key, face): key == "tenting" for key in ("tenting", "covering", "plugging")
+             for face in ("front", "back")}
+    state.update(capping=False, filling=False)
+    if setup is None:
+        return state
+    for child in setup.items[1:]:
+        if not child.is_list:
             continue
-        if unstated_face is not None:
-            state[key, "front"] = state[key, "back"] = unstated_face
-        for item in field.items[1:]:
-            face, value = (item.head, item.atom(1)) if item.is_list else (item.value, "yes")
-            if face in ("front", "back") and value in ("yes", "no"):
-                state[key, face] = value == "yes"
-    for key in ("capping", "filling"):
-        field = node.find(key)
-        if field is not None and field.atom(1) in ("yes", "no"):
-            state[key] = field.atom(1) == "yes"
+        if child.head == "tenting":
+            _apply_via_protection_node(child, state, unstated_face=False)
+        elif child.head == "pcbplotparams":
+            mask = child.find("viasonmask")
+            if mask is not None:
+                value = mask.atom(1)
+                if value in ("yes", "true", "no", "false"):
+                    tented = value in ("no", "false")
+                    state["tenting", "front"] = state["tenting", "back"] = tented
+        elif version >= 20250228 and child.head in ("covering", "plugging", "capping", "filling"):
+            _apply_via_protection_node(child, state, unstated_face=False)
     return state
 
 
 def _default_via_protection(board):
     """The protection of a via that states nothing (`KiCadPcb::via_defaults` in the router)."""
-    state = {(key, face): key == "tenting" for key in ("tenting", "covering", "plugging")
-             for face in ("front", "back")}
-    state.update(capping=False, filling=False)
-    setup = board["root"].find("setup")
-    if setup is None:
-        return state
-    _read_via_protection(setup, state, unstated_face=False)
-    if board["version"] < 20250228:  # KiCad 10 reads the other fields of an older via as "no"
-        state = {key: value and key[0] == "tenting" for key, value in state.items()}
-    plot = setup.find("pcbplotparams")
-    mask = plot.find("viasonmask") if plot is not None else None
-    if mask is not None and mask.atom(1) in ("yes", "true"):
-        state["tenting", "front"] = state["tenting", "back"] = False
-    return state
+    return _board_via_defaults(board["root"].find("setup"), board["version"])
 
 
 def warn_lost_vias(lost):
