@@ -2046,7 +2046,7 @@ item's work can be done on a cloud machine.
 | 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | done 2026-12-24 |
 | 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | open |
 | 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | done 2026-12-24 |
-| 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
+| 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, placer, tests | 328 | done 2026-12-25 |
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
 | 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | done 2026-12-24 |
 | 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | done 2026-12-23 |
@@ -2477,10 +2477,9 @@ than a wave has items, take them in the order the wave lists them.
     - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
 
-32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin. No open items.
     <!-- 328 -->
     <!-- 376 -->
-    - **376** Use one list of supply and ground net names for the placer and the decoupling audit (follows 328).
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->
@@ -3061,7 +3060,6 @@ flowchart LR
     i371["371 Give the SWIG-free DSN the pad corners of KiCad"]
     %% 375
     %% 376
-    i376["376 Use one list of supply and ground net names for the placer and the decoupling audit"]
     %% 373
     %% 374
     i374["374 Read the KiCad custom rules as KiCad 10 reads them"]
@@ -17398,7 +17396,14 @@ An open connection on a KiCad 10 board must give a finding.
 
 ### 376. Use one list of supply and ground net names for the placer and the decoupling audit
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Done (2026-12-25).** Region inference, pin assignment and the audit share the name tests and count copper pads for ICs.
+The two-terminal test for capacitors counts each copper pad number once. Non-plated holes and paste-only openings count towards neither test.
+The placer and audit both check reference and bias pins. These nets stay analog for region weights.
+On the [29 boards](../bench/sweeps/2026-12-24_item376-decoupling-names/README.md), they share 2,452 pairs. Only the audit checks the 35 pairs with an unfitted IC or capacitor on the RP2350 board.
+With `--place missing` and the decoupling option omitted, all 29 board files are byte-identical to the base.
+Before the copper pad correction, all 19 emitted DSN sessions matched the base. The corrected build passed the three golden DSN cases. The comparison does not include a reroute of the 29 boards.
 
 **Why.** The placer and the decoupling audit each have a list of supply names, and the lists are different.
 The audit (`src/teardrops.cpp`) accepts `VREF`, `VUSB` and `VAA`. The placer (`src/region_infer.cpp`) does not.

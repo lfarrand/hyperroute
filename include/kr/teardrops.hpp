@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/decoupling_names.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -278,7 +279,7 @@ struct DecouplingAuditOptions {
     double max_distance_mm = 10.0;                 // default Euclidean threshold (10.0 mm)
     std::optional<double> max_routed_distance_mm;  // optional routed copper path threshold (defaults to max_distance_mm)
     bool check_routed_path_distance = true;
-    int min_ic_pins = 4;                           // minimum copper pads on U*/IC* to treat as active IC
+    int min_ic_pins = kMinDecouplingIcPins;        // minimum copper pads on U*/IC* to treat as active IC
     bool use_canonical_net_names = true;           // recognize canonical supply and ground rail names
     std::vector<std::string> explicit_supply_nets; // additional/explicit supply net names
     std::vector<std::string> explicit_ground_nets; // additional/explicit ground net names
@@ -331,11 +332,6 @@ struct DecouplingAuditReport {
 
     bool passed() const { return findings.empty(); }
 };
-
-bool is_active_ic_reference(std::string_view ref);  // U1, IC1
-bool is_capacitor_reference(std::string_view ref);  // C1
-bool is_canonical_ground_net(std::string_view net_name);
-bool is_canonical_supply_net(std::string_view net_name);
 
 DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
                                                  const DecouplingAuditOptions& opt = {},

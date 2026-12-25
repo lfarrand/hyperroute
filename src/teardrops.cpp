@@ -1620,47 +1620,6 @@ bool build_teardrop_param_patch(const KiCadSExpr& target_node, std::size_t base_
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Reference-designator & net-name classification for decoupling audit
-// ---------------------------------------------------------------------------
-
-std::string strip_hierarchy_prefix(std::string_view net_name) {
-    const std::size_t slash = net_name.rfind('/');
-    std::string_view leaf = (slash == std::string_view::npos) ? net_name : net_name.substr(slash + 1);
-    while (!leaf.empty() && leaf.front() == '~') leaf.remove_prefix(1);
-    return to_upper_ascii(leaf);
-}
-
-std::vector<std::string> split_net_tokens(std::string_view upper_leaf) {
-    std::vector<std::string> toks;
-    std::string cur;
-    for (char c : upper_leaf) {
-        if (c == '_' || c == '-' || c == ' ' || c == '.' || c == '(' || c == ')') {
-            if (!cur.empty()) {
-                toks.push_back(cur);
-                cur.clear();
-            }
-        } else {
-            cur.push_back(c);
-        }
-    }
-    if (!cur.empty()) toks.push_back(cur);
-    return toks;
-}
-
-bool has_non_rail_signal_token(const std::vector<std::string>& toks) {
-    static const std::set<std::string> kSignalSuffixes = {
-        "EN", "ENABLE", "PG", "PGOOD", "PGD", "FLT", "FAULT", "FB", "SENSE", "SW", "BST", "BOOT",
-        "COMP", "SS", "LIM", "MON", "DET", "DETECT", "STAT", "RST", "RESET", "CLK", "SDA", "SCL",
-        "TX", "RX", "INT", "IRQ", "CS", "MOSI", "MISO", "SCK", "PWM", "ADC", "DAC", "P", "N",
-        "DP", "DM", "DN", "D+", "D-", "SHDN", "ALERT", "GOOD", "OK", "CTRL", "SEL", "MODE",
-    };
-    for (std::size_t i = 1; i < toks.size(); ++i) {
-        if (kSignalSuffixes.count(toks[i]) > 0) return true;
-    }
-    return false;
-}
-
 // Project point `p` onto segment [a, b], returning parameter t in [0, 1].
 double project_param_on_segment(Vec2 p, Vec2 a, Vec2 b) {
     const Vec2 ab = b - a;
@@ -2692,98 +2651,6 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
 // 3. Copperhead `decoupling-review.net-uncoupled` & Proximity PI Audit
 // ---------------------------------------------------------------------------
 
-bool is_active_ic_reference(std::string_view ref) {
-    if (ref.size() < 2) return false;
-    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
-    if (c0 == 'U' && std::isdigit(static_cast<unsigned char>(ref[1]))) return true;
-    if (ref.size() >= 3 && c0 == 'I' &&
-        static_cast<char>(std::toupper(static_cast<unsigned char>(ref[1]))) == 'C' &&
-        std::isdigit(static_cast<unsigned char>(ref[2]))) {
-        return true;
-    }
-    return false;
-}
-
-bool is_capacitor_reference(std::string_view ref) {
-    if (ref.size() < 2) return false;
-    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
-    return c0 == 'C' && std::isdigit(static_cast<unsigned char>(ref[1]));
-}
-
-bool is_canonical_ground_net(std::string_view net_name) {
-    if (net_name.empty()) return false;
-    const std::string leaf = strip_hierarchy_prefix(net_name);
-    if (leaf.empty()) return false;
-    if (leaf.rfind("UNCONNECTED-", 0) == 0 || leaf.rfind("NET-(", 0) == 0) return false;
-
-    const auto toks = split_net_tokens(leaf);
-    if (toks.empty()) return false;
-    if (has_non_rail_signal_token(toks)) return false;
-
-    static const std::set<std::string> kExactGnd = {
-        "GND", "AGND", "DGND", "PGND", "SGND", "CGND", "FGND", "MGND",
-        "GNDA", "GNDD", "GNDP", "GNDS", "GNDREF", "GND1", "GND2", "GND3",
-        "VSS", "AVSS", "DVSS", "PVSS", "VSSA", "VSSD", "VSSIO", "0V", "EARTH",
-    };
-    if (kExactGnd.count(leaf) > 0) return true;
-    for (const auto& t : toks) {
-        if (t == "GND" || t == "AGND" || t == "DGND" || t == "PGND" || t == "VSS" || t == "AVSS" || t == "DVSS") {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool is_canonical_supply_net(std::string_view net_name) {
-    if (net_name.empty()) return false;
-    if (is_canonical_ground_net(net_name)) return false;
-    const std::string leaf = strip_hierarchy_prefix(net_name);
-    if (leaf.empty()) return false;
-    if (leaf.rfind("UNCONNECTED-", 0) == 0 || leaf.rfind("NET-(", 0) == 0) return false;
-
-    const auto toks = split_net_tokens(leaf);
-    if (toks.empty()) return false;
-    if (has_non_rail_signal_token(toks)) return false;
-
-    // Voltage-prefixed rails: +3V3, +5V, +1V8, +1V2, +5V_USB, +3.3V, -5V, +12V, etc.
-    if ((leaf[0] == '+' || leaf[0] == '-') && leaf.size() >= 2 &&
-        std::isdigit(static_cast<unsigned char>(leaf[1]))) {
-        return true;
-    }
-
-    const std::string& first = toks[0];
-    // Bare voltage token like "3V3", "5V", "1V8", "1V2", "2V5", "12V", "3V3_DIG".
-    if (first.size() >= 2 && std::isdigit(static_cast<unsigned char>(first[0]))) {
-        const std::size_t vpos = first.find('V');
-        if (vpos != std::string::npos && vpos >= 1) {
-            bool all_digits_before = true;
-            for (std::size_t i = 0; i < vpos; ++i) {
-                if (!std::isdigit(static_cast<unsigned char>(first[i]))) {
-                    all_digits_before = false;
-                    break;
-                }
-            }
-            if (all_digits_before) return true;
-        }
-    }
-
-    static const std::set<std::string> kSupplyTokens = {
-        "VCC", "VDD", "VCCA", "VCCD", "VCCP", "VCCIO", "VCCINT", "VCCAUX",
-        "VDDA", "VDDD", "VDDP", "VDDQ", "VDDIO", "VDDCORE", "VDDC", "VDDUSB", "VDDMCU",
-        "AVCC", "DVCC", "AVDD", "DVDD", "PVDD", "IOVDD", "CVDD", "SVDD",
-        "VBUS", "VUSB", "VBAT", "VBATT", "VIN", "VOUT", "VSYS", "VREF", "VPP", "VEE", "VAA",
-        "V3V3", "V5V", "V1V8", "V1V2", "V2V5", "V3V", "PWR", "POWER",
-    };
-    if (kSupplyTokens.count(first) > 0) return true;
-
-    // Prefix match for VDD*, VCC* (e.g. VDD3V3, VCC5V, VDD1V8) where suffix is numeric/voltage.
-    if ((first.rfind("VDD", 0) == 0 || first.rfind("VCC", 0) == 0) && first.size() > 3) {
-        const char next = first[3];
-        if (std::isdigit(static_cast<unsigned char>(next))) return true;
-    }
-    return false;
-}
-
 DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
                                                  const DecouplingAuditOptions& opt,
                                                  const KiCadDesignRules* rules) {
@@ -2821,24 +2688,8 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
     std::map<std::string, std::vector<CapWithPad>> caps_by_supply;
     for (const auto& fp : pcb.footprints) {
         if (!is_capacitor_reference(fp.reference)) continue;
-        std::vector<const KiCadPad*> cu_pads;
-        std::set<std::string> uniq_nums;
-        for (const auto& pad : fp.pads) {
-            if (pad.pad_type == "np_thru_hole") continue;
-            cu_pads.push_back(&pad);
-            uniq_nums.insert(pad.pad_number);
-        }
-        if (uniq_nums.size() != 2 || cu_pads.size() < 2) continue;
-
-        const KiCadPad* p0 = cu_pads[0];
-        const KiCadPad* p1 = nullptr;
-        for (std::size_t i = 1; i < cu_pads.size(); ++i) {
-            if (cu_pads[i]->pad_number != p0->pad_number) {
-                p1 = cu_pads[i];
-                break;
-            }
-        }
-        if (!p1) continue;
+        const auto [p0, p1] = decoupling_terminals(fp);
+        if (!p0) continue;
 
         const bool p0_gnd = is_ground(p0->net_name);
         const bool p1_gnd = is_ground(p1->net_name);
@@ -2879,16 +2730,15 @@ DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,
 
     // 2. Audit every supply pin on every active IC (`U*` / `IC*` with >= min_ic_pins copper pads).
     for (const auto& fp : pcb.footprints) {
-        if (!is_active_ic_reference(fp.reference)) continue;
         int cu_pin_count = 0;
         for (const auto& pad : fp.pads) {
-            if (pad.pad_type != "np_thru_hole") ++cu_pin_count;
+            if (is_decoupling_copper_pad(pad)) ++cu_pin_count;
         }
-        if (cu_pin_count < opt.min_ic_pins) continue;
+        if (!is_decoupling_ic(fp.reference, cu_pin_count, opt.min_ic_pins)) continue;
         ++rep.active_ics_checked;
 
         for (const auto& pad : fp.pads) {
-            if (pad.pad_type == "np_thru_hole" || pad.net_name.empty()) continue;
+            if (!is_decoupling_copper_pad(pad) || pad.net_name.empty()) continue;
             if (!is_supply(pad.net_name)) continue;
 
             // The shortest applicable class limit replaces both global limits.

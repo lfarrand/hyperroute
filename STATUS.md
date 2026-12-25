@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 234.
+- Done: 235.
 
-- Not done: 165.
+- Not done: 164.
 
 - In progress: 19.
 
-- Open: 146.
+- Open: 145.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 376 is done. The placer and the proximity audit now share the tests for supply and ground names, IC pads and capacitor terminals.
+The [29-board comparison](bench/sweeps/2026-12-24_item376-decoupling-names/README.md) lists the pairs added and removed. Only the audit checks the 35 pairs with an unfitted IC or capacitor on the RP2350 board.
 
 **25 December 2026.** Item 286 is in progress. The [offline job](.github/workflows/offline.yml)
 checks the CPU engine, golden sessions and both KiCad plugins. It records the dependency
@@ -1599,10 +1602,9 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
     <!-- 375 -->
 
-32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin. No open items.
     <!-- 328 -->
     <!-- 376 -->
-    - **376** Use one list of supply and ground net names for the placer and the decoupling audit (follows 328).
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->

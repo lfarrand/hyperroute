@@ -794,13 +794,22 @@ hyperroute --pcb-in board.kicad_pcb --place missing --place-only --place-decoupl
 
 This option is off by default, because the router connected fewer nets on some of the [eight demo boards](../bench/sweeps/2026-12-23_item328-decoupling-placement/README.md).
 The loss was largest on `video` with `--place all`. Route the board with the option off and on, and compare the results.
+The placer and the proximity audit use the same supply and ground names, including names in a sheet such as `/PSU/VCORE`.
+They check `U` and `IC` references followed by a digit with at least four copper pads by default.
+A capacitor must have two distinct copper pad numbers. Several pads can share a number if they share the same net.
+Non-plated holes and paste or mask openings without copper do not count for either test.
+A capacitor on `VREF`, `AREF` or `VBIAS` can serve a pin even though the net stays analog in region inference.
+The placer balances capacitors on these pins separately from those on supply rails.
+Control signals such as `VREF_SEL` and `VBUS_DET` do not qualify.
+The audit checks the pads on the board, including those of parts marked as not fitted.
+
 With `on`, the placer gives each decoupling capacitor one supply pin
 of one IC, and then holds the capacitor near that pin. The assignment has these rules:
 
 - Each supply pin gets a capacitor before a pin gets a second one.
 - The smallest values go to the pins first. The bulk capacitors follow as a separate group.
 - An IC on the same schematic sheet comes before an IC on a different sheet.
-- If the board file gives pin types, only the power pins of an IC count as supply pins.
+- If the IC has power pins on the net, the placer uses only those pins. Otherwise it considers all numbered pins on that net.
 - A fixed part does not move. A capacitor that is not fitted gets no pin, also if a rule names it.
 - An IC that is not fitted gets a capacitor only if a rule of the user names this IC. Its pads stay on the board, and a different assembly variant can use them.
 
@@ -808,6 +817,7 @@ The limit is 3 mm for an IC with a pitch of 0.65 mm or less, or with 32 pads or 
 It is 5 mm for a different IC and 6 mm for a bulk capacitor.
 The distance goes from the center of the supply pad of the capacitor to the center of the supply pin.
 The placer also keeps space for the escape vias of a fine-pitch IC.
+After refinement, the placer can move a capacitor inside its limit if the position is legal and lowers the combined cost of the two pad distances and the escape clearance.
 
 The [gap rules of the board](#set-the-gap-between-the-parts) also apply to the capacitors. If a rule holds a capacitor outside its limit,
 the placer obeys the rule, `met` is false, and `reason` names the gap rules as the cause.

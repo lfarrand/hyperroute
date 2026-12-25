@@ -108,6 +108,10 @@ struct InferPart {
     // Optional electrical/thermal evidence (plan item 44).
     std::optional<double> power_diss_w;
     std::optional<double> max_current_a;
+    int non_copper_pads = 0;
+    // Native footprints can have several copper shapes per terminal. A simple netlist
+    // supplies just the pad count and assumes one shape per terminal.
+    std::optional<bool> two_copper_terminals = std::nullopt;
 };
 
 struct InferNet {
@@ -272,7 +276,7 @@ struct DecouplingStrength {
 };
 DecouplingStrength decoupling_strength(bool bulk, bool fine_ic);
 
-// One capacitor between a power rail and a ground rail (item 328).
+// One capacitor between a supply or reference pin and ground (items 328 and 376).
 struct DecouplingCapacitorFact {
     std::string ref;
     std::string supply_net;
@@ -289,6 +293,7 @@ struct SupplyPinFact {
     std::string net;
     bool fine_ic = false;     // fine pitch or many pads: use the short limit
     bool fine_pitch = false;  // the pads need space for their escape
+    bool reference = false;   // a bypassed analog reference does not serve a supply rail
 };
 
 // The input of the decoupling placement rule. The JSON report does not contain it.

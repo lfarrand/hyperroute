@@ -74,7 +74,7 @@ class MeasurementTest(unittest.TestCase):
                 self.assertLess(func(v[2] for v in on["distances"].values()),
                                 func(v[2] for v in off["distances"].values()))
             rows = {c["ref"]: c for c in on["report"]["capacitors"]}
-            self.assertEqual(sorted(rows), ["C2", "C3", "C4", "C7", "C8"])
+            self.assertEqual(sorted(rows), ["C1", "C2", "C3", "C4", "C7", "C8"])
             for ref in SUPPLY_33:
                 self.assertTrue(rows[ref]["met"], rows[ref])
                 self.assertLessEqual(on["distances"][ref][2], rows[ref]["distance_mm"] + 0.001)

@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/region_infer.hpp"
 #include "kr/copperhead_parity.hpp"
+#include "kr/decoupling_names.hpp"
 #include "kr/operating_power.hpp"
-#include "kr/teardrops.hpp"
 
 #include <algorithm>
 #include <array>
@@ -477,13 +477,12 @@ bool is_voltage_rail_token(std::string_view tok) {
 }
 
 bool is_named_power_token(std::string_view tok) {
-    // VREF / AREF are classified as AnalogOrRf rather than bulk power supply rails.
-    if (starts_with_sv(tok, "VREF") || starts_with_sv(tok, "AREF")) return false;
     static constexpr std::string_view kExactOrPrefix[] = {
         "VCC",   "VDD",   "VBUS",  "VBAT",  "VBATT", "VIN",   "VSYS",  "VOUT",
         "AVCC",  "DVCC",  "AVDD",  "DVDD",  "VDDIO", "VCORE", "VCCA",  "VCCD",
         "VDDA",  "VDDD",  "VPP",   "VEE",   "VLED",  "VPWR",  "PWR",   "POWER",
-        "VREG",  "VSUP",  "BATT",
+        "VREG",  "VSUP",  "BATT",  "VUSB",  "VAA",   "PVDD",  "IOVDD", "CVDD",
+        "SVDD",  "VDDQ",  "VDDUSB",
     };
     for (std::string_view pre : kExactOrPrefix) {
         if (tok == pre) return true;
@@ -630,6 +629,43 @@ bool is_phase_switching_node_name(std::string_view up, const std::vector<std::st
         if (t == "PHASE") return true;
     }
     return false;
+}
+
+// A reference pin can need a local capacitor without being a global power rail.
+enum class PowerName { Other, Ground, Supply, Reference };
+
+bool has_non_rail_signal_token(const std::vector<std::string>& toks) {
+    static const std::set<std::string> kSignalSuffixes = {
+        "EN", "ENABLE", "PG", "PGOOD", "PGD", "FLT", "FAULT", "FB", "SENSE", "SW", "BST", "BOOT",
+        "COMP", "SS", "LIM", "MON", "DET", "DETECT", "STAT", "RST", "RESET", "CLK", "SDA", "SCL",
+        "TX", "RX", "INT", "IRQ", "CS", "MOSI", "MISO", "SCK", "PWM", "ADC", "DAC", "P", "N",
+        "DP", "DM", "DN", "D+", "D-", "SHDN", "ALERT", "GOOD", "OK", "CTRL", "SEL", "MODE",
+        "SCLK", "MCLK", "XTAL", "OSC", "PH",
+    };
+    for (std::size_t i = 1; i < toks.size(); ++i) {
+        if (kSignalSuffixes.count(toks[i]) > 0) return true;
+    }
+    return false;
+}
+
+PowerName power_name(std::string_view up, const std::vector<std::string>& toks) {
+    if (toks.empty() || up.starts_with("UNCONNECTED-") || up.starts_with("NET-(") ||
+        has_control_signal_suffix(up) || has_non_rail_signal_token(toks) ||
+        is_non_phase_switching_node_name(up, toks) || is_phase_switching_node_name(up, toks)) {
+        return PowerName::Other;
+    }
+    if (is_ground_token(up)) return PowerName::Ground;
+    if (toks.front() == "VREF" || toks.front() == "AREF" || toks.front() == "VBIAS" ||
+        up == "VREF+" || up == "VREF-") {
+        return PowerName::Reference;
+    }
+    if (is_voltage_rail_token(up) || is_named_power_token(up)) return PowerName::Supply;
+    return PowerName::Other;
+}
+
+PowerName power_name(std::string_view name) {
+    const auto up = to_upper_ascii(strip_net_leaf(name));
+    return power_name(up, split_tokens(up));
 }
 
 bool is_clock_or_high_speed_name(std::string_view up, const std::vector<std::string>& toks) {
@@ -865,7 +901,6 @@ bool is_crystal_or_osc(const InferPart& part) {
 
 bool is_digital_ic(const InferPart& part) {
     if (is_power_regulator_ic(part) || is_analog_rf_part(part)) return false;
-    const std::string pre = refdes_prefix(part.refdes);
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     static constexpr std::string_view kDigPats[] = {
         "STM32",   "ESP32",   "RP2040",  "RP2350",  "ATMEGA",  "ATTINY",  "PIC1",
@@ -880,13 +915,12 @@ bool is_digital_ic(const InferPart& part) {
     for (std::string_view pat : kDigPats) {
         if (contains_sv(text, pat)) return true;
     }
-    if ((pre == "U" || pre == "IC") && part.pad_count >= 12) return true;
-    return false;
+    return is_active_ic_reference(part.refdes) && part.pad_count >= 12;
 }
 
 bool is_active_part(const InferPart& part) {
     const std::string pre = refdes_prefix(part.refdes);
-    if (pre == "U" || pre == "IC" || pre == "Q" || pre == "M" || pre == "VR" || pre == "REG" ||
+    if (is_active_ic_reference(part.refdes) || pre == "Q" || pre == "M" || pre == "VR" || pre == "REG" ||
         pre == "Y" || pre == "OSC" || pre == "L" || pre == "T" || pre == "K") {
         return true;
     }
@@ -925,8 +959,7 @@ bool is_ground_net_quick(const InferBoard& board, std::string_view net_name) {
     for (const InferNet& n : board.nets) {
         if (n.name == net_name && n.is_ground_rail) return true;
     }
-    const std::string up = to_upper_ascii(strip_net_leaf(net_name));
-    return !has_control_signal_suffix(up) && is_ground_token(up);
+    return power_name(net_name) == PowerName::Ground;
 }
 
 bool is_power_rail_net_quick(const InferBoard& board, std::string_view net_name) {
@@ -934,9 +967,7 @@ bool is_power_rail_net_quick(const InferBoard& board, std::string_view net_name)
     for (const InferNet& n : board.nets) {
         if (n.name == net_name && n.is_power_rail) return true;
     }
-    const std::string up = to_upper_ascii(strip_net_leaf(net_name));
-    if (has_control_signal_suffix(up)) return false;
-    return is_voltage_rail_token(up) || is_named_power_token(up);
+    return power_name(net_name) == PowerName::Supply;
 }
 
 bool net_has_bulk_cap_to_ground(const InferBoard& board, std::string_view net_name) {
@@ -1403,6 +1434,61 @@ std::map<std::string, std::vector<std::string>> extract_kicad_groups_by_member_u
 
 }  // namespace
 
+bool is_decoupling_copper_pad(const KiCadPad& pad) {
+    // Older inputs can omit the layer list. An explicit list with no copper is an aperture.
+    return pad.pad_type != "np_thru_hole" && (!pad.has_layer_list || !pad.copper_layers.empty());
+}
+
+std::pair<const KiCadPad*, const KiCadPad*> decoupling_terminals(const KiCadFootprint& fp) {
+    const KiCadPad* first = nullptr;
+    const KiCadPad* second = nullptr;
+    for (const auto& pad : fp.pads) {
+        if (!is_decoupling_copper_pad(pad)) continue;
+        if (!first) {
+            first = &pad;
+        } else if (pad.pad_number == first->pad_number) {
+            if (pad.net_name != first->net_name) return {};
+        } else if (!second) {
+            second = &pad;
+        } else if (pad.pad_number != second->pad_number || pad.net_name != second->net_name) {
+            return {};
+        }
+    }
+    if (!second) return {};
+    return {first, second};
+}
+
+bool is_active_ic_reference(std::string_view ref) {
+    if (ref.size() < 2) return false;
+    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
+    if (c0 == 'U' && std::isdigit(static_cast<unsigned char>(ref[1]))) return true;
+    if (ref.size() >= 3 && c0 == 'I' &&
+        static_cast<char>(std::toupper(static_cast<unsigned char>(ref[1]))) == 'C' &&
+        std::isdigit(static_cast<unsigned char>(ref[2]))) {
+        return true;
+    }
+    return false;
+}
+
+bool is_decoupling_ic(std::string_view ref, int copper_pads, int min_pins) {
+    return is_active_ic_reference(ref) && copper_pads >= min_pins;
+}
+
+bool is_capacitor_reference(std::string_view ref) {
+    if (ref.size() < 2) return false;
+    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
+    return c0 == 'C' && std::isdigit(static_cast<unsigned char>(ref[1]));
+}
+
+bool is_canonical_ground_net(std::string_view name) {
+    return power_name(name) == PowerName::Ground;
+}
+
+bool is_canonical_supply_net(std::string_view name) {
+    const auto kind = power_name(name);
+    return kind == PowerName::Supply || kind == PowerName::Reference;
+}
+
 // ---------------------------------------------------------------------------
 // Public enum / string helpers
 // ---------------------------------------------------------------------------
@@ -1497,6 +1583,9 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
         part.value = fp.value;
         part.footprint_lib_id = fp.library_id;
         part.pad_count = static_cast<int>(fp.pads.size());
+        if (refdes_prefix(part.refdes) == "C") {
+            part.two_copper_terminals = decoupling_terminals(fp).first != nullptr;
+        }
 
         std::string tstamp;
         extract_footprint_hierarchy(pcb, fp, part, tstamp);
@@ -1526,7 +1615,9 @@ InferBoard build_infer_board_from_kicad_pcb(const KiCadPcb& pcb,
         for (std::size_t a = 0; a < np; ++a) {
             const KiCadPad& pad = fp.pads[a];
             pbb.add(pad.position_um);
-            if (!pad.net_name.empty() && !starts_with_sv(pad.net_name, "unconnected-(")) {
+            if (!is_decoupling_copper_pad(pad)) {
+                ++part.non_copper_pads;
+            } else if (!pad.net_name.empty() && !starts_with_sv(pad.net_name, "unconnected-(")) {
                 InferPinIncidence inc;
                 inc.pad_number = pad.pad_number;
                 inc.net_name = pad.net_name;
@@ -2540,16 +2631,17 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
         return out;
     }
 
-    // 5. Ground rails (aligned with src/power_planes.cpp).
-    if (is_ground_token(up)) {
+    // 5. Ground and supply names are shared with the decoupling audit.
+    const auto kind = power_name(up, toks);
+    if (kind == PowerName::Ground) {
         out.role = RegionNetRole::GroundRail;
         out.is_global_rail = true;
         out.evidence = "ground rail name";
         return out;
     }
 
-    // 6. Power rails (aligned with src/power_planes.cpp).
-    if (is_voltage_rail_token(up) || is_named_power_token(up)) {
+    // 6. References stay analog for region clustering.
+    if (kind == PowerName::Supply) {
         out.role = RegionNetRole::PowerRail;
         out.is_global_rail = true;
         out.evidence = "power rail name";
@@ -2707,11 +2799,16 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     std::vector<std::vector<std::size_t>> part_signal_nets(n_parts);
     std::vector<std::vector<std::size_t>> part_power_nets(n_parts);
     std::vector<std::vector<std::size_t>> part_ground_nets(n_parts);
+    std::vector<std::vector<std::size_t>> decoupling_nets(n_parts);
 
     for (std::size_t cni = 0; cni < canon_nets.size(); ++cni) {
         const RegionNetRole role = canon_nets[cni].cls.role;
+        const auto& net = board.nets[canon_nets[cni].orig_net_idx];
+        // Class and width hints can affect region weights, but do not prove that a pin needs a capacitor.
+        const bool decouple = !net.is_ground_rail && (net.is_power_rail || is_canonical_supply_net(net.name));
         for (std::size_t cp : canon_nets[cni].canon_parts) {
             part_nets[cp].push_back(cni);
+            if (decouple) decoupling_nets[cp].push_back(cni);
             if (role == RegionNetRole::PowerRail) {
                 part_power_nets[cp].push_back(cni);
             } else if (role == RegionNetRole::GroundRail) {
@@ -2737,7 +2834,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     for (std::size_t cp = 0; cp < n_parts; ++cp) {
         const InferPart& part = board.parts[canon_to_orig_part[cp]];
         if (is_other[cp]) continue;
-        if (refdes_prefix(part.refdes) == "C" && part.pad_count <= 2 &&
+        if (refdes_prefix(part.refdes) == "C" && part.two_copper_terminals.value_or(part.pad_count <= 2) &&
             part_signal_nets[cp].empty() && !part_power_nets[cp].empty() && !part_ground_nets[cp].empty()) {
             is_decoupling_cap[cp] = uint8_t{1};
         }
@@ -3172,7 +3269,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 }
                 if (matched_rail == std::numeric_limits<std::size_t>::max()) continue;
 
-                // Pick best active IC inside draft `di` sharing `matched_rail` (or highest-pad active part in `di`).
+                // A region can centre on a regulator or a discrete part. Only the pin assignment requires an IC.
                 std::size_t cand_ic = drafts[di].canon_members.front();
                 int cand_ic_pads = -1;
                 for (std::size_t ap : profiles[di].active_parts) {
@@ -3720,10 +3817,12 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
         for (std::size_t cp = 0; cp < n_parts; ++cp) {
             const InferPart& part = board.parts[canon_to_orig_part[cp]];
             if (part.is_dnp) report.decoupling_facts.unfitted_parts.push_back(part.refdes);
-            if (is_decoupling_cap[cp]) {
+            const int copper_pads = part.pad_count - part.non_copper_pads;
+            if (is_capacitor_reference(part.refdes) && part.two_copper_terminals.value_or(copper_pads == 2) &&
+                decoupling_nets[cp].size() == 1 && part_ground_nets[cp].size() == 1) {
                 DecouplingCapacitorFact cap;
                 cap.ref = part.refdes;
-                cap.supply_net = canon_nets[part_power_nets[cp].front()].cls.net_name;
+                cap.supply_net = canon_nets[decoupling_nets[cp].front()].cls.net_name;
                 cap.ground_net = canon_nets[part_ground_nets[cp].front()].cls.net_name;
                 cap.value_uf = parse_capacitance_uf(part.value);
                 cap.bulk = is_bulk_capacitor(part);
@@ -3735,11 +3834,8 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 }
                 report.decoupling_facts.capacitors.push_back(std::move(cap));
             }
-            if (part.is_dnp || !is_active_ic_reference(part.refdes) ||
-                part.pad_count < DecouplingAuditOptions{}.min_ic_pins) {
-                continue;
-            }
-            for (std::size_t cni : part_power_nets[cp]) {
+            if (part.is_dnp || !is_decoupling_ic(part.refdes, copper_pads)) continue;
+            for (std::size_t cni : decoupling_nets[cp]) {
                 const std::string& net = canon_nets[cni].cls.net_name;
                 // Some parts have an input that the board ties to the rail. Use the pin type if
                 // the board file has it.
@@ -3752,7 +3848,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 for (const std::string& pin : typed.empty() ? all : typed) {
                     report.decoupling_facts.supply_pins.push_back(
                         {part.refdes, pin, net, has_fine_pitch(part) || part.pad_count >= 32,
-                         has_fine_pitch(part)});
+                         has_fine_pitch(part), canon_nets[cni].cls.role == RegionNetRole::AnalogOrRf});
                 }
             }
         }

@@ -401,7 +401,8 @@ class KiCadComparison(RouterCase):
                 self.assertEqual([f for f in kicad_gaps(out, self.tmp / f"{name}.json")
                                   if f[0] == "courtyards_overlap" and "rule 'r'" in f[3]], [])
                 rows = report["decoupling"]["capacitors"]
-                self.assertEqual(len(rows), 5)
+                self.assertEqual(sorted(r["ref"] for r in rows), ["C1", "C2", "C3", "C4", "C7", "C8"])
+                self.assertEqual(next(r["net"] for r in rows if r["ref"] == "C1"), "VBIAS")
                 for row in rows:
                     self.assertEqual(row["met"], row["distance_mm"] <= row["limit_mm"])
                     self.assertEqual(row["met"], not row["reason"])

@@ -169,6 +169,177 @@ const std::vector<std::string> kTwoSupplyPins = {"+3V3", "A", "B", "D", "GND", "
 
 }  // namespace
 
+TEST_CASE("Region rails and decoupling names agree except for analog references", "[decoupling_placement][item376]") {
+    struct Example {
+        const char* name;
+        bool ground, rail, decouple;
+    };
+    for (const Example& e : std::vector<Example>{
+             {"GND", true, false, false}, {"/PSU/MGND", true, false, false}, {"RTN", true, false, false},
+             {"VSSIO", true, false, false}, {"0V", true, false, false}, {"GND_DETECT", false, false, false},
+             {"GND_SENSE", false, false, false},
+             {"/PSU/VCORE", false, true, true}, {"vusb", false, true, true}, {"VAA", false, true, true},
+             {"VBIAS", false, false, true}, {"VPWR", false, true, true}, {"VREG", false, true, true},
+             {"VLED", false, true, true}, {"IOVDD", false, true, true}, {"+3.3V", false, true, true},
+             {"V3P3", false, true, true}, {"VDD3V3", false, true, true}, {"/ADC/VREF", false, false, true},
+             {"VREF_SEL", false, false, false}, {"VBUS_DET", false, false, false}, {"VDD_CLK", false, false, false},
+             {"VREG_EN_N", false, false, false}, {"Net-(U1-VDD)", false, false, false},
+             {"unconnected-(U2-GND)", false, false, false}, {"SPI_MISO", false, false, false}}) {
+        CAPTURE(e.name);
+        InferBoard board;
+        board.nets.emplace_back().name = e.name;
+        const auto role = classify_infer_net(board, 0).role;
+        CHECK((role == RegionNetRole::GroundRail) == e.ground);
+        CHECK((role == RegionNetRole::PowerRail) == e.rail);
+        CHECK(is_canonical_ground_net(e.name) == e.ground);
+        CHECK(is_canonical_supply_net(e.name) == e.decouple);
+        if (e.decouple && !e.rail) CHECK(role == RegionNetRole::AnalogOrRf);
+    }
+}
+
+TEST_CASE("Only IC references with enough copper pads qualify", "[decoupling_placement][item376]") {
+    struct Example {
+        const char* ref;
+        int pads;
+        bool eligible;
+    };
+    for (const Example& e : std::vector<Example>{{"U1", 4, true}, {"ic9", 5, true}, {"IC2", 3, false},
+                                                 {"U", 8, false}, {"USB1", 12, false}, {"J1", 10, false}}) {
+        CAPTURE(e.ref, e.pads);
+        CHECK(is_decoupling_ic(e.ref, e.pads) == e.eligible);
+    }
+    CHECK(is_decoupling_ic("IC2", 3, 3));
+    CHECK_FALSE(is_decoupling_ic("U1", 4, 5));
+}
+
+TEST_CASE("Decoupling counts copper pads on ICs and copper terminals on capacitors",
+          "[decoupling_placement][item376][copper_terminals]") {
+    const std::string paste = R"((pad "" smd rect (at 5 0) (size .5 .6) (layers "F.Paste")))";
+    const std::string hole = R"((pad "" np_thru_hole circle (at 5 0) (size .5 .5) (drill .5) (layers "*.Cu")))";
+    const std::string missing = R"((pad "4" smd rect (at 5 0) (size .5 .6)))";
+    const std::string split = R"((pad "1" smd rect (at 2 0) (size .5 .6) (layers "F.Cu") (net 1 "VBIAS")))";
+    const std::string conflict = R"((pad "1" smd rect (at 2 0) (size .5 .6) (layers "F.Cu") (net 2 "GND")))";
+    const std::string third = R"((pad "3" smd rect (at 2 0) (size .5 .6) (layers "F.Cu")))";
+    const std::string mask = R"((pad "5" smd rect (at 5 0) (size .5 .6) (layers "F.Mask") (net 1 "VBIAS")))";
+    struct Example {
+        int ic_pads;
+        std::string ic_extra, cap_extra;
+        bool eligible_ic, eligible_cap;
+    };
+    for (bool back : {false, true}) {
+        for (const Example& e : std::vector<Example>{
+                 {3, "", "", false, true}, {3, paste, "", false, true}, {3, hole, "", false, true},
+                 {3, missing, "", true, true}, {4, "", paste, true, true}, {4, "", hole, true, true},
+                 {4, "", split, true, true}, {4, "", conflict, true, false}, {4, "", third, true, false},
+                 {4, mask, "", true, true}}) {
+            CAPTURE(back, e.ic_pads, e.ic_extra, e.cap_extra);
+            Part u = ic("U1", 10, 10, {"VBIAS", "GND", "DATA"});
+            if (e.ic_pads == 4) u.nets.push_back("DATA");
+            std::string text = pcb_text({u, cap("C1", "100n", "VBIAS")});
+            text.insert(text.rfind("  (pad "), e.cap_extra);
+            text.insert(text.find(" )\n"), e.ic_extra);
+            if (back) {
+                for (auto i = text.find("(footprint"); (i = text.find("\"F.", i)) != std::string::npos; ++i)
+                    text[i + 1] = 'B';
+            }
+            const auto pcb = read_kicad_pcb(text);
+            const auto inferred = build_infer_board_from_kicad_pcb(pcb);
+            std::map<std::string, int> counts;
+            for (const auto& net : inferred.nets) counts[net.name] = net.pad_count;
+            const std::map<std::string, int> expected_counts = {
+                {"VBIAS", e.cap_extra == split ? 3 : 2}, {"GND", e.cap_extra == conflict ? 3 : 2},
+                {"DATA", e.ic_pads - 2}};
+            CHECK(counts == expected_counts);
+
+            const auto facts = discover_functional_regions(inferred).decoupling_facts;
+            CHECK(facts.supply_pins.size() == (e.eligible_ic ? 1 : 0));
+            CHECK(facts.capacitors.size() == (e.eligible_cap ? 1 : 0));
+            if (!facts.supply_pins.empty()) {
+                CHECK(facts.supply_pins.front().ic_ref == "U1");
+                CHECK(facts.supply_pins.front().pin == "1");
+            }
+            auto board = build_placer_board_from_placement(extract_placement_board(pcb), pcb);
+            for (auto& part : board.parts) part.locked = is_part_on_board(board, part);
+            std::map<std::string, std::string> expected;
+            if (e.eligible_ic && e.eligible_cap) expected["C1"] = "U1:1";
+            const auto plan = assign_decoupling_capacitors(board, facts, {}, {}, 1000.0);
+            CHECK(plan.rules.size() == expected.size());
+            CHECK(pins(plan) == expected);
+
+            DecouplingAuditOptions opt;
+            opt.max_distance_mm = 0.0;
+            opt.check_routed_path_distance = false;
+            const auto audit = audit_decoupling_proximity(pcb, opt);
+            CHECK(audit.active_ics_checked == (e.eligible_ic ? 1 : 0));
+            CHECK(audit.total_ic_supply_pins_checked == (e.eligible_ic ? 1 : 0));
+            CHECK(audit.capacitors.size() == (e.eligible_cap ? 1 : 0));
+            std::map<std::string, std::string> found;
+            for (const auto& f : audit.findings) {
+                CHECK(f.ic_ref == "U1");
+                CHECK(f.pin_number == "1");
+                if (!f.nearest_cap_ref.empty()) found[f.nearest_cap_ref] = f.ic_ref + ":" + f.pin_number;
+            }
+            CHECK(found == expected);
+            std::map<int, std::string> nets;
+            for (const auto& net : pcb.nets) nets[net.id] = net.name;
+            const std::map<int, std::string> expected_nets = {{0, ""}, {1, "VBIAS"}, {2, "GND"}, {3, "DATA"}};
+            CHECK(pcb.nets.size() == expected_nets.size());
+            CHECK(nets == expected_nets);
+        }
+    }
+}
+
+TEST_CASE("Track width alone does not make a decoupling pin", "[decoupling_placement][item376]") {
+    const auto pcb = read_kicad_pcb(pcb_text({ic("U1", 10, 10, {"CUSTOM", "CUSTOM", "CUSTOM", "GND"}),
+                                             cap("C1", "100n", "CUSTOM")}));
+    auto board = build_infer_board_from_kicad_pcb(pcb);
+    const auto net = std::find_if(board.nets.begin(), board.nets.end(), [](const auto& n) { return n.name == "CUSTOM"; });
+    REQUIRE(net != board.nets.end());
+    board.default_track_width_um = 200;
+    net->track_width_um = 500;
+    const auto report = discover_functional_regions(board);
+    REQUIRE(report.find_net_weight("CUSTOM") != nullptr);
+    CHECK(report.find_net_weight("CUSTOM")->role == RegionNetRole::PowerRail);
+    CHECK(report.decoupling_facts.capacitors.empty());
+    CHECK(report.decoupling_facts.supply_pins.empty());
+    net->is_power_rail = true;
+    const auto facts = discover_functional_regions(board).decoupling_facts;
+    CHECK(facts.capacitors.size() == 1);
+    CHECK(facts.supply_pins.size() == 3);
+}
+
+TEST_CASE("The audit and pin assignment see the same capacitors and ICs", "[decoupling_placement][item376]") {
+    const std::vector<Part> parts = {
+        ic("U1", 10, 10, {"VREF", "VUSB", "VAA", "GND"}),
+        ic("IC2", 30, 10, {"/PSU/VCORE", "VBIAS", "VREF_SEL", "VBUS_DET"}),
+        ic("J1", 50, 10, {"VREF", "VUSB", "VAA", "GND"}),
+        ic("U3", 40, 10, {"VREF", "VAA", "GND"}),
+        cap("C1", "100n", "VREF"), cap("C2", "100n", "VUSB"), cap("C3", "100n", "VAA"),
+        cap("C4", "100n", "/PSU/VCORE"), cap("C5", "100n", "VBIAS"), cap("C6", "100n", "VREF_SEL"),
+        cap("C7", "100n", "VBUS_DET")};
+    const std::map<std::string, std::string> expected = {
+        {"C1", "U1:1"}, {"C2", "U1:2"}, {"C3", "U1:3"}, {"C4", "IC2:1"}, {"C5", "IC2:2"}};
+    CHECK(pins(assign(parts)) == expected);
+
+    auto pcb = read_kicad_pcb(pcb_text(parts));
+    // A mounting hole must not turn a three-pin part into a four-pin IC.
+    pcb.footprints[3].pads.emplace_back().pad_type = "np_thru_hole";
+    const auto facts = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb)).decoupling_facts;
+    CHECK(facts.supply_pins.size() == expected.size());
+    CHECK(facts.capacitors.size() == expected.size());
+
+    DecouplingAuditOptions opt;
+    opt.max_distance_mm = 0.0;  // report every pin and its nearest capacitor
+    opt.check_routed_path_distance = false;
+    const auto audit = audit_decoupling_proximity(pcb, opt);
+    CHECK(audit.active_ics_checked == 2);
+    CHECK(audit.capacitors.size() == expected.size());
+    CHECK(audit.findings.size() == expected.size());
+    std::map<std::string, std::string> found;
+    for (const auto& f : audit.findings) found[f.nearest_cap_ref] = f.ic_ref + ":" + f.pin_number;
+    CHECK(found == expected);
+}
+
 TEST_CASE("Each supply pin gets one capacitor", "[decoupling_placement]") {
     const auto plan = assign({ic("U1", 30, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3")});
     CHECK(plan.enabled);
@@ -210,6 +381,14 @@ TEST_CASE("The smallest value comes first and a second round shares the pins", "
     CHECK(rule_of(plan, "C10").rank == 1);
     CHECK(rule_of(plan, "C10").weight == 1.0);
     CHECK(rule_of(plan, "C2").rank == 2);
+}
+
+TEST_CASE("A bypassed reference does not count as a supply capacitor", "[decoupling_placement][item376]") {
+    const auto u1 = ic("U1", 15, 20, {"VBIAS", "VDD", "VDD", "GND"});
+    const auto u2 = ic("U2", 45, 20, {"VDD", "A", "B", "GND"});
+    const auto plan = assign({u1, u2, cap("C1", "10n", "VBIAS"), cap("C2", "100n", "VDD"),
+                              cap("C3", "100n", "VDD")});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U1:2"}, {"C3", "U2:1"}});
 }
 
 TEST_CASE("Two parts on one rail each get a capacitor", "[decoupling_placement]") {
@@ -320,8 +499,8 @@ TEST_CASE("A fixed capacitor serves its nearest pin", "[decoupling_placement]") 
 }
 
 TEST_CASE("A user value replaces the inferred pin and limit", "[decoupling_placement]") {
-    const std::vector<Part> parts = {ic("U1", 30, 20, {"+3V3", "A", "VBIAS", "GND", "+3V3", "GND"}),
-                                     cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3"), cap("C3", "100n", "VBIAS"),
+    const std::vector<Part> parts = {ic("U1", 30, 20, {"+3V3", "A", "LOCAL_BIAS", "GND", "+3V3", "GND"}),
+                                     cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3"), cap("C3", "100n", "LOCAL_BIAS"),
                                      cap("R1", "10k", "+3V3")};
     CHECK(pins(assign(parts)) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U1:5"}});
 
@@ -389,17 +568,17 @@ DecouplingLoopSpec bypass(const std::string& ic_pin, const std::string& cap_pad)
 }
 
 TEST_CASE("A user rule selects the shared net or gives the true reason", "[decoupling_placement]") {
-    // The inference does not know the nets VBIAS and VREF.
-    const auto u1 = ic("U1", 30, 20, {"+3V3", "VREF", "VBIAS", "GND", "+3V3", "GND"});
+    // The inference does not know the nets LOCAL_BIAS and LOCAL_REF.
+    const auto u1 = ic("U1", 30, 20, {"+3V3", "LOCAL_REF", "LOCAL_BIAS", "GND", "+3V3", "GND"});
     auto wide = cap("C4", "100n", "+3V3");
     wide.nets = {"+3V3", "GND", "X"};
-    auto open = cap("C5", "100n", "VBIAS");
-    open.nets = {"VBIAS", "X", "Y"};
-    auto both = cap("C6", "100n", "VBIAS");
-    both.nets = {"VBIAS", "VREF"};
+    auto open = cap("C5", "100n", "LOCAL_BIAS");
+    open.nets = {"LOCAL_BIAS", "X", "Y"};
+    auto both = cap("C6", "100n", "LOCAL_BIAS");
+    both.nets = {"LOCAL_BIAS", "LOCAL_REF"};
     auto closed = cap("C7", "100n", "+3V3");
     closed.nets = {"+3V3", "+3V3"};
-    const std::vector<Part> parts = {u1, cap("C1", "100n", "+3V3"), cap("C3", "100n", "VBIAS"), wide, open, both, closed};
+    const std::vector<Part> parts = {u1, cap("C1", "100n", "+3V3"), cap("C3", "100n", "LOCAL_BIAS"), wide, open, both, closed};
     const auto with = [&](const FloorplanPartRule& rule) {
         FloorplanSpec user;
         user.part_rules.push_back(rule);
@@ -419,9 +598,9 @@ TEST_CASE("A user rule selects the shared net or gives the true reason", "[decou
     CHECK(pin_of("C3", "") == "3 GND");
     CHECK(reason("C6", "") == "the user rule names U1, but more than one net joins it to the capacitor. "
                               "Add attach_to_pin to the rule");
-    CHECK(pin_of("C6", "3") == "3 VREF");
+    CHECK(pin_of("C6", "3") == "3 LOCAL_REF");
     // The letter case has no effect.
-    CHECK(pin_of("C3", "vbias") == "3 GND");
+    CHECK(pin_of("C3", "local_bias") == "3 GND");
     CHECK(pin_of("C1", "+3v3") == "1 GND");
 
     for (const char* ref : {"C1", "C3"}) {
@@ -827,10 +1006,11 @@ TEST_CASE("The USB-C board meets each limit on the 3.3 V net", "[decoupling_plac
     withhold_movable_coordinates(board);
     FloorplanSpec fp;
     fp.decoupling = assign_decoupling_capacitors(board, facts, {}, {}, 1000.0);
-    // C1 is on VBIAS, and C5 and C6 are on the signals CC1 and CC2.
+    // C1 decouples VBIAS. C5 and C6 are on the signals CC1 and CC2.
     std::set<std::string> refs;
     for (const auto& rule : fp.decoupling.rules) refs.insert(rule.cap_ref);
-    CHECK(refs == std::set<std::string>{"C2", "C3", "C4", "C7", "C8"});
+    CHECK(refs == std::set<std::string>{"C1", "C2", "C3", "C4", "C7", "C8"});
+    CHECK(rule_of(fp.decoupling, "C1").supply_net == "VBIAS");
     for (std::uint64_t seed : {1, 2, 3}) {
         options.seed = seed;
         const auto res = place_board(board, fp, options);
@@ -853,10 +1033,12 @@ TEST_CASE("The inferred regions do not push a capacitor away from its IC", "[dec
     options.place_decoupling = true;
     const auto res = run_place_only(pcb, options);
     REQUIRE(res.ok);
+    CHECK(row_of(res, "C1").rule.supply_net == "VBIAS");
     for (const char* ref : {"C2", "C3", "C4", "C8"}) {
         const auto& row = row_of(res, ref);
         CAPTURE(ref, row.distance_um, row.reason);
         CHECK(row.met);
+        CHECK(row.distance_um <= row.rule.limit_um);
     }
 }
 
