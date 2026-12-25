@@ -5513,6 +5513,21 @@ PlacerRefineStats refine_placement_impl(
         if (!improved) break;
     }
 
+    // The full-board objective can move a capacitor just outside its pin limit.
+    // Prefer a legal position inside it if that also reduces the pin/ground/escape cost.
+    for (int ci : movables) {
+        const auto* pull = cp.pull_of(ci);
+        if (!pull || decoupling_distance(board, *pull).supply <= pull->limit_um + kCoordEps) continue;
+        const auto slot = find_decoupling_slot(board, floorplan, options, cp, ci, all_active, nullptr, nullptr,
+                                               decoupling_cost(board, *pull), pull->limit_um);
+        if (!slot.found) continue;
+        auto& cap = board.parts[static_cast<std::size_t>(pull->cap)];
+        cap.pos_um = slot.pos;
+        cap.angle_deg = slot.angle;
+        cap.side = slot.side;
+        ++stats.nudges_improved;
+    }
+
     return stats;
 }
 

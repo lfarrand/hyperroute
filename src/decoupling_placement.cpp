@@ -14,7 +14,7 @@
 #include <tuple>
 #include <utility>
 
-#include "kr/teardrops.hpp"
+#include "kr/decoupling_names.hpp"
 
 namespace kr {
 namespace {
@@ -142,10 +142,16 @@ private:
         return cap.part->sheet_name == pin.ic->sheet_name;
     }
 
+    // A capacitor on a bias or reference pin does not serve the supply pins of that IC.
+    // Keep the load and spacing of supply capacitors independent of those local references.
+    static bool same_group(const Pin& a, const Pin& b) {
+        return a.ic == b.ic && a.fact.reference == b.fact.reference;
+    }
+
     int ic_load(const Pin& pin, bool bulk) const {
         int load = 0;
         for (const Pin& other : pins_) {
-            if (other.ic == pin.ic) load += bulk ? other.bulk : other.small;
+            if (same_group(pin, other)) load += bulk ? other.bulk : other.small;
         }
         return load;
     }
@@ -154,7 +160,7 @@ private:
     double spread(const Pin& pin) const {
         double best = std::numeric_limits<double>::infinity();
         for (const Pin& other : pins_) {
-            if (other.ic != pin.ic || &other == &pin || other.small + other.bulk == 0) continue;
+            if (!same_group(pin, other) || &other == &pin || other.small + other.bulk == 0) continue;
             for (const PlacerPin& a : pin.ic->pins) {
                 if (a.name != pin.fact.pin) continue;
                 for (const PlacerPin& b : pin.ic->pins) {
