@@ -6410,7 +6410,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const auto& issue = check.reasons.front();
             const auto code = refusal_code(issue.fact);
             const auto& object = issue.object.empty() ? input : issue.object;
-            err << "error: " << object << ": " << issue.message << "\n";
+            err << "error: " << code << ": " << object << ": " << issue.message << "\n";
             return fail(code, object, issue.message);
         }
     }

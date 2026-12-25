@@ -1191,7 +1191,7 @@ TEST_CASE("fab_board_limits: Gerber audit reports an isolated thin track", "[fab
         CHECK(er.sliver_findings[0].measured_width_um == Approx(w_mm * 1000.0).margin(4.0));
         CHECK(er.sliver_findings[0].y_um == Approx(5000.0).margin(20.0));
 
-        const auto rep = audit_gerber_fab_profile(res, standard_multilayer_fab_profile_2026());
+        const auto rep = audit_gerber_fab_profile(res, standard_2layer_fab_profile_2026());
         CHECK_FALSE(rep.hard_limits_passed());
         CHECK(findings(rep, "below_min_track_width").size() == 1);
     }
