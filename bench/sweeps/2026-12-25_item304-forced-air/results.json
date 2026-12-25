@@ -1,0 +1,382 @@
+{
+  "item": 304,
+  "validation_status": "not_validated",
+  "rise_limit_pct": 15.0,
+  "primary_source": "Valerie C. Eveloy (2003), Ph.D. Thesis, Dublin City University, DORAS record 17432",
+  "licence": "CC BY-NC-ND 3.0",
+  "cases": [
+    {
+      "id": "semi_pqfp160_1ms",
+      "title": "SEMI G42-88 PQFP-160 Design II at 1.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.13, p. 53",
+      "air_speed_m_s": 1.0,
+      "air_angle_deg": 90.0,
+      "air_channel_height_m": 0.062,
+      "ambient_c": 17.0,
+      "converged": true,
+      "rounds": 25,
+      "surface_residual_c": 0.000000718,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 0.2155,
+      "mean_abs_pct_of_rise": 0.2155,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "U1", "measured_c": 67.30, "predicted_c": 67.4084, "measured_rise_k": 50.30, "predicted_rise_k": 50.4084, "signed_error_c": 0.1084, "pct_of_rise": 0.2155, "uncertainty_c": 0.60}
+      ]
+    },
+    {
+      "id": "semi_pqfp160_2ms",
+      "title": "SEMI G42-88 PQFP-160 Design II at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.13, p. 53",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 90.0,
+      "air_channel_height_m": 0.062,
+      "ambient_c": 17.0,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000527,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 6.4288,
+      "mean_abs_pct_of_rise": 6.4288,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "U1", "measured_c": 58.80, "predicted_c": 61.4872, "measured_rise_k": 41.80, "predicted_rise_k": 44.4872, "signed_error_c": 2.6872, "pct_of_rise": 6.4288, "uncertainty_c": 0.60}
+      ]
+    },
+    {
+      "id": "so8_1s0p_2ms",
+      "title": "SO-8 on EIA/JESD51-3 (1s0p) at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.19, p. 86",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 90.0,
+      "air_channel_height_m": 0.150,
+      "ambient_c": 20.0,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000641,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 9.5542,
+      "mean_abs_pct_of_rise": 9.5542,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "U1", "measured_c": 100.20, "predicted_c": 92.5375, "measured_rise_k": 80.20, "predicted_rise_k": 72.5375, "signed_error_c": -7.6625, "pct_of_rise": -9.5542, "uncertainty_c": 0.80}
+      ]
+    },
+    {
+      "id": "so8_1s0p_5ms",
+      "title": "SO-8 on EIA/JESD51-3 (1s0p) at 5.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.19, p. 86",
+      "air_speed_m_s": 5.0,
+      "air_angle_deg": 90.0,
+      "air_channel_height_m": 0.150,
+      "ambient_c": 20.0,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000695,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 2.7432,
+      "mean_abs_pct_of_rise": 2.7432,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "U1", "measured_c": 88.60, "predicted_c": 86.7182, "measured_rise_k": 68.60, "predicted_rise_k": 66.7182, "signed_error_c": -1.8818, "pct_of_rise": -2.7432, "uncertainty_c": 0.70}
+      ]
+    },
+    {
+      "id": "so8_2s2p_2ms",
+      "title": "SO-8 on EIA/JESD51-7 (2s2p) at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.19, p. 86",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 90.0,
+      "air_channel_height_m": 0.150,
+      "ambient_c": 20.0,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000516,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 11.5476,
+      "mean_abs_pct_of_rise": 11.5476,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "U1", "measured_c": 77.20, "predicted_c": 70.5948, "measured_rise_k": 57.20, "predicted_rise_k": 50.5948, "signed_error_c": -6.6052, "pct_of_rise": -11.5476, "uncertainty_c": 0.60}
+      ]
+    },
+    {
+      "id": "so8_2s2p_5ms",
+      "title": "SO-8 on EIA/JESD51-7 (2s2p) at 5.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.19, p. 86",
+      "air_speed_m_s": 5.0,
+      "air_angle_deg": 90.0,
+      "air_channel_height_m": 0.150,
+      "ambient_c": 20.0,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000555,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 9.7310,
+      "mean_abs_pct_of_rise": 9.7310,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "U1", "measured_c": 74.30, "predicted_c": 69.0161, "measured_rise_k": 54.30, "predicted_rise_k": 49.0161, "signed_error_c": -5.2839, "pct_of_rise": -9.7310, "uncertainty_c": 0.50}
+      ]
+    },
+    {
+      "id": "semi_pqfp160_4ms",
+      "title": "SEMI G42-88 PQFP-160 Design II at 4.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.13, p. 53",
+      "air_speed_m_s": 4.0,
+      "air_angle_deg": 90.0,
+      "air_channel_height_m": 0.062,
+      "ambient_c": 17.0,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000662,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 23.5142,
+      "mean_abs_pct_of_rise": 23.5142,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "U1", "measured_c": 48.20, "predicted_c": 55.5364, "measured_rise_k": 31.20, "predicted_rise_k": 38.5364, "signed_error_c": 7.3364, "pct_of_rise": 23.5142, "uncertainty_c": 0.60}
+      ]
+    },
+    {
+      "id": "stage1_pqfp160_h_2ms",
+      "title": "Stage 1 single PQFP-160 H on 233 x 178 mm board at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.5, p. 48",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 19.6,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000548,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 16.2925,
+      "mean_abs_pct_of_rise": 16.2925,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "H", "measured_c": 65.60, "predicted_c": 73.0945, "measured_rise_k": 46.00, "predicted_rise_k": 53.4945, "signed_error_c": 7.4945, "pct_of_rise": 16.2925, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage1_pqfp160_h_4ms",
+      "title": "Stage 1 single PQFP-160 H on 233 x 178 mm board at 4.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.5, p. 48",
+      "air_speed_m_s": 4.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 19.6,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000629,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 22.3146,
+      "mean_abs_pct_of_rise": 22.3146,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "H", "measured_c": 58.20, "predicted_c": 66.8134, "measured_rise_k": 38.60, "predicted_rise_k": 47.2134, "signed_error_c": 8.6134, "pct_of_rise": 22.3146, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage2_pqfp160_h_wake_2ms",
+      "title": "Stage 2 PQFP-160 H with unpowered upstream parts at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.5, p. 48",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 19.6,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000548,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 24.4059,
+      "mean_abs_pct_of_rise": 24.4059,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "H", "measured_c": 62.60, "predicted_c": 73.0945, "measured_rise_k": 43.00, "predicted_rise_k": 53.4945, "signed_error_c": 10.4945, "pct_of_rise": 24.4059, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage2_pqfp160_h_wake_4ms",
+      "title": "Stage 2 PQFP-160 H with unpowered upstream parts at 4.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.5, p. 48",
+      "air_speed_m_s": 4.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 19.6,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000629,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 36.4550,
+      "mean_abs_pct_of_rise": 36.4550,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "H", "measured_c": 54.20, "predicted_c": 66.8134, "measured_rise_k": 34.60, "predicted_rise_k": 47.2134, "signed_error_c": 12.6134, "pct_of_rise": 36.4550, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage3_indiv_f_2ms",
+      "title": "Stage 3 individually powered leading-edge F at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.6, p. 49",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 15.8,
+      "converged": true,
+      "rounds": 27,
+      "surface_residual_c": 0.000000533,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 11.8873,
+      "mean_abs_pct_of_rise": 11.8873,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "F", "measured_c": 57.00, "predicted_c": 61.8975, "measured_rise_k": 41.20, "predicted_rise_k": 46.0975, "signed_error_c": 4.8975, "pct_of_rise": 11.8873, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage3_indiv_h_2ms",
+      "title": "Stage 3 individually powered centre H at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.6, p. 49",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 15.8,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000932,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 11.4701,
+      "mean_abs_pct_of_rise": 11.4701,
+      "within_15_pct": true,
+      "probes": [
+        {"ref": "H", "measured_c": 60.20, "predicted_c": 65.2927, "measured_rise_k": 44.40, "predicted_rise_k": 49.4927, "signed_error_c": 5.0927, "pct_of_rise": 11.4701, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage3_indiv_j_2ms",
+      "title": "Stage 3 individually powered trailing-edge J at 2.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.6, p. 49",
+      "air_speed_m_s": 2.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 15.8,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000817,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 20.4621,
+      "mean_abs_pct_of_rise": 20.4621,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "J", "measured_c": 60.70, "predicted_c": 69.8875, "measured_rise_k": 44.90, "predicted_rise_k": 54.0875, "signed_error_c": 9.1875, "pct_of_rise": 20.4621, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage3_indiv_f_4ms",
+      "title": "Stage 3 individually powered leading-edge F at 4.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.7, p. 49",
+      "air_speed_m_s": 4.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 15.8,
+      "converged": true,
+      "rounds": 27,
+      "surface_residual_c": 0.000000561,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 24.4080,
+      "mean_abs_pct_of_rise": 24.4080,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "F", "measured_c": 48.70, "predicted_c": 56.7302, "measured_rise_k": 32.90, "predicted_rise_k": 40.9302, "signed_error_c": 8.0302, "pct_of_rise": 24.4080, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage3_indiv_h_4ms",
+      "title": "Stage 3 individually powered centre H at 4.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.7, p. 49",
+      "air_speed_m_s": 4.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 15.8,
+      "converged": true,
+      "rounds": 27,
+      "surface_residual_c": 0.000000522,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 21.6921,
+      "mean_abs_pct_of_rise": 21.6921,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "H", "measured_c": 52.40, "predicted_c": 60.3393, "measured_rise_k": 36.60, "predicted_rise_k": 44.5393, "signed_error_c": 7.9393, "pct_of_rise": 21.6921, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage3_indiv_j_4ms",
+      "title": "Stage 3 individually powered trailing-edge J at 4.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.7, p. 49",
+      "air_speed_m_s": 4.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 15.8,
+      "converged": true,
+      "rounds": 26,
+      "surface_residual_c": 0.000000984,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 34.2238,
+      "mean_abs_pct_of_rise": 34.2238,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "J", "measured_c": 51.90, "predicted_c": 64.2548, "measured_rise_k": 36.10, "predicted_rise_k": 48.4548, "signed_error_c": 12.3548, "pct_of_rise": 34.2238, "uncertainty_c": 0.40}
+      ]
+    },
+    {
+      "id": "stage3_simult_15pqfp_4ms",
+      "title": "Stage 3 fifteen PQFP-160 simultaneously powered at 4.0 m/s",
+      "source_table": "Eveloy (2003) Table 3.8, p. 50",
+      "air_speed_m_s": 4.0,
+      "air_angle_deg": 0.0,
+      "air_channel_height_m": 0.245,
+      "ambient_c": 13.2,
+      "converged": true,
+      "rounds": 24,
+      "surface_residual_c": 0.000000888,
+      "energy_balance_rel_err": 0.000000000,
+      "air_energy_balance_rel_err": 0.000000000,
+      "max_abs_pct_of_rise": 68.9260,
+      "mean_abs_pct_of_rise": 47.6399,
+      "within_15_pct": false,
+      "probes": [
+        {"ref": "A", "measured_c": 47.60, "predicted_c": 59.7423, "measured_rise_k": 34.40, "predicted_rise_k": 46.5423, "signed_error_c": 12.1423, "pct_of_rise": 35.2974, "uncertainty_c": 0.40},
+        {"ref": "B", "measured_c": 44.80, "predicted_c": 66.5806, "measured_rise_k": 31.60, "predicted_rise_k": 53.3806, "signed_error_c": 21.7806, "pct_of_rise": 68.9260, "uncertainty_c": 0.40},
+        {"ref": "C", "measured_c": 48.60, "predicted_c": 69.4229, "measured_rise_k": 35.40, "predicted_rise_k": 56.2229, "signed_error_c": 20.8229, "pct_of_rise": 58.8218, "uncertainty_c": 0.40},
+        {"ref": "D", "measured_c": 50.30, "predicted_c": 71.8575, "measured_rise_k": 37.10, "predicted_rise_k": 58.6575, "signed_error_c": 21.5575, "pct_of_rise": 58.1065, "uncertainty_c": 0.40},
+        {"ref": "E", "measured_c": 51.00, "predicted_c": 70.9028, "measured_rise_k": 37.80, "predicted_rise_k": 57.7028, "signed_error_c": 19.9028, "pct_of_rise": 52.6530, "uncertainty_c": 0.40},
+        {"ref": "F", "measured_c": 48.40, "predicted_c": 60.5652, "measured_rise_k": 35.20, "predicted_rise_k": 47.3652, "signed_error_c": 12.1652, "pct_of_rise": 34.5602, "uncertainty_c": 0.40},
+        {"ref": "G", "measured_c": 53.20, "predicted_c": 67.9641, "measured_rise_k": 40.00, "predicted_rise_k": 54.7641, "signed_error_c": 14.7641, "pct_of_rise": 36.9103, "uncertainty_c": 0.40},
+        {"ref": "H", "measured_c": 57.40, "predicted_c": 71.1821, "measured_rise_k": 44.20, "predicted_rise_k": 57.9821, "signed_error_c": 13.7821, "pct_of_rise": 31.1813, "uncertainty_c": 0.40},
+        {"ref": "I", "measured_c": 57.80, "predicted_c": 73.6949, "measured_rise_k": 44.60, "predicted_rise_k": 60.4949, "signed_error_c": 15.8949, "pct_of_rise": 35.6387, "uncertainty_c": 0.40},
+        {"ref": "J", "measured_c": 59.00, "predicted_c": 72.5842, "measured_rise_k": 45.80, "predicted_rise_k": 59.3842, "signed_error_c": 13.5842, "pct_of_rise": 29.6599, "uncertainty_c": 0.40},
+        {"ref": "K", "measured_c": 47.50, "predicted_c": 59.7423, "measured_rise_k": 34.30, "predicted_rise_k": 46.5423, "signed_error_c": 12.2423, "pct_of_rise": 35.6919, "uncertainty_c": 0.40},
+        {"ref": "L", "measured_c": 45.10, "predicted_c": 66.5806, "measured_rise_k": 31.90, "predicted_rise_k": 53.3806, "signed_error_c": 21.4806, "pct_of_rise": 67.3374, "uncertainty_c": 0.40},
+        {"ref": "N", "measured_c": 48.40, "predicted_c": 71.8575, "measured_rise_k": 35.20, "predicted_rise_k": 58.6575, "signed_error_c": 23.4575, "pct_of_rise": 66.6407, "uncertainty_c": 0.40},
+        {"ref": "O", "measured_c": 50.30, "predicted_c": 70.9028, "measured_rise_k": 37.10, "predicted_rise_k": 57.7028, "signed_error_c": 20.6028, "pct_of_rise": 55.5333, "uncertainty_c": 0.40}
+      ]
+    }
+  ]
+}

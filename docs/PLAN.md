@@ -3042,7 +3042,7 @@ item's work can be done on a cloud machine.
 | 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | open |
 | 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
 | 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | in progress |
-| 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | open |
+| 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | done 2026-12-25 |
 | 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | open |
 | 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | open |
@@ -3397,7 +3397,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 303 -->
     - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->
-    - **304** Validate forced-air cooling at 1, 2 and 4 m/s.
     <!-- 305 -->
     - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->
@@ -4026,7 +4025,6 @@ flowchart LR
     %% 303
     i303["303 Find the cause of the low result on the SO-8 1s0p case (in progress)"]
     %% 304
-    i304["304 Validate forced-air cooling at 1, 2 and 4 m/s"]
     %% 305
     i305["305 Place connectors on curved and recessed edges"]
     %% 306
@@ -16966,7 +16964,14 @@ A low result is the unsafe direction.
 
 ### 304. Validate forced-air cooling at 1, 2 and 4 m/s
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (25 December 2026).** Forced-air cooling is **not validated** across 1, 2 and 4 m/s.
+Five clean-room fixtures in `tests/fixtures/thermal_forced_air/` rebuild the wind-tunnel boards from Eveloy (2003), DCU DORAS record `17432` (`CC BY-NC-ND 3.0`), and `tests/test_thermal_forced_air.cpp` checks 18 forced-air cases at 1, 2, 4 and 5 m/s against [the sweep record](../bench/sweeps/2026-12-25_item304-forced-air/README.md).
+The laminar flat-plate model stays within 15% of the measured temperature rise on SEMI G42-88 at 1.0 and 2.0 m/s (`+0.22%`, `+6.43%`) and on SO-8 1s0p and 2s2p at 2.0 and 5.0 m/s (`-11.55%` to `-2.74%`).
+It exceeds 15% at 4.0 m/s on every PQFP-160 board (`+23.51%` on SEMI, `+22.31%` on Stage 1, `+21.69%` to `+34.22%` on Stage 3 individually powered, and `+29.66%` to `+68.93%` on Stage 3 simultaneously powered) and at 2.0 m/s on the 233 mm Stage 1 (`+16.29%`), Stage 2 (`+24.41%`) and Stage 3 (`+20.46%` at trailing edge `J`).
+No wake model was added because single-part boards with no upstream parts already exceed 15% and upstream unpowered parts in Stage 2 cooled the downstream part by 3.0 K (2 m/s) and 4.0 K (4 m/s) through turbulent mixing.
+The [user guide](USER_GUIDE.md#forced-air-cooling-limits) and [audit ledger](AUDIT_COVERAGE.md) state that forced-air results are not validated and list the model limits.
 
 **Why.** The airflow model has no measured case with forced air. Pull requests #378 and #392 record this and the absence of a wake model.
 

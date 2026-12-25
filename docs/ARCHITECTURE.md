@@ -398,6 +398,11 @@ Zero air speed skips forced air and reproduces the still-air surface model bit f
   for periodic full-3D residual corrections. `place_route_loop` records `airflow = "forced_air_laminar_flat_plate"`.
 - Every forced-air report carries the scope limits `"laminar flow over a flat board"`,
   `"no wake behind a tall part"`, and the simulated-temperature disclaimer.
+- Plan item 304 compared the model against Eveloy (2003) wind-tunnel measurements at 1, 2, 4 and 5 m/s
+  (`tests/fixtures/thermal_forced_air/`, `tests/test_thermal_forced_air.cpp`,
+  [sweep record](../bench/sweeps/2026-12-25_item304-forced-air/README.md)).
+  Predictions exceed 15% of the temperature rise at 4 m/s on all PQFP-160 boards and at 2 m/s on the 233 mm
+  Stage 1, Stage 2 and Stage 3 boards. Forced-air results are not validated, and no wake model was added.
 
 ## Rated heatsinks and explicit chassis contacts
 
