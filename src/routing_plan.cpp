@@ -3843,6 +3843,8 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
             read_int(v, "schema_version", res.plan.schema_version, res.errors);
         } else if (k == "kind") {
             // Already validated by caller to equal kPluginPlanKind.
+        } else if (k == "pin_constraints") {
+            parse_pin_constraints(v, res.plan, res.errors);
         } else if (k == "preset") {
             read_choice_str(v, "preset",
                             {"standard", "fast_wide_batch", "power_plane", "high_completeness_portfolio"}, preset,
@@ -3857,7 +3859,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
             exec_val = &v;
         } else {
             push_unknown_key(res.errors, k, v, "top-level key", k,
-                             {"schema_version", "kind", "preset", "gates", "stages", "execution"}, " in plugin routing plan");
+                             {"schema_version", "kind", "preset", "gates", "stages", "execution", "pin_constraints"}, " in plugin routing plan");
         }
     }
 
@@ -4584,16 +4586,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
 // Canonical JSON plan serializer
 // ---------------------------------------------------------------------------
 
-std::string serialize_routing_plan_json(const RoutingPlan& plan) {
-    std::ostringstream os;
-    os.imbue(std::locale::classic());
-    os << "{\n";
-    os << "  \"schema_version\": " << plan.schema_version << ",\n";
-    os << "  \"kind\": " << json_escape(kPipelinePlanKind) << ",\n";
-    os << "  \"name\": " << json_escape(plan.name) << ",\n";
-    os << "  \"description\": " << json_escape(plan.description) << ",\n";
-    os << "  \"fail_fast\": " << (plan.fail_fast ? "true" : "false") << ",\n";
-    if (plan.fab_tier) os << "  \"fab_tier\": " << json_escape(fab_tier_name(*plan.fab_tier)) << ",\n";
+static void write_pin_constraints(std::ostringstream& os, const RoutingPlan& plan) {
     if (!plan.pin_constraints.empty()) {
         os << "  \"pin_constraints\": [\n";
         for (std::size_t i = 0; i < plan.pin_constraints.size(); ++i) {
@@ -4619,6 +4612,19 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         }
         os << "\n  ],\n";
     }
+}
+
+std::string serialize_routing_plan_json(const RoutingPlan& plan) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << "{\n";
+    os << "  \"schema_version\": " << plan.schema_version << ",\n";
+    os << "  \"kind\": " << json_escape(kPipelinePlanKind) << ",\n";
+    os << "  \"name\": " << json_escape(plan.name) << ",\n";
+    os << "  \"description\": " << json_escape(plan.description) << ",\n";
+    os << "  \"fail_fast\": " << (plan.fail_fast ? "true" : "false") << ",\n";
+    if (plan.fab_tier) os << "  \"fab_tier\": " << json_escape(fab_tier_name(*plan.fab_tier)) << ",\n";
+    write_pin_constraints(os, plan);
     if (!plan.channels.empty()) {
         os << "  \"channels\": [\n";
         for (std::size_t i = 0; i < plan.channels.size(); ++i) {
@@ -5082,8 +5088,6 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan, const Ro
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     if (!plan.gate_loops.empty())
         throw std::invalid_argument("the plugin plan cannot represent gate_loops");
-    if (!plan.pin_constraints.empty())
-        throw std::invalid_argument("the plugin plan cannot represent pin_constraints");
     if (!plan.sense_taps.empty() || !plan.decoupling_loops.empty())
         throw std::invalid_argument("the plugin plan cannot represent sense_taps or decoupling_loops");
     if (!plan.channels.empty())
@@ -5183,6 +5187,7 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "{\n";
     os << "  \"schema_version\": " << plan.schema_version << ",\n";
     os << "  \"kind\": " << json_escape(kPluginPlanKind) << ",\n";
+    write_pin_constraints(os, plan);
     os << "  \"preset\": " << json_escape(preset) << ",\n";
     os << "  \"gates\": {\n";
     os << "    \"single_verdict\": " << (single_verdict ? "true" : "false") << ",\n";
@@ -6082,12 +6087,11 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     bool pin_failure = false;
     if (!bound.empty()) {
         const auto written = detail::board_as_written(input, report.result);
-        for (const auto& pins : bound) {
-            auto audit = detail::audit_pins(written, report.result, plan.pin_constraints[pins.constraint],
-                                            pin_trees[pins.net], pins);
+        const auto& stack = options_.base_options.stackup;
+        const auto* physical = options_.native ? &options_.native->pcb.stackup : (stack ? &*stack : nullptr);
+        detail::audit_pins(written, plan, bound, pin_trees, physical, report);
+        for (const auto& audit : report.pin_audits)
             if (!audit.violations.empty()) pin_failure = true;
-            report.pin_audits.push_back(std::move(audit));
-        }
     }
     if (!plan.sense_taps.empty() || !plan.decoupling_loops.empty()) {
         const auto written = detail::board_as_written(input, report.result);
@@ -6213,11 +6217,22 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << ",\n";
 
     if (!report.pin_audits.empty()) {
+        os << "  \"pin_delay_layers\": [";
+        for (std::size_t i = 0; i < report.pin_delay_layers.size(); ++i) {
+            const auto& [layer, model] = report.pin_delay_layers[i];
+            if (i) os << ", ";
+            os << "{\"layer\": " << json_escape(layer) << ", \"model\": " << json_escape(model) << "}";
+        }
+        os << "],\n  \"pin_delay_warnings\": ";
+        write_string_array(os, report.pin_delay_warnings);
+        os << ",\n";
         os << "  \"pin_audits\": [\n";
         for (std::size_t i = 0; i < report.pin_audits.size(); ++i) {
             const auto& a = report.pin_audits[i];
             if (i) os << ",\n";
-            os << "    {\"net\": " << json_escape(a.net) << ", \"delay_model\": \"estimated_fr4\", \"violations\": ";
+            os << "    {\"net\": " << json_escape(a.net) << ", \"delay_model\": "
+               << json_escape(report.pin_delay_model)
+               << ", \"violations\": ";
             write_string_array(os, a.violations);
             os << ", \"stubs\": [";
             for (std::size_t j = 0; j < a.stubs_mm.size(); ++j) {

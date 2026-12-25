@@ -117,6 +117,10 @@ struct LengthMatchOptions {
     std::vector<Box> extra_keepout_boxes_um;
 };
 
+// Quasi-static delay for a homogeneous dielectric and finite-thickness microstrip.
+double dielectric_ps_per_mm(double er);
+double microstrip_ps_per_mm(double width_um, double height_um, double copper_um, double er);
+
 // The DSN has no stackup. Use the same FR4 estimates as the native matcher.
 double estimated_fr4_ps_per_mm(bool outer);
 double estimated_board_thickness_um();

@@ -1606,9 +1606,33 @@ A violation, a missing path or a loop prevents a clean verdict. Read `pin_audits
 
 The audit uses track centrelines and via spans, including retained copper. It treats each pad as one node.
 A plane or a connection through track edges alone cannot establish a path in this model.
-The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 1.6 mm board
-with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
-The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
+Supply `--pcb-in` with the board that produced the DSN. The plugin preview supplies its staging copy.
+Both the pipeline and plugin plans accept the same `pin_constraints` array. Omit it to keep the usual pin order.
+The input plan field accepts plugin plans and native pipeline plans (with `kind` set to
+`hyperroute_pipeline_plan` or omitted). The plugin uses the HyperRoute executable to validate native
+plans. Set `HYPERROUTE` to its path if the plugin cannot find it.
+Preview and replay each stage a copy of the selected document, preserving native stage options.
+Preview shows the SHA-256 of that copy. Editing the input file affects the next request.
+If the settings also specify pin constraints, the two lists must agree. The plugin replays the plan with
+`--plan` and supplies the board for pin delay checks when available. Where collinear tracks overlap,
+the audit uses the widest trace on each shared interval. Two distinct paths still count as a loop.
+
+Read `pin_delay_layers` for the model on each copper layer and `pin_delay_warnings` for assumptions.
+For a line of length L in mm the delay in ps is `L × sqrt(εeff) / 0.299792458`.
+
+- On outer layers, `hammerstad_jensen_microstrip` uses the actual track width, copper thickness and dielectric
+  height to the adjacent copper. See [Hammerstad and Jensen, including the thickness correction](https://qucs.sourceforge.net/tech/node75.html).
+- On inner layers, `tem_stripline` uses εeff = εr for a uniform dielectric, as in
+  [Steer, Transmission Lines, section 3.7](https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/Microwave_and_RF_Design_II_-_Transmission_Lines_%28Steer%29/03%3A_Planar_Transmission_Lines/3.07%3A_Stripline).
+  For mixed materials the audit estimates εr by weighting each ply by thickness across the two adjacent gaps.
+- Each traversed via gap adds its copper-centre distance times the dielectric delay per mm.
+  It includes half the foil at each end and uses the thickness-weighted εr of that gap.
+  Unused barrel beyond a tap contributes no flight time.
+
+The model assumes adjacent reference planes. It excludes package delay, solder mask, dispersion, reflections and
+via loading. If the copper names or order differ, the stackup is missing, or any required thickness or εr is
+unavailable, one warning applies to the whole audit. The audit then uses the original FR4 estimates
+(εeff 3.25 outer, 4.2 inner and barrel) and equal spacing across 1.6 mm. Check those assumptions before accepting a delay.
 
 ## Arcs and chords
 

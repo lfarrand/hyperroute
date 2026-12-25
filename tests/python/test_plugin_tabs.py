@@ -1055,6 +1055,298 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
 
 
 class DeclarativeRoutingPlanTest(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("KR_ROUTER"), "set KR_ROUTER to run the native plan integration test")
+    def test_native_plan_cli_delay(self):
+        import subprocess
+        from pathlib import Path
+
+        # Synthetic 16 mm clock on a two-layer board. The physical stack
+        # exceeds 100 ps, whereas the nominal length fallback would pass.
+        dsn = """(pcb test.dsn (resolution um 10) (unit um)
+(structure (layer F.Cu (type signal) (property (index 0))) (layer B.Cu (type signal) (property (index 1)))
+(boundary (path pcb 0 0 0 20000 0 20000 10000 0 10000 0 0))
+(via V) (rule (width 250) (clearance 200)))
+(placement (component SMD1 (place S 2000 5000 front 0) (place A 18000 5000 front 0)))
+(library (image SMD1 (pin P 1 0 0))
+(padstack P (shape (rect F.Cu -400 -500 400 500)) (attach off))
+(padstack V (shape (circle F.Cu 600)) (shape (circle B.Cu 600)) (attach off)))
+(network (net CLK (pins S-1 A-1))) (wiring))"""
+        pcb = '''(kicad_pcb (version 20240108) (generator test)
+(layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+(setup (stackup (layer "F.Cu" (type "copper") (thickness 0.035))
+(layer "dielectric 1" (type "core") (thickness 0.2) (epsilon_r 6))
+(layer "B.Cu" (type "copper") (thickness 0.035)))))'''
+        router = os.environ["KR_ROUTER"]
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, HYPERROUTE=router):
+            board = Path(d, "path.kicad_pcb")
+            board.write_text(pcb, encoding="utf-8")
+            ctrl = pt.PluginTabsController(board_path=str(board))
+            plan = {"schema_version": 1, "stages": [{"stage": "route"}, {"stage": "verify"}]}
+            for name in ("native_plain", "native_limit"):
+                if name == "native_limit":
+                    plan["pin_constraints"] = [{"net": "CLK", "topology": "chain", "order": ["S", "A"],
+                                                "delays": [{"from": "S", "to": "A", "min_ps": 0, "max_ps": 100}]}]
+                src = Path(d, name + ".json")
+                src.write_text(json.dumps(plan), encoding="utf-8")
+                ctrl.load_routing_plan(str(src))
+                stage = Path(d, name)
+                req = ctrl.build_preview_request(workdir=str(stage))
+                Path(req["dsn_path"]).write_text(dsn, encoding="utf-8")
+                shutil.copyfile(board, req["copy_board_path"])
+                replay = ctrl.replay_cli_args(req["dsn_path"], str(stage / "replay.ses"), selector_dir=str(stage))
+                src.write_text('{"schema_version":1,"stages":[{"stage":"bad"}]}', encoding="utf-8")
+                with self.assertRaisesRegex(pt.ValidationError, "unknown stage"):
+                    ctrl.build_preview_request(workdir=str(stage))
+                with self.assertRaisesRegex(pt.ValidationError, "unknown stage"):
+                    ctrl.replay_cli_args(req["dsn_path"], str(stage / "bad.ses"), selector_dir=str(stage))
+                for action, args in (("preview", req["cli_args"]), ("replay", replay)):
+                    with self.subTest(name=name, action=action):
+                        report = stage / (action + ".json")
+                        run = subprocess.run([router, *args, "--plan-report", str(report)], capture_output=True)
+                        self.assertEqual(run.returncode, 0 if name == "native_plain" else 2, run.stderr)
+                        result = json.loads(report.read_text(encoding="utf-8"))
+                        if name == "native_plain":
+                            self.assertFalse(result.get("pin_audits"))
+                        else:
+                            audit, = result["pin_audits"]
+                            self.assertEqual(audit["delay_model"], "physical_stackup")
+                            self.assertAlmostEqual(audit["delays"][0]["ps"], 102.616718496, places=6)
+                            self.assertIn("delay outside window", audit["violations"][0])
+                            self.assertFalse(result["pin_delay_warnings"])
+
+    def test_native_plan_validation_errors(self):
+        import kicad_roundtrip as rt
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "input.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"schema_version":1,"stages":[{"stage":"route","stage":"verify"}]}')
+            with self.assertRaisesRegex(pt.ValidationError, "duplicate key"):
+                pt.load_routing_plan(path)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"schema_version":1,"stages":[{"stage":"verify"}]}')
+            with mock.patch.object(rt, "find_router", return_value=None):
+                with self.assertRaisesRegex(pt.ValidationError, "HYPERROUTE"):
+                    pt.load_routing_plan(path)
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "run_hidden", side_effect=OSError("cannot start router")):
+                with self.assertRaisesRegex(pt.ValidationError, "cannot start router"):
+                    pt.load_routing_plan(path)
+
+    def test_native_plan_preview_replay_and_snapshot(self):
+        import kicad_roundtrip as rt
+
+        plain = {"schema_version": 1, "stages": [{"stage": "route"}, {"stage": "verify"}]}
+        rule = {"net": "CLK", "topology": "chain", "order": ["S", "A"],
+                "delays": [{"from": "S", "to": "A", "min_ps": 0, "max_ps": 100}]}
+        limit = dict(plain, pin_constraints=[rule])
+        options = dict(limit, kind="hyperroute_pipeline_plan", stages=[
+            {"stage": "route", "id": "first", "params": {"threads": 3, "max_iterations": 11}},
+            {"stage": "verify"}])
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                mock.patch.object(rt, "run_hidden", return_value=mock.Mock(returncode=0)) as validate:
+            board = os.path.join(d, "path.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+            ctrl = pt.PluginTabsController(board_path=board)
+            for name, doc in (("native_plain", plain), ("native_limit", limit), ("options", options)):
+                with self.subTest(name=name):
+                    path = os.path.join(d, name + ".json")
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump(doc, f)
+                    ctrl.settings.log_plan.plan_path = path
+                    stage = os.path.join(d, name)
+                    req = ctrl.build_preview_request(workdir=stage)
+                    replay = ctrl.replay_cli_args("a.dsn", "a.ses", selector_dir=stage)
+                    self.assertEqual(req["routing_plan"], doc)
+                    self.assertEqual(json.loads(ctrl.preview_plan_json()), doc)
+                    self.assertIn("verify", ctrl.format_summary())
+                    self.assertEqual(ctrl.to_routing_plan(normalize_threads=True), doc)
+                    self.assertIn(req["plan_sha256"], pt.format_replay_command(
+                        ctrl.settings, "a.dsn", "a.ses", pcb_in=board, selector_dir=stage))
+                    with mock.patch.object(tempfile, "tempdir", d):
+                        default_replay = ctrl.replay_cli_args("a.dsn", "a.ses")
+                    staged_file = default_replay[default_replay.index("--plan") + 1]
+                    self.assertIn(req["plan_sha256"], staged_file)
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump({"invalid": True}, f)
+                    for args, pcb in ((req["cli_args"], req["copy_board_path"]), (replay, board)):
+                        staged = args[args.index("--plan") + 1]
+                        self.assertNotEqual(staged, path)
+                        with open(staged, "rb") as f:
+                            frozen = f.read()
+                        self.assertEqual(json.loads(frozen), doc)
+                        self.assertEqual(hashlib.sha256(frozen).hexdigest(), req["plan_sha256"])
+                        if doc is plain:
+                            self.assertNotIn("--pcb-in", args)
+                        else:
+                            self.assertEqual(args[args.index("--pcb-in") + 1], pcb)
+            validate.assert_called()
+            self.assertIn("--save-plan", validate.call_args.args[0])
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(limit, f)
+            ctrl.settings.pin_constraints = [dict(rule, net="DATA")]
+            with self.assertRaisesRegex(pt.ValidationError, "constraints differ"):
+                ctrl.build_preview_request(workdir=stage)
+            with self.assertRaisesRegex(pt.ValidationError, "constraints differ"):
+                ctrl.replay_cli_args("a.dsn", "a.ses", selector_dir=stage)
+            ctrl.settings.pin_constraints = []
+            validate.return_value = mock.Mock(returncode=1, stderr="invalid native stage")
+            with self.assertRaisesRegex(pt.ValidationError, "invalid native stage"):
+                ctrl.build_preview_request(workdir=stage)
+            with self.assertRaisesRegex(pt.ValidationError, "invalid native stage"):
+                ctrl.replay_cli_args("a.dsn", "a.ses", selector_dir=stage)
+
+    def test_loading_native_plan_after_plugin_plan_clears_pin_constraints_and_validates_atomically(self):
+        import kicad_roundtrip as rt
+
+        plugin_rule = {"net": "CLK", "topology": "chain", "order": ["S", "A"],
+                       "delays": [{"from": "S", "to": "A", "min_ps": 0, "max_ps": 100}]}
+        other_rule = {"net": "DATA", "topology": "chain", "order": ["S", "A"],
+                      "delays": [{"from": "S", "to": "A", "min_ps": 0, "max_ps": 80}]}
+        plugin_plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+        plugin_plan["pin_constraints"] = [plugin_rule]
+        native_plain = {"schema_version": 1, "stages": [{"stage": "route"}, {"stage": "verify"}]}
+        native_other = dict(native_plain, pin_constraints=[other_rule])
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                mock.patch.object(rt, "run_hidden", return_value=mock.Mock(returncode=0)):
+            board = os.path.join(d, "path.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+            plugin_path = pt.save_routing_plan(plugin_plan, os.path.join(d, "plugin.json"))
+            native_plain_path = os.path.join(d, "native_plain.json")
+            native_other_path = os.path.join(d, "native_other.json")
+            for p, doc in ((native_plain_path, native_plain), (native_other_path, native_other)):
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+
+            ctrl = pt.PluginTabsController(board_path=board)
+            for name, path, doc, has_pins in (
+                ("plain", native_plain_path, native_plain, False),
+                ("other", native_other_path, native_other, True),
+            ):
+                with self.subTest(name=name):
+                    ctrl.load_routing_plan(plugin_path)
+                    self.assertEqual(ctrl.settings.pin_constraints, [plugin_rule])
+                    ctrl.load_routing_plan(path)
+                    self.assertEqual(ctrl.settings.pin_constraints, [])
+                    self.assertEqual(ctrl.settings.log_plan.plan_path, os.path.abspath(path))
+                    self.assertEqual(ctrl.to_routing_plan(), doc)
+                    self.assertIn("verify", ctrl.format_summary())
+                    stage = os.path.join(d, name)
+                    req = ctrl.build_preview_request(workdir=stage)
+                    replay = ctrl.replay_cli_args("a.dsn", "a.ses", selector_dir=stage)
+                    self.assertEqual(req["routing_plan"], doc)
+                    if has_pins:
+                        self.assertEqual(req["cli_args"][req["cli_args"].index("--pcb-in") + 1], req["copy_board_path"])
+                        self.assertEqual(replay[replay.index("--pcb-in") + 1], board)
+                    else:
+                        self.assertNotIn("--pcb-in", req["cli_args"])
+                        self.assertNotIn("--pcb-in", replay)
+
+            # Atomic rollback when native plan_path collides with save_plan_path.
+            ctrl.load_routing_plan(plugin_path)
+            ctrl.settings.log_plan.save_plan_path = native_plain_path
+            before = ctrl.settings.to_dict()
+            before_log = ctrl.log.lines()
+            with self.assertRaisesRegex(pt.ValidationError, "must differ from log_plan.plan_path"):
+                ctrl.load_routing_plan(native_plain_path)
+            self.assertEqual(ctrl.settings.to_dict(), before)
+            self.assertEqual(ctrl.settings.pin_constraints, [plugin_rule])
+            self.assertEqual(ctrl.settings.log_plan.plan_path, "")
+            self.assertEqual(ctrl.log.lines(), before_log)
+
+    def test_preview_and_replay_use_the_selected_plan_and_its_pin_constraints(self):
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "demo.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+            rule = {"net": "CLK", "topology": "chain", "order": ["S", "A"],
+                    "delays": [{"from": "S", "to": "A", "min_ps": 0, "max_ps": 100}]}
+            selected = pt.settings_to_routing_plan(pt.PluginTabSettings())
+            selected["pin_constraints"] = [rule]
+            path = pt.save_routing_plan(selected, os.path.join(d, "selected.json"))
+            plain = pt.settings_to_routing_plan(pt.PluginTabSettings())
+            plain_path = pt.save_routing_plan(plain, os.path.join(d, "plain.json"))
+            for source, filename, rules in (("file", path, []), ("settings", "", [rule]),
+                                            ("both", path, [rule]), ("plain", plain_path, [])):
+                with self.subTest(source=source):
+                    ctrl = pt.PluginTabsController(board_path=board)
+                    ctrl.settings.log_plan.plan_path = filename
+                    ctrl.settings.pin_constraints = rules
+                    stage = os.path.join(d, source)
+                    request = ctrl.build_preview_request(workdir=stage)
+                    expected = plain if source == "plain" else selected
+                    self.assertEqual(request["pcb_in"], None if source == "plain" else request["copy_board_path"])
+                    self.assertEqual(request["routing_plan"], expected)
+                    self.assertEqual(request["plan_sha256"], pt.plan_sha256(expected))
+                    self.assertEqual(ctrl.to_routing_plan(), expected)
+                    replay = ctrl.replay_cli_args("a.dsn", "a.ses", selector_dir=stage)
+                    for args, pcb in ((request["cli_args"], request["copy_board_path"]), (replay, board)):
+                        self.assertEqual(pt.load_routing_plan(args[args.index("--plan") + 1]), expected)
+                        if source == "plain":
+                            self.assertNotIn("--pcb-in", args)
+                        else:
+                            self.assertEqual(args[args.index("--pcb-in") + 1], pcb)
+                    self.assertEqual(ctrl.settings.pin_constraints, rules)
+                    if filename:
+                        staged = request["cli_args"][request["cli_args"].index("--plan") + 1]
+                        self.assertNotEqual(staged, filename)
+                        self.assertEqual(ctrl.to_routing_plan(normalize_threads=True),
+                                         pt.settings_to_routing_plan(pt.routing_plan_to_settings(expected),
+                                                                     normalize_threads=True))
+                        self.assertEqual(pt.plan_sha256(pt.load_routing_plan(staged)), request["plan_sha256"])
+
+            ctrl.settings.pin_constraints = [dict(rule, net="DIFFERENT")]
+            for filename in (path, plain_path):
+                ctrl.settings.log_plan.plan_path = filename
+                with self.assertRaisesRegex(pt.ValidationError, "constraints differ"):
+                    ctrl.build_preview_request(workdir=os.path.join(d, "conflict"))
+                with self.assertRaisesRegex(pt.ValidationError, "constraints differ"):
+                    ctrl.replay_cli_args("a.dsn", "a.ses")
+            self.assertFalse(os.path.exists(os.path.join(d, "conflict")))
+
+    def test_pin_constraints_survive_settings_save_and_cli_replay(self):
+        plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+        self.assertNotIn("pin_constraints", plan)
+        plan["pin_constraints"] = [
+            {"net": "CLK", "topology": "tee", "order": ["S", "A", "B"], "max_stub_mm": 0,
+             "delays": [{"from": "S", "to": "A", "min_ps": 0, "max_ps": 15.5}]},
+            {"class": "BUS", "topology": "star", "hub": "U1"},
+        ]
+        settings = pt.routing_plan_to_settings(plan)
+        restored = pt.PluginTabSettings.from_dict(settings.to_dict())
+        self.assertEqual(pt.settings_to_routing_plan(restored), plan)
+        with tempfile.TemporaryDirectory() as d:
+            args = pt.build_cli_args(restored, "a.dsn", "a.ses", selector_dir=d)
+            saved = args[args.index("--plan") + 1]
+            self.assertEqual(pt.load_routing_plan(saved), plan)
+            with self.assertRaisesRegex(pt.ValidationError, "staged plan"):
+                pt.build_cli_args(restored, saved, "a.ses", selector_dir=d)
+            board = os.path.join(d, "demo.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+            request = pt.build_preview_request(restored, board, workdir=os.path.join(d, "preview"))
+            self.assertEqual(request["pcb_in"], request["copy_board_path"])
+            self.assertIn("--pcb-in", request["cli_args"])
+            restored.log_plan.plan_path = saved
+            self.assertIn(saved, pt.build_cli_args(restored, "a.dsn", "a.ses"))
+            restored.pin_constraints.pop()
+            with self.assertRaisesRegex(pt.ValidationError, "constraints differ"):
+                pt.build_cli_args(restored, "a.dsn", "a.ses")
+            restored.log_plan.plan_path = ""
+        with self.assertRaisesRegex(pt.ValidationError, "pin_constraints"):
+            pt.build_cli_args(restored, "a.dsn", "a.ses")
+        for patch in ({"class": "BUS"}, {"order": ["S", "A"]}, {"topology": "loop"},
+                      {"max_stub_mm": False}, {"hub": "S"}, {"delays": [dict(
+                          plan["pin_constraints"][0]["delays"][0], min_ps=16)]},
+                      {"delays": [{"min_ns": 1}]}):
+            bad = copy.deepcopy(plan)
+            bad["pin_constraints"][0].update(patch)
+            with self.assertRaises(pt.ValidationError):
+                pt.routing_plan_to_settings(bad)
+
+
     def test_plan_roundtrip_canonical_bytes_and_1t_vs_nt_replay(self):
         s = _cli_supported_settings()
         plan1 = pt.settings_to_routing_plan(s)

@@ -15,7 +15,7 @@ struct BoundPins {
 std::vector<BoundPins> bind_pins(const Board& board, const RoutingPlan& plan, RouterOptions& options,
                                  std::vector<PlanValidationError>& errors);
 
-PinAudit audit_pins(const Board& written, const RouteResult& result, const PinConstraint& rule,
-                    const PinTree& tree, const BoundPins& pins);
+void audit_pins(const Board& written, const RoutingPlan& plan, const std::vector<BoundPins>& bound,
+                const std::vector<PinTree>& trees, const KiCadStackup* stack, PlanExecutionReport& report);
 
 }  // namespace kr::detail
