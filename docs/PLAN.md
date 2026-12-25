@@ -56,6 +56,8 @@ Phase BA has eight items, 389 to 396, from the reviews of 24 December 2026. They
 
 Phase BB adds three [checks before ordering a board](PCB_ORDER_REVIEW.md) in wave 43. Items 397 to 399 cover programming access, changes to design rules and plated slots.
 
+Phase BC adds nine open items in wave 44 from Lee's 11-item capability audit (items 400 to 408) and the [ngspice-cuda and Vulkan compute SPICE notes](research/ngspice-cuda-2026-12-25/NOTES.md). They cover schematic authoring, IPC-7351 footprints, parametric 3D packages, post-layout PEX, CPU and cross-GPU Vulkan/CUDA SPICE, unified EMC pre-compliance, AC PDN plane-cavity analysis and first-class xSignals.
+
 **23 December 2026, Phase AU, on top of Phase AT.**
 Work on Lee's first private board (item 5) adds items 353 to 370 in waves 35 and 36.
 
@@ -527,6 +529,22 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-25. Missing EDA, PEX, SPICE, EMC, PDN and xSignals capabilities (Phase BC, items 400 to 408)
+
+Lee's 11-item capability audit identified nine gaps that items 1 to 399 do not cover:
+
+- Items 62, 198 and 310 read and check schematics against boards, but HyperRoute cannot create or edit `.kicad_sch` files or sync schematic edits to a board (item 400).
+- Items 197 and 377 audit polarity silkscreen and outline shapes, but HyperRoute cannot generate parametric IPC-7351 `.kicad_mod` footprints (item 401).
+- Item 378 renders existing 3D board scenes in the browser viewer, but HyperRoute cannot generate parametric STEP and GLB 3D package models for standard parts (item 402).
+- Items 196 and 312 estimate single-loop partial inductance and stackup trace delay, but HyperRoute cannot extract coupled multi-net post-layout `R`, `L` and `C` networks to SPICE `.subckt` files (item 403).
+- HyperRoute has no deterministic SPICE circuit simulator for DC, AC, transient and noise checks on schematics or extracted PCB nets (item 404).
+- Our [primary-source review of `kentaroy47/ngspice-cuda`](research/ngspice-cuda-2026-12-25/NOTES.md) shows how FP64 GPU offload accelerates large `R+C+CC` PEX transient solves, while proprietary NVIDIA `cuDSS` leaves AMD and Intel GPUs uncovered. Item 405 adds a portable Vulkan compute FP64 solver across AMD, NVIDIA and Intel GPUs with an optional CUDA `cuDSS` backend and automatic CPU fallback.
+- Items 193, 196, 338, 340, 341 and 344 check individual layout hazards, but HyperRoute has no unified EMC pre-compliance analysis referenced to FCC Part 15, CISPR 32 and CISPR 25 (item 406).
+- Item 343 computes supply-rail impedance `Z(f)` from placed capacitors, but it omits 2D/3D power-ground plane-cavity resonances and step-load transient voltage droop (item 407).
+- Items 141, 189, 312 and `src/length_match.cpp` chain two-pin series passives during tuning, but HyperRoute has no first-class named `xSignal` path objects enforced across discovery, routing, tuning and reports (item 408).
+
+No item from 1 to 399 changes its number, order or status.
 
 ### 2026-12-23. Large boards from the native file (Phase AU, items 353 to 370)
 
@@ -2070,6 +2088,15 @@ item's work can be done on a cloud machine.
 | 397 | Check programming and recovery access for each fitted variant | CI | assembly_variant, tool_access_audit, board_audit, audit_report, tests | 199, 201, 264, 345 | open |
 | 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | open |
 | 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | open |
+| 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | open |
+| 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | open |
+| 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | new package_3d module, live_view_3d, scene_export, cli, tests | 378, 401 | open |
+| 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | open |
+| 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | new spice_sim module, cli, audit_report, tools, tests | 400, 403 | open |
+| 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 206, 210, 404 | open |
+| 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | open |
+| 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | open |
+| 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | open |
 
 
 ### Order of work
@@ -2133,6 +2160,7 @@ than a wave has items, take them in the order the wave lists them.
 | 41 | Phase AZ, datasheet reference layouts | 388 | |
 | 42 | Phase BA, faults that the reviews of 24 December 2026 found | 389, 390, 391, 392, 393, 394, 395, 396 | |
 | 43 | Phase BB, checks before ordering a board | 397, 398, 399 | |
+| 44 | Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals | 400, 401, 402, 403, 404, 405, 406, 407, 408 | From Lee's 11-item audit and the [ngspice-cuda notes](research/ngspice-cuda-2026-12-25/NOTES.md). |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2598,6 +2626,26 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 399 -->
     - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
 
+44. **Wave 44.** Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals.
+    <!-- 400 -->
+    - **400** Author and edit KiCad schematics programmatically with board sync (follows 310).
+    <!-- 401 -->
+    - **401** Generate parametric IPC-7351 component footprints verified against KiCad DRC (follows 377).
+    <!-- 402 -->
+    - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
+    <!-- 403 -->
+    - **403** Extract post-layout parasitic R, L and C networks to SPICE subcircuits (follows 312).
+    <!-- 404 -->
+    - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
+    <!-- 405 -->
+    - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (follows 206, 210, 404).
+    <!-- 406 -->
+    - **406** Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 (follows 338, 340, 341, 344).
+    <!-- 407 -->
+    - **407** Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (follows 343, 403, 404).
+    <!-- 408 -->
+    - **408** Support first-class named xSignals through series passives and differential pairs (follows 312).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -3014,6 +3062,30 @@ flowchart LR
     %% 370
     i370["370 Route from the board file without a DSN"]
   end
+  %% Lane: authoring and libraries
+  subgraph authoring_and_libraries ["Lane: authoring and libraries"]
+    %% 400
+    i400["400 Author and edit KiCad schematics programmatically with board sync"]
+    %% 401
+    i401["401 Generate parametric IPC-7351 component footprints verified against KiCad DRC"]
+    %% 402
+    i402["402 Generate parametric STEP and GLB 3D component packages"]
+  end
+  %% Lane: PEX, SPICE and signal integrity
+  subgraph pex_spice_and_signal_integrity ["Lane: PEX, SPICE and signal integrity"]
+    %% 403
+    i403["403 Extract post-layout parasitic R, L and C networks to SPICE subcircuits"]
+    %% 404
+    i404["404 Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets"]
+    %% 405
+    i405["405 Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS"]
+    %% 406
+    i406["406 Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25"]
+    %% 407
+    i407["407 Analyse AC PDN plane-cavity resonance and step-load transient voltage droop"]
+    %% 408
+    i408["408 Support first-class named xSignals through series passives and differential pairs"]
+  end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
     %% 17
@@ -3315,6 +3387,36 @@ flowchart LR
   %% 399 follows 263
   i263 --> i399
   %% 399 follows 373
+  %% 400 follows 310
+  %% 401 follows 377
+  i377 --> i401
+  %% 402 follows 378
+  %% 402 follows 401
+  i401 --> i402
+  %% 403 follows 312
+  %% 404 follows 400
+  i400 --> i404
+  %% 404 follows 403
+  i403 --> i404
+  %% 405 follows 206
+  i206 --> i405
+  %% 405 follows 210
+  %% 405 follows 404
+  i404 --> i405
+  %% 406 follows 338
+  i338 --> i406
+  %% 406 follows 340
+  %% 406 follows 341
+  i341 --> i406
+  %% 406 follows 344
+  i344 --> i406
+  %% 407 follows 343
+  i343 --> i407
+  %% 407 follows 403
+  i403 --> i407
+  %% 407 follows 404
+  i404 --> i407
+  %% 408 follows 312
 ```
 
 <!-- plan_graph: end graph -->
@@ -3639,6 +3741,8 @@ item 27.
 | placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325**, **328**, **332**, **335**, **336**, **337**, **343**, **345**, **346**, **347**, **348**, **349**, **350**, **352** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327**, **329**, **330**, **331**, **333**, **334**, **338**, **339**, **340**, **341**, **342**, **344**, **351** | Check the readers and the results with independent tools and on one more platform. |
 | native large boards | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/diff_pair_router.cpp`, `src/native_plan.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `src/cli.cpp` | **353**, **354**, **355**, **356**, **357**, **358**, **359**, **360**, **361**, **362**, **363**, **364**, **365**, **366**, **367**, **368**, **369**, **370** | Route a large board from its native file, with all its rules, in one job. |
+| authoring and libraries | `src/kicad_pcb.cpp`, `src/outline_shapes.cpp`, `src/semantic_silkscreen.cpp`, `src/live_view_3d.cpp`, `src/scene_export.cpp`, `src/cli.cpp`, `tools/`, `tests/` | **400**, **401**, **402** | Programmatic schematic authoring, IPC-7351 footprint generation and parametric STEP/GLB 3D packages. |
+| PEX, SPICE and signal integrity | `src/board_audit.cpp`, `src/audit_report.cpp`, `src/commutation_loop.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_tuner.cpp`, `src/gpu_capability.cpp`, `src/cli.cpp`, `experiments/native_gpu/`, `tests/` | **403**, **404**, **405**, **406**, **407**, **408** | Post-layout PEX, CPU and cross-GPU Vulkan/CUDA SPICE, unified EMC pre-compliance, AC PDN plane resonance and first-class xSignals. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -18164,6 +18268,167 @@ a multi-move cut and a different profile.
 **Done when.** The drill audit locates each seeded fault once, reports the same dimensions for equivalent cuts and
 accepts equality. Only a confirmed, applicable breach changes the profile verdict.
 Without a profile the verdict stays unchanged.
+
+### Phase BC (2026-12-25). Missing EDA, PEX, SPICE, EMC, PDN and xSignals capabilities (items 400 to 408)
+
+These nine open items come from Lee's 11-item capability audit and the [primary-source notes on `ngspice-cuda` and cross-GPU Vulkan compute SPICE](research/ngspice-cuda-2026-12-25/NOTES.md). All nine go in wave 44.
+
+### 400. Author and edit KiCad schematics programmatically with board sync
+
+**Status:** open
+
+**Why.** Items 62, 198 and 310 read schematics and compare them against boards. HyperRoute cannot create or edit `.kicad_sch` files or sync schematic edits to a `.kicad_pcb` file. Without schematic authoring, every circuit change needs manual edits outside HyperRoute.
+
+**Do.**
+- Build a deterministic `.kicad_sch` writer and editor for KiCad 10 S-expression schematics. Support root and child sheets, placed library symbols, reference and value properties, wires, junctions, buses, bus entries, no-connect flags, power symbols, net labels, global labels and hierarchical sheet pins.
+- Support repeatable edits on existing `.kicad_sch` files: add, update or remove a symbol, wire, label or sheet while keeping untouched UUIDs, coordinates and formatting intact.
+- Add forward and backward synchronization between `.kicad_sch` and `.kicad_pcb`: update netlists, footprint references, values and pad-to-net assignments in the board while preserving existing placement and copper. Report every added, removed or modified net and footprint as structured JSON.
+- Verify generated and edited schematics with `kicad-cli sch erc` and item 198's schematic-to-board parity gate.
+
+**Tests.** Create a two-sheet hierarchical schematic with power symbols, a bus and a passive filter from a JSON specification. Run `kicad-cli sch erc` with zero errors. Edit the schematic to add one resistor and rename one net, sync to a placed `.kicad_pcb`, verify untouched placement and copper keep their coordinates, and verify item 198 and item 310 report full parity. Run the same operation twice and compare output SHA-256 hashes.
+
+**Done when.** KiCad 10.0.9 loads the created and edited `.kicad_sch` files with zero ERC errors, board sync passes item 198 and item 310 parity checks with zero new KiCad DRC violations, and repeated runs produce byte-identical files.
+
+### 401. Generate parametric IPC-7351 component footprints verified against KiCad DRC
+
+**Status:** open
+
+**Why.** Items 197 and 377 audit polarity markings and outline shapes on existing boards, but HyperRoute cannot generate `.kicad_mod` footprints from package dimensions. Missing or inconsistent footprints force manual library work and cause courtyard, paste or silkscreen errors.
+
+**Do.**
+- Build a deterministic parametric `.kicad_mod` generator implementing IPC-7351B/C density levels (Least, Nominal, Most) for standard SMD and THT families: chip two-terminal (`0201` to `2512`), SOT, SOIC, TSSOP, QFP, QFN/DFN with exposed thermal pad and paste windowing, BGA, radial/axial THT and pin headers.
+- Compute pad sizes, solder-mask expansion, solder-paste reduction and segmented paste grids for thermal pads, fabrication outlines, IPC courtyard polygons with exact excess, silkscreen outlines clipped clear of copper and mask openings, and clear pin-1 and polarity markers aligned with item 197.
+- Write KiCad 10 `.kicad_mod` files with deterministic element ordering and exact 1 nm integer internal geometry.
+- Check every generated footprint family on a test board against KiCad 10.0.9 DRC (`courtyard`, `silk_over_copper`, `solder_mask_bridge`, `clearance`) and item 197's polarity audit.
+
+**Tests.** Generate one footprint per supported family across all three IPC-7351 density levels. Check pad dimensions, courtyard bounds, thermal-pad paste ratio (50% to 75%) and silkscreen-to-mask clearances against analytical IPC-7351 expectations. Place all generated footprints on a synthetic `.kicad_pcb`, run KiCad 10.0.9 DRC and item 197, and confirm zero errors and byte-identical output across repeated runs.
+
+**Done when.** All listed package families generate valid KiCad 10.0.9 `.kicad_mod` files with zero KiCad DRC errors and zero item 197 polarity warnings, and every dimension matches its documented IPC-7351 formula within 1 µm.
+
+### 402. Generate parametric STEP and GLB 3D component packages
+
+**Status:** open
+
+**Why.** Item 378 renders 3D scenes in the browser viewer, but boards with missing external 3D models show bare pads. Designers also need accurate STEP bodies for mechanical enclosure checks and GLB meshes for fast browser previews.
+
+**Do.**
+- Build a deterministic parametric 3D package generator that reads the same package dimensions as item 401 and writes both ISO 10303-21 STEP (AP214/AP203 solid geometry) and glTF 2.0 binary GLB meshes with PBR materials (matte body, metallic leads, pin-1 chamfer or dot).
+- Cover the same standard SMD and THT package families as item 401: chip passives, SOT, SOIC, TSSOP, QFP, QFN/DFN, BGA, radial/axial THT and pin headers, with exact origin, rotation and seated Z-height aligned to the generated `.kicad_mod` footprint.
+- Wire generated STEP paths into `.kicad_mod` `(model ...)` entries for KiCad 10.0.9 `kicad-cli pcb export step` and feed GLB meshes directly into HyperRoute's 3D viewer (`src/live_view_3d.cpp` and `src/scene_export.cpp`) without external CAD tools.
+- Verify dimensional bounds and pin-1 alignment against the matching footprint pads and courtyard.
+
+**Tests.** Generate STEP and GLB models for each supported family. Check bounding boxes (X, Y, Z height and lead seating plane `z = 0`) within 10 µm of package specs. Attach the STEP files to a test board, run `kicad-cli pcb export step` with zero warnings, and verify HyperRoute's 3D viewer loads the GLB meshes cleanly and produces deterministic exports across runs.
+
+**Done when.** Every item 401 package family exports valid STEP and GLB models aligned to its footprint within 10 µm, KiCad 10.0.9 exports the assembled board STEP with zero missing-model warnings, and the HyperRoute 3D viewer renders them with no frame-rate regression against item 378.
+
+### 403. Extract post-layout parasitic R, L and C networks to SPICE subcircuits
+
+**Status:** open
+
+**Why.** Item 196 computes partial inductance for one switching loop and item 312 computes trace delay from the stackup, but HyperRoute cannot extract coupled multi-net resistance, inductance and capacitance networks from routed copper, vias and planes. Without post-layout parasitic extraction (PEX), SPICE simulation cannot verify real board signal integrity or power droop.
+
+**Do.**
+- Build a deterministic PEX extractor that reads routed tracks, arcs, vias, pads, planes and stackup material parameters (copper thickness, conductivity, dielectric height and `Dk`/`Df`) from `.kicad_pcb`.
+- Partition long tracks and pours into frequency-bounded mesh elements (for example <= `lambda / 20` at the user-specified `f_max`), extract DC and skin-effect trace/via resistance `R`, self and mutual partial inductance `L`/`K` for coupled segments and via barrels, and self plus mutual coupling capacitance `C`/`CC` to reference planes and neighbouring nets.
+- Emit standard deterministic SPICE `.subckt` files (`.spice` / `.cir`) with explicit port names mapped to component `RefDes.Pin`, plus a JSON manifest of extracted element counts, total net `R`/`C`/`L` and model assumptions.
+- Add optional passive RC reduction (`R` shorting and `tau` threshold with total-capacitance conservation) as an explicit opt-in, keeping full unreduced extraction as the exact default.
+
+**Tests.** Check extracted `R`, `L` and `C` on four canonical geometries (microstrip, stripline, coupled edge-coupled pair and plated via through plane antipad) against analytical formulas and an open-source 2D/3D field solver (such as `FastCap`/`FastHenry` or `openEMS`). Check total net resistance, self capacitance, coupling capacitance and loop inductance within stated error bounds (<= 5% on canonical transmission lines, <= 10% on vias and bends). Verify byte-identical `.subckt` output across repeated runs and zero change to routed copper.
+
+**Done when.** Canonical microstrip, stripline, coupled-pair and via fixtures match the reference solver within the stated bounds, a routed demo board extracts cleanly into a valid SPICE `.subckt` that loads in `ngspice` with zero syntax or floating-node errors, and repeated extractions are byte-identical.
+
+**Kill criterion.** If the native coupled-field approximation misses the open-source reference solver by more than 15% on canonical coupled microstrip or via fixtures, switch that geometry class to a direct boundary-element or mesh solver before promoting PEX outputs to a pass/fail gate.
+
+### 404. Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets
+
+**Status:** open
+
+**Why.** HyperRoute checks static geometry and lumped rules, but it cannot simulate actual circuit voltages, currents, frequency responses or noise on a schematic or on a post-layout board. Without SPICE simulation, filter cutoffs, regulator stability, ringing and crosstalk waveforms stay unverified.
+
+**Do.**
+- Build a deterministic SPICE simulation runner that drives exact CPU `ngspice` (with `.option klu` and fixed tolerances) or a native SPICE engine on schematics from item 400 and post-layout `.subckt` files from item 403.
+- Support `.op` (DC operating point), `.dc` sweeps, `.ac` frequency response, `.tran` transient waveforms and `.noise` spectral density, with automatic stitching of extracted PEX subcircuits between schematic net pins.
+- Provide deterministic probe definitions and assertions (DC node voltage, -3 dB bandwidth, phase margin, peak overshoot/undershoot, settling time, crosstalk peak and integrated RMS noise) written to structured JSON and HTML/SVG waveform reports.
+- Record solver version, options (`reltol`, `abstol`, `vntol`, `method`), input hashes and convergence statistics in every report.
+
+**Tests.** Run four deterministic benchmark circuits: an RC low-pass filter (`.ac` cutoff within 0.5% of theory), an op-amp inverting stage (`.op` and `.ac` gain), a coupled PEX transmission line from item 403 (`.tran` step response and far-end crosstalk), and a resistive/amplifier noise test (`.noise` spot noise within 1% of theory). Verify repeated runs produce identical probe metrics and pass on both Windows and Linux CI.
+
+**Done when.** All four analysis modes (`.op`/`.dc`, `.ac`, `.tran`, `.noise`) execute deterministically on both schematic-only and PEX-stitched boards, probe assertions pass within stated tolerances, and missing models or non-convergence fail explicitly with the exact SPICE diagnostic instead of silent zeros.
+
+### 405. Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS
+
+**Status:** open
+
+**Why.** Large post-layout `R+C+CC` PEX transient simulations spend 85% to 99% of their runtime in sparse LU factorization and passive assembly, as documented in our [primary-source notes on `ngspice-cuda`](research/ngspice-cuda-2026-12-25/NOTES.md). `kentaroy47/ngspice-cuda` (BSD 3-Clause) targets only NVIDIA GPUs via proprietary CUDA `cuDSS`, whereas HyperRoute targets AMD Radeon, NVIDIA and Intel GPUs (Decision 45).
+
+**Do.**
+- Build a cross-GPU **Vulkan compute** FP64 transient solver backend that runs on AMD, NVIDIA and Intel GPUs with `VkPhysicalDeviceFeatures::shaderFloat64`, probed through `src/gpu_capability.cpp` (item 210).
+- Implement FP64 SPIR-V compute pipelines informed by `ngspice-cuda`'s verified Tier-1, L0 and L2-C architecture: pre-stamped linear `R`/`C`/`L` passive matrix assembly, compact nonlinear Jacobian scatter, linear capacitor/inductor RHS and `CAPtrunc` reduction, double-buffered `d_x`/`d_x_prev` solve buffers, linearized KCL residual checks for opt-in Chord-Newton, and fused GPU `NIconvTest` plus `isfinite`.
+- Support portable FP64 sparse linear solves on Vulkan: CPU symbolic ordering (AMD / Nested Dissection) with Vulkan compute level-scheduled supernodal/multifrontal direct LU and triangular solve, plus a preconditioned FP64 Krylov path (PCG / BiCGSTAB with block-Jacobi or ILU0 preconditioning) for large passive RC/PDN blocks with automatic fallback to direct LU on stall. Keep exact compact device models (`BSIM4`, `OSDI`, `XSPICE`) on CPU OpenMP threads.
+- Add an **optional NVIDIA CUDA `cuDSS` backend** (opt-in when CUDA and `cuDSS` are installed on an NVIDIA host) behind the same solver interface, respecting the proprietary NVIDIA runtime boundary recorded in `docs/research/ngspice-cuda-2026-12-25/NOTES.md`.
+- Enforce automatic CPU fallback whenever `N < N_min` (calibrated threshold, default `5000`), whenever the GPU lacks `shaderFloat64` or sufficient VRAM, or on any singular/NaN pivot recovery. Keep all GPU SPICE outputs as Class D analysis results with strict waveform accuracy checks against exact CPU SPICE (item 404).
+
+**Tests.** Run a reproducible PDK-free `R+C+CC` PEX transient suite (`schematic` `N < 1k`, `medium` `N ~ 14k`, `large` `N ~ 35k`) plus one PEX-extracted HyperRoute board. Verify:
+- exact automatic CPU fallback for small schematics and simulated no-FP64 devices,
+- waveform parity against exact CPU `ngspice` KLU: RMS error <= `1.0 mV` and peak error <= `5.0 mV` in exact GPU mode (and zero `singular` or `NaN` failures),
+- interleaved A/B timing on Lee's PC under the PC timing protocol (ordinary pages, exclusive slot, >= 3 AB/BA pairs) on AMD Radeon RX 9070 XT, plus NVIDIA and Intel Arc hosts when available.
+
+**Done when.** Vulkan compute runs cleanly across AMD, NVIDIA and Intel GPUs with `shaderFloat64`, automatic CPU fallback works cleanly on GPUs without FP64 and on small circuits, exact GPU mode meets the waveform parity gate against CPU SPICE on all test circuits, and large `R+C+CC` PEX benchmarks achieve a measured >= `2.0x` speedup over CPU `ngspice` KLU under the PC timing protocol.
+
+**Kill criterion.** If Vulkan compute FP64 overhead exceeds CPU `ngspice` KLU on small and medium boards (`N < 10k`), keep the automatic `N_min` CPU fallback mandatory and never force GPU offload below `N_min`. If the Vulkan compute sparse solver fails to reach at least `2.0x` wall-time speedup over CPU `ngspice` KLU on the `large` (`N >= 30k`) `R+C+CC` PEX benchmark on Lee's PC RX 9070 XT under the PC timing protocol (or fails the `1.0 mV` RMS accuracy gate), do not enable the Vulkan sparse LU path as a default backend, archive the measured profile in `bench/sweeps/` and keep CPU SPICE (with optional CUDA `cuDSS` on NVIDIA hosts) as the shipped path.
+
+### 406. Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25
+
+**Status:** open
+
+**Why.** HyperRoute already plans or performs individual layout checks: return-path vias (item 140), plane slots (item 191), gate and commutation loops (items 193 and 196), parallel runs (item 338), via stubs (item 340), fast signals near plane edges (item 341) and separate ground joins (item 344). Engineers still have no unified EMC pre-compliance risk view tied to FCC Part 15, CISPR 32 or CISPR 25 with clock/switching harmonics, edge radiation and I/O filtering checks.
+
+**Do.**
+- Build a unified EMC pre-compliance audit engine that aggregates findings from items 140, 191, 193, 196, 338, 340, 341 and 344 into one severity-ranked EMC risk model.
+- Add the missing EMC-specific checks:
+  - clock and switching-regulator fundamental plus odd harmonic frequency estimation (up to `f_knee = 0.5 / t_r`) mapped against FCC Part 15 Class A/B, CISPR 32 Class A/B and CISPR 25 automotive frequency bands,
+  - board-edge and plane-slot antenna radiation risk (loop area, unshielded perimeter tracks, missing edge stitching vias at `<= lambda / 20`, and slot-length resonance),
+  - external I/O connector filtering and ESD protection proximity check (series common-mode choke, ferrite bead or TVS placement distance from the connector pins and chassis/reference return).
+- Output a deterministic JSON and HTML pre-compliance report with rule IDs, physical evidence coordinates, estimated emission risk band, explicit analytical uncertainty bounds (clearly labelled as pre-compliance geometry screening, never a substitute for chamber testing) and an ordered pre-compliance lab test plan.
+
+**Tests.** Build synthetic test boards with one seeded fault per check: a clock track crossing a ground plane split, a switching loop with high area, a high-speed clock routed along the board perimeter without stitching vias, and an external USB/Ethernet connector with TVS placed 25 mm away from the pins. Verify each fault triggers the exact rule ID, ranks above clean nets and disappears when fixed. Run the audit on all 8 KiCad demos and verify deterministic reports with zero change to routing copper.
+
+**Done when.** The audit detects all seeded EMC faults and clears them after correction, FCC Part 15, CISPR 32 and CISPR 25 profiles select the documented frequency bands correctly, every report states explicit uncertainty bounds, and repeated runs produce byte-identical output.
+
+**Kill criterion.** Never turn analytical emission estimates into hard pass/fail chamber compliance claims. If a harmonic or radiation formula cannot bound its assumptions from board inputs (missing rise time or clock frequency), report the check as `unassessed` with the missing input named rather than inventing a default pass.
+
+### 407. Analyse AC PDN plane-cavity resonance and step-load transient voltage droop
+
+**Status:** open
+
+**Why.** Item 343 reports rail impedance `Z(f)` from placed decoupling capacitors and their mounting inductance. On high-speed and high-current boards, power-ground plane pairs form parallel-plate cavities whose resonant peaks and anti-resonances exceed the target impedance, and fast IC load steps cause time-domain voltage droop that a static DC IR-drop check misses.
+
+**Do.**
+- Extend item 343's PDN impedance model with a 2D/3D power-ground plane-cavity solver (cavity-mode analytical model for regular rectangles plus 2D transmission-line-matrix / PEEC mesh for arbitrary polygonal pours and cutouts from item 326) across the board stackup (`Dk`, `Df`, dielectric thickness, copper thickness).
+- Compute port-to-port and self impedance `Z_11(f)` / `Z_21(f)` from DC to `f_max` (default `1 GHz`), combining plane cavity impedance, via spreading inductance, capacitor `ESR`/`ESL`/`C(V)` models from item 343 and VRM low-frequency output impedance. Identify target-impedance breaches and anti-resonance peaks with their frequency, magnitude and contributing capacitor/plane modes.
+- Couple the extracted PDN network from item 403 into item 404's SPICE transient solver to simulate declared IC step-load current profiles (`I_step`, `t_rise`, `t_hold`) and report peak voltage droop (`dV_min`, `dV_max`), settling time and margin against the rail's voltage tolerance (`V_min`/`V_max`).
+
+**Tests.** Check cavity resonant frequencies on a rectangular parallel-plate fixture against the closed-form `f_mn` cavity equation within 2% and check a perforated plane with cutouts against an open-source EM reference solver within 10%. Run a step-load transient case (for example 2 A step in 10 ns) and verify droop increases when decoupling capacitance is removed or moved farther from the load port, and matches a direct SPICE netlist reference within 2%. Verify byte-identical JSON and HTML reports across runs.
+
+**Done when.** Cavity resonances match analytical and reference solver bounds, anti-resonance peaks and step-load droop margins appear clearly in JSON and HTML reports, missing VRM or load-step inputs report `unassessed` cleanly, and board copper stays unchanged.
+
+### 408. Support first-class named xSignals through series passives and differential pairs
+
+**Status:** open
+
+**Why.** Item 141 enforces single-net pin-pair topology and delay, item 189 audits differential channels, item 312 adds physical stackup delay, and `src/length_match.cpp` already chains across two-pin series passives during tuning. These paths are implicit and temporary. Engineers cannot define, inspect, route, tune and audit first-class named `xSignal` pin-to-pin paths (such as a DDR byte lane or high-speed differential link passing through AC-coupling capacitors or series termination resistors) as persistent design objects.
+
+**Do.**
+- Define a first-class `xSignal` object model in the routing plan and native board schema: unique name, class/group membership, ordered start pin, intermediate two-pin series components (resistors, capacitors, inductors, ferrite beads, common-mode chokes), end pin, differential pair linkage (positive/negative `xSignal` pair), package/component propagation delay, and length or delay budget (`min`, `max`, matched-group tolerance and intra-pair skew).
+- Add deterministic automatic `xSignal` topology discovery from a source-to-destination component/pin specification across series passives (reusing and generalizing `discover_series_links` in `src/length_match.cpp`) and across differential pairs, flagging ambiguous branches, missing component delays or series polarity swaps explicitly.
+- Enforce `xSignal` budgets directly in three places:
+  1. 3D Z-stack delay and length calculation using item 312's per-layer effective dielectric constant, via barrel Z-length and declared package/series-part delays,
+  2. router and length/pair tuners (`src/diff_pair_router.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`), distributing meander compensation legally across segments on both sides of a series passive without violating keepouts or clearances,
+  3. audit and review reports (`src/board_audit.cpp`, `src/audit_report.cpp`), reporting per-`xSignal` segment breakdown (net segments, vias, series passives, total length, total delay, skew and pass/fail status).
+
+**Tests.** Build a four-layer fixture with (a) a single-ended pin-to-pin path through a series termination resistor, (b) a differential pair passing through two AC-coupling capacitors across two signal layers with vias, and (c) a matched `xSignal` group of four byte-lane signals. Verify automatic discovery finds all paths deterministically, Z-stack delay changes correctly when a segment moves from microstrip to stripline or changes via barrel span, tuning closes skew within tolerance with zero new KiCad 10.0.9 DRC violations and `copper_connected()` passing, and unconstrained boards remain byte-identical to `main`.
+
+**Done when.** Named `xSignal` definitions and automatic discovery work across series passives and differential pairs, router/tuner/audit all use the same 3D Z-stack delay model, all fixture skew and DRC checks pass under KiCad 10.0.9, and default routing on the 29 benchmark boards is byte-identical.
 
 ## 5. Findings for later stages, and left out on purpose
 

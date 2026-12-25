@@ -4,19 +4,24 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 399.
+- Items in the plan: 408.
 
 - Done: 250.
 
-- Not done: 149.
+- Not done: 158.
 
 - In progress: 23.
 
-- Open: 126.
+- Open: 135.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Phase BC (Wave 44) adds nine open items (400 to 408) from Lee's 11-item audit and [notes on `ngspice-cuda` and Vulkan compute SPICE](docs/research/ngspice-cuda-2026-12-25/NOTES.md).
+Items 400 to 402 cover schematic authoring, IPC-7351 footprints and STEP/GLB 3D packages.
+Items 403 to 408 cover post-layout PEX, CPU SPICE, cross-GPU Vulkan compute SPICE with optional CUDA `cuDSS`, unified EMC analysis, AC PDN plane resonance and first-class xSignals.
+No existing item (1 to 399) changed.
 
 **25 December 2026.** Item 393 is `done 2026-12-25`. `tests/python/test_ci_python.py` checks CMake and workflow discovery for every Python test suite, requires `KR_REQUIRE_LIVE=1` on the six live KiCad suites, and runs the five previously unrun suites in `kicad-roundtrip`.
 
@@ -1807,6 +1812,26 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **398** Show changes to design rules and affected nets in the review record (follows 277, 351, 374).
     <!-- 399 -->
     - **399** Check plated slot width and overall length in the drill files (follows 263, 373).
+
+44. **Wave 44.** Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals.
+    <!-- 400 -->
+    - **400** Author and edit KiCad schematics programmatically with board sync (follows 310).
+    <!-- 401 -->
+    - **401** Generate parametric IPC-7351 component footprints verified against KiCad DRC (follows 377).
+    <!-- 402 -->
+    - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
+    <!-- 403 -->
+    - **403** Extract post-layout parasitic R, L and C networks to SPICE subcircuits (follows 312).
+    <!-- 404 -->
+    - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
+    <!-- 405 -->
+    - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (follows 206, 210, 404).
+    <!-- 406 -->
+    - **406** Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 (follows 338, 340, 341, 344).
+    <!-- 407 -->
+    - **407** Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (follows 343, 403, 404).
+    <!-- 408 -->
+    - **408** Support first-class named xSignals through series passives and differential pairs (follows 312).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
