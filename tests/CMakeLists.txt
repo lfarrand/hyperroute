@@ -189,6 +189,9 @@ set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
+if(MSVC)
+  target_compile_options(kr_tests PRIVATE /bigobj)
+endif()
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 # Forward slashes: a Windows CMAKE_SOURCE_DIR in a C string would treat \t and \b as escapes.
 file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}" KR_SOURCE_DIR_CMAKE)
