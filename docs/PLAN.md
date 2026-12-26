@@ -3209,6 +3209,31 @@ item's work can be done on a cloud machine.
 | 468 | Align pad centers and show the gap during a move | CI, PC | gui_app, placer, dru_rules, verify, tests | 332, 346, 374, 467 | open |
 | 469 | Insert a via and continue the active trace | CI, PC | gui_app, existing, verify, tests | 66, 119, 122, 423 | open |
 | 470 | Show each clearance error and short on the actual copper | CI, PC | gui_app, finding_witness, verify, review_record, tests | 108, 170, 277, 310, 382, 423, 437, 440 | open |
+| 471 | Keep selected nets from a route preview | CI | route preview, desktop, tests | 52, 63, 275, 276, 415, 425 | open |
+| 472 | Convert a route request into a local preview | CI | desktop, request schema, tests | 286, 387, 409, 430, 441, 471 | open |
+| 473 | Route a group of traces with one gesture | CI | bus guidance, desktop, tests | 66, 67, 70, 245, 423, 469, 470 | open |
+| 474 | Move a pair or a part with its connected traces | CI | desktop, pair inspector, tests | 6, 57, 58, 186, 415, 436, 467 | open |
+| 475 | Preview impedance rules for each signal layer | CI | board audit, desktop, tests | 56, 67, 71, 312, 341, 423, 429 | open |
+| 476 | Inspect noise at the receiver on a selected trace | CI | PEX, desktop, tests | 338, 403, 404, 421, 429 | open |
+| 477 | Locate the copper that causes a load voltage loss | CI | thermal DC, desktop, tests | 45, 117, 118, 188, 306, 325, 415, 417, 429 | open |
+| 478 | Save probe and parameter sweeps with the schematic | CI | SPICE, desktop, tests | 400, 404, 419, 421 | open |
+| 479 | Add optional network and distortion analyses to SPICE | CI | SPICE, reports, tests | 404 | open |
+| 480 | Use local IBIS models at the pins of extracted nets | CI | SPICE, model reader, tests | 400, 403, 404 | open |
+| 481 | Check circuit claims against a specific data sheet page | CI | part data, review record, tests | 157, 286, 388, 409, 412, 432, 437 | open |
+| 482 | Keep several board layouts for one schematic | CI | project files, desktop, tests | 198, 400, 415, 422 | open |
+| 483 | Merge independent edits to a board or schematic | CI | native files, visual report, tests | 198, 321, 400, 413, 415, 438, 449 | open |
+| 484 | Arrange schematic symbols without a net change | CI | schematic writer, desktop, tests | 310, 400, 420, 450 | open |
+| 485 | Import a local part archive into a project library | CI | library import, desktop, tests | 286, 400, 401, 443, 449, 455 | open |
+| 486 | Compare converted boards with original fabrication files | CI | Gerber reader, fabrication checks, tests | 167, 168, 272, 411, 446 | open |
+| 487 | Build a panel with tabs or score lines | CI | panel geometry, fabrication checks, tests | 186, 268, 272, 334, 373 | open |
+| 488 | Export one checked fabrication package per assembly variant | CI | assembly variants, release manifest, tests | 199, 200, 270, 414, 421 | open |
+| 489 | Track manual assembly by board copy and part | CI | visual report, assembly variants, tests | 197, 199, 413 | open |
+| 490 | Open a local assembly scene in Blender | CI, PC | scene export, desktop, tests | 286, 378, 413, 417, 455 | open |
+| 491 | Withhold route files when a required connection stays open | CI | CLI, route output, tests | 52, 186, 222, 387 | open |
+| 492 | Read EAGLE XML boards through the common input contract | CI | board input, import fixtures, tests | 164, 166, 168 | open |
+| 493 | Read EasyEDA Standard boards without an online service | CI | board input, import fixtures, tests | 164, 168, 286 | open |
+| 494 | Locate a board pad in the actual Gerber layers | CI | Gerber reader, desktop, tests | 147, 167, 411, 416, 421, 446, 451 | open |
+| 495 | Compare Kelvin with the other routers under the same checks | CI, PC | benchmark tools, tests | 113, 238, 286 | open |
 
 
 ### Order of work
@@ -3277,6 +3302,7 @@ than a wave has items, take them in the order the wave lists them.
 | 46 | Phase BE, the native C++ design workspace | 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444 | Keep the engine and plugin offline. |
 | 47 | Phase BF, Sprocket design checks and assembly aids | 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466 | See the [source review](research/sprocket-2026-12-26/NOTES.md). |
 | 48 | Phase BG, placement from the schematic and checks on the layout | 467, 468, 469, 470 | Use the Phase BE workspace. |
+| 49 | Phase BH, local design and verification tools from the Kelvin review | 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495 | [Research and dependencies](research/kelvin-2026-12-26/NOTES.md). |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -3828,6 +3854,58 @@ than a wave has items, take them in the order the wave lists them.
     - **469** Insert a via and continue the active trace (follows 423).
     <!-- 470 -->
     - **470** Show each clearance error and short on the actual copper (follows 277, 310, 382, 423, 437, 440).
+
+49. **Wave 49.** Phase BH, local design and verification tools from the Kelvin review.
+    <!-- 471 -->
+    - **471** Keep selected nets from a route preview (follows 275, 276, 415, 425).
+    <!-- 472 -->
+    - **472** Convert a route request into a local preview (follows 286, 387, 409, 430, 441, 471).
+    <!-- 473 -->
+    - **473** Route a group of traces with one gesture (follows 245, 423, 469, 470).
+    <!-- 474 -->
+    - **474** Move a pair or a part with its connected traces (follows 415, 436, 467).
+    <!-- 475 -->
+    - **475** Preview impedance rules for each signal layer (follows 312, 341, 423, 429).
+    <!-- 476 -->
+    - **476** Inspect noise at the receiver on a selected trace (follows 338, 403, 404, 421, 429).
+    <!-- 477 -->
+    - **477** Locate the copper that causes a load voltage loss (follows 118, 306, 325, 415, 417, 429).
+    <!-- 478 -->
+    - **478** Save probe and parameter sweeps with the schematic (follows 400, 404, 419, 421).
+    <!-- 479 -->
+    - **479** Add optional network and distortion analyses to SPICE (follows 404).
+    <!-- 480 -->
+    - **480** Use local IBIS models at the pins of extracted nets (follows 400, 403, 404).
+    <!-- 481 -->
+    - **481** Check circuit claims against a specific data sheet page (follows 286, 388, 409, 412, 432, 437).
+    <!-- 482 -->
+    - **482** Keep several board layouts for one schematic (follows 400, 415, 422).
+    <!-- 483 -->
+    - **483** Merge independent edits to a board or schematic (follows 321, 400, 413, 415, 438, 449).
+    <!-- 484 -->
+    - **484** Arrange schematic symbols without a net change (follows 310, 400, 420, 450).
+    <!-- 485 -->
+    - **485** Import a local part archive into a project library (follows 286, 400, 401, 443, 449, 455).
+    <!-- 486 -->
+    - **486** Compare converted boards with original fabrication files (follows 272, 411, 446).
+    <!-- 487 -->
+    - **487** Build a panel with tabs or score lines (follows 268, 272, 334, 373).
+    <!-- 488 -->
+    - **488** Export one checked fabrication package per assembly variant (follows 270, 414, 421).
+    <!-- 489 -->
+    - **489** Track manual assembly by board copy and part (follows 413).
+    <!-- 490 -->
+    - **490** Open a local assembly scene in Blender (follows 286, 378, 413, 417, 455).
+    <!-- 491 -->
+    - **491** Withhold route files when a required connection stays open (follows 222, 387).
+    <!-- 492 -->
+    - **492** Read EAGLE XML boards through the common input contract.
+    <!-- 493 -->
+    - **493** Read EasyEDA Standard boards without an online service (follows 286).
+    <!-- 494 -->
+    - **494** Locate a board pad in the actual Gerber layers (follows 411, 416, 421, 446, 451).
+    <!-- 495 -->
+    - **495** Compare Kelvin with the other routers under the same checks (follows 238, 286).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -4417,6 +4495,56 @@ flowchart LR
     i395["395 Do not let --route-tidy leave dangling tracks"]
     %% 396
     i396["396 Distinguish estimated pour connections from verified connections"]
+    %% 471
+    i471["471 Keep selected nets from a route preview"]
+    %% 472
+    i472["472 Convert a route request into a local preview"]
+    %% 473
+    i473["473 Route a group of traces with one gesture"]
+    %% 474
+    i474["474 Move a pair or a part with its connected traces"]
+    %% 475
+    i475["475 Preview impedance rules for each signal layer"]
+    %% 476
+    i476["476 Inspect noise at the receiver on a selected trace"]
+    %% 477
+    i477["477 Locate the copper that causes a load voltage loss"]
+    %% 478
+    i478["478 Save probe and parameter sweeps with the schematic"]
+    %% 479
+    i479["479 Add optional network and distortion analyses to SPICE"]
+    %% 480
+    i480["480 Use local IBIS models at the pins of extracted nets"]
+    %% 481
+    i481["481 Check circuit claims against a specific data sheet page"]
+    %% 482
+    i482["482 Keep several board layouts for one schematic"]
+    %% 483
+    i483["483 Merge independent edits to a board or schematic"]
+    %% 484
+    i484["484 Arrange schematic symbols without a net change"]
+    %% 485
+    i485["485 Import a local part archive into a project library"]
+    %% 486
+    i486["486 Compare converted boards with original fabrication files"]
+    %% 487
+    i487["487 Build a panel with tabs or score lines"]
+    %% 488
+    i488["488 Export one checked fabrication package per assembly variant"]
+    %% 489
+    i489["489 Track manual assembly by board copy and part"]
+    %% 490
+    i490["490 Open a local assembly scene in Blender"]
+    %% 491
+    i491["491 Withhold route files when a required connection stays open"]
+    %% 492
+    i492["492 Read EAGLE XML boards through the common input contract"]
+    %% 493
+    i493["493 Read EasyEDA Standard boards without an online service"]
+    %% 494
+    i494["494 Locate a board pad in the actual Gerber layers"]
+    %% 495
+    i495["495 Compare Kelvin with the other routers under the same checks"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -4907,6 +5035,148 @@ flowchart LR
   i437 --> i470
   %% 470 follows 440
   i440 --> i470
+  %% 471 follows 275
+  i275 --> i471
+  %% 471 follows 276
+  i276 --> i471
+  %% 471 follows 415
+  i415 --> i471
+  %% 471 follows 425
+  i425 --> i471
+  %% 472 follows 286
+  i286 --> i472
+  %% 472 follows 387
+  %% 472 follows 409
+  i409 --> i472
+  %% 472 follows 430
+  i430 --> i472
+  %% 472 follows 441
+  i441 --> i472
+  %% 472 follows 471
+  i471 --> i472
+  %% 473 follows 245
+  %% 473 follows 423
+  i423 --> i473
+  %% 473 follows 469
+  i469 --> i473
+  %% 473 follows 470
+  i470 --> i473
+  %% 474 follows 415
+  i415 --> i474
+  %% 474 follows 436
+  i436 --> i474
+  %% 474 follows 467
+  i467 --> i474
+  %% 475 follows 312
+  %% 475 follows 341
+  %% 475 follows 423
+  i423 --> i475
+  %% 475 follows 429
+  i429 --> i475
+  %% 476 follows 338
+  %% 476 follows 403
+  %% 476 follows 404
+  %% 476 follows 421
+  i421 --> i476
+  %% 476 follows 429
+  i429 --> i476
+  %% 477 follows 118
+  %% 477 follows 306
+  %% 477 follows 325
+  %% 477 follows 415
+  i415 --> i477
+  %% 477 follows 417
+  i417 --> i477
+  %% 477 follows 429
+  i429 --> i477
+  %% 478 follows 400
+  %% 478 follows 404
+  %% 478 follows 419
+  i419 --> i478
+  %% 478 follows 421
+  i421 --> i478
+  %% 479 follows 404
+  %% 480 follows 400
+  %% 480 follows 403
+  %% 480 follows 404
+  %% 481 follows 286
+  i286 --> i481
+  %% 481 follows 388
+  %% 481 follows 409
+  i409 --> i481
+  %% 481 follows 412
+  %% 481 follows 432
+  i432 --> i481
+  %% 481 follows 437
+  i437 --> i481
+  %% 482 follows 400
+  %% 482 follows 415
+  i415 --> i482
+  %% 482 follows 422
+  i422 --> i482
+  %% 483 follows 321
+  i321 --> i483
+  %% 483 follows 400
+  %% 483 follows 413
+  %% 483 follows 415
+  i415 --> i483
+  %% 483 follows 438
+  i438 --> i483
+  %% 483 follows 449
+  i449 --> i483
+  %% 484 follows 310
+  %% 484 follows 400
+  %% 484 follows 420
+  i420 --> i484
+  %% 484 follows 450
+  i450 --> i484
+  %% 485 follows 286
+  i286 --> i485
+  %% 485 follows 400
+  %% 485 follows 401
+  %% 485 follows 443
+  i443 --> i485
+  %% 485 follows 449
+  i449 --> i485
+  %% 485 follows 455
+  i455 --> i485
+  %% 486 follows 272
+  %% 486 follows 411
+  %% 486 follows 446
+  i446 --> i486
+  %% 487 follows 268
+  %% 487 follows 272
+  %% 487 follows 334
+  %% 487 follows 373
+  %% 488 follows 270
+  %% 488 follows 414
+  %% 488 follows 421
+  i421 --> i488
+  %% 489 follows 413
+  %% 490 follows 286
+  i286 --> i490
+  %% 490 follows 378
+  %% 490 follows 413
+  %% 490 follows 417
+  i417 --> i490
+  %% 490 follows 455
+  i455 --> i490
+  %% 491 follows 222
+  %% 491 follows 387
+  %% 493 follows 286
+  i286 --> i493
+  %% 494 follows 411
+  %% 494 follows 416
+  i416 --> i494
+  %% 494 follows 421
+  i421 --> i494
+  %% 494 follows 446
+  i446 --> i494
+  %% 494 follows 451
+  i451 --> i494
+  %% 495 follows 238
+  %% 495 follows 286
+  i286 --> i495
 ```
 
 <!-- plan_graph: end graph -->
@@ -21453,6 +21723,432 @@ Use the Phase BE workspace for these commands. Keep the automatic placer and rou
 **Kill criterion.** Stop if a label identifies the wrong net or a preview changes a check result.
 
 **Done when.** Each selected row shows its own evidence or a reason for its absence. A filter leaves the source count unchanged. The board bytes stay unchanged.
+
+
+### 471. Keep selected nets from a route preview
+
+**Status:** open
+
+**Why.** The user can select nets before a run. A change of the selection after the run can invalidate a route.
+
+**Do.**
+- List the result, added length and via count for each net. Mark open connections separately.
+- Build a copy from the original revision and the selected changes. Keep pairs and dependent changes together.
+- Refill both copies. Check connectivity and new violations again before one edit with Undo. Reject stale previews.
+
+**Tests.** Keep two of three independent nets. Reject half a pair. Discard all changes. Change a rule before acceptance.
+
+**Kill criterion.** Stop if a discarded change survives or a new violation passes.
+
+**Done when.** The board contains exactly the approved changes. One undo restores the original bytes.
+
+### 472. Convert a route request into a local preview
+
+**Status:** open
+
+**Why.** The request “Route the last 3 connections” gives a count. It does not identify three nets.
+
+**Do.**
+- Resolve a request against the exact open pad groups in one revision. Show the endpoints. Ask for clarification on a count mismatch.
+- Accept only a typed selection. Use the local router after confirmation. Require separate approval for each change set.
+- Keep the optional model off by default. Use the approved helper for each transfer. Keep MCP read-only.
+
+**Tests.** Try three opens on two nets, an ambiguous name, a changed revision and a reply with a command. Trace network attempts.
+
+**Kill criterion.** Stop if a reply writes copper, changes rules or starts a process.
+
+**Done when.** The same manual selection gives the same preview. The engine and both plugins make zero external requests.
+
+### 473. Route a group of traces with one gesture
+
+**Status:** open
+
+**Why.** A corridor guides a search. It does not fix the exact bends of several traces at the cursor.
+
+**Do.**
+- Order the selected endpoints. Preview parallel paths through each corner. Show the reason for a necessary crossover.
+- Preview a staggered via group at each layer change. Check the span, gap and drill for every trace.
+- Accept exactly the visible paths in one command. Reject the group if any path fails.
+
+**Tests.** Use two and eight traces, reversed pads, a narrow bend and a blocked via. Undo a complete group.
+
+**Kill criterion.** Stop if one trace changes order, crosses another or remains after rejection.
+
+**Done when.** Each legal group keeps its order and net identities. Each illegal group leaves the board intact.
+
+### 474. Move a pair or a part with its connected traces
+
+**Status:** open
+
+**Why.** A trace drag with fixed endpoints cannot move a connector and its attached traces together.
+
+**Do.**
+- Let the user drag a footprint or both legs of a pair. Keep other parts and locked copper fixed.
+- Adjust only the attached spans up to fixed anchors. Check gaps, skew, delay and connectivity at the new position.
+- Show the last legal position. Restore the original on cancel. Do not move parts automatically.
+
+**Tests.** Move a routed connector. Drag one leg of a pair as a pair. Block one leg. Lock a via.
+
+**Kill criterion.** Stop if a protected object moves or an attached net opens.
+
+**Done when.** A valid move keeps all required connections and pair limits. One undo restores the original.
+
+### 475. Preview impedance rules for each signal layer
+
+**Status:** open
+
+**Why.** One width can give different impedances on two layers.
+
+**Do.**
+- Accept a target in ohms and a tolerance. Require a confirmed stackup and reference conductor for each layer.
+- Use the inverse solver for a single trace or a pair at a fixed gap. Check the rounded dimensions again.
+- Show the width, gap and impedance at the cursor. Mark deviations on old copper. Apply approved class changes as one edit.
+
+**Tests.** Use two dielectric heights, one plane gap, a shared class and an impossible minimum width.
+
+**Kill criterion.** Stop if a preset weakens a floor or a missing reference gives a pass.
+
+**Done when.** The forward calculation meets the tolerance on each accepted layer. Unrelated nets retain their rules.
+
+### 476. Inspect noise at the receiver on a selected trace
+
+**Status:** open
+
+**Why.** A parallel length does not give the peak voltage at a particular receiver.
+
+**Do.**
+- Select a driver and a quiet input. Mark the common spans and excluded lengths. Show the reference plane.
+- Set the step, edge time, source resistance and input capacitance. Identify assumptions. Permit an exchange of roles.
+- Use the extracted subcircuit and transient analysis. Show the receiver waveform and peak. Export the model with its port map.
+
+**Tests.** Compare both directions on an asymmetric pair with independent ngspice runs. Remove the reference plane. Split one segment.
+
+**Kill criterion.** Stop if the view hides omitted copper or reports an incomplete result as safe.
+
+**Done when.** The peak agrees with the reference within 1% or 1 mV, whichever is larger. The port map survives reload.
+
+### 477. Locate the copper that causes a load voltage loss
+
+**Status:** open
+
+**Why.** A minimum pin voltage does not identify the best place for a wider trace.
+
+**Do.**
+- Select a supply terminal and a load case. Rank loads by loss. Mark assumed currents and stale fills.
+- Show voltage drop, branch current and temperature in both board views. Keep parallel paths separate.
+- Preview a legal width increase on the selected trace. Solve again. Show the change at every load before acceptance.
+
+**Tests.** Use a series neck, parallel feeds, a shared via and an unknown load. Compare voltages with an independent resistor network.
+
+**Kill criterion.** Stop if the display assigns all current to one parallel branch or uses stale copper.
+
+**Done when.** The view identifies the series neck. The predicted voltages agree within 1 mV. Undo restores the old result.
+
+### 478. Save probe and parameter sweeps with the schematic
+
+**Status:** open
+
+**Why.** A static waveform cannot show the effect of a component tolerance across several trials.
+
+**Do.**
+- Select a pin or net on the sheet. Save analysis tabs, probes, cursor positions and a bounded list of trial values.
+- Change a value on a private copy for each run. Overlay traces. Report cursor differences, threshold times and Fourier components.
+- Export labeled CSV and plot images. Keep the source values intact. Mark obsolete results after a circuit or model change.
+
+**Tests.** Sweep an RC filter. Compare its cutoff with theory. Use a sine wave of known amplitude and a threshold that the signal never reaches.
+
+**Kill criterion.** Stop if a trial writes the schematic or a failed run reuses an old trace.
+
+**Done when.** Reload gives the same series and measurements. Each RC cutoff agrees within 0.5%. The spectrum identifies the correct frequency.
+
+### 479. Add optional network and distortion analyses to SPICE
+
+**Status:** open
+
+**Why.** An AC voltage plot does not give the reflection coefficient of a port.
+
+**Do.**
+- Expose the local ngspice analyses for S parameters, poles and zeros, and small signal distortion. Check backend support separately.
+- Require explicit ports, reference impedances and frequency units. Record the excitation and harmonic order for distortion.
+- Report complex values and convergence for each run. Keep an unavailable analysis separate from a zero result.
+
+**Tests.** Use a 50 ohm resistor between 50 ohm ports, an RC pole and a nonlinear diode. Compare with independent ngspice decks.
+
+**Kill criterion.** Stop if a change of port order goes unnoticed or a failed analysis gives a pass.
+
+**Done when.** S11 and S21 agree with 1/3 and 2/3 within 0.001. The pole and harmonic magnitudes agree within 1%.
+
+### 480. Use local IBIS models at the pins of extracted nets
+
+**Status:** open
+
+**Why.** An ideal source omits the output characteristics of a digital buffer.
+
+**Do.**
+- Read a local IBIS file. Select the component, pin, buffer and corner explicitly. Match the package terminals to the extracted ports.
+- Support input and output buffers first. Include package parasitics once. Reject unsupported tables and external code.
+- Record the file digest, corner and pin map with the waveform.
+
+**Tests.** Use a buffer with known tables and two corners. Reverse the pin map. Omit a required table. Compare with a separate reference deck.
+
+**Kill criterion.** Stop if an unknown model becomes an ideal source.
+
+**Done when.** The receiver levels agree within 1% of the supply. The half amplitude delay agrees within 5% on the reference cases.
+
+### 481. Check circuit claims against a specific data sheet page
+
+**Status:** open
+
+**Why.** A correct quotation can refer to another package or another circuit condition.
+
+**Do.**
+- Link each proposed circuit fault to a part, pin, net, document digest, page, quotation and condition.
+- Verify the words locally. Check the condition against circuit facts separately. Mark absent evidence as unproven. List every unchecked part.
+- Record the reason for each dismissal. Invalidate the decision after a relevant change. Accept local records without an agent.
+
+**Tests.** Try a wrong page, a different package, a missing part number and a changed resistor. Repeat offline.
+
+**Kill criterion.** Stop if a quotation alone proves a fault or an unchecked part passes.
+
+**Done when.** Each confirmed fault has both kinds of evidence. Only affected decisions expire.
+
+### 482. Keep several board layouts for one schematic
+
+**Status:** open
+
+**Why.** Two boards can use one circuit and different outlines or stacks. A name match can select the wrong sheet.
+
+**Do.**
+- Create an empty layout or copy a layout on request. Bind each layout to the same explicit root sheet.
+- Separate board files, rules, undo history and outputs. Show the active layout. Mark each affected layout after a sheet change.
+- Run synchronization and parity checks separately. Use a private copy for tools that require equal file names.
+
+**Tests.** Use two and six layers. Rename one layout. Change a shared net. Remove one layout from the project list.
+
+**Kill criterion.** Stop if an action on one layout overwrites another layout or the root sheet.
+
+**Done when.** Both layouts report the shared change. Each retains its own copper, rules and check results.
+
+### 483. Merge independent edits to a board or schematic
+
+**Status:** open
+
+**Why.** Two revisions can change different properties of the same part. A line merge can lose either change.
+
+**Do.**
+- Compare each revision with a common base by object identity and field. Keep independent edits. Flag ambiguous identities and delete conflicts.
+- Show both alternatives on the canvas. Require a decision for each conflict. Write only a new candidate.
+- Refill zones. Check connectivity, parity, ERC and DRC against both inputs. Block new faults and incomplete checks.
+
+**Tests.** Combine a move and a value edit. Change one pin twice. Delete a changed object. Combine two moves that cause a short.
+
+**Kill criterion.** Stop if a conflict disappears without a decision or a source file changes.
+
+**Done when.** The clean merge preserves both edits. The cases with conflicts identify each object. The check detects the new short.
+
+### 484. Arrange schematic symbols without a net change
+
+**Status:** open
+
+**Why.** A generated sheet can contain correct nets and unreadable wires.
+
+**Do.**
+- Arrange only the selected symbols. Keep sheet boundaries and fixed objects. Group connected parts and reserve the title block.
+- Prefer short wires and visible labels. Check text bounds, bus entries and junctions. List objects that cannot move safely.
+- Compare the pin groups of each sheet instance before and after the change. Preview one reversible edit.
+
+**Tests.** Use a repeated sheet, a bus, two wires that cross without a junction and an occupied title block.
+
+**Kill criterion.** Stop if a pin group changes or the result adds an ERC error.
+
+**Done when.** The example sheet loses its label collisions. A second pass gives identical geometry. Undo restores the input.
+
+### 485. Import a local part archive into a project library
+
+**Status:** open
+
+**Why.** A vendor archive can contain several footprints for one symbol and an unrelated model.
+
+**Do.**
+- Read KiCad symbols, footprints and optional models from a bounded local ZIP. Refuse links, unsafe paths and nested archives.
+- Display each candidate and its license terms. Require an explicit choice. Compare pin numbers, pad numbers and available model contacts.
+- Stage the files in a project library. Show name collisions. Require approval before replacement. Never execute archive content.
+
+**Tests.** Use two package variants, a missing pad, an absent model, an oversized archive and a name collision.
+
+**Kill criterion.** Stop if an import writes outside the library or assigns an ambiguous package.
+
+**Done when.** The selected part survives reload with the same pin map. Cancel leaves the library intact.
+
+### 486. Compare converted boards with original fabrication files
+
+**Status:** open
+
+**Why.** A conversion can preserve connectivity and still move a hole or change a pad shape.
+
+**Do.**
+- Pair each converted board with its original Gerber and drill set. Require an explicit layer map, origin, units and tolerance.
+- Compare the final dark and clear geometry of each layer with a new plot. Compare holes and slots separately.
+- Mark added and lost regions on the board. Write a result for each project in a batch. Report incomplete inputs separately.
+
+**Tests.** Change aperture numbers without a shape change. Move a drill. Remove a mask aperture. Omit a layer. Mirror a plot.
+
+**Kill criterion.** Stop if automatic alignment hides a displacement or a missing layer passes.
+
+**Done when.** Equivalent plots give no differences. Each physical change has the correct layer, coordinates and extent.
+
+### 487. Build a panel with tabs or score lines
+
+**Status:** open
+
+**Why.** A reserved panel edge does not specify how to separate the boards.
+
+**Do.**
+- Copy one or two compatible board designs into a new panel. Isolate net names and object identities for each copy.
+- Add rails, fiducials and tool holes. Use explicit shop limits for perforated tabs or straight score lines.
+- Check copper distances, risks near break lines and tool access. Compare each copy with its source after the inverse transform.
+
+**Tests.** Repeat a board with identical net names. Mix two outlines. Block a score line. Give the boards incompatible stacks.
+
+**Kill criterion.** Stop if two copies share a net or a cut crosses protected copper.
+
+**Done when.** KiCad accepts the valid panel with no new violations. Each copy retains the original circuit. The invalid cases stop export.
+
+### 488. Export one checked fabrication package per assembly variant
+
+**Status:** open
+
+**Why.** A common board can need different part lists and assembly instructions.
+
+**Do.**
+- Compare two variants on the sheet and board. Identify each omitted or replaced part. Check the saved board against the sheet.
+- Write separate parts lists, positions and assembly diagrams for both faces. Mark omitted parts on the diagrams.
+- Share only identical fabrication files. Record file digests, order options and their sources in each manifest. Flag unknown shop limits.
+
+**Tests.** Use three variants, one replacement, one omitted part and a paste layer change. Change a file after export.
+
+**Kill criterion.** Stop if one variant uses another variant's parts or an incorrect common file.
+
+**Done when.** Each manifest verifies independently. Every fitted reference agrees across its list, positions and diagrams.
+
+### 489. Track manual assembly by board copy and part
+
+**Status:** open
+
+**Why.** A parts list gives quantities. It cannot show which copy of a board still needs a part.
+
+**Do.**
+- Export a self-contained local checklist with front and back views. Show pin one and the selected footprint.
+- Keep separate marks for each physical board, variant and part identity. Exclude omitted parts from the total.
+- Save and resume progress locally. Invalidate affected marks after a part, side or orientation change.
+
+**Tests.** Use two boards, identical resistors, a bottom connector and an omitted part. Reload offline. Rotate the connector.
+
+**Kill criterion.** Stop if a mark transfers to another board or hides a changed part.
+
+**Done when.** Each board resumes at its own count. The rotated connector requires a new check.
+
+### 490. Open a local assembly scene in Blender
+
+**Status:** open
+
+**Why.** A still image cannot separate the parts from the bare board for a design review.
+
+**Do.**
+- Export an editable GLB scene with separate board and part nodes. Preserve reference identities, material groups, transforms and scale.
+- Offer an exploded view along the normal of each face. Keep the exact assembled transforms. List missing models.
+- Open the scene only on request in a local Blender installation. Keep file export available without Blender.
+
+**Tests.** Import a board with a rotated back part, a missing model and two identical packages. Separate and restore the parts.
+
+**Kill criterion.** Stop if the export executes project code, requires a network or changes the board.
+
+**Done when.** The imported part origins agree with the board within 0.01 mm. Each part returns to its original transform.
+
+### 491. Withhold route files when a required connection stays open
+
+**Status:** open
+
+**Why.** Exit code 2 can accompany a partial route file. Another process can use that file by mistake.
+
+**Do.**
+- Add an explicit complete route option. Define the required pad groups before the run. List all exclusions.
+- Stage the board and session privately. Check actual pad connectivity. Reject an unknown result, a new violation or a missed group.
+- Keep diagnostics separate. Preserve old outputs on refusal or interruption. Retain the current default for partial routes.
+
+**Tests.** Use a complete board, one open group, a split net with an equal count and an interrupted write.
+
+**Kill criterion.** Stop if any refused run replaces a route file.
+
+**Done when.** Only a verified complete run publishes the requested files. The default exit codes and bytes stay the same.
+
+### 492. Read EAGLE XML boards through the common input contract
+
+**Status:** open
+
+**Why.** The Allegro reader identifies an EAGLE board with the same extension. It cannot read that board.
+
+**Do.**
+- Select XML by content. Refuse legacy binary input and external XML resources. Keep the Allegro reader independent.
+- Read the outline, layer map, packages, transforms, pads, signals, copper and supported design rules. List losses by source object.
+- Use the common eligibility check. Require explicit data for missing intent before routing.
+
+**Tests.** Use an independent board with metric and mil dimensions, a mirrored part, a polygon and a blind via. Try an Allegro file.
+
+**Kill criterion.** Stop if a wrong dialect reaches the reader or a missing rule becomes a permissive default.
+
+**Done when.** The board facts match the fixture manifest. Unsupported constraints block routing. The Allegro results stay identical.
+
+### 493. Read EasyEDA Standard boards without an online service
+
+**Status:** open
+
+**Why.** A local EasyEDA Standard board can contain all the geometry for a design review.
+
+**Do.**
+- Accept a Standard PCB JSON document. Identify the document type before conversion. Reject Pro projects and schematic documents.
+- Resolve local package geometry, coordinate scale, layer numbers, pad nets, tracks, vias and pours. Do not fetch a library.
+- Report unknown shapes and missing rules. Permit inspection only until the common contract confirms routing eligibility.
+
+**Tests.** Use front and back parts, a slot, a plane cutout, an unknown shape and a remote library reference. Trace network attempts.
+
+**Kill criterion.** Stop if an unresolved part vanishes or a missing constraint permits routing.
+
+**Done when.** Every supported object matches the independent manifest. Incomplete documents report the exact loss. Network attempts stay at zero.
+
+### 494. Locate a board pad in the actual Gerber layers
+
+**Status:** open
+
+**Why.** A highlighted pad in a layout does not prove that the plot contains the intended aperture.
+
+**Do.**
+- Open the local fabrication view beside the board. Keep independent cameras. Link a selected pad to copper, mask, paste and drill geometry.
+- Use verified file identities, layer functions and board coordinates. Distinguish a flash from a region. Show missing and ambiguous matches.
+- Permit a reverse selection only for a unique match. Preserve the selection across a view change. Reject a stale plot.
+
+**Tests.** Use a bottom pad, two apertures that overlap, an unnamed region and a missing paste aperture. Change the board revision.
+
+**Kill criterion.** Stop if a mirrored view selects the wrong pad or a guess appears as a match.
+
+**Done when.** Each unique match returns to the same pad. Ambiguous cases show all candidates without an automatic selection.
+
+### 495. Compare Kelvin with the other routers under the same checks
+
+**Status:** open
+
+**Why.** The Kelvin comparison uses its own boards and time limits. It cannot establish the result on the HyperRoute suites.
+
+**Do.**
+- Add an optional external adapter. Update Kelvin before the run. Record its exact version, options and input hashes.
+- Use private copies of the same stripped boards and original rules. Block network access. Keep Kelvin outside the engine and plugins.
+- Count open pad groups and new violations with KiCad 10.0.9. Report partial, failed and unavailable runs separately.
+
+**Tests.** Check a clean output, a changed rule, a missing board and an incomplete route. Run both suites on the PC.
+
+**Kill criterion.** Stop if the adapter changes a source, accepts altered rules or counts a failed run as complete.
+
+**Done when.** All 29 boards have individual results or explicit refusal reasons. No vendor figure substitutes for a measurement.
 
 ## 5. Findings for later stages, and left out on purpose
 

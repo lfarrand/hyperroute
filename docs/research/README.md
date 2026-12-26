@@ -30,6 +30,7 @@ It is reference material only — nothing here is built or shipped.
 | `cpp-gui-roadmap-2026-12-26/` | [Research notes](cpp-gui-roadmap-2026-12-26/NOTES.md) for phase BE. Three Parallel CLI runs cover desktop design tools, schematics, part data and optional AI services. |
 | `sprocket-2026-12-26/` | [Source review](sprocket-2026-12-26/NOTES.md) of Sprocket at `233697e1`. Parallel CLI run `trun_a9856c0370424028abb0216221919392` used `pro-fast`. Phase BF adds 22 design checks and assembly aids (items 445 to 466). |
 | `schematic-driven-placement-2026-12-26/` | [Design notes](schematic-driven-placement-2026-12-26/NOTES.md) on placement from the schematic, pad alignment, via insertion and error marks in Phase BG (items 467 to 470). |
+| `kelvin-2026-12-26/` | [Kelvin review](kelvin-2026-12-26/NOTES.md). The notes cover the 0.2.6 release, the video, the Parallel CLI report and the decisions for Phase BH. |
 | `specctra-notes/` | Four short notes on KiCad's Specctra DSN layer order, via padstacks and via-type classification. |
 
 ## Status of this material (reviewed 2026-11-16)
