@@ -760,6 +760,107 @@ TEST_CASE("Hard-constraint legality verifier detects every violation kind accura
     }
 }
 
+TEST_CASE("Part bounds apply during global placement and after legalization", "[placer][floorplan][item302]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(1000, -30000, 41000, 0);
+    board.parts = {make_two_pin_part("R1", 2000, 1000, "", "", {60000, 0}),
+                   make_two_pin_part("U1", 4000, 2000, "VIN", "VIN", {7000, -7000}, true)};
+    board.parts.front().uuid = "r1-id";
+    FloorplanSpec spec;
+    const auto check = [&](const std::string& rules) {
+        INFO(rules);
+        REQUIRE(parse_floorplan_json(R"({"schema_version":1,"part_rules":[)" + rules + "]}", spec));
+        auto global = board;
+        REQUIRE(run_global_placement(global, spec, {}));
+        const auto measurements = evaluate_part_floorplan_rules(global, spec).measurements;
+        REQUIRE_FALSE(measurements.empty());
+        for (const auto& m : measurements) CHECK(m.measured_mm <= m.limit_mm + 1e-9);
+        const auto placed = place_board(board, spec);
+        INFO(placed.report.to_json());
+        REQUIRE(placed.ok);
+        CHECK(verify_placement_legality(placed.board, spec, {}, &board).ok);
+        CHECK(placed.report.floorplan_rules.count(FloorplanRuleState::Met) == measurements.size());
+        CHECK(placed.report.floorplan_rules.ok());
+        return placed.board;
+    };
+
+    SECTION("The origin goes to a fixed point between grid lines") {
+        const auto result = check(R"({"ref":"r1-id","fixed_point_mm":[31.123,-9.376]})");
+        CHECK(result.parts.front().pos_um.x == Approx(31123));
+        CHECK(result.parts.front().pos_um.y == Approx(-9376));
+    }
+    SECTION("The courtyard goes to the specified edge or to the nearest edge") {
+        for (const std::string edge : {"west", "east", "north", "south", "any"}) {
+            check(R"({"ref":"R1","board_edge":")" + edge + R"(","edge_margin_mm":0.08})");
+        }
+    }
+    SECTION("The distance to the origin of a fixed part has a limit") {
+        check(R"({"ref":"R1","attach_to_part":"U1","max_distance_mm":4})");
+    }
+    SECTION("The nearest pad on the net gives the distance") {
+        const auto result = check(R"({"ref":"R1","attach_to_pin":"U1.vin","max_distance_mm":2.5})");
+        const auto& anchor = result.parts.back();
+        const auto& subject = result.parts.front();
+        for (const auto& pin : subject.pins)
+            CHECK(norm(placer_part_pin_world(subject, pin) - placer_part_pin_world(anchor, anchor.pins[0])) > 2500);
+    }
+    SECTION("The anchor moves when the subject is fixed") {
+        check(R"({"ref":"U1","attach_to_pin":"r1-id:2","max_distance_mm":3})");
+    }
+    SECTION("A fixed point and a distance apply to two movable parts") {
+        board.parts.back().locked = false;
+        check(R"({"ref":"U1","fixed_point":[7,-7]},{"ref":"R1","attach_to_pin":"U1.2","max_distance_mm":3})");
+    }
+}
+
+TEST_CASE("The placer reports each missed limit and each missing pad", "[placer][floorplan][item302]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 40000, 30000);
+    board.parts = {make_two_pin_part("R1", 2000, 1000, "", "", {5000, 5000}, true),
+                   make_two_pin_part("U1", 2000, 1000, "", "", {15000, 5000}, true)};
+    FloorplanSpec spec;
+    REQUIRE(parse_floorplan_json(R"({"schema_version":1,"part_rules":[
+        {"ref":"R1","fixed_point_mm":[8,9],"board_edge":"west","edge_margin_mm":1},
+        {"ref":"R1","attach_to_pin":"U1.1","max_distance_mm":2},
+        {"ref":"R1","attach_to_pin":"U1.99","max_distance_mm":2}
+    ]})", spec));
+    const auto result = place_board(board, spec);
+    CHECK(result.report.legality.ok);
+    const auto& report = result.report.floorplan_rules;
+    REQUIRE(report.rules.size() == 4);
+    CHECK(report.count(FloorplanRuleState::NotMet) == 3);
+    CHECK(report.count(FloorplanRuleState::NotChecked) == 1);
+    CHECK(report.rules[0].measured == 5.0);
+    CHECK(report.rules[1].measured == 4.0);
+    CHECK(report.rules[2].measured.value() == Approx(8.6));
+    CHECK_FALSE(report.rules[3].measured);
+}
+
+TEST_CASE("A part rule cannot move a locked part or cross a fence", "[placer][floorplan][item302]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 40000, 30000);
+    board.parts = {make_two_pin_part("R1", 2000, 1000, "A", "", {60000, 0}),
+                   make_two_pin_part("U1", 2000, 1000, "A", "", {30000, 15000}, true)};
+    FloorplanSpec spec;
+    REQUIRE(parse_floorplan_json(R"({"schema_version":1,
+        "blocks":[{"name":"west","refs":["R1"],"preferred_side":"back",
+                   "hard_fence_um":{"x0":1000,"y0":1000,"x1":10000,"y1":20000}}],
+        "part_rules":[{"ref":"R1","attach_to_part":"U1","max_distance_mm":2}]
+    })", spec));
+    PlacerOptions options;
+    options.allow_side_flip = true;
+    const auto result = place_board(board, spec, options);
+    REQUIRE(result.report.legality.ok);
+    CHECK(result.board.parts.front().side == PlacerSide::Back);
+    CHECK(placer_part_courtyard_world(result.board.parts.front()).x1 <= 10000);
+    CHECK(result.board.parts.back().pos_um.x == 30000);
+    const auto& rules = result.report.floorplan_rules.rules;
+    REQUIRE(rules.size() == 1);
+    CHECK(rules.front().state == FloorplanRuleState::NotMet);
+    CHECK(rules.front().measured.value() >= 20);
+    CHECK(rules.front().limit == 2);
+}
+
 TEST_CASE("Reference-free coordinate withholding and input-permutation determinism", "[placer]") {
     FloorplanSpec fp;
     std::string err;

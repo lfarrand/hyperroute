@@ -251,6 +251,15 @@ The ratio `margin_used` is the junction rise divided by the maximum junction tem
 It is null without a positive available margin. The report gives heat flow in watts
 through the pads and the case. These values are simulation results. No measurement validates them.
 
+## Part rules in the placer (item 302)
+
+The placer resolves each part reference or UUID before the first iteration.
+After each position update, it applies the distance limit, the edge margin and the fixed point in that order.
+For a distance rule, either end can move. The placer uses the nearest pair of points at the current angle and side.
+
+The legalizer compares the total excess in µm before it compares displacement and wire length.
+The refiner checks both ends of each distance rule. The final check measures the rules again on the output board.
+
 ## Placement intent (item 102)
 
 Set `BoardAuditOptions::placement_intent` in C++ to check the final board, or use the `intent`

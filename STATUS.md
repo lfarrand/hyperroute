@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 307.
+- Done: 308.
 
-- Not done: 107.
+- Not done: 106.
 
 - In progress: 32.
 
-- Open: 75.
+- Open: 74.
 
 - Blocked: 0.
 
@@ -1702,7 +1702,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
     <!-- 302 -->
-    - **302** Apply floorplan part rules as forces in the placer.
     <!-- 303 -->
     - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->

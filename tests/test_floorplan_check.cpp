@@ -12,6 +12,7 @@
 #include <set>
 #include <sstream>
 
+#include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/place_route_loop.hpp"
@@ -412,6 +413,43 @@ TEST_CASE("The intent object is read strictly", "[floorplan_check]") {
         CHECK_FALSE(parse_floorplan_json("{\"schema_version\": 1, \"intent\": " + bad + "}", out, &error));
         CHECK_THAT(error, ContainsSubstring("intent"));
     }
+}
+
+TEST_CASE("The output board and the rule report agree at one and four threads", "[floorplan_check][item302]") {
+    TempDir d;
+    const auto input = d.file("board.kicad_pcb", board_text({{"R1", 10, 10}, {"U1", 20, 15}, {"D1", 30, 20}}));
+    const auto rules = d.file("rules.json", R"({"schema_version":1,"part_rules":[
+        {"ref":"U1","fixed_point_mm":[9.125,-8.125]},
+        {"ref":"R1","attach_to_pin":"U1.1","max_distance_mm":3},
+        {"ref":"D1","board_edge":"east","edge_margin_mm":1}
+    ]})");
+    const auto run = [&](const std::string& threads) {
+        const auto output = d.at("placed" + threads + ".kicad_pcb");
+        const auto report = d.at("place" + threads + ".json");
+        const auto placed = cli({"--pcb-in", input, "--place", "all", "--place-only", "--floorplan", rules,
+                                  "--threads", threads, "--pcb-out", output, "--place-report", report});
+        INFO(placed.err);
+        REQUIRE(placed.code == kExitOk);
+        CHECK_THAT(placed.err, ContainsSubstring("3 met, 0 not met, 0 not checked"));
+        return std::pair(slurp(output), slurp(report));
+    };
+    const auto one = run("1");
+    const auto four = run("4");
+    CHECK(one.first == four.first);
+    CHECK(one.second == four.second);
+    CHECK(one.first != slurp(input));
+}
+
+TEST_CASE("Placement without part rules retains the output bytes of 6d53097a", "[floorplan_check][item302]") {
+    TempDir d;
+    const auto input = d.file("input.kicad_pcb", board_text({{"R1", 10, 10}, {"U1", 20, 15}, {"D1", 30, 20}}));
+    const auto output = d.at("placed.kicad_pcb");
+    const auto placed = cli({"--pcb-in", input, "--place", "all", "--place-only", "--place-designators", "off",
+                              "--pcb-out", output});
+    INFO(placed.err);
+    REQUIRE(placed.code == kExitOk);
+    CHECK(slurp(input) != slurp(output));
+    CHECK(input_sha256(slurp(output)) == "9f25c3027935ff07d222c7581f9fefb3ba61671541b4a44580f7cccf5d7d679b");
 }
 
 TEST_CASE("cli: an impossible part rule is not met on a real board", "[cli][floorplan_check]") {

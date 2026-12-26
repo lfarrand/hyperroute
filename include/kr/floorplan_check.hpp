@@ -21,6 +21,9 @@ FloorplanRuleReport check_floorplan_rules(const KiCadPcb& pcb, const FloorplanSp
                                           const KiCadDesignRules* rules = nullptr,
                                           const PlacerOptions& options = {});
 
+// Use the same part measurements for a placement before the KiCad file is available.
+FloorplanRuleReport check_placer_part_rules(const PlacerBoard& board, const FloorplanSpec& floorplan);
+
 // One line for each rule that is not met or has no check, and a last line with the counts.
 std::string floorplan_rule_messages(const FloorplanRuleReport& report);
 

@@ -3040,7 +3040,7 @@ item's work can be done on a cloud machine.
 | 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
 | 300 | Calibrate the inferred net weights on routed results | PC | placer, region_infer, bench sweeps | 299 | open |
 | 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | done 2026-12-25 |
-| 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
+| 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | done 2026-12-26 |
 | 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | in progress |
 | 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | done 2026-12-25 |
 | 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | done 2026-12-25 |
@@ -3387,7 +3387,6 @@ than a wave has items, take them in the order the wave lists them.
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
     <!-- 302 -->
-    - **302** Apply floorplan part rules as forces in the placer.
     <!-- 303 -->
     - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 304 -->
@@ -3943,7 +3942,6 @@ flowchart LR
     i300["300 Calibrate the inferred net weights on routed results"]
     %% 301
     %% 302
-    i302["302 Apply floorplan part rules as forces in the placer"]
     %% 303
     i303["303 Find the cause of the low result on the SO-8 1s0p case (in progress)"]
     %% 304
@@ -16953,10 +16951,13 @@ Frozen `empty.svg` and `motor_hbridge.svg` SHA-256 hashes, `[golden]` sessions, 
 
 ### 302. Apply floorplan part rules as forces in the placer
 
-**Status:** open
+**Status:** done 2026-12-26
 
-**Why.** `FloorplanSpec::part_rules` holds rules such as a side, a region or a distance to another part.
-The placer reads the rules only in the final check. A rule that fails there has no effect on the search.
+**Result (26 December 2026).** The analytical placer applies bounds for a fixed point, a board edge and a distance to a part or pad.
+The legalizer gives priority to legal positions that meet the bounds. The final check reports each distance and its limit.
+Side and region rules stay in the block specification. The [user guide](USER_GUIDE.md#place-parts-with-floorplan-rules) gives an example.
+
+**Why.** Before this change, the search used part rules only for edge connectors and some capacitors.
 
 **Do.**
 - Change each rule type into a force or a bound that the analytical placer uses.
