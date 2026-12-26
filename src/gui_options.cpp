@@ -251,6 +251,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("min_clearance_um", "--min-clearance-um", "Board Minimum Clearance", C::RoutingSearch, "Grid & Clearances", T::Double)
             .unit("um").def_dbl(0.0, 0.0, kMaxLengthUm)
             .desc("Board-wide minimum copper clearance floor in micrometres."));
+    add(SpecBuilder("clamp_net_class_min", "--clamp-net-class-min", "Apply Board Minimums", C::RoutingSearch, "Grid & Clearances", T::BoolFlag)
+            .desc("Increase low net class values to the board minimums for clearance, track width, via diameter and via drill."));
     add(SpecBuilder("hole_clearance_um", "--hole-clearance-um", "Hole to Copper Clearance", C::RoutingSearch, "Grid & Clearances", T::Double)
             .adv().unit("um").def_dbl(250.0, 0.0, kMaxLengthUm)
             .desc("Minimum clearance from via/pad drills to foreign copper in micrometres."));

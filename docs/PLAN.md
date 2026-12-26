@@ -2686,7 +2686,7 @@ kept for the record.
 | 47 | **Settled by Lee, 2026-12-22.** Must placement on a GPU give the same board on each device? | No. A GPU placement can be different on different devices (item 217). The CPU placer stays the default and stays byte-identical. The route of one placement stays byte-identical on all backends. | Floating-point results are different on each vendor. The published gains for placement on a GPU are large. | Lee asks for fixed-point placement kernels. |
 | 48 | **Settled by Lee, 2026-12-22.** Where is the speed of a Metal variant measured? | On Lee's MacBook Pro with the Apple M5 Max (18 CPU cores, 40 GPU cores, 128 GB). Compare a Metal variant with the CPU router on that Mac, in the same interleaved run. Use the PC timing protocol with the macOS equivalents for power and sleep. Do not compare seconds from the Mac with seconds from StudyPC. Decision 24 stays the rule for all other speed. | StudyPC cannot run Metal. | Lee names a different Mac. |
 | 49 | **Settled by Lee, 2026-12-22.** Can the studies of free-angle geometry, pin assignment, a marked draft path and a result set by via count be plan items? | Yes, as studies. Items 238 to 245 measure free-angle geometry. Items 256 to 262 measure pin, gate and pair assignment. Item 279 shows a draft path with marked conflicts. Item 280 offers a result set by via count. Each option stays off by default, and most items have a Kill gate. | Decision 41 holds each of TopoR's gaps until Lee names it. A measurement on our boards lets Lee decide with data. Three research reports of 2026-12-22 found no measured gain for these gaps. | Lee removes any of these items. Item 240 or item 257 shows no usable gain, and the items that depend on it close without code. |
-| 50 | **Settled by Lee, 2026-12-23.** When can item 207 (the search contract) open again? | Only if a changed contract meets four conditions on one base. (1) On the 29 boards, it routes at least the mean of six runs: `main` and the five fixed tie orders of the [record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md). (2) No board, large boards included, has fewer connections than its worst run of these six. (3) It has 0 new DRC violations. (4) It expands no more cells than `main`. Until then, items 214 and 215 and part 2 of item 211 stay closed. | The old bar was one run at 6,745 connections. The tie order alone moves the total from 6,722 to 6,765, so one run is a weak test. The conditions were written after the result of PR #442 was known. | A contract that meets the four conditions (item 372 is the next test). |
+| 50 | **Lee, 2026-12-26.** Can work on the search contract start again? | Yes. Lee reopened item 207 and part 2 of item 211. Items 214 and 215 stay closed. The default search does not change. | [Item 372](../bench/sweeps/2026-12-25_item372-search-contract-bound/README.md) cut expansions by 41.4% at 4 threads. On 29 boards, the ratios to total expansions on `main` were 0.858x at 1 thread and 1.020x at 4 threads. The ratio on the two large boards together was 0.902x at 4 threads. | The four conditions of 2026-12-23 remain the reference for comparison on one base. (1) Route at least the mean of [six runs](../bench/sweeps/2026-12-23_item207-straight-loss/README.md) on the 29 boards. (2) On each board, route at least as many connections as the worst of those runs. Apply this rule to the large boards also. (3) Add no DRC violations. (4) Expand no more cells than `main`. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -2945,7 +2945,7 @@ item's work can be done on a cloud machine.
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | done 2026-12-22 |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | done 2026-12-22 |
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
-| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | done 2026-12-23 |
+| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | done 2026-12-23 |
@@ -3367,6 +3367,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 207 -->
+    - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
@@ -3929,6 +3930,7 @@ flowchart LR
     %% 206
     i206["206 Count waves, searches and phase times on StudyPC for GPU work"]
     %% 207
+    i207["207 Search contract: one path for each search, independent of the order of expansion"]
     %% 208
     i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
     %% 209
@@ -4443,6 +4445,7 @@ flowchart LR
   %% 202 follows 206
   i206 --> i202
   %% 202 follows 207
+  i207 --> i202
   %% 202 follows 208
   i208 --> i202
   %% 202 follows 209
@@ -4450,6 +4453,7 @@ flowchart LR
   %% 208 follows 206
   i206 --> i208
   %% 211 follows 207
+  i207 --> i211
   %% 212 follows 206
   i206 --> i212
   %% 212 follows 210
@@ -15201,15 +15205,18 @@ It names the three phases with the largest share on each board. It states the ca
 
 ### 207. Search contract: one path for each search, independent of the order of expansion
 
-**Status:** done 2026-12-23
+**Status:** open
+
+**Decision, 26 December 2026.** Lee reopened this item and part 2 of item 211 (decision 50).
+Item 372 cut expansions by 41.4% at 4 threads. Work can continue although the total still exceeds `main` by 2% at 4 threads.
+Items 214 and 215 stay closed. Keep the default search and the baselines until Lee accepts a change.
 
 **Result.** Closed at its stop rule on 23 December 2026 with a [record of the loss](../bench/sweeps/2026-12-23_item207-search-contract/README.md) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
 KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections, against 6,745 on `main`.
 No board has a new DRC violation. Each rule gave the same session at `1t == 4t == 16t` on all 29 boards.
 The default search does not change. `--search-contract index|straight` stays as an option for tests.
-Items 214 and 215 and part 2 of item 211 are closed too. Part 1 of item 211 can start.
+Items 214 and 215 and part 2 of item 211 also closed on that date.
 Speed was not measured. New baselines are not necessary.
-Open the item again only if a changed contract meets the four conditions of decision 50 (23 December 2026). Before, the bar was 6,745 connections on the 29 boards.
 
 **Later result, 23 December 2026.** [PR #442](https://github.com/lfarrand/hyperroute/pull/442) charges a path by its length ([record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)).
 `straight` then routes 6,788 connections with no new DRC violation, but it expands 2.1 times the cells of `main`.
@@ -15358,9 +15365,8 @@ Read the flags of the Apple M5 Max and of the RX 9070 XT on actual hardware.
 
 **Status:** open
 
-**Part 2 is closed.** It closed at its stop rule on 23 December 2026, because item 207 is closed ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
-Part 1 stays open and can start now. It does not need the contract.
-Open part 2 again only if a changed contract meets the four conditions of decision 50 (23 December 2026). Before, the bar was 6,745 connections on the 29 boards.
+**Decision, 26 December 2026.** Lee reopened part 2 with item 207 (decision 50). Part 2 needs the search contract.
+Part 1 can start independently.
 
 **Why.** The `explain` phase took 277.8 s of 631.0 s on the controller board of item 5.
 It made 1,099 searches in sequence. The board does not change in this phase, and the output goes to the report.
@@ -19355,7 +19361,9 @@ On `8df7a18c` across the 29 benchmark boards, `--search-contract straight` expan
 Replacing float backward distances with exact 32-bit integer units (`FineBackwardHeuristic::build_units`, `box_octile_units`, `unsettled_bound_units`) and removing `kMaxBoundCells` cuts `straight` work at 4 threads from 10,328.5M to 6,050.7M cells (-41.4%, from 2.066x to 1.210x `main` forward cells, and 1.020x `main` total). At 1 thread it is 5,092.9M (1.019x forward, 0.858x total); at 16 threads it is 8,742.9M (1.748x forward) because each worker keeps its own backward heuristic cache.
 On `lpddr4-test-board` (8 passes, 4 threads), work drops from 235.1M to 199.6M (0.728x `main` 274.4M, 1,326 vs 1,327 routed). On `polarfire-som`, work drops from 3,438.2M to 2,281.6M (1.158x `main` forward 1,970.1M, 0.928x `main` total 2,459.2M, 1,575 vs 1,567 routed).
 All 29 benchmark boards and both large boards produce byte-identical `.ses` files to `straight` on `8df7a18c`, with 0 new KiCad 10.0.9 DRC violations and 0 verifier violations, and all 29 boards match at 1, 4 and 16 threads and with the reversed heap. With `--search-contract off`, all 29 boards match `8df7a18c` in `.ses` bytes and expansion counts.
-Condition 4 of decision 50 is still not met at 4 or 16 threads on the 29 boards. The default search does not change, and item 207 stays closed until Lee decides.
+The runs with 4 and 16 threads on the 29 boards did not meet condition 4 of decision 50.
+The two large boards together used 0.902x the total expansions of `main` at 4 threads.
+On 26 December 2026, Lee reopened item 207 and part 2 of item 211 on this evidence. The default search does not change.
 
 **Why.** With the charge of [PR #442](https://github.com/lfarrand/hyperroute/pull/442), `--search-contract straight` meets the first three conditions of decision 50 on the 29 boards. It expands 2.1 times the cells of `main`, so it does not meet the fourth.
 The lower bound of the contract stops at 4,096 cells (`kMaxBoundCells` in `src/search_contract.hpp`), because the backward distances are floats. One shared cell can cost 1,000 cells in the second chance.
@@ -19839,6 +19847,9 @@ Item 235 has the clearance of a footprint, item 237 has the separate pour parts,
 ### 385. Correct four faults between the router and the KiCad check
 
 **Status:** done 2026-12-25
+
+**Decision, 26 December 2026.** Lee approved `--clamp-net-class-min` as an option.
+It applies the board minimums to new copper and records each change. The default remains a warning.
 
 **Result (25 December 2026).** All four faults are corrected and recorded in [bench/sweeps/2026-12-25_item385-router-kicad-faults/README.md](../bench/sweeps/2026-12-25_item385-router-kicad-faults/README.md).
 - Live checks on 31 small boards in KiCad 10.0.9 showed that any pair with a round shape (track, via, or circular pad) connects only with positive overlap past the edge, while two polygon pads connect at zero gap. `kr::shapes_connect()` now enforces this rule across every connection check in the router, `GridRouter::add_existing_terms()` excludes boundary cells of existing copper, and `GridRouter::reconcile_copper_connectivity()` reports any open copper pair as open.

@@ -1227,6 +1227,7 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"bus_corridors\": " << (opt.bus_corridors ? "true" : "false");
     os << ", \"bus_lane_orders\": " << (opt.bus_lane_orders ? "true" : "false");
     os << ", \"c10_pad_recovery\": " << (opt.c10_pad_recovery ? "true" : "false");
+    os << ", \"clamp_net_class_min\": " << (ctx.clamp_net_class_min ? "true" : "false");
     os << ", \"cleanup\": " << (opt.cleanup ? "true" : "false");
     os << ", \"clearance_margin_um\": " << json_double(opt.clearance_margin_um);
     os << ", \"conflict_repair\": " << (opt.conflict_repair ? "true" : "false");

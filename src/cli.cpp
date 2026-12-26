@@ -169,6 +169,7 @@ Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
   --edge-clearance-um N  copper to board-edge clearance (default 500)
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
+  --clamp-net-class-min  raise low net class values to the board minimums (default off)
   --hole-clearance-um N  via drill to other-net copper (default 250)
   --hole-to-hole-um N    via drill to drill (default 250)
   --hole-to-hole-other-net-um N
@@ -3412,6 +3413,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool temp_rise_set = false;
     bool edge_clearance_set = false;
     bool min_clearance_set = false;
+    bool clamp_net_class_min = false;
     bool hole_clearance_set = false;
     bool hole_to_hole_set = false;
     bool clearance_margin_set = false;
@@ -3951,6 +3953,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.edge_clearance_um = v;
             edge_clearance_set = true;
+            continue;
+        }
+        if (a == "--clamp-net-class-min") {
+            clamp_net_class_min = true;
             continue;
         }
         if (a == "--min-clearance-um") {
@@ -8447,6 +8453,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             << " pads\n";
     }
 
+    std::vector<std::string> dsn_rule_notes;
+    KiCadDesignRules native_design_rules;
+    if (clamp_net_class_min) {
+        const auto& rules_path = pcb_in_doc ? pcb_in : input;
+        try {
+            native_design_rules = load_kicad_design_rules(rules_path);
+            dsn_rule_notes = clamp_net_class_minimums(board, native_design_rules);
+        } catch (const std::exception& e) {
+            err << "error: --clamp-net-class-min: " << e.what() << "\n";
+            return fail("preflight.rules", rules_path, e.what());
+        }
+    }
+
     LiveViewServer live_server;
     struct LiveFlushGuard {
         LiveViewServer* s = nullptr;
@@ -8467,9 +8486,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     std::unique_ptr<DruRuleEngine> compiled_dru;
-    std::vector<std::string> dsn_rule_notes;
     if (pcb_in_doc) {
-        warn_net_class_below_minimums(board, pcb_in, opt, /*project_optional=*/false, err);
+        if (!clamp_net_class_min)
+            warn_net_class_below_minimums(board, pcb_in, opt, /*project_optional=*/false, err);
         RuleJob rule_job;
         rule_job.stages = {RuleStage::Routing};
         if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
@@ -8480,9 +8499,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }))
             rule_job.features.push_back(RuleFeature::DiffPairStage);
         if (const auto code = stop_for_custom_rules(*pcb_in_doc, rule_job)) return *code;
-        KiCadDesignRules native_design_rules;
         try {
-            native_design_rules = load_kicad_design_rules(pcb_in);
+            if (!clamp_net_class_min) native_design_rules = load_kicad_design_rules(pcb_in);
         } catch (const std::exception& e) {
             err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
             return fail("preflight.rules", pcb_in, e.what());
@@ -8543,7 +8561,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     } else {
         // DSN path without --pcb-in: check companion .kicad_pro minimums and report any
         // companion .kicad_dru custom rules that did not reach the router (plan item 385).
-        warn_net_class_below_minimums(board, input, opt, /*project_optional=*/true, err);
+        if (!clamp_net_class_min)
+            warn_net_class_below_minimums(board, input, opt, /*project_optional=*/true, err);
         const std::string dsn_dru = load_companion_dru_text(input);
         if (!dsn_dru.empty()) {
             const DsnCustomRuleReport dsn_rep = analyze_dsn_custom_rules(dsn_dru, board, opt, floors);
@@ -8675,7 +8694,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             if (native_plan) {
                 print_outline_warnings(*pcb_in_doc, err);
-                auto rules = load_kicad_design_rules(pcb_in);
+                auto rules = std::move(native_design_rules);
                 UnifiedAuditOptions audit;
                 apply_cli_rule_floors_to_audit(true, rules, audit);
                 native_inputs.emplace(
@@ -8722,6 +8741,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 opt_ctx.pour_layer_cost = pour_layer_cost;
                 opt_ctx.normalize_existing = normalize;
                 opt_ctx.stop_on_ignored_rule = stop_on_ignored_rule;
+                opt_ctx.clamp_net_class_min = clamp_net_class_min;
                 opt_ctx.add_teardrops = add_teardrops;
                 opt_ctx.repair_hygiene = repair_hygiene;
                 if (fab_profile) opt_ctx.fab_profile = fab_profile->id;

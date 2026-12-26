@@ -47,6 +47,7 @@ struct NativeCheckpointOptionContext {
     bool pour_layer_cost = false;
     bool normalize_existing = false;
     bool stop_on_ignored_rule = false;
+    bool clamp_net_class_min = false;
     bool add_teardrops = false;
     bool repair_hygiene = false;
     std::string fab_profile;

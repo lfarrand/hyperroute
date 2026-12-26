@@ -2937,8 +2937,18 @@ KiCad 10.0.9 also accepts each property of a board item in a condition, for exam
 HyperRoute stops on a comparison with KiCad’s check layer `L`. For a track on the front, use `(layer F.Cu)`.
 Use `A.Reference` for the footprint reference. KiCad 10 rejects `A.Footprint`.
 
-The pair router obeys the smallest hole of the project (`min_through_hole_diameter`). The main router uses the via of the DSN and does not change its drill.
-If that drill is smaller than the minimum, the job gives a warning with the net class, the drill and the minimum. Correct the net class in KiCad.
+The pair router uses the minimum hole size of the project (`min_through_hole_diameter`).
+By default, the main router gives a warning if a net class value is below a board minimum.
+The warning gives the class, the two values and the value that the router uses.
+
+Use `--clamp-net-class-min` to apply the positive board minimums to new copper.
+The router reads the `.kicad_pro` file next to the board for `--pcb-in`. Otherwise, it uses the project next to the DSN.
+It increases low values for clearance, track width, via diameter and via drill.
+If a larger drill needs more copper for the ring, the router also increases the via diameter.
+The log and the `notes` list in `--report` give the old and new values in millimeters.
+The option does not change the project file or the size of copper already on the board.
+
+Use the same option when you resume a plan with `--resume`.
 
 A pad without a net is an obstacle on each layer where KiCad gives it copper. A plated hole has copper on each layer.
 Two rare types are not obstacles on the inner layers: an unplated hole with a copper ring that has `*In.Cu` or no layer list, and an SMD pad of the type `custom` with `*In.Cu` (item 374).

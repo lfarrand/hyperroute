@@ -759,6 +759,7 @@ TEST_CASE("native_checkpoint: resume refuses any changed input file, changed opt
     }
 
     // 7. Changed routing / rule options (each names the changed option key).
+    expect_refused({"--clamp-net-class-min"}, "Option 'clamp_net_class_min' changed");
     expect_refused({"--clearance-margin-um", "25"}, "Option 'clearance_margin_um' changed");
     expect_refused({"--edge-clearance-um", "600"}, "Option 'edge_clearance_um' changed");
     expect_refused({"--skip-net", "SIG"}, "Option 'skip_nets' changed");
