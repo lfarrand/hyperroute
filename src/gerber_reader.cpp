@@ -2093,7 +2093,7 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
 // ---------------------------------------------------------------------------
 
 GerberLayerData parse_gerber_layer(std::string_view text, std::string source_name, InputBudget& budget,
-                                   bool keep_profile) {
+                                   bool keep_profile, bool inspection) {
     budget.member(text.size(), text.size());
     GerberLayerData out;
     out.path = std::move(source_name);
@@ -2168,6 +2168,10 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
 
     auto emit_op = [&](GerberShapeOp op) {
         budget.expand(1, 1);
+        if (inspection) {
+            budget.expand(op.shape.pts.size(), 1);
+            for (const auto& hole : op.shape.holes) budget.expand(hole.pts.size() + 1, 1);
+        }
         const Box bb = op.shape.bbox();
         if (!bb.empty()) {
             check_coord_um(bb.x0);
@@ -2494,7 +2498,10 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
                     }
                 } else if (auto it_m = macros.find(tname); it_m != macros.end()) {
                     ap.kind = Aperture::Kind::Macro;
+                    if (inspection) budget.expand(it_m->second.blocks.size(), 64);
                     ap.macro_shapes = instantiate_macro(it_m->second, params, unit_um, budget);
+                    if (inspection && ap.macro_shapes.empty())
+                        throw std::invalid_argument("Unsupported aperture macro " + tname);
                 } else {
                     throw std::invalid_argument("input.geometry: unknown aperture type '" + tname + "'");
                 }

@@ -3149,7 +3149,7 @@ item's work can be done on a cloud machine.
 | 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | open |
 | 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | in progress |
 | 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/interface_diff.py, tools/review_record.py, tools/review_record.schema.json, tests | 198, 199, 277 | done 2026-12-26 |
-| 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | open |
+| 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | done 2026-12-26 |
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_anchors.py, tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | done 2026-12-26 |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
 | 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | done 2026-12-25 |
@@ -3709,7 +3709,6 @@ than a wave has items, take them in the order the wave lists them.
     - **409** Read-only local MCP server, bounded design queries and claim verification (in progress; follows 277).
     <!-- 410 -->
     <!-- 411 -->
-    - **411** Local browser Gerber and Excellon visual inspector with audit overlay.
     <!-- 412 -->
     <!-- 413 -->
     <!-- 414 -->
@@ -4224,7 +4223,6 @@ flowchart LR
     i409["409 Read-only local MCP server, bounded design queries and claim verification (in progress)"]
     %% 410
     %% 411
-    i411["411 Local browser Gerber and Excellon visual inspector with audit overlay"]
     %% 412
     %% 413
     %% 414
@@ -4776,7 +4774,6 @@ flowchart LR
   %% 437 follows 277
   %% 437 follows 382
   %% 437 follows 411
-  i411 --> i437
   %% 437 follows 412
   %% 437 follows 421
   i421 --> i437
@@ -21814,7 +21811,11 @@ BoardRepo's hardware-handoff guide and `compare_hardware_interfaces` workflow sh
 
 ### 411. Local browser Gerber and Excellon visual inspector with audit overlay
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** Use `--inspect-gerber PATH --inspect-gerber-html FILE.html` for a local page.
+Add `--gerber-audit FILE.json` for the audit markers. The page lists the layers and rejected inputs.
+The reader limits archive sizes, file counts, commands and geometry. It uses no server.
 
 **Why.** HyperRoute parses Gerber and Excellon drill files in C++ (`src/gerber_reader.cpp`, item 167) and audits their connectivity, slivers, hole classes, and plated slots in batch JSON (`tools/fab_output_check.py`, items 147, 190, 392, 399), but it has no local visual inspector for the plotted fabrication files.
 BoardRepo's standalone Gerber viewer (`/tools/gerber-viewer/help`) demonstrates a practical browser-local pattern: strict local execution with zero upload, explicit reporting of every rejected or unsupported layer so a partial draw never looks complete, Top versus mirrored Bottom views, and hard resource limits on archives.

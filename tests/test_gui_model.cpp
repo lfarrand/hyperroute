@@ -156,6 +156,18 @@ TEST_CASE("GUI state mutations, presets, filtering, and fuzzy search", "[gui_mod
     CHECK(!st.apply_preset("unknown_preset_name"));
 }
 
+TEST_CASE("The Gerber overlay needs a plot and a local page", "[gui_model][gerber]") {
+    kr::GuiOptionState st;
+    st.set_string("gerber_audit", "audit.json");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+    st.set_string("inspect_gerber_html", "plot.html");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+    st.set_string("inspect_gerber", "fab.zip");
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+    st.set_string("report", "out.json");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+}
+
 TEST_CASE("GUI validation catches bounds, format, required inputs, and conflicts", "[gui_model]") {
     // Default empty state warns about missing input/output but has no hard errors.
     kr::GuiOptionState st;
