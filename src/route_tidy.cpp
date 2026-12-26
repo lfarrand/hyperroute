@@ -357,37 +357,60 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
     struct Item {
         LayerSpan span;
         Shape shape;
-        int pad;
+        KiCadArc arc;
+        Box bbox{};
+        int pad = -1;
+        bool is_arc = false;
     };
     auto make_layer_span = [](int lyr) -> LayerSpan {
         return lyr < 0 ? LayerSpan{-1, -1} : LayerSpan{lyr, lyr};
     };
     std::vector<Item> items;
+    auto push_shape = [&](LayerSpan sp, Shape sh, int pad) {
+        Item it;
+        it.span = sp;
+        it.bbox = sh.bbox();
+        it.shape = std::move(sh);
+        it.pad = pad;
+        items.push_back(std::move(it));
+    };
     const Net& net = board.nets[static_cast<std::size_t>(net_idx)];
     const NetRoute& nr = result.nets[static_cast<std::size_t>(net_idx)];
 
     for (std::size_t pi = 0; pi < net.pads.size(); ++pi) {
         for (const auto& cs : board.pads[static_cast<std::size_t>(net.pads[pi])].copper) {
-            items.push_back({make_layer_span(cs.layer), cs.shape, static_cast<int>(pi)});
+            push_shape(make_layer_span(cs.layer), cs.shape, static_cast<int>(pi));
         }
     }
     for (const auto& w : nr.wires) {
         for (std::size_t idx = 0; idx + 1 < w.pts.size(); ++idx) {
-            items.push_back({make_layer_span(w.layer), Shape::capsule(w.pts[idx], w.pts[idx + 1], w.width * 0.5), -1});
+            push_shape(make_layer_span(w.layer), Shape::capsule(w.pts[idx], w.pts[idx + 1], w.width * 0.5), -1);
         }
+    }
+    for (const auto& a : nr.arcs) {
+        Item it;
+        it.span = make_layer_span(a.layer);
+        it.is_arc = true;
+        it.arc.start_um = a.start;
+        it.arc.mid_um = a.mid;
+        it.arc.end_um = a.end;
+        it.arc.width_um = a.width;
+        for (const auto& c : it.arc.chords(true)) {
+            it.bbox.add(Shape::capsule(c.start_um, c.end_um, c.width_um * 0.5).bbox());
+        }
+        items.push_back(std::move(it));
     }
     for (const auto& v : nr.vias) {
         if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
-        items.push_back({effective_via_span(board, vp), Shape::circle(v.pos, vp.diameter * 0.5), -1});
+        push_shape(effective_via_span(board, vp), Shape::circle(v.pos, vp.diameter * 0.5), -1);
     }
     if (!board.fixed_wires.empty() || !board.fixed_vias.empty() || !result.fixed_wire_kept_parts.empty()) {
         auto add_fixed_wire = [&](const FixedWire& fw) {
             if (fw.net != net_idx || fw.pts.empty()) return;
             for (std::size_t idx = 0; idx == 0 || idx + 1 < fw.pts.size(); ++idx) {
                 const Vec2 pt_end = fw.pts.size() > 1 ? fw.pts[idx + 1] : fw.pts[idx];
-                items.push_back(
-                    {make_layer_span(fw.layer), Shape::capsule(fw.pts[idx], pt_end, fw.width * 0.5), -1});
+                push_shape(make_layer_span(fw.layer), Shape::capsule(fw.pts[idx], pt_end, fw.width * 0.5), -1);
             }
         };
         for (std::size_t fi = 0; fi < board.fixed_wires.size(); ++fi) {
@@ -404,7 +427,7 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
             const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
             const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
             const LayerSpan vspan = has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
-            items.push_back({vspan, Shape::circle(fv.pos, vp.diameter * 0.5), -1});
+            push_shape(vspan, Shape::circle(fv.pos, vp.diameter * 0.5), -1);
         }
     }
 
@@ -412,7 +435,7 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
     const std::size_t first_plane = items.size();
     for (const auto& pl : board.planes) {
         if (pl.net != net_idx || pl.outline.size() < 3) continue;
-        items.push_back({make_layer_span(pl.layer), make_plane_poly(pl), -1});
+        push_shape(make_layer_span(pl.layer), make_plane_poly(pl), -1);
     }
     sig.plane_touched.resize(items.size() - first_plane);
 
@@ -440,12 +463,25 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
         }
     }
     for (std::size_t i = 0; i < items.size(); ++i) {
-        const Box bi = items[i].shape.bbox().inflated(1e-5);
+        const Box bi = items[i].bbox.inflated(1e-5);
         for (std::size_t j = i + 1; j < items.size(); ++j) {
             if (!spans_overlap(items[i].span, items[j].span)) continue;
-            const Box bj = items[j].shape.bbox();
+            const Box bj = items[j].bbox;
             if (bi.x1 < bj.x0 || bi.x0 > bj.x1 || bi.y1 < bj.y0 || bi.y0 > bj.y1) continue;
-            if (shapes_connect(items[i].shape, items[j].shape)) {
+            bool connected = false;
+            if (items[i].is_arc && items[j].is_arc) {
+                connected = std::max(0.0, items[i].arc.arc_distance_um(items[j].arc) -
+                                              0.5 * (items[i].arc.width_um + items[j].arc.width_um)) <= 1e-6;
+            } else if (items[i].is_arc) {
+                connected = std::max(0.0, items[i].arc.distance_to_shape_um(items[j].shape) -
+                                              items[i].arc.width_um * 0.5) <= 1e-6;
+            } else if (items[j].is_arc) {
+                connected = std::max(0.0, items[j].arc.distance_to_shape_um(items[i].shape) -
+                                              items[j].arc.width_um * 0.5) <= 1e-6;
+            } else {
+                connected = shapes_connect(items[i].shape, items[j].shape);
+            }
+            if (connected) {
                 unite(static_cast<int>(i), static_cast<int>(j));
                 if (i < first_plane && j >= first_plane) sig.plane_touched[j - first_plane] = true;
             }

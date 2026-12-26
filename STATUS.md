@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 305.
+- Done: 306.
 
-- Not done: 109.
+- Not done: 108.
 
 - In progress: 32.
 
-- Open: 77.
+- Open: 76.
 
 - Blocked: 0.
 
@@ -1727,14 +1727,13 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 317 -->
     - **317** Add Linux aarch64 to the golden-session matrix (in progress).
 
-22. **Wave 22.** Phase AF, free-angle studies.
+22. **Wave 22.** Phase AF, free-angle studies. No open items.
     <!-- 238 -->
     <!-- 239 -->
     <!-- 240 -->
     <!-- 241 -->
     <!-- 242 -->
     <!-- 243 -->
-    - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->
     <!-- 245 -->
 

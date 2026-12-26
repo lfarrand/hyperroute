@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 
 #include "kr/dru_rules.hpp"
 #include "kr/dsn_reader.hpp"
@@ -3452,35 +3453,100 @@ KiCadClearanceCheckResult check_kicad_edit_clearance_preservation(const KiCadPcb
         return pair_gap(x, y, use_out) >= min_clearance_um - 1e-9;
     };
 
+    auto hash_cell = [](std::int64_t cx, std::int64_t cy) -> uint64_t {
+        uint64_t h = 0xcbf29ce484222325ULL;
+        h ^= static_cast<uint64_t>(cx) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+        h ^= static_cast<uint64_t>(cy) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+        return h;
+    };
+
+    constexpr double kCellUm = 2000.0;
+    constexpr std::int64_t kMaxCells = 64;
+    std::unordered_map<uint64_t, std::vector<std::size_t>> grid;
+    std::vector<std::size_t> large_items;
     for (std::size_t i = 0; i < items.size(); ++i) {
-        for (std::size_t j = i + 1; j < items.size(); ++j) {
-            const Item& x = items[i];
-            const Item& y = items[j];
-            if (x.unchanged && y.unchanged) continue;
-            if (x.layer != y.layer) continue;
-            if (!x.net.empty() && x.net == y.net) continue;
-            if (x.net.empty() && y.net.empty()) continue;
-            const Box xb = x.bbox.inflated(min_clearance_um + 1.0);
-            if (xb.x1 < y.bbox.x0 || y.bbox.x1 < xb.x0 || xb.y1 < y.bbox.y0 || y.bbox.y1 < xb.y0) continue;
+        const Box& bb = items[i].bbox;
+        const double fx0 = std::floor(bb.x0 / kCellUm), fx1 = std::floor(bb.x1 / kCellUm);
+        const double fy0 = std::floor(bb.y0 / kCellUm), fy1 = std::floor(bb.y1 / kCellUm);
+        const double span_cells = (fx1 - fx0 + 1.0) * (fy1 - fy0 + 1.0);
+        if (!std::isfinite(span_cells) || span_cells > static_cast<double>(kMaxCells) ||
+            fx0 < -2e9 || fx1 > 2e9 || fy0 < -2e9 || fy1 > 2e9) {
+            large_items.push_back(i);
+            continue;
+        }
+        for (auto cx = static_cast<std::int64_t>(fx0); cx <= static_cast<std::int64_t>(fx1); ++cx)
+            for (auto cy = static_cast<std::int64_t>(fy0); cy <= static_cast<std::int64_t>(fy1); ++cy)
+                grid[hash_cell(cx, cy)].push_back(i);
+    }
 
-            if (!pair_clear(x, y, false)) continue;
-            if (pair_clear(x, y, true)) continue;
+    auto test_pair = [&](std::size_t i, std::size_t j) {
+        const Item& x = items[i];
+        const Item& y = items[j];
+        if (x.unchanged && y.unchanged) return;
+        if (x.layer != y.layer) return;
+        if (!x.net.empty() && x.net == y.net) return;
+        if (x.net.empty() && y.net.empty()) return;
+        const Box xb = x.bbox.inflated(min_clearance_um + 1.0);
+        if (xb.x1 < y.bbox.x0 || y.bbox.x1 < xb.x0 || xb.y1 < y.bbox.y0 || y.bbox.y1 < xb.y0) return;
 
-            const double src_gap = pair_gap(x, y, false);
-            const double out_gap = pair_gap(x, y, true);
-            const double shortfall = min_clearance_um - out_gap;
-            const double prev_shortfall = res.ok ? -1.0 : (res.required_clearance_um - res.worst_output_gap_um);
-            if (res.ok || shortfall > prev_shortfall) {
-                res.ok = false;
-                res.worst_source_gap_um = src_gap;
-                res.worst_output_gap_um = out_gap;
-                res.required_clearance_um = min_clearance_um;
-                std::ostringstream ss;
-                ss << std::fixed << std::setprecision(6) << "KiCad PCB 1 nm rounding breaks clearance between '"
-                   << (x.net.empty() ? std::string("<pad>") : x.net) << "' and '"
-                   << (y.net.empty() ? std::string("<pad>") : y.net) << "' on " << x.layer << " (source " << src_gap
-                   << " um >= " << min_clearance_um << " um, output " << out_gap << " um)";
-                res.reason = ss.str();
+        if (!pair_clear(x, y, false)) return;
+        if (pair_clear(x, y, true)) return;
+
+        const double src_gap = pair_gap(x, y, false);
+        const double out_gap = pair_gap(x, y, true);
+        const double shortfall = min_clearance_um - out_gap;
+        const double prev_shortfall = res.ok ? -1.0 : (res.required_clearance_um - res.worst_output_gap_um);
+        if (res.ok || shortfall > prev_shortfall) {
+            res.ok = false;
+            res.worst_source_gap_um = src_gap;
+            res.worst_output_gap_um = out_gap;
+            res.required_clearance_um = min_clearance_um;
+            std::ostringstream ss;
+            ss << std::fixed << std::setprecision(6) << "KiCad PCB 1 nm rounding breaks clearance between '"
+               << (x.net.empty() ? std::string("<pad>") : x.net) << "' and '"
+               << (y.net.empty() ? std::string("<pad>") : y.net) << "' on " << x.layer << " (source " << src_gap
+               << " um >= " << min_clearance_um << " um, output " << out_gap << " um)";
+            res.reason = ss.str();
+        }
+    };
+
+    std::vector<std::uint32_t> visited(items.size(), 0);
+    std::uint32_t stamp = 0;
+    const double query_pad = min_clearance_um + 2.0;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].unchanged) continue;
+        if (++stamp == 0) {
+            std::fill(visited.begin(), visited.end(), 0u);
+            stamp = 1;
+        }
+        visited[i] = stamp;
+        const Box q = items[i].bbox.inflated(query_pad);
+        const double fx0 = std::floor(q.x0 / kCellUm), fx1 = std::floor(q.x1 / kCellUm);
+        const double fy0 = std::floor(q.y0 / kCellUm), fy1 = std::floor(q.y1 / kCellUm);
+        const double span_cells = (fx1 - fx0 + 1.0) * (fy1 - fy0 + 1.0);
+        if (!std::isfinite(span_cells) || span_cells > 1024.0 || fx0 < -2e9 || fx1 > 2e9 || fy0 < -2e9 || fy1 > 2e9) {
+            for (std::size_t j = 0; j < items.size(); ++j) {
+                if (j == i || (!items[j].unchanged && j < i)) continue;
+                test_pair(i, j);
+            }
+            continue;
+        }
+        for (std::size_t j : large_items) {
+            if (visited[j] == stamp) continue;
+            visited[j] = stamp;
+            if (!items[j].unchanged && j < i) continue;
+            test_pair(i, j);
+        }
+        for (auto cx = static_cast<std::int64_t>(fx0); cx <= static_cast<std::int64_t>(fx1); ++cx) {
+            for (auto cy = static_cast<std::int64_t>(fy0); cy <= static_cast<std::int64_t>(fy1); ++cy) {
+                auto it = grid.find(hash_cell(cx, cy));
+                if (it == grid.end()) continue;
+                for (std::size_t j : it->second) {
+                    if (visited[j] == stamp) continue;
+                    visited[j] = stamp;
+                    if (!items[j].unchanged && j < i) continue;
+                    test_pair(i, j);
+                }
             }
         }
     }

@@ -462,6 +462,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 244: free-angle segments (10 angles) and 3 arcs across SES, KiCad PCB, and Gerber.
   add_test(NAME python_free_angle_formats COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_free_angle_formats.py)
   set_tests_properties(python_free_angle_formats PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  # Plan item 243: checked tangent arc fillets round trip through KiCad 10.0.9 (native arcs and SES chords).
+  add_test(NAME python_arc_fillets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_arc_fillets.py)
+  set_tests_properties(python_arc_fillets PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Offline unit tests for the tscircuit autorouter bridge.
   add_test(NAME python_tscircuit_bridge COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tscircuit_bridge.py)
   # Plan item 286: offline workflow, trace parser and dependency list checks (no KiCad required).

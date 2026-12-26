@@ -2109,6 +2109,7 @@ A tool that needs straight lines divides the arcs and the curves. This table giv
 | Tool | Largest error | Direction |
 |---|---|---|
 | Length tuner, pair router, pair tuner, teardrops | 0.5 µm | The tool adds the error to the edge clearance, so copper cannot use it. |
+| `--arc-fillets` (Specctra `.ses` chords) | 0.5 µm | The router checks both the exact arc and its quantized session chords before it accepts a corner. Native `--pcb-out` writes exact `(arc ...)` tracks. |
 | Placer | 1 µm | A chord is on the inner side of its arc. A part can be at most 1 µm too near to a round cutout or notch. |
 | DSN export without `pcbnew` | 5 µm, as in KiCad | A chord is on the inner side of its arc. The router adds a margin of 10 µm (`--clearance-margin-um`). |
 | Finding locations in the HTML report | 0.5 µm | This is only a picture. |
@@ -2151,6 +2152,34 @@ HyperRoute leaves these nets and junctions unchanged:
 The JSON report writes a `taut_corridor` object with `nets_considered`, `nets_skipped_protected`, `nets_shortened`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `wires_shortened`, `length_before_um`, `length_after_um`, `length_delta_um`, `length_reduction_pct`, `segments_before`, `segments_after`, `bends_before`, `bends_after`, `vias_before` and `vias_after`.
 
 Because `--taut-corridor` emits free-angle straight segments, check round-trip behavior in your target editor and run KiCad DRC after import. On the 15 complete benchmark boards with KiCad 10.0.9, `--taut-corridor` reduced total track length by 3.44% (`20,526.900 mm` to `19,821.709 mm`), segments by 22.27% (`5,842` to `4,541`) and bends by 41.19% (`3,360` to `1,976`), with identical connections (`1,701 / 1,701`) and zero new DRC violations.
+
+## Replace corners with arc fillets
+
+Pass `--arc-fillets` to replace eligible corners on routed tracks with tangent circular arcs after verification. The option is off by default.
+
+| Option | Default | Use |
+|---|---|---|
+| `--arc-fillets` | off | Replace eligible corners with checked tangent arcs. Write native `(arc ...)` tracks to `--pcb-out` and chords (error at most 0.5 µm) to `--output` `.ses`. |
+
+```bash
+hyperroute --input board.dsn --pcb-in board.kicad_pcb --output board.ses --pcb-out routed.kicad_pcb --arc-fillets --report route.json
+```
+
+For each eligible corner, HyperRoute tests a tangent circular arc at `1 nm` precision and checks:
+
+- Exact arc clearance to foreign tracks, arcs, pads, vias, holes, keepouts, rule areas and the board edge, with the full safety margin.
+- Every quantized Specctra `.ses` chord against the same rules, using the `0.5 µm` error bound (`arc_chord_count` / `arc_chord_error`) and the `.ses` clearance gate (`check_ses_clearance_preservation`).
+- Physical connectivity of the net on both the exact arcs and the quantized session chords.
+- Whole-board exact verification (`verify_routes`). If any check fails, HyperRoute restores the net's previous copper byte for byte.
+
+HyperRoute leaves matched lengths, differential pairs and nets with a protected intent unchanged (`--protect-nets`, Kelvin, sense-tap, quiet-zone, soft keep-away, bus-guided, locked copper and teardrop junctions).
+
+The JSON report writes an `arc_fillets` object with `nets_considered`, `nets_skipped_protected`, `nets_filleted`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `nets_rejected_ses`, `corners_considered`, `corners_filleted`, `corners_rejected`, `arcs_created`, `ses_chords_total`, `max_chord_error_um`, `length_before_um`, `length_after_um`, `length_delta_um`, `vias_before` and `vias_after`.
+
+### Editor limits on arc tracks
+
+- **KiCad push-and-shove router:** KiCad 10 stores native `(arc ...)` tracks and checks them with DRC, but its interactive push-and-shove router cannot shove or move an arc track as a normal straight segment. Keep `--arc-fillets` off if you plan to push or drag tracks interactively after routing, or turn it on only as a final pass.
+- **Specctra `.ses` output:** The Specctra session format has no native arc track primitive. When you write `--output board.ses`, HyperRoute converts each arc to straight chords with at most `0.5 µm` sagitta error so KiCad can import the session cleanly. Use `--pcb-in` with `--pcb-out` when you want native KiCad `(arc ...)` tracks.
 
 ## Kelvin sense-tap and quiet-zone contracts
 

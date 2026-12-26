@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <sstream>
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/route_tidy.hpp"
 #include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
@@ -827,4 +830,503 @@ TEST_CASE("taut-corridor: route_board deterministic across thread counts and off
             }
         }
     }
+}
+
+TEST_CASE("arc-fillets: replaces 90-degree and 45-degree corners with checked tangent arcs", "[smooth][arc_fillets]") {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 16000;
+    s.comps = {{"TP1", "A", 2000, 2000}, {"TP1", "B", 16000, 12000}};
+    s.nets.push_back({"SIG", {"A-1", "B-1"}});
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    const int n = net_index(b, "SIG");
+    // 90-degree corner at (8000, 2000) and 45-degree turn at (8000, 8000) -> (12000, 12000) -> (16000, 12000).
+    r.nets[static_cast<std::size_t>(n)].wires.push_back(
+        wire({{2000, 2000}, {8000, 2000}, {8000, 8000}, {12000, 12000}, {16000, 12000}}));
+    const double len_before = length(r.nets[static_cast<std::size_t>(n)].wires[0]);
+    REQUIRE(verify_routes(b, r, opts()).empty());
+
+    const ArcFilletStats st = apply_arc_fillets(b, r, opts());
+    CHECK(st.nets_considered == 1);
+    CHECK(st.nets_filleted == 1);
+    CHECK(st.arcs_created == 3);
+    CHECK(st.corners_filleted == 3);
+    CHECK(st.ses_chords_total >= 6);
+    CHECK(st.max_chord_error_um > 0.0);
+    CHECK(st.max_chord_error_um <= kArcChordErrorUm + 1e-9);
+    CHECK(st.length_after_um < len_before - 100.0);
+    CHECK(r.nets[static_cast<std::size_t>(n)].arcs.size() == 3);
+    CHECK(verify_routes(b, r, opts()).empty());
+    CHECK(krtest::copper_connected(b, r, n));
+
+    // Copper audit must count arc lengths and must not flag arc tangent joints as dangling stubs.
+    const CopperAudit audit = detail::audit_copper(b, r, opts());
+    CHECK(audit.stubs == 0);
+    CHECK(audit.track_mm == Catch::Approx(st.length_after_um / 1000.0).margin(1e-3));
+
+    // Specctra .ses output writes chorded polylines and passes Item 244 clearance preservation.
+    std::ostringstream ses;
+    REQUIRE_NOTHROW(write_ses(ses, b, r, "fillets.ses", "fillets.dsn"));
+    CHECK(ses.str().find("(wire (path") != std::string::npos);
+    CHECK(check_ses_clearance_preservation(b, r, nullptr).ok);
+
+    // Report JSON is well-formed and includes key counters.
+    const std::string j = arc_fillets_report_json(st);
+    CHECK(j.find("\"arcs_created\": 3") != std::string::npos);
+    CHECK(j.find("\"max_chord_error_um\":") != std::string::npos);
+}
+
+TEST_CASE("arc-fillets: respects obstacle clearance, board edge, keepout, hole and verifier arc checks",
+          "[smooth][arc_fillets][verify]") {
+    BoardSpec s;
+    s.w = 18000;
+    s.h = 14000;
+    s.comps = {
+        {"TP1", "A", 2000, 2000},
+        {"TP1", "B", 14000, 10000},
+        {"TP1", "BLK", 6500, 4500},  // pad near inside of corner (8000, 2000)
+    };
+    s.nets = {{"SIG", {"A-1", "B-1"}}, {"OTHER", {"BLK-1"}}};
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    const int n_sig = net_index(b, "SIG");
+    const int n_oth = net_index(b, "OTHER");
+    r.nets[static_cast<std::size_t>(n_sig)].wires.push_back(wire({{2000, 2000}, {8000, 2000}, {8000, 10000}, {14000, 10000}}));
+    REQUIRE(verify_routes(b, r, opts()).empty());
+
+    const ArcFilletStats st = apply_arc_fillets(b, r, opts());
+    CHECK(st.arcs_created >= 1);
+    CHECK(verify_routes(b, r, opts()).empty());
+    CHECK(krtest::copper_connected(b, r, n_sig));
+
+    // Verify that verify_routes catches an injected violating arc against static pad, routed wire, and another arc.
+    RouteResult bad = r;
+    bad.nets[static_cast<std::size_t>(n_sig)].arcs.push_back({0, 250.0, {5500, 4500}, {6500, 4600}, {7500, 4500}});
+    CHECK_FALSE(verify_routes(b, bad, opts()).empty());
+
+    // Arc-to-arc clearance violation on two foreign nets.
+    RouteResult bad_pair;
+    bad_pair.nets.resize(b.nets.size());
+    bad_pair.nets[static_cast<std::size_t>(n_sig)].arcs.push_back({0, 250.0, {3000, 9000}, {4000, 10000}, {5000, 9000}});
+    bad_pair.nets[static_cast<std::size_t>(n_oth)].arcs.push_back({0, 250.0, {3000, 9100}, {4000, 10100}, {5000, 9100}});
+    CHECK_FALSE(verify_routes(b, bad_pair, opts()).empty());
+
+    // Arc outside board outline violation.
+    RouteResult bad_edge;
+    bad_edge.nets.resize(b.nets.size());
+    bad_edge.nets[static_cast<std::size_t>(n_sig)].arcs.push_back({0, 250.0, {2000, 100}, {3000, -100}, {4000, 100}});
+    CHECK_FALSE(verify_routes(b, bad_edge, opts()).empty());
+}
+
+TEST_CASE("arc-fillets: protects tuned lengths, differential pairs, locked nets and rolls back on verifier failure",
+          "[smooth][arc_fillets]") {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 16000;
+    s.comps = {
+        {"TP1", "A1", 2000, 2000}, {"TP1", "A2", 12000, 4000},
+        {"TP1", "B1", 2000, 6000}, {"TP1", "B2", 12000, 8000},
+        {"TP1", "C1", 2000, 10000}, {"TP1", "C2", 12000, 12000},
+        {"TP1", "D1", 2000, 14000}, {"TP1", "D2", 12000, 14000},
+    };
+    s.nets = {
+        {"USB_P", {"A1-1", "A2-1"}},
+        {"USB_N", {"B1-1", "B2-1"}},
+        {"DDR_DQ0", {"C1-1", "C2-1"}},
+        {"FREE_SIG", {"D1-1", "D2-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    const int n_p = net_index(b, "USB_P");
+    const int n_n = net_index(b, "USB_N");
+    const int n_t = net_index(b, "DDR_DQ0");
+    const int n_f = net_index(b, "FREE_SIG");
+    r.nets[static_cast<std::size_t>(n_p)].wires.push_back(wire({{2000, 2000}, {6000, 2000}, {6000, 4000}, {12000, 4000}}));
+    r.nets[static_cast<std::size_t>(n_n)].wires.push_back(wire({{2000, 6000}, {6000, 6000}, {6000, 8000}, {12000, 8000}}));
+    r.nets[static_cast<std::size_t>(n_t)].wires.push_back(wire({{2000, 10000}, {6000, 10000}, {6000, 12000}, {12000, 12000}}));
+    r.nets[static_cast<std::size_t>(n_f)].wires.push_back(wire({{2000, 14000}, {6000, 14000}, {6000, 13000}, {12000, 13000}, {12000, 14000}}));
+    const RouteResult before = r;
+
+    ProtectedIntent intent;
+    intent.tuned_net_names.insert("DDR_DQ0");
+
+    // 1. Verifier rejection rolls back FREE_SIG byte for byte.
+    {
+        RouteResult r_fail = r;
+        auto always_fail = [](const Board&, const RouteResult&, const RouterOptions&) -> std::vector<Violation> {
+            return {{"synthetic arc verifier rejection", 0, -1, {0, 0}}};
+        };
+        const ArcFilletStats st = apply_arc_fillets(b, r_fail, opts(), intent, nullptr, always_fail);
+        CHECK(st.nets_skipped_protected == 3);
+        CHECK(st.nets_rejected_verifier == 1);
+        CHECK(st.arcs_created == 0);
+        CHECK(r_fail.nets[static_cast<std::size_t>(n_f)].arcs.empty());
+        REQUIRE(r_fail.nets[static_cast<std::size_t>(n_f)].wires.size() == before.nets[static_cast<std::size_t>(n_f)].wires.size());
+        CHECK(r_fail.nets[static_cast<std::size_t>(n_f)].wires[0].pts.size() ==
+              before.nets[static_cast<std::size_t>(n_f)].wires[0].pts.size());
+    }
+
+    // 2. Normal run leaves USB_P, USB_N, DDR_DQ0 untouched and fillets FREE_SIG.
+    const ArcFilletStats st = apply_arc_fillets(b, r, opts(), intent);
+    CHECK(st.nets_skipped_protected == 3);
+    CHECK(st.nets_filleted == 1);
+    CHECK(st.arcs_created >= 1);
+    for (int idx : {n_p, n_n, n_t}) {
+        const auto u = static_cast<std::size_t>(idx);
+        CHECK(r.nets[u].arcs.empty());
+        REQUIRE(r.nets[u].wires.size() == before.nets[u].wires.size());
+        CHECK(r.nets[u].wires[0].pts.size() == before.nets[u].wires[0].pts.size());
+    }
+    CHECK(verify_routes(b, r, opts()).empty());
+    CHECK(krtest::copper_connected(b, r, n_f));
+}
+
+TEST_CASE("arc-fillets: route_board off by default and deterministic across 1t vs 4t", "[smooth][arc_fillets][router]") {
+    BoardSpec s;
+    s.w = 18000;
+    s.h = 12000;
+    s.comps = {{"TP1", "A", 2000, 2000}, {"TP1", "B", 15000, 7000},
+               {"TP1", "X", 8000, 4500}, {"TP1", "Y", 8000, 9500}};
+    s.nets = {{"N1", {"A-1", "B-1"}}, {"N2", {"X-1", "Y-1"}}};
+    Board b = read_dsn(make_dsn(s));
+
+    // Default off: zero arcs and empty report JSON.
+    const RouteResult r_def = route_board(b, opts());
+    CHECK(r_def.arc_fillets_report_json.empty());
+    for (const auto& nr : r_def.nets) CHECK(nr.arcs.empty());
+
+    // Opt-in on: identical across 1 thread and 4 threads.
+    RouterOptions o1 = opts();
+    o1.threads = 1;
+    o1.arc_fillets = true;
+    RouterOptions o4 = o1;
+    o4.threads = 4;
+
+    const RouteResult r1 = route_board(b, o1);
+    const RouteResult r4 = route_board(b, o4);
+    CHECK(verify_routes(b, r1, o1).empty());
+    CHECK(verify_routes(b, r4, o4).empty());
+    CHECK_FALSE(r1.arc_fillets_report_json.empty());
+    CHECK(r1.arc_fillets_report_json == r4.arc_fillets_report_json);
+
+    std::ostringstream ses1, ses4;
+    write_ses(ses1, b, r1, "a.ses", "a.dsn");
+    write_ses(ses4, b, r4, "a.ses", "a.dsn");
+    CHECK(ses1.str() == ses4.str());
+
+    int total_arcs = 0;
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
+        CHECK(krtest::copper_connected(b, r1, static_cast<int>(ni)));
+        total_arcs += static_cast<int>(r1.nets[ni].arcs.size());
+        REQUIRE(r1.nets[ni].arcs.size() == r4.nets[ni].arcs.size());
+        for (std::size_t ai = 0; ai < r1.nets[ni].arcs.size(); ++ai) {
+            CHECK(r1.nets[ni].arcs[ai].start.x == r4.nets[ni].arcs[ai].start.x);
+            CHECK(r1.nets[ni].arcs[ai].start.y == r4.nets[ni].arcs[ai].start.y);
+            CHECK(r1.nets[ni].arcs[ai].mid.x == r4.nets[ni].arcs[ai].mid.x);
+            CHECK(r1.nets[ni].arcs[ai].mid.y == r4.nets[ni].arcs[ai].mid.y);
+            CHECK(r1.nets[ni].arcs[ai].end.x == r4.nets[ni].arcs[ai].end.x);
+            CHECK(r1.nets[ni].arcs[ai].end.y == r4.nets[ni].arcs[ai].end.y);
+        }
+    }
+    CHECK(total_arcs >= 1);
+}
+
+TEST_CASE("arc-fillets: vias, fixed copper, keepouts, policy rules, multi-arc and verifier edge cases",
+          "[smooth][arc_fillets][verify]") {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 18000;
+    s.comps = {
+        {"TP1", "A1", 2000, 2000}, {"TP1", "A2", 18000, 10000},
+        {"TP1", "B1", 2000, 14000}, {"TP1", "B2", 18000, 14000},
+        {"TP1", "C1", 20000, 2000}, {"TP1", "C2", 20000, 16000},
+    };
+    s.nets = {
+        {"SIG1", {"A1-1", "A2-1"}},
+        {"SIG2", {"B1-1", "B2-1"}},
+        {"QUIET", {"C1-1", "C2-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+    const int n1 = net_index(b, "SIG1");
+    const int n2 = net_index(b, "SIG2");
+    const int nq = net_index(b, "QUIET");
+
+    // Place keepouts and fixed via close to corners so sidx queries exercise every obstacle kind.
+    b.fixed_wires.push_back({n1, 0, 250.0, {{2000, 2000}, {3000, 2000}}, false});
+    b.fixed_vias.push_back({n2, 0, {9600, 3200}});
+    {
+        Keepout kw;
+        kw.kind = Keepout::Kind::Wire;
+        kw.layer = 0;
+        kw.shape = Shape::rect(9400, 6200, 10200, 7000);
+        kw.clearance = 200.0;
+        kw.name = "kw";
+        b.keepouts.push_back(std::move(kw));
+
+        Keepout kv;
+        kv.kind = Keepout::Kind::Via;
+        kv.layer = 0;
+        kv.shape = Shape::rect(7200, 2400, 7800, 3000);
+        kv.clearance = 200.0;
+        kv.name = "kv";
+        b.keepouts.push_back(std::move(kv));
+
+        Keepout kra;
+        kra.kind = Keepout::Kind::All;
+        kra.layer = 0;
+        kra.shape = Shape::rect(6200, 9200, 6800, 9800);
+        kra.clearance = 200.0;
+        kra.source = Keepout::Source::RuleArea;
+        kra.name = "kra";
+        b.keepouts.push_back(std::move(kra));
+
+        Keepout km;
+        km.kind = Keepout::Kind::Mask;
+        km.layer = 0;
+        km.shape = Shape::rect(6800, 12200, 7400, 12800);
+        km.clearance = 150.0;
+        km.allowed_net = n2;
+        km.name = "km";
+        b.keepouts.push_back(std::move(km));
+    }
+
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    // SIG1: corner near bottom board edge (y=700) + corners near ViaKeepout, WireKeepout, and fixed via.
+    r.nets[static_cast<std::size_t>(n1)].wires.push_back(
+        wire({{2000, 2000}, {4500, 2000}, {4500, 700}, {8000, 700}, {8000, 8000}}));
+    r.nets[static_cast<std::size_t>(n1)].wires.push_back(wire({{8000, 8000}, {12000, 10000}, {18000, 10000}}));
+    r.nets[static_cast<std::size_t>(n1)].vias.push_back({0, {15000, 10000}});
+    // SIG2: corner above SIG1 so both nets get arcs and check arc-vs-arc + via drill + MaskKeepout.
+    r.nets[static_cast<std::size_t>(n2)].wires.push_back(
+        wire({{2000, 14000}, {6000, 14000}, {6000, 11500}, {14000, 11500}, {14000, 14000}, {18000, 14000}}));
+    r.nets[static_cast<std::size_t>(n2)].vias.push_back({0, {14000, 14000}});
+    // QUIET: protected net.
+    r.nets[static_cast<std::size_t>(nq)].wires.push_back(wire({{20000, 2000}, {22000, 2000}, {22000, 16000}, {20000, 16000}}));
+
+    RouterOptions o = opts();
+    o.edge_pad_windows = true;
+    o.protected_nets = {"QUIET"};
+    o.keep_away_rules.push_back({"ka_hard", {KeepAwaySelector::Kind::Net, "SIG1"}, {KeepAwaySelector::Kind::Net, "SIG2"}, 400.0, 0.0, 0.0});
+    o.net_layer_restrictions.push_back({NetLayerRestriction::Target::Net, "SIG1", {"F.Cu", "B.Cu"}});
+    o.no_neckdown_classes.push_back("Default");
+    REQUIRE(verify_routes(b, r, o).empty());
+
+    const ArcFilletStats st = apply_arc_fillets(b, r, o);
+    CHECK(st.nets_filleted == 2);
+    CHECK(st.nets_skipped_protected == 1);
+    CHECK(st.arcs_created >= 4);
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(krtest::copper_connected(b, r, n1, true));
+    CHECK(krtest::copper_connected(b, r, n2, true));
+
+    // Re-running apply_arc_fillets when arcs already exist covers existing-arc indexing & bbox paths.
+    const ArcFilletStats st2 = apply_arc_fillets(b, r, o);
+    CHECK(st2.arcs_created == 0);
+    CHECK(verify_routes(b, r, o).empty());
+
+    // Direct verifier checks on arcs: forbidden layer, neckdown forbidden, strict size floor,
+    // routed via hole clearance, keepout violation, mask aperture claim, and arc-vs-wire violation.
+    {
+        RouteResult bad;
+        bad.nets.resize(b.nets.size());
+        bad.used_fab_floor_escalation = true;
+        // Thin arc on B.Cu while SIG1 restricted to F.Cu only -> forbidden layer + neckdown + strict size.
+        bad.nets[static_cast<std::size_t>(n1)].arcs.push_back({1, 100.0, {4000, 4000}, {4500, 4500}, {5000, 4000}});
+        // Arc passing right over fixed via drill of SIG2 at (9600, 3200), keepout at (9800, 6600), and mask at (7100, 12500).
+        bad.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {9100, 3200}, {9600, 3300}, {10100, 3200}});
+        bad.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {9200, 6600}, {9800, 6700}, {10400, 6600}});
+        bad.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {6600, 12500}, {7100, 12600}, {7600, 12500}});
+        // Arc near routed wire & routed via of SIG2 + close arc-vs-arc under keep_away_rules.
+        bad.nets[static_cast<std::size_t>(n2)].wires.push_back(wire({{4000, 9000}, {8000, 9000}}));
+        bad.nets[static_cast<std::size_t>(n2)].vias.push_back({0, {8000, 9000}});
+        bad.nets[static_cast<std::size_t>(n2)].arcs.push_back({0, 250.0, {12000, 13000}, {13000, 13400}, {14000, 13000}});
+        bad.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {12000, 13200}, {13000, 13600}, {14000, 13200}});
+        bad.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {5000, 9100}, {6000, 9200}, {7000, 9100}});
+        bad.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {7600, 9000}, {8000, 9100}, {8400, 9000}});
+        RouterOptions vo = o;
+        vo.net_layer_restrictions = {{NetLayerRestriction::Target::Net, "SIG1", {"F.Cu"}}};
+        const auto viols = verify_routes(b, bad, vo);
+        CHECK(viols.size() >= 6);
+
+        // Strict-sizes floor without no_neckdown_classes.
+        vo.no_neckdown_classes.clear();
+        const auto viols_strict = verify_routes(b, bad, vo);
+        CHECK(viols_strict.size() >= 6);
+    }
+
+    // Contested claimable mask aperture touched by a routed arc.
+    {
+        Board bm = b;
+        Keepout kc;
+        kc.kind = Keepout::Kind::Mask;
+        kc.layer = 0;
+        kc.shape = Shape::circle({12000, 4000}, 300.0);
+        kc.clearance = 100.0;
+        kc.claimable = true;
+        kc.name = "claim1";
+        bm.keepouts.push_back(std::move(kc));
+        RouteResult rm;
+        rm.nets.resize(bm.nets.size());
+        rm.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {11500, 4000}, {12000, 4100}, {12500, 4000}});
+        rm.nets[static_cast<std::size_t>(n2)].wires.push_back(wire({{11500, 3900}, {12500, 3900}}));
+        const auto mv = verify_routes(bm, rm, opts());
+        CHECK_FALSE(mv.empty());
+    }
+
+    // Two touching arcs in route_tidy_connectivity_preserved and copper_connected.
+    {
+        RouteResult before_c, after_c;
+        before_c.nets.resize(b.nets.size());
+        after_c.nets.resize(b.nets.size());
+        before_c.nets[static_cast<std::size_t>(n1)].wires.push_back(wire({{2000, 2000}, {10000, 2000}, {10000, 10000}, {18000, 10000}}));
+        after_c.nets[static_cast<std::size_t>(n1)].wires.push_back(wire({{2000, 2000}, {6000, 2000}}));
+        after_c.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {6000, 2000}, {8500, 3500}, {10000, 6000}});
+        after_c.nets[static_cast<std::size_t>(n1)].arcs.push_back({0, 250.0, {10000, 6000}, {12000, 9000}, {15000, 10000}});
+        after_c.nets[static_cast<std::size_t>(n1)].wires.push_back(wire({{15000, 10000}, {18000, 10000}}));
+        CHECK(route_tidy_connectivity_preserved(b, before_c, after_c, n1));
+        CHECK(krtest::copper_connected(b, after_c, n1));
+    }
+
+    // Acute hairpin corner and too-short legs rejected cleanly without crashing.
+    {
+        RouteResult r_deg;
+        r_deg.nets.resize(b.nets.size());
+        r_deg.nets[static_cast<std::size_t>(n2)].wires.push_back(
+            wire({{2000, 14000}, {6000, 14000}, {2100, 14100}, {2110, 14110}, {18000, 14000}}));
+        const ArcFilletStats st_deg = apply_arc_fillets(b, r_deg, opts());
+        CHECK(st_deg.corners_rejected >= 1);
+    }
+
+    // Obstacle inside corner triangle, self-close loop, and DRU arc check.
+    {
+        Board b2 = b;
+        b2.fixed_vias.push_back({n2, 0, {7600, 2400}});
+        RouteResult r2;
+        r2.nets.resize(b2.nets.size());
+        // Narrow U-loop where filleting would come near non-adjacent segment of the same wire.
+        r2.nets[static_cast<std::size_t>(n1)].wires.push_back(
+            wire({{2000, 2000}, {8000, 2000}, {8000, 2600}, {3000, 2600}, {3000, 10000}, {18000, 10000}}));
+        // Add a custom DRU rule restricting track width on F.Cu to >= 300 um for SIG2.
+        KiCadPcb kpcb;
+        KiCadLayer l0;
+        l0.id = 0;
+        l0.canonical_name = "F.Cu";
+        l0.is_copper = true;
+        l0.copper_order = 0;
+        kpcb.layers.push_back(l0);
+        kpcb.nets.push_back({1, "SIG2"});
+        KiCadDesignRules kdr;
+        KiCadDruRule dr;
+        dr.name = "wide_sig2";
+        dr.condition = "A.NetName == 'SIG2'";
+        KiCadDruConstraint dc;
+        dc.kind = "track_width";
+        dc.min_um = 300.0;
+        dr.constraints.push_back(dc);
+        kdr.custom_rules.push_back(dr);
+        DruRuleEngine eng = DruRuleEngine::compile(kpcb, kdr);
+        RouterOptions od = opts();
+        od.dru_engine = &eng;
+
+        r2.nets[static_cast<std::size_t>(n2)].wires.push_back(
+            wire({{2000, 14000}, {8000, 14000}, {8000, 16000}, {18000, 16000}}));
+        const ArcFilletStats sd = apply_arc_fillets(b2, r2, od);
+        CHECK(sd.corners_rejected >= 1);
+        CHECK(r2.nets[static_cast<std::size_t>(n2)].arcs.empty());
+
+        // Verify DRU engine rejects an undersized arc directly in verify_routes too.
+        RouteResult bad_dru;
+        bad_dru.nets.resize(b2.nets.size());
+        bad_dru.nets[static_cast<std::size_t>(n2)].arcs.push_back({0, 250.0, {4000, 14000}, {5000, 14500}, {6000, 14000}});
+        CHECK_FALSE(verify_routes(b2, bad_dru, od).empty());
+    }
+}
+
+TEST_CASE("apply_arc_fillets checks drilled pads, rule areas, neighbor arcs, and large kicad edit spans",
+          "[smooth][arc_fillets]") {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 18000;
+    s.comps = {
+        {"TP1", "A1", 2000, 2000}, {"TP1", "A2", 18000, 4000},
+        {"TP1", "B1", 2000, 14000}, {"TP1", "B2", 18000, 14000},
+    };
+    s.nets = {
+        {"SIG1", {"A1-1", "A2-1"}},
+        {"SIG2", {"B1-1", "B2-1"}},
+    };
+    Board b = read_dsn(make_dsn(s));
+    const int n1 = net_index(b, "SIG1");
+    const int n2 = net_index(b, "SIG2");
+    if (!b.vias.empty()) b.vias[0].drill = 400.0;
+
+    // Place a drilled fixed via of SIG2 right next to SIG1's corner at (6000, 2000),
+    // plus a rule-area WireKeepout near (10000, 6000).
+    b.fixed_vias.push_back({n2, 0, {6900, 2900}});
+    Keepout ra;
+    ra.kind = Keepout::Kind::Wire;
+    ra.layer = 0;
+    ra.shape = Shape::circle({10900, 5400}, 350.0);
+    ra.clearance = 350.0;
+    ra.source = Keepout::Source::RuleArea;
+    ra.name = "ra_wire";
+    b.keepouts.push_back(ra);
+
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    // SIG1 stays in y <= 6000 with corners near the drilled fixed via, rule area, and SIG2's routed via & arc.
+    r.nets[static_cast<std::size_t>(n1)].wires.push_back(
+        wire({{2000, 2000}, {6000, 2000}, {6000, 6000}, {10000, 6000}, {10000, 4000}, {18000, 4000}}));
+    // SIG2 already has a routed via and a routed arc right next to SIG1's middle corners.
+    r.nets[static_cast<std::size_t>(n2)].wires.push_back(
+        wire({{2000, 14000}, {5200, 14000}, {5200, 7200}, {18000, 7200}, {18000, 14000}}));
+    r.nets[static_cast<std::size_t>(n2)].vias.push_back({0, {5200, 7200}});
+    r.nets[static_cast<std::size_t>(n2)].arcs.push_back({0, 250.0, {8800, 7200}, {9300, 6900}, {9800, 7200}});
+
+    RouterOptions o = opts();
+    o.hole_clearance_um = 450.0;
+    REQUIRE(verify_routes(b, r, o).empty());
+    const ArcFilletStats st = apply_arc_fillets(b, r, o);
+    CHECK(st.corners_considered >= 3);
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(krtest::copper_connected(b, r, n1, true));
+
+    // Exercise the large-span (>1024 cells) and >64-cell spatial bucket paths in
+    // check_kicad_edit_clearance_preservation.
+    KiCadPcb pcb;
+    pcb.nets.push_back({1, "SIG1"});
+    pcb.nets.push_back({2, "SIG2"});
+    KiCadEditSet edits;
+    KiCadSegment huge_diag;
+    huge_diag.layer = "F.Cu";
+    huge_diag.net_name = "SIG1";
+    huge_diag.width_um = 250.0;
+    huge_diag.start_um = {0.0, 0.0};
+    huge_diag.end_um = {150000.0, 150000.0};
+    edits.add_segments.push_back(huge_diag);
+
+    KiCadSegment long_horiz;
+    long_horiz.layer = "F.Cu";
+    long_horiz.net_name = "SIG2";
+    long_horiz.width_um = 250.0;
+    long_horiz.start_um = {0.0, 10000.0};
+    long_horiz.end_um = {140000.0, 10000.0};
+    edits.add_segments.push_back(long_horiz);
+
+    KiCadArc small_arc;
+    small_arc.layer = "F.Cu";
+    small_arc.net_name = "SIG1";
+    small_arc.width_um = 250.0;
+    small_arc.start_um = {20000.0, 5000.0};
+    small_arc.mid_um = {21000.0, 5500.0};
+    small_arc.end_um = {22000.0, 5000.0};
+    edits.add_arcs.push_back(small_arc);
+
+    const auto chk = check_kicad_edit_clearance_preservation(pcb, edits, 150.0);
+    CHECK(chk.ok);
 }
