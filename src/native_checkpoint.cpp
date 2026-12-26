@@ -1230,6 +1230,7 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"cleanup\": " << (opt.cleanup ? "true" : "false");
     os << ", \"clearance_margin_um\": " << json_double(opt.clearance_margin_um);
     os << ", \"conflict_repair\": " << (opt.conflict_repair ? "true" : "false");
+    os << ", \"core_grow\": " << (opt.core_grow ? "true" : "false");
     os << ", \"convergence\": {"
        << "\"big_partial\": " << opt.convergence.big_partial
        << ", \"conflict_order\": " << (opt.convergence.conflict_order ? "true" : "false")

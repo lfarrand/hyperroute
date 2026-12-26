@@ -768,6 +768,12 @@ RouteResult GridRouter::run(long long test_budget) {
         conflict_repair_pass(res);
         check_maps();
     }
+    if (opt_.core_grow && !out_of_time() && !live_stop_requested()) {
+        phase("core grow");
+        progress("core grow");
+        core_grow_pass(res);
+        check_maps();
+    }
     // Snapshot exported wire polylines only when --explain-unrouted needs to sync smoothed
     // copper after pull-tight (zero cost on default runs).
     std::vector<std::vector<std::vector<Vec2>>> pre_smooth;
@@ -1474,7 +1480,7 @@ void GridRouter::phase(const std::string& next) {
     }
     const bool count_attempts = next == "endgame" || next == "second chance" || next == "repair" ||
                                 next == "cleanup second chance" || next == "post-via recovery" ||
-                                next == "conflict repair";
+                                next == "conflict repair" || next == "core grow";
     if (count_attempts) phase_open_.connection_attempts.emplace();
     for (auto& cx : ctx_) cx.count_attempts = count_attempts;
     if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())

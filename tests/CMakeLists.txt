@@ -133,6 +133,7 @@ add_executable(kr_tests
   test_channel_swap.cpp
   test_swap_change_record.cpp
   test_conflict_sat.cpp
+  test_core_grow.cpp
   test_unrouted_explain.cpp
   test_item385.cpp
   test_rnd_endgame.cpp

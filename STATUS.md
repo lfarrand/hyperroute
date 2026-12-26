@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 306.
+- Done: 307.
 
-- Not done: 108.
+- Not done: 107.
 
 - In progress: 32.
 
-- Open: 76.
+- Open: 75.
 
 - Blocked: 0.
 
@@ -1661,7 +1661,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 18. **Wave 18.** Phase AE, open boards.
     <!-- 227 -->
     <!-- 228 -->
-    - **228** Grow the window of each UNSAT core until a route exists (follows 82).
     <!-- 229 -->
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).

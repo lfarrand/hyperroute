@@ -3258,9 +3258,12 @@ private:
     bool preserves_joined_components(int net, const std::vector<int>& before_comp,
                                      const std::vector<int>& after_comp) const;
     void local_rip_conns(int net, const NetState& st, const int rbox[4], std::vector<Conn>& kept_conns) const;
+    void window_rip_conns(int net, const NetState& st, const int wbox[4], std::vector<Conn>& kept_conns,
+                          const int* hit_box = nullptr) const;
     bool reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>& kept_conns, const std::vector<int>& before_comp,
                               int before_routed, bool connect_open, long long search_cap, bool allow_sharing,
-                              bool exact_hard_mode, const int* focus_box, int& merges_done);
+                              bool exact_hard_mode, const int* focus_box, int& merges_done,
+                              bool clip_to_focus = false);
     void collect_path_blockers(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
                                std::vector<int>& blockers_out, int cbox[4]) const;
     void enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k, std::vector<WitnessApproach>& out);
@@ -3275,9 +3278,11 @@ private:
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
     bool repair_candidate(Ctx& cx, int n, const int* box, bool share, long long cap, NetState& candidate);
     void conflict_repair_pass(RouteResult& res);
+    void core_grow_pass(RouteResult& res);
     void attach_conflict_repair_explanations(RouteResult& res);
     std::vector<ScopedUnroutedCore> conflict_repair_cores_;
     friend struct ConflictRepairTest;
+    friend struct CoreGrowTest;
     friend struct SenseTapRepairTest;
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)

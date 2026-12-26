@@ -3568,6 +3568,21 @@ void add_conflict_repair(ConflictRepairStats& total, const ConflictRepairStats& 
     total.expansions += step.expansions;
 }
 
+void add_core_grow(CoreGrowStats& total, const CoreGrowStats& step) {
+    total.open_checked += step.open_checked;
+    total.initial_cores += step.initial_cores;
+    total.sat += step.sat;
+    total.limit += step.limit;
+    total.bare_board_no_path += step.bare_board_no_path;
+    total.commits += step.commits;
+    total.rollbacks += step.rollbacks;
+    total.gained += step.gained;
+    total.solver_conflicts += step.solver_conflicts;
+    total.solver_decisions += step.solver_decisions;
+    total.expansions += step.expansions;
+    total.entries.insert(total.entries.end(), step.entries.begin(), step.entries.end());
+}
+
 void merge_power_planes(PowerPlanePlanReport& dst, const PowerPlanePlanReport& step,
                         const std::set<std::string>& protected_nets, const std::vector<uint8_t>& selected_mask) {
     if (!step.enabled && step.zones.empty() && step.notes.empty()) return;
@@ -3935,6 +3950,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 ctx.result.expansions += step.expansions;
                 ctx.result.searches += step.searches;
                 add_conflict_repair(ctx.result.conflict_repair, step.conflict_repair);
+                add_core_grow(ctx.result.core_grow, step.core_grow);
                 ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
                 if (ctx.result.time_limit_phase.empty() && !step.time_limit_phase.empty())
                     ctx.result.time_limit_phase = step.time_limit_phase;

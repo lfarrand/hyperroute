@@ -1447,11 +1447,19 @@ bool shape_interior_point_in_plane(const Shape& s, const Plane& pl, Vec2& out_pt
     return false;
 }
 
-// Verify physical copper connectivity of every on-board pad of `net_id` across serializable
-// SES-quantized routed wires (>= 2 pts, SES-positive width), valid routed vias (over their
-// effective connectivity layer span), retained existing copper, and same-net copper planes
-// (supporting single-pad & multi-pad plane fan-out, rejecting empty-copper pads and split planes).
-bool verify_net_copper_connected(const Board& board, const RouteResult& candidate, int net_id) {
+// Compute per-on-board-pad physical copper component IDs and routed connection count at
+// SES-quantized precision. Returns false if the net has no on-board pads or any on-board pad
+// lacks copper shapes.
+bool net_copper_pad_components(const Board& board,
+                               const RouteResult& candidate,
+                               int net_id,
+                               std::vector<int>& out_pad_comp,
+                               int& out_routed_pairs,
+                               bool& out_all_connected) {
+    out_pad_comp.clear();
+    out_routed_pairs = 0;
+    out_all_connected = false;
+
     struct CopperPiece {
         int layer_top = 0;  // inclusive copper layer span [layer_top, layer_bot]
         int layer_bot = 0;
@@ -1462,7 +1470,10 @@ bool verify_net_copper_connected(const Board& board, const RouteResult& candidat
     };
 
     const NetRoute& nr = candidate.nets[static_cast<std::size_t>(net_id)];
-    if (nr.connections <= 0) return true;
+    if (nr.connections <= 0) {
+        out_all_connected = true;
+        return true;
+    }
 
     const Net& net = board.nets[static_cast<std::size_t>(net_id)];
     std::vector<int> on_board_pads;
@@ -1632,17 +1643,36 @@ bool verify_net_copper_connected(const Board& board, const RouteResult& candidat
         if (touches_plane[i]) comp_reaches_plane[static_cast<std::size_t>(find_root(static_cast<int>(i)))] = 1;
     }
 
-    // All on-board pads must share one connected copper component. For single-pad or multi-pad
-    // plane fan-out (connections >= on_board_pads.size()), that component must also reach same-net
-    // plane copper.
-    const int root = find_root(first_pad_shape[0]);
-    for (std::size_t k = 1; k < first_pad_shape.size(); ++k) {
-        if (find_root(first_pad_shape[k]) != root) return false;
+    out_pad_comp.resize(first_pad_shape.size(), -1);
+    std::vector<int> unique_roots;
+    unique_roots.reserve(first_pad_shape.size());
+    int plane_connected = 0;
+    for (std::size_t k = 0; k < first_pad_shape.size(); ++k) {
+        const int r = find_root(first_pad_shape[k]);
+        out_pad_comp[k] = r;
+        unique_roots.push_back(r);
+        if (comp_reaches_plane[static_cast<std::size_t>(r)]) ++plane_connected;
     }
-    if (on_board_pads.size() == 1 || nr.connections >= static_cast<int>(on_board_pads.size())) {
-        if (!comp_reaches_plane[static_cast<std::size_t>(root)]) return false;
+    std::sort(unique_roots.begin(), unique_roots.end());
+    unique_roots.erase(std::unique(unique_roots.begin(), unique_roots.end()), unique_roots.end());
+    const int distinct_roots = static_cast<int>(unique_roots.size());
+
+    const bool fanout_net = (on_board_pads.size() == 1 || nr.connections >= static_cast<int>(on_board_pads.size()));
+    if (fanout_net) {
+        out_routed_pairs = plane_connected;
+        out_all_connected = (distinct_roots == 1 && plane_connected == static_cast<int>(on_board_pads.size()));
+    } else {
+        out_routed_pairs = static_cast<int>(on_board_pads.size()) - distinct_roots;
+        out_all_connected = (distinct_roots == 1);
     }
     return true;
+}
+
+bool verify_net_copper_connected(const Board& board, const RouteResult& candidate, int net_id) {
+    std::vector<int> pad_comp;
+    int routed_pairs = 0;
+    bool all_connected = false;
+    return net_copper_pad_components(board, candidate, net_id, pad_comp, routed_pairs, all_connected) && all_connected;
 }
 
 struct ZoneObjective {
@@ -2689,6 +2719,259 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
                              " violation(s) (verify_routes / copper connectivity); rolled back cleanly";
         return cert;
     }
+
+    result = std::move(candidate);
+    cert.committed = true;
+    cert.report.certified = true;
+    return cert;
+}
+
+ConflictCertificationResult certify_and_apply_core_grow_solution(const Board& board,
+                                                                 const RouterOptions& router_opt,
+                                                                 const ConflictZone& zone,
+                                                                 const ConflictSatResult& solution,
+                                                                 int target_net_id,
+                                                                 RouteResult& result) {
+    ConflictCertificationResult cert;
+    cert.report = solution.report;
+    cert.report.certified = false;
+    cert.report.certification_violations = 0;
+
+    if (solution.status != ConflictSatStatus::Sat || solution.report.chosen_candidates.size() != zone.nets.size()) {
+        cert.reject_reason = "core-grow commit requires a complete SAT assignment";
+        return cert;
+    }
+    if (target_net_id < 0 || target_net_id >= static_cast<int>(board.nets.size()) ||
+        static_cast<std::size_t>(target_net_id) >= result.nets.size()) {
+        cert.reject_reason = "invalid target_net_id";
+        return cert;
+    }
+
+    // When target completes all its connections, delegate directly to strict conflict certification.
+    if (result.nets[static_cast<std::size_t>(target_net_id)].connections > 0 &&
+        result.nets[static_cast<std::size_t>(target_net_id)].connections_routed + 1 >=
+            result.nets[static_cast<std::size_t>(target_net_id)].connections) {
+        ConflictZone full_zone = zone;
+        for (auto& zn : full_zone.nets) {
+            if (zn.net_id == target_net_id) {
+                zn.required_connections = result.nets[static_cast<std::size_t>(target_net_id)].connections;
+            }
+        }
+        return certify_and_apply_conflict_solution(board, router_opt, full_zone, solution, result, false);
+    }
+
+    // Partial target net (2+ missing connections): verify exact SES-quantized clearance, full
+    // connectivity for every non-target zone net, preservation of every existing pad pair on
+    // target_net_id, and strictly more physically connected pads on target_net_id.
+    std::vector<std::uint8_t> seen_net(board.nets.size(), 0);
+    for (const auto& zn : zone.nets) {
+        if (zn.net_id < 0 || zn.net_id >= static_cast<int>(board.nets.size()) ||
+            seen_net[static_cast<std::size_t>(zn.net_id)]) {
+            cert.reject_reason = "invalid or duplicate net_id in ConflictZone";
+            return cert;
+        }
+        seen_net[static_cast<std::size_t>(zn.net_id)] = 1;
+    }
+    if (!seen_net[static_cast<std::size_t>(target_net_id)]) {
+        cert.reject_reason = "target_net_id is missing from ConflictZone";
+        return cert;
+    }
+
+    std::vector<const ChosenCandidate*> chosen_by_net(board.nets.size(), nullptr);
+    for (const auto& cc : solution.report.chosen_candidates) {
+        if (cc.net_id < 0 || cc.net_id >= static_cast<int>(board.nets.size()) ||
+            !seen_net[static_cast<std::size_t>(cc.net_id)] || cc.candidate_id < 0 ||
+            chosen_by_net[static_cast<std::size_t>(cc.net_id)] != nullptr) {
+            cert.reject_reason = "invalid solution choice in core-grow commit";
+            return cert;
+        }
+        chosen_by_net[static_cast<std::size_t>(cc.net_id)] = &cc;
+    }
+
+    const double upu = board.units_per_um();
+    auto quantize_board = [&]() {
+        Board qb = board;
+        for (auto& vp : qb.vias) vp.diameter = quantize_ses_scalar(vp.diameter, upu);
+        for (auto& fw : qb.fixed_wires) {
+            fw.width = quantize_ses_scalar(fw.width, upu);
+            for (auto& p : fw.pts) p = quantize_ses_vec(p, upu);
+        }
+        for (auto& fv : qb.fixed_vias) fv.pos = quantize_ses_vec(fv.pos, upu);
+        return qb;
+    };
+    auto quantize_result = [&](const RouteResult& src) {
+        RouteResult qr = src;
+        for (auto& nr : qr.nets) {
+            for (auto& w : nr.wires) {
+                w.width = quantize_ses_scalar(w.width, upu);
+                for (auto& p : w.pts) p = quantize_ses_vec(p, upu);
+            }
+            for (auto& v : nr.vias) v.pos = quantize_ses_vec(v.pos, upu);
+        }
+        for (auto& part : qr.fixed_wire_kept_parts) {
+            part.second.width = quantize_ses_scalar(part.second.width, upu);
+            for (auto& p : part.second.pts) p = quantize_ses_vec(p, upu);
+        }
+        return qr;
+    };
+
+    const Board verify_board = quantize_board();
+    const RouteResult verify_before = quantize_result(result);
+    std::vector<int> before_target_comp;
+    int before_target_pairs = 0;
+    bool before_target_all = false;
+    if (!net_copper_pad_components(verify_board, verify_before, target_net_id, before_target_comp,
+                                   before_target_pairs, before_target_all)) {
+        cert.reject_reason = "target net pads lack copper shapes for connectivity check";
+        return cert;
+    }
+
+    RouteResult candidate = result;
+    const ZoneObjective before_obj = measure_zone_objective(candidate, zone);
+    const int nl = static_cast<int>(board.layers.size());
+
+    for (const auto& zn : zone.nets) {
+        const ChosenCandidate* cc = chosen_by_net[static_cast<std::size_t>(zn.net_id)];
+        if (cc == nullptr) {
+            cert.reject_reason = "missing chosen candidate for zone net";
+            return cert;
+        }
+        int cidx = cc->candidate_index;
+        if (cidx < 0 || cidx >= static_cast<int>(zn.candidates.size()) ||
+            zn.candidates[static_cast<std::size_t>(cidx)].candidate_id != cc->candidate_id) {
+            cidx = -1;
+            for (std::size_t k = 0; k < zn.candidates.size(); ++k) {
+                if (zn.candidates[k].candidate_id == cc->candidate_id) {
+                    cidx = static_cast<int>(k);
+                    break;
+                }
+            }
+        }
+        if (cidx < 0) {
+            cert.reject_reason = "chosen candidate not found for zone net";
+            return cert;
+        }
+        const CandidateRoute& cr = zn.candidates[static_cast<std::size_t>(cidx)];
+        for (const auto& w : cr.wires) {
+            if (w.layer < 0 || w.layer >= nl || !valid_ses_wire_width(w.width, upu)) {
+                cert.reject_reason = "invalid wire layer or width in core-grow candidate";
+                return cert;
+            }
+        }
+        for (const auto& v : cr.vias) {
+            if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) {
+                cert.reject_reason = "invalid via padstack in core-grow candidate";
+                return cert;
+            }
+        }
+        NetRoute& nr = candidate.nets[static_cast<std::size_t>(zn.net_id)];
+        nr.wires.clear();
+        nr.wires.reserve(cr.wires.size());
+        for (const auto& w : cr.wires) {
+            RoutedWire qw;
+            qw.layer = w.layer;
+            qw.width = quantize_ses_scalar(w.width, upu);
+            qw.pts.reserve(w.pts.size());
+            for (const auto& p : w.pts) qw.pts.push_back(quantize_ses_vec(p, upu));
+            nr.wires.push_back(std::move(qw));
+        }
+        nr.vias.clear();
+        nr.vias.reserve(cr.vias.size());
+        for (const auto& v : cr.vias) {
+            nr.vias.push_back(RoutedVia{v.padstack, quantize_ses_vec(v.pos, upu)});
+        }
+        nr.explain.clear();
+        if (zn.net_id != target_net_id) {
+            if (cr.connections_routed >= 0 && cr.connections_routed < nr.connections) {
+                cert.reject_reason = "moved blocker candidate is incomplete";
+                return cert;
+            }
+            nr.connections_routed = nr.connections;
+            nr.issues.clear();
+        }
+    }
+
+    const RouteResult verify_candidate = quantize_result(candidate);
+    std::vector<int> after_target_comp;
+    int after_target_pairs = 0;
+    bool after_target_all = false;
+    if (!net_copper_pad_components(verify_board, verify_candidate, target_net_id, after_target_comp,
+                                   after_target_pairs, after_target_all) ||
+        after_target_comp.size() != before_target_comp.size()) {
+        cert.reject_reason = "target net copper connectivity check failed";
+        return cert;
+    }
+    for (std::size_t a = 0; a < before_target_comp.size(); ++a) {
+        for (std::size_t b = a + 1; b < before_target_comp.size(); ++b) {
+            if (before_target_comp[a] == before_target_comp[b] && after_target_comp[a] != after_target_comp[b]) {
+                cert.reject_reason = "target net lost an existing pad connection";
+                return cert;
+            }
+        }
+    }
+    if (after_target_pairs <= before_target_pairs) {
+        cert.reject_reason = "target net did not gain a verified physical pad connection";
+        return cert;
+    }
+
+    {
+        NetRoute& tnr = candidate.nets[static_cast<std::size_t>(target_net_id)];
+        tnr.connections_routed = std::clamp(std::max(tnr.connections_existing, after_target_pairs), 0, tnr.connections);
+        if (tnr.complete()) tnr.issues.clear();
+    }
+
+    std::vector<Violation> violations = verify_routes(verify_board, verify_candidate, router_opt);
+    for (const auto& zn : zone.nets) {
+        if (zn.net_id == target_net_id) continue;
+        if (!verify_net_copper_connected(verify_board, verify_candidate, zn.net_id)) {
+            Vec2 where{};
+            const auto& pads = board.nets[static_cast<std::size_t>(zn.net_id)].pads;
+            if (!pads.empty() && pads[0] >= 0 && pads[0] < static_cast<int>(board.pads.size())) {
+                where = board.pads[static_cast<std::size_t>(pads[0])].pos;
+            }
+            violations.push_back(Violation{
+                "disconnected copper for moved net " + board.nets[static_cast<std::size_t>(zn.net_id)].name,
+                zn.net_id,
+                -1,
+                where,
+            });
+        }
+    }
+
+    cert.report.certification_violations = static_cast<int>(violations.size());
+    if (!violations.empty()) {
+        cert.committed = false;
+        cert.report.certified = false;
+        cert.violations = std::move(violations);
+        cert.reject_reason = "certification reported " + std::to_string(cert.violations.size()) +
+                             " violation(s); rolled back cleanly";
+        return cert;
+    }
+
+    int total_conns = 0;
+    int total_routed = 0;
+    int nets_to_route = 0;
+    int nets_complete = 0;
+    for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+        const NetRoute& nr = candidate.nets[ni];
+        total_conns += nr.connections;
+        total_routed += nr.connections_routed;
+        if (nr.connections > 0) {
+            ++nets_to_route;
+            if (nr.complete()) ++nets_complete;
+        }
+    }
+    candidate.connections = total_conns;
+    candidate.connections_routed = total_routed;
+    candidate.nets_to_route = nets_to_route;
+    candidate.nets_complete = nets_complete;
+
+    const ZoneObjective after_obj = measure_zone_objective(candidate, zone);
+    cert.objective_delta.routed_nets_delta = after_obj.routed_nets - before_obj.routed_nets;
+    cert.objective_delta.routed_connections_delta = after_obj.routed_connections - before_obj.routed_connections;
+    cert.objective_delta.vias_delta = after_obj.vias - before_obj.vias;
+    cert.objective_delta.track_um_delta = after_obj.track_um - before_obj.track_um;
+    cert.report.objective_delta = cert.objective_delta;
 
     result = std::move(candidate);
     cert.committed = true;

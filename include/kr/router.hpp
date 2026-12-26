@@ -212,6 +212,9 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // The optional serial pass accepts only complete, certified assignments.
     bool conflict_repair = false;
+    // Plan item 228: grow the window of each bounded UNSAT core until a route exists,
+    // the window limit is reached, or the bare board has no path. Off by default.
+    bool core_grow = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -1096,6 +1099,45 @@ struct ConflictRepairStats {
     bool operator==(const ConflictRepairStats&) const = default;
 };
 
+// Plan item 228: one open connection evaluated by --core-grow.
+struct CoreGrowEntry {
+    int net_id = -1;
+    std::string net;
+    std::string pad;                      // "REF-PIN" of the open pad
+    bool initial_core = false;            // true when the initial bounded window proved a minimal UNSAT core
+    std::string outcome;                  // "sat", "limit", or "bare_board_no_path"
+    double initial_window_um = 0.0;       // initial bounded window span in um
+    double final_window_um = 0.0;         // final window span reached in um
+    double sat_window_um = 0.0;           // smallest satisfiable window span in um (0 when not sat)
+    int doublings = 0;                    // number of window doublings from initial window
+    WindowBoxUm window;                   // stopping window bounds in um
+    std::vector<std::string> initial_core_nets;  // minimal UNSAT core nets at the initial window
+    std::vector<std::string> moved_nets;         // nets that must move in the SAT assignment
+    bool committed = false;               // true only after verify_routes and copper connectivity pass
+    int connections_gained = 0;
+    std::string reject_reason;            // non-empty if certification rolled back a SAT solution
+    long long solver_conflicts = 0;       // CDCL solver conflicts across all windows for this entry
+    long long solver_decisions = 0;       // CDCL solver decisions across all windows for this entry
+    long long expansions = 0;             // A* expansions across all windows for this entry
+    bool operator==(const CoreGrowEntry&) const = default;
+};
+
+struct CoreGrowStats {
+    int open_checked = 0;
+    int initial_cores = 0;
+    int sat = 0;
+    int limit = 0;
+    int bare_board_no_path = 0;
+    int commits = 0;
+    int rollbacks = 0;
+    int gained = 0;
+    long long solver_conflicts = 0;
+    long long solver_decisions = 0;
+    long long expansions = 0;
+    std::vector<CoreGrowEntry> entries;
+    bool operator==(const CoreGrowStats&) const = default;
+};
+
 struct RouteStageHash {
     std::string stage;
     int pass = 0;
@@ -1174,6 +1216,7 @@ struct RouteResult {
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
+    CoreGrowStats core_grow;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.

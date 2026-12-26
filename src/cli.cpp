@@ -431,6 +431,8 @@ Options:
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
+  --core-grow            double the window of each bounded UNSAT core until a verified route exists,
+                         the window limit is reached, or the bare board has no path (default off)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
@@ -4503,6 +4505,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--conflict-repair") {
             opt.conflict_repair = true;
+            continue;
+        }
+        if (a == "--core-grow") {
+            opt.core_grow = true;
             continue;
         }
         if (a == "--explain-unrouted") {
@@ -9146,6 +9152,73 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"decisions\": " << s.decisions << ", \"expansions\": " << s.expansions
               << ", \"rejected\": " << s.rejected << ", \"commits\": " << s.commits
               << ", \"gained\": " << s.gained << "}";
+        }
+        if (opt.core_grow) {
+            const auto& cg = res.core_grow;
+            auto fmt_cg_um = [](double v) {
+                if (!std::isfinite(v)) return std::string("0");
+                const double q = std::round(v * 1000.0) / 1000.0;
+                const double clean = (std::abs(q) < 1e-9) ? 0.0 : q;
+                std::ostringstream o;
+                o.imbue(std::locale::classic());
+                o << std::fixed << std::setprecision(3) << clean;
+                std::string s = o.str();
+                const std::size_t dot = s.find('.');
+                if (dot != std::string::npos) {
+                    while (!s.empty() && s.back() == '0') s.pop_back();
+                    if (!s.empty() && s.back() == '.') s.pop_back();
+                }
+                if (s.empty() || s == "-0") s = "0";
+                return s;
+            };
+            r << ",\n  \"core_grow\": {\"open_checked\": " << cg.open_checked
+              << ", \"initial_cores\": " << cg.initial_cores
+              << ", \"sat\": " << cg.sat
+              << ", \"limit\": " << cg.limit
+              << ", \"bare_board_no_path\": " << cg.bare_board_no_path
+              << ", \"commits\": " << cg.commits
+              << ", \"rollbacks\": " << cg.rollbacks
+              << ", \"gained\": " << cg.gained
+              << ", \"solver_conflicts\": " << cg.solver_conflicts
+              << ", \"solver_decisions\": " << cg.solver_decisions
+              << ", \"expansions\": " << cg.expansions
+              << ", \"entries\": [";
+            for (std::size_t ci = 0; ci < cg.entries.size(); ++ci) {
+                const auto& e = cg.entries[ci];
+                r << (ci ? ",\n    " : "\n    ")
+                  << "{\"net\": " << json_str(e.net)
+                  << ", \"pad\": " << json_str(e.pad)
+                  << ", \"initial_core\": " << (e.initial_core ? "true" : "false")
+                  << ", \"outcome\": " << json_str(e.outcome)
+                  << ", \"initial_window_um\": " << fmt_cg_um(e.initial_window_um)
+                  << ", \"final_window_um\": " << fmt_cg_um(e.final_window_um)
+                  << ", \"sat_window_um\": " << fmt_cg_um(e.sat_window_um)
+                  << ", \"doublings\": " << e.doublings
+                  << ", \"window\": ";
+                if (e.window.valid) {
+                    r << "{\"x0_um\": " << fmt_cg_um(e.window.x0_um)
+                      << ", \"y0_um\": " << fmt_cg_um(e.window.y0_um)
+                      << ", \"x1_um\": " << fmt_cg_um(e.window.x1_um)
+                      << ", \"y1_um\": " << fmt_cg_um(e.window.y1_um) << "}";
+                } else {
+                    r << "null";
+                }
+                r << ", \"initial_core_nets\": [";
+                for (std::size_t k = 0; k < e.initial_core_nets.size(); ++k) {
+                    r << (k ? ", " : "") << json_str(e.initial_core_nets[k]);
+                }
+                r << "], \"moved_nets\": [";
+                for (std::size_t k = 0; k < e.moved_nets.size(); ++k) {
+                    r << (k ? ", " : "") << json_str(e.moved_nets[k]);
+                }
+                r << "], \"committed\": " << (e.committed ? "true" : "false")
+                  << ", \"connections_gained\": " << e.connections_gained
+                  << ", \"reject_reason\": " << (e.reject_reason.empty() ? "null" : json_str(e.reject_reason))
+                  << ", \"solver_conflicts\": " << e.solver_conflicts
+                  << ", \"solver_decisions\": " << e.solver_decisions
+                  << ", \"expansions\": " << e.expansions << "}";
+            }
+            r << (cg.entries.empty() ? "" : "\n  ") << "]}";
         }
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
