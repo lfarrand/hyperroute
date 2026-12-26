@@ -231,9 +231,15 @@ class CreepageCompareLiveTests(unittest.TestCase):
                         self.assertIsNotNone(row.kicad_mm)
                         self.assertLessEqual(abs(row.kicad_mm - row.hand_mm), ckc.DISTANCE_TOL_MM)
                 elif row.variant == "outside_10um":
-                    self.assertEqual(row.hyperroute_result, "pass")
-                    expected_exit = 0 if fixture.expected_clearance_pass else 2
-                    self.assertEqual(row.hyperroute_exit_1t, expected_exit)
+                    if fixture.expected_hardware_unknown:
+                        # Item 251: an un-enveloped >= 2 mm NPTH hole refuses Pass (unknown, rc=2)
+                        # while still matching the exact analytical surface distance above.
+                        self.assertEqual(row.hyperroute_result, "unknown")
+                        self.assertEqual(row.hyperroute_exit_1t, 2)
+                    else:
+                        self.assertEqual(row.hyperroute_result, "pass")
+                        expected_exit = 0 if fixture.expected_clearance_pass else 2
+                        self.assertEqual(row.hyperroute_exit_1t, expected_exit)
                     self.assertEqual(row.kicad_result, fixture.expected_kicad_outside)
                 else:
                     # Cited KiCad issue 24523 rule: 3.0 mm winding path against 5.0 mm rule.
