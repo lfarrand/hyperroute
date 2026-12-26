@@ -532,6 +532,7 @@ jobs:
           run_bg test_design_query_mcp 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_design_query_mcp.py || rc=1'
           run_bg test_reproducible_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reproducible_release.py || rc=1'
           run_bg test_arc_fillets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_arc_fillets.py || rc=1'
+          run_bg test_pcm_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pcm_release.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

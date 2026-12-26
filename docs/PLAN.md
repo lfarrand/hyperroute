@@ -13076,9 +13076,13 @@ The [comparison](../bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) us
 
 **Status:** in progress
 
-**22 December 2026.** [PR #393](https://github.com/lfarrand/hyperroute/pull/393) is open and waits for merge. The pull request is a draft. It waits for items 7 and 20 and for the signing identities that Lee selects.
+**26 December 2026.** [PR #393](https://github.com/lfarrand/hyperroute/pull/393) adds the PCM package, optional publisher signatures, macOS notarization and release records.
+Item 316 compares both unsigned builds before the signature step.
+The release dry run, items 7 and 20, and Lee's choice of certificates remain open.
 
-**Why.** The release workflow builds zip files. No workflow signs a binary, notarises one, or writes a bill of materials or a provenance attestation (searched `.github/workflows/`). [REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) reports what a user meets otherwise: a SmartScreen warning on Windows, a Gatekeeper refusal on macOS, and no entry in KiCad's Plugin and Content Manager, whose package format has a field for IPC plugins.
+**Why.** The original release workflow made ZIP files without publisher signatures or build records.
+[REPORT-05](research/parallel-deep-research-2026-12-16/REPORT-05-kicad-platform-distribution.md) describes how Windows SmartScreen and macOS Gatekeeper can block the router.
+The KiCad Plugin and Content Manager can install the IPC plugin from a PCM package.
 
 **Do.**
 - Build a PCM package of the IPC plugin with the router for each platform, checked in CI against the PCM schema.

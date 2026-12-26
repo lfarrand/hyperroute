@@ -18,6 +18,10 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**26 December 2026 (item 137).** [PR #393](https://github.com/lfarrand/hyperroute/pull/393) adds [KiCad 10 PCM packages and release checks](docs/USER_GUIDE.md#check-a-release-archive).
+The workflow compares both unsigned builds before it signs the router. Item 137 stays in progress.
+The release dry run, items 7 and 20, and the choice of certificates remain open.
+
 **26 December 2026.** Item 336 adds five optional classes of pin rules.
 The placer reports the pin distances, the source of each limit, and the reason for each omitted termination rule.
 The [three ColdFire tests](bench/sweeps/2026-12-26_item336-pin-placement/README.md) gave shorter median distances and 4, 4 and 16 more routed connections.
