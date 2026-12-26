@@ -161,7 +161,8 @@ The first launch installs Python dependencies. In the PCB editor, use
 | Explain unrouted | Choose a row to select the pad and inspect its blockers without adding copper. |
 
 The interactive preview compares proposed copper and DRC findings. New DRC errors
-block **Apply**. Choose **Discard** to leave the board alone. Applied changes
+and changes to the board, rules or input files block **Apply**.
+Start a new preview after a change. Choose **Discard** to leave the board alone. Applied changes
 form one undo step. Save the board yourself. The Windows editor still needs a
 live check of the move, reroute and undo sequence.
 

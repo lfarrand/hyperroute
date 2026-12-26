@@ -256,7 +256,6 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             raise Problem(str(e))
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
-    copy = os.path.join(workdir, name + ".kicad_pcb")
     if original and rt.same_file(os.path.dirname(original) or ".", workdir):
         # The copy would be the user's own file, and the working files would replace theirs.
         raise Problem("The working folder (HYPERROUTE_WORKDIR) is the board's own folder: the copy would "
@@ -270,6 +269,11 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             corridor_ctrl.start()
         if corridor_ctrl.status != "start":
             return 2
+    use_preview = action != "explain_unrouted" and should_preview(ui, env)
+    if use_preview:
+        # Two plugin processes can use the same work folder.
+        workdir = tempfile.mkdtemp(prefix="preview-", dir=workdir)
+    copy = os.path.join(workdir, name + ".kicad_pcb")
     dsn, ses, report_path = (os.path.join(workdir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
     guide_pcb = os.path.join(workdir, name + ".guide.kicad_pcb") if guide is not None else None
     cancel_file = os.path.join(workdir, "cancel")
@@ -277,21 +281,27 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         if os.path.exists(stale):
             os.remove(stale)
 
+    initial_state = controller = None
     progress = ui.progress("HyperRoute: " + ACTIONS[action])
 
     def step(text):
         if not progress.update(text):
             raise Problem("Cancelled before routing started: nothing was changed.")
 
+    def inputs():
+        args = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
+        return route_preview.routing_inputs(args, [action, sorted(nets), sorted(refs)])
+
     try:
         step("Saving a copy of the board")
+        generation = route_preview.edit_generation(live) if use_preview else None
         before = live.fingerprint()
         live.save_copy(copy)
-        use_preview = action != "explain_unrouted" and should_preview(ui, env)
-        initial_state = (
-            route_preview.capture_board_state(live, original_path=original, copy_path=copy, board_fingerprint=before)
-            if use_preview else None
-        )
+        if use_preview:
+            initial_state = route_preview.begin_preview(
+                live, inputs=inputs, original_path=original, copy_path=copy,
+                board_fingerprint=before, initial_generation=generation,
+            )
         bring_rules(original, copy)
         if guide is not None:
             guide_path.write_guide_pcb(copy, guide_pcb, guide)
@@ -353,7 +363,10 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
                 report, guide, changes=changes
             )
         if use_preview:
-            progress.update("Preparing route preview (refilling zones and running DRC)")
+            # A stop during routing keeps the partial session for review.
+            stopped = os.path.exists(cancel_file)
+            if not progress.update("Preparing route preview (refilling zones and running DRC)") and not stopped:
+                return 2
             preview_dir = os.path.join(workdir, "preview")
             try:
                 if preview_builder is not None:
@@ -365,6 +378,8 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             except Exception as e:
                 raise Problem("Could not prepare route preview; the board is unchanged.\n%s: %s"
                               % (type(e).__name__, e))
+            if not stopped and not progress.pump():
+                return 2
             preview = route_preview.build_route_preview(
                 name,
                 action,
@@ -403,7 +418,6 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
                 res = controller.apply_result
                 ui.info(result_text(report, res["created"], res["removed"], res["notes"], live.has_pours()))
                 return code
-            controller.discard()
             return 2
         progress.update("Adding the result to the board")
         if live.fingerprint() != before:
@@ -427,6 +441,10 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         ui.info(result_text(report, created, removed, notes, live.has_pours()))
         return code
     finally:
+        if controller is not None:
+            controller.discard()
+        elif initial_state is not None:
+            route_preview.cancel_preview(live, initial_state)
         if progress is not None:
             progress.close()
 

@@ -14130,7 +14130,20 @@ Stale or missing geometry cannot highlight the wrong object. No report action ch
 
 **Status:** in progress
 
-**22 December 2026.** [PR #336](https://github.com/lfarrand/hyperroute/pull/336) is open and waits for merge. The pull request is a draft. Check Apply, Discard, Cancel and Undo in the visible KiCad editor.
+**26 December 2026.** The [replay tests](../tests/python/test_route_preview.py) from [PR #336](https://github.com/lfarrand/hyperroute/pull/336) use 16 seeds.
+Each sequence starts with a clean board. The model checks the copper and the undo history after each of 49 actions.
+Short sequences reproduce a late result, a failed write and an edit followed by Undo.
+Separate tests check zone changes with a mock adapter. Item 92 must supply the native zone commit.
+
+The KiCad 10.0.9 editor under Xvfb rejected canceled, discarded and replaced requests.
+It accepted one Apply and rejected the second Apply. One Undo removed the new track.
+The next Undo restored the previous edit. CI runs the editor test with `KR_REQUIRE_LIVE=1`.
+Without an edit counter, the plugin cannot detect an edit and its reversal between two reads.
+
+**Remaining check.** Use a test copy in the visible KiCad editor.
+Check Discard, Cancel and a change to the Board Setup rules.
+When item 92 permits a native zone commit, apply a track and a zone together.
+Make sure that a second Apply fails. Make sure that one Undo restores both items.
 
 **Do.** Generate bounded, seeded action sequences against `RoutePreviewController` and
 `StatefulMockLive` with a separate model of the board, rules, preview revision, approved copper
