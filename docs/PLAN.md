@@ -2989,7 +2989,7 @@ item's work can be done on a cloud machine.
 | 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | done 2026-12-25 |
 | 249 | Use the surface distance check when the router accepts a path | VM, PC, Lee | router_search, obstacles, router_repair | 247 | open |
 | 250 | Record the construction and refuse credit for an unqualified coating | CI | fab_profile_audit, board model, tests | 246 | done 2026-12-25 |
-| 251 | Include conductive hardware and package bodies in the insulation checks | CI | board_audit, assembly_placement_audit, tests | 247 | open |
+| 251 | Include conductive hardware and package bodies in the insulation checks | CI | board_audit, assembly_placement_audit, tests | 247 | done 2026-12-26 |
 | 252 | Limit copper overlap at switching nodes and across isolation barriers | CI | copper_overlap, board_audit, audit_report, routing_plan, cli, tests |  | done 2026-12-25 |
 | 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | open |
 | 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | done 2026-12-25 |
@@ -3428,7 +3428,6 @@ than a wave has items, take them in the order the wave lists them.
     - **249** Use the surface distance check when the router accepts a path (follows 247).
     <!-- 250 -->
     <!-- 251 -->
-    - **251** Include conductive hardware and package bodies in the insulation checks (follows 247).
     <!-- 252 -->
     <!-- 253 -->
     - **253** Propose isolation slots and check each one (follows 247).
@@ -3832,7 +3831,6 @@ flowchart LR
     i249["249 Use the surface distance check when the router accepts a path"]
     %% 250
     %% 251
-    i251["251 Include conductive hardware and package bodies in the insulation checks"]
     %% 252
     %% 253
     i253["253 Propose isolation slots and check each one"]
@@ -15865,7 +15863,15 @@ A drawing of a coating is not that evidence.
 
 ### 251. Include conductive hardware and package bodies in the insulation checks
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Completed (2026-12-26).** The insulation audit reads the `hardware` list in the file for `--insulation-domains`.
+It uses the assembly rules to identify each mounting hole. It also checks parts with the `ConductiveHardware` property.
+The audit adds the position tolerance to each outline before it calculates clearance and creepage.
+
+The reports list the envelopes. Missing data prevent a pass. An unknown potential keeps the conductor in the path calculation.
+
+The synthetic washer in `tests/test_insulation.cpp` reduces the gap from 8 mm to 7 mm. A tolerance of 0.25 mm reduces it to 6.75 mm.
 
 **Why.** A screw head, a washer, a standoff or a heat sink is a conductor that has no net. A copper-only check ignores it.
 The report gives this as a path to the chassis that tools miss.

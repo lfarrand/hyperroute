@@ -26,6 +26,7 @@ struct SurfaceCopper {
     bool back = false;
     std::vector<std::string> inner_layers;
     std::string label;
+    bool hardware = false;
 
     bool on_layer(std::string_view layer) const {
         if (layer == "F.Cu") return front;

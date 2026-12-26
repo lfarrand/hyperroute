@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 308.
+- Done: 309.
 
-- Not done: 106.
+- Not done: 105.
 
 - In progress: 32.
 
-- Open: 74.
+- Open: 73.
 
 - Blocked: 0.
 
@@ -1743,7 +1743,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **249** Use the surface distance check when the router accepts a path (follows 247).
     <!-- 250 -->
     <!-- 251 -->
-    - **251** Include conductive hardware and package bodies in the insulation checks (follows 247).
     <!-- 252 -->
     <!-- 253 -->
     - **253** Propose isolation slots and check each one (follows 247).

@@ -221,6 +221,15 @@ std::string format_insulation_layer_distances_json(const std::vector<InsulationL
     return o.str();
 }
 
+std::string InsulationEnvelope::description() const {
+    const auto& h = hardware;
+    return h.name + " (" + h.reference + (h.hole ? " hole " + std::to_string(h.hole) : " body") + ") on " +
+           h.layer + ", " + h.outline + " " + net_bound_number(h.size_mm.x) + " x " + net_bound_number(h.size_mm.y) +
+           " mm at (" + net_bound_number(center_um.x / 1000) + ", " + net_bound_number(center_um.y / 1000) +
+           ") mm, " + net_bound_number(rotation_deg) + " deg, position tolerance " +
+           net_bound_number(h.position_tolerance_mm) + " mm, potential " + (h.potential.empty() ? "unknown" : h.potential);
+}
+
 std::string format_insulation_text(const InsulationReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -234,6 +243,8 @@ std::string format_insulation_text(const InsulationReport& report) {
           << ", qualifying_document=" << report.construction.qualifying_document.value_or("none")
           << ", qualified=" << (is_qualified_construction(report.construction) ? "yes" : "no") << "\n";
     }
+    for (const auto& envelope : report.envelopes) o << envelope.description() << "\n";
+    for (const auto& reason : report.hardware_unknown) o << "Hardware unknown. " << reason << "\n";
     for (const auto& pair : report.pairs) {
         o << "Pair " << pair.a << " / " << pair.b << ": " << insulation_result_name(pair.result) << "\n";
         o << "  Outer surface distance: ";

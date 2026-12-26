@@ -463,13 +463,18 @@ TEST_CASE("Insulation: copper without a measured shape prevents a pass but not a
         pad("(pad \"\" smd rect (at 0 0) (size 3 3) (layers \"F.Mask\"))"),
         zone(R"((layer "F.SilkS"))", ""),
         R"((setup (stackup (layer "F.Cu" (type "copper")) (edge_plating no))))",
-        pad("(pad \"\" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers \"*.Cu\" \"*.Mask\"))"),
-        pad("(pad \"\" np_thru_hole oval (at 0 0) (size 2 3) (drill oval 2 3) (layers \"*.Cu\" \"*.Mask\"))"),
         R"((gr_text "TOP" (at 30 30) (layer "F.SilkS")))",
         R"((zone (net 0) (net_name "") (layer "F.Cu") (keepout (tracks not_allowed)) (polygon (pts (xy 14 9) (xy 16 9) (xy 16 11)))))"};
     for (const auto& extra : no_copper) {
         CAPTURE(extra);
         CHECK(check(extra).result == InsulationResult::Pass);
+    }
+    for (const auto& hole : {
+             pad(R"((pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu" "*.Mask")))"),
+             pad(R"((pad "" np_thru_hole oval (at 0 0) (size 2 3) (drill oval 2 3) (layers "*.Cu" "*.Mask")))")}) {
+        const auto row = check(hole);
+        CHECK(row.lower_bound_mm == 8);
+        check_unknown(row, InsulationFindingKind::InputMissing, "X1 hole 1");
     }
     // This unplated hole has a ring of copper.
     CHECK(check(pad("(pad \"\" np_thru_hole circle (at 0 0) (size 3 3) (drill 2) (layers \"*.Cu\"))")).lower_bound_mm == 5);
@@ -562,6 +567,141 @@ TEST_CASE("Insulation: the reports print each record and the verdict refuses a p
     CHECK(std::string(insulation_finding_kind_name(InsulationFindingKind::NotMeasured)) == "insulation.not-measured");
 }
 
+namespace {
+const std::string mount = R"((general (thickness 1.6))
+    (footprint "Test:MountingHole" (layer "F.Cu") (at 8 10) (property "Reference" "MH1")
+      (pad "1" thru_hole circle (at 1 0) (size 4 4) (drill 2) (layers "*.Cu") (net 1 "HV1"))))";
+const std::string washer = R"("name":"Washer","reference":"MH1","hole":1,"layer":"F.Cu","outline":{"diameter_mm":6})";
+
+std::string hardware_spec(const std::string& entries, std::string json = complete) {
+    json.pop_back();
+    return json + R"(,"hardware":[)" + entries + "]}";
+}
+}  // namespace
+
+TEST_CASE("Insulation hardware: the washer reaches the barrier before the pad", "[insulation]") {
+    const auto missing = check(mount);
+    CHECK(missing.air_distance_mm == 8);
+    CHECK(missing.surface_distance_mm == 8);
+    check_unknown(missing, InsulationFindingKind::InputMissing, "MH1 hole 1");
+    const auto limits = spec(record(fields + R"("min_clearance_mm":7,"min_creepage_mm":7)"));
+    const auto measured = [&](const std::string& tolerance) {
+        return check(mount, hardware_spec("{" + washer + R"(,"potential":"HV","position_tolerance_mm":)" +
+                                          tolerance + "}", limits));
+    };
+    const auto nominal = measured("0");
+    CHECK(nominal.result == InsulationResult::Pass);
+    CHECK(nominal.air_distance_mm == 7);
+    CHECK(nominal.surface_distance_mm == 7);
+    const auto shifted = measured("0.25");
+    CHECK(shifted.air_distance_mm == 6.75);
+    CHECK(shifted.surface_distance_mm == 6.75);
+    CHECK_THAT(shifted.air_between.at(0), ContainsSubstring("Washer (MH1 hole 1)"));
+    CHECK(shifted.surface_between == shifted.air_between);
+    CHECK(shifted.checks[0].finding == InsulationFindingKind::ClearanceLow);
+    CHECK(shifted.checks[1].finding == InsulationFindingKind::CreepageLow);
+    for (const auto& c : shifted.checks) {
+        REQUIRE(c.witness_path.size() == 2);
+        CHECK(c.witness_path.front().pos_um.x == 12250);
+        CHECK_THAT(c.reasons.at(0), ContainsSubstring("Washer"));
+    }
+    check_unknown(measured("null"), InsulationFindingKind::InputMissing, "position tolerance");
+
+    const std::string npth = R"((footprint "Test:MountingHole" (layer "F.Cu") (at 7 10) (property "Reference" "MH1")
+        (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask"))))";
+    const auto rim = check(npth, hardware_spec("{" + washer + R"(,"potential":"HV","position_tolerance_mm":1.25})"));
+    CHECK(rim.air_distance_mm == 7.75);
+    CHECK(rim.surface_distance_mm == 7.75);
+    CHECK(rim.checks[1].result == InsulationResult::Fail);
+
+    // The slot changes the surface path. The air path stays straight.
+    const std::string slot =
+        R"((gr_rect (start 14 6) (end 16 14) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))";
+    const auto barriers = spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":10,"min_slot_width_mm":1)"));
+    const auto around = check(mount + slot, hardware_spec("{" + washer +
+        R"(,"potential":"HV","position_tolerance_mm":0})", barriers));
+    CHECK(around.air_distance_mm == 7);
+    REQUIRE(around.surface_distance_mm);
+    CHECK(std::abs(*around.surface_distance_mm - (std::sqrt(41.) - 3 + 2 + std::sqrt(18.))) < 0.001);
+    CHECK(around.checks[0].result == InsulationResult::Fail);
+    CHECK(around.checks[1].result == InsulationResult::Fail);
+    CHECK(around.checks[1].witness_path.size() == 4);
+    CHECK_THAT(around.surface_between.at(0), ContainsSubstring("Washer"));
+}
+
+TEST_CASE("Insulation hardware: an unknown potential keeps both measurements", "[insulation]") {
+    for (const std::string potential : {"", ",\"potential\":null"}) {
+        const auto json = hardware_spec("{" + washer + potential + R"(,"position_tolerance_mm":0})");
+        const auto report = audit_insulation(read_kicad_pcb(board(mount)), parse_insulation_json(json));
+        const auto& row = report.pairs.at(0);
+        REQUIRE(row.checks.size() == 6);
+        CHECK(row.lower_bound_mm == 7);
+        CHECK(row.checks[2].measured_mm == 0);
+        CHECK(row.checks[3].measured_mm == 0);
+        CHECK(row.checks[4].measured_mm == 7);
+        CHECK(row.checks[5].measured_mm == 7);
+        CHECK(row.result == InsulationResult::Unknown);
+        for (const auto& c : row.checks) CHECK(c.result == InsulationResult::Unknown);
+        CHECK_THAT(format_insulation_json(report), ContainsSubstring("\"potential\":null"));
+        CHECK_THAT(format_insulation_text(report), ContainsSubstring("potential unknown"));
+    }
+}
+
+TEST_CASE("Insulation hardware: each mounting hole needs its own envelope", "[insulation]") {
+    const std::string holes = R"((footprint "Test:MountingHole" (layer "F.Cu") (at 5 20)
+        (property "Reference" "MH1")
+        (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu"))
+        (pad "" np_thru_hole circle (at 0 10) (size 2 2) (drill 2) (layers "*.Cu"))))";
+    const auto first = "{" + washer + R"(,"potential":"HV","position_tolerance_mm":0})";
+    const auto second = R"({"name":"Screw","reference":"MH1","hole":2,"layer":"B.Cu",)"
+                        R"("outline":{"diameter_mm":4},"potential":"HV","position_tolerance_mm":0.1})";
+    check_unknown(check(holes, hardware_spec(first)), InsulationFindingKind::InputMissing, "MH1 hole 2");
+    const auto both = audit_insulation(read_kicad_pcb(board(holes)), parse_insulation_json(hardware_spec(first + "," + second)));
+    CHECK(both.pairs.at(0).result == InsulationResult::Pass);
+    REQUIRE(both.envelopes.size() == 2);
+    CHECK(both.envelopes[1].center_um.y == 30000);
+    const auto output = format_insulation_json(both);
+    CHECK_THAT(output, ContainsSubstring(R"(},{"name":"Screw","reference":"MH1","hole":2,"layer":"B.Cu")"));
+}
+
+TEST_CASE("Insulation hardware: a package body follows the part rotation", "[insulation]") {
+    const std::string body = pad(R"((property "ConductiveHardware" "yes"))", "10 10 90");
+    check_unknown(check(body), InsulationFindingKind::InputMissing, "X1 body");
+    const std::string sink = R"({"name":"Sink","reference":"X1","layer":"F.Cu","potential":"HV",)"
+                             R"("outline":{"width_mm":2,"height_mm":6},"position_tolerance_mm":0.5})";
+    const auto json = hardware_spec(sink);
+    const auto report = audit_insulation(read_kicad_pcb(board(body)), parse_insulation_json(json));
+    CHECK(report.pairs.at(0).air_distance_mm == 5.5);
+    CHECK(report.pairs.at(0).surface_distance_mm == 5.5);
+    CHECK_THAT(format_insulation_json(report), ContainsSubstring(R"("width_mm":2,"height_mm":6)"));
+    CHECK_THAT(format_insulation_text(report), ContainsSubstring("Sink (X1 body)"));
+    check_unknown(check("", json), InsulationFindingKind::InputMissing, "No part or hole");
+    check_unknown(check(body + body, json), InsulationFindingKind::InputMissing, "No unique position");
+    const auto chassis = hardware_spec(sink, spec(record(fields + distances), R"("HV":[],"LV":["LV"])"));
+    CHECK(check(body, chassis).checks[0].result == InsulationResult::Fail);
+    // Only the tolerance crosses the board edge. The two pads still fail at 9 mm.
+    const auto edge = pad("", "3.25 30 90");
+    const auto strict = spec(record(fields + R"("min_clearance_mm":9,"min_creepage_mm":9)"));
+    const auto outside = check(edge, hardware_spec(sink, strict));
+    CHECK_FALSE(outside.surface_uncovered.empty());
+    CHECK(outside.checks[1].result == InsulationResult::Fail);
+    CHECK(outside.checks[1].measured_mm == 8);
+    const auto with_slot = body + R"((gr_rect (start 13.25 5) (end 14 15) (layer "Edge.Cuts")))";
+    const auto clipped = check(with_slot, hardware_spec(sink, spec(record(fields + distances + R"(,"min_slot_width_mm":0.5)"))));
+    CHECK_FALSE(clipped.surface_uncovered.empty());
+    CHECK(clipped.checks[1].result == InsulationResult::Unknown);
+    CHECK_THROWS_AS(parse_insulation_json(hardware_spec(sink + "," + sink)), std::invalid_argument);
+    for (const std::string bad : {R"("hole":0)", R"("layer":"In1.Cu")", R"("potential":"ghost")",
+                                  R"("position_tolerance_mm":-1)", R"("outline":{"diameter_mm":0})",
+                                  R"("outline":{"width_mm":1})", R"("unexpected":true)"}) {
+        CHECK_THROWS_AS(parse_insulation_json(hardware_spec(R"({"name":"X","reference":"X1",)" + bad + "}")),
+                        std::invalid_argument);
+    }
+    CHECK_THROWS_AS(parse_insulation_json(hardware_spec("{}")), std::invalid_argument);
+    CHECK_THROWS_AS(parse_insulation_json(complete.substr(0, complete.size() - 1) + R"(,"hardware":{}})"),
+                    std::invalid_argument);
+}
+
 TEST_CASE("Insulation: the command gives the same bytes for one and four threads", "[insulation][cli]") {
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / "kr_insulation_item246";
@@ -611,6 +751,21 @@ TEST_CASE("Insulation: the command gives the same bytes for one and four threads
     CHECK(run({"--pcb-in", pcb, "--insulation-domains", at("pass.json"), "--audit-json", at("pass.json")}) == kExitUsage);
     CHECK(read("pass.json") == complete);
     CHECK(read("board.kicad_pcb") == board());
+    write("board.kicad_pcb", board(mount));
+    CHECK(run({"--pcb-in", pcb, "--insulation-domains", at("pass.json"), "--audit-json", at("missing.json")}) ==
+          kExitPartial);
+    CHECK_THAT(read("missing.json"), ContainsSubstring("No hardware envelope for MH1 hole 1"));
+    write("hardware.json", hardware_spec("{" + washer + R"(,"potential":"HV","position_tolerance_mm":0.25})"));
+    for (const std::string threads : {"1", "4"}) {
+        CHECK(run({"--pcb-in", pcb, "--insulation-domains", at("hardware.json"), "--threads", threads,
+                   "--audit-json", at((threads + ".json").c_str()), "--report-html", at((threads + ".html").c_str())}) ==
+              kExitDrcFailed);
+    }
+    CHECK(read("1.json") == read("4.json"));
+    CHECK(read("1.html") == read("4.html"));
+    CHECK_THAT(read("1.json"), ContainsSubstring(R"("hardware":[{"name":"Washer")"));
+    CHECK_THAT(read("1.html"), ContainsSubstring("Washer (MH1 hole 1)"));
+    CHECK_THAT(read("1.html"), ContainsSubstring("position tolerance 0.25 mm"));
     fs::remove_all(dir);
 }
 
@@ -735,8 +890,7 @@ TEST_CASE("Insulation surface: analytical fixtures match hand values within 1 um
         REQUIRE(hole_pass.surface_distance_mm);
         CHECK(std::abs(*hole_pass.air_distance_mm - 8.0) < kTolMm);
         CHECK(std::abs(*hole_pass.surface_distance_mm - hand_hole_mm) < kTolMm);
-        CHECK(hole_pass.checks[0].result == InsulationResult::Pass);
-        CHECK(hole_pass.checks[1].result == InsulationResult::Pass);
+        check_unknown(hole_pass, InsulationFindingKind::InputMissing, "X1 hole 1");
 
         const auto hole_fail =
             check(hole4, spec(record(fields + R"("min_clearance_mm":8,"min_creepage_mm":8.3,"min_slot_width_mm":1)")));
@@ -1162,7 +1316,7 @@ TEST_CASE("Insulation surface: review handback regressions (intermediate copper,
                 "    (pad \"1\" smd rect (at 0 0) (size 2 2) (layers \"F.Cu\") (net 2 \"LV\")))\n" +
                 extra_hole + ")");
             const auto row = audit_insulation(pcb, parse_insulation_json(req_no_slot_w)).pairs.at(0);
-            CHECK(row.checks[0].result == InsulationResult::Pass);
+            CHECK(row.checks[0].result == (extra_hole.empty() ? InsulationResult::Pass : InsulationResult::Unknown));
             CHECK(row.checks[1].result == InsulationResult::Unknown);
             CHECK(row.checks[1].finding == InsulationFindingKind::InputMissing);
             CHECK_THAT(row.checks[1].reasons.at(0), ContainsSubstring("min_slot_width_mm"));

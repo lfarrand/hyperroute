@@ -16,6 +16,7 @@
 #include "kr/audit_report.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
+#include "kr/placement_io.hpp"
 #include "board_shapes.hpp"
 #include "strict_json.hpp"
 
@@ -32,6 +33,48 @@ using Kind = detail::JsonValue::Kind;
 std::string read_text(const detail::JsonValue& value, const std::string& where) {
     if (value.kind != Kind::String || !detail::valid_name(value.str_val)) reject("Specify text for " + where + ".");
     return value.str_val;
+}
+
+InsulationHardware read_hardware(const detail::JsonValue& entry, const std::set<std::string>& domains) {
+    InsulationHardware h;
+    auto dimension = [](const detail::JsonValue& value) {
+        if (value.kind != Kind::Number || value.num_val <= 0 || !std::isfinite(value.num_val * 1000))
+            reject("Specify a positive hardware dimension in mm.");
+        return value.num_val;
+    };
+    for (const auto& [key, value] : entry.obj_val) {
+        if (key == "name") h.name = read_text(value, key);
+        else if (key == "reference") h.reference = read_text(value, key);
+        else if (key == "hole") {
+            if (!value.is_int || value.int_val < 1 || value.int_val > std::numeric_limits<int>::max())
+                reject("Specify a positive hole number.");
+            h.hole = static_cast<int>(value.int_val);
+        } else if (key == "potential") {
+            if (value.kind == Kind::Null) continue;
+            h.potential = read_text(value, key);
+            if (!domains.contains(h.potential)) reject("Unknown hardware potential " + h.potential + ".");
+        } else if (key == "layer") {
+            h.layer = read_text(value, key);
+            if (h.layer != "F.Cu" && h.layer != "B.Cu") reject("Specify F.Cu or B.Cu for the hardware layer.");
+        } else if (key == "position_tolerance_mm") {
+            if (value.kind == Kind::Null) continue;
+            if (value.kind != Kind::Number || value.num_val < 0 || !std::isfinite(value.num_val * 1000))
+                reject("Specify a nonnegative position tolerance in mm.");
+            h.position_tolerance_mm = value.num_val;
+        } else if (key == "outline") {
+            if (value.kind == Kind::Null) continue;
+            const auto& shape = value.obj_val;
+            if (shape.size() == 1 && shape.contains("diameter_mm")) {
+                h.outline = "circle";
+                h.size_mm.x = h.size_mm.y = dimension(shape.at("diameter_mm"));
+            } else if (shape.size() == 2 && shape.contains("width_mm") && shape.contains("height_mm")) {
+                h.outline = "rectangle";
+                h.size_mm = {dimension(shape.at("width_mm")), dimension(shape.at("height_mm"))};
+            } else reject("Specify diameter_mm or both width_mm and height_mm for the hardware outline.");
+        } else reject("Unknown hardware key " + key + ".");
+    }
+    if (h.name.empty() || h.reference.empty()) reject("Specify a name and a reference for each hardware envelope.");
+    return h;
 }
 
 // Keep the field empty for null. The user can thus show that a value is not known yet.
@@ -106,7 +149,7 @@ InsulationSpec parse_insulation_json(std::string_view text) {
         fields.at("schema_version").kind != Kind::Number || fields.at("schema_version").num_val != 1)
         reject("Specify only schema_version 1, domains and pairs.");
     for (const auto& [key, _] : fields)
-        if (key != "schema_version" && key != "domains" && key != "pairs" && key != "construction")
+        if (key != "schema_version" && key != "domains" && key != "pairs" && key != "construction" && key != "hardware")
             reject("Specify only schema_version 1, domains and pairs.");
 
     InsulationSpec spec;
@@ -115,13 +158,27 @@ InsulationSpec parse_insulation_json(std::string_view text) {
     std::set<std::string> names;
     for (const auto& [name, nets] : fields.at("domains").obj_val) {
         if (!detail::valid_name(name)) reject("Invalid domain name.");
-        if (nets.arr_val.empty()) reject("Specify a list of nets for domain " + name + ".");
+        if (nets.kind != Kind::Array) reject("Specify a list of nets for domain " + name + ".");
         auto& domain = spec.domains.emplace_back();
         domain.name = name;
         for (const auto& net : nets.arr_val) domain.nets.push_back(read_text(net, "a net of domain " + name));
         names.insert(name);
     }
     if (names.size() < 2) reject("Specify two or more domains.");
+    std::set<std::string> hardware_domains, hardware_names;
+    if (fields.contains("hardware")) {
+        const auto& hardware = fields.at("hardware");
+        if (hardware.kind != Kind::Array) reject("Specify a list for hardware.");
+        for (const auto& entry : hardware.arr_val) {
+            auto h = read_hardware(entry, names);
+            if (!hardware_names.insert(h.name).second) reject("Duplicate hardware name " + h.name + ".");
+            hardware_domains.insert(h.potential);
+            spec.hardware.push_back(std::move(h));
+        }
+    }
+    for (const auto& domain : spec.domains)
+        if (domain.nets.empty() && !hardware_domains.contains(domain.name))
+            reject("Specify nets or hardware for domain " + domain.name + ".");
     if (fields.at("pairs").kind != Kind::Array) reject("Specify a list for pairs.");
     for (const auto& entry : fields.at("pairs").arr_val) {
         const auto between = entry.obj_val.find("between");
@@ -658,6 +715,73 @@ struct DomainFaults {
     std::vector<std::string> conflicts, missing;
 };
 
+// Keep each conductor with its domain. A conductor with no potential can shorten
+// the path between any two domains. Give it a separate group for the path bound.
+void add_hardware(const KiCadPcb& pcb, const InsulationSpec& spec, InsulationReport& report,
+                  std::vector<Group>& groups) {
+    const auto placement = extract_placement_board(pcb);
+    std::map<std::string, int> references;
+    for (const auto& part : placement.parts) ++references[part.reference];
+    std::set<std::string> matched;
+    for (const auto& part : placement.parts) {
+        const auto* node = board_record(pcb, part.top_level_index);
+        auto attach = [&](int hole, Vec2 center, bool required, bool placed) {
+            const auto target = part.reference + (hole ? " hole " + std::to_string(hole) : " body");
+            bool found = false;
+            for (const auto& h : spec.hardware) {
+                if (h.reference != part.reference || h.hole != hole) continue;
+                matched.insert(h.name);
+                found = true;
+                const auto label = h.name + " (" + target + ")";
+                if (references[part.reference] != 1 || !placed || !has_placement(node)) {
+                    report.hardware_unknown.push_back("No unique position for " + label + ".");
+                    continue;
+                }
+                if (h.outline.empty() || h.layer.empty() || !h.position_tolerance_mm) {
+                    report.hardware_unknown.push_back("Supply the outline, layer and position tolerance for " + label + ".");
+                    continue;
+                }
+                report.envelopes.push_back({h, center, part.angle_deg});
+                const Vec2 half = h.size_mm * 500;
+                Shape shape = Shape::circle(center, half.x);
+                if (h.outline == "rectangle") {
+                    std::vector<Vec2> corners;
+                    for (Vec2 p : {Vec2{-half.x, -half.y}, Vec2{half.x, -half.y}, half, Vec2{-half.x, half.y}})
+                        corners.push_back(center + rotate(p, -part.angle_deg));
+                    shape = Shape::polygon(std::move(corners));
+                }
+                const double grow = *h.position_tolerance_mm * 1000;
+                const auto box = shape.bbox().inflated(grow);
+                const auto domain = std::find_if(spec.domains.begin(), spec.domains.end(),
+                    [&](const InsulationDomain& d) { return d.name == h.potential; });
+                if (domain == spec.domains.end()) {
+                    report.hardware_unknown.push_back("The potential of " + label + " is unknown.");
+                    groups.push_back({label, {}, {}, {}});
+                }
+                auto& group = domain == spec.domains.end() ? groups.back() : groups[domain - spec.domains.begin()];
+                group.box.add(box);
+                group.items.push_back({std::move(shape), box, grow, h.layer == "F.Cu", h.layer == "B.Cu", {},
+                                       label + " on " + h.layer, true});
+            }
+            if (required && !found) report.hardware_unknown.push_back("No hardware envelope for " + target + ".");
+        };
+        const auto marker = part.fields.find("ConductiveHardware");
+        attach(0, {part.x_um, part.y_um}, marker != part.fields.end() && marker->second != "no", true);
+        int hole = 0;
+        const auto pads = node->find_all("pad");
+        std::size_t index = 0;
+        for (const auto& pad : part.pads) {
+            while (index < pads.size() && pads[index]->size() < 4) ++index;
+            if (is_mounting_hole_placement_pad(part, pad))
+                attach(++hole, pad.position_um, true, index < pads.size() && has_placement(pads[index]));
+            ++index;
+        }
+    }
+    for (const auto& h : spec.hardware)
+        if (!matched.contains(h.name))
+            report.hardware_unknown.push_back("No part or hole for " + h.name + " (" + h.reference + ").");
+}
+
 }  // namespace
 
 InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec) {
@@ -690,7 +814,9 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
         report.domains.push_back({domain.name, {nets.begin(), nets.end()}});
     }
 
-    const CopperMap copper(pcb, names, owner);
+    CopperMap copper(pcb, names, owner);
+    const auto first_unknown = copper.groups.size();
+    add_hardware(pcb, spec, report, copper.groups);
     const auto& groups = copper.groups;
     const auto surface_model = detail::build_board_surface_model(pcb);
     // Canonical order of inner copper layers for separate inner-layer distance reporting.
@@ -930,8 +1056,30 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                     check.reasons.push_back("Reduced distance applied under qualifying document " +
                                             *check.qualifying_document + ".");
                 }
+                if (check.result == InsulationResult::Pass && !report.hardware_unknown.empty()) {
+                    check.result = InsulationResult::Unknown;
+                    unknown(InsulationFindingKind::InputMissing, report.hardware_unknown);
+                }
                 row.result = std::max(row.result, check.result);
                 row.checks.push_back(std::move(check));
+            }
+
+            // Measure both sides. No record assigns a limit to an unknown potential.
+            for (auto i = first_unknown; i < groups.size(); ++i) {
+                for (const auto d : {a, b}) {
+                    const auto& items = groups[i].items;
+                    const auto gap = detail::shortest_outer_air_gap(items, groups[d].items);
+                    const auto path = detail::shortest_surface_path(surface_model, items, groups[d].items, min_slot_um);
+                    for (bool surface : {false, true}) {
+                        auto& check = row.checks.emplace_back();
+                        check.requirement = surface ? "creepage" : "clearance";
+                        check.finding = InsulationFindingKind::InputMissing;
+                        check.reasons = {"The potential of " + groups[i].name + " is unknown. The other domain is " +
+                                         names[d] + "."};
+                        if (!surface && gap.a) check.measured_mm = to_mm(gap.um);
+                        if (surface && path.covered) check.measured_mm = to_mm(*path.distance_um);
+                    }
+                }
             }
 
             const bool any_inner_req =
