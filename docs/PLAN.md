@@ -3234,6 +3234,16 @@ item's work can be done on a cloud machine.
 | 493 | Read EasyEDA Standard boards without an online service | CI | board input, import fixtures, tests | 164, 168, 286 | open |
 | 494 | Locate a board pad in the actual Gerber layers | CI | Gerber reader, desktop, tests | 147, 167, 411, 416, 421, 446, 451 | open |
 | 495 | Compare Kelvin with the other routers under the same checks | CI, PC | benchmark tools, tests | 113, 238, 286 | open |
+| 496 | Route a complete net with straight tangents and arcs | CI, PC | smooth, exact geometry, native and session output | 90, 239, 242, 243, 244, 315 | open |
+| 497 | Fit a serpentine in a trapezoid at any angle | CI, PC | length_match, diff_pair_tuner, verify | 59, 60, 69, 239, 244 | open |
+| 498 | Calculate the via price range for each route variant | CI, PC | router_portfolio, report | 78, 280 | open |
+| 499 | Use minimum and nominal values for clearance and width | CI, PC | dru_rules, routing_plan, smooth, clearance_metrics | 16, 67, 99, 139 | open |
+| 500 | Move selected tracks with a topology lock | CI, PC | existing, route_tidy, smooth, verify | 6, 139, 239, 242 | open |
+| 501 | Apply a verified pin or gate swap to the schematic | CI, PC | swap_contract, swap_change_record, schematic_writer | 198, 256, 259, 260, 310, 400 | open |
+| 502 | Show a complete draft with all conflicts in the preview | CI, PC | unrouted_explain, live_view, verify | 62, 63, 279 | open |
+| 503 | Insert jumpers on a board with one copper layer | CI, PC | routing_plan, kicad_pcb, schematic_writer, verifier | 65, 67, 198, 310, 400 | open |
+| 504 | Move a part automatically with its attached tracks after routing | CI, PC | placer, place_route_loop, route_tidy | 6, 42, 46, 49, 61, 500 | open |
+| 505 | Compare TopoR Lite on the PC with KiCad as the referee | PC, Lee | other_routers, bench, kicad_roundtrip | 50, 52, 238 | open |
 
 
 ### Order of work
@@ -3303,6 +3313,7 @@ than a wave has items, take them in the order the wave lists them.
 | 47 | Phase BF, Sprocket design checks and assembly aids | 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466 | See the [source review](research/sprocket-2026-12-26/NOTES.md). |
 | 48 | Phase BG, placement from the schematic and checks on the layout | 467, 468, 469, 470 | Use the Phase BE workspace. |
 | 49 | Phase BH, local design and verification tools from the Kelvin review | 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495 | [Research and dependencies](research/kelvin-2026-12-26/NOTES.md). |
+| 50 | Phase BI, remaining TopoR gaps and the Lite comparison | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505 | See [decision 41](#3-decisions-for-lee). |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -3906,6 +3917,28 @@ than a wave has items, take them in the order the wave lists them.
     - **494** Locate a board pad in the actual Gerber layers (follows 411, 416, 421, 446, 451).
     <!-- 495 -->
     - **495** Compare Kelvin with the other routers under the same checks (follows 238, 286).
+
+50. **Wave 50.** Phase BI, remaining TopoR gaps and the Lite comparison.
+    <!-- 496 -->
+    - **496** Route a complete net with straight tangents and arcs (follows 239, 242, 243, 244, 315).
+    <!-- 497 -->
+    - **497** Fit a serpentine in a trapezoid at any angle (follows 239, 244).
+    <!-- 498 -->
+    - **498** Calculate the via price range for each route variant (follows 280).
+    <!-- 499 -->
+    - **499** Use minimum and nominal values for clearance and width (follows 139).
+    <!-- 500 -->
+    - **500** Move selected tracks with a topology lock (follows 139, 239, 242).
+    <!-- 501 -->
+    - **501** Apply a verified pin or gate swap to the schematic (follows 256, 259, 260, 310, 400).
+    <!-- 502 -->
+    - **502** Show a complete draft with all conflicts in the preview (follows 279).
+    <!-- 503 -->
+    - **503** Insert jumpers on a board with one copper layer (follows 310, 400).
+    <!-- 504 -->
+    - **504** Move a part automatically with its attached tracks after routing (follows 500).
+    <!-- 505 -->
+    - **505** Compare TopoR Lite on the PC with KiCad as the referee (follows 238).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -4545,6 +4578,26 @@ flowchart LR
     i494["494 Locate a board pad in the actual Gerber layers"]
     %% 495
     i495["495 Compare Kelvin with the other routers under the same checks"]
+    %% 496
+    i496["496 Route a complete net with straight tangents and arcs"]
+    %% 497
+    i497["497 Fit a serpentine in a trapezoid at any angle"]
+    %% 498
+    i498["498 Calculate the via price range for each route variant"]
+    %% 499
+    i499["499 Use minimum and nominal values for clearance and width"]
+    %% 500
+    i500["500 Move selected tracks with a topology lock"]
+    %% 501
+    i501["501 Apply a verified pin or gate swap to the schematic"]
+    %% 502
+    i502["502 Show a complete draft with all conflicts in the preview"]
+    %% 503
+    i503["503 Insert jumpers on a board with one copper layer"]
+    %% 504
+    i504["504 Move a part automatically with its attached tracks after routing"]
+    %% 505
+    i505["505 Compare TopoR Lite on the PC with KiCad as the referee"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -5177,6 +5230,32 @@ flowchart LR
   %% 495 follows 238
   %% 495 follows 286
   i286 --> i495
+  %% 496 follows 239
+  %% 496 follows 242
+  %% 496 follows 243
+  %% 496 follows 244
+  %% 496 follows 315
+  %% 497 follows 239
+  %% 497 follows 244
+  %% 498 follows 280
+  i280 --> i498
+  %% 499 follows 139
+  %% 500 follows 139
+  %% 500 follows 239
+  %% 500 follows 242
+  %% 501 follows 256
+  %% 501 follows 259
+  %% 501 follows 260
+  i260 --> i501
+  %% 501 follows 310
+  %% 501 follows 400
+  %% 502 follows 279
+  i279 --> i502
+  %% 503 follows 310
+  %% 503 follows 400
+  %% 504 follows 500
+  i500 --> i504
+  %% 505 follows 238
 ```
 
 <!-- plan_graph: end graph -->
@@ -22150,15 +22229,255 @@ Use the Phase BE workspace for these commands. Keep the automatic placer and rou
 
 **Done when.** All 29 boards have individual results or explicit refusal reasons. No vendor figure substitutes for a measurement.
 
+
+### 496. Route a complete net with straight tangents and arcs
+
+**Status:** open
+
+**Why.** Item 242 shortens a route with straight segments. Item 243 adds fillets after routing.
+A path around a round obstacle can require an arc between two tangents.
+
+**Do.**
+- Keep the obstacle order of a connected net. Keep its pads, layers and vias fixed.
+- Calculate a path from tangents at any angle and arcs around the clearance boundaries.
+- Compare the length with the best legal result from items 242 and 243.
+- Check the exact native arcs and the session chords separately with items 244 and 315.
+- Keep only a shorter legal path. Leave protected nets unchanged.
+
+**Tests.** Use two offset round pads and a narrow passage. Include a chord that cuts the clearance boundary.
+Compare the lengths after import into KiCad.
+
+**Kill criterion.** Stop if no complete benchmark board has a shorter legal route at the same via count.
+
+**Done when.** The report gives the length difference and the largest chord error for each board.
+Items 241 and 245 stay closed.
+
+**Estimated cost.** 8 to 12 days.
+
+### 497. Fit a serpentine in a trapezoid at any angle
+
+**Status:** open
+
+**Why.** The 45-degree meanders of item 69 can leave space unused beside an oblique boundary.
+
+**Do.**
+- Accept a trapezoid and a target length or delay for a net or a pair.
+- Fit turns along the selected axis of the trapezoid. Obey the turn gap and the pair limits.
+- Check the actual copper after coordinate conversion. Calculate the delay with the layer data.
+- If the target is out of reach, show the longest legal candidate and its shortfall. Keep the original route.
+
+**Tests.** Rotate the same trapezoid by 17 and 45 degrees. Include a pair at its skew limit.
+Use a target beyond the available space.
+
+**Kill criterion.** Stop if no oblique fixture meets a target that the 45-degree method misses.
+
+**Done when.** The report gives the target, actual value and shortfall in millimeters or picoseconds.
+Each accepted route stays inside the trapezoid and meets the tolerance after import.
+
+**Estimated cost.** 5 to 8 days.
+
+### 498. Calculate the via price range for each route variant
+
+**Status:** open
+
+**Why.** Item 280 gives a Pareto set. Some members never give the lowest cost at any via price.
+
+**Do.**
+- Use only the verified variants from item 280. Do not start another route.
+- Compare two variants only if each net has identical connected pad groups in both variants.
+- Calculate the lower convex hull for `length_mm + price_mm_per_via * vias` at nonnegative prices.
+- Use integer length units and exact fractions for the price limits. Show all ties at a limit.
+- Mark a variant with no optimal price. Keep the default selection of item 78.
+
+**Tests.** Use routes of 10, 13 and 14 mm with 3, 2 and 1 vias respectively.
+The first and last routes tie at 2 mm per via. The middle route never wins.
+Include equal via counts and two different open pads.
+
+**Kill criterion.** Stop if item 280 removes the set or if direct cost comparisons contradict a range.
+
+**Done when.** Direct comparisons agree at each limit and on both sides of each positive limit.
+The report lists each range and each tie for both suites.
+
+**Estimated cost.** 2 to 4 days.
+
+### 499. Use minimum and nominal values for clearance and width
+
+**Status:** open
+
+**Why.** Item 16 moves parallel segments apart. Item 99 scales clearance for a routing stage.
+Neither specifies a nominal width and clearance for each part of the board.
+
+**Do.**
+- Resolve minimum and nominal widths by net class, layer and rule area.
+- Resolve clearance targets between net groups, around parts and at the board edge.
+- Reject nominal values below the applicable minimum. Keep all electrical limits, rule floors and safety margins.
+- Prefer nominal values. Use a smaller legal value only where space limits the route.
+- Restore the nominal width after each narrow channel. Count each width reduction.
+- Move adjacent tracks together where space permits. Record each narrow span and each clearance below the nominal value.
+
+**Tests.** Use a wide channel, a narrow channel and a region with a higher minimum.
+Include a high-current net and a class that prohibits a width reduction.
+
+**Kill criterion.** Stop if a target weakens a rule. Stop if the wide fixture misses either target.
+
+**Done when.** The wide fixture meets both targets. The narrow fixture meets each minimum.
+The report gives the location, length, actual value and rule for each shortfall.
+
+**Estimated cost.** 7 to 10 days.
+
+### 500. Move selected tracks with a topology lock
+
+**Status:** open
+
+**Why.** A rigid lock fixes the coordinates. A topology lock permits a track to move between the same obstacles.
+
+**Do.**
+- Require explicit selection of each span for a topology lock. Keep all KiCad locks and protected copper fixed.
+- Record the pad and branch order, layer sequence, via spans and order of passages between obstacles.
+- Move the selected geometry within its corridor to increase clearance. Compare the topology before and after the move.
+- Reject the entire move if the topology changes or the comparison is uncertain.
+
+**Tests.** Move a track beside a fixed via. Try a shorter path on the opposite side of a pad.
+Include a branch, a tuned pair and a track with a rigid lock.
+
+**Kill criterion.** Stop if a rigid lock moves or a change of topology passes the check.
+
+**Done when.** A legal move increases the clearance on the fixture. The topology stays identical after import.
+Each rejected move restores the exact input bytes.
+
+**Estimated cost.** 6 to 9 days.
+
+### 501. Apply a verified pin or gate swap to the schematic
+
+**Status:** open
+
+**Why.** Item 259 swaps complete channels on the board. Item 260 requires a manual update in KiCad.
+The reverse update of item 400 handles net names. A swap can change pin connections without a net name change.
+
+**Do.**
+- Read the approved swap record of item 260. Verify the contract and the source revision.
+- Identify each gate by its sheet path, symbol and unit. Keep shared pins and unequal gates fixed.
+- Apply the permutation to copies of the board and schematic with the editor of item 400.
+- Check the exported netlist, ERC, DRC and parity before acceptance. Accept both files together or restore both originals.
+- Supply the inverse change for both files.
+
+**Tests.** Exchange two equal gates with a shared supply on a child sheet. Repeat with two pins.
+Try a partial gate, a stale record and a write failure.
+
+**Kill criterion.** Stop if the files disagree or the inverse fails to restore the original bytes.
+
+**Done when.** KiCad 10.0.9 accepts both swaps without a manual schematic edit.
+Items 198 and 310 find no difference. The swaps add no ERC errors.
+
+**Estimated cost.** 6 to 9 days.
+
+### 502. Show a complete draft with all conflicts in the preview
+
+**Status:** open
+
+**Why.** Item 279 shows one path. Two proposed paths can cause a short that neither path causes alone.
+
+**Do.**
+- Require an explicit request for a diagnostic preview. Copy the legal result into a separate model in memory.
+- Propose a path for each open connection. Check all proposals together against the board and each other.
+- Mark each violation with its rule, nets, objects and location. Identify each connection without a path.
+- Show completeness and legality separately. Keep the original open count and DRC result.
+- Disable Apply and export for the draft. Exclude draft paths from sessions, boards, checkpoints and benchmark scores.
+- Discard the model on cancel, reload or a board change.
+
+**Tests.** Cross two proposed paths. Block a third path. Compare all markers with independent checks.
+Try Apply, save, export and reload. Compare the legal output bytes with the default run.
+
+**Kill criterion.** Stop if a conflict lacks a mark or if any draft path leaves the preview.
+
+**Done when.** The preview reports a complete draft only when every required connection has a path.
+The legal result stays identical with the preview on or off.
+
+**Estimated cost.** 4 to 7 days.
+
+### 503. Insert jumpers on a board with one copper layer
+
+**Status:** open
+
+**Why.** A track on another layer cannot bridge two pads on a single-sided board.
+A physical jumper can cross a track without contact.
+
+**Do.**
+- Restrict routing to the selected copper side. Prohibit vias. Try a route without jumpers first.
+- Accept a list of permitted jumper footprints, lengths and assembly clearances.
+- Search legal sites for insulated jumpers within a fixed work limit.
+- Rank candidates by fewest open connections, then fewest jumpers, then shortest total jumper length.
+- Add each jumper to the board, schematic and parts list. Record the net change and both terminals.
+- Verify the original circuit through the fitted jumpers. Reject a session-only request for a new part.
+
+**Tests.** Use a board without a crossover and a board that needs one jumper.
+Block one terminal. Omit the jumper from the assembly. Repeat on the opposite copper side.
+
+**Kill criterion.** Stop if an absent jumper counts as a connection or if a route uses the other side.
+
+**Done when.** The fixtures need zero and one jumper respectively. KiCad confirms the board and schematic agree.
+The report gives each location, length and reference. A blocked site leaves the connection open.
+
+**Estimated cost.** 8 to 12 days.
+
+### 504. Move a part automatically with its attached tracks after routing
+
+**Status:** open
+
+**Why.** Item 6 repairs a route after a move. A small automatic move can correct a clearance violation.
+
+**Do.**
+- Accept a list of movable parts and a maximum displacement for each part.
+- Try offsets in a fixed order within each placement region. Keep all other parts and rigid locks fixed.
+- Move the attached endpoints with the pads. Use item 500 to keep each path to its first fixed anchor.
+- Check courtyards, keepouts, connectivity, pair limits and clearance on the complete board.
+- Accept only a move that removes a violation without a new violation. Select the smallest displacement for equal results.
+- Restore the part and all attached tracks together on rejection.
+
+**Tests.** Use a routed connector beside a keepout. Repeat with a locked track and a fixed connector.
+Set the displacement limit just below the necessary distance.
+
+**Kill criterion.** Stop if any anchor moves or the free connector cannot clear the obstacle on the fixture.
+
+**Done when.** The report identifies the old and new positions and each corrected violation.
+The blocked cases keep their original bytes. The accepted move preserves the topology after import.
+
+**Estimated cost.** 5 to 8 days.
+
+### 505. Compare TopoR Lite on the PC with KiCad as the referee
+
+**Status:** open
+
+**Why.** The vendor data give no independent result for the 29 boards. The Lite limits remain unknown.
+
+**Do.**
+- Check the current Lite license and limits on the Windows PC. Stop for Lee if access requires registration or payment.
+- Add a manual session adapter to the comparison tools of item 238.
+- Use copies of the same public DSN inputs and project rules for both routers.
+- Record the product version, input hashes, options, stop rule and variant selection rule before each run.
+- Let the operator export the selected session. Record the selection and session hash. Keep each original board intact.
+- Import each session with KiCad 10.0.9. Compare connected pad groups, new DRC violations, vias and track length with HyperRoute.
+- Separate unavailable, excluded, failed and partial results. Mark each result with new violations as a failure.
+- Make no speed claim from manual runs.
+
+**Tests.** Use a known session, an invalid session, a rule change and a board above a confirmed limit.
+Repeat the score for the same session.
+
+**Kill criterion.** Stop the comparison if the license prohibits the run or the input rules cannot match.
+Record the reason. Never count an exclusion as a result.
+
+**Done when.** Each of the 8 demos and 21 KRT boards has a result or a specific reason for exclusion.
+A second check of each session gives the same counts.
+
+**Estimated cost.** 3 to 5 days.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - **Bounded shove with its own expansion budget (item 233, 2026-12-25, removed).** Tested `--shove` with a dedicated `2,000,000`-expansion budget (`240,000` per probe, shared repair budget untouched) across all 35 boards (`8` KiCad `10.0.9` demos, `21` KRT boards, and `6` `bench/corpus/large` boards; `PC in use, functional/expansion counts only`, ordinary pages, uncapped runs; [sweep](../bench/sweeps/2026-12-25_item233-bounded-shove-budget/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`192` attempts, `0` recoveries, `192` rollbacks, `2,029,533` shove expansions), `3,924/4,688` -> `3,924/4,688` on KRT (`196` attempts, `0` recoveries, `196` rollbacks, `16,436,199` shove expansions), and `13,421/14,444` -> `13,421/14,444` on the 6 large boards (`42` attempts, `0` recoveries, `42` rollbacks, `6,976,079` shove expansions), total `20,150/21,967` -> `20,150/21,967` (`+0` net KiCad-clean connections, `0` losses, `0/35` new KiCad `10.0.9` DRC violations, `430` attempts, `0` recoveries, `430` rollbacks, `25,441,811` shove expansions, `35/35` byte-identical `.ses` files). Because `0 < 10`, the Kill criterion removed `--shove` cleanly. Fixed-offset lateral slides of 1 or 2 straight runs do not clear the multi-blocker pin-field congestion that stays after negotiation, endgame, rip-up repair, and witnessed repair. Revisit only with a topological push-and-shove engine (or a different board class where single-corridor lateral shifts are shown to close at least 10 clean connections on a full multi-board corpus).
 - **Transactional bounded shove as a default repair move (item 129, 2026-12-20, not kept).** Tested `--shove` across all 29 benchmark boards (`8` KiCad `10.0.9` demos and `21` KRT boards, `PC in use`, ordinary pages; [sweep](../bench/sweeps/2026-12-20_item129-bounded-shove/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions on `interf_u` and `StickHub`) and `3,940/4,688` -> `3,940/4,688` on KRT (`0` attempts because the shared repair allowance was already exhausted or no legal terminal existed), total `6,745/7,523` -> `6,745/7,523` (`+0` net KiCad-clean connections, `0` losses, `0/29` new KiCad `10.0.9` DRC violations, `29/29` byte-identical `.ses`). This triggered the Kill gate (`0 < 10`), so `--shove` stays off by default. Per `AGENTS.md`, this does not rule out bounded shove on larger boards: it targets larger designs with sparse single-open corridors and remaining or dedicated shove budget. Measure it on item 132's large-board corpus or with an independent shove budget before revisiting.
 - **Versioned dirty queue for the endgame and repair (item 149, 2026-12-24, not kept).** On the 29 boards, 0% of the endgame expansions are repeats without a change near them (limit 20%). In the second chance, only 1.27% are repeats that failed again ([sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md)). [PR #383](https://github.com/lfarrand/hyperroute/pull/383) has the code. Measure again if a change of the router gives connections more than one attempt in the endgame.
-- **Curved, any-angle and arc traces.** Left out on purpose (also TopoR gap 1, decision 41;
-  requires a topological/taut-string geometry engine). Differential pairs (items 56–60), partial-span
-  blind/buried/micro vias (item 66) and single-ended/bus length matching (item 69) are now
-  scheduled in Phases M and N.
+- **Free-angle repair of open connections.** Item 240 found no case that required this repair on the 29 boards.
+  Items 241 and 245 stay closed. Decision 41 adds tangent routes and serpentines for connected nets in items 496 and 497.
 - More parameter tuning. The sweep is done and negative.
 - route-rnd, OrthoRoute and the commercial routers in the comparison: they cannot run in this
   environment (see [OTHER_ROUTERS.md](OTHER_ROUTERS.md)).

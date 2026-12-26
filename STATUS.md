@@ -4,19 +4,24 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 495.
+- Items in the plan: 505.
 
 - Done: 315.
 
-- Not done: 180.
+- Not done: 190.
 
 - In progress: 33.
 
-- Open: 147.
+- Open: 157.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026.** Lee settled [decision 41](docs/PLAN.md#3-decisions-for-lee).
+The [TopoR audit](docs/TOPOR_COMPARISON.md#the-gaps-numbered) accounts for all 15 gaps.
+Phase BI adds items 496 to 505. The draft stays in the preview.
+The audit includes no run of TopoR Lite.
 
 **25 December 2026 (Merge Train 17).** Landed 18 reviewed changes atop `6d53097a`: completed items **233** (bounded shove Kill-gate removal), **240 / 241 / 245** (free-angle open-connection study and Kill-gate closure), **248** (KiCad 10.0.9 surface-creepage comparison), **301** (region agreement `98.5%` on verification set), **320** (reloaded-board IPC copper provenance), **343** (supply-rail PDN impedance, Kill-gate relative comparison), **348** (KiCad placement rule areas as block regions), **371** (SWIG-free DSN pad corners within `0.0071 um`), **385** (four router-vs-KiCad connectivity/rule/plane faults fixed), **400** (programmatic KiCad 10 schematic authoring and sync), **401** (parametric IPC-7351 footprint generator), **403** (post-layout R/L/C parasitic extraction to SPICE), **406** (unified EMC pre-compliance risk analysis), **413** (interactive dimmed-overlay diff and local BOM/3D cross-probing), and nine KiCad 10 DRU routing, pairwise HV reach, pour-keepout, and plan-runner handover fixes. Advanced partial (`in progress`) items **316** (reproducible release binaries/zips, awaiting macOS runner dry run), **323** (manual `route-pictures.yml` workflow, awaiting post-merge `workflow_dispatch` check), and **409** (read-only local MCP server and claim verification, awaiting coding-agent A/B benchmark).
 
@@ -2185,6 +2190,28 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 495 -->
     - **495** Compare Kelvin with the other routers under the same checks (follows 238, 286).
 
+50. **Wave 50.** Phase BI, remaining TopoR gaps and the Lite comparison.
+    <!-- 496 -->
+    - **496** Route a complete net with straight tangents and arcs (follows 239, 242, 243, 244, 315).
+    <!-- 497 -->
+    - **497** Fit a serpentine in a trapezoid at any angle (follows 239, 244).
+    <!-- 498 -->
+    - **498** Calculate the via price range for each route variant (follows 280).
+    <!-- 499 -->
+    - **499** Use minimum and nominal values for clearance and width (follows 139).
+    <!-- 500 -->
+    - **500** Move selected tracks with a topology lock (follows 139, 239, 242).
+    <!-- 501 -->
+    - **501** Apply a verified pin or gate swap to the schematic (follows 256, 259, 260, 310, 400).
+    <!-- 502 -->
+    - **502** Show a complete draft with all conflicts in the preview (follows 279).
+    <!-- 503 -->
+    - **503** Insert jumpers on a board with one copper layer (follows 310, 400).
+    <!-- 504 -->
+    - **504** Move a part automatically with its attached tracks after routing (follows 500).
+    <!-- 505 -->
+    - **505** Compare TopoR Lite on the PC with KiCad as the referee (follows 238).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -2345,26 +2372,8 @@ Longer-term open design questions (none blocks Wave 1–4):
 - Decision 15: real widths and clearances for the stand-in. Whether the ordinary rule corpus's
   high-voltage nets move to nets with the copper gap (it moves the gate's baselines).
 - The "Claude VM" deploy key: remove it when it is no longer needed.
-- On the PC: the folder `D:\hr-sweep` (keep or delete; its `boards` folder holds the DSN files
-  of all 8 demos, which a session without KiCad measures on), and the clone at
-  `D:\github\hyperroute`: looked at on 2026-11-21 at 17:45 UTC, on `main` at `170c3ee`, level
-  with the remote, nothing modified, no untracked or ignored Markdown file, one worktree, no
-  lock file under `.git`. Nothing there needs him.
 - FCRoute's paper (IEEE TCAD 42(3), 2023) is behind a paywall he has no access to; the
   literature page holds what its abstract and a later paper say.
-- TopoR (2026-11-23, [docs/TOPOR_COMPARISON.md](docs/TOPOR_COMPARISON.md); plan [decision 41](docs/PLAN.md#3-decisions-for-lee)):
-  Step K3 cross-checked TopoR's 15 numbered gaps against items 55–60 and 65–72: **8 are covered**
-  (gaps 2, 3 octilinear, 4, 5, 6, 10 PCB pin swap, 11, 14), **2 are partially covered** with a
-  scope question (gap 8: board-wide dual min/nominal clearances beyond item 16's parallel-spacing
-  pass; gap 15: elastic post-route part nudging beyond placement items 42–49/61 and incremental
-  re-route 6–7), and **5 remain distinct candidates for Lee to promote or decline** — gap 1
-  (any-angle and arc geometry, plus arbitrary-angle serpentines from gap 3), gap 7 (Pareto /
-  convex-hull multi-variant results by via price), gap 9 (flexible fixing), gap 12 (complete
-  illegal draft with violations marked, against the zero-new-DRC standing gate), and gap 13
-  (single-layer boards with automatic jumpers), plus gate swapping / schematic back-annotation from
-  gap 10. None becomes a plan item until Lee names it. Also still open: whether TopoR is to be run
-  on the PC for the comparison (it reads a KiCad DSN, but needs a registered download of its Lite
-  version, whose limits are not confirmed, and a person to stop the run and pick a result).
 
 ## Findings to keep
 
