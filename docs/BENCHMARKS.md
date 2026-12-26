@@ -833,6 +833,11 @@ A second full block passed. The largest spread for boards over 5 s in the record
 The [sweep report](../bench/sweeps/2026-12-25_item296-mac-m5max/README.md) gives the figures for both blocks
 and all three interleaved CPU and Metal rounds.
 
+The [Train 18 sweep](../bench/sweeps/2026-12-26_item296-train18/README.md) used router `7684f177` on the same day.
+Mac records 0007 to 0012 cover the demos and a full KRT repeat. The largest spread above 5 s was 2.94%.
+All 29 boards had zero new DRC violations. Metal was faster on `video`, slower on 18 boards and
+not resolved on ten boards. The current PC check is pending. The earlier PC hashes differ on 19 boards.
+
 ## Item 134, variant matrix and sealed evaluation
 
 The [development matrix](../bench/sweeps/2026-12-21_item134-variant-matrix/README.md) covers all 174 attempts.

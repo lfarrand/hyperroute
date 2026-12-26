@@ -774,7 +774,7 @@ def series_section(name, runs):
     elif name == MAC_SERIES:
         lines += ["Benchmarks measured on Apple hardware under the Apple timing protocol (plan item 296). "
                   "Never compare seconds here with PC or cloud records. "
-                  "Each run verifies byte-identical sessions against the PC baseline.", ""]
+                  "Check the record notes for the result of the full session comparison with the PC.", ""]
     else:
         lines += ["Recorded apart from the demos above and never counted in their tables. Times marked (limit) "
                   "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "

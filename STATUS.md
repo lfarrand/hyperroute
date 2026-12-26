@@ -18,8 +18,14 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
-**26 December 2026.** Item 296 is `done 2026-12-26`. The [Mac series](bench/history/mac/README.md)
-has three demo records and three KRT records from the M5 Max. All 29 sessions matched the PC files.
+**26 December 2026.** The [item 296 repeat after Train 18](bench/sweeps/2026-12-26_item296-train18/README.md)
+used router `7684f177`. Mac records 0007 to 0012 passed the spread check after a full KRT repeat.
+The largest spread above 5 s was 2.94%. All 324 measured Mac sessions matched the Mac CPU reference
+for each board. KiCad found zero new DRC violations. Metal was faster on `video` and slower on 18 boards.
+Ten results were not resolved. The current PC check is pending. Nineteen sessions differ from the earlier build.
+
+**26 December 2026.** Item 296 is `done 2026-12-26`. The first six [Mac records](bench/history/mac/README.md)
+use router `3d8fec02` on the M5 Max. All 29 sessions matched the PC files.
 KiCad 10.0.9 found zero new DRC violations. Four boards exceeded the spread limit in the first KRT block.
 The full KRT repeat passed. The largest spread above 5 s in the recorded blocks was 2.39%.
 In the [Decision 48 comparison](bench/sweeps/2026-12-25_item296-mac-m5max/README.md),

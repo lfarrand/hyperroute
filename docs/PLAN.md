@@ -17391,9 +17391,14 @@ On a large board this start cost is longer than a small route.
 
 **Status:** done 2026-12-26
 
+**2026-12-26, after Merge Train 18.** The [repeat on `7684f177`](../bench/sweeps/2026-12-26_item296-train18/README.md)
+passed the spread limit on all ten boards over 5 s after a second full KRT block.
+All 324 measured sessions matched on the Mac. Nineteen differ from the earlier PC sessions.
+The PC check at the same commit is pending.
+
 **2026-12-26.** The [Apple protocol](BENCHMARKS.md#apple-hardware-timing-protocol) uses
 `tools/bench.py --check-env` and the macOS checks in `tools/ab_bench.py --idle`.
-The [Mac records](../bench/history/mac/README.md) cover all 29 boards on the M5 Max.
+The first six [Mac records](../bench/history/mac/README.md) cover all 29 boards on the M5 Max at `3d8fec02`.
 The full session hashes and expansion counts matched the PC results. KiCad found zero new DRC violations.
 The first KRT block exceeded 3% on four boards. A new warm-up and three complete KRT runs passed.
 The ten boards over 5 s had spreads from 0.34% to 2.39% in the recorded blocks.
