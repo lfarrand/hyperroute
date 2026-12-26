@@ -124,7 +124,7 @@ public:
         adjacency();
         connectors();
         part_rules();
-        pin_rules();
+        pin_rules(pcb);
         channel_arrays();
         intent(pcb);
         return std::move(report_);
@@ -457,10 +457,10 @@ private:
         }
     }
 
-    void pin_rules() {
+    void pin_rules(const KiCadPcb& pcb) {
         if (spec_.pin_rules.empty()) return;
         FloorplanSpec pins;
-        add_critical_pin_rules(pins.decoupling, build_infer_board_from_kicad_pcb(pcb_), {}, spec_.pin_rules);
+        add_critical_pin_rules(pins.decoupling, build_infer_board_from_kicad_pcb(pcb), {}, spec_.pin_rules);
         for (auto& rule : pins.decoupling.rules) rule.weight = 0.0;
         const auto report = evaluate_decoupling(board_, pins, options_, {});
         for (std::size_t i = 0; i < spec_.pin_rules.size(); ++i) {

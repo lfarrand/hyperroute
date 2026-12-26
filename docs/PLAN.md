@@ -20860,6 +20860,8 @@ Reject new design rule violations. Preserve default route bytes.
 
 **Status:** open
 
+**Settled (Lee, 2026-12-26).** Confirmed the 100 ms p95 local PCB search target.
+
 **Why.** The option search cannot locate a board object.
 
 **Do.**
@@ -21065,6 +21067,8 @@ Reject new design rule violations. Preserve default route bytes.
 
 **Status:** open
 
+**Settled (Lee, 2026-12-26).** For distributor data in items 430 to 434, use memory-first lookup with a local disk cache while keeping offline defaults and explicit per-request consent.
+
 **Why.** The engine and the plugin must stay offline. A stored key does not give permission to send data.
 
 **Do.**
@@ -21081,6 +21085,8 @@ Reject new design rule violations. Preserve default route bytes.
 ### 431. Refresh distributor stock for an exact part
 
 **Status:** open
+
+**Settled (Lee, 2026-12-26).** Show a gray status dot for unknown feed status, and use memory-first lookup with a local disk cache (items 430 to 434).
 
 **Why.** Search results can show old stock or stock for another package.
 

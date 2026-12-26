@@ -18,6 +18,8 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**26 December 2026 (Merge Train 19).** Landed 13 reviewed changes atop `7684f177`: completed items **253** (propose and verify isolation slots for surface-only creepage failures), **336** (opt-in critical-part pin placement for crystals, protection parts, terminations, and feedback dividers), **385** follow-up (`--clamp-net-class-min` and Decision 50 reopening item 207 and part 2 of item 211), **404** (deterministic linear SPICE DC/AC/transient/noise engine with optional `ngspice`), and **3D viewer photorealism + raised silkscreen ink**; advanced partial (`in progress`) items **402** (parametric STEP and GLB 3D packages), **83** (PR #388 Phase 2 GPU MIS prototype), **92** (PR #387 IPC plugin 8-tab orchestration and native zone commits), **135** (PR #384 opt-in verified variant portfolio), **137** (PR #393 KiCad 10 PCM packages, optional signing/notarization, CycloneDX SBOM, and SLSA provenance), and **171** (PR #336 IPC preview/cancel/undo replay); and added **Phase BH** (Kelvin review, Wave 49, items 471–495) and **Phase BI** (Decision 41 settled and remaining TopoR work, Wave 50, items 496–505), plus Lee's settled Phase BE defaults (`418`, `430–434`, `431`).
+
 **26 December 2026.** Lee settled [decision 41](docs/PLAN.md#3-decisions-for-lee).
 The [TopoR audit](docs/TOPOR_COMPARISON.md#the-gaps-numbered) accounts for all 15 gaps.
 Phase BI adds items 496 to 505. The draft stays in the preview.

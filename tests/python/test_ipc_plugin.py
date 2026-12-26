@@ -1014,7 +1014,7 @@ class EntryPoints(unittest.TestCase):
     def test_every_action_has_a_script_that_names_a_known_action(self):
         m = self.manifest()
         self.assertEqual(m["runtime"], {"type": "python"})
-        self.assertEqual(len(m["actions"]), 5)
+        self.assertEqual(len(m["actions"]), 6)
         for a in m["actions"]:
             self.assertEqual(a["scopes"], ["pcb"])
             self.assertEqual(a["identifier"].replace("-", "_") + ".py", a["entrypoint"])

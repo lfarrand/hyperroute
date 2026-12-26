@@ -1072,6 +1072,7 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
 
         core = self.hr_core
         live = mock.Mock()
+        live.edit_generation = 0
         live.path.return_value = None
         live.kicad_binary.return_value = None
         live.fingerprint.return_value = "initial"

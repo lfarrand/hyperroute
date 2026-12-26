@@ -1447,6 +1447,19 @@ class RoutePreviewController:
         ver_errors = list(ver["errors"])
         if not self.reviewed_changes.get("add") and not self.reviewed_changes.get("remove"):
             ver_errors.append("no copper changes to apply")
+        if any(item["kind"] == "zone" for key in ("add", "remove")
+               for item in self.reviewed_changes.get(key, ())):
+            supports = getattr(self.live, "supports_native_zone_commit", None)
+            if not callable(supports) or not supports():
+                ver_errors.append("this host cannot commit native zones in one undo step")
+            if not self.preview["comparison_copies"]["zones_refilled"]:
+                ver_errors.append("the comparison copies need a zone refill")
+        if not ver["ok"] and not ver_errors:
+            ver_errors.append("verification did not pass")
+        if "generation" in self.initial_state and self.preview["board_revision"] != self.initial_state["board_revision"]:
+            ver_errors.append("result belongs to another request")
+        if self._changes_digest != _digest(self.reviewed_changes):
+            ver_errors.append("copper differs from the reviewed changes")
         for err in ver_errors:
             reasons.append("verification failed: %s" % err)
 
