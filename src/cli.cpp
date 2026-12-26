@@ -494,6 +494,11 @@ Options:
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
                          copper or placement rule of the .kicad_dru file is not applied in full
   --place-weights MODE   net weights for --place: inferred (default) or uniform
+  --place-crystals V     Place each crystal and its load capacitors near the oscillator pins. Use on or off (default).
+  --place-protection V   Place each protection part near the connector pin. Use on or off (default).
+  --place-series V       Place each series termination resistor near the driver pin. Use on or off (default).
+  --place-parallel V     Place each parallel termination resistor near the receiver pin. Use on or off (default).
+  --place-feedback V     Place each feedback divider near the feedback pin. Use on or off (default).
   --place-decoupling V   place each decoupling capacitor at one supply pin: off (default) or on
   --layout-templates FILE  with --place or --floorplan, find the ICs of a layout template file on the board and
                          place their supporting parts as the datasheet suggests. The report gives the source,
@@ -3362,6 +3367,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool stop_on_ignored_rule = false;
     bool place_weights_inferred = true;
     bool place_weights_set = false;
+    std::set<std::string> pin_classes;
+    bool place_pins_set = false;
     bool place_decoupling = false;
     bool place_decoupling_set = false;
     bool place_designators = true;
@@ -3472,6 +3479,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--floorplan-out" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" && a != "--rule-areas" &&
+            a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
+            a != "--place-parallel" && a != "--place-feedback" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
             a != "--place-gap-um" && a != "--place-grid-um" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
@@ -4806,6 +4815,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const bool gap = a == "--place-gap-um";
             if (!need(v, gap ? 0 : 1, 10000)) return kExitUsage;
             (gap ? place_gap_um : place_grid_um) = v;
+            continue;
+        }
+        if (a == "--place-crystals" || a == "--place-protection" || a == "--place-series" ||
+            a == "--place-parallel" || a == "--place-feedback") {
+            const std::string value = i + 1 < args.size() ? to_lower_ascii(args[++i]) : std::string();
+            if (value != "on" && value != "off") {
+                err << "error: " << a << " must be on or off\n";
+                return kExitUsage;
+            }
+            const std::string kind(a.substr(8));
+            if (value == "on") pin_classes.insert(kind);
+            else pin_classes.erase(kind);
+            place_pins_set = true;
             continue;
         }
         if (a == "--place-decoupling") {
@@ -7015,6 +7037,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     const bool place_active = reuse || place_mode != PlacementMode::Off;
+    if (place_pins_set && (!place_active || reuse)) {
+        err << "error: Pin placement options require --place missing|all or --floorplan without --reuse-layout.\n";
+        return kExitUsage;
+    }
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
          place_decoupling_set || place_designators_set || place_gap_um || place_grid_um || (rule_areas_set && !preview_only))) {
@@ -7248,6 +7274,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
         lopt.region_infer_options = region_options;
+        lopt.pin_classes = pin_classes;
         lopt.place_decoupling = place_decoupling;
         lopt.place_designators = place_designators;
         lopt.placer_options.seed = place_seed;

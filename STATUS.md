@@ -6,17 +6,24 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 470.
 
-- Done: 314.
+- Done: 315.
 
-- Not done: 156.
+- Not done: 155.
 
 - In progress: 33.
 
-- Open: 123.
+- Open: 122.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026.** Item 336 adds five optional classes of pin rules.
+The placer reports the pin distances, the source of each limit, and the reason for each omitted termination rule.
+The [three ColdFire tests](bench/sweeps/2026-12-26_item336-pin-placement/README.md) gave shorter median distances and 4, 4 and 16 more routed connections.
+RoyalBlue, StickHub and video failed placement checks in both cases. The placer released the pin rules and gave the same files as the controls.
+The options are off by default. Placement areas now keep the electrical domain from the circuit.
+The item 301 verification score is 65 of 66 parts (98.5%).
 
 **26 December 2026.** Lee reopened item 207 and part 2 of item 211 after the results of item 372 (decision 50).
 The default search stays the same. Items 214 and 215 stay closed.
@@ -1888,7 +1895,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 333 -->
     - **333** Check the gap between package types against a named assembler profile (follows 263, 332).
     <!-- 336 -->
-    - **336** Place crystals, protection parts and termination resistors at the pins that they serve (follows 328).
     <!-- 339 -->
     - **339** Add a cost for long parallel runs to the search (follows 338).
     <!-- 343 -->

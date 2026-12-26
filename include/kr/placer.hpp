@@ -359,6 +359,9 @@ struct DecouplingRule {
     double weight = 0.0;     // cost for each micrometer; 0 for a fixed capacitor
     double limit_um = 0.0;
     double escape_um = 0.0;  // the space that the IC needs beside its pads
+    std::string pin_class{};  // Empty for a decoupling capacitor.
+    std::string part_pin{};
+    std::string limit_source{};
 };
 
 struct DecouplingPin {
@@ -379,6 +382,12 @@ struct DecouplingPlan {
     std::vector<DecouplingPin> pins_without_capacitor;
 };
 
+// An empty target removes the inferred rules for this part.
+struct FloorplanPinRule {
+    std::string ref, target, pin;
+    double limit_mm = 0.0;
+};
+
 struct FloorplanSpec {
     int schema_version = kPlacerFloorplanSchemaVersion;
     std::vector<FloorplanBlock> blocks;
@@ -387,6 +396,7 @@ struct FloorplanSpec {
     std::vector<FloorplanConnector> connectors;
     std::vector<FloorplanPartRule> part_rules;
     std::vector<FloorplanChannelArray> channel_arrays;
+    std::vector<FloorplanPinRule> pin_rules;
     DecouplingPlan decoupling;  // not a part of the JSON schema
     LayoutPlan layout;          // from datasheet templates (item 388); not a part of the JSON schema
     PlacementIntent intent{};  // Checked on the placed board. The placer does not use it.
@@ -394,7 +404,7 @@ struct FloorplanSpec {
     // The decoupling plan and the layout plan have no user data to validate, so empty() does not read them.
     bool empty() const {
         return blocks.empty() && keep_away.empty() && adjacency.empty() &&
-               connectors.empty() && part_rules.empty() && channel_arrays.empty() && intent.empty();
+               connectors.empty() && part_rules.empty() && channel_arrays.empty() && pin_rules.empty() && intent.empty();
     }
 };
 
@@ -655,7 +665,8 @@ struct DecouplingPlacement {
 };
 
 struct DecouplingReport {
-    bool released = false;  // the legalizer placed more parts without the rule
+    bool released = false;  // The placer used the result without the rule.
+    std::vector<DecouplingPlacement> critical_parts;
     std::vector<DecouplingPlacement> capacitors;  // sorted by reference
     std::vector<DecouplingSkip> skipped;
     std::vector<DecouplingPin> pins_without_capacitor;

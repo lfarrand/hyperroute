@@ -4,6 +4,7 @@
 #include "kr/copperhead_parity.hpp"
 #include "kr/decoupling_names.hpp"
 #include "kr/operating_power.hpp"
+#include "kr/placer.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2839,6 +2840,229 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
 // ---------------------------------------------------------------------------
 // Full functional-region discovery and placement rule synthesis
 // ---------------------------------------------------------------------------
+
+namespace {
+
+struct PinEnd {
+    const InferPart* part;
+    const InferPinIncidence* pin;
+};
+
+bool oscillator_pin(const InferPinIncidence& pin) {
+    const auto name = to_upper_ascii(pin.pin_function);
+    for (const auto token : {"XTAL", "OSC", "XIN", "XOUT", "XC1", "XC2", "XL1", "XL2"}) {
+        if (contains_sv(name, token)) return true;
+    }
+    return false;
+}
+
+bool connector_part(const InferPart& part) {
+    const auto name = to_upper_ascii(part.footprint_lib_id + " " + part.value);
+    for (const auto token : {"CONNECTOR", "CONN_", "JST_", "USB_", "USB-", "PINHEADER", "SOCKET", "RJ45", "JACK"}) {
+        if (contains_sv(name, token)) return true;
+    }
+    return false;
+}
+
+bool pin_rail(const std::string& net) {
+    return is_canonical_ground_net(net) || is_canonical_supply_net(net);
+}
+
+std::optional<double> resistor_value(const InferPart& part) {
+    if (part.pins.size() != 2 || part.pins[0].net_name == part.pins[1].net_name) return {};
+    const auto lib = to_upper_ascii(part.footprint_lib_id);
+    const auto leaf = lib.substr(lib.rfind(':') + 1);
+    if (!contains_sv(lib, "RESISTOR") && !starts_with_sv(leaf, "R_") && refdes_prefix(part.refdes) != "R") return {};
+    return parse_resistance_ohm(part.value);
+}
+
+}  // namespace
+
+void add_critical_pin_rules(DecouplingPlan& plan, const InferBoard& board,
+                            const std::set<std::string>& classes,
+                            const std::vector<FloorplanPinRule>& overrides) {
+    if (classes.empty() && overrides.empty()) return;
+    plan.enabled = true;
+    std::map<std::string, std::vector<PinEnd>> nets;
+    std::map<std::string, const InferPart*> parts;
+    for (const auto& part : board.parts) {
+        if (!parts.emplace(part.refdes, &part).second) parts[part.refdes] = nullptr;
+        if (part.is_dnp) continue;
+        // One terminal can have more than one copper shape.
+        std::set<std::tuple<std::string, std::string, std::string, std::string>> terminals;
+        for (const auto& pin : part.pins) {
+            if (terminals.emplace(pin.net_name, pin.pad_number, pin.pin_type, pin.pin_function).second) {
+                nets[pin.net_name].push_back({&part, &pin});
+            }
+        }
+    }
+    std::set<std::string> reserved;
+    for (const auto& rule : plan.rules) reserved.insert(rule.cap_ref);
+    for (const auto& rule : overrides) reserved.insert(rule.ref);
+    const auto skip = [&](const std::string& ref, const std::string& reason) {
+        plan.skipped.push_back({ref, reason});
+    };
+    const auto add = [&](const InferPart& part, PinEnd target, const std::string& kind,
+                         double limit = 0.0) {
+        if (kind != "floorplan" && reserved.contains(part.refdes)) return;
+        if (!parts.at(target.part->refdes) || !parts.at(part.refdes)) {
+            skip(part.refdes, "The part reference is ambiguous.");
+            return;
+        }
+        DecouplingRule rule;
+        rule.pin_class = kind;
+        rule.cap_ref = part.refdes;
+        rule.ic_ref = target.part->refdes;
+        rule.pin = target.pin->pad_number;
+        rule.supply_net = target.pin->net_name;
+        for (const auto& pin : part.pins) {
+            if (pin.net_name == rule.supply_net) {
+                if (!rule.part_pin.empty() && rule.part_pin != pin.pad_number) {
+                    skip(part.refdes, "More than one pad has the signal.");
+                    return;
+                }
+                rule.part_pin = pin.pad_number;
+            } else if (is_canonical_ground_net(pin.net_name) &&
+                       (kind == "load" || kind == "floorplan")) {
+                rule.ground_net = pin.net_name;
+            }
+        }
+        if (rule.part_pin.empty() || rule.pin.empty()) {
+            skip(part.refdes, "The two parts need a common net and numbered pads.");
+            return;
+        }
+        rule.source = kind == "floorplan" ? "floorplan" : "inferred";
+        rule.limit_source = limit > 0.0 ? "floorplan" : "assumption";
+        const auto strength = decoupling_strength(false, false);
+        rule.limit_um = 1000.0 * (limit > 0.0 ? limit : strength.max_distance_mm);
+        rule.weight = strength.weight;
+        plan.rules.push_back(std::move(rule));
+    };
+
+    const auto first = plan.rules.size();
+    for (const auto& rule : overrides) {
+        if (rule.target.empty()) {
+            skip(rule.ref, "The floorplan removes the pin rule.");
+            continue;
+        }
+        const auto* part = parts[rule.ref];
+        const auto* target = parts[rule.target];
+        if (!part || !target || part->is_dnp || target->is_dnp) {
+            skip(rule.ref, "The floorplan needs two unique fitted parts.");
+            continue;
+        }
+        const auto it = std::find_if(target->pins.begin(), target->pins.end(),
+                                     [&](const auto& pin) { return pin.pad_number == rule.pin; });
+        if (it == target->pins.end()) skip(rule.ref, "The target pin is missing.");
+        else add(*part, {target, &*it}, "floorplan", rule.limit_mm);
+    }
+
+    for (const auto& part : board.parts) {
+        if (part.is_dnp || part.pins.size() < 2) continue;
+        const auto text = to_upper_ascii(part.footprint_lib_id + " " + part.value);
+        if (classes.contains("crystals") &&
+            (contains_sv(text, "CRYSTAL") || contains_sv(text, "MHZ") || contains_sv(text, "KHZ"))) {
+            std::map<std::string, std::vector<PinEnd>> ends;
+            for (const auto& pin : part.pins) {
+                if (pin_rail(pin.net_name)) continue;
+                if (ends.contains(pin.net_name)) continue;
+                auto& matches = ends[pin.net_name];
+                for (auto end : nets.at(pin.net_name)) {
+                    if (end.part != &part && oscillator_pin(*end.pin)) matches.push_back(end);
+                }
+            }
+            if (ends.size() != 2 || ends.begin()->second.size() != 1 || ends.rbegin()->second.size() != 1 ||
+                ends.begin()->second.front().part != ends.rbegin()->second.front().part) {
+                if (!reserved.contains(part.refdes)) skip(part.refdes, "The two oscillator pins are not clear.");
+                continue;
+            }
+            for (const auto& [net, targets] : ends) {
+                add(part, targets.front(), "crystal");
+                for (auto end : nets.at(net)) {
+                    const auto& cap = *end.part;
+                    if (cap.pins.size() != 2 || !is_canonical_ground_net(
+                            cap.pins[0].net_name == net ? cap.pins[1].net_name : cap.pins[0].net_name)) continue;
+                    const auto uf = parse_capacitance_uf(cap.value);
+                    if (uf && *uf > 0.0 && *uf <= 0.0001) add(cap, targets.front(), "load");
+                }
+            }
+        }
+        if (classes.contains("protection") && (is_esd_protection_part(part) || contains_sv(text, "TVS") ||
+            contains_sv(text, "ESD") || contains_sv(text, "TPD3E") || contains_sv(text, "SURGE"))) {
+            std::set<std::string> signals;
+            for (const auto& pin : part.pins) {
+                if (pin_rail(pin.net_name) || !signals.insert(pin.net_name).second) continue;
+                std::vector<PinEnd> connectors;
+                for (auto end : nets.at(pin.net_name)) {
+                    if (end.part != &part && connector_part(*end.part)) connectors.push_back(end);
+                }
+                // A USB connector can have two contacts for one signal.
+                if (!connectors.empty() && std::all_of(connectors.begin(), connectors.end(),
+                    [&](auto end) { return end.part == connectors.front().part; })) {
+                    for (auto end : connectors) add(part, end, "protection");
+                }
+            }
+        }
+        if (classes.contains("feedback")) {
+            for (const auto& pin : part.pins) {
+                if (to_upper_ascii(pin.pin_function) != "FB" || pin_rail(pin.net_name)) continue;
+                std::vector<const InferPart*> divider;
+                int ground = 0;
+                int feedback_pins = 0;
+                for (auto end : nets.at(pin.net_name)) {
+                    if (to_upper_ascii(end.pin->pin_function) == "FB") ++feedback_pins;
+                    const auto& r = *end.part;
+                    if (resistor_value(r).value_or(0.0) <= 0.0) continue;
+                    const auto& other = r.pins[r.pins[0].net_name == pin.net_name ? 1 : 0];
+                    if (is_canonical_ground_net(other.net_name)) ++ground;
+                    else if (!is_canonical_supply_net(other.net_name) &&
+                             !contains_sv(to_upper_ascii(other.net_name), "VOUT")) continue;
+                    divider.push_back(&r);
+                }
+                if (feedback_pins == 1 && divider.size() == 2 && ground == 1) {
+                    for (const auto* resistor : divider) add(*resistor, {&part, &pin}, "feedback");
+                }
+            }
+        }
+
+        // Restrict termination to a low resistance and one clear signal path.
+        if (!classes.contains("series") && !classes.contains("parallel")) continue;
+        const auto ohms = resistor_value(part);
+        if (!ohms || *ohms < 10.0 || *ohms > 150.0 || reserved.contains(part.refdes)) continue;
+        const bool first_rail = pin_rail(part.pins[0].net_name);
+        const bool second_rail = pin_rail(part.pins[1].net_name);
+        if (first_rail && second_rail) continue;
+        const bool parallel = first_rail || second_rail;
+        const std::string kind = parallel ? "parallel" : "series";
+        if (!classes.contains(kind)) continue;
+        std::vector<PinEnd> drivers, receivers;
+        bool unclear = false;
+        for (const auto& pin : part.pins) {
+            if (pin_rail(pin.net_name)) continue;
+            for (auto end : nets.at(pin.net_name)) {
+                if (end.part == &part) continue;
+                const auto type = to_upper_ascii(end.pin->pin_type);
+                const auto fn = to_upper_ascii(end.pin->pin_function);
+                const bool unnamed = type.empty() || type == "UNSPECIFIED";
+                if (type == "OUTPUT" || (unnamed && (fn == "OUT" || fn == "TX" || fn == "DOUT")))
+                    drivers.push_back(end);
+                else if (type == "INPUT" || (unnamed && (fn == "IN" || fn == "RX" || fn == "DIN")))
+                    receivers.push_back(end);
+                else unclear = true;
+            }
+        }
+        if (unclear || drivers.size() != 1 || receivers.size() != 1 ||
+            (drivers.front().pin->net_name == receivers.front().pin->net_name) != parallel) {
+            skip(part.refdes, "The driver or receiver is not clear. No " + kind + " rule.");
+        } else {
+            add(part, parallel ? receivers.front() : drivers.front(), kind);
+        }
+    }
+    std::sort(plan.rules.begin() + static_cast<std::ptrdiff_t>(first), plan.rules.end(),
+              [](const auto& a, const auto& b) {
+                  return std::tie(a.cap_ref, a.ic_ref, a.pin) < std::tie(b.cap_ref, b.ic_ref, b.pin);
+              });
+}
 
 DecouplingStrength decoupling_strength(bool bulk, bool fine_ic) {
     if (bulk) return {4.5, 6.0};

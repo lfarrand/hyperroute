@@ -529,6 +529,21 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("place_rounds", "--place-rounds", "Closed-Loop Correction Rounds", C::PlacementFloorplan, "Placement Engine", T::Int)
             .def_int(4, 1.0, 20.0)
             .desc("Maximum closed-loop place-route-verify correction rounds (1..20)."));
+    add(SpecBuilder("place_crystals", "--place-crystals", "Crystals", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each crystal and its load capacitors near the oscillator pins."));
+    add(SpecBuilder("place_protection", "--place-protection", "Protection Parts", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each protection part near the connector pin."));
+    add(SpecBuilder("place_series", "--place-series", "Series Termination", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each series termination resistor near the driver pin."));
+    add(SpecBuilder("place_parallel", "--place-parallel", "Parallel Termination", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each parallel termination resistor near the receiver pin."));
+    add(SpecBuilder("place_feedback", "--place-feedback", "Feedback Dividers", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each feedback divider near the feedback pin."));
     add(SpecBuilder("place_decoupling", "--place-decoupling", "Attach Decoupling Capacitors", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
             .choices({"off", "on"}, "off")
             .desc("Place each decoupling capacitor next to one supply pin of its IC."));

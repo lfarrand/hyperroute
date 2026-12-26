@@ -17,6 +17,7 @@
 #include "kr/copperhead_parity.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
+#include "kr/region_infer.hpp"
 #include "name_hint.hpp"
 
 namespace kr {
@@ -123,6 +124,7 @@ public:
         adjacency();
         connectors();
         part_rules();
+        pin_rules();
         channel_arrays();
         intent(pcb);
         return std::move(report_);
@@ -452,6 +454,30 @@ private:
                                                      : "the rule has no max_distance_mm");
             }
             if (!any) no_limit(path, "part_rule", rule.ref, "the rule has no condition");
+        }
+    }
+
+    void pin_rules() {
+        if (spec_.pin_rules.empty()) return;
+        FloorplanSpec pins;
+        add_critical_pin_rules(pins.decoupling, build_infer_board_from_kicad_pcb(pcb_), {}, spec_.pin_rules);
+        for (auto& rule : pins.decoupling.rules) rule.weight = 0.0;
+        const auto report = evaluate_decoupling(board_, pins, options_, {});
+        for (std::size_t i = 0; i < spec_.pin_rules.size(); ++i) {
+            const auto& rule = spec_.pin_rules[i];
+            if (rule.target.empty()) continue;
+            auto& row = add("pin_rules[" + std::to_string(i) + "]", "pin_distance",
+                            rule.ref + " to " + rule.target + "." + rule.pin, false);
+            const auto found = std::find_if(report.critical_parts.begin(), report.critical_parts.end(),
+                [&](const auto& entry) {
+                    return entry.rule.cap_ref == rule.ref && entry.rule.ic_ref == rule.target && entry.rule.pin == rule.pin;
+                });
+            if (found == report.critical_parts.end()) {
+                row.reason = "The two parts need unique references and a common net at the pin.";
+                continue;
+            }
+            row.parts = {rule.ref, rule.target};
+            set_mm(row, found->distance_um, found->rule.limit_um, "The part is too far from the pin.");
         }
     }
 

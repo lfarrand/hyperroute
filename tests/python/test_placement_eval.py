@@ -95,6 +95,15 @@ class SExprAndPoseTransformerTests(unittest.TestCase):
         self.assertAlmostEqual(rx, 0.70710678, places=5)
         self.assertAlmostEqual(ry, -0.70710678, places=5)
 
+    def test_critical_pin_distance_uses_rotated_pads_and_the_same_net(self):
+        board = pe.parse_kicad_pcb(KICAD7_SAMPLE)
+        row = dict(ref="R_LOCK", part_pin="1", target="R_FREE", pin="1", net="SIG_A")
+        self.assertAlmostEqual(pe.critical_pin_distances_mm(board, [row])[0], 82 ** 0.5)
+        escaped = pe.parse_kicad_pcb(KICAD7_SAMPLE.replace("SIG_A", "/CLK{slash}IN"))
+        self.assertAlmostEqual(pe.critical_pin_distances_mm(escaped, [dict(row, net="/CLK{slash}IN")])[0], 82 ** 0.5)
+        with self.assertRaises(pe.PlacementEvalError):
+            pe.critical_pin_distances_mm(board, [dict(row, pin="2")])
+
     def test_kicad7_bare_locked_and_pad_rotation(self):
         board = pe.parse_kicad_pcb(KICAD7_SAMPLE)
         self.assertTrue(board.footprints_by_ref["R_LOCK"].locked)

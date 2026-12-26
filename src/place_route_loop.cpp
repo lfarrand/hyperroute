@@ -451,7 +451,8 @@ InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp, const Placem
     for (const auto& blk : fp.blocks) {
         InferFloorplanBlockHint bh;
         bh.block_name = blk.name;
-        bh.domain_label = blk.domain;
+        // A KiCad rule area specifies a location. The circuit still determines the electrical domain.
+        if (!blk.from_rule_area) bh.domain_label = blk.domain;
         for (const auto& r : blk.refs) {
             const PartMatch m = ids.resolve(r);
             if (m.kind == PartMatchKind::Unique && !placement.parts[m.index].reference.empty()) {
@@ -3086,6 +3087,7 @@ struct PreparedPlacement {
     std::vector<ThermalPartSpec> part_specs;
     std::optional<RegionInferReport> regions;
     DecouplingFacts decoupling;
+    DecouplingPlan critical;
     std::optional<FloorplanSignals> signals;
     std::string svg;
 };
@@ -3196,11 +3198,13 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
         data.regions->input_signals = floorplan_signals(placement, ib, &*data.regions);
         if (draw) data.svg = format_floorplan_svg(placement, ib, *data.regions, active_floorplan,
                                                    options.draw_floorplan_signals);
+        add_critical_pin_rules(data.critical, ib, options.pin_classes, active_floorplan.pin_rules);
         data.signals = std::move(data.regions->input_signals);
         if (!options.enable_region_inference) data.regions.reset();
     } else if (options.placement_mode != PlacementMode::Off) {
         // Uniform placement weights do not need region discovery.
         const auto ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
+        add_critical_pin_rules(data.critical, ib, options.pin_classes, active_floorplan.pin_rules);
         data.signals = floorplan_signals(placement, ib, nullptr);
     }
     return data;
@@ -3209,12 +3213,21 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
 void add_decoupling_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& options,
                          std::size_t protected_block_count,
                          const PlacerBoard& board, const DecouplingFacts& facts,
-                         const ResolvedBoardDesignRules& rules) {
-    if (!options.place_decoupling || options.placement_mode == PlacementMode::Off) return;
-    // One escape via with its clearance on both sides.
-    const double escape_um = rules.default_via_dia_um + 2.0 * rules.default_clearance_um;
-    floorplan.decoupling =
-        assign_decoupling_capacitors(board, facts, options.floorplan, options.decoupling_loops, escape_um);
+                         const ResolvedBoardDesignRules& rules, const DecouplingPlan& critical) {
+    if (options.placement_mode == PlacementMode::Off) return;
+    auto& plan = floorplan.decoupling;
+    if (options.place_decoupling) {
+        const double escape_um = rules.default_via_dia_um + 2.0 * rules.default_clearance_um;
+        plan = assign_decoupling_capacitors(board, facts, options.floorplan, options.decoupling_loops, escape_um);
+    }
+    if (critical.enabled) {
+        plan.enabled = true;
+        plan.skipped.insert(plan.skipped.end(), critical.skipped.begin(), critical.skipped.end());
+        for (const auto& rule : critical.rules) {
+            std::erase_if(plan.rules, [&](const auto& r) { return r.pin_class.empty() && r.cap_ref == rule.cap_ref; });
+            plan.rules.push_back(rule);
+        }
+    }
 
     // Move each capacitor to the inferred block of its IC. In a different block, the distance between
     // the blocks pushes it away from the pin. User and rule-area blocks come first and do not change.
@@ -3225,6 +3238,7 @@ void add_decoupling_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& 
         });
     };
     for (const DecouplingRule& rule : floorplan.decoupling.rules) {
+        if (!rule.pin_class.empty()) continue;
         const auto from = block_of(rule.cap_ref);
         const auto to = block_of(rule.ic_ref);
         if (rule.weight <= 0.0 || from == to) continue;
@@ -3241,8 +3255,10 @@ void add_layout_plan(FloorplanSpec& floorplan, const PlaceRouteLoopOptions& opti
     // The datasheet gives the position of these capacitors. The general rule must not move them.
     DecouplingPlan& decoupling = floorplan.decoupling;
     for (const LayoutTarget& target : floorplan.layout.targets) {
+        const bool critical = std::any_of(decoupling.rules.begin(), decoupling.rules.end(),
+            [&](const auto& r) { return r.cap_ref == target.part_ref && !r.pin_class.empty(); });
         const auto erased = std::erase_if(decoupling.rules, [&](const DecouplingRule& r) { return r.cap_ref == target.part_ref; });
-        if (erased) decoupling.skipped.push_back({target.part_ref, "the datasheet layout of " + target.ic_ref + " has the capacitor"});
+        if (erased) decoupling.skipped.push_back({target.part_ref, "the datasheet layout of " + target.ic_ref + (critical ? " has the part" : " has the capacitor")});
     }
 }
 
@@ -3294,6 +3310,7 @@ FloorplanExportResult build_editable_floorplan(
         }
     }
     res.regions = *regions;
+    for (const auto& kind : options.pin_classes) res.unrepresentable_rules.push_back("place-" + kind);
 
     // Kill criterion: refuse if active soft decoupling pin rules or bypass-loop reservations
     // cannot be held in floorplan schema_version = 1 without loss.
@@ -3473,6 +3490,7 @@ FloorplanExportResult build_editable_floorplan(
         if (ca.source.empty()) ca.source = "user";
         out.channel_arrays.push_back(std::move(ca));
     }
+    out.pin_rules = options.floorplan.pin_rules;
     out.intent = options.floorplan.intent;
 
     // Canonical sorting so input part/net/JSON order changes nothing and write->read->write is byte-identical.
@@ -3672,7 +3690,7 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
     add_decoupling_plan(base_floorplan, options, effective_floorplan.blocks.size(),
-                        initial_placer_board, data.decoupling, br);
+                        initial_placer_board, data.decoupling, br, data.critical);
     add_layout_plan(base_floorplan, options, pcb, initial_placement, initial_placer_board);
 
     if (initial_placer_board.has_valid_outline()) {
@@ -3932,7 +3950,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
     add_decoupling_plan(base_floorplan, options, effective_floorplan.blocks.size(),
-                        initial_placer_board, data.decoupling, br);
+                        initial_placer_board, data.decoupling, br, data.critical);
     add_layout_plan(base_floorplan, options, pcb, initial_placement, initial_placer_board);
     // Keep placed pads safely inside the router's & KiCad's copper-to-edge clearance when the
     // board outline has room for it.

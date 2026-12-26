@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -303,6 +304,7 @@ struct PlaceRouteLoopOptions {
     // Place each decoupling capacitor at its supply pin (item 328). This does not need
     // the net weights and the blocks of the region inference.
     bool place_decoupling = false;
+    std::set<std::string> pin_classes;  // Item 336. Each class is optional.
     // Place the parts of each matched IC as its datasheet suggests (item 388). Empty: off.
     std::optional<std::vector<LayoutTemplate>> layout_templates;
     // Place reference designators of moved parts after placement (item 337).
