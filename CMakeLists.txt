@@ -109,6 +109,7 @@ add_library(kr_core STATIC
   src/insulation_construction.cpp
   src/insulation.cpp
   src/insulation_surface.cpp
+  src/isolation_slots.cpp
   src/copper_overlap.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp

@@ -14,6 +14,7 @@
 
 #include "insulation_surface.hpp"
 #include "kr/audit_report.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/placement_io.hpp"
@@ -248,13 +249,7 @@ constexpr double unlimited = std::numeric_limits<double>::infinity();
 
 using Copper = detail::SurfaceCopper;
 
-// One potential: a domain, a net without a domain, or one object without a net.
-struct Group {
-    std::string name;  // The text for a reason, for example "domain AUX" or "net X".
-    std::vector<Copper> items;
-    Box box;
-    std::vector<std::string> unmeasured;
-};
+using Group = detail::CopperGroup;
 
 std::string at_mm(Vec2 p) {
     // Add zero to change a negative zero to zero.
@@ -785,6 +780,12 @@ void add_hardware(const KiCadPcb& pcb, const InsulationSpec& spec, InsulationRep
 }  // namespace
 
 InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec) {
+    const auto fab = default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size()));
+    return audit_insulation(pcb, spec, isolation_slot_limits(kDefaultMinInsideRadiusUm, fab, nullptr,
+                                                            check_zone_fills(pcb).ok));
+}
+
+InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec, const IsolationSlotLimits& limits) {
     InsulationReport report;
     report.construction = spec.construction;
     const std::size_t count = spec.domains.size();
@@ -1137,6 +1138,8 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                 row.result = std::max(row.result, credit_check.result);
                 row.checks.push_back(std::move(credit_check));
             }
+            detail::propose_isolation_slots(row, limits, pcb, surface_model, groups, a, b,
+                                             min_slot_um, bound.indirect_um, inner_gap_um);
         }
     }
     return report;

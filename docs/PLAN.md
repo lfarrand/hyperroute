@@ -2991,7 +2991,7 @@ item's work can be done on a cloud machine.
 | 250 | Record the construction and refuse credit for an unqualified coating | CI | fab_profile_audit, board model, tests | 246 | done 2026-12-25 |
 | 251 | Include conductive hardware and package bodies in the insulation checks | CI | board_audit, assembly_placement_audit, tests | 247 | done 2026-12-26 |
 | 252 | Limit copper overlap at switching nodes and across isolation barriers | CI | copper_overlap, board_audit, audit_report, routing_plan, cli, tests |  | done 2026-12-25 |
-| 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | open |
+| 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | done 2026-12-26 |
 | 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | done 2026-12-25 |
 | 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | open |
 | 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
@@ -3489,7 +3489,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 251 -->
     <!-- 252 -->
     <!-- 253 -->
-    - **253** Propose isolation slots and check each one (follows 247).
     <!-- 254 -->
     <!-- 255 -->
     - **255** Admit public power boards to the corpus with a full record.
@@ -4005,7 +4004,6 @@ flowchart LR
     %% 251
     %% 252
     %% 253
-    i253["253 Propose isolation slots and check each one"]
     %% 254
     %% 255
     i255["255 Admit public power boards to the corpus with a full record"]
@@ -16459,7 +16457,13 @@ Implemented in `include/kr/copper_overlap.hpp` and `src/copper_overlap.cpp`, wir
 
 ### 253. Propose isolation slots and check each one
 
-**Status:** open
+**Status:** done 2026-12-26
+
+The synthetic board in `tests/test_isolation_slots.cpp` has one pair with an 8 mm air gap.
+It passes the 6 mm air limit and fails the 10 mm creepage limit. Thus the count is not zero.
+The audit checks two lengths at each of three positions. It reports each alternative that meets the limits.
+The test compares the first result with a separate board that has the same slot.
+The designer decides if the board can have the slot.
 
 **Why.** A slot between two domains can increase the surface distance without a move of any part.
 The report ranks this as large work with a risk of a weak board or a slot that is too narrow to count.
