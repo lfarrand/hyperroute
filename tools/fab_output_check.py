@@ -405,20 +405,28 @@ def reconstruct_physical_islands(
     hyperroute_bin: str,
     work_dir: str,
     fab_profile: str | None = None,
+    fab_limits_file: str | None = None,
 ) -> dict[str, Any]:
     """Phase 1: reconstruct physical copper islands and plated-drill groups via Item 167.
 
     This function receives NO IPC-D-356 netlist and NO expected net names.
     """
+    if fab_profile and fab_limits_file:
+        raise ValueError("--fab-limits-file cannot be combined with --fab-profile")
     manifest_path = prepare_gerber_manifest(gerber_dir, work_dir)
     report_path = os.path.join(work_dir, "gerber_islands.json")
     cmd = [hyperroute_bin, "--inspect-gerber", manifest_path, "--report", report_path]
     if fab_profile:
         cmd.extend(["--fab-profile", fab_profile])
+    elif fab_limits_file:
+        cmd.extend(["--fab-limits-file", os.path.abspath(fab_limits_file)])
     proc = _run_cmd(cmd)
     if proc.returncode != 0 or not os.path.isfile(report_path):
+        msg = (proc.stderr or proc.stdout or "").strip()
+        if fab_limits_file and proc.returncode == 64:
+            raise ValueError(f"invalid --fab-limits-file: {msg}")
         raise RuntimeError(
-            f"hyperroute --inspect-gerber failed (rc={proc.returncode}): {proc.stderr or proc.stdout}"
+            f"hyperroute --inspect-gerber failed (rc={proc.returncode}): {msg}"
         )
     with open(report_path, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -751,6 +759,7 @@ def compare_physical_against_ipcd356(
     ipcd356_data: dict[str, Any],
     tol_um: float = DEFAULT_HIT_TOL_UM,
     fab_profile: str | None = None,
+    fab_limits_file: str | None = None,
 ) -> dict[str, Any]:
     """Phase 3: compare reconstructed physical islands against IPC-D-356 nets.
 
@@ -1173,6 +1182,9 @@ def compare_physical_against_ipcd356(
     limits_not_checked = (
         list(fab_audit_raw.get("limits_not_checked", [])) if isinstance(fab_audit_raw, dict) else []
     )
+    unchecked_limits = (
+        list(fab_audit_raw.get("unchecked_limits", [])) if isinstance(fab_audit_raw, dict) else []
+    )
     plated_slots_raw = (
         fab_audit_raw.get("plated_slots") if isinstance(fab_audit_raw, dict) else None
     )
@@ -1181,9 +1193,19 @@ def compare_physical_against_ipcd356(
         if f.get("code") in ("below_min_plated_slot_width", "below_min_plated_slot_length_ratio")
         and bool(f.get("confirmed", False))
     ]
-    profile_selected = bool(fab_profile)
+    confirmed_hard_findings = [
+        f for f in hard_limit_findings if bool(f.get("confirmed", False))
+    ]
+    profile_selected = bool(fab_profile or fab_limits_file)
     if not profile_selected:
         profile_verdict = "not_selected"
+    elif fab_limits_file:
+        if confirmed_hard_findings:
+            profile_verdict = "fail"
+        elif unchecked_limits:
+            profile_verdict = "partial"
+        else:
+            profile_verdict = "pass"
     elif confirmed_plated_slot_breaches:
         profile_verdict = "fail"
     else:
@@ -1196,6 +1218,7 @@ def compare_physical_against_ipcd356(
             "profile_selected": profile_selected,
             "profile_verdict": profile_verdict,
             "summary": fab_audit_raw.get("summary"),
+            "unchecked_limits": unchecked_limits,
             "limits_not_checked": limits_not_checked,
             "hard_limit_findings": hard_limit_findings,
             "surcharge_findings": surcharge_findings,
@@ -1219,7 +1242,8 @@ def compare_physical_against_ipcd356(
         or len(stacked_pads_without_plated_hole) > 0
         or len(sliver_findings) > 0
         or len(eroded_opens) > 0
-        or (profile_selected and len(confirmed_plated_slot_breaches) > 0)
+        or (bool(fab_profile) and len(confirmed_plated_slot_breaches) > 0)
+        or (bool(fab_limits_file) and len(confirmed_hard_findings) > 0)
     )
     geometry_ok = not has_confirmed_geometry_fault and len(unassigned_pin_ambiguities) == 0
     if geometry_ok:
@@ -1999,8 +2023,11 @@ def _write_self_test_fixture(directory: str, mutation: str = "baseline") -> tupl
 def run_self_test(
     hyperroute_bin: str | None = None,
     fab_profile: str | None = None,
+    fab_limits_file: str | None = None,
 ) -> dict[str, Any]:
     """Run the clean-room baseline plus five seeded Gerber/drill fault mutations (Plan Item 190)."""
+    if fab_profile and fab_limits_file:
+        raise ValueError("--fab-limits-file cannot be combined with --fab-profile")
     hr = find_hyperroute(hyperroute_bin)
     if not hr:
         raise FileNotFoundError("hyperroute executable not found (pass --hyperroute PATH)")
@@ -2013,6 +2040,7 @@ def run_self_test(
             hyperroute_bin=hr,
             second_checker_mode="none",
             fab_profile=fab_profile,
+            fab_limits_file=fab_limits_file,
         )
         base_hard = (base_rep.get("fab_profile_audit") or {}).get("hard_limit_findings", [])
         baseline_passed = bool(base_rep["geometry_ok"]) and len(base_hard) == 0
@@ -2035,6 +2063,7 @@ def run_self_test(
                 hyperroute_bin=hr,
                 second_checker_mode="none",
                 fab_profile=fab_profile,
+                fab_limits_file=fab_limits_file,
             )
             hard = (rep.get("fab_profile_audit") or {}).get("hard_limit_findings", [])
             detected_codes: list[str] = []
@@ -2118,6 +2147,7 @@ def check_fabrication_outputs(
     klayout_bin: str | None = None,
     pcbrnd_bin: str | None = None,
     fab_profile: str | None = None,
+    fab_limits_file: str | None = None,
     outline_reference: list[list[float]] | None = None,
 ) -> dict[str, Any]:
     """Check connectivity, fabrication limits and the exported profile."""
@@ -2125,6 +2155,8 @@ def check_fabrication_outputs(
         raise ValueError("Specify exactly one of --pcb or --gerber-dir")
     if gerber_dir and not ipcd356_path:
         raise ValueError("--gerber-dir requires --ipcd356")
+    if fab_profile and fab_limits_file:
+        raise ValueError("--fab-limits-file cannot be combined with --fab-profile")
 
     hr = find_hyperroute(hyperroute_bin)
     if not hr:
@@ -2142,7 +2174,9 @@ def check_fabrication_outputs(
             actual_gerber_dir = os.path.abspath(gerber_dir or "")
 
         # Phase 1: Reconstruct physical copper-and-plated-drill islands BEFORE loading IPC-D-356.
-        physical_state = reconstruct_physical_islands(actual_gerber_dir, hr, tmpdir, fab_profile=fab_profile)
+        physical_state = reconstruct_physical_islands(
+            actual_gerber_dir, hr, tmpdir, fab_profile=fab_profile, fab_limits_file=fab_limits_file
+        )
 
         # Phase 2: Only now export/load Item 107's IPC-D-356 pad oracle.
         if board_path:
@@ -2156,7 +2190,7 @@ def check_fabrication_outputs(
 
         # Phase 3: Compare physical pad groups against IPC-D-356 nets.
         report = compare_physical_against_ipcd356(
-            physical_state, ipc_data, tol_um=tol_um, fab_profile=fab_profile
+            physical_state, ipc_data, tol_um=tol_um, fab_profile=fab_profile, fab_limits_file=fab_limits_file
         )
         report["inputs"] = {
             "mode": "pcb" if board_path else "gerber_dir",
@@ -2164,7 +2198,8 @@ def check_fabrication_outputs(
             "gerber_job": physical_state.get("job", {}).get("source_name"),
             "ipc_cust_mode": ipc_data["cust_mode"],
             "hit_tol_um": tol_um,
-            "fab_profile": fab_profile or "2026-standard-multilayer",
+            "fab_profile": fab_profile or ("user-supplied" if fab_limits_file else "2026-standard-multilayer"),
+            "fab_limits_file": os.path.basename(fab_limits_file) if fab_limits_file else None,
         }
         profiles = [layer for layer in physical_state.get("layers", []) if layer.get("role") == "profile"]
         report["outline_bbox_um"] = profiles[0].get("bbox_um") if len(profiles) == 1 else None
@@ -2342,7 +2377,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plot-dir", help="Optional folder to keep plotted Gerber and drill files")
     ap.add_argument(
         "--fab-profile",
-        help="Dated fabrication capability profile (e.g. 2026-standard-multilayer or 2026-standard-2layer)",
+        help="Dated fabrication capability profile (e.g. 2026-standard-multilayer or 2026-standard-2layer); conflicts with --fab-limits-file",
+    )
+    ap.add_argument(
+        "--fab-limits-file",
+        help="User-supplied fabrication limits JSON file with explicit units (mm or um); conflicts with --fab-profile",
     )
     ap.add_argument(
         "--self-test",
@@ -2371,12 +2410,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.tol_um < 0.0:
         print("fab_output_check: --tol-um must be >= 0", file=sys.stderr)
         return 64
+    if args.fab_profile and args.fab_limits_file:
+        print("fab_output_check: --fab-limits-file cannot be combined with --fab-profile", file=sys.stderr)
+        return 64
 
     try:
         if args.self_test:
             report = run_self_test(
                 hyperroute_bin=args.hyperroute,
                 fab_profile=args.fab_profile,
+                fab_limits_file=args.fab_limits_file,
             )
             text = json.dumps(report, indent=2, sort_keys=True) + "\n"
             if args.json_out:
@@ -2393,6 +2436,7 @@ def main(argv: list[str] | None = None) -> int:
             "klayout_bin": args.klayout,
             "pcbrnd_bin": args.pcb_rnd,
             "fab_profile": args.fab_profile,
+            "fab_limits_file": args.fab_limits_file,
         }
         if not args.write_package and (args.formats is not None or args.variant is not None
                                        or args.accept_lost is not None):

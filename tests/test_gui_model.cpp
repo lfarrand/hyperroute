@@ -242,6 +242,13 @@ TEST_CASE("GUI validation catches bounds, format, required inputs, and conflicts
     kr::GuiOptionState st8;
     st8.set_int("wave_index", 3);
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st8)));
+
+    kr::GuiOptionState st9;
+    st9.set_string("fab_profile", "jlcpcb_2l_standard");
+    st9.set_string("fab_limits_file", "shop_limits.json");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st9)));
+    st9.set_string("fab_profile", "");
+    CHECK(!kr::gui_has_validation_errors(kr::gui_validate_state(st9)));
 }
 
 TEST_CASE("GUI CLI argument generation, quoting, parsing, and JSON presets round-trip", "[gui_model]") {

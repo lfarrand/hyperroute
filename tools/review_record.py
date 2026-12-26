@@ -18,6 +18,7 @@ Usage:
   python3 tools/review_record.py OUT/BOARD.run.json --router build/hyperroute
       [--baseline-project BASE.kicad_pro|BASE.run.json] [--baseline-custom-rules BASE.kicad_dru]
       [--baseline-audit-json BASE_AUDIT.json] [--rule-approvals APPROVALS.json]
+      [--compare-zone-fill-drc]
       [--json OUT/BOARD.review.json] [--html OUT/BOARD.review.html]
   python3 tools/review_record.py OUT/BOARD.run.json --audit-json AUDIT.json
 
@@ -254,6 +255,99 @@ def drc_difference(before, after):
     }
 
 
+def compare_zone_fill_drc(board_path, board, *, project_path=None, custom_rules_path=None,
+                          severities=("error",), kicad_cli="kicad-cli"):
+    """Compare KiCad DRC on saved zone fills against DRC after KiCad refills zones (plan item 414).
+
+    Always runs on temporary copies so the input board and project files are never modified.
+    """
+    out = {
+        "status": "not run",
+        "reason": "",
+        "kicad": None,
+        "zones_present": bool(board.zones),
+        "stale_fill_detected": None,
+        "severities": [],
+        "saved": None,
+        "refilled": None,
+        "saved_only": [],
+        "refilled_only": [],
+        "unchanged": 0,
+        "saved_unconnected": None,
+        "refilled_unconnected": None,
+    }
+    if not board.zones:
+        out["status"] = "no_zones"
+        out["reason"] = "the board has no copper zones"
+        out["stale_fill_detected"] = False
+        return out
+
+    sev_flag = "--severity-all" if "warning" in severities else "--severity-error"
+    with tempfile.TemporaryDirectory(prefix="hr_zone_drc_") as tmp:
+        def stage(sub):
+            sub_dir = os.path.join(tmp, sub)
+            os.makedirs(sub_dir, exist_ok=True)
+            dst_pcb = os.path.join(sub_dir, "board.kicad_pcb")
+            shutil.copyfile(board_path, dst_pcb)
+            if project_path and os.path.isfile(project_path):
+                shutil.copyfile(project_path, os.path.join(sub_dir, "board.kicad_pro"))
+            if custom_rules_path and os.path.isfile(custom_rules_path):
+                shutil.copyfile(custom_rules_path, os.path.join(sub_dir, "board.kicad_dru"))
+            return dst_pcb, os.path.join(sub_dir, f"{sub}.drc.json")
+
+        saved_pcb, saved_json = stage("saved")
+        refilled_pcb, refilled_json = stage("refilled")
+
+        def run_one(pcb, report_path, refill):
+            cmd = [kicad_cli, "pcb", "drc", "--format", "json", "--units", "mm", sev_flag,
+                   "--output", report_path]
+            if refill:
+                cmd.append("--refill-zones")
+            cmd.append(pcb)
+            return kr.run_hidden(cmd, capture_output=True, text=True)
+
+        try:
+            saved_proc = run_one(saved_pcb, saved_json, False)
+            refilled_proc = run_one(refilled_pcb, refilled_json, True)
+        except OSError as exc:
+            out["reason"] = f"cannot run kicad-cli: {exc.strerror}"
+            return out
+
+        for label, proc, rpath in (("saved-fill", saved_proc, saved_json),
+                                   ("refilled-zone", refilled_proc, refilled_json)):
+            if proc.returncode != 0 or not os.path.isfile(rpath):
+                detail = vr._sanitize_text((proc.stderr or proc.stdout or "").strip()[-300:])
+                out["reason"] = f"kicad-cli {label} DRC failed (exit {proc.returncode}): {detail}"
+                return out
+
+        saved_data = _read_json(saved_json, "saved-fill DRC report")
+        refilled_data = _read_json(refilled_json, "refilled-zone DRC report")
+
+    for data in (saved_data, refilled_data):
+        data.setdefault("violations", [])
+        data.setdefault("unconnected_items", [])
+
+    diff = drc_difference(saved_data, refilled_data)
+    saved_unconn = len(saved_data["unconnected_items"])
+    refilled_unconn = len(refilled_data["unconnected_items"])
+    stale = bool(diff["removed"] or diff["new"] or (saved_unconn != refilled_unconn))
+    out.update(
+        status="complete",
+        reason="",
+        kicad=refilled_data.get("kicad_version"),
+        stale_fill_detected=stale,
+        severities=diff["severities"],
+        saved=diff["input"],
+        refilled=diff["output"],
+        saved_only=diff["removed"],
+        refilled_only=diff["new"],
+        unchanged=diff["unchanged"],
+        saved_unconnected=saved_unconn,
+        refilled_unconnected=refilled_unconn,
+    )
+    return out
+
+
 # ---- Pins without a connection ----
 
 def run_erc(board_path):
@@ -431,7 +525,7 @@ def audit_rows(audit):
     return rows
 
 
-def not_shown(audit, drc, kicad_checks_opens, erc, rule_changes=None):
+def not_shown(audit, drc, kicad_checks_opens, erc, rule_changes=None, zone_fill_drc=None):
     """What a reader must not conclude from the record: the fixed limits, then those of this board."""
     rows = list(NOT_SHOWN)
     if drc["severities"] == ["error"]:
@@ -461,6 +555,12 @@ def not_shown(audit, drc, kicad_checks_opens, erc, rule_changes=None):
         if app["missing"] or app["stale"] or app["incomplete"] or app["rejected"] or app["unmatched_stale_approvals"]:
             rows.append("One or more design rule changes lack a current human approval tied to the exact change "
                         "and input hashes. Approval of the board alone does not approve a rule change.")
+    if zone_fill_drc is not None:
+        if zone_fill_drc["status"] == "not run":
+            rows.append("The saved-fill versus refilled-zone DRC comparison did not run: "
+                        + zone_fill_drc["reason"] + ".")
+        elif zone_fill_drc["stale_fill_detected"]:
+            rows.append("Saved zone fills disagree with refilled-zone DRC. Refill zones in KiCad before release.")
     return rows
 
 
@@ -2885,10 +2985,13 @@ def compare_rule_snapshots(board, base_snap, cand_snap, *, base_audit=None, cand
 # ---- The record ----
 
 def build_record(run_path, *, router=None, audit_path=None, baseline_project=None,
-                 baseline_custom_rules=None, baseline_audit_path=None, rule_approvals_path=None):
+                 baseline_custom_rules=None, baseline_audit_path=None, rule_approvals_path=None,
+                 compare_zone_fill_drc_flag=False, kicad_cli="kicad-cli"):
     """The record as a dict. Give `router`, the program that routed the board, or `audit_path`, an
     audit file of the routed board. Give `baseline_project` or `baseline_custom_rules` to compare
-    design rules against a separate baseline snapshot (plan item 398)."""
+    design rules against a separate baseline snapshot (plan item 398). Pass
+    `compare_zone_fill_drc_flag=True` to compare saved-fill versus refilled-zone KiCad DRC on
+    temporary copies (plan item 414)."""
     has_baseline = bool(baseline_project or baseline_custom_rules)
     if (baseline_audit_path or rule_approvals_path) and not has_baseline:
         raise ReviewRecordError("--baseline-audit-json and --rule-approvals require --baseline-project "
@@ -2972,6 +3075,21 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
 
     rules, kicad_checks_opens = rules_section(stem, run, audit)
     drc = drc_difference(before, after)
+    zone_fill_drc = None
+    if compare_zone_fill_drc_flag:
+        routed_pro = stem + ".routed.kicad_pro"
+        pro_path = routed_pro if os.path.isfile(routed_pro) else (
+            stem + ".kicad_pro" if os.path.isfile(stem + ".kicad_pro") else None)
+        routed_dru = stem + ".routed.kicad_dru"
+        dru_path = routed_dru if os.path.isfile(routed_dru) else (
+            stem + ".kicad_dru" if os.path.isfile(stem + ".kicad_dru") else None)
+        zone_fill_drc = compare_zone_fill_drc(
+            stem + ".routed.kicad_pcb", board,
+            project_path=pro_path,
+            custom_rules_path=dru_path,
+            severities=tuple(after.get("included_severities") or ("error",)),
+            kicad_cli=kicad_cli,
+        )
     erc = run_erc(kr.schematic_copy(folder, name))
     errors = erc.pop("errors")
     nets = net_rows(board, after, route, kicad_checks_opens)
@@ -2990,6 +3108,7 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
                     "zones_filled_for_output_drc": run["refill_routed"]},
         "rules": rules,
         "rule_changes": rule_changes,
+        "zone_fill_drc": zone_fill_drc,
         "result": {
             "router_exit": run["router_exit"], "timed_out": run["timed_out"],
             "router_connections": route.get("connections"), "router_connected": route.get("connections_routed"),
@@ -3011,7 +3130,7 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
         "audit": {"source": "file" if audit_path else "router of this run",
                   "verdict": verdict.get("verdict"), "reasons": verdict.get("reasons", []),
                   "unverified_pad_shapes": audit.get("unverified_pad_shapes"), "sections": audit_rows(audit)},
-        "not_shown": not_shown(audit, drc, kicad_checks_opens, erc, rule_changes),
+        "not_shown": not_shown(audit, drc, kicad_checks_opens, erc, rule_changes, zone_fill_drc),
         "reviewer": {"name": "", "date": "", "decision": "", "comments": ""},
     }
 
@@ -3239,10 +3358,51 @@ def _rule_changes_html(rc):
     return "\n".join(parts)
 
 
+def _zone_fill_drc_html(zfd):
+    """Render the saved-fill versus refilled-zone DRC section (offline HTML, no script, no links)."""
+    if zfd is None:
+        return ""
+    parts = ["<h2>Saved-fill versus refilled-zone DRC</h2>"]
+    if zfd["status"] == "no_zones":
+        parts.append("<p>No copper zones are present on the routed board.</p>")
+        return "\n".join(parts)
+    if zfd["status"] != "complete":
+        parts.append(f'<p class="bad">Comparison did not run: {vr._esc(zfd["reason"])}.</p>')
+        return "\n".join(parts)
+    stale = bool(zfd["stale_fill_detected"])
+    parts.append(
+        f'<p class="{"bad" if stale else ""}">Stale fill detected: {"yes" if stale else "no"}. '
+        f'Saved fill violations: {zfd["saved"]["violations"]}. '
+        f'Refilled violations: {zfd["refilled"]["violations"]}. '
+        f'Saved-only: {len(zfd["saved_only"])}. Refilled-only: {len(zfd["refilled_only"])}. '
+        f'Unchanged: {zfd["unchanged"]}.</p>'
+    )
+    parts.append(_table(
+        ("Metric", "Value"),
+        [
+            ("KiCad version", zfd["kicad"]),
+            ("Stale fill detected", stale),
+            ("Saved fill violations", zfd["saved"]["violations"]),
+            ("Refilled-zone violations", zfd["refilled"]["violations"]),
+            ("Violations only in saved fill", len(zfd["saved_only"])),
+            ("Violations introduced after refill", len(zfd["refilled_only"])),
+            ("Unchanged violations", zfd["unchanged"]),
+            ("Saved fill unconnected items", zfd["saved_unconnected"]),
+            ("Refilled-zone unconnected items", zfd["refilled_unconnected"]),
+        ],
+    ))
+    parts.append("<h3>Violations present only in saved fill</h3>")
+    parts.append(_capped(("Type", "Description", "Items"), _violation_rows(zfd["saved_only"])))
+    parts.append("<h3>Violations introduced only after refill</h3>")
+    parts.append(_capped(("Type", "Description", "Items"), _violation_rows(zfd["refilled_only"])))
+    return "\n".join(parts)
+
+
 def record_html(record):
     """The page. It has no script and no link to another file."""
     result, drc, rules = record["result"], record["drc"], record["rules"]
     rc = record.get("rule_changes")
+    zfd = record.get("zone_fill_drc")
     nets = sorted(record["nets"], key=lambda n: (n["status"] != "open", n["net"]))
     open_nets, new = result["nets"]["open"], len(drc["new"])
     file_labels = (("source_board", "Board you gave"), ("input_board", "Input: the copy that was routed"),
@@ -3270,6 +3430,13 @@ def record_html(record):
             ("Design rule changes approved", f"{rc['approval_summary']['approved']} / {rc['approval_summary']['total_changes']}"),
             ("Affected nets (design rules)", len(rc["affected_nets"])),
         ])
+    if zfd is not None:
+        summary_rows.extend([
+            ("Saved vs refilled zone DRC", zfd["status"]),
+            ("Stale zone fill detected", zfd["stale_fill_detected"]),
+            ("Violations only in saved fill", len(zfd["saved_only"])),
+            ("Violations introduced after refill", len(zfd["refilled_only"])),
+        ])
     parts = [
         f"<h1>Review record: {vr._esc(record['board'])}</h1>",
         "<p>A program made this page. It is not an approval. A person must complete the reviewer's fields.</p>",
@@ -3278,6 +3445,10 @@ def record_html(record):
         f'<p class="{"bad" if new else ""}">New DRC violations: {new}.</p>',
         (f'<p class="{"bad" if not rc["all_clear"] else ""}">Design rule comparison: {vr._esc(rc["status"])} '
          f'({len(rc["changes"])} change(s), {len(rc["affected_nets"])} affected net(s)).</p>') if rc is not None else "",
+        (f'<p class="{"bad" if zfd["stale_fill_detected"] else ""}">Saved-fill vs refilled-zone DRC: '
+         f'{vr._esc(zfd["status"])} (stale fill: {_text(zfd["stale_fill_detected"])}, '
+         f'saved-only: {len(zfd["saved_only"])}, refilled-only: {len(zfd["refilled_only"])}).</p>')
+        if zfd is not None else "",
         _table(("Result", "Value"), summary_rows),
         "<h3>Pads off the board</h3>",
         _capped(("Net", "Pad", "Reason", "X (mm)", "Y (mm)"),
@@ -3323,6 +3494,7 @@ def record_html(record):
         f"Removed: {len(drc['removed'])}. Unchanged: {drc['unchanged']}.</p>",
         "<h3>New</h3>", _capped(("Type", "Description", "Items"), _violation_rows(drc["new"])),
         "<h3>Removed</h3>", _capped(("Type", "Description", "Items"), _violation_rows(drc["removed"])),
+        _zone_fill_drc_html(zfd),
         _open_pins_html(record),
         "<h2>Stackup</h2>", f"<p>Copper layers: {vr._esc(', '.join(record['stackup']['copper_layers']))}.</p>",
         _table(("Layer", "Topology", "Data ready", "Missing data", "Reason"),
@@ -3370,6 +3542,8 @@ def main(argv=None):
                         help="optional audit JSON of the routed board under the baseline rules")
     parser.add_argument("--rule-approvals",
                         help="optional human-authored JSON file of approvals tied to exact rule changes and hashes")
+    parser.add_argument("--compare-zone-fill-drc", action="store_true",
+                        help="compare KiCad DRC on saved zone fills versus refilled zones on temporary copies")
     parser.add_argument("--json", help="default: NAME.review.json beside the run file")
     parser.add_argument("--html", help="default: NAME.review.html beside the run file")
     args = parser.parse_args(argv)
@@ -3383,6 +3557,7 @@ def main(argv=None):
             baseline_custom_rules=args.baseline_custom_rules,
             baseline_audit_path=args.baseline_audit_json,
             rule_approvals_path=args.rule_approvals,
+            compare_zone_fill_drc_flag=args.compare_zone_fill_drc,
         )
         for path, text in ((json_path, record_json(record)), (html_path, record_html(record))):
             with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -3397,6 +3572,9 @@ def main(argv=None):
     if record["rule_changes"] is not None:
         summary["rule_changes_status"] = record["rule_changes"]["status"]
         summary["rule_changes"] = len(record["rule_changes"]["changes"])
+    if record["zone_fill_drc"] is not None:
+        summary["zone_fill_drc_status"] = record["zone_fill_drc"]["status"]
+        summary["stale_fill_detected"] = record["zone_fill_drc"]["stale_fill_detected"]
     print(json.dumps(summary))
     return 0
 

@@ -1740,5 +1740,251 @@ class RuleChanges(Run):
         self.assertEqual(rec5["rule_changes"]["changes"][0]["proven_nets"], ["GND", "SIG"])
 
 
+def _zoned_board(zone_block):
+    return (
+        '(kicad_pcb (version 20241229) (generator "test") (generator_version "10.0")\n'
+        '  (general (thickness 1.6))\n'
+        '  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))\n'
+        '  (setup (pad_to_mask_clearance 0))\n'
+        '  (net 0 "") (net 1 "GND") (net 2 "SIG")\n'
+        '  (gr_rect (start 0 0) (end 30 30) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))\n'
+        '  (footprint "t:P1" (layer "F.Cu") (at 5 15)\n'
+        '    (property "Reference" "J1" (at 0 -2) (layer "F.SilkS"))\n'
+        '    (pad "1" smd rect (at 0 0) (size 1.5 1.5) (layers "F.Cu") (net 1 "GND")))\n'
+        '  (footprint "t:P2" (layer "F.Cu") (at 25 15)\n'
+        '    (property "Reference" "J2" (at 0 -2) (layer "F.SilkS"))\n'
+        '    (pad "1" smd rect (at 0 0) (size 1.5 1.5) (layers "F.Cu") (net 1 "GND")))\n'
+        '  (footprint "t:P3" (layer "F.Cu") (at 15 15)\n'
+        '    (property "Reference" "J3" (at 0 -2) (layer "F.SilkS"))\n'
+        '    (pad "1" smd rect (at 0 0) (size 1.5 1.5) (layers "F.Cu") (net 2 "SIG")))\n'
+        '  (footprint "t:P4" (layer "F.Cu") (at 15 22)\n'
+        '    (property "Reference" "J4" (at 0 -2) (layer "F.SilkS"))\n'
+        '    (pad "1" smd rect (at 0 0) (size 1.5 1.5) (layers "F.Cu") (net 2 "SIG")))\n'
+        '  (segment (start 15 15) (end 15 22) (width 0.3) (layer "F.Cu") (net 2))\n'
+        + zone_block + ')\n'
+    )
+
+
+class ZoneFillDrcTests(Run):
+    """Plan item 414: opt-in saved-fill versus refilled-zone DRC comparison."""
+
+    def _make_zone_run(self, folder, pcb_text, *, pro_data=None, dru_text=None):
+        os.makedirs(folder, exist_ok=True)
+        self.put("source.kicad_pcb", pcb_text, folder)
+        self.put("router.exe", "a router", folder)
+        for stem in ("demo", "demo.routed"):
+            self.put(stem + ".kicad_pcb", pcb_text, folder)
+            if pro_data is not None:
+                self.put(stem + ".kicad_pro", pro_data, folder)
+            if dru_text is not None:
+                self.put(stem + ".kicad_dru", dru_text, folder)
+        self.put("demo.ses", "(session demo)", folder)
+        self.put("demo.route.json", ROUTE, folder)
+        self.put("demo.unrouted.drc.json", drc_report([], []), folder)
+        self.put("demo.routed.drc.json", drc_report([], []), folder)
+        self.finish(folder)
+        return folder
+
+    def test_default_omits_zone_fill_drc_and_no_zones_reports_cleanly(self):
+        rec_default = rr.build_record(self.path("demo.run.json"), audit_path=self.path("audit.json"))
+        self.assertIsNone(rec_default["zone_fill_drc"])
+        self.assertEqual(schema_errors(rec_default, SCHEMA), [])
+        self.assertNotIn("Saved-fill versus refilled-zone DRC", rr.record_html(rec_default))
+
+        rec_no_zones = rr.build_record(
+            self.path("demo.run.json"),
+            audit_path=self.path("audit.json"),
+            compare_zone_fill_drc_flag=True,
+        )
+        zfd = rec_no_zones["zone_fill_drc"]
+        self.assertEqual(zfd["status"], "no_zones")
+        self.assertFalse(zfd["zones_present"])
+        self.assertFalse(zfd["stale_fill_detected"])
+        self.assertEqual(schema_errors(rec_no_zones, SCHEMA), [])
+        html = rr.record_html(rec_no_zones)
+        self.assertIn("No copper zones are present", html)
+        self.assertNotIn("<script", html.lower())
+
+    def test_missing_or_failing_kicad_cli_reports_not_run(self):
+        zpcb = _zoned_board(
+            '  (zone (net 1) (net_name "GND") (layer "F.Cu") (hatch edge 0.5)\n'
+            '    (connect_pads (clearance 0.3)) (min_thickness 0.25) (fill yes)\n'
+            '    (polygon (pts (xy 2 2) (xy 28 2) (xy 28 28) (xy 2 28)))\n'
+            '    (filled_polygon (layer "F.Cu") (pts (xy 2 2) (xy 8 2) (xy 8 28) (xy 2 28))))\n'
+        )
+        folder = self._make_zone_run(os.path.join(self.tmp.name, "missing_kcli"), zpcb)
+        with mock.patch.object(kr, "run_hidden", side_effect=OSError(2, "No such file")):
+            rec = rr.build_record(
+                os.path.join(folder, "demo.run.json"),
+                audit_path=os.path.join(folder, "audit.json"),
+                compare_zone_fill_drc_flag=True,
+            )
+        zfd = rec["zone_fill_drc"]
+        self.assertEqual(zfd["status"], "not run")
+        self.assertTrue(zfd["zones_present"])
+        self.assertIsNone(zfd["stale_fill_detected"])
+        self.assertIn("cannot run kicad-cli", zfd["reason"])
+        self.assertTrue(any("did not run" in line for line in rec["not_shown"]))
+        self.assertEqual(schema_errors(rec, SCHEMA), [])
+        html = rr.record_html(rec)
+        self.assertIn("Comparison did not run", html)
+
+        fail_proc = mock.Mock(returncode=1, stdout="", stderr="broken board")
+        with mock.patch.object(kr, "run_hidden", return_value=fail_proc):
+            rec_fail = rr.build_record(
+                os.path.join(folder, "demo.run.json"),
+                audit_path=os.path.join(folder, "audit.json"),
+                compare_zone_fill_drc_flag=True,
+            )
+        self.assertEqual(rec_fail["zone_fill_drc"]["status"], "not run")
+        self.assertIn("exit 1", rec_fail["zone_fill_drc"]["reason"])
+        self.assertEqual(schema_errors(rec_fail, SCHEMA), [])
+
+    def test_mocked_saved_only_and_refilled_only_deltas_and_html_safety(self):
+        zpcb = _zoned_board(
+            '  (zone (net 1) (net_name "GND") (layer "F.Cu") (hatch edge 0.5)\n'
+            '    (connect_pads (clearance 0.3)) (min_thickness 0.25) (fill yes)\n'
+            '    (polygon (pts (xy 2 2) (xy 28 2) (xy 28 28) (xy 2 28)))\n'
+            '    (filled_polygon (layer "F.Cu") (pts (xy 2 2) (xy 8 2) (xy 8 28) (xy 2 28))))\n'
+        )
+        folder = self._make_zone_run(os.path.join(self.tmp.name, "mocked_delta"), zpcb)
+        common_v = violation("silk_overlap", "u-common", "Same <item>")
+        saved_v = violation("clearance", "u-saved", "Stale fill <short>")
+        refill_v = violation("clearance", "u-refill", "Refill <gap>")
+
+        def fake_run(cmd, **kwargs):
+            out_path = cmd[cmd.index("--output") + 1]
+            data = drc_report(
+                [common_v, refill_v] if "--refill-zones" in cmd else [common_v, saved_v],
+                [] if "--refill-zones" in cmd else ["GND"],
+            )
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(kr, "run_hidden", side_effect=fake_run):
+            rec = rr.build_record(
+                os.path.join(folder, "demo.run.json"),
+                audit_path=os.path.join(folder, "audit.json"),
+                compare_zone_fill_drc_flag=True,
+            )
+        zfd = rec["zone_fill_drc"]
+        self.assertEqual(zfd["status"], "complete")
+        self.assertTrue(zfd["stale_fill_detected"])
+        self.assertEqual(len(zfd["saved_only"]), 1)
+        self.assertEqual(len(zfd["refilled_only"]), 1)
+        self.assertEqual(zfd["unchanged"], 1)
+        self.assertEqual((zfd["saved_unconnected"], zfd["refilled_unconnected"]), (1, 0))
+        self.assertEqual(schema_errors(rec, SCHEMA), [])
+        self.assertTrue(any("Refill zones in KiCad" in line for line in rec["not_shown"]))
+        html = rr.record_html(rec)
+        self.assertIn("Stale fill detected: yes", html)
+        self.assertIn("Stale fill &lt;short&gt;", html)
+        self.assertIn("Refill &lt;gap&gt;", html)
+        self.assertNotIn("<script", html.lower())
+        self.assertNotIn("http://", html.lower())
+        self.assertNotIn("https://", html.lower())
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "needs kicad-cli")
+    def test_live_kicad_10_0_9_stale_zone_fill_hides_and_clears_violations(self):
+        kicad_ver = subprocess.check_output(["kicad-cli", "version"], text=True).strip()
+        if os.environ.get("KR_REQUIRE_LIVE"):
+            self.assertTrue(kicad_ver.startswith("10.0.9"), f"Expected KiCad 10.0.9, got {kicad_ver}")
+
+        # (a) Stale fill hides clearance violations until KiCad refills the zone.
+        #     Saved fill sits in the corner (2..4, 2..4) far from all pads -> 0 violations;
+        #     after KiCad refills the GND zone, custom physical_clearance 2 mm fails on the refilled pour!
+        pcb_hidden = _zoned_board(
+            '  (zone (net 1) (net_name "GND") (layer "F.Cu") (hatch edge 0.5)\n'
+            '    (connect_pads (clearance 0.2)) (min_thickness 0.25)\n'
+            '    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))\n'
+            '    (polygon (pts (xy 2 2) (xy 28 2) (xy 28 28) (xy 2 28)))\n'
+            '    (filled_polygon (layer "F.Cu") (pts (xy 2 2) (xy 4 2) (xy 4 4) (xy 2 4))))\n'
+        )
+        dru_hidden = (
+            '(version 1)\n'
+            '(rule "phys" (condition "A.Type == \'Zone\'") '
+            '(constraint physical_clearance (min 2.0mm)))\n'
+        )
+        folder_a = self._make_zone_run(os.path.join(self.tmp.name, "live_hidden"), pcb_hidden, dru_text=dru_hidden)
+        tracked_a = ["source.kicad_pcb", "demo.kicad_pcb", "demo.routed.kicad_pcb",
+                     "demo.kicad_dru", "demo.routed.kicad_dru", "demo.run.json"]
+        before_hashes_a = {f: kr.file_sha256(os.path.join(folder_a, f)) for f in tracked_a}
+
+        out_json_a = os.path.join(folder_a, "a.review.json")
+        out_html_a = os.path.join(folder_a, "a.review.html")
+        buf_a = io.StringIO()
+        with contextlib.redirect_stdout(buf_a):
+            rc_a = rr.main([
+                os.path.join(folder_a, "demo.run.json"),
+                "--audit-json", os.path.join(folder_a, "audit.json"),
+                "--compare-zone-fill-drc",
+                "--json", out_json_a,
+                "--html", out_html_a,
+            ])
+        self.assertEqual(rc_a, 0)
+        summary_a = json.loads(buf_a.getvalue())
+        self.assertTrue(summary_a["stale_fill_detected"])
+        with open(out_json_a, encoding="utf-8") as f:
+            rec_a = json.load(f)
+        self.assertEqual(schema_errors(rec_a, SCHEMA), [])
+        zfd_a = rec_a["zone_fill_drc"]
+        self.assertEqual(zfd_a["status"], "complete")
+        self.assertTrue(zfd_a["zones_present"])
+        self.assertTrue(zfd_a["stale_fill_detected"])
+        self.assertEqual(zfd_a["saved"]["violations"], 0)
+        self.assertGreater(zfd_a["refilled"]["violations"], 0)
+        self.assertEqual(zfd_a["saved_only"], [])
+        self.assertGreater(len(zfd_a["refilled_only"]), 0)
+        self.assertTrue(any(v["type"] == "clearance" for v in zfd_a["refilled_only"]))
+        with open(out_html_a, encoding="utf-8") as f:
+            html_a = f.read()
+        self.assertIn("Saved-fill versus refilled-zone DRC", html_a)
+        self.assertIn("Stale fill detected: yes", html_a)
+        self.assertNotIn("<script", html_a.lower())
+        self.assertNotIn("http://", html_a.lower())
+        self.assertNotIn("https://", html_a.lower())
+        for f_name in tracked_a:
+            self.assertEqual(kr.file_sha256(os.path.join(folder_a, f_name)), before_hashes_a[f_name], f_name)
+
+        # (b) Stale fill overlaps SIG copper and creates clearance errors that clear completely after refill.
+        pcb_clears = _zoned_board(
+            '  (zone (net 1) (net_name "GND") (layer "F.Cu") (hatch edge 0.5)\n'
+            '    (connect_pads (clearance 0.3)) (min_thickness 0.25)\n'
+            '    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))\n'
+            '    (polygon (pts (xy 2 2) (xy 28 2) (xy 28 28) (xy 2 28)))\n'
+            '    (filled_polygon (layer "F.Cu") (pts (xy 2 2) (xy 28 2) (xy 28 28) (xy 2 28))))\n'
+        )
+        folder_b = self._make_zone_run(os.path.join(self.tmp.name, "live_clears"), pcb_clears)
+        tracked_b = ["source.kicad_pcb", "demo.kicad_pcb", "demo.routed.kicad_pcb", "demo.run.json"]
+        before_hashes_b = {f: kr.file_sha256(os.path.join(folder_b, f)) for f in tracked_b}
+
+        out_json_b = os.path.join(folder_b, "b.review.json")
+        out_html_b = os.path.join(folder_b, "b.review.html")
+        buf_b = io.StringIO()
+        with contextlib.redirect_stdout(buf_b):
+            rc_b = rr.main([
+                os.path.join(folder_b, "demo.run.json"),
+                "--audit-json", os.path.join(folder_b, "audit.json"),
+                "--compare-zone-fill-drc",
+                "--json", out_json_b,
+                "--html", out_html_b,
+            ])
+        self.assertEqual(rc_b, 0)
+        with open(out_json_b, encoding="utf-8") as f:
+            rec_b = json.load(f)
+        self.assertEqual(schema_errors(rec_b, SCHEMA), [])
+        zfd_b = rec_b["zone_fill_drc"]
+        self.assertEqual(zfd_b["status"], "complete")
+        self.assertTrue(zfd_b["stale_fill_detected"])
+        self.assertGreater(zfd_b["saved"]["violations"], 0)
+        self.assertEqual(zfd_b["refilled"]["violations"], 0)
+        self.assertGreater(len(zfd_b["saved_only"]), 0)
+        self.assertTrue(all(v["type"] == "clearance" for v in zfd_b["saved_only"]))
+        self.assertEqual(zfd_b["refilled_only"], [])
+        for f_name in tracked_b:
+            self.assertEqual(kr.file_sha256(os.path.join(folder_b, f_name)), before_hashes_b[f_name], f_name)
+
+
 if __name__ == "__main__":
     unittest.main()

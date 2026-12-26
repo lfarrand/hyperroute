@@ -1828,6 +1828,41 @@ paths (multi-move or arc cuts between `M15` and `M16`/`M17`) as unassessed.
 Only a confirmed, applicable breach changes the profile verdict when `--fab-profile` is selected. Without
 `--fab-profile`, the verdict stays unchanged.
 
+#### User-supplied fabrication limit files and `unchecked_limits`
+
+Use `--fab-limits-file FILE.json` (in `hyperroute` and in `tools/fab_output_check.py`) to audit a
+`.kicad_pcb` board or a Gerber package against your own fabrication limits. Do not combine
+`--fab-limits-file` with `--fab-profile`.
+
+The JSON file uses strict parsing (duplicate keys, unknown keys, missing units, and non-finite or
+non-positive values fail with exit code 64). Set `"units"` to `"mm"` or `"um"` and place any subset of
+the standard limit keys inside `"limits"`. Optional top-level keys are `"schema_version"` (`1`),
+`"name"`, `"description"`, `"effective_date"`, `"copper_layers"`, `"outer_copper_oz"`, and
+`"via_protection"` (an array of IPC-4761 type names: `"none"`, `"I"` to `"VII"`).
+
+```json
+{
+  "schema_version": 1,
+  "name": "in-house-4l",
+  "units": "mm",
+  "copper_layers": 4,
+  "limits": {
+    "min_track_width": 0.12,
+    "min_copper_spacing": 0.125,
+    "min_via_drill": 0.20,
+    "min_via_pad": 0.40
+  }
+}
+```
+
+Every fabrication audit report labels `profile.source` as `"user-supplied"` for `--fab-limits-file`
+and `"built-in"` for built-in profiles, so user limits never display as a published vendor profile.
+Every fabrication audit JSON and HTML report (both built-in and user-supplied) includes an explicit
+sorted `unchecked_limits` list naming every standard geometric limit that the active profile omits,
+leaves unconfirmed, or did not check (for example, `min_copper_to_vcut_edge`, unconfirmed
+`via_protection`, or omitted plated slot limits). An omitted check sets `summary.all_limits_checked`
+to `false` and never reads as a pass.
+
 ### Check manual copper and remove copper in a box
 
 Use `--preroute hand.json` with a DSN input and an SES output. Give all dimensions in
@@ -4170,6 +4205,12 @@ custom rule sets `rule_changes.status` to `incomplete` with `all_clear` set to `
 the board alone does not approve any specific rule change. The tool never grants approval or
 rewrites a rule.
 
+To compare KiCad DRC on saved zone fills against DRC after KiCad refills zones (plan item 414), pass
+`--compare-zone-fill-drc`. When copper zones exist on the routed board, the tool copies the board and
+its companion `.kicad_pro` and `.kicad_dru` files into a temporary directory, runs DRC without refill
+and with `--refill-zones`, and reports `stale_fill_detected`, `saved_only`, and `refilled_only`.
+The tool never modifies the input board or project files.
+
 The tool writes `out/my_board.review.json` and `out/my_board.review.html`. Use `--json` and `--html`
 to select other names. The tool runs the board audit (`--audit-board`) on the routed board. For an audit
 with more options, such as `--plan` or `--net-bounds`, make the audit file first. Then use
@@ -4220,6 +4261,9 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `rule_changes.changes` | Additions, removals, changes and order changes across board minima, net classes, assignments, patterns, ordered custom rules, DRC severities and exclusions, with old/new values, sources, scope status, proven/possible nets, effective limit changes and hash-bound approval status. |
 | `rule_changes.affected_nets` | Per-net summary of baseline/candidate classes, proven effective limit changes, status and reasons. |
 | `rule_changes.approval_summary`, `rule_changes.stale_approvals` | Approval counts (`board_approval_covers_rule_changes` is always false) and unmatched stale approvals. |
+| `zone_fill_drc` | Saved-fill versus refilled-zone KiCad DRC comparison (plan item 414), or null when `--compare-zone-fill-drc` was not set. |
+| `zone_fill_drc.status`, `zone_fill_drc.stale_fill_detected` | `complete`, `no_zones`, or `not run`. `stale_fill_detected` is true when saved-fill DRC and refilled-zone DRC disagree. |
+| `zone_fill_drc.saved_only`, `zone_fill_drc.refilled_only` | Violations present only in the saved fill and violations introduced only after KiCad refills zones. |
 | `result.router_exit`, `result.timed_out` | The exit code of the router, and if the time limit stopped it. |
 | `result.router_connections`, `result.router_connected` | The counts in the router report. Null if there is no report. |
 | `result.kicad_connections`, `result.kicad_connected`, `result.kicad_open` | The counts of KiCad's connectivity, without pads off the board. |

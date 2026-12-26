@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -23,6 +25,7 @@
 #include "kr/copperhead_parity.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "strict_json.hpp"
 
 namespace kr {
 
@@ -248,6 +251,291 @@ int FabProfileAuditReport::board_limit_failures() const {
 int FabProfileAuditReport::unchecked_limits() const {
     return static_cast<int>(std::count_if(limits_not_checked.begin(), limits_not_checked.end(),
                                           [](const FabLimitGap& g) { return !g.partial; }));
+}
+
+namespace {
+
+constexpr std::array<const char*, 17> kStandardFabLimits = {
+    "min_copper_spacing",
+    "min_copper_to_routed_edge",
+    "min_copper_to_vcut_edge",
+    "min_plated_slot_length_ratio",
+    "min_plated_slot_width",
+    "min_pth_annular_ring",
+    "min_track_width",
+    "min_via_annular_ring",
+    "min_via_drill",
+    "min_via_pad",
+    "npth_to_copper",
+    "pth_to_copper_inner",
+    "pth_to_copper_outer",
+    "pth_to_hole",
+    "via_protection",
+    "via_to_copper",
+    "via_to_via",
+};
+
+std::optional<ViaProtectionType> parse_via_protection_type_name(std::string_view name) {
+    if (name == "none") return ViaProtectionType::None;
+    if (name == "I") return ViaProtectionType::I;
+    if (name == "II") return ViaProtectionType::II;
+    if (name == "III") return ViaProtectionType::III;
+    if (name == "IV") return ViaProtectionType::IV;
+    if (name == "V") return ViaProtectionType::V;
+    if (name == "VI") return ViaProtectionType::VI;
+    if (name == "VII") return ViaProtectionType::VII;
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::vector<std::string> FabProfileAuditReport::unchecked_limit_names() const {
+    std::set<std::string> names;
+    if (layer_mismatch) {
+        for (const char* lim : kStandardFabLimits) names.emplace(lim);
+        return {names.begin(), names.end()};
+    }
+    for (const auto& gap : limits_not_checked) {
+        if (!gap.partial && gap.limit != "profile") names.insert(gap.limit);
+    }
+    for (const auto& lim : profile.unconfirmed_limits) {
+        names.insert(lim);
+    }
+    auto check_pos = [&](const char* lim, double val) {
+        if (!(val > 0.0)) names.emplace(lim);
+    };
+    auto check_opt = [&](const char* lim, const std::optional<double>& val) {
+        if (!val || !(*val > 0.0)) names.emplace(lim);
+    };
+    check_pos("min_track_width", profile.min_track_width_um);
+    check_pos("min_copper_spacing", profile.min_copper_spacing_um);
+    check_pos("pth_to_copper_outer", profile.pth_to_copper_outer_um);
+    check_pos("pth_to_copper_inner", profile.pth_to_copper_inner_um);
+    check_pos("npth_to_copper", profile.npth_to_copper_um);
+    check_pos("pth_to_hole", profile.pth_to_hole_um);
+    check_pos("via_to_via", profile.via_to_via_um);
+    check_pos("via_to_copper", profile.via_to_copper_um);
+    check_pos("min_via_drill", profile.min_via_drill_um);
+    check_pos("min_via_pad", profile.min_via_pad_um);
+    check_pos("min_pth_annular_ring", profile.min_pth_annular_ring_um);
+    check_opt("min_via_annular_ring", profile.min_via_annular_ring_um);
+    check_opt("min_copper_to_routed_edge", profile.min_copper_to_routed_edge_um);
+    check_opt("min_copper_to_vcut_edge", profile.min_copper_to_vcut_edge_um);
+    check_opt("min_plated_slot_width", profile.min_plated_slot_width_um);
+    check_opt("min_plated_slot_length_ratio", profile.min_plated_slot_length_ratio);
+    // Board audits do not evaluate drill-file plated slots.
+    if (!plated_slots.has_value()) {
+        names.emplace("min_plated_slot_width");
+        names.emplace("min_plated_slot_length_ratio");
+    }
+    // Via protection is unchecked when omitted, unconfirmed, or not evaluated (Gerber audit).
+    if (!via_protection_checked || !profile.via_protection_confirmed || profile.via_protection_types.empty()) {
+        names.emplace("via_protection");
+    }
+    return {names.begin(), names.end()};
+}
+
+FabLimitsFileResult parse_fab_limits_json(std::string_view json_text, std::string_view display_name) {
+    FabLimitsFileResult res;
+    detail::JsonValue root;
+    std::string parse_err;
+    detail::StrictJsonParser parser(json_text);
+    if (!parser.parse(root, parse_err)) {
+        res.error = "invalid JSON: " + parse_err;
+        return res;
+    }
+    if (root.kind != detail::JsonValue::Kind::Object) {
+        res.error = "root JSON value must be an object";
+        return res;
+    }
+
+    static const std::set<std::string, std::less<>> kTopKeys = {
+        "schema_version", "units", "limits", "name", "description",
+        "effective_date", "copper_layers", "outer_copper_oz", "via_protection",
+    };
+    for (const auto& [key, val] : root.obj_val) {
+        (void)val;
+        if (!kTopKeys.contains(key)) {
+            res.error = "unknown top-level key '" + key + "'";
+            return res;
+        }
+    }
+
+    if (const auto it = root.obj_val.find("schema_version"); it != root.obj_val.end()) {
+        if (it->second.kind != detail::JsonValue::Kind::Number || !it->second.is_int || it->second.int_val != 1) {
+            res.error = "schema_version must be integer 1";
+            return res;
+        }
+    }
+
+    const auto it_units = root.obj_val.find("units");
+    if (it_units == root.obj_val.end()) {
+        res.error = "missing required 'units' field (expected \"mm\" or \"um\")";
+        return res;
+    }
+    if (it_units->second.kind != detail::JsonValue::Kind::String ||
+        (it_units->second.str_val != "mm" && it_units->second.str_val != "um")) {
+        res.error = "'units' must be \"mm\" or \"um\"";
+        return res;
+    }
+    const std::string units = it_units->second.str_val;
+    const double scale_to_um = (units == "mm") ? 1000.0 : 1.0;
+
+    const auto it_limits = root.obj_val.find("limits");
+    if (it_limits == root.obj_val.end() || it_limits->second.kind != detail::JsonValue::Kind::Object) {
+        res.error = "missing required 'limits' object";
+        return res;
+    }
+
+    FabCapabilityProfile p;
+    p.source = "user-supplied";
+    p.version = "user-supplied";
+    p.id = display_name.empty() ? "user-supplied" : std::string(display_name);
+    p.layer_scope = "any";
+    p.outer_copper_oz = 0;
+    p.expected_copper_layers = 0;
+    p.ring_and_drill_min_layers = 0;
+    p.description = "User-supplied fabrication limits (not a published vendor profile)";
+    p.price_disclaimer = "User-supplied fabrication limits file; not a published vendor profile or live price quote.";
+    p.via_protection_types.clear();
+    p.via_protection_confirmed = false;
+    p.via_protection_source = "omitted in user-supplied limits file";
+
+    if (const auto it = root.obj_val.find("name"); it != root.obj_val.end()) {
+        if (it->second.kind != detail::JsonValue::Kind::String || it->second.str_val.empty()) {
+            res.error = "'name' must be a non-empty string";
+            return res;
+        }
+        p.id = it->second.str_val;
+    }
+    if (const auto it = root.obj_val.find("description"); it != root.obj_val.end()) {
+        if (it->second.kind != detail::JsonValue::Kind::String) {
+            res.error = "'description' must be a string";
+            return res;
+        }
+        p.description = it->second.str_val;
+    }
+    if (const auto it = root.obj_val.find("effective_date"); it != root.obj_val.end()) {
+        if (it->second.kind != detail::JsonValue::Kind::String) {
+            res.error = "'effective_date' must be a string";
+            return res;
+        }
+        p.effective_date = it->second.str_val;
+    }
+    if (const auto it = root.obj_val.find("copper_layers"); it != root.obj_val.end()) {
+        if (it->second.kind != detail::JsonValue::Kind::Number || !it->second.is_int || it->second.int_val <= 0 ||
+            it->second.int_val > 64) {
+            res.error = "'copper_layers' must be a positive integer (1..64)";
+            return res;
+        }
+        p.expected_copper_layers = static_cast<int>(it->second.int_val);
+        p.layer_scope = std::to_string(p.expected_copper_layers);
+    }
+    if (const auto it = root.obj_val.find("outer_copper_oz"); it != root.obj_val.end()) {
+        if (it->second.kind != detail::JsonValue::Kind::Number || !it->second.is_int || it->second.int_val <= 0 ||
+            it->second.int_val > 20) {
+            res.error = "'outer_copper_oz' must be a positive integer (1..20)";
+            return res;
+        }
+        p.outer_copper_oz = static_cast<int>(it->second.int_val);
+    }
+    if (const auto it = root.obj_val.find("via_protection"); it != root.obj_val.end()) {
+        if (it->second.kind != detail::JsonValue::Kind::Array || it->second.arr_val.empty()) {
+            res.error = "'via_protection' must be a non-empty array of IPC-4761 type names";
+            return res;
+        }
+        std::set<ViaProtectionType> seen_vp;
+        for (const auto& elem : it->second.arr_val) {
+            if (elem.kind != detail::JsonValue::Kind::String) {
+                res.error = "'via_protection' entries must be strings";
+                return res;
+            }
+            const auto parsed_vp = parse_via_protection_type_name(elem.str_val);
+            if (!parsed_vp) {
+                res.error = "unknown via_protection type '" + elem.str_val +
+                            "' (expected none, I, II, III, IV, V, VI, or VII)";
+                return res;
+            }
+            if (!seen_vp.insert(*parsed_vp).second) {
+                res.error = "duplicate via_protection type '" + elem.str_val + "'";
+                return res;
+            }
+            p.via_protection_types.push_back(*parsed_vp);
+        }
+        p.via_protection_confirmed = true;
+        p.via_protection_source = "user-supplied";
+        p.sources.push_back({"via_protection", "user-supplied", p.effective_date, "User-supplied via protection", true});
+    }
+
+    auto read_pos_num = [&](const std::string& key, const detail::JsonValue& jv, double scale,
+                            double& out_val) -> bool {
+        if (jv.kind != detail::JsonValue::Kind::Number || !std::isfinite(jv.num_val) || !(jv.num_val > 0.0)) {
+            res.error = "limit '" + key + "' must be a finite positive number";
+            return false;
+        }
+        const double scaled = jv.num_val * scale;
+        if (!std::isfinite(scaled) || !(scaled > 0.0)) {
+            res.error = "limit '" + key + "' overflows after unit conversion";
+            return false;
+        }
+        out_val = scaled;
+        return true;
+    };
+
+    for (const auto& [key, val] : it_limits->second.obj_val) {
+        double num = 0.0;
+        if (key == "min_plated_slot_length_ratio") {
+            if (!read_pos_num(key, val, 1.0, num)) return res;
+            p.min_plated_slot_length_ratio = num;
+            p.sources.push_back({key, "user-supplied", p.effective_date, "User-supplied ratio limit", true});
+            continue;
+        }
+        if (!read_pos_num(key, val, scale_to_um, num)) return res;
+        if (key == "min_track_width") p.min_track_width_um = num;
+        else if (key == "min_copper_spacing") p.min_copper_spacing_um = num;
+        else if (key == "pth_to_copper_outer") p.pth_to_copper_outer_um = num;
+        else if (key == "pth_to_copper_inner") p.pth_to_copper_inner_um = num;
+        else if (key == "npth_to_copper") p.npth_to_copper_um = num;
+        else if (key == "pth_to_hole") p.pth_to_hole_um = num;
+        else if (key == "via_to_via") p.via_to_via_um = num;
+        else if (key == "via_to_copper") p.via_to_copper_um = num;
+        else if (key == "min_via_drill") p.min_via_drill_um = num;
+        else if (key == "min_via_pad") p.min_via_pad_um = num;
+        else if (key == "min_pth_annular_ring") p.min_pth_annular_ring_um = num;
+        else if (key == "min_via_annular_ring") p.min_via_annular_ring_um = num;
+        else if (key == "min_copper_to_routed_edge") p.min_copper_to_routed_edge_um = num;
+        else if (key == "min_copper_to_vcut_edge") p.min_copper_to_vcut_edge_um = num;
+        else if (key == "min_plated_slot_width") p.min_plated_slot_width_um = num;
+        else if (key == "small_via_drill_surcharge") p.small_via_drill_surcharge_um = num;
+        else if (key == "small_via_mid_drill_max") p.small_via_mid_drill_max_um = num;
+        else if (key == "small_via_mid_pad_min") p.small_via_mid_pad_min_um = num;
+        else {
+            res.error = "unknown limit key '" + key + "'";
+            return res;
+        }
+        p.sources.push_back({key, "user-supplied", p.effective_date, "User-supplied limit (" + units + ")", true});
+    }
+
+    res.ok = true;
+    res.profile = std::move(p);
+    return res;
+}
+
+FabLimitsFileResult load_fab_limits_file(const std::string& path) {
+    FabLimitsFileResult res;
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        res.error = "cannot open file";
+        return res;
+    }
+    std::ostringstream buf;
+    buf << in.rdbuf();
+    if (in.bad()) {
+        res.error = "cannot read file";
+        return res;
+    }
+    const std::string stem = std::filesystem::path(path).stem().string();
+    return parse_fab_limits_json(buf.str(), stem.empty() ? "user-supplied" : stem);
 }
 
 namespace {
@@ -2220,8 +2508,12 @@ void sort_findings(FabProfileAuditReport& report) {
 
 bool check_small_via_surcharge(double drill_um, double pad_um, const FabCapabilityProfile& profile) {
     if (!(drill_um > 0.0)) return false;
-    if (drill_um < profile.small_via_drill_surcharge_um - kGeomEpsUm) return true;
-    if (drill_um <= profile.small_via_mid_drill_max_um + kGeomEpsUm && pad_um > 0.0 &&
+    if (profile.small_via_drill_surcharge_um > 0.0 &&
+        drill_um < profile.small_via_drill_surcharge_um - kGeomEpsUm) {
+        return true;
+    }
+    if (profile.small_via_mid_drill_max_um > 0.0 && profile.small_via_mid_pad_min_um > 0.0 &&
+        drill_um <= profile.small_via_mid_drill_max_um + kGeomEpsUm && pad_um > 0.0 &&
         pad_um < profile.small_via_mid_pad_min_um - kGeomEpsUm) {
         return true;
     }
@@ -2525,7 +2817,11 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
     report.profile = profile;
     detail::check_fab_conditions(pcb, report);
     if (report.layer_mismatch) return report;
-    report.via_protection_checked = true;
+    const bool check_via_prot = !(profile.is_user_supplied() && profile.via_protection_types.empty());
+    report.via_protection_checked = check_via_prot;
+    if (!check_via_prot) {
+        report.limits_not_checked.push_back({"via_protection", false, 0, "The profile gives no value"});
+    }
 
     const auto pad_paste = extract_pad_paste_info(pcb);
     const auto all_copper_layers = pcb.copper_layer_names();
@@ -2569,7 +2865,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             bh.pad_idx = pi;
             if (bh.kind == FabHoleClass::Pth) {
                 ++report.pth_holes_checked;
-                if (layer_limits && !report.copper_mismatch && bh.pad_um > 0.0) {
+                if (layer_limits && !report.copper_mismatch && profile.min_pth_annular_ring_um > 0.0 && bh.pad_um > 0.0) {
                     const PadRing ring = pad_ring(pad, pad_paste[fi][pi], pad_copper.at(&pad).shapes);
                     const double annular = ring.width_um;
                     if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm && !ring.exact) {
@@ -2617,7 +2913,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
 
         const std::string primary_layer = bh.span_layers.empty() ? "F.Cu" : bh.span_layers.front();
         // Hard capability floor checks for via drill and pad.
-        if (layer_limits && v.drill_um < profile.min_via_drill_um - kGeomEpsUm) {
+        if (layer_limits && profile.min_via_drill_um > 0.0 && v.drill_um < profile.min_via_drill_um - kGeomEpsUm) {
             FabLimitFinding f;
             f.code = fab_finding_code_name(FabFindingCode::BelowMinViaDrill);
             f.layer = primary_layer;
@@ -2630,7 +2926,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             f.message = "Via drill diameter below profile hard limit";
             report.hard_limit_findings.push_back(std::move(f));
         }
-        if (layer_limits && v.size_um > 0.0 && v.size_um < profile.min_via_pad_um - kGeomEpsUm) {
+        if (layer_limits && profile.min_via_pad_um > 0.0 && v.size_um > 0.0 && v.size_um < profile.min_via_pad_um - kGeomEpsUm) {
             FabLimitFinding f;
             f.code = fab_finding_code_name(FabFindingCode::BelowMinViaPad);
             f.layer = primary_layer;
@@ -2669,20 +2965,22 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         const Shape via_disk = Shape::circle(v.position_um, via_r);
         const ViaProtection protection = pcb.effective_protection(v);
         const std::string protection_label = via_protection_label(protection);
-        if (!profile.offers(via_protection_type(protection))) {
-            FabViaProtectionFinding f;
-            f.code = "via_protection_not_offered";
-            f.type = protection_label;
-            f.x_um = v.position_um.x;
-            f.y_um = v.position_um.y;
-            f.subject = bh.subject;
-            f.message = "The profile does not offer this via protection type";
-            report.via_protection_findings.push_back(std::move(f));
-        } else if (!profile.via_protection_confirmed) {
-            auto& [first, count] = unconfirmed_types[protection_label];
-            if (count++ == 0) first = &v;
+        if (check_via_prot) {
+            if (!profile.offers(via_protection_type(protection))) {
+                FabViaProtectionFinding f;
+                f.code = "via_protection_not_offered";
+                f.type = protection_label;
+                f.x_um = v.position_um.x;
+                f.y_um = v.position_um.y;
+                f.subject = bh.subject;
+                f.message = "The profile does not offer this via protection type";
+                report.via_protection_findings.push_back(std::move(f));
+            } else if (!profile.via_protection_confirmed) {
+                auto& [first, count] = unconfirmed_types[protection_label];
+                if (count++ == 0) first = &v;
+            }
         }
-        const bool in_pad_permitted = profile.permits_via_in_pad(protection);
+        const bool in_pad_permitted = !check_via_prot || profile.permits_via_in_pad(protection);
 
         for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
             const auto& fp = pcb.footprints[fi];
@@ -2766,7 +3064,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             const BoardHole& first = swap ? b : a;
             const BoardHole& second = swap ? a : b;
             if (a.kind == FabHoleClass::Pth || b.kind == FabHoleClass::Pth) {
-                if (wall_gap < profile.pth_to_hole_um - kGeomEpsUm) {
+                if (profile.pth_to_hole_um > 0.0 && wall_gap < profile.pth_to_hole_um - kGeomEpsUm) {
                     FabLimitFinding f;
                     f.code = fab_finding_code_name(FabFindingCode::PthToHole);
                     f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
@@ -2781,7 +3079,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                     report.hard_limit_findings.push_back(std::move(f));
                 }
             } else if (a.kind == FabHoleClass::Via && b.kind == FabHoleClass::Via) {
-                if (wall_gap < profile.via_to_via_um - kGeomEpsUm) {
+                if (profile.via_to_via_um > 0.0 && wall_gap < profile.via_to_via_um - kGeomEpsUm) {
                     FabLimitFinding f;
                     f.code = fab_finding_code_name(FabFindingCode::ViaToVia);
                     f.layer = first.span_layers.empty() ? "F.Cu" : first.span_layers.front();
@@ -2887,6 +3185,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                 limit = profile.via_to_copper_um;
                 code = fab_finding_code_name(FabFindingCode::ViaToCopper);
             }
+            if (!(limit > 0.0)) continue;
 
             std::vector<std::pair<double, const std::string*>> close;
             for (const auto& elem : it_layer->second) {
@@ -2928,6 +3227,23 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                     {key, false, report.via_holes_checked, "The via limits are for 2 or more copper layers"});
         }
         if (report.pth_holes_checked > 0) report.drill_mismatch = true;
+    } else {
+        if (!report.copper_mismatch && !(profile.min_pth_annular_ring_um > 0.0))
+            report.limits_not_checked.push_back({"min_pth_annular_ring", false, 0, "The profile gives no value"});
+        if (!(profile.min_via_drill_um > 0.0))
+            report.limits_not_checked.push_back({"min_via_drill", false, 0, "The profile gives no value"});
+        if (!(profile.min_via_pad_um > 0.0))
+            report.limits_not_checked.push_back({"min_via_pad", false, 0, "The profile gives no value"});
+    }
+    for (const auto& [lim_name, lim_val] :
+         {std::pair{"pth_to_copper_outer", profile.pth_to_copper_outer_um},
+          std::pair{"pth_to_copper_inner", profile.pth_to_copper_inner_um},
+          std::pair{"npth_to_copper", profile.npth_to_copper_um},
+          std::pair{"pth_to_hole", profile.pth_to_hole_um},
+          std::pair{"via_to_via", profile.via_to_via_um},
+          std::pair{"via_to_copper", profile.via_to_copper_um}}) {
+        if (!(lim_val > 0.0))
+            report.limits_not_checked.push_back({lim_name, false, 0, "The profile gives no value"});
     }
     if (unknown_rings > 0) {
         report.limits_not_checked.push_back({"min_pth_annular_ring", true, unknown_rings,
@@ -3310,7 +3626,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
 
         if (hm.kind == FabHoleClass::Pth) {
             ++report.pth_holes_checked;
-            if (hm.pad_um > 0.0) {
+            if (profile.min_pth_annular_ring_um > 0.0 && hm.pad_um > 0.0) {
                 const double annular = 0.5 * (hm.pad_um - h.diameter_um);
                 if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
                     FabLimitFinding f;
@@ -3330,7 +3646,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
             ++report.npth_holes_checked;
         } else {
             ++report.via_holes_checked;
-            if (h.diameter_um > 0.0 && h.diameter_um < profile.min_via_drill_um - kGeomEpsUm) {
+            if (profile.min_via_drill_um > 0.0 && h.diameter_um > 0.0 &&
+                h.diameter_um < profile.min_via_drill_um - kGeomEpsUm) {
                 FabLimitFinding f;
                 f.code = fab_finding_code_name(FabFindingCode::BelowMinViaDrill);
                 f.layer = primary_layer;
@@ -3343,7 +3660,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                 f.message = "Via drill diameter below profile hard limit";
                 report.hard_limit_findings.push_back(std::move(f));
             }
-            if (hm.pad_um > 0.0 && hm.pad_um < profile.min_via_pad_um - kGeomEpsUm) {
+            if (profile.min_via_pad_um > 0.0 && hm.pad_um > 0.0 && hm.pad_um < profile.min_via_pad_um - kGeomEpsUm) {
                 FabLimitFinding f;
                 f.code = fab_finding_code_name(FabFindingCode::BelowMinViaPad);
                 f.layer = primary_layer;
@@ -3446,7 +3763,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
             const std::size_t first_idx = swap ? j : i;
             const std::size_t second_idx = swap ? i : j;
             if (hmetas[i].kind == FabHoleClass::Pth || hmetas[j].kind == FabHoleClass::Pth) {
-                if (gap < profile.pth_to_hole_um - kGeomEpsUm) {
+                if (profile.pth_to_hole_um > 0.0 && gap < profile.pth_to_hole_um - kGeomEpsUm) {
                     FabLimitFinding f;
                     f.code = fab_finding_code_name(FabFindingCode::PthToHole);
                     f.layer = res.job.copper_layer_names.empty() ? "F.Cu" : res.job.copper_layer_names.front();
@@ -3461,7 +3778,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                     report.hard_limit_findings.push_back(std::move(f));
                 }
             } else if (hmetas[i].kind == FabHoleClass::Via && hmetas[j].kind == FabHoleClass::Via) {
-                if (gap < profile.via_to_via_um - kGeomEpsUm) {
+                if (profile.via_to_via_um > 0.0 && gap < profile.via_to_via_um - kGeomEpsUm) {
                     FabLimitFinding f;
                     f.code = fab_finding_code_name(FabFindingCode::ViaToVia);
                     f.layer = res.job.copper_layer_names.empty() ? "F.Cu" : res.job.copper_layer_names.front();
@@ -3500,6 +3817,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                 limit = profile.via_to_copper_um;
                 code = fab_finding_code_name(FabFindingCode::ViaToCopper);
             }
+            if (!(limit > 0.0)) continue;
 
             double worst_gap = limit;
             int worst_isl_id = -1;
@@ -3568,6 +3886,23 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
 
     audit_gerber_plated_slots(res, profile, report);
 
+    for (const auto& [lim_name, lim_val] :
+         {std::pair{"min_track_width", profile.min_track_width_um},
+          std::pair{"min_copper_spacing", profile.min_copper_spacing_um},
+          std::pair{"pth_to_copper_outer", profile.pth_to_copper_outer_um},
+          std::pair{"pth_to_copper_inner", profile.pth_to_copper_inner_um},
+          std::pair{"npth_to_copper", profile.npth_to_copper_um},
+          std::pair{"pth_to_hole", profile.pth_to_hole_um},
+          std::pair{"via_to_via", profile.via_to_via_um},
+          std::pair{"via_to_copper", profile.via_to_copper_um},
+          std::pair{"min_via_drill", profile.min_via_drill_um},
+          std::pair{"min_via_pad", profile.min_via_pad_um},
+          std::pair{"min_pth_annular_ring", profile.min_pth_annular_ring_um}}) {
+        if (!(lim_val > 0.0)) {
+            report.limits_not_checked.push_back({lim_name, false, 0, "The profile gives no value"});
+        }
+    }
+
     for (const auto& [limit, value] : {std::pair{"min_via_annular_ring", profile.min_via_annular_ring_um},
                                        std::pair{"min_copper_to_routed_edge", profile.min_copper_to_routed_edge_um},
                                        std::pair{"min_copper_to_vcut_edge", profile.min_copper_to_vcut_edge_um}}) {
@@ -3601,8 +3936,12 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
 
+    const std::vector<std::string> unchecked = report.unchecked_limit_names();
+
     o << "{\"profile\":{\"id\":";
     write_json_str(o, report.profile.id);
+    o << ",\"source\":";
+    write_json_str(o, report.profile.source.empty() ? "built-in" : report.profile.source);
     o << ",\"version\":";
     write_json_str(o, report.profile.version);
     o << ",\"copper_layers\":";
@@ -3691,7 +4030,8 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
       << ",\"track_widths_checked\":" << report.track_widths_checked
       << ",\"spacing_objects_checked\":" << report.spacing_objects_checked
       << ",\"board_edges_checked\":" << report.board_edges_checked
-      << ",\"all_limits_checked\":" << (report.limits_not_checked.empty() ? "true" : "false")
+      << ",\"all_limits_checked\":" << ((report.limits_not_checked.empty() && unchecked.empty()) ? "true" : "false")
+      << ",\"unchecked_limit_count\":" << unchecked.size()
       << ",\"hard_limit_count\":" << report.hard_limit_findings.size()
       << ",\"confirmed_limit_failures\":" << report.board_limit_failures()
       << ",\"surcharge_count\":" << report.surcharge_findings.size()
@@ -3700,7 +4040,12 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
       << ",\"via_protection_checked\":" << (report.via_protection_checked ? "true" : "false")
       << ",\"via_protection_count\":" << report.via_protection_findings.size() << "}";
 
-    o << ",\"limits_not_checked\":[";
+    o << ",\"unchecked_limits\":[";
+    for (std::size_t i = 0; i < unchecked.size(); ++i) {
+        if (i) o << ',';
+        write_json_str(o, unchecked[i]);
+    }
+    o << "],\"limits_not_checked\":[";
     for (std::size_t i = 0; i < report.limits_not_checked.size(); ++i) {
         const auto& g = report.limits_not_checked[i];
         if (i) o << ',';

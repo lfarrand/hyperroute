@@ -658,7 +658,10 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("fab_profile", "--fab-profile", "Fabrication Capability Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
             .choices({"", "2026-standard-multilayer", "2026-standard-2layer", "jlcpcb_2l_standard",
                       "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi", "oshpark_2l", "oshpark_4l"}, "")
-            .desc("Reference fabricator profile for clearances, track/ring limits, via protection, and surcharges."));
+            .desc("Reference fabricator profile for clearances, track/ring limits, via protection, and surcharges (conflicts with --fab-limits-file)."));
+    add(SpecBuilder("fab_limits_file", "--fab-limits-file", "User Fabrication Limits JSON", C::FabAssembly, "Fabrication Limits", T::FilePath)
+            .filter("Fabrication Limits JSON (*.json)").hint("fab_limits.json")
+            .desc("User-supplied fabrication limits JSON file with explicit mm or um units (conflicts with --fab-profile)."));
     add(SpecBuilder("max_drill_mm", "--max-drill-mm", "Max Allowed Drill Diameter", C::FabAssembly, "Fabrication Limits", T::Double)
             .unit("mm").def_dbl(6.3, 0.0, 1000.0, true)
             .desc("Maximum allowed drill diameter in mm for fabrication drill audits."));
@@ -1529,6 +1532,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool fab_tier_set = !state.value("fab_tier").str_val.empty();
     if (strict_sizes && fab_tier_set) {
         add_err("fab_tier", "--strict-sizes cannot be combined with --fab-tier");
+    }
+    if (!state.value("fab_profile").str_val.empty() && !state.value("fab_limits_file").str_val.empty()) {
+        add_err("fab_limits_file", "--fab-limits-file cannot be combined with --fab-profile");
     }
     if (state.value("bus_lane_orders").bool_val && state.value("portfolio").int_val > 1) {
         add_err("bus_lane_orders", "Do not combine --bus-lane-orders with --portfolio > 1");
