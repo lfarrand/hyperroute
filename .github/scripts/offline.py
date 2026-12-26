@@ -6,10 +6,20 @@ import socket
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 
 KICAD_LOOPBACK_PORTS = (4242, 4243)
+EDITOR_TEST = "LiveKiCadRoutePreviewTest.test_editor_preview_cancel_discard_apply_and_undo"
+
+
+class PreviewWithoutEditor(unittest.TestLoader):
+    """Keep the default network rules for every preview except the real editor test."""
+
+    def getTestCaseNames(self, testCaseClass):
+        return [name for name in super().getTestCaseNames(testCaseClass)
+                if f"{testCaseClass.__name__}.{name}" != EDITOR_TEST]
 
 
 class NetworkUse(RuntimeError):
@@ -48,6 +58,13 @@ def checked(command, *, viewer=False, loopback_ports=()):
         done.check_returncode()
 
 
+def check_previews():
+    # Import the preview suite inside the trace. Only the editor starts pcbnew.
+    checked([sys.executable, __file__, "--preview-without-editor"])
+    checked([sys.executable, "tests/python/test_route_preview.py", EDITOR_TEST],
+            loopback_ports=KICAD_LOOPBACK_PORTS)
+
+
 def negative_control():
     # Only the grandchild connects. Its successful exit must not hide the call.
     with socket.socket() as server:
@@ -76,8 +93,9 @@ def main(build, host):
     checked([tests, "[golden]"])
     checked([tests, "[live_view]"], viewer=True)
     checked([sys.executable, "tests/python/test_live_scene.py"], viewer=True)
-    for suite in ("plugin", "ipc_plugin", "plugin_tabs", "route_preview", "pad_explain", "graphic_keepouts"):
+    for suite in ("plugin", "ipc_plugin", "plugin_tabs", "pad_explain", "graphic_keepouts"):
         checked([sys.executable, f"tests/python/test_{suite}.py"])
+    check_previews()
     with tempfile.TemporaryDirectory() as folder:
         checked([sys.executable, "tools/ipc_headless_check.py", "--router", router,
                  "--out", folder, "--json", Path(folder) / "result.json", "--max-seconds", "10",
@@ -87,4 +105,8 @@ def main(build, host):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve(), sys.argv[2])
+    if sys.argv[1:] == ["--preview-without-editor"]:
+        sys.path.insert(0, str(Path("tests/python").resolve()))
+        unittest.main(module="test_route_preview", argv=[sys.argv[0]], testLoader=PreviewWithoutEditor())
+    else:
+        main(Path(sys.argv[1]).resolve(), sys.argv[2])

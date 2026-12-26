@@ -189,6 +189,30 @@ class DependencyListTests(unittest.TestCase):
 
 
 class OfflineWorkflowTests(unittest.TestCase):
+    def test_only_editor_preview_gets_the_kicad_ports(self):
+        class LiveKiCadRoutePreviewTest(unittest.TestCase):
+            def test_editor_preview_cancel_discard_apply_and_undo(self):
+                pass
+
+            def test_other_preview(self):
+                pass
+
+        class OtherPreviewTest(LiveKiCadRoutePreviewTest):
+            pass
+
+        loader = offline.PreviewWithoutEditor()
+        self.assertEqual(loader.getTestCaseNames(LiveKiCadRoutePreviewTest), ["test_other_preview"])
+        self.assertEqual(loader.getTestCaseNames(OtherPreviewTest),
+                         unittest.defaultTestLoader.getTestCaseNames(OtherPreviewTest))
+        with mock.patch.object(offline, "checked") as checked:
+            offline.check_previews()
+        self.assertEqual(checked.call_args_list, [
+            mock.call([sys.executable, offline.__file__, "--preview-without-editor"]),
+            mock.call([sys.executable, "tests/python/test_route_preview.py",
+                       "LiveKiCadRoutePreviewTest.test_editor_preview_cancel_discard_apply_and_undo"],
+                      loopback_ports=(4242, 4243)),
+        ])
+
     def test_offline_workflow_keeps_isolation_and_timeout(self):
         workflow = (ROOT / ".github" / "workflows" / "offline.yml").read_text(encoding="utf-8")
         self.assertIn("permissions:\n  contents: read", workflow)
