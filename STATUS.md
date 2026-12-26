@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 466.
+- Items in the plan: 470.
 
 - Done: 312.
 
-- Not done: 154.
+- Not done: 158.
 
 - In progress: 32.
 
-- Open: 122.
+- Open: 126.
 
 - Blocked: 0.
 
@@ -2077,6 +2077,16 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **465** Read large boards one record at a time for display (follows 355, 451).
     <!-- 466 -->
     - **466** Check the installed KiCad Python API against plugin calls.
+
+48. **Wave 48.** Phase BG, placement from the schematic and checks on the layout.
+    <!-- 467 -->
+    - **467** Place one footprint at a time from the schematic (follows 352, 400, 416, 419, 421).
+    <!-- 468 -->
+    - **468** Align pad centers and show the gap during a move (follows 332, 346, 374, 467).
+    <!-- 469 -->
+    - **469** Insert a via and continue the active trace (follows 423).
+    <!-- 470 -->
+    - **470** Show each clearance error and short on the actual copper (follows 277, 310, 382, 423, 437, 440).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
