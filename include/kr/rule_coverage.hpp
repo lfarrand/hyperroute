@@ -4,8 +4,8 @@
 // Deterministic pre-flight and board-audit rule-coverage analyzer for KiCad
 // .kicad_pro net-class rules and .kicad_dru selectors (plan item 187).
 //
-// This analyzer is strictly read-only. It never rewrites project rules or
-// modifies board data. All outputs and candidate net lists are sorted.
+// The analyzer only reads the rules. Only the explicit clamp changes the
+// copies of the board and project rules in memory.
 
 #include <cstddef>
 #include <string>
@@ -148,6 +148,9 @@ std::vector<NetClassMinimumConflict> find_net_class_below_minimum(const Board& b
                                                                   const KiCadDesignRules& rules,
                                                                   const RouterOptions& opt);
 std::vector<NetClassMinimumConflict> find_net_class_below_minimum(const KiCadDesignRules& rules);
+
+// Apply the project minimums to new copper. Return one note for each change.
+std::vector<std::string> clamp_net_class_minimums(Board& board, KiCadDesignRules& rules);
 
 // Status of one `.kicad_dru` constraint on the Specctra DSN path (plan item 385).
 struct DsnCustomRuleStatus {

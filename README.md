@@ -524,6 +524,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--grid-um N` | auto | Routing grid pitch. Auto picks about a quarter of track+clearance, aligned to inch/mm placement grids. |
 | `--edge-clearance-um N` | 500 | Copper to board edge (KiCad keeps this in the project, not the DSN). |
 | `--min-clearance-um N` | 0 | Board-wide minimum clearance floor. |
+| `--clamp-net-class-min` | off | Increase low net class values to the project minimums for clearance, track width, via diameter and via drill. The report lists each change. |
 | `--hole-clearance-um N` | 250 | Via drill to other-net copper. |
 | `--hole-to-hole-um N` | 250 | Drill to drill. |
 | `--hole-to-hole-other-net-um N` | 0 | Drill to drill of different nets, if larger than `--hole-to-hole-um`. |

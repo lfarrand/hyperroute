@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 470.
 
-- Done: 315.
+- Done: 314.
 
-- Not done: 155.
+- Not done: 156.
 
 - In progress: 33.
 
-- Open: 122.
+- Open: 123.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026.** Lee reopened item 207 and part 2 of item 211 after the results of item 372 (decision 50).
+The default search stays the same. Items 214 and 215 stay closed.
+For item 385, `--clamp-net-class-min` now applies the board minimums to new copper.
+Without this option, the router only gives a warning.
 
 **26 December 2026.** Item 253 is `done 2026-12-26`.
 For a pair that fails only creepage, `--insulation-domains` now checks isolation slots.
@@ -52,7 +57,7 @@ On the three primary real route pairs (`default` vs `--route-tidy` on `watchy`, 
 Replacing float backward distances with exact 32-bit integer units (`FineBackwardHeuristic::build_units`) and removing `kMaxBoundCells` cuts `straight` work at 4 threads from 10,328.5M to 6,050.7M cells (-41.4%, 1.210x `main` forward cells, 1.020x `main` total including coarse and heuristic cells; 5,092.9M at 1 thread and 8,742.9M at 16 threads).
 On `lpddr4-test-board` (8 passes, 4 threads), cells drop from 235.1M to 199.6M (0.728x `main`, 1,326 vs 1,327 routed). On `polarfire-som`, cells drop from 3,438.2M to 2,281.6M (1.158x `main` forward, 0.928x `main` total, 1,575 vs 1,567 routed).
 All 29 benchmark boards and both large boards are byte-identical to `straight` on `8df7a18c` with 0 new KiCad 10.0.9 DRC violations, and all 29 boards match at 1, 4 and 16 threads and with the reversed heap ([record](bench/sweeps/2026-12-25_item372-search-contract-bound/README.md), PC in use, no speed claims).
-Default routing (`--search-contract off`) is byte-identical on all 29 boards. Condition 4 of decision 50 is still not met at 4 or 16 threads, so item 207 stays closed until Lee decides.
+Default routing (`--search-contract off`) is byte-identical on all 29 boards. The runs with 4 and 16 threads did not meet condition 4 of decision 50.
 
 **25 December 2026.** Item 366 is `done 2026-12-25`. `match_board_lengths`, `--length-group`, JSON
 length groups and the pipeline plan `length_match` stage now accept `driver`, optional `receivers`,
@@ -1638,6 +1643,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 207 -->
+    - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
