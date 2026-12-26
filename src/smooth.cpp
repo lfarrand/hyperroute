@@ -15,6 +15,7 @@
 #include <set>
 #include <sstream>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -2951,9 +2952,14 @@ ArcFilletStats apply_arc_fillets(const Board& board,
         own_fixed[static_cast<std::size_t>(fv.net)].push_back({-1, Shape::circle(fv.pos, rad)});
     }
 
+    struct ArcStaticGeom {
+        const KiCadArc& ka;
+        const std::vector<KiCadSegment>& enclosed;
+    };
+
     // Shared static-item clearance check for either a straight segment or an exact circular arc.
-    auto check_static_item = [&](int net, int layer, double c, const StaticItem& s, const Shape* seg,
-                                 const KiCadArc* ka, const std::vector<KiCadSegment>* enclosed) -> bool {
+    auto check_static_item = [&](int net, int layer, double c, const StaticItem& s, const auto& geom) -> bool {
+        constexpr bool is_seg = std::is_same_v<std::decay_t<decltype(geom)>, Shape>;
         if (s.layer >= 0 && s.layer != layer) return true;
         double need = c;
         switch (s.kind) {
@@ -2961,13 +2967,13 @@ ArcFilletStats apply_arc_fillets(const Board& board,
                 return true;
             case StaticItem::Kind::Edge:
                 if (!edge_windows.empty() && !s.is_cutout) {
-                    if (seg) {
-                        if (detail::edge_window_exempts(edge_windows, net, layer, false, *seg, s.shape.a, s.shape.b,
+                    if constexpr (is_seg) {
+                        if (detail::edge_window_exempts(edge_windows, net, layer, false, geom, s.shape.a, s.shape.b,
                                                         opt.edge_clearance_um))
                             return true;
-                    } else if (enclosed) {
+                    } else {
                         bool all_exempt = true;
-                        for (const auto& ec : *enclosed) {
+                        for (const auto& ec : geom.enclosed) {
                             const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
                             if (!detail::edge_window_exempts(edge_windows, net, layer, false, ecs, s.shape.a, s.shape.b,
                                                              opt.edge_clearance_um)) {
@@ -2993,11 +2999,11 @@ ArcFilletStats apply_arc_fillets(const Board& board,
                 if (s.net == net && net >= 0) return true;
                 need = std::max(c, s.clearance);
                 if (pol_on) {
-                    if (seg) {
-                        need = pol.effective_pair_clearance_span(net, s.net, layer, layer, *seg, s.shape, need,
+                    if constexpr (is_seg) {
+                        need = pol.effective_pair_clearance_span(net, s.net, layer, layer, geom, s.shape, need,
                                                                  opt.clearance_margin_um);
-                    } else if (enclosed) {
-                        for (const auto& ec : *enclosed) {
+                    } else {
+                        for (const auto& ec : geom.enclosed) {
                             const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
                             need = std::max(need, pol.effective_pair_clearance_span(net, s.net, layer, layer, ecs,
                                                                                     s.shape, need, opt.clearance_margin_um));
@@ -3009,14 +3015,22 @@ ArcFilletStats apply_arc_fillets(const Board& board,
                     const double eff_hc =
                         pol_on ? pol.dru_hole_clearance(s.net, layer, s.shape.a, base_hc, opt.clearance_margin_um)
                                : base_hc;
-                    const double hole_d =
-                        seg ? dist_point_shape(s.shape.a, *seg) : (ka->distance_um(s.shape.a) - ka->width_um * 0.5);
+                    double hole_d = 0.0;
+                    if constexpr (is_seg) {
+                        hole_d = dist_point_shape(s.shape.a, geom);
+                    } else {
+                        hole_d = geom.ka.distance_um(s.shape.a) - geom.ka.width_um * 0.5;
+                    }
                     if (hole_d < s.drill * 0.5 + eff_hc) return false;
                 }
                 break;
         }
-        const double d =
-            seg ? dist_shape_shape(*seg, s.shape) : std::max(0.0, ka->distance_to_shape_um(s.shape) - ka->width_um * 0.5);
+        double d = 0.0;
+        if constexpr (is_seg) {
+            d = dist_shape_shape(geom, s.shape);
+        } else {
+            d = std::max(0.0, geom.ka.distance_to_shape_um(s.shape) - geom.ka.width_um * 0.5);
+        }
         return d >= need && d > kZeroGap;
     };
 
@@ -3038,7 +3052,7 @@ ArcFilletStats apply_arc_fillets(const Board& board,
         const Box q = seg.bbox().inflated(reach);
         bool ok = true;
         sidx.query(q, [&](int si) {
-            if (ok && !check_static_item(net, layer, c, statics[static_cast<std::size_t>(si)], &seg, nullptr, nullptr))
+            if (ok && !check_static_item(net, layer, c, statics[static_cast<std::size_t>(si)], seg))
                 ok = false;
         });
         if (!ok) return false;
@@ -3123,7 +3137,7 @@ ArcFilletStats apply_arc_fillets(const Board& board,
         const Box q = bb.inflated(reach);
         bool ok = true;
         sidx.query(q, [&](int si) {
-            if (ok && !check_static_item(net, layer, c, statics[static_cast<std::size_t>(si)], nullptr, &ka, &enclosed))
+            if (ok && !check_static_item(net, layer, c, statics[static_cast<std::size_t>(si)], ArcStaticGeom{ka, enclosed}))
                 ok = false;
         });
         if (!ok) return false;
