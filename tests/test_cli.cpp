@@ -465,7 +465,7 @@ TEST_CASE("cli: each option consumes its arguments and leaves the next option fo
              {"--fab-profile", "jlcpcb_2l_standard", "--fab-tier", "standard", "--layer-cost", "F.Cu:2",
               "--net-layers", "GND:F.Cu,B.Cu", "--keep-away", "GND:VCC:1", "--no-neckdown-classes", "Power"},
              {"--live", "--live=0", "--live-port", "1234", "--checkpoint", "--watchdog-s", "60"},
-             {"--layer-direction-cost", "2", "--repair-bar-locked", "--escape-lanes", "--no-escape-lanes",
+             {"--layer-direction-cost", "2", "--repair-bar-locked", "--gpu-escape-macros", "--escape-lanes", "--no-escape-lanes",
               "--via-renegotiate", "--prune-unroutable", "--pass-rollback", "--rnd-decompose",
               "--parallel-endgame", "--portfolio", "2"},
              {"--inspect-gerber", "top.gbr", "--cross-format-report", "-", "--input-supplement", "extra.json",
@@ -516,6 +516,25 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK_THAT(cli({"--input", "a.dsn", "--output", "b.kicad_pcb"}).err, ContainsSubstring("must end in .ses"));
     CHECK_THAT(cli({"--input", "missing.dsn", "--output", "B.SES"}).err, ContainsSubstring("cannot open"));  // case-insensitive
     CHECK_THAT(cli({"--input", "a.kicad_pcb", "--output", "b.ses"}).err, ContainsSubstring("not the .kicad_pcb"));
+}
+
+TEST_CASE("cli: BGA macro advice requires the escape planner", "[cli][gpu_macro]") {
+    TempDir d;
+    const auto input = d.file("board.dsn", good_dsn());
+    const auto session = d.at("board.ses");
+    const auto report = d.at("board.json");
+    std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto base = read_file(session);
+    CHECK(read_file(report).find("gpu_escape_macros") == std::string::npos);
+    args.insert(args.end(), {"--no-escape-planner", "--gpu-escape-macros"});
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK(read_file(report).find("gpu_escape_macros") == std::string::npos);
+    args.push_back("--escape-planner");
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK_THAT(read_file(report), ContainsSubstring(
+        "\"gpu_escape_macros\": {\"adapters_probed\": 0, \"selected_device\": null"));
+    CHECK(read_file(session) == base);
 }
 
 TEST_CASE("cli: only --conflict-repair adds the joint repair report", "[cli][conflict_repair]") {

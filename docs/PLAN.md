@@ -11691,10 +11691,31 @@ the census/prototype is recorded cleanly as **NO-GO** with exclusive PC evidence
 The [synthetic Phase 2 screen](../bench/sweeps/2026-12-17_gpu2-synthetic/README.md) used the RX 9070 XT with `KR_GPU2_SCREEN=ON`.
 The CPU checked every HIP score. Copper and layer assignments matched at 1 and 16 threads with and without HIP.
 KiCad 10.0.9 found zero new errors and zero opens on each 300-net board.
-The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. Its exits still need connections between arrays.
+The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. That test stopped at the exits.
 
-The production router does not call these kernels. The full routing comparison needs exclusive Step M2 tests.
-The real carriers still need item 5 (`W4`). The screen gives no speed result or go/no-go decision.
+**Progress (2026-12-19, Step `GPU2`).** The [CPU and HIP screen](../bench/sweeps/2026-12-19_gpu2-connections/README.md) connected all 5,000 nets on the same synthetic carrier.
+This test fixes the exit side and signal layer for each group of balls. The CPU joins the exits.
+The separate layer assignment test does not set the track layers.
+The CPU checked all 38,200 escape scores and 320,000 layer scores from the RX 9070 XT in each HIP run.
+Copper and layer assignments matched with and without HIP at 1 and 16 threads.
+Both 300-net boards and the four-sided escape test kept their previous results.
+KiCad 10.0.9 found zero opens and zero new errors on all three connected boards.
+
+**Progress (2026-12-21, Step `GPU2`).** The escape planner accepts `--gpu-escape-macros`.
+The CPU checks the escape scores, copper and pad continuity. It selects the escapes and assigns signal layers to pairs of exits.
+These paths guide the first search pass. Only the router adds copper.
+Build with `KR_GPU_ESCAPE_MACROS=ON` to use HIP on a discrete `gfx1201` adapter.
+Without HIP or a compatible device, the CPU calculates the same scores.
+The [production planner screen](../bench/sweeps/2026-12-21_gpu2-planner/README.md) matched CPU and HIP sessions at 1, 4 and 16 threads.
+KiCad 10.0.9 found zero opens and zero new errors on both synthetic boards.
+
+**Progress (2026-12-26, item 218).** The CLI and GUI keep the option off by default.
+The native checkpoint hash changes only when you enable the option.
+The planner uses the requested thread count before the router creates its worker pool.
+At 1, 4 and 16 threads, the CPU and the RX 9070 XT gave identical sessions on both planner fixtures.
+KiCad 10.0.9 found zero opens and zero new errors on all five synthetic boards.
+The PC was in use. These checks give no speed result. Item 84 stays in progress.
+The full routing comparison needs real carriers from item 5 (`W4`) and exclusive Step M2 tests.
 
 **Why.** Future 8–16-layer multi-BGA server and FPGA carrier boards (`>= 5,000` nets, after item 55's
 directional escape lanes and Lee's larger boards in item 5) spend large macro-level combinatorial

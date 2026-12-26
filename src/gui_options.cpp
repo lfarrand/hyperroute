@@ -294,6 +294,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("escape_planner", "--escape-planner", "Fine-Pitch Escape Planner", C::RoutingSearch, "Fanout & Vias", T::BoolFlag)
             .neg("--no-escape-planner").def_bool(true)
             .desc("Reserve alternating outward/inward stubs and vias on fine-pitch parts before routing."));
+    add(SpecBuilder("gpu_escape_macros", "--gpu-escape-macros", "BGA Escape Guides", C::RoutingSearch, "Fanout & Vias", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Use CPU-checked BGA paths and layers on the first pass. Requires the escape planner. HIP is optional."));
     add(SpecBuilder("escape_lanes", "--escape-lanes", "Directional BGA Escape Lanes", C::RoutingSearch, "Fanout & Vias", T::BoolFlag)
             .neg("--no-escape-lanes").def_bool(false)
             .desc("Plan directional escape lanes and ordered bus fan-outs for regular BGA arrays and connectors."));

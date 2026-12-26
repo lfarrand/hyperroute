@@ -973,6 +973,15 @@ TEST_CASE("native_checkpoint: CLI usage and path-aliasing guards for --resume an
     CHECK_THAT(r_ralias.err, ContainsSubstring("--resume"));
 }
 
+TEST_CASE("native_checkpoint: BGA guides change the options only when active", "[native_checkpoint][gpu_macro]") {
+    RouterOptions opt;
+    const NativeCheckpointOptionContext ctx;
+    const auto base = build_native_checkpoint_options_json(opt, ctx);
+    CHECK(base.find("gpu_escape_macros") == std::string::npos);
+    opt.gpu_escape_macros = true;
+    CHECK_THAT(build_native_checkpoint_options_json(opt, ctx), ContainsSubstring(R"("gpu_escape_macros": true)"));
+}
+
 TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, violations, escapes, and validators",
           "[native_checkpoint][item369]") {
     TempDir d;

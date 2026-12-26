@@ -454,6 +454,7 @@ Options:
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
+  --gpu-escape-macros    guide the escape planner with CPU-checked BGA and layer scores (default off)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used; default on; --no-escape-planner turns it off)
   --escape-lanes         plan directional escape lanes and ordered bus fan-outs for regular
@@ -4625,6 +4626,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
+            continue;
+        }
+        if (a == "--gpu-escape-macros") {
+            opt.gpu_escape_macros = true;
             continue;
         }
         if (a == "--escape-planner") {
@@ -9444,6 +9449,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (kicad_rules) r << ",\n  \"kicad_rules\": " << kicad_rules->to_json();
         if (res.widen_kept.enabled)
             r << ",\n  \"widen_kept\": " << format_widen_kept_json(res.widen_kept);
+        if (res.gpu_escape_macros.enabled) {
+            const auto& m = res.gpu_escape_macros;
+            r << ",\n  \"gpu_escape_macros\": {\"adapters_probed\": " << m.adapters_probed
+              << ", \"selected_device\": ";
+            if (m.selected_device) {
+                const auto& dev = *m.selected_device;
+                r << "{\"ordinal\": " << dev.ordinal << ", \"name\": " << json_str(dev.name)
+                  << ", \"arch\": " << json_str(dev.arch) << ", \"compute_units\": " << dev.compute_units
+                  << ", \"vram_bytes\": " << dev.vram_bytes << ", \"pci_bus\": " << dev.pci_bus
+                  << ", \"pci_device\": " << dev.pci_device << "}";
+            } else {
+                r << "null";
+            }
+            r << ", \"fallback\": " << json_str(m.fallback) << ", \"error\": " << json_str(m.error)
+              << ", \"arrays\": " << m.arrays << ", \"escapes\": " << m.escapes
+              << ", \"assigned_nets\": " << m.assigned_nets << ", \"escape_chunks\": " << m.escape_chunks
+              << ", \"layer_chunks\": " << m.layer_chunks << ", \"rejected_scores\": " << m.rejected_scores << "}";
+        }
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         if (!res.route_tidy_report_json.empty())

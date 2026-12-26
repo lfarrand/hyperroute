@@ -1254,6 +1254,8 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"fab_profile\": " << json_escape(ctx.fab_profile);
     os << ", \"first_pass_at_once\": " << (opt.first_pass_at_once ? "true" : "false");
     os << ", \"global_route\": " << (opt.global_route ? "true" : "false");
+    // Keep the original checkpoint hash when the option is off.
+    if (opt.gpu_escape_macros) os << ", \"gpu_escape_macros\": true";
     if (opt.gpu_mis_advisory) {
         os << ", \"gpu_mis_advisory\": true, \"gpu_mis_min_candidates\": " << opt.gpu_mis_min_candidates;
     }

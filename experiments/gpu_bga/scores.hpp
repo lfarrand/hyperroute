@@ -11,7 +11,7 @@ struct Dispatches {
     std::size_t chunks = 0;
 };
 
-void select_device();
+void select_device(kr::BgaMacroReport& report);
 void score(const kr::BgaCandidateBatch& batch, kr::BgaScoringWeights weights,
            std::vector<std::int64_t>& output, Dispatches& stats);
 void score(const kr::LayerAssignBatch& batch, kr::LayerAssignWeights weights,
