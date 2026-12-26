@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 470.
 
-- Done: 312.
+- Done: 313.
 
-- Not done: 158.
+- Not done: 157.
 
 - In progress: 32.
 
-- Open: 126.
+- Open: 125.
 
 - Blocked: 0.
 
@@ -1965,7 +1965,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **409** Read-only local MCP server, bounded design queries and claim verification (in progress; follows 277).
     <!-- 410 -->
     <!-- 411 -->
-    - **411** Local browser Gerber and Excellon visual inspector with audit overlay.
     <!-- 412 -->
     <!-- 413 -->
     <!-- 414 -->

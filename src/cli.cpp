@@ -117,6 +117,7 @@ Usage:
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
   hyperroute --inspect-gerber PATH [--report out.json]
   hyperroute --gen-footprint SPEC [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
+  hyperroute --inspect-gerber PATH --inspect-gerber-html FILE.html [--gerber-audit FILE.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-permutation moves.json
@@ -603,6 +604,8 @@ Options:
                          and optional JSON metrics to --report or stdout.
   --ipc-density LEVEL    Select the IPC-7351 density level for --gen-footprint: least, nominal or
                          most (default: nominal or the spec file value).
+  --inspect-gerber-html FILE.html  Write a local view of a plot folder, release package or ZIP.
+  --gerber-audit FILE.json  Show fab_output_check.py results in the Gerber HTML view.
   --match-lengths FILE   single-ended length matching and bus/group delay matching on a native
                          .kicad_pcb (plan item 69): writes tuned copper with locked meanders to
                          --output (optional) and structured JSON to --length-report or stdout
@@ -3300,6 +3303,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
     std::string gen_footprint_spec;
     std::optional<IpcDensity> ipc_density_override;
+    std::string gerber_html, gerber_audit;
     std::string inspect_channel_spec, channel_conflict;
     std::string match_lengths_file, length_report;
     NativeAction native;
@@ -5022,6 +5026,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             inspect_diff_pair_name = args[++i];
             continue;
         }
+        if (a == "--inspect-gerber-html" || a == "--gerber-audit") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: " << a << " needs a file path\n";
+                return kExitUsage;
+            }
+            (a == "--inspect-gerber-html" ? gerber_html : gerber_audit) = args[++i];
+            continue;
+        }
         if (a == "--inspect-gerber") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --inspect-gerber needs a Gerber folder or job/manifest path\n";
@@ -6071,6 +6083,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         return kExitOk;
     }
+    if ((!gerber_audit.empty() && gerber_html.empty()) ||
+        (!gerber_html.empty() && (inspect_gerber_path.empty() || !report.empty() || fab_profile ||
+                                  fs::path(gerber_html).extension() != ".html"))) {
+        err << "error: use --inspect-gerber PATH --inspect-gerber-html FILE.html [--gerber-audit FILE.json] alone\n";
+        return kExitUsage;
+    }
     if (!inspect_gerber_path.empty()) {
         if (!output.empty()) {
             err << "error: --inspect-gerber is read-only and cannot be used with --output "
@@ -6090,6 +6108,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         GerberReadResult gres;
         try {
+            if (!gerber_html.empty()) {
+                const auto view = inspect_gerber_html(gp, gerber_audit);
+                if (!check_no_path_alias(gerber_html, "--inspect-gerber-html", view.inputs, err)) return kExitUsage;
+                if (!write_output(gerber_html, view.html, view.inputs, "Gerber HTML"))
+                    return fail("output.write", gerber_html, "Cannot write the Gerber view.");
+                out << (view.partial ? "Partial Gerber view: " : "Gerber view: ") << gerber_html << '\n';
+                return view.partial ? kExitError : kExitOk;
+            }
             if (fs::is_directory(gp)) {
                 gres = read_gerber_directory(gp.string());
             } else if (fs::is_regular_file(gp)) {

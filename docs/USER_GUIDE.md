@@ -3371,6 +3371,35 @@ The check reports larger precision or an absolute value of 10 million or more as
 For each decimal value, the limit is half a unit in the last printed place.
 For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
 
+## Inspect Gerber and Excellon files in a browser
+
+1. Select the folder that contains the plots. You can also select a release folder, its `release-manifest.json` or one ZIP file.
+2. Write the page outside the folder. Omit `--gerber-audit audit.json` if you have no fabrication report.
+
+```sh
+hyperroute --inspect-gerber plots/ --inspect-gerber-html layers.html --gerber-audit audit.json
+```
+
+3. Open the local HTML file in a browser. The page needs no server, network connection or external package.
+4. Read the manifest. A red **PARTIAL** banner and exit code 1 identify missing geometry or rejected inputs.
+5. Select the layers. Select **Bottom** to reverse the X axis. This control keeps the same layers and plot coordinates.
+6. Drag the plot to move it. Use the wheel to change the scale. Press **F** to fit the plot.
+7. Select an audit marker or its entry in the list. The page shows the location in millimeters.
+
+The page shows mask openings. The cursor uses the plot origin and positive Y points up in both views.
+The optional JSON file comes from `tools/fab_output_check.py --json`.
+The page shows the pads of opens and shorts, unmatched test points, thin copper, hole limits and plated slot faults.
+Check that the audit uses the same revision and origin. The page cannot verify that link.
+The visual check cannot establish that the package is complete or that the board passes the audit.
+
+Use explicit units and absolute coordinates. Use an absolute FS format for Gerber and G90 or ICI,OFF for drills.
+The inspector rejects unsupported commands such as step and repeat and drill arcs.
+The input limit is 256 entries, 240 bytes per path, 8 MiB per file and 32 MiB in total.
+The ZIP limit is 16 MiB. Use stored or Deflate entries. Do not use encryption, nested archives or parent paths.
+If the archive fails a check, the command writes no page. Read the error before you use an old page.
+The plot reader has a shared limit of 1,000,000 work units for commands, geometry and aperture expansion.
+The audit limit is 8 MiB and 20,000 markers.
+
 ## Write and check a release package
 
 A release package is a folder with the fabrication files and `release-manifest.json`.

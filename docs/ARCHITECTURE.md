@@ -780,6 +780,19 @@ native `.brd` model. Supplements are recorded in `Board::input->supplements` onl
 after application, never replace native `.brd` decoding, and report every conflict
 as an `InputIssue`.
 
+## Local Gerber view (item 411)
+
+`src/gerber_view.cpp` reads a plot folder or a release package. It checks the file sizes and SHA-256 values in the release manifest.
+`src/gerber_zip.hpp` reads stored and Deflate entries in memory. It checks both ZIP headers, the expansion limits and the CRC.
+No archive entry becomes a disk path.
+
+The inspector checks the commands before it calls the Gerber and Excellon readers.
+It limits the work by command and geometry counts. The standard JSON audit keeps its original limits.
+The page draws dark and clear shapes in sequence on a separate canvas for each layer.
+The view transform and its inverse use plot coordinates in micrometers.
+Only numeric geometry enters the script. The page shows input names and audit labels as text.
+The browser makes no network requests.
+
 ## Gerber and drill reader (item 167)
 
 `include/kr/gerber_reader.hpp` and `src/gerber_reader.cpp` read RS-274X copper and

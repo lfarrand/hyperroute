@@ -37,6 +37,8 @@ add_library(kr_core STATIC
   src/allegro_reader.cpp
   src/altium_reader.cpp
   src/gerber_reader.cpp
+  src/gerber_view.cpp
+  src/gerber_zip.hpp
   src/pour_cost.cpp
   src/via_spans.cpp
   src/via_stubs.cpp

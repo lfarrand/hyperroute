@@ -6,6 +6,7 @@
 // All coordinates are in micrometres with Y up.
 
 #include <map>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -307,9 +308,16 @@ struct GerberPhysicalConnectivity {
     std::vector<GerberConnectedGroup> physical_groups;
 };
 
+struct GerberView {
+    std::string html;
+    std::vector<std::filesystem::path> inputs;
+    bool partial = false;
+};
+GerberView inspect_gerber_html(const std::filesystem::path& input, const std::filesystem::path& audit);
+
 GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_name = "job.gbrjob");
 GerberLayerData parse_gerber_layer(std::string_view text, std::string source_name, InputBudget& budget,
-                                   bool keep_profile = false);
+                                   bool keep_profile = false, bool inspection = false);
 GerberDrillData parse_excellon_drill(std::string_view text, std::string source_name, InputBudget& budget,
                                      int num_copper_layers = 0);
 GerberDesignSupplement parse_gerber_supplement(std::string_view json_text,

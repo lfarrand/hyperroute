@@ -688,7 +688,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Smallest chip capacitor body length (mm) checked by the ceramic capacitor flex-stress audit."));
 
     add(SpecBuilder("inspect_gerber", "--inspect-gerber", "Inspect Gerber / Drill Output", C::FabAssembly, "Gerber & Cross-Format", T::DirPath)
-            .hint("gerbers/ or board.gbrjob")
+            .hint("gerbers/ or board.gbrjob. For HTML, also release-manifest.json or a ZIP file.")
             .desc("Read Gerber and Excellon drill folder or .gbrjob to verify physical copper islands and holes."));
     add(SpecBuilder("gen_footprint", "--gen-footprint", "Generate IPC-7351 Footprint", C::FabAssembly, "Footprint Generation", T::FilePath)
             .filter("Footprint Spec JSON (*.json);;All Files (*)")
@@ -697,6 +697,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("ipc_density", "--ipc-density", "IPC-7351 Density Level", C::FabAssembly, "Footprint Generation", T::EnumChoice)
             .choices({"", "least", "nominal", "most"}, "")
             .desc("Override IPC-7351 density level (least, nominal, or most) for --gen-footprint."));
+    add(SpecBuilder("inspect_gerber_html", "--inspect-gerber-html", "Local Gerber View", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
+            .out_path().filter("HTML (*.html)").hint("layers.html")
+            .desc("Write a local view of the plots from --inspect-gerber."));
+    add(SpecBuilder("gerber_audit", "--gerber-audit", "Gerber Audit Overlay", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
+            .filter("JSON (*.json)").hint("audit.json")
+            .desc("Show the results from fab_output_check.py on the plots."));
     add(SpecBuilder("cross_format_report", "--cross-format-report", "Cross-Format Inspection Report", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("cross_format.json")
             .desc("Run headless cross-format inspection, routing, and SES round-trip checks on --input."));
@@ -1592,6 +1598,12 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool live_board_mode = !state.value("live_board").str_val.empty();
     const bool gerber_mode = !state.value("inspect_gerber").str_val.empty();
     const bool gen_footprint_mode = !state.value("gen_footprint").str_val.empty();
+    const auto& gerber_html = state.value("inspect_gerber_html").str_val;
+    if (!gerber_html.empty() && (!gerber_mode || lower_ext(gerber_html) != ".html" ||
+                                 !state.value("report").str_val.empty() || !state.value("fab_profile").str_val.empty()))
+        add_err("inspect_gerber_html", "Select --inspect-gerber and an .html file. Clear --report and --fab-profile.");
+    if (!state.value("gerber_audit").str_val.empty() && gerber_html.empty())
+        add_err("gerber_audit", "Select --inspect-gerber-html for the audit overlay.");
     const bool match_mode = !state.value("match_lengths").str_val.empty();
     const bool save_plan_only = !state.value("save_plan").str_val.empty() && input.empty() && pcb_in.empty();
 
