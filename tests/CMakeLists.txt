@@ -178,6 +178,7 @@ add_executable(kr_tests
   test_outline_shapes.cpp
   test_time_limit.cpp
   test_pex_extract.cpp
+  test_spice_sim.cpp
   test_gui_model.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)

@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 470.
 
-- Done: 313.
+- Done: 314.
 
-- Not done: 157.
+- Not done: 156.
 
 - In progress: 33.
 
-- Open: 124.
+- Open: 123.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026.** Item 404 adds a native linear SPICE solver and an optional ngspice solver.
+Use `--spice` for DC, AC, transient and noise analysis with or without PEX.
+The JSON and offline HTML reports include probe limits and convergence data.
 
 **26 December 2026.** Item 402 is in progress. All 31 footprint presets have STEP and GLB output with `--package-3d`.
 The viewer opens the GLB file directly. KiCad 10.0.9 exported the test board with all 16 models.
@@ -1957,7 +1961,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **402** Generate parametric STEP and GLB 3D component packages (in progress; follows 378, 401).
     <!-- 403 -->
     <!-- 404 -->
-    - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (follows 206, 210, 404).
     <!-- 406 -->

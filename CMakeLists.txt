@@ -153,6 +153,7 @@ add_library(kr_core STATIC
   src/native_checkpoint.cpp
   src/pin_audit.cpp
   src/pex_extract.cpp
+  src/spice_sim.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp

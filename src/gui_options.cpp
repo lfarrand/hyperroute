@@ -573,9 +573,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("audit_json", "--audit-json", "Unified Audit JSON Output", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("audit.json")
             .desc("Write deterministic versioned unified audit JSON (implies --audit-board)."));
-    add(SpecBuilder("report_html", "--report-html", "HTML Audit / DC Report", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+    add(SpecBuilder("report_html", "--report-html", "HTML Audit / DC / SPICE Report", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
             .out_path().filter("HTML Report (*.html)").hint("audit.html")
-            .desc("Write self-contained HTML audit report or DC current/temperature maps."));
+            .desc("Write an offline audit report, DC maps or SPICE waveforms."));
     add(SpecBuilder("finding_page", "--finding-page", "Finding Evidence SVG Pages", C::AuditsSignoff, "Board Audit & Reports", T::RepeatableList)
             .adv().hint("1=finding1.svg")
             .desc("Write one zoomed SVG evidence page for audit finding N=FILE.svg (repeatable)."));
@@ -985,6 +985,14 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // Post-Layout Parasitic Extraction (plan item 403)
     // -----------------------------------------------------------------------
+    add(SpecBuilder("spice", "--spice", "SPICE Deck", C::AuditsSignoff, "SPICE", T::FilePath)
+            .filter("SPICE (*.cir;*.spice)").desc("Run one analysis with the probes and limits in this file."));
+    add(SpecBuilder("spice_schematic", "--spice-schematic", "SPICE Schematic", C::AuditsSignoff, "SPICE", T::FilePath)
+            .filter("KiCad (*.kicad_sch)").desc("Read the circuit from the root schematic."));
+    add(SpecBuilder("spice_pex", "--spice-pex", "SPICE PEX", C::AuditsSignoff, "SPICE", T::FilePath)
+            .filter("PEX (*.spice;*.cir)").desc("Connect the extracted ports to the schematic pins."));
+    add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
+            .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
             .out_path()
             .filter("SPICE Subcircuit (*.spice;*.cir)")
@@ -1638,6 +1646,10 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                !state.value("emc_json").str_val.empty() ||
                                !state.value("emc_html").str_val.empty();
     const bool dc_mode = !state.value("dc_cases").str_val.empty();
+    const bool spice_mode = !state.value("spice").str_val.empty();
+    if (!spice_mode && (state.is_modified("spice_engine") || state.is_modified("spice_schematic") ||
+                        state.is_modified("spice_pex")))
+        add_err("spice", "Select a deck for --spice.");
     const bool pex_mode = !state.value("extract_pex").str_val.empty();
     const bool sch_mode = !state.value("sch_create").str_val.empty() ||
                           !state.value("sch_edit").str_val.empty() ||
@@ -1670,7 +1682,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !live_board_mode &&
-        !gerber_mode && !gen_footprint_mode && !sch_mode && !match_mode && !save_plan_only) {
+        !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
