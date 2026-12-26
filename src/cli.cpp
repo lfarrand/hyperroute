@@ -391,6 +391,9 @@ Options:
                          one committed before it waits for a later wave (default off; the same
                          routes at any --threads count; the report's "rnd_endgame" says what was
                          done)
+  --gpu-mis              use MIS for wide batches of at least 2,048 candidates (default off).
+                         The CPU checks the advice from an optional gfx1201 GPU.
+                         The "gpu_mis" report gives the device and wave counts.
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -2452,6 +2455,42 @@ std::string rnd_endgame_json(const RouterOptions& opt, const RouteResult& res) {
       << (opt.parallel_endgame ? "true" : "false") << ", \"rnd_regions\": " << regions
       << ", \"rnd_portals_placed\": " << portals << ", \"waves\": " << waves << ", \"nets\": " << nets
       << ", \"conflicts_deferred\": " << deferred << ", \"phases\": [" << ph.str() << "]}";
+    return o.str();
+}
+
+std::string gpu_mis_json(const GpuMisNegotiateStats& g) {
+    const auto& dev = g.selected_device;
+    std::ostringstream o;
+    o << "{\"enabled\": " << (g.enabled ? "true" : "false")
+      << ", \"hip_compiled\": " << (g.hip_compiled ? "true" : "false")
+      << ", \"hip_dispatched\": " << (g.hip_dispatched ? "true" : "false")
+      << ", \"hip_chunks_dispatched\": " << g.hip_chunks_dispatched
+      << ", \"min_candidates_threshold\": " << g.min_candidates_threshold
+      << ", \"waves_evaluated\": " << g.waves_evaluated
+      << ", \"waves_below_threshold\": " << g.waves_below_threshold
+      << ", \"candidates_evaluated\": " << g.candidates_evaluated
+      << ", \"edges_evaluated\": " << g.edges_evaluated
+      << ", \"chunks_planned\": " << g.chunks_planned
+      << ", \"max_chunk_candidates_observed\": " << g.max_chunk_candidates_observed
+      << ", \"max_chunk_edges_observed\": " << g.max_chunk_edges_observed
+      << ", \"max_chunk_estimated_ms\": " << g.max_chunk_estimated_ms
+      << ", \"tdr_guard_satisfied\": " << (g.tdr_guard_satisfied ? "true" : "false")
+      << ", \"selected_candidates\": " << g.selected_candidates
+      << ", \"kept_previous_routes\": " << g.kept_previous_routes
+      << ", \"sanitized_non_finite_scores\": " << g.sanitized_non_finite_scores
+      << ", \"advisory_conflicts_rejected\": " << g.advisory_conflicts_rejected
+      << ", \"advisory_invalid_indices_rejected\": " << g.advisory_invalid_indices_rejected
+      << ", \"advisory_fallbacks\": " << g.advisory_fallbacks
+      << ", \"selected_device\": {\"gpu_selected\": " << (dev.gpu_selected ? "true" : "false")
+      << ", \"cpu_fallback\": " << (dev.cpu_fallback ? "true" : "false")
+      << ", \"ordinal\": " << dev.ordinal
+      << ", \"name\": " << json_str(dev.name)
+      << ", \"arch\": " << json_str(dev.arch)
+      << ", \"compute_units\": " << dev.compute_units
+      << ", \"vram_bytes\": " << dev.vram_bytes
+      << ", \"integrated\": " << (dev.integrated ? "true" : "false")
+      << ", \"selection_reason\": " << json_str(dev.selection_reason)
+      << ", \"adapters_probed\": " << dev.adapters_probed << "}}";
     return o.str();
 }
 
@@ -5015,6 +5054,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--parallel-endgame") {
             opt.parallel_endgame = true;
+            continue;
+        }
+        if (a == "--gpu-mis") {
+            opt.gpu_mis_advisory = true;
             continue;
         }
         if (a == "--large-pages") {
@@ -9410,6 +9453,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"arc_fillets\": " << res.arc_fillets_report_json;
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
+        if (opt.gpu_mis_advisory)
+            r << ",\n  \"gpu_mis\": " << gpu_mis_json(res.gpu_mis);
         if (opt.conflict_repair) {
             const auto& s = res.conflict_repair;
             r << ",\n  \"conflict_repair\": {\"probes\": " << s.probes << ", \"zones\": " << s.zones

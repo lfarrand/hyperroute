@@ -823,6 +823,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("parallel_endgame", "--parallel-endgame", "Parallel Endgame Waves", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
             .adv()
             .desc("Opt-in deterministic parallel waves (up to 32 nets) for endgame and second chance."));
+    add(SpecBuilder("gpu_mis", "--gpu-mis", "GPU Conflict Graph MIS", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Use MIS for wide batches of at least 2,048 candidates. The CPU checks the GPU advice."));
     add(SpecBuilder("first_pass_at_once", "--first-pass-at-once", "First Pass All At Once", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
             .adv()
             .desc("Route every net of pass 1 in one parallel run instead of sequential batches."));
