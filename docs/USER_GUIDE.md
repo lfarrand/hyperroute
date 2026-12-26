@@ -4866,6 +4866,24 @@ It counts tracks, pads, via lands and saved zone fills once where they overlap.
 Drills remove copper from the affected layers. They do not change the board area.
 Check values near a limit against the fabrication files.
 
+Read `copper_density.rings` for each plated pad and via on each copper layer.
+The record gives the position, net, UUID, drill dimensions, barrel state, ring status and cause.
+A ring can have status `keep`, `remove`, `outside_span` or `unknown`.
+A blind via has no barrel outside its span. A removed ring leaves the drill and plated barrel in its span.
+The audit does not add barrel wall area to the planar copper area.
+
+Compare `fraction` with `all_rings_fraction` on each layer. The second value includes all rings in the drill spans.
+Both values exclude the same holes. The audit counts copper only once where shapes overlap.
+
+The value `excluded_mm2` estimates the copper loss for one removed ring inside the board edges.
+The audit excludes holes and copper that remains under the ring. A null value means that no area comparison applies.
+Do not add these areas to calculate the change in density.
+
+For an optional ring, a track or arc must reach the barrel. A zone must touch the land after refill.
+If the saved zone flags disagree with the contact, the audit reports `unknown` and gives no density.
+The same limit applies to a missing fill, a stale fill, an unknown span or an unsupported padstack.
+The audit does not change the board or the obstacles in the router.
+
 If a copper zone lacks a saved fill on any of its layers, the report gives no density.
 This also applies to an empty zone with no saved fill polygons.
 The audit cannot confirm the date of a saved fill. After routing or a repair, refill the zones and save again.

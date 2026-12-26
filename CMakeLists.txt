@@ -106,6 +106,7 @@ add_library(kr_core STATIC
   src/copperhead_parity.cpp
   src/floorplan_check.cpp
   src/copper_density.cpp
+  src/copper_rings.cpp
   src/copper_density_report.cpp
   src/net_bounds.cpp
   src/insulation_construction.cpp

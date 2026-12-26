@@ -10,6 +10,7 @@ in four states with KiCad 10.0.9 zone refill: saved fill, old fill, refilled, an
 import json
 import math
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -355,6 +356,110 @@ class LiveFourStateZoneFillTest(unittest.TestCase):
                     self.assertEqual(rc4, 4)
                     self.assertIn("no copper path", err4)
                     self.assertIn("has no saved fill on layer", err4)
+
+
+class LiveCopperRings(unittest.TestCase):
+    """Compare each ring with a KiCad 10.0.9 flash and the copper in the Gerber reader."""
+
+    def test_layer_plots(self):
+        if not (ROUTER and KICAD_CLI):
+            if REQUIRE_LIVE:
+                self.fail("The plot comparison needs KR_ROUTER and kicad-cli.")
+            self.skipTest("The plot comparison needs KR_ROUTER and kicad-cli.")
+        self.assertEqual(subprocess.check_output([KICAD_CLI, "version"], text=True).strip(), "10.0.9")
+        ends = "(remove_unused_layers yes) (keep_end_layers yes)"
+
+        def via(x, flags=ends, kind="", span='"F.Cu" "B.Cu"'):
+            return (f'(via {kind} (at {x} 5) (size 1) (drill 0.4) (layers {span}) '
+                    f'{flags} (net 1))')
+
+        source = f"""(kicad_pcb (version 20241229) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal)
+                  (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+          (net 0 "") (net 1 "A")
+          (gr_rect (start 0 0) (end 50 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+          {via(5, ends + '(padstack (mode front_inner_back) (layer "Inner" (size 1.2)) (layer "B.Cu" (size 1.4)))')}
+          {via(10, '(remove_unused_layers yes) (keep_end_layers no)')}
+          {via(15, kind="blind", span='"F.Cu" "In2.Cu"')}
+          {via(20)}
+          {via(25)}
+          {via(30, "(start_end_only yes)")}
+          {via(35)}
+          {via(45, "(remove_unused_layers no)")}
+          (footprint "S" (layer "F.Cu") (at 40 5)
+            (pad "1" thru_hole oval (at 0 0) (size 1 2) (drill oval 0.4 1.4)
+              (layers "*.Cu") {ends} (net 1 "A")
+              (padstack (mode custom) (layer "In1.Cu" (shape oval) (size 1.5 2.5)))))
+          (segment (start 10 5) (end 12 5) (width 0.2) (layer "In1.Cu") (net 1))
+          (arc (start 20 5) (mid 21 4) (end 22 5) (width 0.2) (layer "In2.Cu") (net 1))
+          (segment (start 25.4 5) (end 27 5) (width 0.2) (layer "In1.Cu") (net 1))
+          (segment (start 29 5) (end 31 5) (width 0.2) (layer "In1.Cu") (net 1))
+          (segment (start 40 5) (end 42 5) (width 0.2) (layer "In1.Cu") (net 1))
+          (zone (net 1) (net_name "A") (layer "In1.Cu") (hatch edge 0.5)
+            (connect_pads yes (clearance 0.2)) (min_thickness 0.2)
+            (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3) (island_removal_mode 1))
+            (polygon (pts (xy 33 3) (xy 37 3) (xy 37 7) (xy 33 7)))))"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            board = root / "rings.kicad_pcb"
+            board.write_text(source, encoding="utf-8")
+
+            def run(*args):
+                proc = subprocess.run(args, cwd=tmp, capture_output=True, text=True, timeout=90)
+                self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
+            run(KICAD_CLI, "pcb", "drc", "--refill-zones", "--save-board", "-o", "drc.txt", board)
+            saved = board.read_text(encoding="utf-8")
+            self.assertIn('(zone_layer_connections "In1.Cu")', saved)
+            run(KICAD_CLI, "pcb", "export", "gerbers", "-o", "plots", "-l", "F.Cu,In1.Cu,In2.Cu,B.Cu", board)
+            run(ROUTER, "--inspect-gerber", "plots", "--report", "plots.json")
+            plots = json.loads((root / "plots.json").read_text(encoding="utf-8"))
+
+            def audit(threads):
+                run(ROUTER, "--pcb-in", board, "--audit-json", "audit.json", "--threads", str(threads))
+                text = (root / "audit.json").read_text(encoding="utf-8")
+                start = text.index("{", text.index('"copper_density"'))
+                density, end = json.JSONDecoder().raw_decode(text, start)
+                self.assertEqual(density["issue"], "")
+                return density, text[start:end]
+
+            density, original = audit(1)
+            self.assertEqual(board.read_text(encoding="utf-8"), saved)
+            self.assertEqual(audit(4)[1], original)
+            records = re.compile(r"^\t\((?:via|segment|arc|footprint|zone|gr_rect)\b.*?^\t\)$", re.M | re.S)
+            reverse = iter(reversed(records.findall(saved)))
+            changed = records.sub(lambda _: next(reverse), saved)
+            self.assertNotEqual(saved, changed)
+            board.write_text(changed, encoding="utf-8")
+            self.assertEqual(audit(4)[1], original)
+
+            self.assertEqual(len(density["rings"]), 36)
+            self.assertEqual(len(plots["layers"]), 4)
+            for layer in plots["layers"]:
+                name = layer["name"]
+                rows = {r["x_um"]: r for r in density["rings"] if r["layer"] == name}
+                self.assertEqual(set(rows), set(range(5000, 50000, 5000)))
+                data = (root / "plots" / layer["path"]).read_text(encoding="utf-8")
+                flashes = {int(x) / 1000 for x in re.findall(r"X(\d+)Y-5000000D03\*", data)}
+                self.assertEqual({x for x, r in rows.items() if r["status"] == "keep"}, flashes, name)
+                for x, row in rows.items():
+                    # At this ordinate, no track or arc covers the probe point.
+                    y = -5850 if x == 40000 else -5400
+                    ink = any(i["layer_name"] == name and self.inside(i["outer_um"], x, y)
+                              and not any(self.inside(h, x, y) for h in i["holes_um"])
+                              for i in plots["islands"])
+                    self.assertEqual(row["status"] == "keep", ink, row)
+                    self.assertEqual(row["barrel"], not (name == "B.Cu" and x == 15000), row)
+
+    @staticmethod
+    def inside(points, x, y):
+        hit = False
+        a, b = points[-1]
+        for c, d in points:
+            if (b > y) != (d > y) and x < a + (y - b) * (c - a) / (d - b):
+                hit = not hit
+            a, b = c, d
+        return hit
 
 
 if __name__ == "__main__":

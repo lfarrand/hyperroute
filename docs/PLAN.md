@@ -3183,7 +3183,7 @@ item's work can be done on a cloud machine.
 | 442 | Export a progressive studio render offline | CI, PC | gui_app, gui_main, scene_export, tests | 378, 417 | open |
 | 443 | Edit library parts and check a STEP enclosure | CI, PC | gui_app, scene_export, schematic_writer, footprint_gen, package_3d, tests | 400, 401, 402, 417, 420, 427 | open |
 | 444 | Customize desktop themes and board colors | CI, PC | gui_app, gui_theme, gui_main, tests | 416 | open |
-| 445 | Resolve the copper ring on each layer | CI | kicad_pcb, zone_fill_check, copper_density, tests | 65, 66, 269, 325 | open |
+| 445 | Resolve the copper ring on each layer | CI | kicad_pcb, zone_fill_check, copper_density, tests | 65, 66, 269, 325 | done 2026-12-26 |
 | 446 | Compare mask and paste apertures with the native pads | CI | kicad_pcb, gerber_reader, fab_profile_audit, tests | 65, 167, 190, 327, 353 | open |
 | 447 | Check which differential pairs KiCad recognizes | CI | kicad_pcb, diff_pair_inspector, tools, tests | 56, 187, 374 | open |
 | 448 | Check that a second zone refill preserves copper | CI | tools/review_record.py, tools/kicad_roundtrip.py, tests | 198, 365, 414 | open |
@@ -3810,7 +3810,6 @@ than a wave has items, take them in the order the wave lists them.
 
 47. **Wave 47.** Phase BF, Sprocket design checks and assembly aids.
     <!-- 445 -->
-    - **445** Resolve the copper ring on each layer (follows 269, 325).
     <!-- 446 -->
     - **446** Compare mask and paste apertures with the native pads (follows 327, 353).
     <!-- 447 -->
@@ -4404,7 +4403,6 @@ flowchart LR
   %% Lane: KiCad copper and file checks
   subgraph kicad_copper_and_file_checks ["Lane: KiCad copper and file checks"]
     %% 445
-    i445["445 Resolve the copper ring on each layer"]
     %% 446
     i446["446 Compare mask and paste apertures with the native pads"]
     %% 447
@@ -21410,7 +21408,14 @@ For each view, check an empty document, a selection and a reload.
 
 ### 445. Resolve the copper ring on each layer
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** The density audit compares the copper on each layer with the copper for all rings present.
+It identifies each ring, the excluded area, the barrel and the cause of each decision.
+An unknown contact or span prevents a density result. The router uses the same obstacles as before.
+
+The live test compares 36 positions on four layers with KiCad 10.0.9 Gerber plots.
+It also reverses the board records and compares the density report with one and four threads.
 
 **Why.** Item 66 preserves the flags for removable rings. The density check can exclude a complete via.
 
