@@ -37,6 +37,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
 | `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
+| `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `rnd_tree` | Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals (`include/kr/rnd_tree.hpp`, `src/rnd_tree.cpp`; plan item 81 / Step MC9): thread-count-independent recursive binary spatial partition tree (`RndRegionTree`, depth `1..4`, `2..16` leaf regions), canonical leaf-local vs seam-crossing classification, `StaticChecker`- and pairwise-clearance-verified monotonic portal allocation with layer-direction alternation and blocked-seam `DirectCrossRegion` fallback, leaf sub-problem fragment builder, and deterministic portal stitcher (`stitch_rnd_fragments`). Opt-in: `--rnd-decompose` (`RouterOptions::rnd_decompose`) turns the tree and its portals on, and `--parallel-endgame` (`RouterOptions::parallel_endgame`) the endgame and second-chance waves of `src/router_endgame.cpp` without the tree; both default off, and the report's `rnd_endgame` says what each did. |
@@ -1763,6 +1764,20 @@ the area its attempt touched; on interf_u that cut the second round from 4 s to 
 
 Depth 2 or 3 and up to 6 blockers per repair were tried on interf_u: no gain, only time.
 
+**Recovery after pull-tight (item 94).** The router finishes the escapes and any narrow-gap recovery first.
+The `--post-smooth-recovery` pass tries direct paths between disconnected groups of pads.
+It can also search local gaps with A*. The limit is 250,000 expansions.
+
+The `--gnd-conegotiate` pass tries a segment or a short wire on the bottom layer.
+It restores the original GND copper to check that the signal needs the space.
+Then it tries a new GND path. The limit is 300,000 expansions.
+
+Each pass uses the fixed copper that the session keeps. The target net must join two groups of pads.
+Both passes use `shapes_connect` from item 385. If two track edges only touch, the connection stays open.
+`ImprovementGate` checks the exact verifier results and the previous pad connections on each changed net.
+
+The report gives separate counts for `clear_path_recovery` and `gnd_conegotiate`. Both options are off by default.
+
 **Joint repair (item 82, Track B).** The `--conflict-repair` option starts one serial pass
 after cleanup and before the router smooths the copper. The default is off.
 The pass tries up to 16 open nets, first by the number of open connections and then by net index.
@@ -2039,6 +2054,16 @@ less on both axes, the lanes are guides. A pair of exits can guide the search
 even if fewer than half the pads have an exit. When one such BGA has guides,
 all connector lanes on the board also become guides. A fixed connector exit
 can block a route at the other end of a BGA net.
+
+The planner checks for a common routable net between a connector with lanes and a BGA with proposed exits.
+If no BGA covers half its routable pads, the planner discards the full stage plan for this combination.
+The report gives `mixed_escape_rollback` for each discarded region and keeps earlier reasons for other regions.
+The [net counts](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#losses-by-net-after-pr-278) show losses outside the common nets.
+
+On a fine-pitch BGA, another lane can block a via exit that clears the board.
+The planner keeps the first such exit per pad in `contested_guides` if the pad has no accepted exit.
+The region must have at least two accepted exits. These extra guides do not increase the pad count.
+They add no fixed copper. A rollback removes them.
 
 After the tracks are made straight, `trim_lane_copper()` (`src/router_escape.cpp`) cuts each used lane
 at the last copper that it joins. KiCad reports a track end that does not overlap other copper, so

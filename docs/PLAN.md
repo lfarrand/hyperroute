@@ -3267,7 +3267,7 @@ than a wave has items, take them in the order the wave lists them.
 | 1 | Compute and demo completion | 17, 41, 81, 82 | 17: `W1` to `W3` are merged and `W5` can use the MPS refill results. 41: check the 30 open demo connections in `C10` and set the final limits in `C11`. 81 (`MC9`): check the synthetic losses and repeat the board checks before the speed test. 82 (`MC10`): Track B passed and Track A needs exclusive IBS measurements. |
 | 2 | Scoped GPU, phase 2 | 83, 84 | 83 (`GPU1`): the Phase 1 MIS engine is merged and the RX 9070 XT kernel comes after 81. 84 (`GPU2`): the synthetic screen is complete; the MPS evaluation and exclusive tests remain. |
 | 3 | `v0.2` release gate | 20 | After the live plugin check in 7, and a green full gate and release dry run at the proposed tag commit. |
-| 4 | Phase R, pre-ship hardening, CLI and plugin, recovery and scaling (audited from PRs #1 to #252) | 92, 94, 95, 96 | 94: continue with the lane losses on OrangeCrab and Glasgow. 96: continue with solver verification and platform tests. Use the frozen motor labels from 175 for calibration only. |
+| 4 | Phase R, pre-ship hardening, CLI and plugin, recovery and scaling (audited from PRs #1 to #252) | 92, 94, 95, 96 | 94: repeat the 29-board checks on the current code. 96: continue with solver verification and platform tests. Use the frozen motor labels from 175 for calibration only. |
 | 5 | Phase S, Copperhead feature parity (audited 2026-12-16) | 111 | |
 | 6 | Phase T, `kicad-pcb-workflow` feature parity (audited 2026-12-16) | 118, 123 | |
 | 7 | Phase U, the research round of 2026-12-16 | 131, 133, 135, 137, 139, 142, 144, 146, 148, 149, 162 | Decision 42 keeps item 162 on hold and the project on KiCad 10.0.9. Item 147 moved to wave 9 to use 167. |
@@ -12206,24 +12206,26 @@ connections in `pc/0034` and `krt-boards/0027`. With `--escape-lanes`, the same
 boards gained 151 connections and lost 176 by net, for a total of 6,720.
 Neither run added a DRC violation. The PC was in use.
 
-**Work left on 19 December 2026 after [PR #278](https://github.com/lfarrand/hyperroute/pull/278).**
-Keep `--escape-lanes` off by default. The separate escape planner already connects
-534 of 534 on `coldfire` with KiCad 10.0.9. The lane option connected 533 of 534 on C10 and again after item 82.
+**26 December 2026.** The local update for item 218 applies [PR #288](https://github.com/lfarrand/hyperroute/pull/288) to `7684f177`.
+The two recovery passes and the escape lanes stay off by default.
 
-1. Check losses by net with fixed and negotiable lanes. Start with OrangeCrab and Glasgow.
-   With lanes, OrangeCrab connected 540 of 735 against 548 by default. Glasgow
-   connected 732 of 811 against 745. Only OrangeCrab used negotiable guides.
-   Isolate the effect of fixed lanes on Glasgow. OrangeCrab has only through vias.
-   The blind via and microvia results below are from synthetic boards.
-2. Test recovery of clear paths after smoothing. Separate its effect from the recovery
-   after via removal in item 41. Test bounded `B.Cu` GND co-negotiation on `StickHub`
-   and `interf_u` separately from the joint repair in item 82.
-3. Review the limit on whole-net rip-up on OrangeCrab before changing pruning.
-   Decide whether to remove `--via-renegotiate` and whether to enable `--pass-rollback`
-   by default. Keep the current defaults until the tests support a change.
-4. Qualify each candidate on all 29 boards in an exclusive M2 session. Compare completion
-   and expansions, check for zero new DRC violations and compare one thread with multiple
-   threads. Record both suites and the decision for each candidate.
+1. The [net comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#losses-by-net-after-pr-278) found losses outside the nets common to a BGA and a connector.
+   The planner now discards the stage plan if these parts share a routable net and no BGA reaches half coverage.
+   The connector must have lanes and the planner must propose BGA exits.
+   The [20 December check](../bench/sweeps/2026-12-20_item94-escape-lane-guard/README.md) recovered 13 connections on Glasgow and eight on OrangeCrab.
+   A synthetic BGA checks the first-pass guides for via exits that conflict with another lane.
+
+2. The [21 December check](../bench/sweeps/2026-12-21_item94-qualification/README.md) used `83354300` on all 29 boards.
+   The default connected 6,745 of 7,523. With `--post-smooth-recovery`, the count increased to 6,762.
+   With `--gnd-conegotiate`, all sessions matched the control. With `--escape-lanes`, the count decreased to 6,741.
+   KiCad 10.0.9 found no new DRC violations. The PC was in use.
+
+3. The [C12 review](../bench/sweeps/2026-12-20_item94-clear-path-and-lanes/README.md) traced eight losses on OrangeCrab to the limit on whole-net rip-up.
+   Keep the defaults for `--prune-unroutable`, `--via-renegotiate` and `--pass-rollback` until the next check.
+
+4. Repeat the checks on all 29 boards with the current code. Use an exclusive PC slot for Step M2.
+   Compare connections, expansions and sessions with one thread and multiple threads.
+   Check for zero new DRC violations. Record both suites and the decision for each option.
 
 **Escape checks (2026-12-17, [evidence](../bench/sweeps/2026-12-17_item94-escape-lanes/README.md)).**
 Against the 16 December ledger, the optional guides raised OrangeCrab from 494 to 540 of 735 connections.

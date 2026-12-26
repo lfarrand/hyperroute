@@ -395,6 +395,12 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Keep repair searches from crossing nets already relocated in the same repair step."));
     add(SpecBuilder("conflict_repair", "--conflict-repair", "Joint SAT Conflict Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Run joint multi-net conflict-zone repair on 5 to 20 nets after cleanup."));
+    add(SpecBuilder("post_smooth_recovery", "--post-smooth-recovery", "Recover Clear Paths", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Try direct paths and local routes to open pads after pull-tight."));
+    add(SpecBuilder("gnd_conegotiate", "--gnd-conegotiate", "Reroute Bottom-Layer GND", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Move local GND copper to connect open pads. Keep all GND connections."));
     add(SpecBuilder("core_grow", "--core-grow", "Grow UNSAT Core Windows", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv()
             .desc("Double the window of each bounded UNSAT core until a verified route exists, the window limit is reached, or the bare board has no path."));

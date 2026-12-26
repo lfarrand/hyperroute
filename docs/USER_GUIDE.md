@@ -3140,6 +3140,18 @@ The solver subtracts the base rise from the new rise. A negative value means tha
   aside (`--repair-rounds`, 3 by default, 0 = off); a repair is kept only if the board then
   routes more connections and stays conflict-free. It has a work budget, so on big boards
   it stops early (a note says so) rather than doubling the routing time.
+- **Clear paths.** Use `--post-smooth-recovery` to try open connections after pull-tight.
+  The router tries a direct path first. It can also use a local gap or a via.
+  Check `clear_path_recovery` in the `--report` file for new connections and search counts.
+
+- **GND tracks.** Use `--gnd-conegotiate` to move a GND track that blocks a signal on the bottom layer.
+  The router must connect the signal and keep all previous pad connections.
+  Check `gnd_conegotiate` in the report for the number of trials and new connections.
+  Both recovery options are off by default. You can use them independently or together.
+
+- **BGA guides.** Use `--escape-lanes` to try directional exits. The default is off.
+  A guide shows a preferred path for the first pass. The router can move the via if two paths conflict.
+  Check `escape_lanes.regions` for `mixed_escape_rollback`. This code means that the router discarded the lane plan for that stage.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)

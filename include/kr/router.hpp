@@ -293,6 +293,9 @@ struct RouterOptions {
     // Plan item 228: grow the window of each bounded UNSAT core until a route exists,
     // the window limit is reached, or the bare board has no path. Off by default.
     bool core_grow = false;
+    // Item 94. Both recovery passes are optional.
+    bool post_smooth_recovery = false;
+    bool gnd_conegotiate = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -1233,6 +1236,32 @@ struct RouteStageHash {
     unsigned long long airlines = 0;
 };
 
+struct ClearPathRecoveryStats {
+    int nets_checked = 0;
+    int attempts = 0;
+    int direct_hits = 0;
+    int search_hits = 0;
+    int vias_added = 0;
+    int connections_gained = 0;
+    int gate_accepted = 0;
+    int gate_rejected = 0;
+    long long expansions = 0;
+    bool operator==(const ClearPathRecoveryStats&) const = default;
+};
+
+struct GndConegotiateStats {
+    int nets_checked = 0;
+    int gnd_segments_tested = 0;
+    int signal_routes_found = 0;
+    int gnd_reroutes_found = 0;
+    int vias_added = 0;
+    int connections_gained = 0;
+    int gate_accepted = 0;
+    int gate_rejected = 0;
+    long long expansions = 0;
+    bool operator==(const GndConegotiateStats&) const = default;
+};
+
 struct RouteResult {
     std::vector<RouteStageHash> stage_hashes;
     std::vector<NetRoute> nets;   // parallel to Board::nets
@@ -1305,6 +1334,8 @@ struct RouteResult {
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
     CoreGrowStats core_grow;
+    ClearPathRecoveryStats clear_path_recovery;
+    GndConegotiateStats gnd_conegotiate;
     EscapeLaneReport escape_lanes;
     BgaMacroReport gpu_escape_macros;
     std::vector<std::string> notes;

@@ -6,6 +6,7 @@
 #include "kr/route_tidy.hpp"
 #include "existing.hpp"
 #include "pour_cost.hpp"
+#include "clear_path_recovery.hpp"
 #include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/live_view.hpp"
@@ -824,6 +825,22 @@ RouteResult GridRouter::run(long long test_budget) {
         }
         const int recovered = detail::recover_narrow_gaps(b_, res, opt_, rec_stop);
         if (recovered > 0) note(res, "narrow-gap recovery connected " + std::to_string(recovered) + " open connections");
+    }
+    if (opt_.post_smooth_recovery && !out_of_time() && !live_stop_requested()) {
+        phase("post-smooth recovery");
+        const int recovered =
+            detail::post_smooth_clear_path_recovery(b_, res, opt_, detail::RecoveryCopper::AsWritten,
+                [this] { return out_of_time() || live_stop_requested(); });
+        if (recovered > 0)
+            note(res, "post-smooth recovery connected " + std::to_string(recovered) + " open connections");
+    }
+    if (opt_.gnd_conegotiate && !out_of_time() && !live_stop_requested()) {
+        phase("gnd co-negotiate");
+        const int recovered =
+            detail::gnd_conegotiate_bcu(b_, res, opt_, detail::RecoveryCopper::AsWritten,
+                [this] { return out_of_time() || live_stop_requested(); });
+        if (recovered > 0)
+            note(res, "gnd co-negotiation connected " + std::to_string(recovered) + " open connections");
     }
     if (opt_.explain_unrouted) {
         phase("explain");

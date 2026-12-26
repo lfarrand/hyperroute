@@ -9,6 +9,19 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 94 on 21 December 2026
+
+The [29-board check](../bench/sweeps/2026-12-21_item94-qualification/README.md) used `83354300`.
+KiCad 10.0.9 found no new DRC violations. Each option gave identical sessions with 1, 4 and 16 threads.
+The PC was in use. These results apply to the earlier commit only.
+
+| Option | Demo connections | KRT connections | Change |
+|---|---:|---:|---:|
+| Default | 2,805 | 3,940 | 0 |
+| `--post-smooth-recovery` | 2,807 | 3,955 | +17 |
+| `--gnd-conegotiate` | 2,805 | 3,940 | 0 |
+| `--escape-lanes` | 2,793 | 3,948 | −4 |
+
 ## Item 238, Topola and GridLess on public boards (25 December 2026)
 
 The [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md) ran Topola

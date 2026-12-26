@@ -447,6 +447,8 @@ Options:
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
+  --post-smooth-recovery try to connect open pads after pull-tight (default off)
+  --gnd-conegotiate      move bottom-layer GND copper to connect open pads (default off)
   --core-grow            double the window of each bounded UNSAT core until a verified route exists,
                          the window limit is reached, or the bare board has no path (default off)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
@@ -4616,6 +4618,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--conflict-repair") {
             opt.conflict_repair = true;
+            continue;
+        }
+        if (a == "--post-smooth-recovery") {
+            opt.post_smooth_recovery = true;
+            continue;
+        }
+        if (a == "--gnd-conegotiate") {
+            opt.gnd_conegotiate = true;
             continue;
         }
         if (a == "--core-grow") {
@@ -9484,6 +9494,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"decisions\": " << s.decisions << ", \"expansions\": " << s.expansions
               << ", \"rejected\": " << s.rejected << ", \"commits\": " << s.commits
               << ", \"gained\": " << s.gained << "}";
+        }
+        if (opt.post_smooth_recovery) {
+            const auto& s = res.clear_path_recovery;
+            r << ",\n  \"clear_path_recovery\": {\"nets_checked\": " << s.nets_checked
+              << ", \"attempts\": " << s.attempts << ", \"direct_hits\": " << s.direct_hits
+              << ", \"search_hits\": " << s.search_hits << ", \"vias_added\": " << s.vias_added
+              << ", \"connections_gained\": " << s.connections_gained
+              << ", \"gate_accepted\": " << s.gate_accepted << ", \"gate_rejected\": " << s.gate_rejected
+              << ", \"expansions\": " << s.expansions << "}";
+        }
+        if (opt.gnd_conegotiate) {
+            const auto& s = res.gnd_conegotiate;
+            r << ",\n  \"gnd_conegotiate\": {\"nets_checked\": " << s.nets_checked
+              << ", \"gnd_segments_tested\": " << s.gnd_segments_tested
+              << ", \"signal_routes_found\": " << s.signal_routes_found
+              << ", \"gnd_reroutes_found\": " << s.gnd_reroutes_found
+              << ", \"vias_added\": " << s.vias_added
+              << ", \"connections_gained\": " << s.connections_gained
+              << ", \"gate_accepted\": " << s.gate_accepted << ", \"gate_rejected\": " << s.gate_rejected
+              << ", \"expansions\": " << s.expansions << "}";
         }
         if (opt.core_grow) {
             const auto& cg = res.core_grow;

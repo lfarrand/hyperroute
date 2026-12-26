@@ -492,7 +492,8 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--detour-vias", "-1"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "nan"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "-1"}).code == kExitUsage);
-    const auto unknown = cli({"--threads", "4", "--route-tidy", "--fab-tier", "hdi", "--bogus"});
+    const auto unknown = cli({"--threads", "4", "--route-tidy", "--via-cost", "8", "--obstacle-zones",
+                              "--post-smooth-recovery", "--gnd-conegotiate", "--fab-tier", "hdi", "--bogus"});
     CHECK(unknown.code == kExitUsage);
     CHECK_THAT(unknown.err, StartsWith("error: unknown option '--bogus'"));
     const auto mixed = cli({"--stall-iterations", "2", "--layer-direction-cost", "1", "--autoroute",
@@ -535,6 +536,29 @@ TEST_CASE("cli: BGA macro advice requires the escape planner", "[cli][gpu_macro]
     CHECK_THAT(read_file(report), ContainsSubstring(
         "\"gpu_escape_macros\": {\"adapters_probed\": 0, \"selected_device\": null"));
     CHECK(read_file(session) == base);
+}
+
+TEST_CASE("cli: recovery options enable independent reports", "[cli][clear_path]") {
+    TempDir d;
+    const auto input = d.file("board.dsn", good_dsn());
+    const auto session = d.at("board.ses");
+    const auto report = d.at("board.json");
+    const std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto baseline = read_file(session);
+    CHECK(read_file(report).find("\"clear_path_recovery\"") == std::string::npos);
+    CHECK(read_file(report).find("\"gnd_conegotiate\"") == std::string::npos);
+    for (const bool direct : {true, false}) {
+        auto trial = args;
+        trial.push_back(direct ? "--post-smooth-recovery" : "--gnd-conegotiate");
+        REQUIRE(cli(trial).code == kExitOk);
+        const auto text = read_file(report);
+        CHECK((text.find("\"clear_path_recovery\"") != std::string::npos) == direct);
+        CHECK((text.find("\"gnd_conegotiate\"") != std::string::npos) == !direct);
+        CHECK(read_file(session) == baseline);
+    }
+}
+>>>>>>> b8a4dae8 (Item 218. Update the optional recovery passes and BGA guides for item 94)
 }
 
 TEST_CASE("cli: only --conflict-repair adds the joint repair report", "[cli][conflict_repair]") {
