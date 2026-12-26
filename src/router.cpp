@@ -1652,6 +1652,8 @@ void GridRouter::reconcile_copper_connectivity(RouteResult& res) const {
         Shape shape;
         int pad_slot;
         bool is_plane;
+        bool is_arc = false;
+        KiCadArc arc;
     };
     for (std::size_t ni = 0; ni < b_.nets.size() && ni < res.nets.size(); ++ni) {
         const NetPlan& p = plans_[ni];
@@ -1668,7 +1670,7 @@ void GridRouter::reconcile_copper_connectivity(RouteResult& res) const {
         auto add_item = [&](LayerSpan sp, Shape sh, int pad_slot, bool is_plane) {
             const Box bb = sh.bbox();
             if (bb.empty()) return false;
-            items.push_back({sp, bb, std::move(sh), pad_slot, is_plane});
+            items.push_back({sp, bb, std::move(sh), pad_slot, is_plane, false, {}});
             return true;
         };
         for (std::size_t i = 0; i < on_pads.size(); ++i) {
@@ -1682,6 +1684,21 @@ void GridRouter::reconcile_copper_connectivity(RouteResult& res) const {
         for (const auto& w : nr.wires) {
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
                 add_item(layer_span(w.layer), Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), -1, false);
+        }
+        for (const auto& a : nr.arcs) {
+            KiCadArc ka;
+            ka.start_um = a.start;
+            ka.mid_um = a.mid;
+            ka.end_um = a.end;
+            ka.width_um = a.width;
+            Box bb;
+            for (const auto& c : ka.chords(true)) {
+                bb.add(Shape::capsule(c.start_um, c.end_um, c.width_um * 0.5).bbox());
+            }
+            if (!bb.empty()) {
+                ConnItem ci{layer_span(a.layer), bb, Shape::capsule(a.start, a.end, a.width * 0.5), -1, false, true, ka};
+                items.push_back(std::move(ci));
+            }
         }
         for (const auto& v : nr.vias) {
             const bool valid_ps = v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b_.vias.size();
@@ -1746,7 +1763,20 @@ void GridRouter::reconcile_copper_connectivity(RouteResult& res) const {
                     continue;
                 if (find_root(static_cast<int>(i)) == find_root(static_cast<int>(j))) continue;
                 if (!spans_overlap(item_a.span, item_b.span)) continue;
-                if (shapes_connect(item_a.shape, item_b.shape)) unite(static_cast<int>(i), static_cast<int>(j));
+                bool connected = false;
+                if (item_a.is_arc && item_b.is_arc) {
+                    connected = std::max(0.0, item_a.arc.arc_distance_um(item_b.arc) -
+                                                  0.5 * (item_a.arc.width_um + item_b.arc.width_um)) <= 1e-6;
+                } else if (item_a.is_arc) {
+                    connected = std::max(0.0, item_a.arc.distance_to_shape_um(item_b.shape) -
+                                                  item_a.arc.width_um * 0.5) <= 1e-6;
+                } else if (item_b.is_arc) {
+                    connected = std::max(0.0, item_b.arc.distance_to_shape_um(item_a.shape) -
+                                                  item_b.arc.width_um * 0.5) <= 1e-6;
+                } else {
+                    connected = shapes_connect(item_a.shape, item_b.shape);
+                }
+                if (connected) unite(static_cast<int>(i), static_cast<int>(j));
             }
         }
 

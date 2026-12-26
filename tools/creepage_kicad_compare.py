@@ -77,6 +77,7 @@ class CreepageFixture:
     expected_clearance_pass: bool
     cause: str
     extra_limits_mm: tuple[tuple[str, float, str, str], ...] = ()
+    expected_hardware_unknown: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -279,6 +280,7 @@ def build_fixtures() -> list[CreepageFixture]:
             expected_kicad_outside="pass",
             expected_clearance_pass=True,
             cause=CAUSE_MATCH,
+            expected_hardware_unknown=True,
         ),
         CreepageFixture(
             name="narrow_rect_slot",
@@ -317,6 +319,7 @@ def build_fixtures() -> list[CreepageFixture]:
             expected_kicad_outside="pass",
             expected_clearance_pass=True,
             cause=CAUSE_MATCH,
+            expected_hardware_unknown=True,
         ),
         CreepageFixture(
             name="narrow_npth_circle",
@@ -376,6 +379,7 @@ def build_fixtures() -> list[CreepageFixture]:
             expected_kicad_outside="pass",
             expected_clearance_pass=False,
             cause=CAUSE_CROSS_FACE_2D,
+            expected_hardware_unknown=True,
         ),
         CreepageFixture(
             name="wide_edge_notch",

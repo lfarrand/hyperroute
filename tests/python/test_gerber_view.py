@@ -148,7 +148,7 @@ class GerberView(unittest.TestCase):
                                    ("count", b"", "count"), ("expanded", b"0" * 8388608, "size")]:
             with self.subTest(name=name):
                 with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-                    z.writestr(name, data)
+                    info = zipfile.ZipInfo(); info.filename = name; info.compress_type = zipfile.ZIP_DEFLATED; z.writestr(info, data)
                     if name == "count":
                         for i in range(256):
                             z.writestr(str(i), "")
