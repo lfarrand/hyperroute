@@ -614,7 +614,7 @@ The states in this table are from GitHub on 22 December 2026.
 | item | pull request | state | plan status | what remains before merge |
 |---|---|---|---|---|
 | 41 | [#287](https://github.com/lfarrand/hyperroute/pull/287) | draft, conflicts with `main` | in progress | Account for each of the 30 open demo connections. |
-| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Join the fragments and complete the M2 timing. |
+| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Check the losses on the synthetic boards and complete the M2 speed test. |
 | 83 | [#388](https://github.com/lfarrand/hyperroute/pull/388) | draft, conflicts with `main` | in progress | Evaluate the RX 9070 XT kernel after the timing of item 81. |
 | 84 | [#289](https://github.com/lfarrand/hyperroute/pull/289) | draft, conflicts with `main` | in progress | Route complete array boards and compare the CPU with the GPU. |
 | 92 | [#387](https://github.com/lfarrand/hyperroute/pull/387) | draft, conflicts with `main` | open, now in progress | The visible Windows editor must pass the checks of item 7. |
@@ -1662,7 +1662,7 @@ The states in this table are from GitHub on 22 December 2026.
 | item | pull request | state | plan status | what remains before merge |
 |---|---|---|---|---|
 | 41 | [#287](https://github.com/lfarrand/hyperroute/pull/287) | draft, conflicts with `main` | in progress | Account for each of the 30 open demo connections. |
-| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Join the fragments and complete the M2 timing. |
+| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Check the losses on the synthetic boards and complete the M2 speed test. |
 | 83 | [#388](https://github.com/lfarrand/hyperroute/pull/388) | draft, conflicts with `main` | in progress | Evaluate the RX 9070 XT kernel after the timing of item 81. |
 | 84 | [#289](https://github.com/lfarrand/hyperroute/pull/289) | draft, conflicts with `main` | in progress | Route complete array boards and compare the CPU with the GPU. |
 | 92 | [#387](https://github.com/lfarrand/hyperroute/pull/387) | draft, conflicts with `main` | open, now in progress | The visible Windows editor must pass the checks of item 7. |
@@ -3264,7 +3264,7 @@ than a wave has items, take them in the order the wave lists them.
 
 | wave | subject | items | note |
 |---|---|---|---|
-| 1 | Compute and demo completion | 17, 41, 81, 82 | 17: `W1` to `W3` are merged and `W5` can use the MPS refill results. 41: check the 30 open demo connections in `C10` and set the final limits in `C11`. 81 (`MC9`): recover the synthetic losses and join fragments before timing. 82 (`MC10`): Track B passed and Track A needs exclusive IBS measurements. |
+| 1 | Compute and demo completion | 17, 41, 81, 82 | 17: `W1` to `W3` are merged and `W5` can use the MPS refill results. 41: check the 30 open demo connections in `C10` and set the final limits in `C11`. 81 (`MC9`): check the synthetic losses and repeat the board checks before the speed test. 82 (`MC10`): Track B passed and Track A needs exclusive IBS measurements. |
 | 2 | Scoped GPU, phase 2 | 83, 84 | 83 (`GPU1`): the Phase 1 MIS engine is merged and the RX 9070 XT kernel comes after 81. 84 (`GPU2`): the synthetic screen is complete; the MPS evaluation and exclusive tests remain. |
 | 3 | `v0.2` release gate | 20 | After the live plugin check in 7, and a green full gate and release dry run at the proposed tag commit. |
 | 4 | Phase R, pre-ship hardening, CLI and plugin, recovery and scaling (audited from PRs #1 to #252) | 92, 94, 95, 96 | 94: continue with the lane losses on OrangeCrab and Glasgow. 96: continue with solver verification and platform tests. Use the frozen motor labels from 175 for calibration only. |
@@ -11403,6 +11403,23 @@ no-go with exclusive M2 PC figures recorded.
 ### 81. Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals
 
 **Status:** in progress
+
+**26 December 2026. Item 218, [PR #297](https://github.com/lfarrand/hyperroute/pull/297).**
+The parallel endgame completes the batch and checks the budget before each reverse clearance retry round.
+RND now joins route fragments at portals after recovery. It leaves global corridors unchanged.
+Both options stay off by default.
+
+The [19 December analysis](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md) identified conflicts on two lost paths.
+In the [21 December checks](../bench/sweeps/2026-12-21_item81-pc-functional/README.md), all 29 default sessions at `82dbb849` matched `ddc12eee` byte for byte.
+KiCad 10.0.9 found no new DRC violations in 103 runs.
+On synthetic `video-4x`, the parallel endgame lost two individual connections against the control.
+It lost ten on synthetic `video-8x` with one negotiation pass.
+The joins added seven and 48 connections respectively. They lost none against the parallel endgame.
+The PC was in use. These results do not establish a speed increase.
+
+Trace the losses on the current build. Repeat all 29 boards and both full synthetic runs.
+Check connectivity, KiCad 10.0.9 DRC and identical sessions at 1, 8 and 16 threads.
+Use an exclusive PC slot for the 1.5× M2 speed test.
 
 **18 December 2026, [integration results](../bench/sweeps/2026-12-18_item81-endgame/README.md).**
 All 29 default sessions matched item 98. KiCad 10.0.9 confirmed 6,745 of 7,523 connections

@@ -1,0 +1,1040 @@
+{
+  "board": "synthetic video-4x",
+  "platform": "Windows",
+  "pc": "in use",
+  "page_mode": "ordinary",
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9",
+  "head": "36bf81e14089ef2e97b46f3fdbd538079ffa2033",
+  "build_commit": "ac73533882394e1534baefb5bdc3a41213cb6727",
+  "binary_sha256": "4d008789460c27fb3e6ada2c99cfe20ef67f44f677b24c52e21e7379577468cd",
+  "dsn_sha256": "a37837d87229dc27d0280edc080079187e0cc5cfd522ae05f5e21570b94ffc31",
+  "stripped_pcb_sha256": "4257761ac6642a26afdbffc4a4bd07efd88b934b7be24c778ec967096b9fa6ef",
+  "project_sha256": "12ca73402faa8194cda2140af0ab851d79bc1e1ec1c7329691eb13eeec5d23b9",
+  "serial_checks": [
+    "FileShare.None acquired",
+    "kicad-cli 10.0.9 pcbnew 10.0.9",
+    "control clear before launch",
+    "control router 38264",
+    "control exit 2",
+    "control clear after exit",
+    "rnd clear before launch",
+    "rnd router 81572",
+    "rnd exit 2",
+    "rnd post-exit check detected kr_tests.exe 32136",
+    "FileShare.None released"
+  ],
+  "controller_exit": 1,
+  "limitation": "The controller reported kr_tests.exe at the final check. Item 104 reported two synthetic routing tests during the reservation. The lock did not exclude these tests. Use the results for function only.",
+  "runs": [
+    {
+      "arm": "control",
+      "options": [
+        "--threads",
+        "16",
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--global-route"
+      ],
+      "workers": 9,
+      "router_exit": 2,
+      "stopped_early": false,
+      "nets_dropped_by_verifier": 0,
+      "router_connections": 5520,
+      "kicad": {
+        "connections": 5832,
+        "routed": 5520,
+        "unconnected": 312,
+        "percent": 94.65,
+        "off_board": 0
+      },
+      "before_drc": 183,
+      "after_drc": 183,
+      "new_drc": 0,
+      "segments": 30174,
+      "vias": 4574,
+      "searches": 134165,
+      "expansions": 2936128846,
+      "session_sha256": "6d7422d3b85e3b5a4085089d805eb37af580669fec060d4775ed35ccfd57311b",
+      "session_file": "video-4x-control.ses.gz",
+      "report_sha256": "a7210d176ac9d7433be7b30cdfdc91230edfedc0075e507e6af45bba9700c533",
+      "report_file": "video-4x-control.route.json.gz",
+      "rnd_endgame": null,
+      "portal_failed_searches": null,
+      "portal_connections_added": null,
+      "phases": [
+        {
+          "phase": "setup",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "escape planning",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "static build",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "global route",
+          "searches": 0,
+          "expansions": 25117257,
+          "coarse_expansions": 25117257,
+          "batched_nets": 0
+        },
+        {
+          "phase": "negotiate 1",
+          "searches": 5992,
+          "expansions": 52983405,
+          "coarse_expansions": 131416,
+          "batched_nets": 1484
+        },
+        {
+          "phase": "negotiate 2",
+          "searches": 5859,
+          "expansions": 64786406,
+          "coarse_expansions": 123589,
+          "batched_nets": 1384
+        },
+        {
+          "phase": "negotiate 3",
+          "searches": 5759,
+          "expansions": 69005482,
+          "coarse_expansions": 113226,
+          "batched_nets": 1304
+        },
+        {
+          "phase": "global replan",
+          "searches": 0,
+          "expansions": 5840188,
+          "coarse_expansions": 5840188,
+          "batched_nets": 0
+        },
+        {
+          "phase": "negotiate 4",
+          "searches": 5681,
+          "expansions": 66276913,
+          "coarse_expansions": 103830,
+          "batched_nets": 1261
+        },
+        {
+          "phase": "negotiate 5",
+          "searches": 5657,
+          "expansions": 64412968,
+          "coarse_expansions": 103551,
+          "batched_nets": 1241
+        },
+        {
+          "phase": "negotiate 6",
+          "searches": 5553,
+          "expansions": 63538729,
+          "coarse_expansions": 101285,
+          "batched_nets": 1180
+        },
+        {
+          "phase": "negotiate 7",
+          "searches": 5471,
+          "expansions": 61547221,
+          "coarse_expansions": 101260,
+          "batched_nets": 1139
+        },
+        {
+          "phase": "negotiate 8",
+          "searches": 5437,
+          "expansions": 57936938,
+          "coarse_expansions": 106767,
+          "batched_nets": 1120
+        },
+        {
+          "phase": "negotiate 9",
+          "searches": 5399,
+          "expansions": 57372759,
+          "coarse_expansions": 107074,
+          "batched_nets": 1103
+        },
+        {
+          "phase": "negotiate 10",
+          "searches": 5381,
+          "expansions": 56331177,
+          "coarse_expansions": 107107,
+          "batched_nets": 1094
+        },
+        {
+          "phase": "negotiate 11",
+          "searches": 5380,
+          "expansions": 56569138,
+          "coarse_expansions": 107108,
+          "batched_nets": 1092
+        },
+        {
+          "phase": "negotiate 12",
+          "searches": 5356,
+          "expansions": 56355021,
+          "coarse_expansions": 106745,
+          "batched_nets": 1080
+        },
+        {
+          "phase": "negotiate 13",
+          "searches": 5357,
+          "expansions": 55611806,
+          "coarse_expansions": 107089,
+          "batched_nets": 1082
+        },
+        {
+          "phase": "negotiate 14",
+          "searches": 5326,
+          "expansions": 56039623,
+          "coarse_expansions": 103552,
+          "batched_nets": 1073
+        },
+        {
+          "phase": "negotiate 15",
+          "searches": 5332,
+          "expansions": 56353072,
+          "coarse_expansions": 103552,
+          "batched_nets": 1074
+        },
+        {
+          "phase": "negotiate 16",
+          "searches": 5308,
+          "expansions": 57353406,
+          "coarse_expansions": 105951,
+          "batched_nets": 1062
+        },
+        {
+          "phase": "negotiate 17",
+          "searches": 5316,
+          "expansions": 56971986,
+          "coarse_expansions": 103057,
+          "batched_nets": 1065
+        },
+        {
+          "phase": "negotiate 18",
+          "searches": 5291,
+          "expansions": 55945059,
+          "coarse_expansions": 108500,
+          "batched_nets": 1052
+        },
+        {
+          "phase": "negotiate 19",
+          "searches": 5305,
+          "expansions": 55175075,
+          "coarse_expansions": 108497,
+          "batched_nets": 1059
+        },
+        {
+          "phase": "negotiate 20",
+          "searches": 5278,
+          "expansions": 55968642,
+          "coarse_expansions": 111969,
+          "batched_nets": 1051
+        },
+        {
+          "phase": "endgame",
+          "searches": 4636,
+          "expansions": 571712523,
+          "coarse_expansions": 121988184,
+          "batched_nets": 0
+        },
+        {
+          "phase": "second chance",
+          "searches": 4432,
+          "expansions": 662912556,
+          "coarse_expansions": 145493123,
+          "batched_nets": 645
+        },
+        {
+          "phase": "repair",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "cleanup",
+          "searches": 9773,
+          "expansions": 452594425,
+          "coarse_expansions": 118823891,
+          "batched_nets": 1031
+        },
+        {
+          "phase": "cleanup second chance",
+          "searches": 360,
+          "expansions": 29404636,
+          "coarse_expansions": 2264910,
+          "batched_nets": 0
+        },
+        {
+          "phase": "via pair removal",
+          "searches": 876,
+          "expansions": 2019985,
+          "coarse_expansions": 1222256,
+          "batched_nets": 0
+        },
+        {
+          "phase": "layer-change reroute",
+          "searches": 4650,
+          "expansions": 9992450,
+          "coarse_expansions": 3710685,
+          "batched_nets": 4417
+        },
+        {
+          "phase": "export",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "smoothing",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "finish escapes",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "verify",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        }
+      ]
+    },
+    {
+      "arm": "rnd",
+      "options": [
+        "--threads",
+        "16",
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--global-route",
+        "--rnd-decompose"
+      ],
+      "workers": 9,
+      "router_exit": 2,
+      "stopped_early": false,
+      "nets_dropped_by_verifier": 0,
+      "router_connections": 5525,
+      "kicad": {
+        "connections": 5832,
+        "routed": 5525,
+        "unconnected": 307,
+        "percent": 94.74,
+        "off_board": 0
+      },
+      "before_drc": 183,
+      "after_drc": 183,
+      "new_drc": 0,
+      "segments": 30514,
+      "vias": 4657,
+      "searches": 142845,
+      "expansions": 4038542096,
+      "session_sha256": "d1e7f4053c532739801dbdac9a1055b910976e98b69f37d5f74557ef46908a6a",
+      "session_file": "video-4x.ses.gz",
+      "report_sha256": "59e84eaa752937feb5fe63c8a538f12ad0810f829e1f4ba90b285c5133784b71",
+      "report_file": "video-4x-rnd.route.json.gz",
+      "rnd_endgame": {
+        "rnd_decompose": true,
+        "parallel_endgame": false,
+        "rnd_regions": 4,
+        "rnd_portals_placed": 492,
+        "waves": 1040,
+        "nets": 2560,
+        "conflicts_deferred": 1127,
+        "phases": [
+          {
+            "phase": "global route",
+            "rnd_regions": 4,
+            "rnd_portals_placed": 492,
+            "waves": 0,
+            "nets": 0,
+            "conflicts_deferred": 0
+          },
+          {
+            "phase": "endgame",
+            "rnd_regions": 4,
+            "rnd_portals_placed": 492,
+            "waves": 875,
+            "nets": 1893,
+            "conflicts_deferred": 1014
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 4,
+            "rnd_portals_placed": 492,
+            "waves": 165,
+            "nets": 667,
+            "conflicts_deferred": 113
+          },
+          {
+            "phase": "cleanup second chance",
+            "rnd_regions": 4,
+            "rnd_portals_placed": 492,
+            "waves": 0,
+            "nets": 0,
+            "conflicts_deferred": 0
+          }
+        ]
+      },
+      "portal_failed_searches": 362,
+      "portal_connections_added": 0,
+      "phases": [
+        {
+          "phase": "setup",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "escape planning",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "static build",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "global route",
+          "searches": 0,
+          "expansions": 25117257,
+          "coarse_expansions": 25117257,
+          "batched_nets": 0
+        },
+        {
+          "phase": "negotiate 1",
+          "searches": 5992,
+          "expansions": 52983405,
+          "coarse_expansions": 131416,
+          "batched_nets": 1484
+        },
+        {
+          "phase": "negotiate 2",
+          "searches": 5859,
+          "expansions": 64786406,
+          "coarse_expansions": 123589,
+          "batched_nets": 1384
+        },
+        {
+          "phase": "negotiate 3",
+          "searches": 5759,
+          "expansions": 69005482,
+          "coarse_expansions": 113226,
+          "batched_nets": 1304
+        },
+        {
+          "phase": "global replan",
+          "searches": 0,
+          "expansions": 5840188,
+          "coarse_expansions": 5840188,
+          "batched_nets": 0
+        },
+        {
+          "phase": "negotiate 4",
+          "searches": 5681,
+          "expansions": 66276913,
+          "coarse_expansions": 103830,
+          "batched_nets": 1261
+        },
+        {
+          "phase": "negotiate 5",
+          "searches": 5657,
+          "expansions": 64412968,
+          "coarse_expansions": 103551,
+          "batched_nets": 1241
+        },
+        {
+          "phase": "negotiate 6",
+          "searches": 5553,
+          "expansions": 63538729,
+          "coarse_expansions": 101285,
+          "batched_nets": 1180
+        },
+        {
+          "phase": "negotiate 7",
+          "searches": 5471,
+          "expansions": 61547221,
+          "coarse_expansions": 101260,
+          "batched_nets": 1139
+        },
+        {
+          "phase": "negotiate 8",
+          "searches": 5437,
+          "expansions": 57936938,
+          "coarse_expansions": 106767,
+          "batched_nets": 1120
+        },
+        {
+          "phase": "negotiate 9",
+          "searches": 5399,
+          "expansions": 57372759,
+          "coarse_expansions": 107074,
+          "batched_nets": 1103
+        },
+        {
+          "phase": "negotiate 10",
+          "searches": 5381,
+          "expansions": 56331177,
+          "coarse_expansions": 107107,
+          "batched_nets": 1094
+        },
+        {
+          "phase": "negotiate 11",
+          "searches": 5380,
+          "expansions": 56569138,
+          "coarse_expansions": 107108,
+          "batched_nets": 1092
+        },
+        {
+          "phase": "negotiate 12",
+          "searches": 5356,
+          "expansions": 56355021,
+          "coarse_expansions": 106745,
+          "batched_nets": 1080
+        },
+        {
+          "phase": "negotiate 13",
+          "searches": 5357,
+          "expansions": 55611806,
+          "coarse_expansions": 107089,
+          "batched_nets": 1082
+        },
+        {
+          "phase": "negotiate 14",
+          "searches": 5326,
+          "expansions": 56039623,
+          "coarse_expansions": 103552,
+          "batched_nets": 1073
+        },
+        {
+          "phase": "negotiate 15",
+          "searches": 5332,
+          "expansions": 56353072,
+          "coarse_expansions": 103552,
+          "batched_nets": 1074
+        },
+        {
+          "phase": "negotiate 16",
+          "searches": 5308,
+          "expansions": 57353406,
+          "coarse_expansions": 105951,
+          "batched_nets": 1062
+        },
+        {
+          "phase": "negotiate 17",
+          "searches": 5316,
+          "expansions": 56971986,
+          "coarse_expansions": 103057,
+          "batched_nets": 1065
+        },
+        {
+          "phase": "negotiate 18",
+          "searches": 5291,
+          "expansions": 55945059,
+          "coarse_expansions": 108500,
+          "batched_nets": 1052
+        },
+        {
+          "phase": "negotiate 19",
+          "searches": 5305,
+          "expansions": 55175075,
+          "coarse_expansions": 108497,
+          "batched_nets": 1059
+        },
+        {
+          "phase": "negotiate 20",
+          "searches": 5278,
+          "expansions": 55968642,
+          "coarse_expansions": 111969,
+          "batched_nets": 1051
+        },
+        {
+          "phase": "endgame",
+          "searches": 12612,
+          "expansions": 1202230572,
+          "coarse_expansions": 303490747,
+          "batched_nets": 1893
+        },
+        {
+          "phase": "second chance",
+          "searches": 4510,
+          "expansions": 970625829,
+          "coarse_expansions": 160187657,
+          "batched_nets": 667
+        },
+        {
+          "phase": "repair",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "cleanup",
+          "searches": 9822,
+          "expansions": 588601390,
+          "coarse_expansions": 121816056,
+          "batched_nets": 1035
+        },
+        {
+          "phase": "cleanup second chance",
+          "searches": 377,
+          "expansions": 29485044,
+          "coarse_expansions": 2577304,
+          "batched_nets": 0
+        },
+        {
+          "phase": "via pair removal",
+          "searches": 904,
+          "expansions": 2090431,
+          "coarse_expansions": 1270960,
+          "batched_nets": 0
+        },
+        {
+          "phase": "layer-change reroute",
+          "searches": 4602,
+          "expansions": 9909849,
+          "coarse_expansions": 3713424,
+          "batched_nets": 4316
+        },
+        {
+          "phase": "RND portal joins",
+          "searches": 580,
+          "expansions": 28106710,
+          "coarse_expansions": 6317334,
+          "batched_nets": 0
+        },
+        {
+          "phase": "export",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "smoothing",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "finish escapes",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        },
+        {
+          "phase": "verify",
+          "searches": 0,
+          "expansions": 0,
+          "coarse_expansions": 0,
+          "batched_nets": 0
+        }
+      ]
+    }
+  ],
+  "matching_initial_phase_counts": 25,
+  "first_different_phase_counts": "endgame",
+  "rnd_matches_previous_session": true,
+  "comparison": {
+    "net_blocks": [
+      1346,
+      1350
+    ],
+    "changed_net_blocks": 175,
+    "changed_blocks_by_tile": {
+      "T01": 68,
+      "T02": 20,
+      "T03": 12,
+      "T04": 75
+    },
+    "nets_with_changed_copper": 175,
+    "changed_track_nets": 175,
+    "changed_via_nets": 75,
+    "segments_only_in_control": 1426,
+    "segments_only_in_rnd": 1766,
+    "vias_only_in_control": 152,
+    "vias_only_in_rnd": 235,
+    "pads": 8184,
+    "nets": 2352,
+    "connections_gained": 7,
+    "connections_lost": 2,
+    "changed_open_counts": [
+      {
+        "net": "T01_/TVG3",
+        "control_open": 1,
+        "rnd_open": 0
+      },
+      {
+        "net": "T01_/WRFULL",
+        "control_open": 0,
+        "rnd_open": 1
+      },
+      {
+        "net": "T01_/buspci.sch/P_IRDY#",
+        "control_open": 1,
+        "rnd_open": 0
+      },
+      {
+        "net": "T04_/RDCAD-",
+        "control_open": 1,
+        "rnd_open": 0
+      },
+      {
+        "net": "T04_/buspci.sch/EA4",
+        "control_open": 1,
+        "rnd_open": 0
+      },
+      {
+        "net": "T04_/buspci.sch/P_AD24",
+        "control_open": 1,
+        "rnd_open": 0
+      },
+      {
+        "net": "T04_/buspci.sch/P_AD26",
+        "control_open": 1,
+        "rnd_open": 0
+      },
+      {
+        "net": "T04_/buspci.sch/P_AD31",
+        "control_open": 1,
+        "rnd_open": 0
+      },
+      {
+        "net": "T04_/graphic/RESERV1",
+        "control_open": 0,
+        "rnd_open": 1
+      }
+    ],
+    "pad_pairs_lost": 2,
+    "pad_pairs_gained": 9,
+    "control_groups_split_by_rnd": [
+      {
+        "net": "T01_/WRFULL",
+        "pairs": 1,
+        "parts": [
+          [
+            "T01_U11:103:139980000:114315000"
+          ],
+          [
+            "T01_U24:17:139330000:103290000"
+          ]
+        ]
+      },
+      {
+        "net": "T04_/graphic/RESERV1",
+        "pairs": 1,
+        "parts": [
+          [
+            "T04_U23:59:107730000:187423000"
+          ],
+          [
+            "T04_U24:44:156730000:207570000"
+          ]
+        ]
+      }
+    ],
+    "rnd_groups_split_by_control": [
+      {
+        "net": "T01_/TVG3",
+        "pairs": 3,
+        "parts": [
+          [
+            "T01_U10:71:320282000:83152000"
+          ],
+          [
+            "T01_U22:70:308427000:82084500",
+            "T01_U8:45:308737000:97409000",
+            "T01_U9:56:356235000:109855000"
+          ]
+        ]
+      },
+      {
+        "net": "T04_/RDCAD-",
+        "pairs": 1,
+        "parts": [
+          [
+            "T04_U23:74:97980000:187423000"
+          ],
+          [
+            "T04_U8:20:326517000:223869000"
+          ]
+        ]
+      },
+      {
+        "net": "T01_/buspci.sch/P_IRDY#",
+        "pairs": 1,
+        "parts": [
+          [
+            "T01_BUS1:B35:138430000:158496000"
+          ],
+          [
+            "T01_U11:18:139980000:144565000"
+          ]
+        ]
+      },
+      {
+        "net": "T04_/buspci.sch/EA4",
+        "pairs": 1,
+        "parts": [
+          [
+            "T04_RR3:2:186055000:242792000"
+          ],
+          [
+            "T04_U11:81:154280000:222995000"
+          ]
+        ]
+      },
+      {
+        "net": "T04_/buspci.sch/P_AD31",
+        "pairs": 1,
+        "parts": [
+          [
+            "T03_BUS1:B20:433419000:267176000"
+          ],
+          [
+            "T04_U11:146:126480000:241695000"
+          ]
+        ]
+      },
+      {
+        "net": "T04_/buspci.sch/P_AD26",
+        "pairs": 1,
+        "parts": [
+          [
+            "T03_BUS1:A23:437229000:267176000"
+          ],
+          [
+            "T04_U11:155:126480000:247545000"
+          ]
+        ]
+      },
+      {
+        "net": "T04_/buspci.sch/P_AD24",
+        "pairs": 1,
+        "parts": [
+          [
+            "T03_BUS1:A25:439769000:267176000"
+          ],
+          [
+            "T04_U11:158:126480000:249495000"
+          ]
+        ]
+      }
+    ],
+    "changed_copper_nets": [
+      "T01_+5V",
+      "T01_/ACCES_RAM-",
+      "T01_/BE-0",
+      "T01_/BPCLK",
+      "T01_/DQ0",
+      "T01_/DQ1",
+      "T01_/DQ10",
+      "T01_/DQ11",
+      "T01_/DQ12",
+      "T01_/DQ13",
+      "T01_/DQ18",
+      "T01_/DQ19",
+      "T01_/DQ2",
+      "T01_/DQ21",
+      "T01_/DQ22",
+      "T01_/DQ23",
+      "T01_/DQ3",
+      "T01_/DQ4",
+      "T01_/DQ5",
+      "T01_/DQ6",
+      "T01_/DQ8",
+      "T01_/DQ9",
+      "T01_/GREEN_IN",
+      "T01_/PCA0",
+      "T01_/PCA1",
+      "T01_/PTADR-",
+      "T01_/PTBE-3",
+      "T01_/PTBURST",
+      "T01_/PTNUM0",
+      "T01_/PTNUM1",
+      "T01_/RAS7-",
+      "T01_/RDFIFO-",
+      "T01_/RED_IN",
+      "T01_/SYSRST-",
+      "T01_/TVB0",
+      "T01_/TVB3",
+      "T01_/TVB4",
+      "T01_/TVB7",
+      "T01_/TVG1",
+      "T01_/TVG3",
+      "T01_/TVI0",
+      "T01_/TVRAM21",
+      "T01_/WRFIFDO-",
+      "T01_/WRFULL",
+      "T01_/WRITE_RAM",
+      "T01_/buspci.sch/EA14",
+      "T01_/buspci.sch/EQ1",
+      "T01_/buspci.sch/P_AD10",
+      "T01_/buspci.sch/P_AD14",
+      "T01_/buspci.sch/P_AD15",
+      "T01_/buspci.sch/P_AD16",
+      "T01_/buspci.sch/P_AD17",
+      "T01_/buspci.sch/P_AD21",
+      "T01_/buspci.sch/P_AD23",
+      "T01_/buspci.sch/P_AD24",
+      "T01_/buspci.sch/P_AD29",
+      "T01_/buspci.sch/P_AD30",
+      "T01_/buspci.sch/P_AD4",
+      "T01_/buspci.sch/P_AD6",
+      "T01_/buspci.sch/P_AD9",
+      "T01_/buspci.sch/P_C{slash}BE2#",
+      "T01_/buspci.sch/P_IRDY#",
+      "T01_/buspci.sch/P_PAR",
+      "T01_/graphic/HDOUT",
+      "T01_/{slash}PCWR",
+      "T01_GND",
+      "T01_Net-(U10-XTAL1_OUT)",
+      "T01_Net-(U20-NOTCH)",
+      "T02_+3.3V",
+      "T02_/BLUE_IN",
+      "T02_/DQ0",
+      "T02_/DQ24",
+      "T02_/buspci.sch/EA15",
+      "T02_/buspci.sch/EA4",
+      "T02_/buspci.sch/P_AD11",
+      "T02_/buspci.sch/P_AD13",
+      "T02_/buspci.sch/P_AD15",
+      "T02_/buspci.sch/P_AD17",
+      "T02_/buspci.sch/P_AD18",
+      "T02_/buspci.sch/P_AD21",
+      "T02_/buspci.sch/P_AD24",
+      "T02_/buspci.sch/P_AD27",
+      "T02_/buspci.sch/P_AD4",
+      "T02_/buspci.sch/P_CLK",
+      "T02_/buspci.sch/P_IDSEL",
+      "T02_/buspci.sch/P_REQ#",
+      "T02_/buspci.sch/P_RST#",
+      "T02_GND",
+      "T03_+3.3V",
+      "T03_/DQ21",
+      "T03_/buspci.sch/P_AD16",
+      "T03_/buspci.sch/P_AD3",
+      "T03_/buspci.sch/P_AD30",
+      "T03_/buspci.sch/P_AD31",
+      "T03_/buspci.sch/P_C{slash}BE0#",
+      "T03_/buspci.sch/P_C{slash}BE3#",
+      "T03_/buspci.sch/P_INTA#",
+      "T03_/pal-ntsc.sch/VAF",
+      "T03_/pal-ntsc.sch/Y-VIDEO",
+      "T03_GND",
+      "T04_+5V",
+      "T04_/ACCES_RAM-",
+      "T04_/BE-1",
+      "T04_/BE-3",
+      "T04_/BLUE_IN",
+      "T04_/BLUE_OUT",
+      "T04_/BT812_WR-",
+      "T04_/CAS2-",
+      "T04_/CSYNC-OUT",
+      "T04_/DQ1",
+      "T04_/DQ11",
+      "T04_/DQ12",
+      "T04_/DQ16",
+      "T04_/DQ20",
+      "T04_/DQ21",
+      "T04_/DQ4",
+      "T04_/DQ5",
+      "T04_/DQ6",
+      "T04_/DQ7",
+      "T04_/DQ8",
+      "T04_/DQ9",
+      "T04_/ESVIDEO-RVB/OE_RVB-",
+      "T04_/ESVIDEO-RVB/VAA",
+      "T04_/GREEN_IN",
+      "T04_/GREEN_OUT",
+      "T04_/MXA1",
+      "T04_/MXA5",
+      "T04_/PTADR-",
+      "T04_/RDCAD-",
+      "T04_/RDFIFO-",
+      "T04_/SYSRST-",
+      "T04_/TVB1",
+      "T04_/TVB6",
+      "T04_/TVB7",
+      "T04_/TVG1",
+      "T04_/TVG3",
+      "T04_/TVR0",
+      "T04_/TVR3",
+      "T04_/TVRAM1",
+      "T04_/TVRAM11",
+      "T04_/TVRAM16",
+      "T04_/TVRAM19",
+      "T04_/TVRAM2",
+      "T04_/TVRAM20",
+      "T04_/TVRAM21",
+      "T04_/WRCAD-",
+      "T04_/WRFULL",
+      "T04_/buspci.sch/EA14",
+      "T04_/buspci.sch/EA15",
+      "T04_/buspci.sch/EA4",
+      "T04_/buspci.sch/EA7",
+      "T04_/buspci.sch/EQ0",
+      "T04_/buspci.sch/P_AD13",
+      "T04_/buspci.sch/P_AD15",
+      "T04_/buspci.sch/P_AD17",
+      "T04_/buspci.sch/P_AD18",
+      "T04_/buspci.sch/P_AD20",
+      "T04_/buspci.sch/P_AD21",
+      "T04_/buspci.sch/P_AD22",
+      "T04_/buspci.sch/P_AD24",
+      "T04_/buspci.sch/P_AD26",
+      "T04_/buspci.sch/P_AD30",
+      "T04_/buspci.sch/P_AD31",
+      "T04_/buspci.sch/P_AD7",
+      "T04_/buspci.sch/P_AD9",
+      "T04_/buspci.sch/P_C{slash}BE0#",
+      "T04_/graphic/CSIO-",
+      "T04_/graphic/DIN",
+      "T04_/graphic/HDREFOUT",
+      "T04_/graphic/ICAS-",
+      "T04_/graphic/ID3",
+      "T04_/graphic/RESERV1",
+      "T04_/{slash}PCWR",
+      "T04_GND",
+      "T04_Net-(U8-CEXT1)"
+    ]
+  }
+}

@@ -1656,9 +1656,27 @@ The router divides each batch into spatial waves. All waves in the batch use the
 
 The router commits the results in the original batch order.
 It checks the clearance of each candidate against the copper that it has already accepted.
-A conflict with an earlier result can require another search.
-The router can keep a clean part of the route and retry the incomplete net.
-The budget limits the penalised batches and their retries.
+Before `keep_clean_part` trims a path, `conflicts_in` checks for conflicts with earlier commits in the batch.
+A partial gain in pass 2 waits for pass 3. In pass 3, only a conflict with an earlier commit can cause a retry after a partial gain.
+For a rejected path, the router also compares the box after the trim with the boxes of earlier commits.
+If only the reverse clearance check fails, the router records the cells to avoid.
+It completes the batch and checks the budget before each retry round.
+Each retry avoids the cells from all previous rounds.
+
+**Portal joins (item 81).** The region tree does not change global corridors, user guides or bus waypoints.
+After recovery, `repair_rnd_fragments` tries open connections in net order.
+It skips boards with partial vias. It skips fan-out, Kelvin nets, bus members and nets with user guides.
+It uses exact clearance and disables global corridors for the fragment searches.
+
+A fragment can start on the copper of a connected pad group in its region.
+The router checks the static obstacles and copper of other nets at each portal.
+It tries the assigned layer first, then other permitted signal layers and offsets up to 16 cells along the boundary.
+For a single portal, the router can try a second site on another layer or at least four cells away.
+
+Workers search each region against the same copper. The router processes the paths in order from pad to pad.
+It removes loops and checks the width, via spacing and connectivity of the complete path.
+A join must connect the two pad groups and keep all previous connections.
+If clearance fails in either direction, the router restores the original copper.
 
 No-sharing reroutes check the new route's vertices against other nets' stamps; the clash
 check looks the other way, at other nets' vertices near the new route. Where a vertex's

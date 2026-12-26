@@ -377,20 +377,18 @@ Options:
                          index), straight (no bend, then index) or off (default). Limits on
                          expansions become limits on cost.
                          --parallel-astar and --astar-weight then do nothing
-  --rnd-decompose        plan item 81: opt-in fixed-tree Region-Based Net Decomposition. A board
-                         of 500 or more routable nets with 16 or more connections across a region
-                         seam is cut into up to 16 fixed regions (a smaller board is left whole);
-                         with --global-route the corridors of a net that crosses a seam pass
-                         through exact-clearance portals on it, and the endgame and the second
-                         chance run in waves as with --parallel-endgame, a wave taking one net
-                         from each region first (default off; the same routes at any --threads
-                         count; the report's "rnd_endgame" says what was done)
-  --parallel-endgame     plan item 81: opt-in deterministic parallel endgame and second chance:
-                         their nets are tried in waves of up to 32, each net on its own sparse
-                         overlay, and committed in a fixed order; a net whose result clashes with
-                         one committed before it waits for a later wave (default off; the same
-                         routes at any --threads count; the report's "rnd_endgame" says what was
-                         done)
+  --rnd-decompose        use Region-Based Net Decomposition for up to 16 fixed regions.
+                         A split needs at least 500 routable nets and 16 connections across
+                         a region boundary. On all boards, the endgame and second chance
+                         use --parallel-endgame waves. Each wave tries one net per region first.
+                         For open connections, workers route fragments to portals. The router
+                         checks each join. Global corridors stay unchanged. The "rnd_endgame"
+                         report gives the region, portal and wave counts. Default off.
+  --parallel-endgame     try up to 32 nets per wave in the endgame and second chance.
+                         The router commits results in a fixed order. It checks the budget
+                         before each reverse clearance retry round. The "rnd_endgame" report
+                         gives the wave counts. The thread count does not change the routes.
+                         Default off.
   --gpu-mis              use MIS for wide batches of at least 2,048 candidates (default off).
                          The CPU checks the advice from an optional gfx1201 GPU.
                          The "gpu_mis" report gives the device and wave counts.

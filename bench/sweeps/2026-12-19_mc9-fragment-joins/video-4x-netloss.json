@@ -1,0 +1,205 @@
+{
+  "T01_/TVG3": {
+    "source": "rnd",
+    "source_min_gap_nm": 214958,
+    "pieces": 34,
+    "min_gap_nm": -200000,
+    "affected_pieces": 2,
+    "by_net_nm": {
+      "T01_/SYSRST-": -200000
+    },
+    "identical_pieces": [],
+    "target_pieces": 25
+  },
+  "T01_/WRFULL": {
+    "source": "control",
+    "source_min_gap_nm": 238500,
+    "pieces": 11,
+    "min_gap_nm": -889000,
+    "affected_pieces": 11,
+    "by_net_nm": {
+      "T01_/PTNUM1": -889000
+    },
+    "identical_pieces": [
+      ["T01_/PTNUM1","B.Cu",200000,138669700,101607900,141744700,104682900],
+      ["T01_/PTNUM1","B.Cu",200000,141744700,104682900,141744700,109295400],
+      ["T01_/PTNUM1","via",889000,138669700,101607900,138669700,101607900]
+    ],
+    "target_pieces": 0
+  },
+  "T01_/buspci.sch/P_IRDY#": {
+    "source": "rnd",
+    "source_min_gap_nm": 238500,
+    "pieces": 29,
+    "min_gap_nm": -544500,
+    "affected_pieces": 10,
+    "by_net_nm": {
+      "T01_GND": -544500,
+      "T01_/buspci.sch/P_AD21": -200000,
+      "T01_/buspci.sch/P_AD16": -200000,
+      "T02_/buspci.sch/P_AD21": -237000,
+      "T01_/buspci.sch/P_PAR": 180284,
+      "T01_/DQ5": 173000,
+      "T01_/buspci.sch/P_AD23": -442000
+    },
+    "identical_pieces": [],
+    "target_pieces": 0
+  },
+  "T04_/RDCAD-": {
+    "source": "rnd",
+    "source_min_gap_nm": 238500,
+    "pieces": 59,
+    "min_gap_nm": -889000,
+    "affected_pieces": 23,
+    "by_net_nm": {
+      "T04_/graphic/CSIO-": -327065,
+      "T04_/graphic/ID3": -200000,
+      "T04_/graphic/RESERV1": -200000,
+      "T04_/BT812_WR-": -200000,
+      "T04_/TVB6": -889000,
+      "T04_/TVG3": -200000,
+      "T04_/TVR0": -200000,
+      "T04_/TVB1": -200000,
+      "T04_/graphic/DIN": -134500,
+      "T01_/buspci.sch/P_AD24": -237000,
+      "T01_/buspci.sch/P_PAR": 143090,
+      "T04_/ESVIDEO-RVB/OE_RVB-": -544500,
+      "T04_/TVB7": -237000
+    },
+    "identical_pieces": [
+      ["T04_/TVB6","In2.Cu",200000,317429700,168335400,317634700,168540400],
+      ["T04_/TVB6","via",889000,317429700,168335400,317429700,168335400]
+    ],
+    "target_pieces": 0
+  },
+  "T04_/buspci.sch/EA4": {
+    "source": "rnd",
+    "source_min_gap_nm": 210000,
+    "pieces": 22,
+    "min_gap_nm": -744044,
+    "affected_pieces": 12,
+    "by_net_nm": {
+      "T04_/DQ16": -200000,
+      "T01_/buspci.sch/P_AD9": -744044,
+      "T04_/BE-1": -37151,
+      "T04_/TVRAM16": 35327
+    },
+    "identical_pieces": [],
+    "target_pieces": 0
+  },
+  "T04_/buspci.sch/P_AD24": {
+    "source": "rnd",
+    "source_min_gap_nm": 243149,
+    "pieces": 125,
+    "min_gap_nm": -544500,
+    "affected_pieces": 18,
+    "by_net_nm": {
+      "T04_/DQ16": 5000,
+      "T01_/buspci.sch/P_AD30": -200000,
+      "T02_/buspci.sch/EA4": -544500,
+      "T04_/buspci.sch/P_AD30": -200000,
+      "T04_/buspci.sch/P_AD13": -519431,
+      "T04_/buspci.sch/P_AD7": -200000,
+      "T03_+3.3V": -497022,
+      "T01_/buspci.sch/P_AD14": -339500,
+      "T01_/buspci.sch/P_AD10": 107806,
+      "T04_/buspci.sch/EA15": -37151,
+      "T04_/buspci.sch/P_AD9": -544500,
+      "T04_/buspci.sch/P_AD17": 18000
+    },
+    "identical_pieces": [],
+    "target_pieces": 0
+  },
+  "T04_/buspci.sch/P_AD26": {
+    "source": "rnd",
+    "source_min_gap_nm": 210000,
+    "pieces": 101,
+    "min_gap_nm": -599087,
+    "affected_pieces": 41,
+    "by_net_nm": {
+      "T04_/buspci.sch/EA14": 173000,
+      "T04_/BLUE_IN": -339500,
+      "T01_/DQ1": -254587,
+      "T01_/DQ6": -339500,
+      "T01_/PTBE-3": 70500,
+      "T01_/PTNUM0": -237000,
+      "T01_/PTNUM1": -472022,
+      "T01_/DQ18": -399544,
+      "T01_/buspci.sch/P_AD6": -599087,
+      "T01_/WRITE_RAM": 107500,
+      "T03_/buspci.sch/P_AD31": -254587,
+      "T02_+3.3V": -569500,
+      "T02_/buspci.sch/P_CLK": -200000,
+      "T02_/DQ0": 162392,
+      "T03_/buspci.sch/P_C{slash}BE3#": -182108,
+      "T04_/buspci.sch/P_AD13": -200000,
+      "T04_/buspci.sch/P_AD21": -200000,
+      "T03_+3.3V": -262000,
+      "T01_/buspci.sch/P_AD14": -339500,
+      "T04_/DQ20": 173000,
+      "T04_/GREEN_OUT": 70500,
+      "T01_/TVRAM21": 70500,
+      "T03_GND": 173000
+    },
+    "identical_pieces": [],
+    "target_pieces": 0
+  },
+  "T04_/buspci.sch/P_AD31": {
+    "source": "rnd",
+    "source_min_gap_nm": 219707,
+    "pieces": 53,
+    "min_gap_nm": -376500,
+    "affected_pieces": 11,
+    "by_net_nm": {
+      "T04_/buspci.sch/EA7": -376500,
+      "T04_/BLUE_IN": -237000,
+      "T03_/buspci.sch/P_C{slash}BE3#": -200000,
+      "T04_/DQ20": 173000,
+      "T04_/GREEN_OUT": -32000
+    },
+    "identical_pieces": [],
+    "target_pieces": 0
+  },
+  "T04_/graphic/RESERV1": {
+    "source": "control",
+    "source_min_gap_nm": 201711,
+    "pieces": 71,
+    "min_gap_nm": -889000,
+    "affected_pieces": 37,
+    "by_net_nm": {
+      "T04_/CAS2-": 5000,
+      "T04_/RDCAD-": -200000,
+      "T04_/graphic/CSIO-": -889000,
+      "T04_/DQ11": 120500,
+      "T04_/DQ9": -339500,
+      "T04_/DQ8": 173000,
+      "T04_/SYSRST-": -134500,
+      "T04_/graphic/ICAS-": -399544
+    },
+    "identical_pieces": [
+      ["T04_/graphic/CSIO-","B.Cu",200000,101974700,185760400,102589700,186375400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,102589700,186375400,103409700,186375400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,103409700,186375400,106074700,183710400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,106074700,183095400,106074700,183710400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,127599700,176945400,130879700,173665400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,130264700,169667900,130264700,170692900],
+      ["T04_/graphic/CSIO-","B.Cu",200000,130264700,170692900,131187200,171615400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,130879700,173665400,131904700,173665400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,131187200,171615400,132244000,171615400],
+      ["T04_/graphic/CSIO-","B.Cu",200000,131904700,173665400,132827200,172742900],
+      ["T04_/graphic/CSIO-","B.Cu",200000,132244000,171615400,132827200,172198600],
+      ["T04_/graphic/CSIO-","B.Cu",200000,132827200,172198600,132827200,172742900],
+      ["T04_/graphic/CSIO-","In2.Cu",200000,98079700,193345400,98489700,192935400],
+      ["T04_/graphic/CSIO-","In2.Cu",200000,98079700,193345400,102487200,193345400],
+      ["T04_/graphic/CSIO-","In2.Cu",200000,98489700,189245400,98489700,192935400],
+      ["T04_/graphic/CSIO-","In2.Cu",200000,98489700,189245400,101974700,185760400],
+      ["T04_/graphic/CSIO-","In2.Cu",200000,102487200,193345400,102897200,192935400],
+      ["T04_/graphic/CSIO-","top_copper",200000,130264700,169667900,130982200,170385400],
+      ["T04_/graphic/CSIO-","via",889000,101974700,185760400,101974700,185760400],
+      ["T04_/graphic/CSIO-","via",889000,102897200,192935400,102897200,192935400],
+      ["T04_/graphic/CSIO-","via",889000,106074700,183095400,106074700,183095400],
+      ["T04_/graphic/CSIO-","via",889000,130264700,169667900,130264700,169667900]
+    ],
+    "target_pieces": 0
+  }
+}

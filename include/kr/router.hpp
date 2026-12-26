@@ -508,7 +508,7 @@ struct RouterOptions {
     // Plan item 209: record one wave of wide-batch negotiation (kr/wave_replay.hpp). Changes no route.
     WaveCapture* wave_capture = nullptr;
     // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
-    // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
+    // checked portals for open connections and disjoint regional endgame waves.
     // Off by default so default routing stays 100% byte-identical.
     bool rnd_decompose = false;
     // Plan item 81 (Step MC9): opt-in deterministic parallel wave execution for endgame
