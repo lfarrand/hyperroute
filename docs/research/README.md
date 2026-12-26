@@ -29,6 +29,7 @@ It is reference material only — nothing here is built or shipped.
 | `ngspice-cuda-2026-12-25/` | [Primary-source notes](ngspice-cuda-2026-12-25/NOTES.md) on `kentaroy47/ngspice-cuda` at commit `d0e90360` (`v0.5.1`, verified BSD 3-Clause licence in `LICENSE`, proprietary NVIDIA CUDA/`cuDSS` dependencies not bundled), its FP64 `cuDSS` / Chord-Newton / double-buffered GPU architecture, and design requirements for a cross-GPU Vulkan compute SPICE transient solver across AMD, NVIDIA and Intel GPUs. Phase BC, items 403 to 405 and 407. |
 | `cpp-gui-roadmap-2026-12-26/` | [Research notes](cpp-gui-roadmap-2026-12-26/NOTES.md) for phase BE. Three Parallel CLI runs cover desktop design tools, schematics, part data and optional AI services. |
 | `sprocket-2026-12-26/` | [Source review](sprocket-2026-12-26/NOTES.md) of Sprocket at `233697e1`. Parallel CLI run `trun_a9856c0370424028abb0216221919392` used `pro-fast`. Phase BF adds 22 design checks and assembly aids (items 445 to 466). |
+| `schematic-driven-placement-2026-12-26/` | [Design notes](schematic-driven-placement-2026-12-26/NOTES.md) on placement from the schematic, pad alignment, via insertion and error marks in Phase BG (items 467 to 470). |
 | `specctra-notes/` | Four short notes on KiCad's Specctra DSN layer order, via padstacks and via-type classification. |
 
 ## Status of this material (reviewed 2026-11-16)

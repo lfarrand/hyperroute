@@ -3205,6 +3205,10 @@ item's work can be done on a cloud machine.
 | 464 | Check row alignment and pitch within a placement group | CI | placement_rules, placement_io, tools/visual_report.py, tests | 102, 336, 347 | open |
 | 465 | Read large boards one record at a time for display | CI, PC | kicad_pcb, live_view, tests | 145, 355, 451 | open |
 | 466 | Check the installed KiCad Python API against plugin calls | CI, PC | kicad_plugin, tools, tests | 110, 136 | open |
+| 467 | Place one footprint at a time from the schematic | CI, PC | gui_app, schematic_writer, placement_io, placer, tests | 42, 85, 352, 400, 416, 419, 421 | open |
+| 468 | Align pad centers and show the gap during a move | CI, PC | gui_app, placer, dru_rules, verify, tests | 332, 346, 374, 467 | open |
+| 469 | Insert a via and continue the active trace | CI, PC | gui_app, existing, verify, tests | 66, 119, 122, 423 | open |
+| 470 | Show each clearance error and short on the actual copper | CI, PC | gui_app, finding_witness, verify, review_record, tests | 108, 170, 277, 310, 382, 423, 437, 440 | open |
 
 
 ### Order of work
@@ -3272,6 +3276,7 @@ than a wave has items, take them in the order the wave lists them.
 | 45 | Phase BD, BoardRepo local query, review and inspection ideas | 409, 410, 411, 412, 413, 414 | |
 | 46 | Phase BE, the native C++ design workspace | 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444 | Keep the engine and plugin offline. |
 | 47 | Phase BF, Sprocket design checks and assembly aids | 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466 | See the [source review](research/sprocket-2026-12-26/NOTES.md). |
+| 48 | Phase BG, placement from the schematic and checks on the layout | 467, 468, 469, 470 | Use the Phase BE workspace. |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -3817,6 +3822,16 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 466 -->
     - **466** Check the installed KiCad Python API against plugin calls.
 
+48. **Wave 48.** Phase BG, placement from the schematic and checks on the layout.
+    <!-- 467 -->
+    - **467** Place one footprint at a time from the schematic (follows 352, 400, 416, 419, 421).
+    <!-- 468 -->
+    - **468** Align pad centers and show the gap during a move (follows 332, 346, 374, 467).
+    <!-- 469 -->
+    - **469** Insert a via and continue the active trace (follows 423).
+    <!-- 470 -->
+    - **470** Show each clearance error and short on the actual copper (follows 277, 310, 382, 423, 437, 440).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -4351,6 +4366,17 @@ flowchart LR
     %% 466
     i466["466 Check the installed KiCad Python API against plugin calls"]
   end
+  %% Lane: placement from the schematic
+  subgraph placement_from_the_schematic ["Lane: placement from the schematic"]
+    %% 467
+    i467["467 Place one footprint at a time from the schematic"]
+    %% 468
+    i468["468 Align pad centers and show the gap during a move"]
+    %% 469
+    i469["469 Insert a via and continue the active trace"]
+    %% 470
+    i470["470 Show each clearance error and short on the actual copper"]
+  end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
     %% 17
@@ -4865,6 +4891,30 @@ flowchart LR
   %% 465 follows 355
   %% 465 follows 451
   i451 --> i465
+  %% 467 follows 352
+  %% 467 follows 400
+  %% 467 follows 416
+  i416 --> i467
+  %% 467 follows 419
+  i419 --> i467
+  %% 467 follows 421
+  i421 --> i467
+  %% 468 follows 332
+  %% 468 follows 346
+  %% 468 follows 374
+  %% 468 follows 467
+  i467 --> i468
+  %% 469 follows 423
+  i423 --> i469
+  %% 470 follows 277
+  %% 470 follows 310
+  %% 470 follows 382
+  %% 470 follows 423
+  i423 --> i470
+  %% 470 follows 437
+  i437 --> i470
+  %% 470 follows 440
+  i440 --> i470
 ```
 
 <!-- plan_graph: end graph -->
@@ -5203,6 +5253,7 @@ item 27.
 | parts and placement review | `src/assembly_variant.cpp`, `src/placement_rules.cpp`, `src/placement_io.cpp`, `tools/`, `tests/` | **463**, **464** | Check order costs and row dimensions. |
 | board display reader | `src/kicad_pcb.cpp`, `src/live_view.cpp`, `tests/` | **465** | Limit temporary storage for each record. |
 | plugin compatibility | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `tools/`, `tests/` | **466** | Identify each incompatible plugin call before use. |
+| placement from the schematic | `src/gui_app.cpp`, `src/schematic_writer.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/dru_rules.cpp`, `src/existing.cpp`, `src/verify.cpp`, `src/finding_witness.cpp`, `tools/review_record.py`, `tests/` | **467**, **468**, **469**, **470** | Place individual parts. Show pad alignment, vias and faults on the layout. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -21239,6 +21290,93 @@ For each view, check an empty document, a selection and a reload.
 **Kill criterion.** Stop if the probe changes the installation or reports a live operation as successful.
 
 **Done when.** Each altered module identifies the affected action and member. The report contains no project data or credentials.
+
+### Phase BG (2026-12-26). Placement from the schematic and checks on the layout (items 467 to 470)
+
+The [design notes](research/schematic-driven-placement-2026-12-26/NOTES.md) compare the observed actions with the PCB tools.
+Use the Phase BE workspace for these commands. Keep the automatic placer and router defaults unchanged.
+
+### 467. Place one footprint at a time from the schematic
+
+**Status:** open
+
+**Why.** A user can select a symbol in the schematic. A second search on the PCB can select the wrong part.
+
+**Do.**
+- Use the linked selection in the Phase BE workspace. Make a queue in the order that the user selects the symbols.
+- Find the footprint for each symbol and sheet instance. Put units of the same footprint in one entry.
+- Report absent or ambiguous links. Exclude locked parts. Do not create a footprint or change a net.
+- Highlight the active symbol. Show the footprint outline and reference at the cursor. Update the connection lines from its pads as it moves.
+- Check the placement and copper before each drop. Reject a stale revision, a broken connection or a new violation.
+- After a valid click, show the next footprint at the cursor. Keep the same entry after a refusal.
+- Make each drop one undo step. Let Cancel remove only the active preview and the rest of the queue.
+
+**Tests.** Use two identical parts on separate sheet instances. Include two units of one part. Try an empty selection, a locked part and an invalid drop. Cancel after the first drop. Undo and reload.
+
+**Kill criterion.** Stop if a drop moves another part or a refusal advances the queue.
+
+**Done when.** Each valid click places exactly one footprint. The next symbol and preview agree. Undo restores the previous placement and copper.
+
+### 468. Align pad centers and show the gap during a move
+
+**Status:** open
+
+**Why.** Two footprints can have different origins. Their pads can still share a horizontal or vertical axis.
+
+**Do.**
+- Use the same snap for placement and for a move. Show the original position during a move.
+- Transform the pad centers to board coordinates. Compare each pad of the active part with nearby pads of other parts.
+- Find pairs within the snap tolerance on either axis. Permit alignment across different nets. Do not change the net of a pad.
+- Use the smallest axis correction. Break ties by stable pad identities and then by axis. Keep the other coordinate free.
+- Mark both centers and draw the common axis. Update the connection lines. Release the snap outside the tolerance.
+- Mark the two edges that set the clearance. Show the actual gap, the applicable limit and the units.
+- Keep copper clearance and courtyard clearance separate. Reject a move if the placement or copper check fails.
+
+**Tests.** Use offset origins, a rotated part and a part on the back. Align pads of different nets. Reverse the input order of two equal candidates. Check a gap at the limit and one micrometer below it. Move outside the snap tolerance.
+
+**Kill criterion.** Stop if the guide identifies the wrong pads or the snap overrides a rule.
+
+**Done when.** The same input gives the same pad pair and position. The gap agrees with the exact check. The accepted position agrees with the preview after reload.
+
+### 469. Insert a via and continue the active trace
+
+**Status:** open
+
+**Why.** A trace can cross another net on a different layer. The user needs to see each change of width at the via.
+
+**Do.**
+- Extend the Phase BE trace command. Snap the endpoint to a pad of the active net. Permit straight segments and 45-degree bends.
+- During the trace command, use `V` to preview a via at the cursor. Show the layer pair and both trace widths.
+- Use the selected layer pair and the rules of the net. Refuse an illegal span, drill, width or clearance.
+- On a click, continue the same trace on the target layer. Permit a second via for the return path.
+- Keep both vias and all segments in one preview until the user accepts the complete path.
+
+**Tests.** Cross a foreign trace with two vias. Use different widths on the two layers. Try a blocked via and an illegal return span. Cancel after the first via. Check Undo after a complete route.
+
+**Kill criterion.** Stop if a layer change loses the net or Cancel leaves copper.
+
+**Done when.** The layer and width at each segment agree with the preview. The intended pads connect. The CPU check and KiCad report no new violations.
+
+### 470. Show each clearance error and short on the actual copper
+
+**Status:** open
+
+**Why.** One point can have several clearance errors. A short can involve two nets far from their labels.
+
+**Do.**
+- Use the Phase BE trace preview and review markers. Keep the preview results separate from the results of each check.
+- Mark each gap at the two nearest edges. Update the marks at straight segments and diagonal bends as the cursor moves.
+- On selection of a mark, list every local violation with its layer, rule, actual gap, limit and units.
+- Keep separate lists for clearance errors and connectivity errors. Show the source count and the visible count for each list.
+- On selection of a clearance error, enlarge the view of the gap. Show the actual gap and the limit at the edges.
+- For a short, label both nets on the board. Mark only the copper that the check identifies.
+- If the location is unknown or stale, give the reason. Do not infer a bridge from the closest pads.
+
+**Tests.** Use two errors at one point and a short between two nets. Filter one row. Select each row. Change the board revision. Try a report without coordinates.
+
+**Kill criterion.** Stop if a label identifies the wrong net or a preview changes a check result.
+
+**Done when.** Each selected row shows its own evidence or a reason for its absence. A filter leaves the source count unchanged. The board bytes stay unchanged.
 
 ## 5. Findings for later stages, and left out on purpose
 
