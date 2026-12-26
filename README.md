@@ -110,6 +110,8 @@ The last command writes a review record as `out/cap_chain.review.json` and `out/
 the file hashes, options, rules, result for each net, DRC difference and audit findings, with empty fields
 for the reviewer. The user guide explains each field.
 If the run includes a schematic, the record also gives the result of the KiCad parity check.
+Use `--review-anchors` to list targets for review notes. Use `--review-notes` with
+`--baseline-review` to see which decisions need a new review.
 
 ### Compare hardware interfaces
 

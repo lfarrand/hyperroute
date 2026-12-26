@@ -3150,7 +3150,7 @@ item's work can be done on a cloud machine.
 | 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | in progress |
 | 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/interface_diff.py, tools/review_record.py, tools/review_record.schema.json, tests | 198, 199, 277 | done 2026-12-26 |
 | 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | open |
-| 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | open |
+| 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_anchors.py, tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | done 2026-12-26 |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
 | 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | done 2026-12-25 |
 
@@ -3652,7 +3652,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 411 -->
     - **411** Local browser Gerber and Excellon visual inspector with audit overlay.
     <!-- 412 -->
-    - **412** Stable semantic review anchors and stale-decision detection across revisions (follows 277, 398).
     <!-- 413 -->
     <!-- 414 -->
 
@@ -4050,7 +4049,6 @@ flowchart LR
     %% 411
     i411["411 Local browser Gerber and Excellon visual inspector with audit overlay"]
     %% 412
-    i412["412 Stable semantic review anchors and stale-decision detection across revisions"]
     %% 413
     %% 414
   end
@@ -20258,7 +20256,12 @@ Combining that visual inspector with HyperRoute's own C++ Gerber geometry and au
 
 ### 412. Stable semantic review anchors and stale-decision detection across revisions
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** The [review record](USER_GUIDE.md#review-individual-targets-across-revisions) accepts a read-only sidecar.
+It keeps the original notes and identifies each target that needs a new review.
+The ten synthetic cases include two changes of reference (`changed_underneath` with reason `renamed`).
+An ambiguous match sets `orphaned` to true and gives no target.
 
 **Why.** `tools/review_record.py` (item 277) provides one whole-board empty reviewer block, and item 398 ties approval to design-rule diffs only.
 When a board changes between review rounds, reviewers still lose track of which component, net, or area an earlier comment or disposition applied to, and whether a later edit invalidated that decision.

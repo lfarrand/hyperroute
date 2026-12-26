@@ -19,6 +19,7 @@ Usage:
       [--baseline-project BASE.kicad_pro|BASE.run.json] [--baseline-custom-rules BASE.kicad_dru]
       [--baseline-audit-json BASE_AUDIT.json] [--rule-approvals APPROVALS.json]
       [--compare-zone-fill-drc]
+      [--review-anchors] [--review-notes NOTES.json [--baseline-review BASE.review.json]]
       [--json OUT/BOARD.review.json] [--html OUT/BOARD.review.html]
   python3 tools/review_record.py OUT/BOARD.run.json --audit-json AUDIT.json
 
@@ -44,6 +45,7 @@ if HERE not in sys.path:
 import interface_diff  # noqa: E402
 import kicad_noswig as noswig  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
+import review_anchors  # noqa: E402
 import visual_report as vr  # noqa: E402
 
 SCHEMA_NAME = "hyperroute-review-record"
@@ -2990,7 +2992,8 @@ def compare_rule_snapshots(board, base_snap, cand_snap, *, base_audit=None, cand
 
 def build_record(run_path, *, router=None, audit_path=None, baseline_project=None,
                  baseline_custom_rules=None, baseline_audit_path=None, rule_approvals_path=None,
-                 compare_zone_fill_drc_flag=False, kicad_cli="kicad-cli"):
+                 compare_zone_fill_drc_flag=False, kicad_cli="kicad-cli",
+                 include_anchors=False, review_notes=None, baseline_review=None):
     """The record as a dict. Give `router`, the program that routed the board, or `audit_path`, an
     audit file of the routed board. Give `baseline_project` or `baseline_custom_rules` to compare
     design rules against a separate baseline snapshot (plan item 398). Pass
@@ -3102,7 +3105,7 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
     verdict = audit.get("verdict") or {}
     score = run["score"]
     status = Counter(row["status"] for row in nets)
-    return {
+    record = {
         "schema": SCHEMA_NAME,
         "schema_version": SCHEMA_VERSION,
         "board": name,
@@ -3140,6 +3143,13 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
         "not_shown": not_shown(audit, drc, kicad_checks_opens, erc, rule_changes, zone_fill_drc, parity),
         "reviewer": {"name": "", "date": "", "decision": "", "comments": ""},
     }
+    if include_anchors or review_notes or baseline_review:
+        try:
+            record["review_anchors"] = review_anchors.review(
+                folder, run, board, record, audit, review_notes, baseline_review)
+        except review_anchors.AnchorError as exc:
+            raise ReviewRecordError(str(exc)) from exc
+    return record
 
 
 def record_json(record):
@@ -3470,6 +3480,7 @@ def record_html(record):
         + _list(result["router_notes"]) + "</details>",
         _rule_changes_html(rc),
         _order_html(record["finding_order"]),
+        review_anchors.html(record.get("review_anchors"), _table),
         "<h2>Reviewer</h2>", "<p>The program never completes these fields.</p>",
         _table(("Field", "Completed by the reviewer"),
                [(k.capitalize(), record["reviewer"][k]) for k in ("name", "date", "decision", "comments")], "box"),
@@ -3527,10 +3538,16 @@ def record_html(record):
             + "\n".join(p for p in parts if p) + "\n</body></html>\n")
 
 
-def check_output(json_path, html_path):
+def check_output(json_path, html_path, protected=()):
     """Refuse to replace a file that is not a record, or a record that a person completed."""
     if not json_path.lower().endswith(".json") or not html_path.lower().endswith((".html", ".htm")):
         raise ReviewRecordError("--json must name a .json file and --html must name an .html file")
+    for path in (json_path, html_path):
+        if os.path.islink(path):
+            raise ReviewRecordError("Do not use a symbolic link for the review record")
+        if os.path.exists(path):
+            if os.stat(path).st_nlink > 1 or any(src and os.path.samefile(path, src) for src in protected):
+                raise ReviewRecordError("Use a separate output file for the review record")
     if not os.path.exists(json_path):
         return
     old = _read_json(json_path, "existing file")
@@ -3557,13 +3574,16 @@ def main(argv=None):
                         help="optional human-authored JSON file of approvals tied to exact rule changes and hashes")
     parser.add_argument("--compare-zone-fill-drc", action="store_true",
                         help="compare KiCad DRC on saved zone fills versus refilled zones on temporary copies")
+    parser.add_argument("--review-anchors", action="store_true", help="include the catalog of review targets")
+    parser.add_argument("--review-notes", help="read a sidecar file with human review notes")
+    parser.add_argument("--baseline-review", help="compare the notes with this earlier review record")
     parser.add_argument("--json", help="default: NAME.review.json beside the run file")
     parser.add_argument("--html", help="default: NAME.review.html beside the run file")
     args = parser.parse_args(argv)
     try:
         base = args.run_file[:-len(".run.json")] if args.run_file.endswith(".run.json") else args.run_file
         json_path, html_path = args.json or base + ".review.json", args.html or base + ".review.html"
-        check_output(json_path, html_path)
+        check_output(json_path, html_path, (args.baseline_review, args.review_notes))
         record = build_record(
             args.run_file, router=args.router, audit_path=args.audit_json,
             baseline_project=args.baseline_project,
@@ -3571,6 +3591,7 @@ def main(argv=None):
             baseline_audit_path=args.baseline_audit_json,
             rule_approvals_path=args.rule_approvals,
             compare_zone_fill_drc_flag=args.compare_zone_fill_drc,
+            include_anchors=args.review_anchors, review_notes=args.review_notes, baseline_review=args.baseline_review,
         )
         for path, text in ((json_path, record_json(record)), (html_path, record_html(record))):
             with open(path, "w", encoding="utf-8", newline="\n") as f:

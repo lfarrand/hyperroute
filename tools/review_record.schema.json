@@ -314,6 +314,7 @@
       "description": "Saved-fill versus refilled-zone KiCad DRC comparison (plan item 414). Null when --compare-zone-fill-drc was not requested.",
       "anyOf": [{"type": "null"}, {"$ref": "#/$defs/zone_fill_drc"}]
     },
+    "review_anchors": {"$ref": "#/$defs/review_anchors"},
     "not_shown": {"$ref": "#/$defs/strings"},
     "reviewer": {
       "description": "The program writes four empty strings. Only a person completes them.",
@@ -329,6 +330,94 @@
     }
   },
   "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "review_revision": {
+      "type": "object", "additionalProperties": false,
+      "required": ["board", "schematic", "project", "rules", "ruleset", "coverage"],
+      "properties": {
+        "board": {"$ref": "#/$defs/digest"},
+        "schematic": {"type": "object", "additionalProperties": {"$ref": "#/$defs/digest"}},
+        "project": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]},
+        "rules": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]},
+        "ruleset": {"$ref": "#/$defs/digest"},
+        "coverage": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "review_object": {
+      "type": "object", "additionalProperties": false,
+      "required": ["view", "document", "kind", "uuid", "position", "geometry", "connectivity", "copper"],
+      "anyOf": [
+        {"required": ["ref"], "properties": {"kind": {"const": "component"}, "view": {"const": "pcb"}}},
+        {"required": ["ref", "instance_path", "unit"], "properties": {"kind": {"const": "component"}, "view": {"const": "schematic"}}},
+        {"required": ["ref", "pad"], "properties": {"kind": {"const": "pad"}, "view": {"const": "pcb"}}},
+        {"required": ["net", "endpoints"], "properties": {"kind": {"const": "net"}, "view": {"const": "pcb"}}}
+      ],
+      "properties": {
+        "view": {"enum": ["pcb", "schematic"]}, "document": {"type": "string"},
+        "kind": {"enum": ["component", "pad", "net"]}, "uuid": {"type": ["string", "null"]},
+        "position": {"$ref": "#/$defs/strings"}, "geometry": {"$ref": "#/$defs/digest"},
+        "connected_net": {"$ref": "#/$defs/digest"},
+        "connectivity": {"$ref": "#/$defs/digest"}, "copper": {"$ref": "#/$defs/digest"},
+        "ref": {"type": "string"}, "pad": {"type": "string"}, "net": {"type": "string"},
+        "unit": {"type": "string"}, "instance_path": {"type": "string"},
+        "endpoints": {"$ref": "#/$defs/strings"}
+      }
+    },
+    "review_anchor": {
+      "anyOf": [
+        {"$ref": "#/$defs/review_object"},
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "view", "document", "x_mm", "y_mm"],
+          "properties": {
+            "kind": {"const": "point"}, "view": {"const": "pcb"}, "document": {"type": "string"},
+            "x_mm": {"type": "number"}, "y_mm": {"type": "number"}, "layer": {"type": "string", "pattern": "\\S"}
+          }
+        }
+      ]
+    },
+    "review_notes": {
+      "title": "HyperRoute review notes (read-only sidecar)",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "schema_version", "revision", "notes"],
+      "properties": {
+        "schema": {"const": "hyperroute-review-notes"}, "schema_version": {"const": 1},
+        "revision": {"$ref": "#/$defs/review_revision"},
+        "notes": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["anchor"],
+            "anyOf": [{"required": ["note"]}, {"required": ["disposition"]}],
+            "properties": {
+              "anchor": {"$ref": "#/$defs/review_anchor"},
+              "note": {"type": "string", "pattern": "\\S"},
+              "disposition": {"type": "string", "pattern": "\\S"}
+            }
+          }
+        }
+      }
+    },
+    "review_anchors": {
+      "type": "object", "additionalProperties": false,
+      "required": ["revision", "document", "objects"],
+      "properties": {
+        "revision": {"$ref": "#/$defs/review_revision"}, "document": {"type": "string"},
+        "objects": {"type": "array", "items": {"$ref": "#/$defs/review_object"}},
+        "history": {"$ref": "#/$defs/review_notes"}, "revision_changed": {"type": "boolean"},
+        "changed_inputs": {"$ref": "#/$defs/strings"},
+        "results": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["state", "target", "orphaned", "stale", "reasons"],
+            "properties": {
+              "state": {"enum": ["current", "moved", "changed_underneath", "orphaned", "ambiguous"]},
+              "target": {"anyOf": [{"$ref": "#/$defs/review_anchor"}, {"type": "null"}]},
+              "orphaned": {"type": "boolean"}, "stale": {"type": "boolean"},
+              "reasons": {"$ref": "#/$defs/strings"}
+            }
+          }
+        }
+      }
+    },
     "strings": {"type": "array", "items": {"type": "string"}},
     "group": {"enum": ["circuit_cannot_work", "circuit_can_be_unreliable", "quality_or_cost"]},
     "finding_order": {

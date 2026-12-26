@@ -2153,6 +2153,9 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
 - **New audits.** A section of the audit file that the tool does not know goes into the record whole.
   `tests/python/test_review_record.py` compares the known sections with `format_unified_audit_json`.
 - **The reviewer.** The tool writes empty fields. It does not replace a record that a person completed.
+- **Review anchors (item 412).** `tools/review_anchors.py` reads the routed board and the copies of the schematic sheets.
+  It compares a note with the catalog of the specified revision before it looks for a target in the new catalog.
+  A change to the rules or review coverage invalidates each prior decision. The original note stays in the record.
 - **Design rule changes (item 398).** With `--baseline-project` (`.kicad_pro` or `.run.json`) or
   `--baseline-custom-rules`, `tools/review_record.py` compares hash-identified baseline and candidate
   board minima, net classes, assignments, patterns, ordered custom rules, DRC severities and exclusions.

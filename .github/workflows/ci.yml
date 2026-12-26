@@ -510,6 +510,7 @@ jobs:
           run_bg test_route_pictures 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_pictures.py || rc=1'
           run_bg test_review_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_review_record.py || rc=1'
           run_bg test_interface_diff 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_interface_diff.py || rc=1'
+          run_bg test_review_anchors 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_review_anchors.py || rc=1'
           run_bg test_plugin_tabs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin_tabs.py || rc=1'
           run_bg test_part_data_fetch 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_part_data_fetch.py || rc=1'
           run_bg test_layout_template 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_layout_template.py || rc=1'
