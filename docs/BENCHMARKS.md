@@ -793,6 +793,51 @@ results, and `--threads 1,2,4,8,16` sweeps one board over thread counts (hyperro
 column per count, then a sweep table of time, speed-up and expansions, which must not change).
 Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
 
+## Apple hardware timing protocol
+
+Item 296 sets the timing rules for Apple Silicon hosts (Lee's MacBook Pro M5 Max and Mac mini M4 Pro).
+Decision 48 also uses this protocol for Metal-against-CPU runs on the M5 Max.
+Follow these rules for each CPU or Metal timing run on macOS:
+
+1. **Check the host before and after the block.** Run `tools/bench.py --check-env` with KiCad's bundled Python.
+   Record the hardware model (`hw.model`), CPU name, physical and active core counts, performance levels (`hw.nperflevels`, `hw.perflevel*.name`, `hw.perflevel*.physicalcpu`), power source, power mode, thermal state, load average, and competing processes.
+2. **Use KiCad's bundled Python on macOS.** Run `tools/bench.py` and `tools/kicad_roundtrip.py` with `/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3`.
+   System Python has no `pcbnew` module and silently falls back to the SWIG-free exporter, which changes DSN inputs and routed counts.
+   Verify that `kicad-cli version` and `pcbnew.GetBuildVersion()` report `10.0.9`, and verify `(host_version "10.0.9")` in each exported DSN file.
+3. **Require an exclusive slot.** Stop all competing builds, routers, test runners, and heavy workloads before timed runs.
+   `tools/ab_bench.py --idle` checks `ps -eo comm=` before and after each run on macOS.
+   Runs on a shared Mac (`in use`) give no speed claim; use them only for deterministic counts, expansions, `.ses` SHA-256 hashes, and KiCad DRC.
+4. **Control power and prevent sleep.** Connect AC power (`pmset -g batt` must report `'AC Power'`).
+   Keep Low Power Mode off (`pmset -g` `powermode` must not be `1`).
+   Wrap timed runs in `caffeinate -dims`; `tools/ab_bench.py --idle` also starts `caffeinate -dims -w <pid>` on macOS.
+   If AC power drops, power mode changes, or clock drift exceeds `1 s`, mark the block invalid and discard its timing claims.
+5. **Keep workers on performance cores.** macOS on Apple Silicon does not provide hard CPU affinity masks (`pthread_setaffinity_np` is absent, and `THREAD_AFFINITY_POLICY` does not pin threads to a core cluster).
+   Run at `QOS_CLASS_USER_INTERACTIVE` (or interactive terminal QoS, never under `PRIO_DARWIN_BG` or a `utility`/`background` `taskpolicy` clamp).
+   Match `--threads` to the non-Efficiency core count (`performance_cpus` from `--check-env`): `hw.perflevel0.physicalcpu` on chips with Efficiency cores (M4 Pro), or all 18 Super + Performance cores on M5 Max (`--threads 6` for Super cores only).
+6. **Check for thermal limits.** Read both `pmset -g therm` (`CPU_Speed_Limit`, `CPU_Available_CPUs`, `CPU_Scheduler_Limit`, and warning notes) and `NSProcessInfo.processInfo.thermalState` (`0` nominal, `1` fair, `2` serious, `3` critical) before and after every block.
+   A thermal state of `serious` or `critical`, `CPU_Speed_Limit < 100`, `CPU_Scheduler_Limit < 100`, or reduced `CPU_Available_CPUs` invalidates the timing block.
+7. **Warm-up, repeats, and reporting.** Run and discard at least one untimed warm-up pass before timed runs.
+   Record at least three repeats per board suite, or at least three interleaved rounds with rotating arm order in `tools/ab_bench.py --idle --warmup 1 --rounds 3 --require-identical`.
+   Report `min`, `median`, `max`, range `[min..max]`, spread `(max - min) / median`, and exact `.ses` SHA-256 and expansion equality.
+   Target spread is below `3%` on every board longer than `5 s`.
+   Overlapping arm ranges are **"not resolved"**, never "no gain".
+8. **Record series and comparison limits.** File Apple benchmark records with `--series mac`.
+   Never compare seconds from a Mac with seconds from Lee's PC or cloud runners.
+   Compare `.ses` SHA-256 hashes and expansion counts against the PC baseline.
+9. **What macOS cannot control.** This protocol cannot pin threads to specific physical cores, lock CPU or GPU clock frequencies, override automatic fan control or ambient temperature, stop background macOS daemons (`WindowServer`, Spotlight, iCloud, `coreaudiod`), or allocate privileged large pages (always use ordinary pages).
+
+The [first six Mac records](../bench/history/mac/README.md) use router `3d8fec02` on the M5 Max.
+On 26 December 2026, the eight demos and 21 KRT boards matched the PC sessions and expansion counts.
+KiCad 10.0.9 found zero new DRC violations. The first KRT block exceeded 3% on four boards.
+A second full block passed. The largest spread for boards over 5 s in the records was 2.39%.
+The [sweep report](../bench/sweeps/2026-12-25_item296-mac-m5max/README.md) gives the figures for both blocks
+and all three interleaved CPU and Metal rounds.
+
+The [Train 18 sweep](../bench/sweeps/2026-12-26_item296-train18/README.md) used router `7684f177` on the same day.
+Mac records 0007 to 0012 cover the demos and a full KRT repeat. The largest spread above 5 s was 2.94%.
+All 29 boards had zero new DRC violations. Metal was faster on `video`, slower on 18 boards and
+not resolved on ten boards. The current PC check is pending. The earlier PC hashes differ on 19 boards.
+
 ## Item 134, variant matrix and sealed evaluation
 
 The [development matrix](../bench/sweeps/2026-12-21_item134-variant-matrix/README.md) covers all 174 attempts.

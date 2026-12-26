@@ -3034,7 +3034,7 @@ item's work can be done on a cloud machine.
 | 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | open |
 | 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
 | 295 | Keep one engine process for an editor session | VM, PC | plugin, cli, router_session | 92 | open |
-| 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | open |
+| 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | done 2026-12-26 |
 | 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | open |
 | 298 | Act on the IBS cache-miss profile | PC | router_search, bench sweeps | 82 | open |
 | 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
@@ -3472,7 +3472,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 295 -->
     - **295** Keep one engine process for an editor session (follows 92).
     <!-- 296 -->
-    - **296** Write a timing protocol for Apple hardware and start a `mac` record series.
     <!-- 297 -->
     - **297** Add NEON kernels for the exact clearance checks (follows 296).
     <!-- 298 -->
@@ -4210,7 +4209,6 @@ flowchart LR
     %% 295
     i295["295 Keep one engine process for an editor session"]
     %% 296
-    i296["296 Write a timing protocol for Apple hardware and start a mac record series"]
     %% 297
     i297["297 Add NEON kernels for the exact clearance checks"]
     %% 298
@@ -4743,7 +4741,6 @@ flowchart LR
   %% 295 follows 92
   i92 --> i295
   %% 297 follows 296
-  i296 --> i297
   %% 298 follows 82
   i82 --> i298
   %% 300 follows 299
@@ -17790,9 +17787,23 @@ On a large board this start cost is longer than a small route.
 
 ### 296. Write a timing protocol for Apple hardware and start a `mac` record series
 
-**Status:** open
+**Status:** done 2026-12-26
 
-**Why.** The timing rules are for the Windows PC. The release ships macOS binaries that no record measures.
+**2026-12-26, after Merge Train 18.** The [repeat on `7684f177`](../bench/sweeps/2026-12-26_item296-train18/README.md)
+passed the spread limit on all ten boards over 5 s after a second full KRT block.
+All 324 measured sessions matched on the Mac. Nineteen differ from the earlier PC sessions.
+The PC check at the same commit is pending.
+
+**2026-12-26.** The [Apple protocol](BENCHMARKS.md#apple-hardware-timing-protocol) uses
+`tools/bench.py --check-env` and the macOS checks in `tools/ab_bench.py --idle`.
+The first six [Mac records](../bench/history/mac/README.md) cover all 29 boards on the M5 Max at `3d8fec02`.
+The full session hashes and expansion counts matched the PC results. KiCad found zero new DRC violations.
+The first KRT block exceeded 3% on four boards. A new warm-up and three complete KRT runs passed.
+The ten boards over 5 s had spreads from 0.34% to 2.39% in the recorded blocks.
+The [sweep](../bench/sweeps/2026-12-25_item296-mac-m5max/README.md) includes both blocks
+and the Decision 48 comparison. Metal was slower on 18 boards. The other 11 results were not resolved.
+
+**Why.** The original timing rules covered the Windows PC. The release also ships macOS binaries.
 Lee has a MacBook Pro with an M5 Max and a Mac mini with an M4 Pro.
 Decision 48 covers Metal GPU speed on the M5 Max; this item sets the CPU protocol and `bench/history/mac/` series.
 

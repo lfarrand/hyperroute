@@ -234,7 +234,8 @@ jobs:
     # harness still works and the old failures stay fixed. New inputs go to a scratch folder,
     # never into the repository's corpus.
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Allow time for a cold build and all six harnesses. Keep the per-input limits below.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - name: Ensure Ninja

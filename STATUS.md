@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 505.
 
-- Done: 315.
+- Done: 316.
 
-- Not done: 190.
+- Not done: 189.
 
 - In progress: 33.
 
-- Open: 157.
+- Open: 156.
 
 - Blocked: 0.
 
@@ -70,6 +70,19 @@ The JSON and offline HTML reports include probe limits and convergence data.
 **26 December 2026.** Item 402 is in progress. All 31 footprint presets have STEP and GLB output with `--package-3d`.
 The viewer opens the GLB file directly. KiCad 10.0.9 exported the test board with all 16 models.
 The frame rate check needs an exclusive slot on the PC.
+
+**26 December 2026.** The [item 296 repeat after Train 18](bench/sweeps/2026-12-26_item296-train18/README.md)
+used router `7684f177`. Mac records 0007 to 0012 passed the spread check after a full KRT repeat.
+The largest spread above 5 s was 2.94%. All 324 measured Mac sessions matched the Mac CPU reference
+for each board. KiCad found zero new DRC violations. Metal was faster on `video` and slower on 18 boards.
+Ten results were not resolved. The current PC check is pending. Nineteen sessions differ from the earlier build.
+
+**26 December 2026.** Item 296 is `done 2026-12-26`. The first six [Mac records](bench/history/mac/README.md)
+use router `3d8fec02` on the M5 Max. All 29 sessions matched the PC files.
+KiCad 10.0.9 found zero new DRC violations. Four boards exceeded the spread limit in the first KRT block.
+The full KRT repeat passed. The largest spread above 5 s in the recorded blocks was 2.39%.
+In the [Decision 48 comparison](bench/sweeps/2026-12-25_item296-mac-m5max/README.md),
+Metal was slower on 18 boards. The result was not resolved on 11 boards.
 
 **26 December 2026 (Merge Train 18).** Landed 12 reviewed changes atop `b99eefc9`: completed items **228** (opt-in `--core-grow` UNSAT-core window growth), **243** (checked opt-in `--arc-fillets` native arcs and bounded-error SES chords), **251** (conductive hardware and package bodies in insulation air/surface checks), **278** (KiCad IPC guide-path command and corridor preview), **302** (floorplan part rules in analytical placement and legalization), **410** (hardware-to-firmware interface diff and review-record schematic parity), **411** (local browser Gerber and Excellon visual inspector with audit overlay), **412** (stable semantic review anchors and stale-decision detection), and **414** (user-supplied fabrication limit files, `unchecked_limits`, and saved-vs-refilled zone DRC); plus three research and plan phases: **Phase BE** (native C++ PCB and schematic workspace, Wave 46, items 415–444), **Phase BF** (`spikonado/sprocket` design checks and assembly aids, Wave 47, items 445–466), and **Phase BG** (schematic-driven placement and layout checks, Wave 48, items 467–470).
 
@@ -1746,7 +1759,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 295 -->
     - **295** Keep one engine process for an editor session (follows 92).
     <!-- 296 -->
-    - **296** Write a timing protocol for Apple hardware and start a `mac` record series.
     <!-- 297 -->
     - **297** Add NEON kernels for the exact clearance checks (follows 296).
     <!-- 298 -->
