@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 309.
+- Done: 310.
 
-- Not done: 105.
+- Not done: 104.
 
 - In progress: 32.
 
-- Open: 73.
+- Open: 72.
 
 - Blocked: 0.
 
@@ -1971,7 +1971,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **412** Stable semantic review anchors and stale-decision detection across revisions (follows 277, 398).
     <!-- 413 -->
     <!-- 414 -->
-    - **414** User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC (follows 263, 277, 329, 373).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->

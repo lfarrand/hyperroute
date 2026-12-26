@@ -4,7 +4,7 @@
   "title": "HyperRoute review record",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "rule_changes", "result", "nets", "drc",
+  "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "rule_changes", "zone_fill_drc", "result", "nets", "drc",
                "finding_order", "open_pins", "stackup", "audit", "not_shown", "reviewer"],
   "properties": {
     "schema": {"const": "hyperroute-review-record"},
@@ -295,6 +295,10 @@
     "rule_changes": {
       "description": "Design rule comparison against a separate baseline snapshot (plan item 398). Null when no baseline was given.",
       "anyOf": [{"type": "null"}, {"$ref": "#/$defs/rule_changes"}]
+    },
+    "zone_fill_drc": {
+      "description": "Saved-fill versus refilled-zone KiCad DRC comparison (plan item 414). Null when --compare-zone-fill-drc was not requested.",
+      "anyOf": [{"type": "null"}, {"$ref": "#/$defs/zone_fill_drc"}]
     },
     "not_shown": {"$ref": "#/$defs/strings"},
     "reviewer": {
@@ -619,6 +623,28 @@
             "all_changes_approved": {"type": "boolean"}
           }
         }
+      }
+    },
+    "zone_fill_drc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "kicad", "zones_present", "stale_fill_detected",
+                   "severities", "saved", "refilled", "saved_only", "refilled_only", "unchanged",
+                   "saved_unconnected", "refilled_unconnected"],
+      "properties": {
+        "status": {"enum": ["complete", "no_zones", "not run"]},
+        "reason": {"type": "string"},
+        "kicad": {"type": ["string", "null"]},
+        "zones_present": {"type": "boolean"},
+        "stale_fill_detected": {"type": ["boolean", "null"]},
+        "severities": {"$ref": "#/$defs/strings"},
+        "saved": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/drc_totals"}]},
+        "refilled": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/drc_totals"}]},
+        "saved_only": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
+        "refilled_only": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
+        "unchanged": {"type": "integer", "minimum": 0},
+        "saved_unconnected": {"type": ["integer", "null"], "minimum": 0},
+        "refilled_unconnected": {"type": ["integer", "null"], "minimum": 0}
       }
     },
     "drc_totals": {

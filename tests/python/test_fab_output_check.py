@@ -1801,5 +1801,141 @@ class TestPlatedSlotAuditItem399(unittest.TestCase):
             self.assertEqual(ps["unassessed_slots"][0]["reason"], "unknown_plating")
 
 
+class UserFabLimitsAndUncheckedTests(unittest.TestCase):
+    """Plan item 414: --fab-limits-file strict parsing, mutual exclusion, and unchecked_limits."""
+
+    def setUp(self):
+        self.hr = foc.find_hyperroute(os.environ.get("KR_ROUTER") or os.environ.get("HYPERROUTE_BIN"))
+
+    def test_mutual_exclusion_with_fab_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lim = os.path.join(tmp, "limits.json")
+            with open(lim, "w", encoding="utf-8") as f:
+                json.dump({"units": "mm", "limits": {"min_track_width": 0.15}}, f)
+            rc = foc.main([
+                "--gerber-dir", tmp,
+                "--ipcd356", os.path.join(tmp, "x.d356"),
+                "--fab-profile", "jlcpcb_2l_standard",
+                "--fab-limits-file", lim,
+            ])
+            self.assertEqual(rc, 64)
+            with self.assertRaisesRegex(ValueError, "cannot be combined"):
+                foc.check_fabrication_outputs(
+                    gerber_dir=tmp,
+                    ipcd356_path=os.path.join(tmp, "x.d356"),
+                    fab_profile="jlcpcb_2l_standard",
+                    fab_limits_file=lim,
+                )
+
+    def test_user_limits_file_gerber_audit_and_unchecked_limits(self):
+        if not self.hr:
+            self.skipTest("hyperroute binary not built")
+        slot_helper = TestPlatedSlotAuditItem399()
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = slot_helper._write_slot_fixture(
+                os.path.join(tmp, "pkg"),
+                pth_tools=["T1C0.500", "T2C0.800"],
+                pth_slots=["T1", "X5.000Y5.000G85X5.600Y5.000"],
+            )
+
+            # 1. Malformed user limits file rejected with exit code 64.
+            for label, payload in (
+                ("unknown_key", {"units": "mm", "limits": {"bogus_key": 0.2}}),
+                ("missing_units", {"limits": {"min_track_width": 0.15}}),
+                ("negative_limit", {"units": "mm", "limits": {"min_track_width": -0.1}}),
+            ):
+                with self.subTest(malformed=label):
+                    bad_path = os.path.join(tmp, f"{label}.json")
+                    with open(bad_path, "w", encoding="utf-8") as f:
+                        json.dump(payload, f)
+                    rc = foc.main([
+                        "--gerber-dir", gdir,
+                        "--ipcd356", ipc,
+                        "--hyperroute", self.hr,
+                        "--second-checker", "none",
+                        "--fab-limits-file", bad_path,
+                    ])
+                    self.assertEqual(rc, 64)
+
+            # 2. Partial user limits file: passing slot width (0.45 mm <= 0.50 mm) does NOT false-pass omitted limits.
+            partial_path = os.path.join(tmp, "partial.json")
+            with open(partial_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "schema_version": 1,
+                    "name": "shop-partial",
+                    "units": "mm",
+                    "limits": {
+                        "min_plated_slot_width": 0.45,
+                        "min_plated_slot_length_ratio": 2.0,
+                    },
+                }, f)
+            out_json = os.path.join(tmp, "partial_out.json")
+            rc = foc.main([
+                "--gerber-dir", gdir,
+                "--ipcd356", ipc,
+                "--hyperroute", self.hr,
+                "--second-checker", "none",
+                "--fab-limits-file", partial_path,
+                "--json", out_json,
+            ])
+            self.assertEqual(rc, 0)
+            with open(out_json, encoding="utf-8") as f:
+                rep = json.load(f)
+            fa = rep["fab_profile_audit"]
+            self.assertEqual(fa["profile"]["source"], "user-supplied")
+            self.assertEqual(fa["profile"]["id"], "shop-partial")
+            self.assertEqual(fa["profile_verdict"], "partial")
+            self.assertFalse(fa["summary"]["all_limits_checked"])
+            self.assertEqual(fa["unchecked_limits"], sorted(fa["unchecked_limits"]))
+            self.assertNotIn("min_plated_slot_width", fa["unchecked_limits"])
+            self.assertNotIn("min_plated_slot_length_ratio", fa["unchecked_limits"])
+            for omitted in ("min_track_width", "min_copper_spacing", "min_via_drill",
+                            "min_copper_to_vcut_edge", "via_protection"):
+                self.assertIn(omitted, fa["unchecked_limits"])
+            self.assertEqual(rep["inputs"]["fab_limits_file"], "partial.json")
+
+            # 3. Stricter user limit fails slot width (0.60 mm > 0.50 mm) -> exit 2 and profile_verdict == "fail".
+            strict_path = os.path.join(tmp, "strict.json")
+            with open(strict_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "units": "um",
+                    "limits": {
+                        "min_plated_slot_width": 600,
+                        "min_plated_slot_length_ratio": 2.0,
+                    },
+                }, f)
+            strict_out = os.path.join(tmp, "strict_out.json")
+            rc = foc.main([
+                "--gerber-dir", gdir,
+                "--ipcd356", ipc,
+                "--hyperroute", self.hr,
+                "--second-checker", "none",
+                "--fab-limits-file", strict_path,
+                "--json", strict_out,
+            ])
+            self.assertEqual(rc, 2)
+            with open(strict_out, encoding="utf-8") as f:
+                srep = json.load(f)
+            sfa = srep["fab_profile_audit"]
+            self.assertEqual(sfa["profile"]["source"], "user-supplied")
+            self.assertEqual(sfa["profile_verdict"], "fail")
+            self.assertFalse(srep["geometry_ok"])
+            self.assertEqual([x["code"] for x in sfa["hard_limit_findings"]], ["below_min_plated_slot_width"])
+
+            # 4. Built-in profile carries explicit unchecked_limits and source == "built-in".
+            builtin_rep = foc.check_fabrication_outputs(
+                gerber_dir=gdir,
+                ipcd356_path=ipc,
+                hyperroute_bin=self.hr,
+                second_checker_mode="none",
+                fab_profile="oshpark_2l",
+            )
+            bfa = builtin_rep["fab_profile_audit"]
+            self.assertEqual(bfa["profile"]["source"], "built-in")
+            self.assertIn("min_copper_to_vcut_edge", bfa["unchecked_limits"])
+            self.assertIn("via_protection", bfa["unchecked_limits"])
+            self.assertIn("min_plated_slot_width", bfa["unchecked_limits"])
+
+
 if __name__ == "__main__":
     unittest.main()

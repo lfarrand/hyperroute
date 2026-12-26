@@ -1710,3 +1710,366 @@ TEST_CASE("fab_profile_audit: plated slot width and length-to-width ratio bounda
         CHECK(rep_unconf.plated_slots->confirmed_breach_count == 0);
     }
 }
+
+TEST_CASE("fab_profile_audit: user-supplied fab limits file validation and mm/um parsing", "[fab_profile_audit]") {
+    SECTION("valid mm file with full limits and metadata converts accurately and labels user-supplied") {
+        const std::string json = R"({
+            "schema_version": 1,
+            "name": "internal-shop-4l",
+            "description": "In-house 4-layer fabrication rules",
+            "effective_date": "2026-12-25",
+            "units": "mm",
+            "copper_layers": 4,
+            "outer_copper_oz": 1,
+            "via_protection": ["none", "I", "IV", "VII"],
+            "limits": {
+                "min_track_width": 0.12,
+                "min_copper_spacing": 0.125,
+                "pth_to_copper_outer": 0.30,
+                "pth_to_copper_inner": 0.35,
+                "npth_to_copper": 0.25,
+                "pth_to_hole": 0.50,
+                "via_to_via": 0.22,
+                "via_to_copper": 0.22,
+                "min_via_drill": 0.20,
+                "min_via_pad": 0.40,
+                "min_pth_annular_ring": 0.15,
+                "min_via_annular_ring": 0.08,
+                "min_copper_to_routed_edge": 0.30,
+                "min_copper_to_vcut_edge": 0.50,
+                "min_plated_slot_width": 0.60,
+                "min_plated_slot_length_ratio": 2.25,
+                "small_via_drill_surcharge": 0.20,
+                "small_via_mid_drill_max": 0.25,
+                "small_via_mid_pad_min": 0.45
+            }
+        })";
+        const auto parsed = kr::parse_fab_limits_json(json);
+        REQUIRE(parsed.ok);
+        const auto& p = parsed.profile;
+        CHECK(p.source == "user-supplied");
+        CHECK(p.is_user_supplied());
+        CHECK(p.id == "internal-shop-4l");
+        CHECK(p.version == "user-supplied");
+        CHECK(p.layer_scope == "4");
+        CHECK(p.expected_copper_layers == 4);
+        CHECK(p.outer_copper_oz == 1);
+        CHECK(p.min_track_width_um == Approx(120.0));
+        CHECK(p.min_copper_spacing_um == Approx(125.0));
+        CHECK(p.pth_to_copper_outer_um == Approx(300.0));
+        CHECK(p.pth_to_copper_inner_um == Approx(350.0));
+        CHECK(p.npth_to_copper_um == Approx(250.0));
+        CHECK(p.pth_to_hole_um == Approx(500.0));
+        CHECK(p.via_to_via_um == Approx(220.0));
+        CHECK(p.via_to_copper_um == Approx(220.0));
+        CHECK(p.min_via_drill_um == Approx(200.0));
+        CHECK(p.min_via_pad_um == Approx(400.0));
+        CHECK(p.min_pth_annular_ring_um == Approx(150.0));
+        REQUIRE(p.min_via_annular_ring_um.has_value());
+        CHECK(*p.min_via_annular_ring_um == Approx(80.0));
+        REQUIRE(p.min_copper_to_routed_edge_um.has_value());
+        CHECK(*p.min_copper_to_routed_edge_um == Approx(300.0));
+        REQUIRE(p.min_copper_to_vcut_edge_um.has_value());
+        CHECK(*p.min_copper_to_vcut_edge_um == Approx(500.0));
+        REQUIRE(p.min_plated_slot_width_um.has_value());
+        CHECK(*p.min_plated_slot_width_um == Approx(600.0));
+        REQUIRE(p.min_plated_slot_length_ratio.has_value());
+        CHECK(*p.min_plated_slot_length_ratio == Approx(2.25));
+        CHECK(p.via_protection_confirmed);
+        CHECK(p.via_protection_source == "user-supplied");
+        CHECK(p.offers(kr::ViaProtectionType::VII));
+    }
+
+    SECTION("valid um file leaves omitted fields unset and via protection unconfirmed") {
+        const auto parsed = kr::parse_fab_limits_json(
+            R"({"units": "um", "limits": {"min_track_width": 140, "min_copper_spacing": 150}})",
+            "shop_um");
+        REQUIRE(parsed.ok);
+        CHECK(parsed.profile.source == "user-supplied");
+        CHECK(parsed.profile.id == "shop_um");
+        CHECK(parsed.profile.min_track_width_um == Approx(140.0));
+        CHECK(parsed.profile.min_copper_spacing_um == Approx(150.0));
+        CHECK(parsed.profile.min_via_drill_um == Approx(0.0));
+        CHECK_FALSE(parsed.profile.min_via_annular_ring_um.has_value());
+        CHECK_FALSE(parsed.profile.via_protection_confirmed);
+        CHECK(parsed.profile.via_protection_types.empty());
+    }
+
+    SECTION("malformed inputs are strictly rejected") {
+        const std::vector<std::pair<std::string, std::string>> bad_cases = {
+            {"missing units", R"({"limits": {"min_track_width": 0.15}})"},
+            {"invalid unit mil", R"({"units": "mil", "limits": {"min_track_width": 6}})"},
+            {"non-string unit", R"({"units": 1000, "limits": {"min_track_width": 0.15}})"},
+            {"missing limits", R"({"units": "mm"})"},
+            {"non-object limits", R"({"units": "mm", "limits": []})"},
+            {"unknown top-level key", R"({"units": "mm", "vendor": "acme", "limits": {}})"},
+            {"unknown limit key", R"({"units": "mm", "limits": {"bogus_clearance": 0.2}})"},
+            {"duplicate key", R"({"units": "mm", "units": "um", "limits": {}})"},
+            {"negative limit", R"({"units": "mm", "limits": {"min_track_width": -0.1}})"},
+            {"zero limit", R"({"units": "mm", "limits": {"min_copper_spacing": 0}})"},
+            {"negative ratio", R"({"units": "mm", "limits": {"min_plated_slot_length_ratio": -2.0}})"},
+            {"NaN token", R"({"units": "mm", "limits": {"min_track_width": NaN}})"},
+            {"Inf token", R"({"units": "mm", "limits": {"min_track_width": Infinity}})"},
+            {"string limit", R"({"units": "mm", "limits": {"min_track_width": "0.15"}})"},
+            {"bool limit", R"({"units": "mm", "limits": {"min_track_width": true}})"},
+            {"null limit", R"({"units": "mm", "limits": {"min_track_width": null}})"},
+            {"bad schema_version", R"({"schema_version": 2, "units": "mm", "limits": {}})"},
+            {"empty name", R"({"name": "", "units": "mm", "limits": {}})"},
+            {"non-string description", R"({"description": 5, "units": "mm", "limits": {}})"},
+            {"non-string effective_date", R"({"effective_date": 2026, "units": "mm", "limits": {}})"},
+            {"bad copper_layers", R"({"copper_layers": 0, "units": "mm", "limits": {}})"},
+            {"bad outer_copper_oz", R"({"outer_copper_oz": 0, "units": "mm", "limits": {}})"},
+            {"empty via_protection", R"({"via_protection": [], "units": "mm", "limits": {}})"},
+            {"unknown via_protection", R"({"via_protection": ["IX"], "units": "mm", "limits": {}})"},
+            {"duplicate via_protection", R"({"via_protection": ["I", "I"], "units": "mm", "limits": {}})"},
+            {"non-string via_protection", R"({"via_protection": [1], "units": "mm", "limits": {}})"},
+            {"non-object root", R"([1, 2, 3])"},
+            {"trailing data", R"({"units": "mm", "limits": {}} extra)"},
+        };
+        for (const auto& [label, body] : bad_cases) {
+            INFO("Case: " << label);
+            const auto r = kr::parse_fab_limits_json(body);
+            CHECK_FALSE(r.ok);
+            CHECK_FALSE(r.error.empty());
+        }
+        const auto missing = kr::load_fab_limits_file("/nonexistent_item414_fab_limits_xyz.json");
+        CHECK_FALSE(missing.ok);
+        CHECK_FALSE(missing.error.empty());
+    }
+}
+
+TEST_CASE("fab_profile_audit: CLI --fab-limits-file audits boards and Gerbers and reports unchecked_limits",
+          "[fab_profile_audit]") {
+    namespace fs = std::filesystem;
+    const fs::path tmp = fs::temp_directory_path() / "kr_item414_cli_test";
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    fs::create_directories(tmp);
+
+    const fs::path limits_path = tmp / "shop_partial.json";
+    {
+        std::ofstream f(limits_path, std::ios::binary);
+        f << R"({"schema_version": 1, "name": "shop-partial", "units": "mm", "limits": {"min_track_width": 0.15, "min_copper_spacing": 0.15}})";
+    }
+    const fs::path bad_limits_path = tmp / "shop_bad.json";
+    {
+        std::ofstream f(bad_limits_path, std::ios::binary);
+        f << R"({"units": "mm", "limits": {"unknown_rule": 0.2}})";
+    }
+
+    // 1. Mutual exclusion with --fab-profile in both argument orders + malformed file rejection.
+    {
+        std::ostringstream out, err;
+        CHECK(kr::run_cli({"--fab-profile", "jlcpcb_2l_standard", "--fab-limits-file", limits_path.string()},
+                          out, err) == kr::kExitUsage);
+        CHECK_THAT(err.str(), ContainsSubstring("cannot be combined"));
+    }
+    {
+        std::ostringstream out, err;
+        CHECK(kr::run_cli({"--fab-limits-file", limits_path.string(), "--fab-profile", "jlcpcb_2l_standard"},
+                          out, err) == kr::kExitUsage);
+        CHECK_THAT(err.str(), ContainsSubstring("cannot be combined"));
+    }
+    {
+        std::ostringstream out, err;
+        CHECK(kr::run_cli({"--fab-limits-file"}, out, err) == kr::kExitUsage);
+    }
+    {
+        std::ostringstream out, err;
+        CHECK(kr::run_cli({"--fab-limits-file", bad_limits_path.string()}, out, err) == kr::kExitUsage);
+        CHECK_THAT(err.str(), ContainsSubstring("unknown limit key"));
+    }
+
+    // 2. Partial user limits on clean and failing .kicad_pcb (JSON + HTML).
+    const fs::path clean_pcb = tmp / "clean.kicad_pcb";
+    {
+        std::ofstream f(clean_pcb, std::ios::binary);
+        f << make_4layer_kicad_pcb(
+            "  (segment (start 5 5) (end 15 5) (width 0.20) (layer \"F.Cu\") (net 1))\n"
+            "  (segment (start 5 8) (end 15 8) (width 0.20) (layer \"F.Cu\") (net 2))\n"
+            "  (via (at 10 12) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1))\n");
+    }
+    const fs::path clean_json = tmp / "clean_audit.json";
+    const fs::path clean_html = tmp / "clean_audit.html";
+    {
+        std::ostringstream out, err;
+        const int rc = kr::run_cli({"--pcb-in", clean_pcb.string(), "--audit-board",
+                                    "--fab-limits-file", limits_path.string(),
+                                    "--audit-json", clean_json.string(),
+                                    "--report-html", clean_html.string()},
+                                   out, err);
+        CAPTURE(out.str(), err.str());
+        CHECK(rc == kr::kExitOk);
+        std::ifstream jf(clean_json, std::ios::binary);
+        const std::string jtext((std::istreambuf_iterator<char>(jf)), {});
+        std::ifstream hf(clean_html, std::ios::binary);
+        const std::string htext((std::istreambuf_iterator<char>(hf)), {});
+        CHECK_THAT(jtext, ContainsSubstring("\"source\":\"user-supplied\""));
+        CHECK_THAT(jtext, ContainsSubstring("\"all_limits_checked\":false"));
+        CHECK_THAT(jtext, ContainsSubstring("\"unchecked_limit_count\":15"));
+        CHECK_THAT(jtext, ContainsSubstring("\"unchecked_limits\":[\"min_copper_to_routed_edge\","
+                                            "\"min_copper_to_vcut_edge\",\"min_plated_slot_length_ratio\","
+                                            "\"min_plated_slot_width\",\"min_pth_annular_ring\","
+                                            "\"min_via_annular_ring\",\"min_via_drill\",\"min_via_pad\","
+                                            "\"npth_to_copper\",\"pth_to_copper_inner\",\"pth_to_copper_outer\","
+                                            "\"pth_to_hole\",\"via_protection\",\"via_to_copper\",\"via_to_via\"]"));
+        CHECK_THAT(jtext, ContainsSubstring("\"hard_limit_count\":0"));
+        CHECK_THAT(htext, ContainsSubstring("User-supplied limits:"));
+        CHECK_THAT(htext, ContainsSubstring("Source: <code>user-supplied</code>"));
+        CHECK_THAT(htext, ContainsSubstring("<h3>Unchecked Limits</h3>"));
+        CHECK_THAT(htext, ContainsSubstring("min_via_drill"));
+        CHECK_THAT(htext, ContainsSubstring("via_protection"));
+    }
+
+    const fs::path narrow_pcb = tmp / "narrow.kicad_pcb";
+    {
+        std::ofstream f(narrow_pcb, std::ios::binary);
+        f << make_4layer_kicad_pcb(
+            "  (segment (start 5 5) (end 15 5) (width 0.10) (layer \"F.Cu\") (net 1))\n");
+    }
+    const fs::path narrow_json = tmp / "narrow_audit.json";
+    {
+        std::ostringstream out, err;
+        const int rc = kr::run_cli({"--pcb-in", narrow_pcb.string(), "--audit-board",
+                                    "--fab-limits-file", limits_path.string(),
+                                    "--audit-json", narrow_json.string()},
+                                   out, err);
+        CAPTURE(out.str(), err.str());
+        CHECK(rc == kr::kExitDrcFailed);
+        std::ifstream jf(narrow_json, std::ios::binary);
+        const std::string jtext((std::istreambuf_iterator<char>(jf)), {});
+        CHECK_THAT(jtext, ContainsSubstring("\"source\":\"user-supplied\"") &&
+                              ContainsSubstring("\"code\":\"below_min_track_width\"") &&
+                              ContainsSubstring("\"confirmed\":true"));
+    }
+
+    // 3. Layer mismatch with user-supplied copper_layers=2 on 4-layer board (CLI + direct board/Gerber API).
+    const fs::path two_layer_limits = tmp / "shop_2l.json";
+    {
+        std::ofstream f(two_layer_limits, std::ios::binary);
+        f << R"({"units": "mm", "copper_layers": 2, "limits": {"min_track_width": 0.15}})";
+    }
+    {
+        std::ostringstream out, err;
+        const int rc = kr::run_cli({"--pcb-in", clean_pcb.string(), "--audit-board",
+                                    "--fab-limits-file", two_layer_limits.string()},
+                                   out, err);
+        CHECK(rc == kr::kExitError);
+        CHECK_THAT(err.str(), ContainsSubstring("requires 2 copper layers"));
+
+        const auto loaded_2l = kr::load_fab_limits_file(two_layer_limits.string());
+        REQUIRE(loaded_2l.ok);
+        const auto direct_board = kr::audit_board_fab_profile(
+            kr::read_kicad_pcb(make_4layer_kicad_pcb("")), loaded_2l.profile);
+        CHECK(direct_board.layer_mismatch);
+        CHECK(direct_board.unchecked_limit_names().size() == 17);
+
+        const auto loaded_4l = kr::parse_fab_limits_json(
+            R"({"units": "mm", "copper_layers": 4, "limits": {"min_track_width": 0.15}})");
+        REQUIRE(loaded_4l.ok);
+        const auto direct_gerber = kr::audit_gerber_fab_profile(build_sliver_gerber(0.200), loaded_4l.profile);
+        CHECK(direct_gerber.layer_mismatch);
+        CHECK(direct_gerber.unchecked_limit_names().size() == 17);
+    }
+
+    // 4. Gerber package audit with user-supplied limits (deterministic JSON).
+    const fs::path gdir = tmp / "gerber_pkg";
+    fs::create_directories(gdir);
+    {
+        const auto pkg_res = build_sliver_gerber(0.080);
+        (void)pkg_res;
+        std::ofstream(gdir / "manifest.json", std::ios::binary) << R"({
+          "manifest_version": 1, "unit": "mm", "copper_layers": ["F.Cu", "B.Cu"],
+          "files": [
+            {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+            {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 1},
+            {"path": "prof.gm1", "role": "profile"},
+            {"path": "board-PTH.drl", "role": "drill", "plating": "plated", "span": [0, 1]}
+          ]
+        })";
+        std::ofstream(gdir / "prof.gm1", std::ios::binary)
+            << "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,U414*%\n%TF.FileFunction,Profile,NP*%\n"
+               "%ADD10C,0.100000*%\nD10*\nG01*\nX0Y0D02*\nX20000000Y0D01*\nX20000000Y20000000D01*\n"
+               "X0Y20000000D01*\nX0Y0D01*\nM02*\n";
+        std::ofstream(gdir / "f.gtl", std::ios::binary)
+            << "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,U414*%\n%TF.FileFunction,Copper,L1,Top*%\n"
+               "%TA.AperFunction,ComponentPad*%\n%ADD10C,1.600000*%\n%TA.AperFunction,Conductor*%\n"
+               "%ADD11C,0.120000*%\n%LPD*%\n%TO.N,SIG_A*%\nD10*\nX5000000Y5000000D03*\nX15000000Y5000000D03*\n"
+               "D11*\nG01*\nX5000000Y5000000D02*\nX15000000Y5000000D01*\nM02*\n";
+        std::ofstream(gdir / "b.gbl", std::ios::binary)
+            << "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,U414*%\n%TF.FileFunction,Copper,L2,Bot*%\n"
+               "%ADD10C,1.600000*%\n%LPD*%\n%TO.N,SIG_A*%\nD10*\nX5000000Y5000000D03*\nX15000000Y5000000D03*\nM02*\n";
+        std::ofstream(gdir / "board-PTH.drl", std::ios::binary)
+            << "M48\n;#@! TF.SameCoordinates,U414\n;#@! TF.FileFunction,Plated,1,2,PTH\n"
+               "FMAT,2\nMETRIC\nT1C0.800\n%\nG90\nG05\nT1\nX5.000Y5.000\nX15.000Y5.000\nM30\n";
+    }
+    const fs::path gerb_rep1 = tmp / "gerb1.json";
+    const fs::path gerb_rep2 = tmp / "gerb2.json";
+    for (const fs::path& outp : {gerb_rep1, gerb_rep2}) {
+        std::ostringstream out, err;
+        const int rc = kr::run_cli({"--inspect-gerber", (gdir / "manifest.json").string(),
+                                    "--fab-limits-file", limits_path.string(),
+                                    "--report", outp.string()},
+                                   out, err);
+        CAPTURE(out.str(), err.str());
+        CHECK(rc == kr::kExitOk);
+    }
+    std::ifstream g1(gerb_rep1, std::ios::binary), g2(gerb_rep2, std::ios::binary);
+    const std::string gt1((std::istreambuf_iterator<char>(g1)), {});
+    const std::string gt2((std::istreambuf_iterator<char>(g2)), {});
+    CHECK(gt1 == gt2);
+    CHECK_THAT(gt1, ContainsSubstring("\"source\":\"user-supplied\"") &&
+                        ContainsSubstring("\"code\":\"fragile_sliver_connection\"") &&
+                        ContainsSubstring("\"unchecked_limits\":[") &&
+                        ContainsSubstring("\"via_protection\"") &&
+                        ContainsSubstring("\"min_plated_slot_width\""));
+
+    fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("fab_profile_audit: unchecked_limits is explicit and sorted across all built-in profiles",
+          "[fab_profile_audit]") {
+    const auto pcb = kr::read_kicad_pcb(make_4layer_kicad_pcb(
+        "  (segment (start 5 5) (end 15 5) (width 0.25) (layer \"F.Cu\") (net 1))\n"));
+    const std::vector<std::string> all_profiles = {
+        "2026-standard-multilayer", "2026-standard-2layer",
+        "jlcpcb_2l_standard", "jlcpcb_2l_2oz", "jlcpcb_4l_standard",
+        "jlcpcb_6l_standard", "jlcpcb_8l_hdi", "oshpark_2l", "oshpark_4l",
+    };
+    for (const auto& name : all_profiles) {
+        INFO("Profile: " << name);
+        const auto prof = kr::lookup_fab_capability_profile(name);
+        REQUIRE(prof.has_value());
+        CHECK(prof->source == "built-in");
+        const auto rep = kr::audit_board_fab_profile(pcb, *prof);
+        const auto unchecked = rep.unchecked_limit_names();
+        CHECK(std::is_sorted(unchecked.begin(), unchecked.end()));
+        CHECK(std::adjacent_find(unchecked.begin(), unchecked.end()) == unchecked.end());
+        // V-cut edge clearance and plated drill slots are always unchecked on a board file.
+        CHECK(std::find(unchecked.begin(), unchecked.end(), "min_copper_to_vcut_edge") != unchecked.end());
+        CHECK(std::find(unchecked.begin(), unchecked.end(), "min_plated_slot_width") != unchecked.end());
+        CHECK(std::find(unchecked.begin(), unchecked.end(), "min_plated_slot_length_ratio") != unchecked.end());
+        if (name.rfind("oshpark_", 0) == 0) {
+            CHECK(std::find(unchecked.begin(), unchecked.end(), "via_protection") != unchecked.end());
+            CHECK(std::find(unchecked.begin(), unchecked.end(), "min_pth_annular_ring") != unchecked.end());
+            CHECK(std::find(unchecked.begin(), unchecked.end(), "pth_to_hole") != unchecked.end());
+        }
+        if (name == "jlcpcb_8l_hdi") {
+            CHECK(std::find(unchecked.begin(), unchecked.end(), "min_track_width") != unchecked.end());
+            CHECK(std::find(unchecked.begin(), unchecked.end(), "min_copper_spacing") != unchecked.end());
+        }
+        const std::string json = kr::format_fab_profile_audit_json(rep);
+        CHECK_THAT(json, ContainsSubstring("\"source\":\"built-in\"") &&
+                             ContainsSubstring("\"unchecked_limits\":[") &&
+                             ContainsSubstring("\"all_limits_checked\":false"));
+    }
+
+    // Gerber audit with jlcpcb_2l_standard checks both plated slot limits, so they are NOT in unchecked_limits.
+    const auto gres = build_sliver_gerber(0.200);
+    const auto grep_2l = kr::audit_gerber_fab_profile(gres, *kr::lookup_fab_capability_profile("jlcpcb_2l_standard"));
+    const auto gunchecked = grep_2l.unchecked_limit_names();
+    CHECK(std::find(gunchecked.begin(), gunchecked.end(), "min_plated_slot_width") == gunchecked.end());
+    CHECK(std::find(gunchecked.begin(), gunchecked.end(), "min_plated_slot_length_ratio") == gunchecked.end());
+    CHECK(std::find(gunchecked.begin(), gunchecked.end(), "min_copper_to_vcut_edge") != gunchecked.end());
+    CHECK(std::find(gunchecked.begin(), gunchecked.end(), "via_protection") != gunchecked.end());
+}

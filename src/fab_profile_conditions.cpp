@@ -88,6 +88,17 @@ std::string gerber_profile_layer_mismatch(const GerberReadResult& res, const Fab
     // a known job count nor the reconstructed stack may contradict the selection.
     const int declared = res.job.copper_layer_count;
     const int reconstructed = static_cast<int>(res.board.layers.size());
+    if (profile.is_user_supplied()) {
+        if (profile.expected_copper_layers <= 0) return {};
+        const auto check_count = [&](int count) -> std::string {
+            if (count <= 0 || count == profile.expected_copper_layers) return {};
+            return "user-supplied limits file requires " + std::to_string(profile.expected_copper_layers) +
+                   " copper layers, but the Gerber package has " + std::to_string(count);
+        };
+        auto reason = check_count(declared);
+        if (reason.empty() && reconstructed != declared) reason = check_count(reconstructed);
+        return reason;
+    }
     const auto mismatch = [&](int count) -> std::string {
         if (count <= 0) return {};
         const auto selected = select_fab_profile_for_layers(count, profile.id);
@@ -100,13 +111,26 @@ std::string gerber_profile_layer_mismatch(const GerberReadResult& res, const Fab
 
 void check_fab_conditions(const KiCadPcb& pcb, FabProfileAuditReport& report) {
     const auto& p = report.profile;
-    if (p.outer_copper_oz == 0) return;
     const auto layers = pcb.copper_layer_names();
-    const auto selected = select_fab_profile_for_layers(static_cast<int>(layers.size()), p.id);
-    if (selected.code == "dru.fab_profile_layer_mismatch") {
-        report.layer_mismatch = true;
-        report.limits_not_checked.push_back({"profile", false, 0, selected.reason});
-        return;
+    if (p.is_user_supplied()) {
+        if (p.expected_copper_layers > 0 && !layers.empty() &&
+            static_cast<int>(layers.size()) != p.expected_copper_layers) {
+            report.layer_mismatch = true;
+            report.limits_not_checked.push_back(
+                {"profile", false, 0,
+                 "user-supplied limits file requires " + std::to_string(p.expected_copper_layers) +
+                     " copper layers, but the board has " + std::to_string(layers.size())});
+            return;
+        }
+        if (p.outer_copper_oz == 0) return;
+    } else {
+        if (p.outer_copper_oz == 0) return;
+        const auto selected = select_fab_profile_for_layers(static_cast<int>(layers.size()), p.id);
+        if (selected.code == "dru.fab_profile_layer_mismatch") {
+            report.layer_mismatch = true;
+            report.limits_not_checked.push_back({"profile", false, 0, selected.reason});
+            return;
+        }
     }
     // Compare stated nominal thicknesses, never choose a different profile. A missing
     // thickness leaves the profile's stated assumption in force. Do not round to a

@@ -3152,7 +3152,7 @@ item's work can be done on a cloud machine.
 | 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | open |
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | open |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
-| 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | open |
+| 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | done 2026-12-25 |
 
 
 ### Order of work
@@ -3656,7 +3656,6 @@ than a wave has items, take them in the order the wave lists them.
     - **412** Stable semantic review anchors and stale-decision detection across revisions (follows 277, 398).
     <!-- 413 -->
     <!-- 414 -->
-    - **414** User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC (follows 263, 277, 329, 373).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -4056,7 +4055,6 @@ flowchart LR
     i412["412 Stable semantic review anchors and stale-decision detection across revisions"]
     %% 413
     %% 414
-    i414["414 User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -4363,7 +4361,6 @@ flowchart LR
   %% 413 follows 321
   %% 413 follows 378
   %% 414 follows 263
-  i263 --> i414
   %% 414 follows 277
   %% 414 follows 329
   %% 414 follows 373
@@ -20311,7 +20308,7 @@ BoardRepo's visual comparison view and product walkthrough demonstrate two high-
 
 ### 414. User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** Built-in fabrication profiles (`src/fab_profile_audit.cpp`, items 263, 329, 330, 331, 373) encode fixed vendor tables, so an engineer using an in-house shop, an NDA fab capability sheet, or stricter internal margins cannot pass their own limit file without editing source code.
 In addition, BoardRepo's `get_checks` schema and pre-order guide highlight two failure modes that still confuse reviews: (1) a passing vendor check can hide limits that the vendor does not publish unless `unchecked_limits` lists every omitted check explicitly, and (2) many saved boards contain stale zone fills, so running DRC on the saved fill versus on refilled zones can produce different verdicts.

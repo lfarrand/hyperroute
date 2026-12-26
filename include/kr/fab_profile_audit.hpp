@@ -74,14 +74,17 @@ struct FabLimitSource {
 // Get a profile from lookup_fab_capability_profile(): a new object has no limit.
 struct FabCapabilityProfile {
     std::string id;
+    std::string source = "built-in";  // "built-in" or "user-supplied"
     std::string version;
-    int outer_copper_oz = 0;  // nominal, zero for an unrestricted caller profile
+    int outer_copper_oz = 0;          // nominal, zero for an unrestricted caller profile
+    int expected_copper_layers = 0;   // >0 when user-supplied file restricts layer count
     std::string layer_scope;
     std::vector<FabLimitSource> sources;
     std::string effective_date;  // the date of the values
     std::string description;
     std::string price_disclaimer =
         "Dated reference capability profile only; not a live vendor price quote.";
+    bool is_user_supplied() const { return source == "user-supplied"; }
 
     // Track width and copper spacing limits (um). The erosion radius is half the track width.
     double min_track_width_um = 0.0;
@@ -150,6 +153,18 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
 // Set the via protection list of a supplier profile, and the evidence for it, from profile.id.
 // A supplier without a known source is not confirmed.
 void set_supplier_via_protection(FabCapabilityProfile& profile);
+
+// Result of parsing or loading a user-supplied fabrication limits JSON file (plan item 414).
+struct FabLimitsFileResult {
+    bool ok = false;
+    FabCapabilityProfile profile;
+    std::string error;
+};
+
+// Parse strict JSON with explicit units ("mm" or "um"). Reject unknown keys, duplicate keys,
+// missing units, and non-finite or non-positive limits. Label the profile source = "user-supplied".
+FabLimitsFileResult parse_fab_limits_json(std::string_view json_text, std::string_view display_name = {});
+FabLimitsFileResult load_fab_limits_file(const std::string& path);
 
 struct FabSliverFinding {
     std::string code = fab_finding_code_name(FabFindingCode::FragileSliverConnection);
@@ -334,6 +349,8 @@ struct FabProfileAuditReport {
     int board_limit_failures() const;
     // Limits that the audit did not compare with any object.
     int unchecked_limits() const;
+    // Sorted list of standard geometric limits omitted, unconfirmed, or unchecked (plan item 414).
+    std::vector<std::string> unchecked_limit_names() const;
     bool has_surcharges() const { return !surcharge_findings.empty(); }
 };
 

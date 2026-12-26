@@ -3597,26 +3597,39 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     // 6b. Fabrication Profile Audit (Hole-Class Rules and Process Surcharges)
     const auto& fp_aud = res.board_audit.fab_profile;
+    const auto fp_unchecked = fp_aud.unchecked_limit_names();
+    const std::string fp_source = fp_aud.profile.source.empty() ? "built-in" : fp_aud.profile.source;
     o << "<h2>Fabrication Profile Audit</h2>\n<div class=\"panel\">\n"
-      << "<p class=\"meta\">Profile: <code>" << html_escape(fp_aud.profile.id)
-      << "</code> version " << html_escape(fp_aud.profile.version)
-      << " (dated " << html_escape(fp_aud.profile.effective_date)
-      << ") &middot; Holes checked: " << fp_aud.pth_holes_checked << " PTH, "
+      << "<p class=\"meta\">"
+      << (fp_aud.profile.is_user_supplied() ? "User-supplied limits: " : "Profile: ")
+      << "<code>" << html_escape(fp_aud.profile.id)
+      << "</code> &middot; Source: <code>" << html_escape(fp_source)
+      << "</code> &middot; Version " << html_escape(fp_aud.profile.version);
+    if (!fp_aud.profile.effective_date.empty()) {
+        o << " (dated " << html_escape(fp_aud.profile.effective_date) << ")";
+    }
+    o << " &middot; Holes checked: " << fp_aud.pth_holes_checked << " PTH, "
       << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
       << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
+      << " &middot; Unchecked limits: " << fp_unchecked.size()
       << " &middot; Process surcharges: " << fp_aud.surcharge_findings.size()
       << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n"
       << "<p class=\"meta\">Via protection types that the profile lists: ";
-    for (std::size_t i = 0; i < fp_aud.profile.via_protection_types.size(); ++i)
-        o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
+    if (fp_aud.profile.via_protection_types.empty()) {
+        o << "none specified";
+    } else {
+        for (std::size_t i = 0; i < fp_aud.profile.via_protection_types.size(); ++i)
+            o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
+    }
     o << " &middot; " << (fp_aud.profile.via_protection_confirmed ? "Source: " : "<strong>Not confirmed</strong>: ")
       << html_escape(fp_aud.profile.via_protection_source) << "</p>\n";
     if (!fp_aud.profile.sources.empty()) {
-        if (fp_aud.copper_assumed)
+        if (fp_aud.copper_assumed && !fp_aud.profile.is_user_supplied())
             o << "<p>Missing copper thicknesses use the profile assumption.</p>\n";
         o << "<details><summary>Sources and conditions for " << html_escape(fp_aud.profile.layer_scope)
           << " copper layers</summary><table><thead><tr><th>Limit</th><th>Conditions</th>"
-             "<th>Supplier page</th><th>Read on</th></tr></thead><tbody>\n";
+             "<th>" << (fp_aud.profile.is_user_supplied() ? "Origin" : "Supplier page")
+          << "</th><th>Read on</th></tr></thead><tbody>\n";
         const auto strip_url_schemes = [](std::string_view text) {
             std::string out;
             out.reserve(text.size());
@@ -3639,6 +3652,17 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "</td><td>" << html_escape(source.read_on) << "</td></tr>\n";
         }
         o << "</tbody></table></details>\n";
+    }
+    o << "<h3>Unchecked Limits</h3>\n";
+    if (fp_unchecked.empty()) {
+        o << "<p class=\"meta\">None.</p>\n";
+    } else {
+        o << "<p class=\"meta\">Omitted or unconfirmed limits are not passes: ";
+        for (std::size_t i = 0; i < fp_unchecked.size(); ++i) {
+            if (i) o << ", ";
+            o << "<code>" << html_escape(fp_unchecked[i]) << "</code>";
+        }
+        o << "</p>\n";
     }
     if (!fp_aud.limits_not_checked.empty()) {
         o << "<h3>Limits Not Checked</h3>\n"

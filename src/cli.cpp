@@ -314,7 +314,12 @@ Options:
                          2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_2l_2oz, etc.).
                          Default for a board: the standard profile for its copper layer count.
                          A routing run then puts no via in a pad unless the profile offers filled
-                         and capped vias (IPC-4761 type VII) and new vias of the board have that type
+                         and capped vias (IPC-4761 type VII) and new vias of the board have that type.
+                         Conflicts with --fab-limits-file
+  --fab-limits-file FILE user-supplied fabrication limits JSON file with explicit units ("mm" or
+                         "um") and strict validation; reports label source as "user-supplied" and
+                         list every omitted or unconfirmed limit in unchecked_limits.
+                         Conflicts with --fab-profile
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
   --pour-layer-cost      set the track cost to 3 on inner layers with at least 80% pour cover
@@ -3363,6 +3368,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
+    bool fab_profile_set = false;
+    std::string fab_limits_file;
     std::optional<double> transition_limit_um;
     std::optional<double> return_cap_frequency_hz;
     std::optional<double> return_cap_max_impedance_ohm;
@@ -4359,6 +4366,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "error: --fab-profile needs a profile name\n";
                 return kExitUsage;
             }
+            if (!fab_limits_file.empty()) {
+                err << "error: --fab-profile cannot be combined with --fab-limits-file\n";
+                return kExitUsage;
+            }
             const std::string pname = args[++i];
             fab_profile = lookup_fab_capability_profile(pname);
             if (!fab_profile) {
@@ -4366,6 +4377,25 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     << "' (expected 2026-standard-multilayer, 2026-standard-2layer, or a built-in layer profile such as jlcpcb_2l_standard)\n";
                 return kExitUsage;
             }
+            fab_profile_set = true;
+            continue;
+        }
+        if (a == "--fab-limits-file") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --fab-limits-file needs a JSON file path\n";
+                return kExitUsage;
+            }
+            if (fab_profile_set) {
+                err << "error: --fab-limits-file cannot be combined with --fab-profile\n";
+                return kExitUsage;
+            }
+            fab_limits_file = args[++i];
+            const FabLimitsFileResult loaded = load_fab_limits_file(fab_limits_file);
+            if (!loaded.ok) {
+                err << "error: --fab-limits-file '" << fab_limits_file << "': " << loaded.error << "\n";
+                return kExitUsage;
+            }
+            fab_profile = loaded.profile;
             continue;
         }
         if (a == "--layer-direction-cost") {
@@ -7553,8 +7583,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
     if (audit_or_mutate) {
-        if (!plan_file.empty()) {
-            const std::vector<fs::path> inputs = {plan_file};
+        if (!plan_file.empty() || !fab_limits_file.empty()) {
+            std::vector<fs::path> inputs;
+            if (!plan_file.empty()) inputs.push_back(plan_file);
+            if (!fab_limits_file.empty()) inputs.push_back(fab_limits_file);
             if (!check_no_path_alias(pcb_out, "--pcb-out", inputs, err) ||
                 !check_no_path_alias(audit_json_path, "--audit-json", inputs, err) ||
                 !check_no_path_alias(report_html_path, "--report-html", inputs, err)) return kExitUsage;
@@ -7648,11 +7680,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             for (const auto& ly : pcb_doc.layers) {
                 if (ly.is_copper) ++copper_layers;
             }
-            const FabProfileSelectionResult fpsel =
-                select_fab_profile_for_layers(copper_layers, fab_profile->id);
-            if (!fpsel.ok) {
-                err << "error: " << fpsel.reason << "\n";
-                return fail(fpsel.code, pcb_in, fpsel.reason);
+            if (fab_profile->is_user_supplied()) {
+                if (fab_profile->expected_copper_layers > 0 && copper_layers > 0 &&
+                    copper_layers != fab_profile->expected_copper_layers) {
+                    const std::string reason =
+                        "user-supplied limits file requires " + std::to_string(fab_profile->expected_copper_layers) +
+                        " copper layers, but the board has " + std::to_string(copper_layers);
+                    err << "error: " << reason << "\n";
+                    return fail("dru.fab_profile_layer_mismatch", pcb_in, reason);
+                }
+            } else {
+                const FabProfileSelectionResult fpsel =
+                    select_fab_profile_for_layers(copper_layers, fab_profile->id);
+                if (!fpsel.ok) {
+                    err << "error: " << fpsel.reason << "\n";
+                    return fail(fpsel.code, pcb_in, fpsel.reason);
+                }
             }
         }
 
@@ -8397,7 +8440,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     std::string via_in_pad_note;
-    if (fab_profile) {
+    if (fab_profile && (!fab_profile->is_user_supplied() || !fab_profile->via_protection_types.empty())) {
         // A new via states nothing, so it takes the type of the board.
         const ViaProtection new_via = pcb_in_doc ? pcb_in_doc->via_defaults : KiCadPcb{}.via_defaults;
         if (!fab_profile->permits_via_in_pad(new_via)) {
@@ -8540,6 +8583,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 }
                 if (!opt.initial_session.empty()) {
                     ckpt_inputs.companion_files["initial_session"] = input_sha256(read_file(opt.initial_session));
+                }
+                if (!fab_limits_file.empty()) {
+                    ckpt_inputs.companion_files["fab_limits_file"] = input_sha256(read_file(fab_limits_file));
                 }
 
                 NativeCheckpointOptionContext opt_ctx;
