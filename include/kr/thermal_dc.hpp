@@ -217,6 +217,7 @@ struct PackageThermalData {
 struct PartHeatSource {
     std::string ref;
     int layer = 0;
+    // For a direct heat load, use the overlap area on each active cell.
     Box footprint_um;
     double power_w = 0.0;
     PackageThermalData package{};
@@ -378,6 +379,8 @@ struct ThermalDcOptions {
     std::optional<NaturalSurfaceLoss> surface_loss;
     // Leave this empty to omit heatsink and chassis contacts (Plan Item 169).
     std::optional<ThermalContactsConfig> thermal_contacts;
+    // Group rows by conductance. Select only one multigrid method.
+    bool aggregation_multigrid = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -728,6 +731,7 @@ struct ThermalDcReport {
     std::optional<ThermalGridRefinementReport> grid_refinement;
     std::optional<ThermalContactsReport> contacts_report;
     std::optional<ThermalAnalysis> analysis;
+    bool aggregation_multigrid = false;
 
     // Locale-independent deterministic JSON report (std::locale::classic()).
     std::string to_json() const;
