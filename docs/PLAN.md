@@ -5072,7 +5072,6 @@ flowchart LR
   %% 471 follows 276
   i276 --> i471
   %% 471 follows 415
-  i415 --> i471
   %% 471 follows 425
   i425 --> i471
   %% 472 follows 286
@@ -5094,7 +5093,6 @@ flowchart LR
   %% 473 follows 470
   i470 --> i473
   %% 474 follows 415
-  i415 --> i474
   %% 474 follows 436
   i436 --> i474
   %% 474 follows 467
@@ -5116,7 +5114,6 @@ flowchart LR
   %% 477 follows 306
   %% 477 follows 325
   %% 477 follows 415
-  i415 --> i477
   %% 477 follows 417
   i417 --> i477
   %% 477 follows 429
@@ -5143,7 +5140,6 @@ flowchart LR
   i437 --> i481
   %% 482 follows 400
   %% 482 follows 415
-  i415 --> i482
   %% 482 follows 422
   i422 --> i482
   %% 483 follows 321
@@ -5151,7 +5147,6 @@ flowchart LR
   %% 483 follows 400
   %% 483 follows 413
   %% 483 follows 415
-  i415 --> i483
   %% 483 follows 438
   i438 --> i483
   %% 483 follows 449
@@ -17771,7 +17766,23 @@ An estimate that is too low lets a run fail after an hour. An estimate that is t
 
 ### 293. Set the lane-order expansion limit from large-board data
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result (2026-12-26).** The [sweep](../bench/sweeps/2026-12-26_item293-lane-order/README.md) measured five orders on 344 buses on six large boards.
+The probe routed only the bus nets. The previous limit and the new limit kept six extra connections over the default order.
+The lower trial lost all six. The stop condition for this item did not apply.
+
+The controller uses one limit per order across all active buses.
+With at least 162 active bus nets and eight copper layers, allow 100,000 expansions per active bus net per layer.
+Use at least the fine negotiation count of the default route. Keep the previous limit as the upper bound.
+Smaller boards keep the previous limit.
+
+PolarFire gave the same session with one thread and 16 threads.
+
+Only one of the 29 benchmark boards met both thresholds.
+With `--bus-lane-orders`, the full `haasoscope_pro_max_test` board gained six connections over the previous limit (345 to 351).
+All 29 boards kept their default connection and expansion counts. KiCad 10.0.9 found no new DRC violations.
+The PC was in use. These results give no measure of speed.
 
 **Why.** Item 131 tries other lane orders for a bus inside a fixed expansion limit. The limit comes from the two-layer `fb_t2q` boards.
 A wide bus on a large board can need more work, or can use the whole budget for no gain.
@@ -20522,23 +20533,7 @@ Keep the arc and rectangular pad from item 389 as a separate test. Leave a gap, 
 
 ### 396. Distinguish estimated pour connections from verified connections
 
-**Status:** done 2026-12-26
-
-**Result (2026-12-26).** The [sweep](../bench/sweeps/2026-12-26_item293-lane-order/README.md) measured five orders on 344 buses on six large boards.
-The probe routed only the bus nets. The previous limit and the new limit kept six extra connections over the default order.
-The lower trial lost all six. The stop condition for this item did not apply.
-
-The controller uses one limit per order across all active buses.
-With at least 162 active bus nets and eight copper layers, allow 100,000 expansions per active bus net per layer.
-Use at least the fine negotiation count of the default route. Keep the previous limit as the upper bound.
-Smaller boards keep the previous limit.
-
-PolarFire gave the same session with one thread and 16 threads.
-
-Only one of the 29 benchmark boards met both thresholds.
-With `--bus-lane-orders`, the full `haasoscope_pro_max_test` board gained six connections over the previous limit (345 to 351).
-All 29 boards kept their default connection and expansion counts. KiCad 10.0.9 found no new DRC violations.
-The PC was in use. These results give no measure of speed.
+**Status:** open
 
 **Why.** A skipped net can appear complete when its estimated pour reaches every pad. On `pic_programmer` the job reported completion while KiCad found two open connections.
 

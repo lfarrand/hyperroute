@@ -3546,6 +3546,7 @@ More states can exist beyond these successors.
 
 Without `--report`, the command writes JSON to stdout. The command writes warnings to stderr.
 Exit code 0 means that the command produced a report. Check `passed` for the result. Invalid model data gives exit code 4.
+
 ## Check a cable between assemblies
 
 Save the boards and their projects with KiCad 10.0.9. Give each board instance and module a different name.
