@@ -18,6 +18,10 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**26 December 2026.** Item 171 stays in progress. The [preview tests](tests/python/test_route_preview.py) check the board and the undo history after each action.
+KiCad 10.0.9 under Xvfb accepted one Apply. One Undo removed that change and the next Undo restored the previous edit.
+The [visible editor check](docs/PLAN.md#171-replay-preview-cancellation-and-undo-sequences) still needs the native zone commit from item 92.
+
 **26 December 2026.** Item 218 includes the Phase 2 prototype from [PR #388](https://github.com/lfarrand/hyperroute/pull/388).
 Item 83 stays `in progress`. Both `--gpu-mis` and `KR_ENABLE_GPU_MIS_HIP` are off by default.
 The CPU checks the GPU proposals. The speed comparison needs exclusive use of the PC.

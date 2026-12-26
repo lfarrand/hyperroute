@@ -1943,6 +1943,7 @@ def build_preview_request(
     copy_path=None,
     threads_override=None,
     allow_unsupported=False,
+    current_settings=None,
 ):
     """Build a copy-based Preview/Apply/Discard request compatible with `route_preview.py`.
 
@@ -1954,8 +1955,8 @@ def build_preview_request(
       rule files by canonical `realpath` or existing-file identity (`os.path.samefile`).
     - Populates `only_nets` / `only_parts` from `live.selection()` for selected scopes (or
       rejects unconstrained selected-scope previews).
-    - When `live` is provided, saves the staging board copy + editor `.kicad_pro` and brings
-      project rules before capturing `initial_state` so unsaved Board Setup edits are tracked.
+    - Read the editor rules before the copy of the saved project rules.
+      This sequence keeps unsaved Board Setup changes separate from the project file.
     - Always requires `refill_zones=True` on comparison copies regardless of `verify_refill`.
     """
     if not isinstance(settings, PluginTabSettings):
@@ -2087,6 +2088,7 @@ def build_preview_request(
     if live is not None:
         import hr_core
         import route_preview as rp
+        generation = rp.edit_generation(live)
         before_fp = live.fingerprint()
         os.makedirs(os.path.dirname(staging_copy), exist_ok=True)
         # Always refresh the staging copy and rule sidecars when `live` is provided so
@@ -2095,13 +2097,22 @@ def build_preview_request(
             if os.path.lexists(sidecar):
                 os.remove(sidecar)
         live.save_copy(staging_copy)
-        hr_core.bring_rules(abs_board, staging_copy)
-        initial_state = rp.capture_board_state(
-            live,
+
+        def inputs():
+            current = settings if current_settings is None else current_settings()
+            # Check the selected plan and the copy that the router reads.
+            args = base_cli_args
+            if current.log_plan.plan_path:
+                args = args + ["--plan", current.log_plan.plan_path]
+            return rp.routing_inputs(args, current.to_dict(), project_settings_path(abs_board))
+
+        initial_state = rp.begin_preview(
+            live, inputs=inputs,
             original_path=abs_board,
             copy_path=staging_copy,
-            board_fingerprint=before_fp,
+            board_fingerprint=before_fp, initial_generation=generation,
         )
+        hr_core.bring_rules(abs_board, staging_copy)
         project_rule_args = rt.project_rules(staging_copy, rule_notes)
     else:
         project_rule_args = rt.project_rules(abs_board, rule_notes)
@@ -2310,7 +2321,7 @@ class PluginTabsController:
 
     def build_preview_request(self, board_path=None, **kwargs):
         target = board_path if board_path is not None else self.board_path
-        return build_preview_request(self.settings, target, **kwargs)
+        return build_preview_request(self.settings, target, current_settings=lambda: self.settings, **kwargs)
 
     def format_summary(self):
         plan = self.to_routing_plan()

@@ -1566,6 +1566,13 @@ class Adapter(unittest.TestCase):
         self.live.apply(create, [], "x")
         self.assertEqual([e[0] for e in self.log], ["begin", "create", "push"])
 
+    def test_short_create_reply_drops_the_whole_commit(self):
+        create, remove, _ = self.live.plan(self.changes())
+        with mock.patch.object(self.live.board, "create_items", return_value=create[:1]):
+            with self.assertRaisesRegex(RuntimeError, "Partial write.*1 of 2"):
+                self.live.apply(create, remove, "x")
+        self.assertEqual([e[0] for e in self.log], ["begin", "remove", "drop"])
+
     def test_a_failed_commit_is_dropped_and_raised(self):
         create, remove, _ = self.live.plan(self.changes())
         self.fail_on = "create"

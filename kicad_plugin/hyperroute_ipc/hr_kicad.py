@@ -436,6 +436,10 @@ class LiveBoard:
                 self.board.remove_items(remove)
             if create:
                 created_raw = self.board.create_items(create)
+                # Some hosts return no list. If KiCad supplies a count, check it before the commit.
+                if created_raw is not None and len(created_raw) != len(create):
+                    raise RuntimeError("Partial write. KiCad returned %d of %d items." %
+                                       (len(created_raw), len(create)))
             self.board.push_commit(commit, message)
         except Exception as e:
             try:
