@@ -3036,6 +3036,9 @@ private:
     void route_batch_net(Ctx& cx, const std::vector<int>& batch, std::size_t k);
 
     void route_pass(const std::vector<int>& todo, bool partial = false);
+    // Item 83. Compare the new routes with the previous routes in a wide batch.
+    void apply_wide_batch_gpu_mis(const std::vector<int>& wave, std::vector<NetState>& new_states);
+    GpuMisNegotiateStats gpu_mis_stats_;
 
     // One batch of a pass: its nets, their windows, and each one's place in the pass's order.
     struct PassBatch {

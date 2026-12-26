@@ -18,6 +18,10 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**26 December 2026.** Item 218 includes the Phase 2 prototype from [PR #388](https://github.com/lfarrand/hyperroute/pull/388).
+Item 83 stays `in progress`. Both `--gpu-mis` and `KR_ENABLE_GPU_MIS_HIP` are off by default.
+The CPU checks the GPU proposals. The speed comparison needs exclusive use of the PC.
+
 **26 December 2026.** Item 135 stays in progress. The new `--variant-portfolio` option is off by default.
 It compares five variants with the normal route and reports each rejection.
 The 29-board comparison, the time measurements on the PC and the final evaluation on 17 held-out boards remain open.

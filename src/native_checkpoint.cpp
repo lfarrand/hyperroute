@@ -1254,6 +1254,9 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"fab_profile\": " << json_escape(ctx.fab_profile);
     os << ", \"first_pass_at_once\": " << (opt.first_pass_at_once ? "true" : "false");
     os << ", \"global_route\": " << (opt.global_route ? "true" : "false");
+    if (opt.gpu_mis_advisory) {
+        os << ", \"gpu_mis_advisory\": true, \"gpu_mis_min_candidates\": " << opt.gpu_mis_min_candidates;
+    }
     os << ", \"grid_um\": " << json_double(opt.grid_um);
     os << ", \"guide_layers\": ";
     write_string_array(os, sorted_copy(ctx.guide_layers));

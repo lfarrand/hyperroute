@@ -11272,6 +11272,19 @@ repair or recorded NO-GO) are verified on Lee's PC with full evidence filed unde
 
 **Status:** in progress
 
+**26 December 2026 (item 218, PR #388).** Phase 2 adds `--gpu-mis` for wide batches of at least 2,048 candidates.
+The optional `KR_ENABLE_GPU_MIS_HIP` build uses a discrete `gfx1201` adapter.
+Both options are off by default. The CPU checks the scores and the selection order.
+The `gpu_mis` report identifies the adapter and gives the wave and dispatch counts.
+The time check after each dispatch cannot prevent a Windows timeout.
+
+On a PC with two adapters, the selector chose the RX 9070 XT at device 1.
+Device 0 was the integrated GPU. On a synthetic graph with 2,560 candidates, HIP and the CPU selected the same 640 candidates.
+The selection was identical at 1, 4, and 16 threads. The PC was in use. This check gives no speed result.
+
+The Step M2 comparison on `video`, `video-8x`, and `video-16x` needs exclusive use of the PC.
+The speed and KiCad 10.0.9 DRC checks remain open.
+
 **PR review (2026-12-17).** If the CPU evidence warrants Phase 2, select the discrete `gfx1201` adapter by capability as proposed in #230. Do not assume that HIP device zero or any fixed ordinal selects it. Record the selected device and exercise a host with two adapters.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `gpu_mis` is used only by its own source and test: negotiation does not call it. Use the item 81 timing to decide whether bulk conflict batches now dominate, as specified below.
@@ -14982,7 +14995,7 @@ Lee has an Intel Arc B580 that he can install in one of his machines. Lee has no
 A cloud machine with an NVIDIA GPU can check the results of a module. It cannot give a speed record (decision 24).
 
 **Why.** Items 83 and 84 use HIP on the AMD Radeon RX 9070 XT (`gfx1201`, ROCm) on StudyPC.
-Item 83 evaluates conflict graphs for the proposed `--gpu-mis` option.
+Item 83 evaluates conflict graphs with the optional `--gpu-mis` flag.
 Item 84 evaluates BGA escape and layer assignment for the proposed `--gpu-escape-macros` option.
 If a kernel passes, users of Apple Silicon Macs and NVIDIA or Intel GPUs need a native backend.
 The [item 19 experiment](../experiments/native_gpu/README.md) shows how to load modules at run time.
