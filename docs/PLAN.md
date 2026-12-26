@@ -3016,7 +3016,7 @@ item's work can be done on a cloud machine.
 | 275 | Route selected nets in a stated order and list what did not change | VM, PC | plugin, cli, routing_plan | 92 | open |
 | 276 | Show the copper difference of one job and check that Undo restores the board | CI, PC | plugin, tools/session_copper.py, route_preview | 171 | open |
 | 277 | Write a review record for each routed board | CI | audit_report, tools/visual_report.py, docs |  | done 2026-12-22 |
-| 278 | Draw a guide path in the editor and give it to the router | CI, PC | plugin, routing_plan, route_preview | 275 | open |
+| 278 | Draw a guide path in the editor and give it to the router | CI, PC | plugin, routing_plan, route_preview | 275 | done 2026-12-25 |
 | 279 | Preview a suggested path that has marked conflicts, and never apply it | CI, PC, Lee | plugin, route_preview, verify | 273 | open |
 | 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 135 | open |
 | 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | done 2026-12-22 |
@@ -3480,7 +3480,6 @@ than a wave has items, take them in the order the wave lists them.
     - **276** Show the copper difference of one job and check that Undo restores the board (follows 171).
     <!-- 277 -->
     <!-- 278 -->
-    - **278** Draw a guide path in the editor and give it to the router (follows 275).
     <!-- 279 -->
     - **279** Preview a suggested path that has marked conflicts, and never apply it (follows 273).
     <!-- 280 -->
@@ -3891,7 +3890,6 @@ flowchart LR
     %% 276
     i276["276 Show the copper difference of one job and check that Undo restores the board"]
     %% 278
-    i278["278 Draw a guide path in the editor and give it to the router"]
     %% 279
     i279["279 Preview a suggested path that has marked conflicts, and never apply it"]
     %% 280
@@ -4237,7 +4235,6 @@ flowchart LR
   %% 276 follows 171
   i171 --> i276
   %% 278 follows 275
-  i275 --> i278
   %% 279 follows 273
   i273 --> i279
   %% 280 follows 135
@@ -16449,7 +16446,7 @@ HyperRoute has these results in separate reports.
 
 ### 278. Draw a guide path in the editor and give it to the router
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The router reads guide lines from `User.*` layers (item 70). The report cites users who want to sketch a path.
 The plugin has no command for this.
@@ -16462,6 +16459,20 @@ The plugin has no command for this.
 **Tests.** Use a fixture in which the guide goes around an obstacle on the longer side. The route must follow it.
 
 **Done when.** A guided route is one Undo step. The guide line stays on its layer and is not copper.
+
+**Result.** Added the `Route guided net` IPC plugin command (`kicad_plugin/hyperroute_ipc/route_guided_net.py`,
+`guide_path.py`, `plugin.json`, `hr_core.py`, `hr_ui.py`, `hr_kicad.py`) and deterministic corridor departure
+reporting (`analyze_guide_corridors` in `src/bus_router.cpp` and `guide_corridor_reports` in `src/cli.cpp`).
+The command validates one selected net and a connected graphic path on a single `User.*` layer (refusing
+copper and non-`User.*` layers so a guide line is never converted to copper), displays the centerline and
+`+/-0.500 mm` corridor band before routing starts, routes through a temporary PCB copy with `--guide-layer`
+and `--guide-mode`, reports corridor departures with coordinates, deviation distance, and cause, and applies
+copper changes in one KiCad Undo commit. Verified in `tests/test_bus_router.cpp` and
+`tests/python/test_guide_path.py` with KiCad `10.0.9`: the guided route follows the longer side around an
+obstacle (`0` DRC violations, `0` opens, `1t == 4t` byte-identical) while the unguided control takes the
+shorter side; a keepout blocker reports a `keepout` corridor departure; and live KiCad `10.0.9` + `Xvfb` +
+`kipy` IPC confirms one Undo step restores copper cleanly while all `User.Drawings` guide lines stay intact.
+Default routing does not change.
 
 ### 279. Preview a suggested path that has marked conflicts, and never apply it
 

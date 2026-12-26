@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 304.
+- Done: 305.
 
-- Not done: 110.
+- Not done: 109.
 
 - In progress: 32.
 
-- Open: 78.
+- Open: 77.
 
 - Blocked: 0.
 
@@ -1795,7 +1795,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **276** Show the copper difference of one job and check that Undo restores the board (follows 171).
     <!-- 277 -->
     <!-- 278 -->
-    - **278** Draw a guide path in the editor and give it to the router (follows 275).
     <!-- 279 -->
     - **279** Preview a suggested path that has marked conflicts, and never apply it (follows 273).
     <!-- 280 -->

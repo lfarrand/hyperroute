@@ -998,7 +998,7 @@ class EntryPoints(unittest.TestCase):
     def test_every_action_has_a_script_that_names_a_known_action(self):
         m = self.manifest()
         self.assertEqual(m["runtime"], {"type": "python"})
-        self.assertEqual(len(m["actions"]), 4)
+        self.assertEqual(len(m["actions"]), 5)
         for a in m["actions"]:
             self.assertEqual(a["scopes"], ["pcb"])
             self.assertEqual(a["identifier"].replace("-", "_") + ".py", a["entrypoint"])
@@ -1067,10 +1067,10 @@ class Icons(unittest.TestCase):
             pi.read_pixels(b"GIF89a")
         with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as out:
             self.assertEqual(pi.main([d]), 0)
-            self.assertEqual(len(os.listdir(d)), 8)
+            self.assertEqual(len(os.listdir(d)), 10)
             with open(os.path.join(d, "route_unrouted_48.png"), "rb") as f:
                 self.assertEqual(pi.read_pixels(f.read())[0], 48)
-        self.assertIn("wrote 8 icons", out.getvalue())
+        self.assertIn("wrote 10 icons", out.getvalue())
 
 
 class FakeWx:

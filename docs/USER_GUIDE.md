@@ -242,7 +242,7 @@ Install:
    installs `kicad-python` (and, on Windows and macOS, wxPython) into it from the internet.
    Two buttons then appear at the right end of the top toolbar: green for **Route unrouted**,
    orange for **Re-route selected parts**. **Preferences > PCB Editor > Plugins** lists all
-   four actions with a **Show Button** box each (tick it for the other two), and offers
+   five actions with a **Show Button** box each (tick it for the other three), and offers
    **Recreate Plugin Environment** on a right click if the environment went wrong. KiCad 10
    starts these actions from their buttons only: they are not in **Tools > External Plugins**.
 
@@ -252,6 +252,7 @@ The actions:
 |---|---|---|
 | **Route unrouted** | Routes every connection the board lacks. Existing tracks are kept. | |
 | **Route selected nets** | Routes only the nets of the selected pads, tracks, vias and zones, and of every pad of a selected part. | `--only-nets` |
+| **Route guided net** | Routes one selected net along selected graphic lines, arcs, or polylines on a `User.*` layer. Shows the corridor before routing starts, reports any corridor departure and its cause, and keeps the guide line on its `User.*` layer. | `--only-nets`, `--pcb-in`, `--guide-layer`, `--guide-mode` |
 | **Re-route selected parts** | After you move parts: select them, and it removes the tracks left pointing at where their pads were and routes their nets again. | `--only-parts`, `--drop-dangling` |
 | **Explain unrouted** | Changes nothing. Tries the route and lists, pad by pad, what would stay unrouted, which nets are in the way, and where. Choosing a row selects that pad in the editor. | `--explain-unrouted` |
 
@@ -279,6 +280,29 @@ What to expect:
   exported (the first step).
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
+
+#### Draw a guide path in KiCad
+
+Use **HyperRoute: Route guided net** to sketch a preferred route on a non-copper layer:
+
+1. Draw one connected path of graphic lines, arcs, or an open polyline on a `User.*` layer
+   (`User.Drawings`, `User.Comments`, `User.Eco1`, `User.Eco2`, or `User.1` to `User.9`).
+   Do not draw the guide on a copper layer; the plugin refuses copper graphic lines and never
+   converts a guide line into copper.
+2. Select the guide graphic item(s) together with one net (for example a pad, track, via, zone,
+   or part on that net).
+3. Run **HyperRoute: Route guided net**.
+4. Review the pre-route corridor preview. It shows the guide centerline and the `+/-0.500 mm`
+   corridor half-width band (plus the `+/-1.000 mm` hard limit when `HYPERROUTE_ARGS` includes
+   `--guide-mode hard`). Click **Start Route** to run the router, or **Cancel** to leave the
+   board unchanged.
+5. Review the result message. If the routed copper stays inside the corridor, the message
+   reports the maximum deviation. If an obstacle forces the route outside the corridor, the
+   message and `.route.json` (`guide_corridor_reports`) report each departure location in mm,
+   the deviation distance, and the cause (`board_edge`, `keepout`, `obstacle_clearance`,
+   `via_transition`, or `corridor_width_exceeded`).
+6. The routed copper arrives as one KiCad Undo step. The graphic guide line stays untouched on
+   its `User.*` layer.
 
 Settings are environment variables, read when an action starts: `HYPERROUTE` (the router),
 `HYPERROUTE_ARGS` (extra router options, e.g. `--escape-planner --time-limit-s 600`; the

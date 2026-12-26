@@ -282,6 +282,9 @@ if(Python3_Interpreter_FOUND)
   # The IPC plugin with KiCad's API stood in for; the cases that use kicad-python's own
   # messages skip where it is not installed.
   add_test(NAME python_ipc_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ipc_plugin.py)
+  # Plan item 278: draw a User.* guide path in the editor and route along it with corridor preview and departure reporting.
+  add_test(NAME python_guide_path COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_guide_path.py)
+  set_tests_properties(python_guide_path PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # tools/incremental_check.py; its live round trip runs where KiCad is importable, as above.
   add_test(NAME python_incremental COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_incremental.py)
   set_tests_properties(python_incremental PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

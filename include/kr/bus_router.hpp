@@ -31,6 +31,42 @@ struct GuideAdherenceMetric {
     bool within_hard_limit = true;
 };
 
+// One contiguous span where a guided net leaves its guide corridor.
+struct GuideDepartureEvent {
+    std::string net_name;
+    int guide_id = -1;
+    std::string guide_layer;
+    std::string copper_layer;
+    Vec2 start_um;          // first sample outside corridor
+    Vec2 peak_um;           // point of maximum deviation from guide centerline
+    Vec2 end_um;            // last sample outside corridor
+    Vec2 guide_nearest_um;  // nearest point on guide centerline to peak_um
+    double max_deviation_um = 0.0;
+    double corridor_half_width_um = 500.0;
+    double excess_um = 0.0;
+    // Deterministic primary cause: board_edge, keepout, obstacle_clearance,
+    // via_transition, or corridor_width_exceeded.
+    std::string cause;
+    std::vector<std::string> blockers;
+    std::string detail;
+};
+
+// Complete corridor adherence and departure report for one guided net (plan item 278).
+struct GuideCorridorReport {
+    std::string net_name;
+    int guide_id = -1;
+    std::string guide_layer;
+    std::string mode;  // "soft" or "hard"
+    double half_width_um = 500.0;
+    double hard_limit_um = 1000.0;
+    double max_deviation_um = 0.0;
+    double mean_deviation_um = 0.0;
+    int wire_samples_checked = 0;
+    bool stayed_in_corridor = true;
+    bool within_hard_limit = true;
+    std::vector<GuideDepartureEvent> departures;
+};
+
 // Concentric ring classification for one ball of a BGA package (ring 0 = outermost perimeter).
 struct BgaRingOrderEntry {
     std::string ref;
@@ -138,6 +174,17 @@ std::vector<GuideAdherenceMetric> measure_guide_adherence(const Board& board,
                                                           const std::vector<GuidePolyline>& guides,
                                                           const GuideCorridorOptions& opt = {},
                                                           double match_tol_um = 3500.0);
+
+// Analyze routed copper against matched User.* guide polylines and report each departure
+// outside `opt.half_width_um` with coordinates, deviation distance, and deterministic cause.
+// When `flip_y_to_kicad` is true, reported coordinates use KiCad Y-down micrometres.
+std::vector<GuideCorridorReport> analyze_guide_corridors(const Board& board,
+                                                         const RouteResult& result,
+                                                         const std::vector<GuidePolyline>& guides,
+                                                         const GuideCorridorOptions& opt = {},
+                                                         double edge_clearance_um = 0.0,
+                                                         bool flip_y_to_kicad = true,
+                                                         double match_tol_um = 3500.0);
 
 // Losslessly emit routed wires and vias from `result` into a `.kicad_pcb` document via
 // `KiCadPcb::write_with_edits()` (converting Board Y-up -> KiCad Y-down when `flip_y == true`).
