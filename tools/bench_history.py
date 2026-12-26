@@ -60,6 +60,7 @@ HISTORY = os.path.join(ROOT, "bench", "history")
 PAGE = os.path.join(ROOT, "docs", "BENCHMARK_HISTORY.md")
 OURS = "hyperroute"
 PC_SERIES = "pc"
+MAC_SERIES = "mac"
 SCHEMA = 2
 # Phase groups of the profile table: (column, phase name test).
 PHASE_GROUPS = [
@@ -382,6 +383,14 @@ def machine_description():
                 if name and name.strip():
                     cpu = name.strip()
         except OSError:
+            pass
+    elif sys.platform == "darwin":
+        try:
+            out = run_hidden(["sysctl", "-n", "machdep.cpu.brand_string"],
+                             capture_output=True, text=True, timeout=15).stdout.strip()
+            if out:
+                cpu = out
+        except (OSError, subprocess.SubprocessError):
             pass
     else:
         try:
@@ -762,6 +771,10 @@ def series_section(name, runs):
                 rows = by_board(e["routers"][OURS])
                 lines.append(f"| {e['label']} | " + " | ".join(time_cell(rows.get(b)) for b in boards) + " |")
             lines.append("")
+    elif name == MAC_SERIES:
+        lines += ["Benchmarks measured on Apple hardware under the Apple timing protocol (plan item 296). "
+                  "Never compare seconds here with PC or cloud records. "
+                  "Each run verifies byte-identical sessions against the PC baseline.", ""]
     else:
         lines += ["Recorded apart from the demos above and never counted in their tables. Times marked (limit) "
                   "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "

@@ -2450,6 +2450,7 @@ KICAD_DEMO_ROOTS = (
     "/usr/share/kicad/demos",
     "/usr/local/share/kicad/demos",
     "C:/Program Files/KiCad/10.0/share/kicad/demos",
+    "/Library/Application Support/kicad/demos",
     "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos",
 )
 

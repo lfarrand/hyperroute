@@ -45,18 +45,24 @@ to it are not counted, for any router, and every count that left some out says h
 violations it causes still count.
 """
 import argparse
+import csv
+import ctypes
+import ctypes.util
 import json
 import os
+import platform
+import re
 import shutil
+import subprocess
 import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
-    explain_rows, fab_exit, fab_request, file_sha256, portable_input_path, round_trip_share,
-    router_kind, run_tree, sanitize_provenance_command, sanitize_provenance_path, split_command,
-    split_label,
+    KICAD_DEMO_ROOTS, _pcbnew, explain_rows, fab_exit, fab_request, file_sha256, portable_input_path, round_trip_share,
+    router_kind, run_hidden, run_tree, sanitize_provenance_command, sanitize_provenance_path,
+    split_command, split_label,
 )
 import compare_routes  # noqa: E402
 import corpus  # noqa: E402
@@ -68,12 +74,475 @@ DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer",
 
 
 def demo_boards():
-    for root in ("/usr/share/kicad/demos", "/usr/local/share/kicad/demos",
-                 "C:/Program Files/KiCad/10.0/share/kicad/demos",
-                 "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos"):
+    for root in KICAD_DEMO_ROOTS:
         if os.path.isdir(root):
             return [os.path.join(root, d + ".kicad_pcb") for d in DEMOS if os.path.exists(os.path.join(root, d + ".kicad_pcb"))]
     return []
+
+
+_MACOS_POWER_MODES = {0: "automatic", 1: "low_power", 2: "high_power"}
+_MACOS_THERMAL_STATES = {0: "nominal", 1: "fair", 2: "serious", 3: "critical"}
+_COMPETING_PROCS = frozenset({
+    "hyperroute", "hyperroute.exe", "clang", "clang++", "clang.exe", "clang++.exe",
+    "clang-cl.exe", "cl.exe", "gcc", "g++", "gcc.exe", "g++.exe", "cc1plus", "cc1plus.exe",
+    "ninja", "ninja.exe", "cmake", "cmake.exe", "msbuild.exe", "link.exe",
+    "freerouting", "freerouting.exe", "kicad-cli", "kicad-cli.exe",
+})
+
+
+def _probe_cmd(cmd, timeout=15):
+    """Run a quick read-only environment command and return stdout, or None on failure."""
+    try:
+        res = run_hidden(list(cmd), capture_output=True, text=True, errors="replace", timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    return res.stdout.strip()
+
+
+def _probe_sysctl(name):
+    return _probe_cmd(["sysctl", "-n", name])
+
+
+def _probe_int(text):
+    if text is None:
+        return None
+    text = text.strip()
+    return int(text) if text.isdigit() else None
+
+
+def _macos_thermal_state():
+    """Read NSProcessInfo.processInfo.thermalState on macOS via libobjc, or (None, 'unknown')."""
+    try:
+        objc_path = ctypes.util.find_library("objc")
+        if not objc_path:
+            return None, "unknown"
+        objc = ctypes.cdll.LoadLibrary(objc_path)
+        ctypes.cdll.LoadLibrary("/System/Library/Frameworks/Foundation.framework/Foundation")
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        msg_obj = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))
+        msg_long = ctypes.CFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p)(("objc_msgSend", objc))
+        cls = objc.objc_getClass(b"NSProcessInfo")
+        if not cls:
+            return None, "unknown"
+        info = msg_obj(cls, objc.sel_registerName(b"processInfo"))
+        if not info:
+            return None, "unknown"
+        code = int(msg_long(info, objc.sel_registerName(b"thermalState")))
+        return code, _MACOS_THERMAL_STATES.get(code, f"unknown({code})")
+    except (OSError, AttributeError, ValueError):
+        return None, "unknown"
+
+
+def _parse_pmset_batt(text):
+    """Parse `pmset -g batt` into power source and battery percent."""
+    source = "unknown"
+    battery_pct = None
+    if text:
+        if "'AC Power'" in text or "AC Power" in text:
+            source = "ac"
+        elif "'Battery Power'" in text or "Battery Power" in text:
+            source = "battery"
+        m = re.search(r"(\d+)%", text)
+        if m:
+            battery_pct = int(m.group(1))
+    return source, battery_pct
+
+
+def _parse_pmset_settings(text):
+    """Parse `pmset -g` for powermode, lowpowermode, and sleep prevention."""
+    power_mode = "unknown"
+    power_mode_raw = None
+    low_power = None
+    sleep_prevented_by = []
+    if text:
+        m = re.search(r"(?m)^\s*powermode\s+(\d+)\b", text)
+        if m:
+            power_mode_raw = int(m.group(1))
+            power_mode = _MACOS_POWER_MODES.get(power_mode_raw, f"mode_{power_mode_raw}")
+            low_power = (power_mode_raw == 1)
+        m_lp = re.search(r"(?m)^\s*lowpowermode\s+(\d+)\b", text)
+        if m_lp:
+            low_power = (int(m_lp.group(1)) != 0)
+            if low_power and power_mode == "unknown":
+                power_mode = "low_power"
+        m_sp = re.search(r"sleep prevented by ([^)\n]+)", text)
+        if m_sp:
+            sleep_prevented_by = list(dict.fromkeys(p.strip() for p in m_sp.group(1).split(",") if p.strip()))
+    return power_mode, power_mode_raw, low_power, sleep_prevented_by
+
+
+def _parse_pmset_therm(text):
+    """Parse `pmset -g therm` for CPU speed/scheduler/core limits and notes."""
+    limits = {"cpu_speed_limit": None, "cpu_available_cpus": None, "cpu_scheduler_limit": None}
+    notes = []
+    if text:
+        for key, field in (("CPU_Speed_Limit", "cpu_speed_limit"),
+                           ("CPU_Available_CPUs", "cpu_available_cpus"),
+                           ("CPU_Scheduler_Limit", "cpu_scheduler_limit")):
+            m = re.search(rf"\b{key}\s*=\s*(\d+)", text)
+            if m:
+                limits[field] = int(m.group(1))
+        for line in text.splitlines():
+            s = line.strip()
+            if s and (s.startswith("Note:") or "warning" in s.lower() or "limit" in s.lower()):
+                notes.append(s)
+    return limits, notes
+
+
+def _collect_macos_env(env):
+    sysctl = _probe_sysctl
+    env["model"] = sysctl("hw.model")
+    prod = sysctl("kern.osproductversion")
+    build = sysctl("kern.osversion")
+    if prod:
+        env["os_version"] = f"macOS {prod} ({build})" if build else f"macOS {prod}"
+    cpu = env["cpu"]
+    cpu["brand"] = sysctl("machdep.cpu.brand_string") or cpu["brand"]
+    cpu["physical_cpus"] = _probe_int(sysctl("hw.physicalcpu"))
+    cpu["logical_cpus"] = _probe_int(sysctl("hw.logicalcpu")) or cpu["logical_cpus"]
+    cpu["active_cpus"] = _probe_int(sysctl("hw.activecpu")) or cpu["logical_cpus"]
+    env["memory_bytes"] = _probe_int(sysctl("hw.memsize"))
+    nlevels = _probe_int(sysctl("hw.nperflevels")) or 0
+    levels = []
+    perf_cpus = 0
+    eff_cpus = 0
+    for idx in range(nlevels):
+        name = sysctl(f"hw.perflevel{idx}.name") or f"level{idx}"
+        phys = _probe_int(sysctl(f"hw.perflevel{idx}.physicalcpu"))
+        logi = _probe_int(sysctl(f"hw.perflevel{idx}.logicalcpu"))
+        levels.append({"level": idx, "name": name, "physical_cpus": phys, "logical_cpus": logi})
+        count = phys if phys is not None else (logi or 0)
+        if name.lower() == "efficiency":
+            eff_cpus += count
+        else:
+            perf_cpus += count
+    if levels:
+        cpu["perflevels"] = levels
+        cpu["performance_cpus"] = perf_cpus
+        cpu["efficiency_cpus"] = eff_cpus
+    batt_txt = _probe_cmd(["pmset", "-g", "batt"])
+    source, batt_pct = _parse_pmset_batt(batt_txt)
+    set_txt = _probe_cmd(["pmset", "-g"])
+    pmode, pmode_raw, low_power, prevented = _parse_pmset_settings(set_txt)
+    env["power"].update({
+        "source": source,
+        "battery_percent": batt_pct,
+        "power_mode": pmode,
+        "power_mode_raw": pmode_raw,
+        "low_power_mode": low_power,
+        "sleep_prevented_by": prevented,
+    })
+    therm_txt = _probe_cmd(["pmset", "-g", "therm"])
+    limits, notes = _parse_pmset_therm(therm_txt)
+    code, state_name = _macos_thermal_state()
+    phys = cpu["physical_cpus"]
+    throttled = bool(
+        (code is not None and code >= 2)
+        or (limits["cpu_speed_limit"] is not None and limits["cpu_speed_limit"] < 100)
+        or (limits["cpu_scheduler_limit"] is not None and limits["cpu_scheduler_limit"] < 100)
+        or (limits["cpu_available_cpus"] is not None and phys is not None and limits["cpu_available_cpus"] < phys)
+    )
+    env["thermal"].update({
+        "state": state_name,
+        "state_code": code,
+        "cpu_speed_limit": limits["cpu_speed_limit"],
+        "cpu_available_cpus": limits["cpu_available_cpus"],
+        "cpu_scheduler_limit": limits["cpu_scheduler_limit"],
+        "throttled": throttled,
+        "notes": notes,
+    })
+    if source == "battery":
+        env["warnings"].append("Host is on battery power. Connect AC power before timed runs.")
+    if low_power:
+        env["warnings"].append("Low Power Mode is active. Disable it before timed runs.")
+    if throttled:
+        env["warnings"].append("Thermal limit is active. Wait until thermal state returns to nominal.")
+    if not env["kicad"]["python_has_pcbnew"]:
+        env["warnings"].append(
+            "Current Python has no pcbnew module. Export boards with KiCad's bundled Python on macOS."
+        )
+
+
+def _collect_linux_env(env):
+    cpu = env["cpu"]
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        m = re.search(r"model name\s*:\s*(.+)", text)
+        if m:
+            cpu["brand"] = m.group(1).strip()
+    except OSError:
+        pass
+    try:
+        if hasattr(os, "sched_getaffinity"):
+            cpu["active_cpus"] = len(os.sched_getaffinity(0))
+    except OSError:
+        pass
+    try:
+        with open("/proc/meminfo", encoding="utf-8", errors="replace") as f:
+            m = re.search(r"MemTotal:\s*(\d+)\s*kB", f.read())
+        if m:
+            env["memory_bytes"] = int(m.group(1)) * 1024
+    except OSError:
+        pass
+    ps_dir = "/sys/class/power_supply"
+    if os.path.isdir(ps_dir):
+        mains_online = None
+        batt_pct = None
+        for name in sorted(os.listdir(ps_dir)):
+            base = os.path.join(ps_dir, name)
+            try:
+                with open(os.path.join(base, "type"), encoding="utf-8") as f:
+                    kind = f.read().strip().lower()
+            except OSError:
+                continue
+            if kind == "mains":
+                try:
+                    with open(os.path.join(base, "online"), encoding="utf-8") as f:
+                        mains_online = (f.read().strip() == "1")
+                except OSError:
+                    pass
+            elif kind == "battery" and batt_pct is None:
+                try:
+                    with open(os.path.join(base, "capacity"), encoding="utf-8") as f:
+                        val = f.read().strip()
+                        if val.isdigit():
+                            batt_pct = int(val)
+                except OSError:
+                    pass
+        if mains_online is True:
+            env["power"]["source"] = "ac"
+        elif mains_online is False:
+            env["power"]["source"] = "battery"
+            env["warnings"].append("Host is on battery power. Connect AC power before timed runs.")
+        env["power"]["battery_percent"] = batt_pct
+    gov_path = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
+    try:
+        with open(gov_path, encoding="utf-8") as f:
+            gov = f.read().strip()
+        if gov:
+            env["power"]["power_mode"] = gov
+    except OSError:
+        pass
+    tz_dir = "/sys/class/thermal"
+    if os.path.isdir(tz_dir):
+        temps = []
+        for name in sorted(os.listdir(tz_dir)):
+            if not name.startswith("thermal_zone"):
+                continue
+            try:
+                with open(os.path.join(tz_dir, name, "temp"), encoding="utf-8") as f:
+                    val = int(f.read().strip())
+                if val > 0:
+                    temps.append(val / 1000.0)
+            except (OSError, ValueError):
+                pass
+        if temps:
+            env["thermal"]["state"] = "reported"
+            env["thermal"]["notes"] = [f"max_zone_c={max(temps):.1f}"]
+
+
+def _collect_windows_env(env):
+    cpu = env["cpu"]
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            name, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+            if name and name.strip():
+                cpu["brand"] = name.strip()
+    except (ImportError, OSError):
+        pass
+    scheme = _probe_cmd(["powercfg", "/getactivescheme"])
+    if scheme:
+        env["power"]["power_mode"] = scheme
+    try:
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        status = (ctypes.c_ubyte * 12)()
+        if kernel.GetSystemPowerStatus(ctypes.byref(status)):
+            if status[0] == 1:
+                env["power"]["source"] = "ac"
+            elif status[0] == 0:
+                env["power"]["source"] = "battery"
+                env["warnings"].append("Host is on battery power. Connect AC power before timed runs.")
+            if status[2] <= 100:
+                env["power"]["battery_percent"] = int(status[2])
+    except (OSError, AttributeError):
+        pass
+
+
+def _probe_competing_processes():
+    """Return sorted names of active competing build/router/KiCad processes, or []."""
+    if os.name == "nt":
+        text = _probe_cmd(["tasklist", "/FO", "CSV", "/NH"])
+        if not text:
+            return []
+        found = set()
+        for row in csv.reader(text.splitlines()):
+            if len(row) >= 2 and row[1].isdigit() and row[0].lower() in _COMPETING_PROCS:
+                found.add(row[0].lower())
+        return sorted(found)
+    text = _probe_cmd(["ps", "-eo", "comm="])
+    if not text:
+        return []
+    found = set()
+    for line in text.splitlines():
+        name = os.path.basename(line.strip()).lower()
+        if name in _COMPETING_PROCS:
+            found.add(name)
+    return sorted(found)
+
+
+def collect_env():
+    """Inspect host CPU cores, power state, thermal state, slot load and KiCad tools."""
+    logical = os.cpu_count()
+    cli_ver = _probe_cmd(["kicad-cli", "version"])
+    has_pcbnew = False
+    pcbnew_ver = None
+    try:
+        mod = _pcbnew()
+        has_pcbnew = mod is not None
+        get_ver = getattr(mod, "GetBuildVersion", None) if has_pcbnew else None
+        if callable(get_ver):
+            pcbnew_ver = str(get_ver()).strip() or None
+    except Exception:
+        has_pcbnew = False
+    load_avg = None
+    if hasattr(os, "getloadavg"):
+        try:
+            load_avg = [round(x, 2) for x in os.getloadavg()]
+        except OSError:
+            load_avg = None
+    competing = _probe_competing_processes()
+    env = {
+        "platform": platform.system(),
+        "machine": platform.machine(),
+        "os_version": platform.release(),
+        "model": None,
+        "cpu": {
+            "brand": platform.processor() or platform.machine(),
+            "logical_cpus": logical,
+            "physical_cpus": None,
+            "active_cpus": logical,
+            "perflevels": [],
+            "performance_cpus": None,
+            "efficiency_cpus": None,
+        },
+        "memory_bytes": None,
+        "slot": {
+            "load_avg": load_avg,
+            "competing_processes": competing,
+            "exclusive": not competing,
+        },
+        "power": {
+            "source": "unknown",
+            "battery_percent": None,
+            "power_mode": "unknown",
+            "power_mode_raw": None,
+            "low_power_mode": None,
+            "sleep_prevented_by": [],
+        },
+        "thermal": {
+            "state": "unknown",
+            "state_code": None,
+            "cpu_speed_limit": None,
+            "cpu_available_cpus": None,
+            "cpu_scheduler_limit": None,
+            "throttled": False,
+            "notes": [],
+        },
+        "kicad": {
+            "cli_version": cli_ver,
+            "python_has_pcbnew": has_pcbnew,
+            "pcbnew_version": pcbnew_ver,
+        },
+        "warnings": [],
+    }
+    if competing:
+        env["warnings"].append(
+            "Competing processes are active: " + ", ".join(competing) + ". Wait for an exclusive slot."
+        )
+    sys_name = env["platform"]
+    if sys_name == "Darwin":
+        _collect_macos_env(env)
+    elif sys_name == "Linux":
+        _collect_linux_env(env)
+    elif sys_name == "Windows" or os.name == "nt":
+        _collect_windows_env(env)
+    return env
+
+
+def format_env(env):
+    """Render collect_env() output as a concise plain-text report."""
+    cpu = env["cpu"]
+    slot = env.get("slot") or {}
+    pwr = env["power"]
+    thm = env["thermal"]
+    kc = env["kicad"]
+    host = f"{env['platform']} {env['machine']} ({env['os_version']})"
+    if env.get("model"):
+        host += f", model {env['model']}"
+    lines = [f"Host: {host}", f"CPU: {cpu['brand']}"]
+    core_parts = [f"active={cpu['active_cpus']}", f"logical={cpu['logical_cpus']}"]
+    if cpu["physical_cpus"] is not None:
+        core_parts.append(f"physical={cpu['physical_cpus']}")
+    if cpu["perflevels"]:
+        level_text = ", ".join(
+            f"{lv['name']}={lv['physical_cpus'] if lv['physical_cpus'] is not None else lv['logical_cpus']}"
+            for lv in cpu["perflevels"]
+        )
+        core_parts.append(f"levels=[{level_text}]")
+    if cpu["performance_cpus"] is not None or cpu["efficiency_cpus"] is not None:
+        core_parts.append(f"performance={cpu['performance_cpus']}")
+        core_parts.append(f"efficiency={cpu['efficiency_cpus']}")
+    lines.append("Cores: " + ", ".join(core_parts))
+    if env.get("memory_bytes"):
+        lines.append(f"Memory: {env['memory_bytes'] / (1024 ** 3):.1f} GiB")
+    slot_parts = [f"exclusive={'yes' if slot.get('exclusive', True) else 'no'}"]
+    if slot.get("load_avg") is not None:
+        slot_parts.append("load_avg=" + "/".join(f"{x:.2f}" for x in slot["load_avg"]))
+    if slot.get("competing_processes"):
+        slot_parts.append("competing=" + ",".join(slot["competing_processes"]))
+    lines.append("Slot: " + ", ".join(slot_parts))
+    pwr_parts = [f"source={pwr['source']}"]
+    if pwr["battery_percent"] is not None:
+        pwr_parts.append(f"battery={pwr['battery_percent']}%")
+    pwr_parts.append(f"mode={pwr['power_mode']}")
+    if pwr["low_power_mode"] is not None:
+        pwr_parts.append(f"low_power={'on' if pwr['low_power_mode'] else 'off'}")
+    if pwr["sleep_prevented_by"]:
+        pwr_parts.append("sleep_prevented_by=" + ",".join(pwr["sleep_prevented_by"]))
+    lines.append("Power: " + ", ".join(pwr_parts))
+    thm_parts = [f"state={thm['state']}", f"throttled={'yes' if thm['throttled'] else 'no'}"]
+    for key, label in (("cpu_speed_limit", "cpu_speed_limit"),
+                       ("cpu_available_cpus", "cpu_available_cpus"),
+                       ("cpu_scheduler_limit", "cpu_scheduler_limit")):
+        if thm.get(key) is not None:
+            thm_parts.append(f"{label}={thm[key]}")
+    lines.append("Thermal: " + ", ".join(thm_parts))
+    if thm["notes"]:
+        lines.append("Thermal notes: " + "; ".join(thm["notes"]))
+    kc_parts = [f"kicad-cli={kc['cli_version'] or 'missing'}",
+                f"pcbnew={'yes' if kc['python_has_pcbnew'] else 'no'}"]
+    if kc["pcbnew_version"]:
+        kc_parts.append(f"pcbnew_version={kc['pcbnew_version']}")
+    lines.append("KiCad: " + ", ".join(kc_parts))
+    for w in env["warnings"]:
+        lines.append("Warning: " + w)
+    return "\n".join(lines)
+
+
+def check_env_main(json_path=None):
+    env = collect_env()
+    print(format_env(env))
+    if json_path:
+        write_json(json_path, env)
+    return 0
 
 
 def violation_types(signatures):
@@ -491,6 +960,8 @@ def main():
     ap.add_argument("--merge", nargs="+", metavar="RESULTS.json",
                     help="route nothing: join the --json files of earlier runs (one router each, say) into "
                          "one table, written to --md and --json")
+    ap.add_argument("--check-env", action="store_true",
+                    help="route nothing: report active CPU cores, power state, thermal state and KiCad tools")
     ap.add_argument("boards", nargs="*")
     argv = sys.argv[1:]
     router_args = []
@@ -499,6 +970,8 @@ def main():
         argv, router_args = argv[:cut], argv[cut + 1:]
     args = ap.parse_args(argv)
     args.router_args = router_args
+    if args.check_env:
+        return check_env_main(args.json)
     if args.merge:
         return merge_main(args.merge, args.md, args.json)
     outer = args.timeout or ((args.route_timeout + 900) if args.route_timeout else 1800)

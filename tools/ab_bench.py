@@ -811,16 +811,50 @@ def _memory_state():
 
 
 def _check_slot(executables):
-    names = {"hyperroute.exe", "cl.exe", "clang.exe", "clang++.exe", "clang-cl.exe",
-             "gcc.exe", "g++.exe", "cc1plus.exe", "ninja.exe", "msbuild.exe", "link.exe",
-             "freerouting.exe", "kicad-cli.exe"}
-    names.update(os.path.basename(exe).lower() for exe in executables)
-    processes = {row[0].lower() for row in csv.reader(_command_text("tasklist", "/FO", "CSV", "/NH").splitlines())
-                 if len(row) >= 2 and row[1].isdigit()}
-    if not processes:
-        raise ValueError("Cannot verify the process list.")
-    if names & processes:
-        raise ValueError("Other processes use the PC: " + ", ".join(sorted(names & processes)))
+    if os.name == "nt":
+        names = {"hyperroute.exe", "cl.exe", "clang.exe", "clang++.exe", "clang-cl.exe",
+                 "gcc.exe", "g++.exe", "cc1plus.exe", "ninja.exe", "msbuild.exe", "link.exe",
+                 "freerouting.exe", "kicad-cli.exe"}
+        names.update(os.path.basename(exe).lower() for exe in executables)
+        processes = {row[0].lower() for row in csv.reader(_command_text("tasklist", "/FO", "CSV", "/NH").splitlines())
+                     if len(row) >= 2 and row[1].isdigit()}
+        if not processes:
+            raise ValueError("Cannot verify the process list.")
+        if names & processes:
+            raise ValueError("Other processes use the PC: " + ", ".join(sorted(names & processes)))
+        return
+    if sys.platform == "darwin":
+        names = {"hyperroute", "clang", "clang++", "gcc", "g++", "cc1plus",
+                 "ninja", "cmake", "freerouting", "kicad-cli"}
+        names.update(os.path.basename(exe).lower() for exe in executables)
+        lines = _command_text("ps", "-eo", "comm=").splitlines()
+        processes = {os.path.basename(line.strip()).lower() for line in lines if line.strip()}
+        if not processes:
+            raise ValueError("Cannot verify the process list.")
+        if names & processes:
+            raise ValueError("Other processes use the Mac: " + ", ".join(sorted(names & processes)))
+
+
+def _macos_timing_state():
+    """Verify AC power, non-low-power mode and unthrottled thermal state on macOS."""
+    env = bench.collect_env()
+    pwr = env["power"]
+    thm = env["thermal"]
+    if pwr["source"] != "ac":
+        raise ValueError(f"The Mac needs AC power (found: {pwr['source']}).")
+    if pwr["low_power_mode"]:
+        raise ValueError("Disable Low Power Mode before timed runs on macOS.")
+    if thm["throttled"]:
+        raise ValueError(f"Thermal throttling is active on macOS (state={thm['state']}, "
+                         f"speed_limit={thm['cpu_speed_limit']}).")
+    return {
+        "source": pwr["source"],
+        "power_mode": pwr["power_mode"],
+        "low_power_mode": pwr["low_power_mode"],
+        "thermal_state": thm["state"],
+        "cpu_speed_limit": thm["cpu_speed_limit"],
+        "throttled": thm["throttled"],
+    }
 
 
 def _clocks():
@@ -847,12 +881,20 @@ def _drift(start):
 def _timing_guard(protocol):
     """Restore the previous execution state on every exit path."""
     kernel = None
+    caffeinate = None
     if os.name == "nt":
         protocol["before"] = _power_state()
         kernel = _win_kernel32()
         previous = kernel.SetThreadExecutionState(0x80000001)  # CONTINUOUS | SYSTEM_REQUIRED
         if not previous:
             raise _win_error("SetThreadExecutionState")
+    elif sys.platform == "darwin":
+        protocol["before"] = _macos_timing_state()
+        if shutil.which("caffeinate"):
+            caffeinate = subprocess.Popen(
+                ["caffeinate", "-dims", "-w", str(os.getpid())],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
     try:
         start = _clocks()
         yield
@@ -861,9 +903,24 @@ def _timing_guard(protocol):
             protocol["after"] = _power_state()
             if protocol["before"] != protocol["after"]:
                 raise ValueError("The power plan or sleep settings changed.")
+        elif sys.platform == "darwin":
+            protocol["after"] = _macos_timing_state()
+            if (protocol["before"]["source"] != protocol["after"]["source"]
+                    or protocol["before"]["power_mode"] != protocol["after"]["power_mode"]):
+                raise ValueError("The macOS power state changed during the block.")
     finally:
         if kernel and not kernel.SetThreadExecutionState(previous):
             raise _win_error("SetThreadExecutionState restore")
+        if caffeinate is not None:
+            try:
+                caffeinate.terminate()
+                try:
+                    caffeinate.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    caffeinate.kill()
+                    caffeinate.wait(timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                pass
 
 
 def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=None, runner=run_process, log=None,
@@ -880,7 +937,7 @@ def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=Non
     def run(variant, board, r):
         name, exe, args = variant
         b_name, dsn, rules = board
-        if idle and os.name == "nt":
+        if idle and (os.name == "nt" or sys.platform == "darwin"):
             _check_slot(executables)
         memory = _memory_state() if large and os.name == "nt" else None
         if idle:
@@ -889,7 +946,7 @@ def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=Non
                        out_dir, r, timeout=timeout, runner=runner, pin_main_cpu=pin_main_cpu)
         if idle:
             row["drift_s"] = _drift(start)
-            if os.name == "nt":
+            if os.name == "nt" or sys.platform == "darwin":
                 _check_slot(executables)
         if memory:
             row["memory"] = memory

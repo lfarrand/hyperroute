@@ -269,6 +269,53 @@ carry), Windows 11 Pro and KiCad 10.0.9.
     `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`). If the PC sleeps, changes power
     plan mid-block, or shows an unexplained wall-clock jump or speed-level shift, mark the whole
     block invalid and discard its timing claims.
+- **One Apple hardware timing protocol (plan item 296; [Apple hardware timing protocol](docs/BENCHMARKS.md#apple-hardware-timing-protocol)).**
+  Follow these rules for every CPU or Metal speed measurement on Apple Silicon (such as Lee's
+  MacBook Pro M5 Max or Mac mini M4 Pro):
+  - **Environment check:** run `tools/bench.py --check-env` with KiCad's bundled Python before and
+    after each timed block. Record the hardware model (`hw.model`), CPU brand, active/physical core
+    counts, performance levels (`hw.nperflevels`, `hw.perflevel*.name`, `hw.perflevel*.physicalcpu`),
+    power source, power mode, thermal state, and active competing processes.
+  - **KiCad bundled Python:** export and score every board on macOS with KiCad's bundled Python
+    (`/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3`),
+    which provides `pcbnew`. System Python has no `pcbnew` and silently uses the SWIG-free exporter,
+    which produces different DSN inputs and connection counts. Verify `kicad-cli version` and
+    `pcbnew.GetBuildVersion()` report `10.0.9`, and verify `(host_version "10.0.9")` in exported
+    DSN files.
+  - **Exclusive slot:** stop all competing builds, routers, benchmarks, and heavy workloads before
+    timed runs. `tools/ab_bench.py --idle` checks `ps -eo comm=` before and after each run on macOS.
+    Runs taken while the Mac is shared (`in use`) are valid only for deterministic outputs (routed
+    counts, expansions, `.ses` SHA-256 hashes, KiCad DRC) and make no speed claim.
+  - **AC power, power mode, and sleep guard:** connect AC power (`pmset -g batt` shows `'AC Power'`).
+    Keep Low Power Mode off (`pmset -g` `powermode` must not be `1`). Wrap timed runs in
+    `caffeinate -dims` (`tools/ab_bench.py --idle` runs `caffeinate -dims -w <pid>` automatically
+    on macOS). If AC power drops, power mode changes, or clock drift exceeds `1 s`, mark the block
+    invalid and discard its timing claims.
+  - **Performance-core affinity:** macOS on Apple Silicon does not provide hard per-core affinity
+    masks. Keep workers off Efficiency cores by running at `QOS_CLASS_USER_INTERACTIVE` (via
+    `pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0)` or interactive terminal QoS;
+    never run under `PRIO_DARWIN_BG` or a `utility`/`background` `taskpolicy` clamp) and matching
+    `--threads` to non-Efficiency cores (`performance_cpus` from `--check-env`: `hw.perflevel0.physicalcpu`
+    on chips with Efficiency cores such as M4 Pro; all 18 Super + Performance cores on M5 Max, or
+    `--threads 6` for Super cores only).
+  - **Thermal-limit check:** check `pmset -g therm` (`CPU_Speed_Limit`, `CPU_Available_CPUs`,
+    `CPU_Scheduler_Limit`, and warning notes) and `NSProcessInfo.processInfo.thermalState`
+    (`0` nominal, `1` fair, `2` serious, `3` critical) before and after every block. A thermal
+    state of `serious` or `critical`, `CPU_Speed_Limit < 100`, `CPU_Scheduler_Limit < 100`, or
+    reduced `CPU_Available_CPUs` invalidates the timing block.
+  - **Warm-up, repeats, and reporting:** run and discard at least one untimed warm-up pass before
+    timed runs. Record at least three repeats per board set, or at least three interleaved rounds
+    with rotating arm order via `tools/ab_bench.py --idle --warmup 1 --rounds 3 --require-identical`.
+    Report `min`, `median`, `max`, range `[min..max]`, spread `(max - min) / median`, and exact
+    `.ses` SHA-256 and expansion equality. Require spread `< 3%` on every board longer than `5 s`
+    for baseline calibration. Overlapping arm ranges are **"not resolved"**, never "no gain".
+  - **Record series and comparisons:** file Apple benchmark records under `bench/history/mac/`
+    (`--series mac`) with full provenance. Never compare seconds from a Mac with seconds from Lee's
+    PC or cloud runners. Verify byte-identical `.ses` SHA-256 hashes against the PC baseline.
+  - **What macOS cannot control:** this protocol cannot pin threads to specific physical cores,
+    lock CPU or GPU clock frequencies, override automatic fan control or ambient temperature, stop
+    system background daemons (`WindowServer`, Spotlight, iCloud, `coreaudiod`), or allocate
+    privileged large pages (ordinary pages only).
 - **Benchmark records are made on the PC, and what their seconds may claim.** The machine changes
   every time in a record, so the PC's records live in their own series (`bench/history/pc/` and
   `bench/history/krt-boards/`, recorded with
