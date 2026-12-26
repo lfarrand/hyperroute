@@ -73,6 +73,11 @@ class LogUi:
         controller.discard()
         return controller.status
 
+    def corridor_preview(self, controller):
+        """Log the pre-route guide corridor summary and start routing headlessly."""
+        self.write(controller.format_summary())
+        return controller.start()
+
     def pad_finding(self, finding, on_save=None):
         """Log a structured 'Why is this open?' pad explanation."""
         import pad_explain as pe
@@ -196,6 +201,67 @@ def _draw_preview_scene(wx, dc, scene, width, height):
         if is_new:
             dc.DrawLine(x - r, y, x + r, y)
             dc.DrawLine(x, y - r, x, y + r)
+
+
+def _draw_corridor_scene(wx, dc, preview, width, height):
+    """Draw a pre-route guide corridor preview (centerline, half-width band, and pads) on a wx.DC."""
+    b = preview["bounds_mm"]
+    span_x = max(b["x_max_mm"] - b["x_min_mm"], 2.0)
+    span_y = max(b["y_max_mm"] - b["y_min_mm"], 2.0)
+    pad = 18.0
+    draw_w = max(float(width) - 2.0 * pad, 10.0)
+    draw_h = max(float(height) - 2.0 * pad, 10.0)
+    scale = min(draw_w / span_x, draw_h / span_y)
+    ox = pad + 0.5 * (draw_w - span_x * scale) - b["x_min_mm"] * scale
+    oy = pad + 0.5 * (draw_h - span_y * scale) - b["y_min_mm"] * scale
+
+    def pt(x_mm, y_mm):
+        return int(round(ox + x_mm * scale)), int(round(oy + y_mm * scale))
+
+    solid = getattr(wx, "PENSTYLE_SOLID", 100)
+    dashed = getattr(wx, "PENSTYLE_SHORT_DASH", 103)
+    dc.SetBackground(wx.Brush(wx.Colour(22, 24, 29)))
+    dc.Clear()
+
+    if preview.get("existing_tracks"):
+        dc.SetPen(wx.Pen(wx.Colour(71, 85, 105), 1, solid))
+        for t in preview["existing_tracks"]:
+            x0, y0 = pt(t["start_mm"][0], t["start_mm"][1])
+            x1, y1 = pt(t["end_mm"][0], t["end_mm"][1])
+            dc.DrawLine(x0, y0, x1, y1)
+
+    def draw_poly_outline(poly, rgb, width_px, style):
+        if len(poly) < 2:
+            return
+        dc.SetPen(wx.Pen(wx.Colour(*rgb), width_px, style))
+        for idx in range(len(poly)):
+            x0, y0 = pt(poly[idx][0], poly[idx][1])
+            x1, y1 = pt(poly[(idx + 1) % len(poly)][0], poly[(idx + 1) % len(poly)][1])
+            dc.DrawLine(x0, y0, x1, y1)
+
+    draw_poly_outline(preview.get("hard_polygon_mm") or (), (245, 158, 11), 2, dashed)
+    draw_poly_outline(preview.get("corridor_polygon_mm") or (), (34, 211, 238), 2, solid)
+
+    center = preview.get("centerline_mm") or ()
+    if len(center) >= 2:
+        dc.SetPen(wx.Pen(wx.Colour(56, 189, 248), 3, dashed))
+        seg_count = len(center) if preview.get("closed") else (len(center) - 1)
+        for idx in range(seg_count):
+            x0, y0 = pt(center[idx][0], center[idx][1])
+            x1, y1 = pt(center[(idx + 1) % len(center)][0], center[(idx + 1) % len(center)][1])
+            dc.DrawLine(x0, y0, x1, y1)
+
+    for p in preview.get("pads") or ():
+        x, y = pt(p["x_mm"], p["y_mm"])
+        is_target = p.get("net") == preview.get("net")
+        if is_target:
+            dc.SetPen(wx.Pen(wx.Colour(255, 255, 255), 2, solid))
+            dc.SetBrush(wx.Brush(wx.Colour(34, 197, 94)))
+            dc.DrawCircle(x, y, 6)
+        else:
+            dc.SetPen(wx.Pen(wx.Colour(148, 163, 184), 1, solid))
+            dc.SetBrush(wx.Brush(wx.Colour(203, 213, 225)))
+            dc.DrawCircle(x, y, 3)
 
 
 class WxUi:
@@ -397,6 +463,54 @@ class WxUi:
         dialog.ShowModal()
         if controller.status == "open":
             controller.discard()
+        dialog.Destroy()
+        return controller.status
+
+    def corridor_preview(self, controller):
+        """Show the guide corridor (centerline and half-width band) before routing starts."""
+        wx = self.wx
+        prev = controller.preview
+        dialog = wx.Dialog(
+            None,
+            title="HyperRoute: Guide Corridor Preview — %s" % prev["net"],
+            size=(860, 560),
+            style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP,
+        )
+        root = wx.BoxSizer(wx.VERTICAL)
+        root.Add(wx.StaticText(dialog, label=controller.format_summary()), 0, wx.EXPAND | wx.ALL, 8)
+
+        canvas = wx.Panel(dialog, size=(800, 320))
+
+        def on_paint(event):
+            dc = wx.PaintDC(canvas)
+            w, h = canvas.GetClientSize()
+            _draw_corridor_scene(wx, dc, prev, w, h)
+
+        canvas.Bind(wx.EVT_PAINT, on_paint)
+        root.Add(canvas, 1, wx.EXPAND | wx.ALL, 8)
+
+        btn_row = wx.BoxSizer(wx.HORIZONTAL)
+        start_btn = wx.Button(dialog, wx.ID_OK, "Start Route")
+        cancel_btn = wx.Button(dialog, wx.ID_CANCEL, "Cancel")
+
+        def on_start(event):
+            controller.start()
+            dialog.EndModal(wx.ID_OK)
+
+        def on_cancel(event):
+            controller.cancel()
+            dialog.EndModal(wx.ID_CANCEL)
+
+        start_btn.Bind(wx.EVT_BUTTON, on_start)
+        cancel_btn.Bind(wx.EVT_BUTTON, on_cancel)
+        btn_row.Add(start_btn, 0, wx.ALL, 6)
+        btn_row.Add(cancel_btn, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.ALL, 6)
+
+        dialog.SetSizer(root)
+        dialog.ShowModal()
+        if controller.status == "open":
+            controller.cancel()
         dialog.Destroy()
         return controller.status
 

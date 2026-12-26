@@ -46,6 +46,16 @@
       "entrypoint": "explain_unrouted.py",
       "icons-light": ["explain_unrouted_24.png", "explain_unrouted_48.png"],
       "icons-dark": ["explain_unrouted_24.png", "explain_unrouted_48.png"]
+    },
+    {
+      "identifier": "route-guided-net",
+      "name": "HyperRoute: Route guided net",
+      "description": "Route the selected net along the selected User.* graphic guide path; shows the corridor first and keeps the guide line on its User.* layer",
+      "show-button": false,
+      "scopes": ["pcb"],
+      "entrypoint": "route_guided_net.py",
+      "icons-light": ["route_guided_net_24.png", "route_guided_net_48.png"],
+      "icons-dark": ["route_guided_net_24.png", "route_guided_net_48.png"]
     }
   ]
 }

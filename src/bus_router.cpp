@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iomanip>
 #include <limits>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <tuple>
 #include <unordered_map>
@@ -114,6 +116,104 @@ bool is_single_layer_smd(const Pad& pad) {
         else if (layer != c.layer) return false;
     }
     return layer >= 0;
+}
+
+struct PolyProjection {
+    Vec2 nearest;
+    double dist_um = 0.0;
+    double along_um = 0.0;
+};
+
+PolyProjection project_onto_guide(Vec2 p, const GuidePolyline& gp) {
+    PolyProjection best;
+    if (gp.pts_um.empty()) return best;
+    if (gp.pts_um.size() == 1) {
+        best.nearest = gp.pts_um.front();
+        best.dist_um = norm(p - best.nearest);
+        return best;
+    }
+    best.dist_um = std::numeric_limits<double>::infinity();
+    const std::size_t seg_count = gp.closed ? gp.pts_um.size() : (gp.pts_um.size() - 1);
+    double accum = 0.0;
+    for (std::size_t i = 0; i < seg_count; ++i) {
+        const Vec2 a = gp.pts_um[i];
+        const Vec2 b = gp.pts_um[(i + 1) % gp.pts_um.size()];
+        const Vec2 ab = b - a;
+        const double len2 = ab.x * ab.x + ab.y * ab.y;
+        const double len = std::sqrt(len2);
+        double t = 0.0;
+        if (len2 > 1e-12) {
+            t = std::clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2, 0.0, 1.0);
+        }
+        const Vec2 q = a + ab * t;
+        const double d = norm(p - q);
+        if (d + 1e-9 < best.dist_um) {
+            best.dist_um = d;
+            best.nearest = q;
+            best.along_um = accum + t * len;
+        }
+        accum += len;
+    }
+    return best;
+}
+
+Vec2 point_at_guide_along(const GuidePolyline& gp, double target_along_um) {
+    if (gp.pts_um.empty()) return {0.0, 0.0};
+    if (gp.pts_um.size() == 1) return gp.pts_um.front();
+    const std::size_t seg_count = gp.closed ? gp.pts_um.size() : (gp.pts_um.size() - 1);
+    double accum = 0.0;
+    for (std::size_t i = 0; i < seg_count; ++i) {
+        const Vec2 a = gp.pts_um[i];
+        const Vec2 b = gp.pts_um[(i + 1) % gp.pts_um.size()];
+        const double len = norm(b - a);
+        if (target_along_um <= accum + len + 1e-6 || i + 1 == seg_count) {
+            const double t = (len > 1e-9) ? std::clamp((target_along_um - accum) / len, 0.0, 1.0) : 0.0;
+            return a + (b - a) * t;
+        }
+        accum += len;
+    }
+    return gp.pts_um.back();
+}
+
+std::string fmt_mm3(double um) {
+    double mm = um / 1000.0;
+    if (std::abs(mm) < 0.0005) mm = 0.0;
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(3) << mm;
+    return o.str();
+}
+
+std::string format_departure_detail(const GuideDepartureEvent& ev) {
+    std::ostringstream o;
+    o << "Route left corridor by " << fmt_mm3(ev.excess_um) << " mm (deviation "
+      << fmt_mm3(ev.max_deviation_um) << " mm > half-width " << fmt_mm3(ev.corridor_half_width_um)
+      << " mm) at (" << fmt_mm3(ev.peak_um.x) << ", " << fmt_mm3(ev.peak_um.y) << ") mm on "
+      << ev.copper_layer << ": ";
+    if (ev.cause == "board_edge") {
+        o << "board edge or cutout clearance blocks the guide path.";
+    } else if (ev.cause == "keepout") {
+        o << "keepout blocks the guide path";
+        if (!ev.blockers.empty()) o << " (" << ev.blockers.front() << ")";
+        o << ".";
+    } else if (ev.cause == "obstacle_clearance") {
+        o << "obstacle clearance blocks the guide path";
+        if (!ev.blockers.empty()) {
+            o << " (";
+            const std::size_t show = std::min<std::size_t>(ev.blockers.size(), 3);
+            for (std::size_t i = 0; i < show; ++i) {
+                if (i > 0) o << ", ";
+                o << ev.blockers[i];
+            }
+            if (ev.blockers.size() > show) o << ", +" << (ev.blockers.size() - show) << " more";
+            o << ")";
+        }
+        o << ".";
+    } else if (ev.cause == "via_transition") {
+        o << "layer change via required space outside the corridor.";
+    } else {
+        o << "route exceeded corridor half-width.";
+    }
+    return o.str();
 }
 
 }  // namespace
@@ -488,6 +588,333 @@ std::vector<GuideAdherenceMetric> measure_guide_adherence(const Board& board, co
                 m.mean_deviation_um = sum_dev / static_cast<double>(m.wire_vertices_checked);
             }
             out.push_back(std::move(m));
+        }
+    }
+    return out;
+}
+
+std::vector<GuideCorridorReport> analyze_guide_corridors(const Board& board, const RouteResult& result,
+                                                         const std::vector<GuidePolyline>& guides,
+                                                         const GuideCorridorOptions& opt, double edge_clearance_um,
+                                                         bool flip_y_to_kicad, double match_tol_um) {
+    std::vector<GuideCorridorReport> out;
+    const double hw = std::max(0.0, opt.half_width_um);
+    const double hard_lim = std::max(hw, opt.hard_limit_um);
+    const auto to_out_frame = [flip_y_to_kicad](Vec2 p) -> Vec2 {
+        return {p.x, flip_y_to_kicad ? -p.y : p.y};
+    };
+
+    for (const auto& gp : guides) {
+        if (gp.pts_um.size() < 2) continue;
+        const std::vector<int> nets = match_guide_to_board_nets(board, gp, match_tol_um);
+        for (int nid : nets) {
+            if (nid < 0 || static_cast<std::size_t>(nid) >= result.nets.size() ||
+                static_cast<std::size_t>(nid) >= board.nets.size()) {
+                continue;
+            }
+            const Net& bn = board.nets[static_cast<std::size_t>(nid)];
+            const NetRoute& nr = result.nets[static_cast<std::size_t>(nid)];
+            const double net_w = (bn.width > 0.0) ? bn.width : board.default_width;
+            const double net_clr = (bn.clearance > 0.0) ? bn.clearance : board.default_clearance;
+
+            GuideCorridorReport rep;
+            rep.net_name = bn.name;
+            rep.guide_id = gp.guide_id;
+            rep.guide_layer = gp.layer;
+            rep.mode = (opt.mode == GuideCorridorMode::Hard) ? "hard" : "soft";
+            rep.half_width_um = hw;
+            rep.hard_limit_um = hard_lim;
+
+            struct RawSpan {
+                int layer_idx = 0;
+                Vec2 start_b;
+                Vec2 peak_b;
+                Vec2 end_b;
+                Vec2 guide_near_b;
+                double along_lo = 0.0;
+                double along_hi = 0.0;
+                double max_dev_um = 0.0;
+                bool has_via = false;
+            };
+            const double via_r = std::max(hw, 500.0);
+            auto near_own_via = [&](Vec2 pt) {
+                for (const auto& v : nr.vias) {
+                    if (norm(v.pos - pt) <= via_r) return true;
+                }
+                return false;
+            };
+            std::vector<RawSpan> spans;
+            double sum_dev = 0.0;
+
+            for (const auto& w : nr.wires) {
+                if (w.pts.size() < 2) continue;
+                bool active = false;
+                RawSpan cur;
+                for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                    const Vec2 a = w.pts[k];
+                    const Vec2 b = w.pts[k + 1];
+                    const double seg_len = norm(b - a);
+                    const int steps = std::max(1, static_cast<int>(std::ceil(seg_len / 200.0)));
+                    const int s_start = (k == 0) ? 0 : 1;
+                    for (int s = s_start; s <= steps; ++s) {
+                        const double frac = static_cast<double>(s) / static_cast<double>(steps);
+                        const Vec2 pt = (s == steps) ? b : (a + (b - a) * frac);
+                        const PolyProjection pr = project_onto_guide(pt, gp);
+                        rep.max_deviation_um = std::max(rep.max_deviation_um, pr.dist_um);
+                        sum_dev += pr.dist_um;
+                        ++rep.wire_samples_checked;
+                        if (opt.mode == GuideCorridorMode::Hard && pr.dist_um > hard_lim + 1.0) {
+                            rep.within_hard_limit = false;
+                        }
+                        if (pr.dist_um > hw + 1.0) {
+                            if (!active) {
+                                active = true;
+                                cur = {};
+                                cur.layer_idx = w.layer;
+                                cur.start_b = pt;
+                                cur.peak_b = pt;
+                                cur.end_b = pt;
+                                cur.guide_near_b = pr.nearest;
+                                cur.along_lo = pr.along_um;
+                                cur.along_hi = pr.along_um;
+                                cur.max_dev_um = pr.dist_um;
+                                cur.has_via = near_own_via(pt);
+                            } else {
+                                cur.end_b = pt;
+                                cur.along_lo = std::min(cur.along_lo, pr.along_um);
+                                cur.along_hi = std::max(cur.along_hi, pr.along_um);
+                                if (!cur.has_via && near_own_via(pt)) cur.has_via = true;
+                                if (pr.dist_um > cur.max_dev_um + 1e-6) {
+                                    cur.max_dev_um = pr.dist_um;
+                                    cur.peak_b = pt;
+                                    cur.guide_near_b = pr.nearest;
+                                }
+                            }
+                        } else if (active) {
+                            spans.push_back(cur);
+                            active = false;
+                        }
+                    }
+                }
+                if (active) spans.push_back(cur);
+            }
+
+            if (rep.wire_samples_checked > 0) {
+                rep.mean_deviation_um = sum_dev / static_cast<double>(rep.wire_samples_checked);
+            }
+
+            // Merge adjacent departure spans on the same layer whose endpoints touch.
+            std::vector<RawSpan> merged;
+            for (const auto& sp : spans) {
+                bool attached = false;
+                for (auto& prev : merged) {
+                    if (prev.layer_idx != sp.layer_idx) continue;
+                    if (norm(prev.end_b - sp.start_b) <= 50.0 || norm(prev.start_b - sp.end_b) <= 50.0 ||
+                        norm(prev.end_b - sp.end_b) <= 50.0 || norm(prev.start_b - sp.start_b) <= 50.0) {
+                        prev.end_b = sp.end_b;
+                        prev.along_lo = std::min(prev.along_lo, sp.along_lo);
+                        prev.along_hi = std::max(prev.along_hi, sp.along_hi);
+                        prev.has_via = prev.has_via || sp.has_via;
+                        if (sp.max_dev_um > prev.max_dev_um + 1e-6) {
+                            prev.max_dev_um = sp.max_dev_um;
+                            prev.peak_b = sp.peak_b;
+                            prev.guide_near_b = sp.guide_near_b;
+                        }
+                        attached = true;
+                        break;
+                    }
+                }
+                if (!attached) merged.push_back(sp);
+            }
+
+            // Classify each departure span deterministically.
+            const double keepout_r = std::max(hw, 0.5 * net_w + net_clr + 100.0);
+            const double obs_r = std::max(hw, 0.5 * net_w + net_clr + 150.0);
+            const double edge_r = std::max(edge_clearance_um, 0.0) + 0.5 * net_w + 150.0;
+
+            for (const auto& sp : merged) {
+                GuideDepartureEvent ev;
+                ev.net_name = bn.name;
+                ev.guide_id = gp.guide_id;
+                ev.guide_layer = gp.layer;
+                ev.copper_layer =
+                    (sp.layer_idx >= 0 && static_cast<std::size_t>(sp.layer_idx) < board.layers.size())
+                        ? board.layers[static_cast<std::size_t>(sp.layer_idx)].name
+                        : "F.Cu";
+                ev.start_um = to_out_frame(sp.start_b);
+                ev.peak_um = to_out_frame(sp.peak_b);
+                ev.end_um = to_out_frame(sp.end_b);
+                ev.guide_nearest_um = to_out_frame(sp.guide_near_b);
+                ev.max_deviation_um = sp.max_dev_um;
+                ev.corridor_half_width_um = hw;
+                ev.excess_um = std::max(0.0, sp.max_dev_um - hw);
+
+                // Build probe points along the bypassed guide corridor section.
+                std::vector<Vec2> probes;
+                probes.push_back(sp.guide_near_b);
+                const int n_along = 5;
+                for (int i = 0; i < n_along; ++i) {
+                    const double t = (n_along > 1) ? static_cast<double>(i) / static_cast<double>(n_along - 1) : 0.5;
+                    probes.push_back(point_at_guide_along(gp, sp.along_lo + t * (sp.along_hi - sp.along_lo)));
+                }
+
+                // 1. Check board edge / cutouts first (cutouts are also stored as all-layer keepouts).
+                bool hit_edge = false;
+                for (const Vec2& p : probes) {
+                    if (!board.boundaries.empty() &&
+                        (!board.inside_outline(p) || board.dist_to_outline(p) <= edge_r)) {
+                        hit_edge = true;
+                        break;
+                    }
+                    for (const auto& cut : board.cutouts) {
+                        if (dist_point_shape(p, cut) <= edge_r) {
+                            hit_edge = true;
+                            break;
+                        }
+                    }
+                    if (hit_edge) break;
+                }
+
+                // 2. Check keepouts / rule areas blocking tracks on this layer.
+                std::set<std::string> keepout_hits;
+                for (const auto& ko : board.keepouts) {
+                    if (ko.layer >= 0 && ko.layer != sp.layer_idx) continue;
+                    if (ko.kind == Keepout::Kind::Via || ko.kind == Keepout::Kind::Mask) continue;
+                    if (ko.allowed_net == nid) continue;
+                    for (const Vec2& p : probes) {
+                        if (dist_point_shape(p, ko.shape) <= keepout_r + 1e-3) {
+                            keepout_hits.insert(ko.name.empty() ? "keepout" : ("keepout:" + ko.name));
+                            break;
+                        }
+                    }
+                }
+
+                // 3. Check other nets' pads, fixed tracks, routed tracks, and vias in the corridor.
+                std::set<std::string> obs_hits;
+                for (const auto& pad : board.pads) {
+                    if (pad.net == nid) continue;
+                    bool pad_hit = false;
+                    for (const auto& cs : pad.copper) {
+                        if (cs.layer >= 0 && cs.layer != sp.layer_idx) continue;
+                        for (const Vec2& p : probes) {
+                            if (dist_point_shape(p, cs.shape) <= obs_r) {
+                                pad_hit = true;
+                                break;
+                            }
+                        }
+                        if (pad_hit) break;
+                    }
+                    if (pad_hit) {
+                        std::string label = pad.ref + "-" + pad.pin;
+                        if (pad.net >= 0 && static_cast<std::size_t>(pad.net) < board.nets.size() &&
+                            !board.nets[static_cast<std::size_t>(pad.net)].name.empty()) {
+                            label += " (" + board.nets[static_cast<std::size_t>(pad.net)].name + ")";
+                        }
+                        obs_hits.insert(std::move(label));
+                    }
+                }
+                for (const auto& fw : board.fixed_wires) {
+                    if (fw.net == nid || fw.layer != sp.layer_idx) continue;
+                    const double lim = obs_r + 0.5 * fw.width;
+                    bool fw_hit = false;
+                    for (std::size_t k = 0; k + 1 < fw.pts.size() && !fw_hit; ++k) {
+                        for (const Vec2& p : probes) {
+                            if (dist_point_segment(p, fw.pts[k], fw.pts[k + 1]) <= lim) {
+                                fw_hit = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (fw_hit) {
+                        const std::string nm =
+                            (fw.net >= 0 && static_cast<std::size_t>(fw.net) < board.nets.size())
+                                ? ("net:" + board.nets[static_cast<std::size_t>(fw.net)].name)
+                                : "fixed_track";
+                        obs_hits.insert(nm);
+                    }
+                }
+                for (std::size_t oj = 0; oj < result.nets.size() && oj < board.nets.size(); ++oj) {
+                    if (static_cast<int>(oj) == nid) continue;
+                    bool net_hit = false;
+                    for (const auto& ow : result.nets[oj].wires) {
+                        if (ow.layer != sp.layer_idx) continue;
+                        const double lim = obs_r + 0.5 * ow.width;
+                        for (std::size_t k = 0; k + 1 < ow.pts.size() && !net_hit; ++k) {
+                            for (const Vec2& p : probes) {
+                                if (dist_point_segment(p, ow.pts[k], ow.pts[k + 1]) <= lim) {
+                                    net_hit = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (net_hit) break;
+                    }
+                    if (!net_hit) {
+                        for (const auto& ov : result.nets[oj].vias) {
+                            const double vdia =
+                                (ov.padstack >= 0 && static_cast<std::size_t>(ov.padstack) < board.vias.size())
+                                    ? board.vias[static_cast<std::size_t>(ov.padstack)].diameter
+                                    : 600.0;
+                            for (const Vec2& p : probes) {
+                                if (norm(p - ov.pos) <= obs_r + 0.5 * vdia) {
+                                    net_hit = true;
+                                    break;
+                                }
+                            }
+                            if (net_hit) break;
+                        }
+                    }
+                    if (net_hit) obs_hits.insert("net:" + board.nets[oj].name);
+                }
+                for (const auto& fv : board.fixed_vias) {
+                    if (fv.net == nid) continue;
+                    const double vdia =
+                        (fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < board.vias.size())
+                            ? board.vias[static_cast<std::size_t>(fv.padstack)].diameter
+                            : 600.0;
+                    for (const Vec2& p : probes) {
+                        if (norm(p - fv.pos) <= obs_r + 0.5 * vdia) {
+                            const std::string nm =
+                                (fv.net >= 0 && static_cast<std::size_t>(fv.net) < board.nets.size())
+                                    ? ("via:" + board.nets[static_cast<std::size_t>(fv.net)].name)
+                                    : "fixed_via";
+                            obs_hits.insert(nm);
+                            break;
+                        }
+                    }
+                }
+
+                // 4. Check this net's own via at the departure span.
+                const bool hit_via = sp.has_via;
+
+                if (hit_edge) {
+                    ev.cause = "board_edge";
+                    ev.blockers.push_back("board_edge");
+                } else if (!keepout_hits.empty()) {
+                    ev.cause = "keepout";
+                    ev.blockers.assign(keepout_hits.begin(), keepout_hits.end());
+                } else if (!obs_hits.empty()) {
+                    ev.cause = "obstacle_clearance";
+                    ev.blockers.assign(obs_hits.begin(), obs_hits.end());
+                } else if (hit_via) {
+                    ev.cause = "via_transition";
+                    ev.blockers.push_back("via");
+                } else {
+                    ev.cause = "corridor_width_exceeded";
+                }
+                ev.detail = format_departure_detail(ev);
+                rep.departures.push_back(std::move(ev));
+            }
+
+            std::sort(rep.departures.begin(), rep.departures.end(),
+                      [](const GuideDepartureEvent& a, const GuideDepartureEvent& b) {
+                          return std::make_tuple(a.copper_layer, round_nm(a.peak_um.x), round_nm(a.peak_um.y),
+                                                 round_nm(a.max_deviation_um), a.cause) <
+                                 std::make_tuple(b.copper_layer, round_nm(b.peak_um.x), round_nm(b.peak_um.y),
+                                                 round_nm(b.max_deviation_um), b.cause);
+                      });
+            rep.stayed_in_corridor = rep.departures.empty();
+            out.push_back(std::move(rep));
         }
     }
     return out;

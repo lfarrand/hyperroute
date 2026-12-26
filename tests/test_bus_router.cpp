@@ -1588,4 +1588,264 @@ TEST_CASE("bus_lane_orders: opt-in alternatives, 1t == 4t determinism, no-bus pa
     CHECK(mixed_res.connections_routed == 5);
 }
 
+TEST_CASE("item278: guide corridor reports longer-side adherence and departure causes deterministically",
+          "[item278][bus_router][router]") {
+    // 1. Obstacle between two pads; User.Drawings guide goes around on the longer bottom side.
+    const GuideFixture fx = make_user_guide_detour_fixture(/*tagged_with_label=*/true);
+    {
+        BusRouteOptions opt;
+        opt.router_options.edge_clearance_um = 300.0;
+        opt.router_options.grid_um = 200.0;
+        opt.router_options.threads = 1;
+        opt.enable_bus_corridors = false;
+        opt.parse_pcb_guides = true;
+        opt.flip_pcb_guides_y = true;
+        opt.guide_corridor_options.mode = GuideCorridorMode::Soft;
+        opt.guide_corridor_options.half_width_um = 1500.0;
+        opt.guide_corridor_options.hard_limit_um = 2000.0;
+
+        const BusRouteResult res = route_with_bus_and_guides(fx.board, &fx.pcb, opt);
+        check_clean_and_connected(res.routed_board, res.route);
+        const auto reports = analyze_guide_corridors(res.routed_board, res.route, res.applied_guides,
+                                                     opt.guide_corridor_options, 300.0, true);
+        REQUIRE(reports.size() == 1);
+        CHECK(reports[0].net_name == "SIG_DETOUR");
+        CHECK(reports[0].guide_layer == "User.Drawings");
+        CHECK(reports[0].mode == "soft");
+        CHECK(reports[0].stayed_in_corridor);
+        CHECK(reports[0].departures.empty());
+        CHECK(reports[0].wire_samples_checked > 0);
+    }
+
+    // 2. Synthetic departure cause checks: board_edge, keepout, obstacle_clearance, via_transition,
+    //    and corridor_width_exceeded.
+    auto make_base_board = []() {
+        Board b;
+        b.layers.push_back({"F.Cu", false});
+        b.layers.push_back({"B.Cu", false});
+        b.boundaries.push_back({{0, 0}, {30000, 0}, {30000, -20000}, {0, -20000}});
+        b.default_width = 250.0;
+        b.default_clearance = 200.0;
+        ViaPadstack vp;
+        vp.name = "V";
+        vp.diameter = 600.0;
+        vp.drill = 300.0;
+        b.vias.push_back(vp);
+        Net n0;
+        n0.name = "SIG";
+        n0.width = 250.0;
+        n0.clearance = 200.0;
+        b.nets.push_back(n0);
+        Net n1;
+        n1.name = "BLK";
+        n1.width = 250.0;
+        n1.clearance = 200.0;
+        b.nets.push_back(n1);
+        return b;
+    };
+
+    auto make_detour_result = [](bool with_via, bool with_other_net_wire) {
+        RouteResult r;
+        r.nets.resize(2);
+        RoutedWire w;
+        w.layer = 0;
+        w.width = 250.0;
+        // Leaves y=-10000 corridor up to y=-7000 around x=15000 (deviation 3000 um > 500 um).
+        w.pts = {{4000, -10000}, {12000, -10000}, {13000, -7000}, {17000, -7000}, {18000, -10000}, {26000, -10000}};
+        r.nets[0].wires.push_back(w);
+        if (with_via) {
+            RoutedVia v;
+            v.pos = {15000, -7000};
+            v.padstack = 0;
+            r.nets[0].vias.push_back(v);
+        }
+        if (with_other_net_wire) {
+            RoutedWire ow;
+            ow.layer = 0;
+            ow.width = 250.0;
+            ow.pts = {{15000, -11000}, {15000, -9000}};
+            r.nets[1].wires.push_back(ow);
+            RoutedVia ov;
+            ov.pos = {15200, -10000};
+            ov.padstack = 0;
+            r.nets[1].vias.push_back(ov);
+        }
+        return r;
+    };
+
+    GuidePolyline gp;
+    gp.guide_id = 0;
+    gp.layer = "User.Drawings";
+    gp.matched_net = "SIG";
+    gp.pts_um = {{4000, -10000}, {26000, -10000}};
+    gp.total_length_um = 22000.0;
+
+    GuideCorridorOptions gopt;
+    gopt.mode = GuideCorridorMode::Soft;
+    gopt.half_width_um = 500.0;
+    gopt.hard_limit_um = 1000.0;
+
+    // 2a. Keepout blocker.
+    {
+        Board b = make_base_board();
+        Keepout ko;
+        ko.kind = Keepout::Kind::All;
+        ko.layer = 0;
+        ko.name = "KO_RF";
+        ko.shape = Shape::rect(14000, -11000, 16000, -9000);
+        b.keepouts.push_back(ko);
+        const RouteResult r = make_detour_result(false, false);
+        const auto reps = analyze_guide_corridors(b, r, {gp}, gopt, 300.0, true);
+        REQUIRE(reps.size() == 1);
+        CHECK_FALSE(reps[0].stayed_in_corridor);
+        REQUIRE(reps[0].departures.size() == 1);
+        CHECK(reps[0].departures[0].cause == "keepout");
+        CHECK(reps[0].departures[0].peak_um.y > 0.0);  // KiCad Y-down frame
+        CHECK(reps[0].departures[0].max_deviation_um > 2500.0);
+        CHECK(reps[0].departures[0].detail.find("keepout:KO_RF") != std::string::npos);
+    }
+
+    // 2b. Board cutout / board_edge blocker.
+    {
+        Board b = make_base_board();
+        b.cutouts.push_back(Shape::rect(14000, -11000, 16000, -9000));
+        const RouteResult r = make_detour_result(false, false);
+        const auto reps = analyze_guide_corridors(b, r, {gp}, gopt, 300.0, true);
+        REQUIRE(reps.size() == 1);
+        REQUIRE(reps[0].departures.size() == 1);
+        CHECK(reps[0].departures[0].cause == "board_edge");
+        CHECK(reps[0].departures[0].detail.find("board edge") != std::string::npos);
+    }
+
+    // 2c. Obstacle clearance (pads + fixed wires + routed wires + vias of other net).
+    {
+        Board b = make_base_board();
+        for (int i = 0; i < 4; ++i) {
+            Pad p;
+            p.ref = "U" + std::to_string(i + 1);
+            p.pin = "1";
+            p.net = 1;
+            p.pos = {14500.0 + i * 300.0, -10000.0};
+            p.copper.push_back({0, Shape::circle(p.pos, 300.0)});
+            b.pads.push_back(p);
+        }
+        FixedWire fw;
+        fw.net = 1;
+        fw.layer = 0;
+        fw.width = 250.0;
+        fw.pts = {{14500, -10200}, {15500, -10200}};
+        b.fixed_wires.push_back(fw);
+        FixedVia fv;
+        fv.net = 1;
+        fv.padstack = 0;
+        fv.pos = {15000, -10000};
+        b.fixed_vias.push_back(fv);
+        const RouteResult r = make_detour_result(false, true);
+        const auto reps = analyze_guide_corridors(b, r, {gp}, gopt, 300.0, true);
+        REQUIRE(reps.size() == 1);
+        REQUIRE(reps[0].departures.size() == 1);
+        CHECK(reps[0].departures[0].cause == "obstacle_clearance");
+        CHECK(reps[0].departures[0].blockers.size() >= 4);
+        CHECK(reps[0].departures[0].detail.find("obstacle clearance") != std::string::npos);
+    }
+
+    // 2d. Via transition departure.
+    {
+        Board b = make_base_board();
+        const RouteResult r = make_detour_result(true, false);
+        const auto reps = analyze_guide_corridors(b, r, {gp}, gopt, 300.0, true);
+        REQUIRE(reps.size() == 1);
+        REQUIRE(reps[0].departures.size() == 1);
+        CHECK(reps[0].departures[0].cause == "via_transition");
+        CHECK(reps[0].departures[0].detail.find("via") != std::string::npos);
+    }
+
+    // 2e. Corridor width exceeded with no blocker, plus Hard-mode limit check and adjacent span merge.
+    {
+        Board b = make_base_board();
+        RouteResult r = make_detour_result(false, false);
+        // Split the detour into two touching wires so the merge path is exercised.
+        r.nets[0].wires.clear();
+        r.nets[0].wires.push_back({0, 250.0, {{4000, -10000}, {12000, -10000}, {15000, -7000}}});
+        r.nets[0].wires.push_back({0, 250.0, {{15000, -7000}, {18000, -10000}, {26000, -10000}}});
+        GuideCorridorOptions hard_opt = gopt;
+        hard_opt.mode = GuideCorridorMode::Hard;
+        const auto reps = analyze_guide_corridors(b, r, {gp}, hard_opt, 300.0, false);
+        REQUIRE(reps.size() == 1);
+        CHECK(reps[0].mode == "hard");
+        CHECK_FALSE(reps[0].within_hard_limit);
+        REQUIRE(reps[0].departures.size() == 1);
+        CHECK(reps[0].departures[0].cause == "corridor_width_exceeded");
+        CHECK(reps[0].departures[0].peak_um.y < 0.0);  // unflipped Board Y-up frame
+    }
+
+    // 3. CLI end-to-end check: --guide-layer emits guide_corridor_reports in --report JSON and stdout.
+    {
+        const auto tmp = std::filesystem::temp_directory_path() / "kr_item278_cli_guide";
+        std::error_code ec;
+        std::filesystem::remove_all(tmp, ec);
+        std::filesystem::create_directories(tmp, ec);
+        const auto dsn_p = tmp / "board.dsn";
+        const auto pcb_p = tmp / "board.kicad_pcb";
+        const auto ses_p = tmp / "board.ses";
+        const auto rep_p = tmp / "board.route.json";
+        {
+            std::ofstream f(pcb_p);
+            f << fx.pcb.raw_text;
+        }
+        // Build DSN with a keepout right across the guide bottom segment so the route must depart!
+        std::ostringstream dsn;
+        dsn << "(pcb guide_dep\n"
+            << "  (parser (string_quote \") (space_in_quoted_tokens on) (host_cad KiCad) (host_version 10))\n"
+            << "  (resolution um 10)\n"
+            << "  (unit um)\n"
+            << "  (structure\n"
+            << "    (layer F.Cu (type signal))\n"
+            << "    (layer B.Cu (type signal))\n"
+            << "    (boundary (path pcb 0 0 0 26000 0 26000 -20000 0 -20000 0 0))\n"
+            << "    (keepout \"KO_BLOCK\" (polygon F.Cu 0 10000 -12000 16000 -12000 16000 -16000 10000 -16000))\n"
+            << "    (keepout \"KO_BLOCK\" (polygon B.Cu 0 10000 -12000 16000 -12000 16000 -16000 10000 -16000))\n"
+            << "    (via \"Via[0-1]_600:300_um\")\n"
+            << "    (rule (width 200) (clearance 200))\n"
+            << "  )\n"
+            << "  (placement\n"
+            << "    (component S1 (place P1 4000 -5000 front 0) (place P2 22000 -5000 front 0)\n"
+            << "                  (place P3 4000 -17000 front 0) (place P4 22000 -17000 front 0))\n"
+            << "  )\n"
+            << "  (library\n"
+            << "    (image S1 (pin SmdTop 1 0 0))\n"
+            << "    (padstack SmdTop (shape (circle F.Cu 600)) (attach off))\n"
+            << "    (padstack \"Via[0-1]_600:300_um\" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)) (attach off))\n"
+            << "  )\n"
+            << "  (network\n"
+            << "    (net SIG_DETOUR (pins P1-1 P2-1))\n"
+            << "    (net SIG_PLAIN (pins P3-1 P4-1))\n"
+            << "    (class kicad_default SIG_DETOUR SIG_PLAIN (circuit (use_via \"Via[0-1]_600:300_um\")) (rule (width 200) (clearance 200)))\n"
+            << "  )\n"
+            << "  (wiring)\n"
+            << ")\n";
+        {
+            std::ofstream f(dsn_p);
+            f << dsn.str();
+        }
+        std::ostringstream out_s, err_s;
+        const int rc = run_cli(
+            {"--input", dsn_p.string(), "--output", ses_p.string(), "--pcb-in", pcb_p.string(),
+             "--guide-layer", "User.Drawings", "--guide-mode", "soft", "--report", rep_p.string(),
+             "--grid-um", "200", "--threads", "1"},
+            out_s, err_s);
+        CHECK(rc == 0);
+        std::ifstream rf(rep_p);
+        std::ostringstream rep_buf;
+        rep_buf << rf.rdbuf();
+        rf.close();
+        const std::string rep_json = rep_buf.str();
+        CHECK(rep_json.find("\"guide_corridor_reports\"") != std::string::npos);
+        CHECK(rep_json.find("\"stayed_in_corridor\": false") != std::string::npos);
+        CHECK(rep_json.find("\"cause\": \"keepout\"") != std::string::npos);
+        CHECK(out_s.str().find("guide corridor (SIG_DETOUR, User.Drawings):") != std::string::npos);
+        std::filesystem::remove_all(tmp, ec);
+    }
+}
+
 

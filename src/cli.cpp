@@ -9018,6 +9018,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         print_audit_summary(out, *post_route_audit, pcb_out, audit_json_path, report_html_path);
     }
 
+    std::vector<GuideCorridorReport> guide_reports;
+    if (!opt.guide_polylines.empty()) {
+        guide_reports = analyze_guide_corridors(
+            board, res, opt.guide_polylines, opt.guide_options, opt.edge_clearance_um, /*flip_y_to_kicad=*/true);
+        for (const auto& gr : guide_reports) {
+            if (!gr.stayed_in_corridor) {
+                for (const auto& ev : gr.departures) {
+                    out << "guide corridor (" << gr.net_name << ", " << gr.guide_layer << "): " << ev.detail << "\n";
+                }
+            }
+        }
+    }
+
     if (!report.empty()) {
         // The reference route can replace the last allocation statistics.
         const auto pages = large_pages_json(res.large_pages, page_diag);
@@ -9156,6 +9169,48 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"partial_vias_placed\": " << res.partial_vias_placed
           << ",\n  \"microvias_placed\": " << res.microvias_placed
           << ",\n  \"via_in_pad_placed\": " << res.via_in_pad_placed;
+        if (!guide_reports.empty()) {
+            auto mm_val = [](double um) {
+                const double v = std::round(um) / 1000.0;
+                return std::abs(v) < 1e-9 ? 0.0 : v;
+            };
+            r << ",\n  \"guide_corridor_reports\": [";
+            for (std::size_t gi = 0; gi < guide_reports.size(); ++gi) {
+                const auto& gr = guide_reports[gi];
+                r << (gi ? ", " : "") << "{\"net\": " << json_str(gr.net_name)
+                  << ", \"guide_id\": " << gr.guide_id
+                  << ", \"guide_layer\": " << json_str(gr.guide_layer)
+                  << ", \"mode\": " << json_str(gr.mode)
+                  << ", \"coord_frame\": \"kicad_mm_y_down\""
+                  << ", \"half_width_mm\": " << mm_val(gr.half_width_um)
+                  << ", \"hard_limit_mm\": " << mm_val(gr.hard_limit_um)
+                  << ", \"max_deviation_mm\": " << mm_val(gr.max_deviation_um)
+                  << ", \"mean_deviation_mm\": " << mm_val(gr.mean_deviation_um)
+                  << ", \"wire_samples_checked\": " << gr.wire_samples_checked
+                  << ", \"stayed_in_corridor\": " << (gr.stayed_in_corridor ? "true" : "false")
+                  << ", \"within_hard_limit\": " << (gr.within_hard_limit ? "true" : "false")
+                  << ", \"departures\": [";
+                for (std::size_t di = 0; di < gr.departures.size(); ++di) {
+                    const auto& ev = gr.departures[di];
+                    r << (di ? ", " : "") << "{\"layer\": " << json_str(ev.copper_layer)
+                      << ", \"start_mm\": [" << mm_val(ev.start_um.x) << ", " << mm_val(ev.start_um.y) << "]"
+                      << ", \"peak_mm\": [" << mm_val(ev.peak_um.x) << ", " << mm_val(ev.peak_um.y) << "]"
+                      << ", \"end_mm\": [" << mm_val(ev.end_um.x) << ", " << mm_val(ev.end_um.y) << "]"
+                      << ", \"guide_nearest_mm\": [" << mm_val(ev.guide_nearest_um.x) << ", "
+                      << mm_val(ev.guide_nearest_um.y) << "]"
+                      << ", \"max_deviation_mm\": " << mm_val(ev.max_deviation_um)
+                      << ", \"corridor_half_width_mm\": " << mm_val(ev.corridor_half_width_um)
+                      << ", \"excess_mm\": " << mm_val(ev.excess_um)
+                      << ", \"cause\": " << json_str(ev.cause) << ", \"blockers\": [";
+                    for (std::size_t bi = 0; bi < ev.blockers.size(); ++bi) {
+                        r << (bi ? ", " : "") << json_str(ev.blockers[bi]);
+                    }
+                    r << "], \"detail\": " << json_str(ev.detail) << "}";
+                }
+                r << "]}";
+            }
+            r << "]";
+        }
         if (!via_protection_findings.empty()) {
             const auto report_precision = r.precision(12);
             r << ",\n  \"via_protection_findings\": [";

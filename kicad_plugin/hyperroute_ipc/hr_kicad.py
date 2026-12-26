@@ -588,3 +588,49 @@ class LiveBoard:
         command.items.append(KIID(value=pad))
         self._raw(command, editor_commands_pb2.SelectionResponse)
         return True
+
+    def selected_graphics(self):
+        """Return selected board graphic shapes (lines, arcs, polygons) in KiCad mm (Y-down)."""
+        from kipy.proto.board import board_types_pb2
+        from kipy.proto.common.commands import editor_commands_pb2
+        from kipy.util import board_layer
+        out = []
+        for item in self._raw(editor_commands_pb2.GetSelection(), editor_commands_pb2.SelectionResponse):
+            if _type_name(item) != "BoardGraphicShape":
+                continue
+            bgs = board_types_pb2.BoardGraphicShape()
+            item.Unpack(bgs)
+            layer_id = bgs.layer
+            layer_name = self.board.get_layer_name(layer_id)
+            is_copper = bool(board_layer.is_copper_layer(layer_id))
+            gs = bgs.shape
+            geom = gs.WhichOneof("geometry")
+            rec = {"id": bgs.id.value, "layer": layer_name, "is_copper": is_copper}
+            if geom == "segment":
+                rec.update(
+                    kind="line",
+                    start_mm=[gs.segment.start.x_nm / 1e6, gs.segment.start.y_nm / 1e6],
+                    end_mm=[gs.segment.end.x_nm / 1e6, gs.segment.end.y_nm / 1e6],
+                )
+            elif geom == "arc":
+                rec.update(
+                    kind="arc",
+                    start_mm=[gs.arc.start.x_nm / 1e6, gs.arc.start.y_nm / 1e6],
+                    mid_mm=[gs.arc.mid.x_nm / 1e6, gs.arc.mid.y_nm / 1e6],
+                    end_mm=[gs.arc.end.x_nm / 1e6, gs.arc.end.y_nm / 1e6],
+                )
+            elif geom == "polygon" and gs.polygon.polygons:
+                outline = gs.polygon.polygons[0].outline
+                pts = []
+                for node in outline.nodes:
+                    if node.HasField("point"):
+                        pts.append([node.point.x_nm / 1e6, node.point.y_nm / 1e6])
+                    elif node.HasField("arc"):
+                        pts.append([node.arc.start.x_nm / 1e6, node.arc.start.y_nm / 1e6])
+                        pts.append([node.arc.mid.x_nm / 1e6, node.arc.mid.y_nm / 1e6])
+                        pts.append([node.arc.end.x_nm / 1e6, node.arc.end.y_nm / 1e6])
+                rec.update(kind="poly", points_mm=pts, closed=bool(outline.closed))
+            else:
+                rec.update(kind=geom or "other", points_mm=[])
+            out.append(rec)
+        return out

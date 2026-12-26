@@ -36,6 +36,7 @@ for _cand in (HERE, os.path.join(HERE, "..", "..", "tools")):
 import kicad_roundtrip as rt  # noqa: E402
 import session_copper  # noqa: E402
 
+import guide_path  # noqa: E402
 import hr_bridge  # noqa: E402
 import hr_ui  # noqa: E402
 import pad_explain  # noqa: E402
@@ -46,6 +47,7 @@ ACTIONS = {
     "route_selected_nets": "Route selected nets",
     "reroute_selected_parts": "Re-route selected parts",
     "explain_unrouted": "Explain unrouted",
+    "route_guided_net": "Route guided net",
 }
 DEFAULT_TIME_LIMIT_S = "300"
 EXPLAIN_COLUMNS = ("Net", "Pad", "Kind", "Nets in the way", "Where (mm)", "Lost")
@@ -122,19 +124,45 @@ def export_dsn(board_copy, dsn, candidates, runner=None, bridge=None):
 
 # --- pure helpers ------------------------------------------------------------------------
 
-def router_args(action, nets, refs, workdir, extra):
+def _strip_guide_flags(extra):
+    """Remove --guide-layer and --guide-mode from extra args when the guided action supplies them."""
+    out = []
+    items = list(extra or ())
+    i = 0
+    while i < len(items):
+        tok = items[i]
+        if tok in ("--guide-layer", "--guide-mode"):
+            i += 2
+            continue
+        if tok.startswith("--guide-layer=") or tok.startswith("--guide-mode="):
+            i += 1
+            continue
+        out.append(tok)
+        i += 1
+    return out
+
+
+def router_args(action, nets, refs, workdir, extra, *, guide_pcb=None, guide_layer=None, guide_mode="soft"):
     """The router options of an action. Net and part names go through @files, one name per
     line, so a name with a comma in it stays one name."""
     args = []
+    tail = list(extra)
     if action == "route_selected_nets":
         args += ["--only-nets", "@" + _write_list(os.path.join(workdir, "nets.txt"), nets)]
+    elif action == "route_guided_net":
+        args += ["--only-nets", "@" + _write_list(os.path.join(workdir, "nets.txt"), nets)]
+        if guide_pcb:
+            args += ["--pcb-in", guide_pcb]
+        if guide_layer:
+            args += ["--guide-layer", guide_layer, "--guide-mode", guide_mode]
+        tail = _strip_guide_flags(tail)
     elif action == "reroute_selected_parts":
         args += ["--only-parts", "@" + _write_list(os.path.join(workdir, "parts.txt"), refs), "--drop-dangling"]
     elif action == "explain_unrouted":
         args += ["--explain-unrouted"]
-    if "--time-limit-s" not in extra:
+    if "--time-limit-s" not in tail:
         args += ["--time-limit-s", DEFAULT_TIME_LIMIT_S]
-    return args + list(extra)
+    return args + tail
 
 
 def _write_list(path, names):
@@ -166,6 +194,8 @@ def result_text(report, created, removed, notes, has_pours):
     if report.get("existing_violations"):
         lines.append("%d existing tracks break a clearance rule (see the user guide, existing_violations)."
                      % len(report["existing_violations"]))
+    if report.get("guide_departure_report"):
+        lines += ["", guide_path.format_departure_report_text(report["guide_departure_report"])]
     if notes:
         lines += ["", "Notes:"] + ["  " + n for n in notes[:10]]
         if len(notes) > 10:
@@ -208,12 +238,22 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         raise Problem("hyperroute was not found. Put it in the plugin's bin/ folder, on the PATH, or set "
                       "HYPERROUTE to its path.")
     nets, refs = set(), set()
+    guide = None
+    extra = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
     if action in ("route_selected_nets", "reroute_selected_parts"):
         nets, refs = live.selection()
         if action == "route_selected_nets" and not nets:
             raise Problem("Select pads, tracks or parts first: their nets are routed.")
         if action == "reroute_selected_parts" and not refs:
             raise Problem("Select the parts you moved first.")
+    elif action == "route_guided_net":
+        nets, refs = live.selection()
+        graphics = live.selected_graphics() if callable(getattr(live, "selected_graphics", None)) else []
+        try:
+            gmode = guide_path.guide_mode_from_extra(extra)
+            guide = guide_path.validate_guide_selection(nets, graphics, mode=gmode)
+        except guide_path.GuideSelectionError as e:
+            raise Problem(str(e))
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
     copy = os.path.join(workdir, name + ".kicad_pcb")
@@ -221,9 +261,19 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         # The copy would be the user's own file, and the working files would replace theirs.
         raise Problem("The working folder (HYPERROUTE_WORKDIR) is the board's own folder: the copy would "
                       "overwrite your board. Give a folder of its own.")
+    if guide is not None:
+        corridor_preview = guide_path.build_corridor_preview(guide, board_name=name)
+        corridor_ctrl = guide_path.GuideCorridorPreviewController(corridor_preview)
+        if callable(getattr(ui, "corridor_preview", None)):
+            ui.corridor_preview(corridor_ctrl)
+        else:
+            corridor_ctrl.start()
+        if corridor_ctrl.status != "start":
+            return 2
     dsn, ses, report_path = (os.path.join(workdir, name + ext) for ext in (".dsn", ".ses", ".route.json"))
+    guide_pcb = os.path.join(workdir, name + ".guide.kicad_pcb") if guide is not None else None
     cancel_file = os.path.join(workdir, "cancel")
-    for stale in (dsn, ses, report_path, cancel_file):  # a working folder may be the caller's, used before
+    for stale in [dsn, ses, report_path, cancel_file] + ([guide_pcb] if guide_pcb else []):
         if os.path.exists(stale):
             os.remove(stale)
 
@@ -243,15 +293,32 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
             if use_preview else None
         )
         bring_rules(original, copy)
+        if guide is not None:
+            guide_path.write_guide_pcb(copy, guide_pcb, guide)
         step("Exporting the board")
         kicad_cli = live.kicad_binary("kicad-cli")
         candidates = python_candidates(env, kicad_cli)
         pour_nets, kicad_python = export_dsn(copy, dsn, candidates, runner)
         rule_notes = []
         rules = rt.project_rules(copy, rule_notes) + [a for net in pour_nets for a in ("--skip-net", net)]
-        extra = rt.split_command(env.get("HYPERROUTE_ARGS", ""))
-        _, cmd = rt.router_command(router, dsn, ses, report_path, rules,
-                                   router_args(action, nets, refs, workdir, extra) + ["--progress"])
+        _, cmd = rt.router_command(
+            router,
+            dsn,
+            ses,
+            report_path,
+            rules,
+            router_args(
+                action,
+                nets,
+                refs,
+                workdir,
+                extra,
+                guide_pcb=guide_pcb,
+                guide_layer=guide["layer"] if guide is not None else None,
+                guide_mode=guide["mode"] if guide is not None else "soft",
+            )
+            + ["--progress"],
+        )
         cmd += ["--cancel-file", cancel_file]
 
         def cancel_unless(keep_going):
@@ -281,6 +348,10 @@ def run(action, live, ui, env, workdir, runner=None, poll_s=0.1, preview_builder
         with open(ses, encoding="utf-8") as f:
             ses_text = f.read()
         changes = session_copper.changes(dsn_text, ses_text)
+        if guide is not None:
+            report["guide_departure_report"] = guide_path.extract_guide_departure_report(
+                report, guide, changes=changes
+            )
         if use_preview:
             progress.update("Preparing route preview (refilling zones and running DRC)")
             preview_dir = os.path.join(workdir, "preview")
