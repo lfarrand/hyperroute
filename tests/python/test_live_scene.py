@@ -70,7 +70,10 @@ def boxes():
                     normals.extend(sign if k == axis else 0 for k in range(3))
                 triangles.extend(offset + i for i in (0, 1, 2, 0, 2, 3))
         attrs = dict(POSITION=accessor(points), NORMAL=accessor(normals))
-        prim = dict(attributes=attrs, indices=accessor(triangles, True), material=0)
+        # KiCad can omit the optional glTF material index.
+        prim = dict(attributes=attrs, indices=accessor(triangles, True))
+        if name != "silkscreen":
+            prim["material"] = 0
         doc["scenes"][0]["nodes"].append(len(doc["nodes"]))
         if ref:
             doc["nodes"].append(dict(name=ref, children=[len(doc["nodes"]) + 1]))

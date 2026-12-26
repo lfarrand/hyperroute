@@ -530,7 +530,10 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
   - **Axonometric (Orthographic):** **Isometric**, **Dimetric**, and **Trimetric**.
   - **Oblique (Parallel shear):** **Cabinet** (0.5 depth at 45°), **Cavalier** (1.0 depth at 45°), and **Military** (45° true-scale plan with vertical axis).
   - **Perspective (Central):** **1-point**, **2-point** (level horizon with parallel vertical edges), **3-point**, and **Curvilinear** (fisheye lens warp), plus **Bottom** for the back side.
-- Click a surface to set the focus. Click a part to see its reference. Set **Blur** to zero for a sharp view at all distances.
+- Click a surface to set the camera target. Click a part to see its reference.
+- For a 1-point, 2-point, or 3-point view, select **Depth of field** to use the lens controls.
+  **Focus** sets the focus distance as a percentage of the target distance. **Aperture** sets the lens diameter in millimeters.
+  A larger aperture gives less depth of field. The initial setting keeps all distances sharp.
 - Use **Parts** to hide or show the parts. Use **Grid** to show or hide the cutting-mat grid on the studio floor. **Mask** starts with the front mask color if the file specifies a supported color. Use **Stage** to select **Studio Gray** (default), **Lightbox White**, or **Studio Dark**.
 - Press **H** to hide or show the controls. Use **Layers / X-ray** for the layer switches, net selection and X-ray view.
 - Select a size and click **Save PNG**. The viewer keeps the proportions and waits for 96 samples before it writes the picture.
@@ -538,8 +541,12 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
 - Click **Save Video** to record an offline 360° turntable video (`HyperRoute.webm` or `.mp4`) with the local browser `MediaRecorder` API and no network access. Click **Stop Video** to finish early.
 - Click **Fly-through** to play a bottom-up assembly sequence that shows the bare substrate, each copper layer with traces and vias from the bottom layer upward, solder mask and silkscreen, and the components descending onto their pads.
 - Click **Fly-through Video** to record and download the full offline fly-through sequence (`HyperRoute-flythrough.webm` or `.mp4`) with no network access.
+  The viewer combines four samples for each video frame.
 - Click **BOM & Details** in the 3D scene (or open the **BOM** tab in the 2D sidebar) to view read-only **Board Details** (exact outline dimensions, copper layer count, board thickness, footprint count) and the grouped BOM (`ICs`, `Passives`, `Connectors`, `Other`; columns `Ref`, `Qty`, `Value`, `Footprint`, `MPN`, `DNP`). Identical parts collapse into expandable reference groups. Click a group or an individual reference to highlight and focus that component in both the 2D and 3D views.
 - Click **2D Layout** in the 3D scene for a smooth camera transition from the 3D view to the top-down orthographic 2D layout view. Click **3D Scene** in the 2D header to return smoothly to the 3D scene.
+
+The viewer estimates the solder profile from the position of each metal lead. The text on an IC shows the board reference.
+Use the board data and the part model for dimensions.
 
 Use trusted boards and model files. Add the absolute path of the KiCad program folder to `PATH`.
 The viewer gives KiCad a private copy of the board. It keeps embedded models and maps old library names to KiCad 10 STEP files.
