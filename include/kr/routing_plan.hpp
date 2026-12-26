@@ -160,13 +160,21 @@ struct RouteStageParams {
     std::optional<double> clearance_scale = std::nullopt;  // This route stage only. The minimum factor is 1.
     bool wide_batch_explicit = false;
     bool max_iterations_explicit = false;
+    bool bus_corridors = false;
+    std::vector<std::string> guide_layers = {};
+    std::string guide_mode = "soft";  // "soft" or "hard"
+    std::string place_mode = "off";   // "off", "missing", or "all"
+    int place_rounds = 4;             // 1..20
+    std::string floorplan = {};       // optional JSON floorplan path
 
     bool operator==(const RouteStageParams& o) const {
         return wide_batch == o.wide_batch && parallel_astar == o.parallel_astar &&
                global_route == o.global_route && portfolio == o.portfolio && threads == o.threads &&
                max_iterations == o.max_iterations && net_patterns == o.net_patterns &&
                protect_nets == o.protect_nets && incremental == o.incremental &&
-               clearance_scale == o.clearance_scale;
+               clearance_scale == o.clearance_scale && bus_corridors == o.bus_corridors &&
+               guide_layers == o.guide_layers && guide_mode == o.guide_mode && place_mode == o.place_mode &&
+               place_rounds == o.place_rounds && floorplan == o.floorplan;
     }
 };
 
@@ -534,6 +542,7 @@ struct PlanExecutionReport {
 // replay reports are 100% byte-identical across thread counts and machines.
 std::string format_plan_report_json(const PlanExecutionReport& report, bool include_timing = true);
 
+struct KiCadPcb;
 struct NativePlanInputs;
 struct NativePlanCheckpointConfig;
 
@@ -553,6 +562,7 @@ struct RoutingPlanRunnerOptions {
     std::string budget;
     // Executable name or path for KiCad zone refill and DRC checks (verify refill_zones=true).
     std::string kicad_cli_command = "kicad-cli";
+    const KiCadPcb* guide_board = nullptr;  // Read the guide layers from the input board.
 };
 
 class RoutingPlanRunner {

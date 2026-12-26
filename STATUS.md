@@ -18,6 +18,9 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**26 December 2026.** Item 92 stays in progress. [PR #387](https://github.com/lfarrand/hyperroute/pull/387) adds the **Routing settings** action and a separate worker for DSN export.
+The plugin checks the proposed copper on private copies. The visible Windows editor check in item 7 remains open.
+
 **26 December 2026.** Item 171 stays in progress. The [preview tests](tests/python/test_route_preview.py) check the board and the undo history after each action.
 KiCad 10.0.9 under Xvfb accepted one Apply. One Undo removed that change and the next Undo restored the previous edit.
 The [visible editor check](docs/PLAN.md#171-replay-preview-cancellation-and-undo-sequences) still needs the native zone commit from item 92.

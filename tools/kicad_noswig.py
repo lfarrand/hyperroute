@@ -3644,7 +3644,7 @@ def opens_past_cap(board, excluded_pad_indices=frozenset()):
 
 
 def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn,
-                      include_board=False):
+                      include_board=False, kicad_cli=None):
     """SWIG-free `kicad_roundtrip.connection_counts`. The count is the length of the list in
     KiCad's DRC report. If KiCad can have cut that list short, the count is open_connections()
     of the same board. "unconnected_source" names the method: "kicad-cli" or "geometry"."""
@@ -3656,7 +3656,7 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
     with tempfile.TemporaryDirectory(prefix="hr-noswig-conn-") as tmp:
         def listed_opens(board_file, report_name, *options):
             report = os.path.join(tmp, report_name)
-            cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", *options]
+            cmd = [kicad_cli or "kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", *options]
             proc = run_hidden_fn(cmd + ["--output", report, board_file],
                                  check=False, capture_output=True, text=True)
             if proc.returncode != 0 or not os.path.exists(report):
@@ -3708,12 +3708,21 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
     return result
 
 
-def read_for_scoring(board_path, refill=False):
+def read_for_scoring(board_path, refill=False, *, kicad_cli=None, checked_drc=None):
     """Read the same board copy that KiCad checks, with any new zone fills."""
     import kicad_roundtrip as rt
+    # A preview already ran DRC and saved the fills on this exact copy. Only off-board
+    # pads or a truncated report require the full recount.
+    if checked_drc is not None and not refill:
+        count = open_count(checked_drc["unconnected_items"])
+        with open(board_path, encoding="utf-8") as f:
+            board = parse_board(f.read(), board_path=board_path)
+        if count is not None and not off_board_pads_from_board(board, rt.pad_place):
+            return dict(board=board, off=[], unconnected=count, unconnected_all=count,
+                        off_board_pads=[], unconnected_source="kicad-cli")
     return connection_counts(board_path, refill, run_hidden_fn=rt.run_hidden,
                              copy_rules_fn=rt.copy_project_rules, pad_place_fn=rt.pad_place,
-                             include_board=True)
+                             include_board=True, kicad_cli=kicad_cli)
 
 
 def pads(board_path):

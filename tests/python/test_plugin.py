@@ -3,11 +3,13 @@
 """Tests for the KiCad action plugin's helpers and, when KiCad and a router binary are
 available, its whole flow run headless on a demo board."""
 import glob
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
@@ -333,6 +335,1437 @@ class LiveFlow(unittest.TestCase):
             code, report, _ = rt.route_live(board, stripped, ROUTER, os.path.join(d, "work"), cancel_file=cancel)
             self.assertEqual(code, 2)
             self.assertTrue(any(n.startswith("cancelled") for n in report["notes"]))
+
+
+def _install_fake_kipy():
+    """Return a sys.modules patch dict providing synthetic kipy classes for headless hr_kicad tests."""
+    import types
+
+    kipy_mod = types.ModuleType("kipy")
+    bt_mod = types.ModuleType("kipy.board_types")
+    geom_mod = types.ModuleType("kipy.geometry")
+    util_mod = types.ModuleType("kipy.util")
+    bl_mod = types.ModuleType("kipy.util.board_layer")
+    proto_mod = types.ModuleType("kipy.proto")
+    proto_common = types.ModuleType("kipy.proto.common")
+    proto_cmd = types.ModuleType("kipy.proto.common.commands")
+    ec_mod = types.ModuleType("kipy.proto.common.commands.editor_commands_pb2")
+    proto_types = types.ModuleType("kipy.proto.common.types")
+
+    class Vector2:
+        def __init__(self, x=0, y=0):
+            self.x, self.y = x, y
+
+        @classmethod
+        def from_xy(cls, x, y):
+            return cls(x, y)
+
+    class PolyLineNode:
+        def __init__(self, x=0, y=0):
+            self.point = Vector2(x, y)
+
+        @classmethod
+        def from_xy(cls, x, y):
+            return cls(x, y)
+
+    class PolyLine:
+        def __init__(self):
+            self.closed = False
+            self.nodes = []
+
+        def append(self, node):
+            self.nodes.append(node)
+
+    class PolygonWithHoles:
+        def __init__(self):
+            self.outline = None
+
+    class KIID:
+        def __init__(self, value=""):
+            self.value = value
+
+    class Header:
+        class Doc:
+            def CopyFrom(self, other):
+                self.doc = other
+
+        def __init__(self):
+            self.document = self.Doc()
+
+    class AddToSelection:
+        def __init__(self):
+            self.header = Header()
+            self.items = []
+
+    class SelectionResponse:
+        def __init__(self):
+            self.items = []
+
+    class Net:
+        def __init__(self, name=""):
+            self.name = name
+
+    class Track:
+        def __init__(self):
+            self.id = KIID()
+            self.start = Vector2()
+            self.end = Vector2()
+            self.width = 0
+            self.layer = None
+            self.net = Net()
+
+    class Via:
+        def __init__(self):
+            self.id = KIID()
+            self.position = Vector2()
+            self.diameter = 0
+            self.drill_diameter = 0
+            self.net = Net()
+
+    class Zone:
+        def __init__(self):
+            self.id = KIID()
+            self.net = Net()
+            self.layers = []
+            self.outline = None
+            self.priority = 0
+            self.min_thickness = 0
+            self.clearance = 0
+            self.pad_connection = "thermal"
+            self.name = ""
+            self.rule_area = False
+
+        def is_rule_area(self):
+            return self.rule_area
+
+    geom_mod.Vector2 = Vector2
+    geom_mod.PolyLine = PolyLine
+    geom_mod.PolyLineNode = PolyLineNode
+    geom_mod.PolygonWithHoles = PolygonWithHoles
+    bt_mod.Net = Net
+    bt_mod.Track = Track
+    bt_mod.Via = Via
+    bt_mod.Zone = Zone
+    bl_mod.is_copper_layer = lambda lid: lid in (1, 2, 3)
+    bl_mod.canonical_name = lambda lid: {1: "F.Cu", 2: "In1.Cu", 3: "B.Cu"}[lid]
+    util_mod.board_layer = bl_mod
+    ec_mod.AddToSelection = AddToSelection
+    ec_mod.SelectionResponse = SelectionResponse
+    proto_cmd.editor_commands_pb2 = ec_mod
+    proto_types.KIID = KIID
+    proto_common.commands = proto_cmd
+    proto_common.types = proto_types
+    proto_mod.common = proto_common
+    kipy_mod.board_types = bt_mod
+    kipy_mod.geometry = geom_mod
+    kipy_mod.util = util_mod
+    kipy_mod.proto = proto_mod
+
+    return {
+        "kipy": kipy_mod,
+        "kipy.board_types": bt_mod,
+        "kipy.geometry": geom_mod,
+        "kipy.util": util_mod,
+        "kipy.util.board_layer": bl_mod,
+        "kipy.proto": proto_mod,
+        "kipy.proto.common": proto_common,
+        "kipy.proto.common.commands": proto_cmd,
+        "kipy.proto.common.commands.editor_commands_pb2": ec_mod,
+        "kipy.proto.common.types": proto_types,
+    }
+
+
+class Item92IpcOrchestrationTests(unittest.TestCase):
+    """Headless tests for Plan Item 92: worker-thread DSN export & Cancel, LiveBoard native
+    zone commit & single Undo, focus_finding / select_pad_by_uuid + camera RPC, --autoroute /
+    --plan wiring, multi-candidate preview comparison, Item 58/60 pair inspector & skew tuner
+    preview, and high-DPI / dense-board layout checks."""
+
+    @classmethod
+    def setUpClass(cls):
+        plugin_ipc = os.path.join(ROOT, "kicad_plugin", "hyperroute_ipc")
+        if plugin_ipc not in sys.path:
+            sys.path.insert(0, plugin_ipc)
+        import hr_core
+        import hr_kicad
+        import hr_ui
+        import plugin_tabs
+        import route_preview
+        cls.hr_core = hr_core
+        cls.hr_kicad = hr_kicad
+        cls.hr_ui = hr_ui
+        cls.pt = plugin_tabs
+        cls.rp = route_preview
+
+    def test_export_pumps_ui_even_if_worker_already_finished(self):
+        import subprocess
+        import threading
+        from unittest import mock
+
+        # Force the worker to finish before the UI thread enters its first poll.
+        start = threading.Thread.start
+
+        def start_and_finish(worker):
+            start(worker)
+            worker.join()
+
+        progress = mock.Mock()
+        runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, '{"pour_nets": []}', ""))
+        with mock.patch.object(threading.Thread, "start", start_and_finish):
+            result = self.hr_core.export_dsn_async("b.kicad_pcb", "b.dsn", ["py"], progress, runner=runner)
+        self.assertEqual(result, ([], "py"))
+        progress.pump.assert_called_once_with()
+
+    def test_worker_thread_export_pumps_ui_and_cancels_immediately(self):
+        import subprocess
+        import threading
+        from unittest import mock
+
+        ui_thread = threading.current_thread()
+        export_started = threading.Event()
+        release_export = threading.Event()
+
+        def runner(cmd, **kw):
+            self.assertIsNot(threading.current_thread(), ui_thread)
+            export_started.set()
+            release_export.wait()
+            return subprocess.CompletedProcess(cmd, 0, '{"pour_nets": ["GND"]}', "")
+
+        def pump():
+            self.assertIs(threading.current_thread(), ui_thread)
+            if export_started.is_set():
+                release_export.set()
+            return True
+
+        progress = mock.Mock()
+        progress.pump.side_effect = pump
+        result = self.hr_core.export_dsn_async("b.kicad_pcb", "b.dsn", ["py"], progress, runner=runner, poll_s=0)
+        self.assertEqual(result, (["GND"], "py"))
+        progress.pump.assert_called()
+
+        # Count only pumps after the worker has published the subprocess.
+        first_poll = threading.Event()
+        active_pumps = 0
+        proc = mock.Mock()
+        def communicate(timeout=None):
+            first_poll.set()
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("bridge", timeout)
+            return "", ""
+
+        proc.returncode = None
+        proc.communicate.side_effect = communicate
+
+        def cancel_on_second_pump():
+            nonlocal active_pumps
+            self.assertIs(threading.current_thread(), ui_thread)
+            if first_poll.is_set():
+                active_pumps += 1
+            return active_pumps < 2
+
+        progress.pump.side_effect = cancel_on_second_pump
+        with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled while exporting"):
+            self.hr_core.export_dsn_async(
+                "b.kicad_pcb", "b.dsn", ["py"], progress, poll_s=0, popen=mock.Mock(return_value=proc)
+            )
+        self.assertEqual(active_pumps, 2)
+        proc.kill.assert_called_once()
+        self.assertEqual(proc.communicate.call_args.args, ())
+
+    def test_native_zone_removal_checks_host_rule_areas_and_copper_rules(self):
+        from unittest import mock
+
+        modules = _install_fake_kipy()
+        with mock.patch.dict(sys.modules, modules):
+            bt = modules["kipy.board_types"]
+            board = mock.Mock(supports_zone_commit=True)
+            board.get_enabled_layers.return_value = [1]
+            board.get_layer_name.return_value = "F.Cu"
+            board.get_nets.return_value = [bt.Net("GND")]
+            live = self.hr_kicad.LiveBoard(mock.Mock(get_board=lambda: board))
+            item = {"kind": "zone", "net": "GND", "layer": "F.Cu",
+                    "outline": [[0, 0], [5000000, 0], [0, 5000000]], "priority": 0,
+                    "clearance": 200000, "min_thickness": 150000, "pad_connection": "solid"}
+            copper, other = live.plan({"add": [item, item]})[0]
+            copper.id.value, other.id.value = "copper", "other"
+            board.get_zones.return_value = [other, copper]
+            other.rule_area = True
+            self.assertIs(live.plan({"remove": [item]})[1][0], copper)
+            with self.assertRaisesRegex(ValueError, "no zone"):
+                live.plan({"remove": [dict(item, id="other")]})
+
+            other.rule_area = False
+            for key, value in (("priority", 1), ("clearance", 200001),
+                               ("min_thickness", 150001), ("pad_connection", "thermal")):
+                with self.subTest(rule=key):
+                    setattr(other, key, value)
+                    self.assertIs(live.plan({"remove": [item]})[1][0], copper)
+                    partial = dict(item)
+                    del partial[key]
+                    with self.assertRaisesRegex(ValueError, "2 different zones"):
+                        live.plan({"remove": [partial]})
+                    setattr(other, key, item[key])
+
+            board.supports_zone_commit = False
+            with self.assertRaises(NotImplementedError):
+                live.plan({"remove": [item]})
+            board.begin_commit.assert_not_called()
+
+    def test_live_board_native_zone_commit_single_undo_and_host_refusal(self):
+        from unittest import mock
+
+        pcb_before = (
+            '(kicad_pcb (version 20240108)\n'
+            '  (net 1 "GND") (net 2 "SIG")\n'
+            '  (segment (start 0 0) (end 1 0) (width 0.2) (layer "F.Cu") (net 2))\n'
+            ')\n'
+        )
+        pcb_after = (
+            '(kicad_pcb (version 20240108)\n'
+            '  (net 1 "GND") (net 2 "SIG")\n'
+            '  (segment (start 0 0) (end 0.5 0) (width 0.2) (layer "F.Cu") (net 2))\n'
+            '  (segment (start 0.5 0) (end 1 0) (width 0.2) (layer "F.Cu") (net 2))\n'
+            '  (zone (net 1) (net_name "GND") (layer "In1.Cu") (name "GND_P") (priority 2)\n'
+            '    (connect_pads yes (clearance 0.25)) (min_thickness 0.2)\n'
+            '    (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))\n'
+            ')\n'
+        )
+        zdiff = self.hr_kicad.diff_native_zones(pcb_before, pcb_after)
+        self.assertEqual(len(zdiff["add"]), 1)
+        self.assertEqual(zdiff["remove"], [])
+        self.assertEqual(zdiff["add"][0]["net"], "GND")
+        self.assertEqual(zdiff["add"][0]["layers"], ["In1.Cu"])
+        self.assertEqual(zdiff["add"][0]["pad_connection"], "solid")
+
+        sdiff = self.hr_kicad.diff_native_segments(pcb_before, pcb_after)
+        self.assertEqual((len(sdiff["add"]), len(sdiff["remove"])), (2, 1))
+
+        fake_mods = _install_fake_kipy()
+        with mock.patch.dict(sys.modules, fake_mods):
+            bt = fake_mods["kipy.board_types"]
+            log = []
+            sent = []
+            existing_zone = bt.Zone()
+            existing_zone.id.value = "z-old"
+            existing_zone.net = bt.Net("GND")
+            existing_zone.layers = [2]
+            existing_zone.outline = [(0, 0), (5_000_000, 0), (5_000_000, 5_000_000)]
+
+            class Client:
+                def send(self, cmd, resp_cls):
+                    sent.append(cmd)
+                    return resp_cls()
+
+            class FakeBoard:
+                supports_zone_commit = True
+                client = Client()
+                document = object()
+
+                def get_enabled_layers(self):
+                    return [1, 2, 3]
+
+                def get_layer_name(self, lid):
+                    return {1: "F.Cu", 2: "In1.Cu", 3: "B.Cu"}[lid]
+
+                def get_nets(self):
+                    return [bt.Net("GND"), bt.Net("SIG")]
+
+                def get_zones(self):
+                    return [existing_zone]
+
+                def begin_commit(self):
+                    log.append("begin")
+                    return "c1"
+
+                def remove_items(self, items):
+                    log.append(("remove", len(items)))
+
+                def create_items(self, items):
+                    log.append(("create", [type(i).__name__ for i in items]))
+                    items[0].id.value = "track-from-editor"
+                    return items
+
+                def push_commit(self, commit, message):
+                    log.append(("push", commit, message))
+
+                def drop_commit(self, commit):
+                    log.append(("drop", commit))
+
+                def clear_selection(self):
+                    log.append("clear")
+
+                def set_active_layer(self, lid):
+                    log.append(("layer", lid))
+
+                def zoom_to_box(self, x0, y0, x1, y1):
+                    log.append(("zoom_to_box", x0, y0, x1, y1))
+
+            board = FakeBoard()
+            live = self.hr_kicad.LiveBoard(type("K", (), {"get_board": lambda self: board})())
+            self.assertTrue(live.supports_native_zone_commit())
+
+            changes = {
+                "add": [
+                    {"kind": "track", "net": "SIG", "layer": "F.Cu", "width": 200000, "start": [0, 0], "end": [100000, 0]},
+                    zdiff["add"][0],
+                ],
+                "remove": [
+                    {"kind": "zone", "net": "GND", "layers": ["In1.Cu"], "outline": [[0, 0], [5000000, 0], [5000000, 5000000]]},
+                ],
+                "skipped": [],
+            }
+            create, remove, notes = live.plan(changes)
+            self.assertEqual([type(i).__name__ for i in create], ["Track", "Zone"])
+            self.assertEqual([z.id.value for z in remove], ["z-old"])
+            self.assertEqual(notes, [])
+            self.assertEqual(live.apply(create, remove, "HyperRoute: Power planes"), (2, 1))
+            self.assertEqual(
+                log,
+                ["begin", ("remove", 1), ("create", ["Track", "Zone"]), ("push", "c1", "HyperRoute: Power planes")],
+            )
+
+            records = live.last_created_records()
+            self.assertTrue(records["ids_complete"])
+            self.assertEqual([it["id"] for it in records["items"]], ["track-from-editor"])
+
+            # Invalid zone outline and unknown layer raise ValueError before mutating board.
+            with self.assertRaisesRegex(ValueError, "unknown layer"):
+                live.plan({"add": [{"kind": "zone", "net": "GND", "layer": "In9.Cu", "outline": [[0, 0], [1, 0], [1, 1]]}], "remove": []})
+            with self.assertRaisesRegex(ValueError, "fewer than 3"):
+                live.plan({"add": [{"kind": "zone", "net": "GND", "layer": "In1.Cu", "outline": [[0, 0], [1, 0]]}], "remove": []})
+
+            # Older IPC host advertising supports_zone_commit=False refuses native zone commit cleanly.
+            board.supports_zone_commit = False
+            self.assertFalse(live.supports_native_zone_commit())
+            with self.assertRaises(NotImplementedError):
+                live.plan({"add": [zdiff["add"][0]], "remove": []})
+
+            # focus_finding + select_pad_by_uuid + viewport pan/zoom RPC + graceful fallback.
+            log.clear()
+            vp_target = {
+                "layer": "F.Cu",
+                "center_mm": {"x_mm": 10.0, "y_mm": 20.0},
+                "zoom_bbox_mm": {"x_min_mm": 7.0, "y_min_mm": 17.0, "x_max_mm": 13.0, "y_max_mm": 23.0},
+            }
+            self.assertTrue(live.focus_finding({"pad_uuid": "pad-uuid-7"}, viewport_target=vp_target))
+            self.assertEqual(live.last_viewport_result["supported"], True)
+            self.assertEqual(live.last_viewport_result["method"], "zoom_to_box")
+            self.assertTrue(live.last_viewport_result["layer_switched"])
+            self.assertEqual([i.value for i in sent[-1].items], ["pad-uuid-7"])
+
+            # Fallback when board has no camera RPCs (current kicad-python 0.8.x).
+            class NoCameraBoard(FakeBoard):
+                zoom_to_box = None
+                set_active_layer = None
+
+            live_nocam = self.hr_kicad.LiveBoard(type("K", (), {"get_board": lambda self: NoCameraBoard()})())
+            self.assertTrue(live_nocam.focus_finding({"pad_uuid": "pad-uuid-9"}, viewport_target=vp_target))
+            self.assertFalse(live_nocam.last_viewport_result["supported"])
+            self.assertIn("does not expose", live_nocam.last_viewport_result["reason"])
+
+            # set_viewport and pan_to RPC variants.
+            vp_calls = []
+
+            class SetViewportBoard(FakeBoard):
+                zoom_to_box = None
+
+                def set_viewport(self, payload):
+                    vp_calls.append(("set_viewport", payload))
+
+            live_sv = self.hr_kicad.LiveBoard(type("K", (), {"get_board": lambda self: SetViewportBoard()})())
+            self.assertEqual(live_sv.pan_and_zoom(vp_target)["method"], "set_viewport")
+
+            class PanToBoard(FakeBoard):
+                zoom_to_box = None
+
+                def pan_to(self, x_nm, y_nm):
+                    vp_calls.append(("pan_to", x_nm, y_nm))
+
+            live_pt = self.hr_kicad.LiveBoard(type("K", (), {"get_board": lambda self: PanToBoard()})())
+            self.assertEqual(live_pt.pan_and_zoom(vp_target)["method"], "pan_to")
+            self.assertFalse(live_pt.select_pad_by_uuid(""))
+
+    def test_multi_candidate_preview_and_pair_inspector_tuner_apply_discard_undo(self):
+        import subprocess
+        from unittest import mock
+
+        class UndoableLive:
+            def __init__(self, board_path):
+                self._path = board_path
+                self.copper = [{"kind": "track", "net": "USB_DP", "layer": "F.Cu", "width": 200000, "start": [0, 0], "end": [10000000, 0]}]
+                self.commits = []
+                self.undo_stack = []
+                self.focused = []
+                self.panned = []
+
+            def path(self):
+                return self._path
+
+            def selection(self):
+                return ({"USB_DP", "USB_DM"}, {"U1"})
+
+            def fingerprint(self):
+                return json.dumps(self.copper, sort_keys=True)
+
+            def save_copy(self, path):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(
+                        '(kicad_pcb (version 20240108)\n'
+                        '  (net 1 "USB_DP") (net 2 "USB_DM")\n'
+                        '  (segment (start 0 0) (end 10 0) (width 0.2) (layer "F.Cu") (net 1))\n'
+                        ')\n'
+                    )
+
+            def kicad_binary(self, name):
+                return None
+
+            def has_pours(self):
+                return False
+
+            def plan(self, changes):
+                return list(changes.get("add") or ()), list(changes.get("remove") or ()), []
+
+            def apply(self, create, remove, message):
+                self.undo_stack.append(json.loads(json.dumps(self.copper)))
+                self.commits.append((message, len(create), len(remove)))
+                for r in remove:
+                    if r in self.copper:
+                        self.copper.remove(r)
+                self.copper.extend(create)
+                return len(create), len(remove)
+
+            def undo(self):
+                self.copper = self.undo_stack.pop()
+
+            def focus_finding(self, resolved_pad, viewport_target=None, finding=None):
+                self.focused.append((resolved_pad, viewport_target))
+                return True
+
+            def pan_and_zoom(self, viewport_target):
+                self.panned.append(viewport_target)
+                return {"supported": True, "method": "zoom_to_box"}
+
+        # 1. MultiCandidatePreviewController ranking, switching, Apply selected, Discard others, single Undo.
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "usb.kicad_pcb")
+            live = UndoableLive(board)
+            live.save_copy(board)
+            init = self.rp.capture_board_state(live, original_path=board)
+
+            def make_cand(label, via_count, open_count):
+                before_snap = {"board": "usb", "pads": [], "copper_items": []}
+                after_items = [
+                    {"kind": "via", "net": "USB_DP", "pos": [i * 1000000, 0], "diameter": 600000, "drill": 300000}
+                    for i in range(via_count)
+                ]
+                after_snap = {"board": "usb", "pads": [], "copper_items": after_items}
+                changes = {
+                    "add": [{"kind": "via", "net": "USB_DP", "pos": [100000, 0], "diameter": 600000, "drill": 300000}],
+                    "remove": [],
+                    "skipped": [],
+                }
+                prev = self.rp.build_route_preview(
+                    "usb", "route_unrouted", before_snap, after_snap,
+                    before_drc={"violations": []}, after_drc={"violations": []},
+                    reviewed_changes=changes, board_revision=init["board_revision"],
+                    zones_refilled=True,
+                )
+                prev["connectivity"]["opens_after"] = open_count
+                ctrl = self.rp.RoutePreviewController(
+                    prev, live=live, action="route_unrouted", initial_state=init,
+                    reviewed_changes=changes, original_path=board, workdir=d,
+                )
+                return {"label": label, "controller": ctrl}
+
+            multi = self.rp.MultiCandidatePreviewController([
+                make_cand("standard", via_count=4, open_count=1),
+                make_cand("bus-corridors", via_count=1, open_count=0),
+            ])
+            ranked = multi.ranked_candidates()
+            self.assertEqual(ranked[0]["label"], "bus-corridors")
+            rows = multi.comparison_rows()
+            self.assertEqual(len(rows), 2)
+            sel = multi.select_candidate("bus-corridors")
+            self.assertEqual(sel["delta_vs_first"]["vias_after"], -3)
+            self.assertEqual(multi.set_viewport(zoom=2.0, pan_mm=[1.5, -0.5])["zoom"], 2.0)
+            self.assertEqual(multi.reset_viewport()["zoom"], 1.0)
+            self.assertIn("Candidate 2/2", multi.format_summary())
+
+            res = multi.apply()
+            self.assertTrue(res["applied"])
+            self.assertEqual(res["candidate"], "bus-corridors")
+            self.assertEqual(multi.candidates[0]["controller"].status, "discarded")
+            self.assertEqual(len(live.commits), 1)
+            live.undo()
+            self.assertEqual(len(live.copper), 1)
+
+            # 2. Item 58 pair inspector + Item 60 skew tuner preview -> Discard, Apply, single Undo.
+            self.assertEqual(self.rp.infer_pair_name_from_nets({"USB_DP", "USB_DM"}), "USB")
+            self.assertEqual(self.rp.infer_pair_name_from_nets({"CLK_P", "CLK_N"}), "CLK")
+            self.assertEqual(self.rp.infer_pair_name_from_nets({"HDMI_D0+"}), "HDMI_D0")
+            self.assertIsNone(self.rp.infer_pair_name_from_nets(set()))
+
+            def fake_cli_runner(cmd, **kw):
+                if "--inspect-diff-pair" in cmd:
+                    rep = cmd[cmd.index("--report") + 1]
+                    with open(rep, "w", encoding="utf-8") as f:
+                        json.dump({
+                            "pair": "USB",
+                            "signed_mismatch_mm": -1.25,
+                            "delay_skew_ps": -8.4,
+                            "delay_calibration_status": "estimated",
+                            "peak_mismatch": {"x_mm": 4.0, "y_mm": 0.0, "layer": "F.Cu", "mismatch_mm": -1.25, "mismatch_ps": -8.4},
+                            "checks": {"skew": {"status": "fail", "summary": "exceeds 5 ps budget"}},
+                        }, f)
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                if "--tune-diff-pair" in cmd:
+                    rep = cmd[cmd.index("--report") + 1]
+                    out_pcb = cmd[cmd.index("--output") + 1]
+                    with open(rep, "w", encoding="utf-8") as f:
+                        json.dump({
+                            "ok": True,
+                            "selected_candidate": "LocalSparse",
+                            "candidates": [
+                                {"kind": "NoChange", "legal": False, "selected": False, "residual_skew_ps": -8.4, "excursion_area_mm2": 0.0},
+                                {"kind": "LocalSparse", "legal": True, "selected": True, "residual_skew_ps": -0.3, "excursion_area_mm2": 1.12},
+                            ],
+                        }, f)
+                    with open(out_pcb, "w", encoding="utf-8") as f:
+                        f.write(
+                            '(kicad_pcb (version 20240108)\n'
+                            '  (net 1 "USB_DP") (net 2 "USB_DM")\n'
+                            '  (segment (start 0 0) (end 4 0) (width 0.2) (layer "F.Cu") (net 1))\n'
+                            '  (segment (start 4 0) (end 4 0.8) (width 0.2) (layer "F.Cu") (net 1))\n'
+                            '  (segment (start 4 0.8) (end 6 0.8) (width 0.2) (layer "F.Cu") (net 1))\n'
+                            '  (segment (start 6 0.8) (end 10 0) (width 0.2) (layer "F.Cu") (net 1))\n'
+                            ')\n'
+                        )
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                if "preview" in cmd:
+                    with open(cmd[cmd.index("--out-json") + 1], "w", encoding="utf-8") as f:
+                        json.dump({"before_drc": {"violations": []}, "after_drc": {"violations": []},
+                                   "verification_errors": []}, f)
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                raise AssertionError("unexpected cmd %r" % (cmd,))
+
+            # Discard path via LogUi leaves live board unchanged.
+            log_ui = self.hr_ui.LogUi(os.path.join(d, "pair.log"), io.StringIO())
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value="/bin/hyperroute"):
+                ctrl_disc = self.hr_core.inspect_and_tune_selected_pair(
+                    live, log_ui, {}, os.path.join(d, "pair_disc"), runner=fake_cli_runner
+                )
+            self.assertEqual(ctrl_disc.status, "discarded")
+            self.assertEqual(len(live.commits), 1)  # unchanged from multi-candidate test
+
+            # Preview -> select finding (triggers pan_and_zoom) -> Apply -> single Undo.
+            class ApplyPairUi:
+                def pair_tuner_preview(self, ctrl):
+                    self.rows = ctrl.finding_rows()
+                    self.cands = ctrl.candidate_rows()
+                    ctrl.select_finding(1)  # peak_local_mismatch with coordinates
+                    ctrl.apply()
+                    return ctrl.status
+
+            pair_ui = ApplyPairUi()
+            before_copper = json.loads(json.dumps(live.copper))
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value="/bin/hyperroute"):
+                ctrl_app = self.hr_core.inspect_and_tune_selected_pair(
+                    live, pair_ui, {}, os.path.join(d, "pair_app"), runner=fake_cli_runner
+                )
+            self.assertEqual(ctrl_app.status, "applied")
+            self.assertEqual(len(pair_ui.cands), 2)
+            self.assertEqual(len(live.panned), 1)
+            self.assertEqual(len(live.commits), 2)
+            self.assertEqual(live.commits[-1][1:], (4, 1))
+            live.undo()
+            self.assertEqual(live.copper, before_copper)
+
+    def test_high_dpi_and_dense_board_pane_sizing_layout(self):
+        lo_100 = self.hr_ui.compute_dialog_layout((1920, 1080), 1.0, dense_board=False, kind="preview")
+        self.assertTrue(lo_100["layout_ok"])
+        self.assertGreaterEqual(lo_100["canvas_min_size"][1], 220)
+        self.assertGreaterEqual(lo_100["notebook_min_size"][1], 180)
+
+        lo_dense_200 = self.hr_ui.compute_dialog_layout((3840, 2160), 2.0, dense_board=True, kind="preview")
+        self.assertTrue(lo_dense_200["layout_ok"])
+        self.assertGreater(lo_dense_200["dialog_size"][0], lo_100["dialog_size"][0])
+        self.assertLessEqual(lo_dense_200["dialog_size"][0], int(round(3840 * 0.92)))
+
+        lo_small = self.hr_ui.compute_dialog_layout((800, 600), 2.0, dense_board=True, kind="preview")
+        self.assertFalse(lo_small["layout_ok"])
+        self.assertTrue(lo_small["warnings"])
+        self.assertLessEqual(lo_small["dialog_size"][0], 736)
+
+        lo_pair = self.hr_ui.compute_dialog_layout((1920, 1080), 1.5, kind="pair_tuner")
+        self.assertTrue(lo_pair["layout_ok"])
+        lo_set = self.hr_ui.compute_dialog_layout((1920, 1080), 1.25, kind="settings")
+        self.assertTrue(lo_set["layout_ok"])
+
+    def test_hr_core_autoroute_plan_and_settings_tabs_flow(self):
+        import subprocess
+        from unittest import mock
+
+        args_auto = self.hr_core.router_args(
+            "route_unrouted", set(), set(), "/tmp", [], autoroute=True, plan_report="/tmp/pr.json"
+        )
+        self.assertIn("--autoroute", args_auto)
+        self.assertIn("--plan-report", args_auto)
+
+        args_plan = self.hr_core.router_args(
+            "route_unrouted", set(), set(), "/tmp", [], plan_path="/tmp/p.json", plan_report="/tmp/pr.json"
+        )
+        self.assertIn("--plan", args_plan)
+        self.assertNotIn("--autoroute", args_plan)
+
+        # run_with_settings_tabs cancelled path returns 2 without calling run().
+        class CancelUi:
+            def settings_tabs(self, ctrl):
+                return "cancelled"
+
+        live = type("L", (), {"path": lambda self: None})()
+        self.assertEqual(self.hr_core.run_with_settings_tabs(live, CancelUi(), {}, "/tmp"), 2)
+
+        # run_with_settings_tabs driving --plan saves active.plan.json and forwards plan_path to hr_core.run().
+        with tempfile.TemporaryDirectory() as d:
+            seen = {}
+
+            class PlanUi:
+                def settings_tabs(self, ctrl):
+                    ctrl.update_field("route", "bus_corridors", True)
+                    return "plan"
+
+            def fake_run(action, live_arg, ui_arg, env_arg, workdir_arg, **kw):
+                seen["action"] = action
+                seen["plan_path"] = kw.get("plan_path")
+                seen["bus_corridors"] = kw["settings"].route.bus_corridors
+                return 0
+
+            with mock.patch.object(self.hr_core, "run", side_effect=fake_run):
+                rc = self.hr_core.run_with_settings_tabs(live, PlanUi(), {}, d)
+            self.assertEqual(rc, 0)
+            self.assertEqual(seen["action"], "route_unrouted")
+            self.assertTrue(seen["bus_corridors"])
+            self.assertTrue(os.path.isfile(seen["plan_path"]))
+
+            # Also verify autoroute choice forwards autoroute=True.
+            class AutoUi:
+                def settings_tabs(self, ctrl):
+                    return "autoroute"
+
+            with mock.patch.object(self.hr_core, "run", side_effect=lambda *a, **kw: seen.update(auto=kw.get("autoroute")) or 0):
+                self.assertEqual(self.hr_core.run_with_settings_tabs(live, AutoUi(), {}, d), 0)
+            self.assertTrue(seen["auto"])
+
+            ui = mock.Mock()
+            ui.settings_tabs.return_value = "compare"
+            with mock.patch.object(self.hr_core, "run_multi_candidate_preview", return_value=2) as compare:
+                self.assertEqual(self.hr_core.run_with_settings_tabs(live, ui, {}, d), 2)
+                self.assertEqual([spec["label"] for spec in compare.call_args.args[5]], ["Default", "Autoroute"])
+            ui.settings_tabs.return_value = "pair"
+            with mock.patch.object(self.hr_core, "inspect_and_tune_selected_pair") as pair:
+                pair.return_value.status = "applied"
+                self.assertEqual(self.hr_core.run_with_settings_tabs(live, ui, {}, d), 0)
+                pair.assert_called_once()
+
+    def test_candidate_cancel_and_selection(self):
+        from unittest import mock
+
+        core = self.hr_core
+        live = mock.Mock()
+        live.path.return_value = None
+        live.kicad_binary.return_value = None
+        live.fingerprint.return_value = "initial"
+        live.rules_fingerprint.return_value = "rules"
+        live.selection.return_value = ({"B", "A,1"}, {"R2", "R1"})
+
+        def export(copy, dsn, *args, **kwargs):
+            Path(dsn).write_text("(pcb demo)", encoding="utf-8")
+            return [], sys.executable
+
+        with tempfile.TemporaryDirectory() as work, \
+                mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                mock.patch.object(core, "export_dsn_async", side_effect=export):
+            for action, option, names, cancel in (
+                ("route_selected_nets", "--only-nets", ["A,1", "B"], "update"),
+                ("reroute_selected_parts", "--only-parts", ["R1", "R2"], "pump"),
+            ):
+                with self.subTest(action=action):
+                    ui = mock.Mock()
+                    progress = ui.progress.return_value
+
+                    def route(cmd, on_progress, tick, poll_s):
+                        selector = cmd[cmd.index(option) + 1]
+                        self.assertTrue(selector.startswith("@"))
+                        self.assertEqual(Path(selector[1:]).read_text(encoding="utf-8").splitlines(), names)
+                        marker = Path(cmd[cmd.index("--cancel-file") + 1])
+                        self.assertFalse(marker.exists())
+                        progress.update.return_value = cancel != "update"
+                        progress.pump.return_value = cancel != "pump"
+                        on_progress({"progress": "search"})
+                        tick()
+                        self.assertTrue(marker.is_file())
+                        return 2, ""
+
+                    with mock.patch.object(rt, "run_router", side_effect=route) as run:
+                        with self.assertRaisesRegex(core.Problem, "Cancelled"):
+                            core.run_multi_candidate_preview(action, live, ui, {}, work, [{}, {}])
+                        run.assert_called_once()
+                    progress.close.assert_called_once()
+                    ui.preview.assert_not_called()
+            live.selection.return_value = (set(), set())
+            with mock.patch.object(rt, "run_router") as run:
+                for action in ("route_selected_nets", "reroute_selected_parts"):
+                    with self.assertRaisesRegex(core.Problem, "Select"):
+                        core.run_multi_candidate_preview(action, live, ui, {}, work, [{}])
+                run.assert_not_called()
+            live.plan.assert_not_called()
+            live.apply.assert_not_called()
+
+    def test_hr_core_settings_native_zone_merge_and_multi_candidate_flow(self):
+        import subprocess
+        from unittest import mock
+
+        simple_dsn = (
+            '(pcb demo.dsn (resolution um 10) (structure (layer F.Cu (type signal)))'
+            ' (network (net B (pins U1-1 U1-2))) (wiring))\n'
+        )
+        simple_ses = (
+            '(session demo.ses (routes (resolution um 10) (network_out (net B'
+            ' (wire (path F.Cu 2000 0 0 1000000 0))))))\n'
+        )
+        zone_pcb = (
+            '(kicad_pcb (version 20240108)\n'
+            '  (net 1 "GND") (net 2 "B")\n'
+            '  (zone (net 1) (net_name "GND") (layer "In1.Cu") (priority 1)\n'
+            '    (connect_pads yes (clearance 0.2)) (min_thickness 0.2)\n'
+            '    (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))\n'
+            ')\n'
+        )
+
+        with tempfile.TemporaryDirectory() as d:
+            router_py = os.path.join(d, "fake_router.py")
+            with open(router_py, "w", encoding="utf-8") as f:
+                f.write(
+                    "import json, sys\n"
+                    "argv = sys.argv[1:]\n"
+                    "out = argv[argv.index('--output') + 1]\n"
+                    "rep = argv[argv.index('--report') + 1]\n"
+                    "with open(out, 'w', encoding='utf-8') as fh: fh.write(%r)\n"
+                    "with open(rep, 'w', encoding='utf-8') as fh:\n"
+                    "    json.dump({'connections': 1, 'connections_routed': 1, 'nets_complete': 1, 'nets_to_route': 1, 'seconds': 0.1, 'argv': argv}, fh)\n"
+                    "if '--pcb-out' in argv:\n"
+                    "    po = argv[argv.index('--pcb-out') + 1]\n"
+                    "    with open(po, 'w', encoding='utf-8') as fh: fh.write(%r)\n"
+                    "print(json.dumps({'progress': 'done'}))\n"
+                    % (simple_ses, zone_pcb)
+                )
+
+            class LiveRec:
+                def __init__(self, board_path):
+                    self._path = board_path
+                    self.planned = []
+                    self.applied = []
+
+                def path(self):
+                    return self._path
+
+                def fingerprint(self):
+                    return "fp-1"
+
+                def save_copy(self, p):
+                    with open(p, "w", encoding="utf-8") as fh:
+                        fh.write('(kicad_pcb (version 20240108) (net 1 "GND") (net 2 "B"))\n')
+
+                def kicad_binary(self, name):
+                    return None
+
+                def has_pours(self):
+                    return True
+
+                def plan(self, changes):
+                    self.planned.append(changes)
+                    return list(changes["add"]), list(changes["remove"]), []
+
+                def apply(self, create, remove, msg):
+                    self.applied.append((len(create), len(remove), msg))
+                    return len(create), len(remove)
+
+            def fake_export(cmd, **kw):
+                with open(cmd[4], "w", encoding="utf-8") as fh:
+                    fh.write(simple_dsn)
+                return subprocess.CompletedProcess(cmd, 0, '{"pour_nets": []}\n', "")
+
+            real_rc = self.hr_core.rt.router_command
+
+            def patched_rc(router, *a, **kw):
+                kind, argv = real_rc(router, *a, **kw)
+                return kind, [sys.executable, router_py] + argv[1:]
+
+            board = os.path.join(d, "proj", "demo.kicad_pcb")
+            os.makedirs(os.path.dirname(board))
+            open(board, "w", encoding="utf-8").close()
+
+            s = self.pt.apply_preset(self.pt.PluginTabSettings(), "power_plane")
+            s.route.bus_corridors = True
+            live = LiveRec(board)
+            ui = self.hr_ui.LogUi(os.path.join(d, "run.log"), io.StringIO())
+            work = os.path.join(d, "work")
+            os.makedirs(work)
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value="/bin/hyperroute"), \
+                    mock.patch.object(self.hr_core.rt, "router_command", side_effect=patched_rc):
+                rc = self.hr_core.run(
+                    "route_unrouted", live, ui, {}, work, runner=fake_export, poll_s=0,
+                    settings=s, autoroute=True,
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(live.planned), 1)
+            kinds = [it["kind"] for it in live.planned[0]["add"]]
+            self.assertIn("track", kinds)
+            self.assertIn("zone", kinds)
+            with open(os.path.join(work, "demo.route.json"), encoding="utf-8") as fh:
+                rep_data = json.load(fh)
+            self.assertIn("--autoroute", rep_data["argv"])
+            self.assertIn("--bus-corridors", rep_data["argv"])
+            self.assertIn("--plan-report", rep_data["argv"])
+
+            # Repeat the run with the previous output and a router that writes only a session.
+            pcb_out = Path(work, "demo.routed.kicad_pcb")
+            self.assertTrue(pcb_out.is_file())
+
+            def partial_route(cmd, *args, **kwargs):
+                self.assertEqual(cmd[cmd.index("--pcb-out") + 1], str(pcb_out))
+                self.assertFalse(pcb_out.exists())
+                Path(cmd[cmd.index("--output") + 1]).write_text(simple_ses, encoding="utf-8")
+                Path(cmd[cmd.index("--report") + 1]).write_text("{}", encoding="utf-8")
+                return 2, ""
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "run_router", side_effect=partial_route):
+                with self.assertRaisesRegex(self.hr_core.Problem, "demo.routed.kicad_pcb"):
+                    self.hr_core.run("route_unrouted", live, ui, {}, work, runner=fake_export,
+                                     settings=s, autoroute=True)
+            self.assertEqual((len(live.planned), len(live.applied)), (1, 1))
+
+            # Multi-candidate preview orchestration (Apply selected candidate + Discard path).
+            def preview_builder(copy_p, chg, pdir, kpy, kcli):
+                return {
+                    "before_snapshot": {"board": "demo", "pads": [], "copper_items": []},
+                    "after_snapshot": {"board": "demo", "pads": [], "copper_items": []},
+                    "before_drc": {"violations": []},
+                    "after_drc": {"violations": []},
+                    "zones_refilled": True,
+                }
+
+            class SelectSecondApplyUi(self.hr_ui.LogUi):
+                supports_preview = True
+
+                def preview(self, ctrl):
+                    ctrl.select_candidate(1)
+                    ctrl.apply()
+                    return ctrl.status
+
+            mc_live = LiveRec(board)
+            mc_ui = SelectSecondApplyUi(os.path.join(d, "mc.log"), io.StringIO())
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value="/bin/hyperroute"), \
+                    mock.patch.object(self.hr_core.rt, "router_command", side_effect=patched_rc):
+                rc_mc = self.hr_core.run_multi_candidate_preview(
+                    "route_unrouted",
+                    mc_live,
+                    mc_ui,
+                    {},
+                    os.path.join(d, "mc_work"),
+                    [
+                        {"label": "default", "extra_args": []},
+                        {"label": "autoroute", "autoroute": True},
+                    ],
+                    runner=fake_export,
+                    poll_s=0,
+                    preview_builder=preview_builder,
+                )
+            self.assertEqual(rc_mc, 0)
+            self.assertEqual(len(mc_live.applied), 1)
+
+            # Discard path via LogUi.
+            disc_ui = self.hr_ui.LogUi(os.path.join(d, "mc_disc.log"), io.StringIO())
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value="/bin/hyperroute"), \
+                    mock.patch.object(self.hr_core.rt, "router_command", side_effect=patched_rc):
+                rc_disc = self.hr_core.run_multi_candidate_preview(
+                    "route_unrouted", mc_live, disc_ui, {}, os.path.join(d, "mc_work2"),
+                    [{"label": "only"}], runner=fake_export, poll_s=0, preview_builder=preview_builder,
+                )
+            self.assertEqual(rc_disc, 2)
+
+            with self.assertRaisesRegex(self.hr_core.Problem, "At least one"):
+                self.hr_core.run_multi_candidate_preview("route_unrouted", mc_live, disc_ui, {}, d, [])
+
+            # Direct _run_cancellable_export normal exit + timeout paths.
+            res_ok = self.hr_core._run_cancellable_export(
+                [sys.executable, "-c", "import sys;sys.stderr.write('x'*200000);print('ok')"], None, timeout=30
+            )
+            self.assertEqual(res_ok.stdout.strip(), "ok")
+            self.assertEqual(len(res_ok.stderr), 200000)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                self.hr_core._run_cancellable_export([sys.executable, "-c", "pass"], None, timeout=0)
+
+            # Worker error propagation in export_dsn_async.
+            with self.assertRaisesRegex(self.hr_core.Problem, "No Python interpreter"):
+                self.hr_core.export_dsn_async("b.kicad_pcb", "b.dsn", [], self.hr_ui.LogProgress(disc_ui))
+
+            # inspect_and_tune_selected_pair error checks.
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value=None):
+                with self.assertRaisesRegex(self.hr_core.Problem, "not found"):
+                    self.hr_core.inspect_and_tune_selected_pair(mc_live, disc_ui, {}, d, pair_name="USB")
+            no_sel_live = type("NS", (), {"selection": lambda self: (set(), set())})()
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value="/bin/hyperroute"):
+                with self.assertRaisesRegex(self.hr_core.Problem, "Select tracks"):
+                    self.hr_core.inspect_and_tune_selected_pair(no_sel_live, disc_ui, {}, d)
+                with self.assertRaisesRegex(self.hr_core.Problem, "inspection failed"):
+                    self.hr_core.inspect_and_tune_selected_pair(
+                        mc_live, disc_ui, {}, os.path.join(d, "insp_fail"), pair_name="USB",
+                        runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "bad pair"),
+                    )
+
+                def ok_insp_bad_tune(cmd, **kw):
+                    if "--inspect-diff-pair" in cmd:
+                        with open(cmd[cmd.index("--report") + 1], "w", encoding="utf-8") as fh:
+                            json.dump({"pair": "USB"}, fh)
+                        return subprocess.CompletedProcess(cmd, 0, "", "")
+                    return subprocess.CompletedProcess(cmd, 1, "", "tune failed")
+
+                with self.assertRaisesRegex(self.hr_core.Problem, "tuning failed"):
+                    self.hr_core.inspect_and_tune_selected_pair(
+                        mc_live, disc_ui, {}, os.path.join(d, "tune_fail"), pair_name="USB",
+                        runner=ok_insp_bad_tune,
+                    )
+            with mock.patch.object(self.hr_core.rt, "find_router", return_value=None):
+                with self.assertRaisesRegex(self.hr_core.Problem, "not found"):
+                    self.hr_core.run_multi_candidate_preview("route_unrouted", mc_live, disc_ui, {}, d, [{"label": "a"}])
+
+    def test_wx_preview_multi_candidate_pan_zoom_focus_and_pair_tuner_dialog(self):
+        import types
+
+        class RichFakeWx:
+            DEFAULT_DIALOG_STYLE, RESIZE_BORDER, STAY_ON_TOP = 1, 2, 4
+            LC_REPORT, LC_SINGLE_SEL, LIST_AUTOSIZE_USEHEADER = 1, 2, -2
+            VERTICAL, HORIZONTAL, EXPAND, ALL = 1, 2, 4, 8
+            ID_OK, ID_CANCEL, ID_ANY = 5100, 5101, -1
+            OK, ICON_ERROR, ICON_INFORMATION = 1, 4, 2
+            EVT_BUTTON, EVT_CHOICE, EVT_LIST_ITEM_SELECTED, EVT_PAINT = "btn", "ch", "sel", "paint"
+            EVT_MOTION = "motion"
+            PENSTYLE_SOLID, PENSTYLE_SHORT_DASH = 100, 103
+            TRANSPARENT_BRUSH = "tbrush"
+
+            def __init__(self, script_fn):
+                self.script_fn = script_fn
+                self.buttons = {}
+                self.choices = []
+                self.lists = []
+                self.messages = []
+                self.canvas = None
+                self.paints = 0
+                wx = self
+
+                class Colour:
+                    def __init__(self, *a):
+                        pass
+
+                class Pen:
+                    def __init__(self, *a):
+                        pass
+
+                class Brush:
+                    def __init__(self, *a):
+                        pass
+
+                class PaintDC:
+                    def __init__(self, win):
+                        wx.paints += 1
+
+                    def SetBackground(self, b):
+                        pass
+
+                    def Clear(self):
+                        pass
+
+                    def SetPen(self, p):
+                        pass
+
+                    def SetBrush(self, b):
+                        pass
+
+                    def DrawLine(self, *a):
+                        pass
+
+                    def DrawCircle(self, *a):
+                        pass
+
+                class BoxSizer:
+                    def __init__(self, o):
+                        pass
+
+                    def Add(self, *a):
+                        pass
+
+                class StaticText:
+                    def __init__(self, p, label=""):
+                        self.label = label
+
+                    def SetLabel(self, text):
+                        self.label = text
+
+                class Choice:
+                    def __init__(self, p, choices=()):
+                        self.choices = list(choices)
+                        self.sel = 0
+                        self.handler = None
+                        wx.choices.append(self)
+
+                    def SetSelection(self, i):
+                        self.sel = i
+
+                    def GetSelection(self):
+                        return self.sel
+
+                    def Bind(self, evt, h):
+                        self.handler = h
+
+                    def SetItems(self, choices):
+                        self.choices = list(choices)
+
+                class Panel:
+                    def __init__(self, p, size=(800, 260)):
+                        self.size = size
+                        self.paint_handler = None
+                        if size[0] >= 320 and size[1] >= 220:
+                            wx.canvas = self
+
+                    def SetMinSize(self, sz):
+                        self.min_size = sz
+
+                    def SetSizer(self, s):
+                        pass
+
+                    def GetClientSize(self):
+                        return self.size
+
+                    def Bind(self, evt, h):
+                        if evt == wx.EVT_PAINT:
+                            self.paint_handler = h
+                        if evt == wx.EVT_MOTION:
+                            wx.on_drag = h
+
+                    def Refresh(self):
+                        if self.paint_handler:
+                            self.paint_handler(None)
+
+                class Notebook:
+                    def __init__(self, p):
+                        self.pages = []
+
+                    def SetMinSize(self, sz):
+                        self.min_size = sz
+
+                    def AddPage(self, page, title):
+                        self.pages.append((title, page))
+
+                    def SetPageText(self, idx, title):
+                        self.pages[idx] = (title, self.pages[idx][1])
+
+                class ListCtrl:
+                    def __init__(self, p, style=0):
+                        self.rows = {}
+                        self.handler = None
+                        wx.lists.append(self)
+
+                    def ClearAll(self):
+                        self.rows.clear()
+
+                    def InsertColumn(self, i, name):
+                        pass
+
+                    def InsertItem(self, r, text):
+                        self.rows[r] = [text]
+
+                    def SetItem(self, r, c, text):
+                        if c == 0:
+                            self.rows[r][0] = text
+                        else:
+                            self.rows[r].append(text)
+
+                    def SetColumnWidth(self, i, w):
+                        pass
+
+                    def Bind(self, evt, h):
+                        self.handler = h
+
+                class Button:
+                    def __init__(self, p, bid, label):
+                        self.label = label
+                        self.handler = None
+                        wx.buttons[label] = self
+
+                    def Bind(self, evt, h):
+                        self.handler = h
+
+                class Dialog:
+                    def __init__(self, p, title="", size=None, style=0):
+                        self.title = title
+                        self.size = size
+
+                    def SetMinSize(self, sz):
+                        self.min_size = sz
+
+                    def SetSizer(self, s):
+                        pass
+
+                    def ShowModal(self):
+                        wx.script_fn(wx)
+
+                    def EndModal(self, code):
+                        pass
+
+                    def Destroy(self):
+                        pass
+
+                self.Colour, self.Pen, self.Brush, self.PaintDC = Colour, Pen, Brush, PaintDC
+                self.BoxSizer, self.StaticText, self.Choice = BoxSizer, StaticText, Choice
+                self.Panel, self.Notebook, self.ListCtrl, self.Button, self.Dialog = Panel, Notebook, ListCtrl, Button, Dialog
+
+            def App(self):
+                return "app"
+
+            def GetDisplaySize(self):
+                return (2560, 1440)
+
+            def GetDPIScaleFactor(self):
+                return 1.5
+
+            def MessageBox(self, text, title, style):
+                self.messages.append((text, title, style))
+
+        class FocusLive:
+            def __init__(self):
+                self.focused = []
+                self.panned = []
+                self.commits = []
+
+            def path(self):
+                return None
+
+            def fingerprint(self):
+                return "fp"
+
+            def plan(self, chg):
+                return list(chg.get("add") or ()), list(chg.get("remove") or ()), []
+
+            def apply(self, c, r, msg):
+                self.commits.append((msg, len(c), len(r)))
+                return len(c), len(r)
+
+            def focus_finding(self, pad, viewport_target=None, finding=None):
+                self.focused.append((pad, viewport_target))
+                return True
+
+            def pan_and_zoom(self, target):
+                self.panned.append(target)
+                return {"supported": True}
+
+        live = FocusLive()
+        init = self.rp.capture_board_state(live)
+        pads = [
+            {"uuid": "pu1", "ref": "U1", "pad_number": "1", "x_nm": 1000000, "y_nm": 2000000, "layers": ["F.Cu"], "net": "N1"},
+            {"uuid": "pu2", "ref": "U1", "pad_number": "2", "x_nm": 5000000, "y_nm": 2000000, "layers": ["F.Cu"], "net": "N1"},
+        ]
+        before_snap = {
+            "board": "b",
+            "pads": pads,
+            "pad_groups_by_net": {"N1": [["pu1"], ["pu2"]]},
+            "kicad_unconnected": 1,
+            "copper_items": [],
+        }
+        after_snap = {
+            "board": "b",
+            "pads": pads,
+            "pad_groups_by_net": {"N1": [["pu1", "pu2"]]},
+            "kicad_unconnected": 0,
+            "copper_items": [
+                {"kind": "track", "net": "N1", "layer": "F.Cu", "width": 200000, "start": [1000000, 2000000], "end": [5000000, 2000000]},
+            ],
+        }
+        changes = {"add": after_snap["copper_items"], "remove": [], "skipped": []}
+        prev1 = self.rp.build_route_preview(
+            "b", "route_unrouted", before_snap, after_snap,
+            before_drc={"violations": []}, after_drc={"violations": []},
+            reviewed_changes=changes, board_revision=init["board_revision"], zones_refilled=True,
+        )
+        c1 = self.rp.RoutePreviewController(prev1, live=live, action="route_unrouted", initial_state=init, reviewed_changes=changes)
+        c2 = self.rp.RoutePreviewController(prev1, live=live, action="route_unrouted", initial_state=init, reviewed_changes=changes)
+        c2.preview = dict(prev1, all_nets=[])
+        multi = self.rp.MultiCandidatePreviewController([{"label": "A", "controller": c1}, {"label": "B", "controller": c2}])
+
+        # Exercise RoutePreviewController.focus_selected_in_kicad() for pad group, DRC, and empty.
+        self.assertFalse(c1.focus_selected_in_kicad())
+        c1.highlighted_pads = [{"pad_uuid": "pu1", "label": "U1-1", "x_mm": 1.0, "y_mm": 2.0, "layers": ["F.Cu"]}]
+        self.assertTrue(c1.focus_selected_in_kicad())
+        c1.highlighted_pads = []
+        c1.highlighted_drc = {"location_mm": {"x_mm": 3.0, "y_mm": 4.0}, "layer": "F.Cu"}
+        self.assertTrue(c1.focus_selected_in_kicad())
+        c1.highlighted_drc = None
+
+        # Drive WxUi.preview with multi-candidate selector, zoom +, zoom -, reset, focus, and Apply.
+        def drive_multi(wx):
+            wx.choices[0].SetSelection(1)
+            wx.choices[0].handler(None)
+            self.assertEqual(wx.choices[1].choices, ["All changed nets"])
+            self.assertEqual(wx.lists[-1].rows[1][0], "* B")
+            wx.lists[-1].handler(types.SimpleNamespace(GetIndex=lambda: 0))
+            wx.buttons["Zoom +"].handler(None)
+            wx.buttons["Zoom -"].handler(None)
+            for pos in [(100, 100), (120, 80)]:
+                wx.on_drag(types.SimpleNamespace(GetPosition=lambda: pos, Dragging=lambda: True,
+                                                 LeftIsDown=lambda: True, Skip=lambda: None))
+            pan = multi.canvas_scene()["viewport"]["pan_mm"]
+            self.assertLess(pan[0], 0)
+            self.assertEqual(pan[1], -pan[0])
+            wx.buttons["Reset View"].handler(None)
+            wx.buttons["Focus in KiCad"].handler(None)
+            wx.buttons["Apply"].handler(None)
+
+        wx_m = RichFakeWx(drive_multi)
+        self.assertEqual(self.hr_ui.WxUi(wx_m).preview(multi), "applied")
+        self.assertGreaterEqual(wx_m.paints, 4)
+
+        # Exercise MultiCandidatePreviewController edge methods and errors.
+        with self.assertRaises(ValueError):
+            self.rp.MultiCandidatePreviewController([])
+        with self.assertRaises(KeyError):
+            multi.select_candidate("missing")
+        with self.assertRaises(IndexError):
+            multi.select_candidate(99)
+        self.assertIn("<svg", multi.render_svg())
+        self.assertEqual(multi.discard()["status"], "discarded")
+
+        # Exercise WxUi.pair_tuner_preview (finding selection + Apply + blocked Apply + Discard).
+        insp = {
+            "signed_mismatch_mm": -0.8,
+            "delay_skew_ps": -5.5,
+            "checks": {"skew": {"status": "fail", "summary": "over budget"}},
+            "uncoupled_runs": [{"leg": "P", "length_mm": 1.2, "x_mm": 2.0, "y_mm": 3.0, "layer": "F.Cu"}],
+        }
+        tune = {"ok": True, "selected_candidate": "LocalSparse", "candidates": [{"kind": "LocalSparse", "legal": True, "selected": True, "residual_skew_ps": -0.2, "excursion_area_mm2": 0.5}]}
+        pt_ctrl = self.rp.DiffPairTunePreviewController("USB", insp, tune, {"add": [], "remove": []}, live=live, initial_state=init)
+
+        def drive_pair_apply(wx):
+            wx.lists[0].handler(types.SimpleNamespace(GetIndex=lambda: 1))
+            wx.buttons["Apply"].handler(None)
+
+        wx_p = RichFakeWx(drive_pair_apply)
+        self.assertEqual(self.hr_ui.WxUi(wx_p).pair_tuner_preview(pt_ctrl), "applied")
+
+        # Blocked Apply shows error box then Discard closes cleanly.
+        pt_bad = self.rp.DiffPairTunePreviewController(
+            "USB", insp, {"ok": False, "error": "no space"}, {"add": [], "remove": []},
+            live=live, initial_state=init, new_drc_findings=[{"type": "clearance"}],
+        )
+
+        def drive_pair_bad(wx):
+            wx.buttons["Apply"].handler(None)
+            wx.buttons["Discard"].handler(None)
+
+        wx_pb = RichFakeWx(drive_pair_bad)
+        self.assertEqual(self.hr_ui.WxUi(wx_pb).pair_tuner_preview(pt_bad), "discarded")
+        self.assertTrue(wx_pb.messages)
+        with self.assertRaises(IndexError):
+            pt_bad.select_finding(99)
+
+        # Exercise extra hr_kicad zone/S-expr edge cases.
+        multi_layer_pcb = (
+            '(kicad_pcb (version 20240108)\n'
+            '  (net 1 "GND")\n'
+            '  (zone (net 1) (layers "In1.Cu" "In2.Cu") (keepout (tracks not_allowed))\n'
+            '    (polygon (pts (xy 0 0) (xy 1 0) (xy 1 1))))\n'
+            '  (zone (net 1) (layers "In1.Cu" "In2.Cu") (connect_pads no)\n'
+            '    (polygon (pts (xy 0 0) (xy 2 0) (xy 2 2))))\n'
+            ')\n'
+        )
+        zs = self.hr_kicad.extract_native_zones(multi_layer_pcb)
+        self.assertEqual(len(zs), 1)
+        self.assertEqual(zs[0]["layers"], ["In1.Cu", "In2.Cu"])
+        self.assertEqual(zs[0]["pad_connection"], "none")
+        with self.assertRaisesRegex(ValueError, "KiCad board"):
+            self.hr_kicad.diff_native_zones(multi_layer_pcb, "not a pcb")
+        for extra in ("(locked yes)", "(polygon (pts (xy 0.1 0.1) (xy 0.2 0.1) (xy 0.2 0.2)))"):
+            protected = multi_layer_pcb.replace("(connect_pads no)", "(connect_pads no)" + extra)
+            self.assertEqual(self.hr_kicad.diff_native_zones(protected, protected), {"add": [], "remove": []})
+            with self.assertRaisesRegex(ValueError, "locked zone"):
+                self.hr_kicad.diff_native_zones(protected, multi_layer_pcb)
+
+        # Cover PolygonWithHoles zone point extraction, outline_mm, UUID zone removal, and focus_finding variants.
+        from unittest import mock
+        fake_mods = _install_fake_kipy()
+        with mock.patch.dict(sys.modules, fake_mods):
+            bt = fake_mods["kipy.board_types"]
+            geom = fake_mods["kipy.geometry"]
+            z_poly = bt.Zone()
+            z_poly.id.value = "z-poly-1"
+            z_poly.net = bt.Net("GND")
+            z_poly.layers = [2]
+            pl = geom.PolyLine()
+            pl.closed = True
+            for pt_xy in ((0, 0), (2_000_000, 0), (2_000_000, 2_000_000)):
+                pl.append(geom.PolyLineNode.from_xy(*pt_xy))
+            pwh = geom.PolygonWithHoles()
+            pwh.outline = pl
+            z_poly.outline = pwh
+
+            class PolyBoard:
+                supports_zone_commit = True
+                client = type("C", (), {"send": lambda self, c, r: r()})()
+                document = object()
+
+                def get_enabled_layers(self):
+                    return [1, 2]
+
+                def get_layer_name(self, lid):
+                    return {1: "F.Cu", 2: "In1.Cu"}[lid]
+
+                def get_nets(self):
+                    return [bt.Net("GND")]
+
+                def get_zones(self):
+                    return [z_poly]
+
+                def begin_commit(self):
+                    return "c"
+
+                def create_items(self, items):
+                    pass
+
+                def push_commit(self, c, m):
+                    pass
+
+                def drop_commit(self, c):
+                    pass
+
+                def clear_selection(self):
+                    pass
+
+            lb = self.hr_kicad.LiveBoard(type("K", (), {"get_board": lambda self: PolyBoard()})())
+            pts = lb._existing_zone_points(z_poly)
+            self.assertEqual(pts, [(0, 0), (2_000_000, 0), (2_000_000, 2_000_000)])
+            self.assertEqual(lb._existing_zone_points(type("E", (), {"outline": None})()), [])
+            c_mm, r_id, _ = lb.plan({
+                "add": [{"kind": "zone", "net": "GND", "layer": "In1.Cu", "outline_mm": [[0, 0], [3, 0], [3, 3]]}],
+                "remove": [{"kind": "zone", "net": "GND", "id": "z-poly-1"}],
+            })
+            self.assertEqual((len(c_mm), len(r_id)), (1, 1))
+            with self.assertRaisesRegex(ValueError, "no zone"):
+                lb.plan({"add": [], "remove": [{"kind": "zone", "net": "GND", "id": "z-missing"}]})
+            self.assertFalse(lb.pan_and_zoom(None)["supported"])
+            with mock.patch.object(lb, "select_pad", return_value=True) as sp_mock:
+                self.assertTrue(lb.focus_finding("U1-1", finding={"viewport_target": {"center_mm": {"x_mm": 1.0, "y_mm": 2.0}}}))
+                sp_mock.assert_called_once_with("U1-1")
+                self.assertTrue(lb.focus_finding({"label": "U1-2"}))
 
 
 if __name__ == "__main__":

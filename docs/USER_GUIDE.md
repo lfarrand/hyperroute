@@ -303,7 +303,7 @@ Install:
    installs `kicad-python` (and, on Windows and macOS, wxPython) into it from the internet.
    Two buttons then appear at the right end of the top toolbar: green for **Route unrouted**,
    orange for **Re-route selected parts**. **Preferences > PCB Editor > Plugins** lists all
-   five actions with a **Show Button** box each (tick it for the other three), and offers
+   available actions with a **Show Button** box for each action. It also offers
    **Recreate Plugin Environment** on a right click if the environment went wrong. KiCad 10
    starts these actions from their buttons only: they are not in **Tools > External Plugins**.
 
@@ -316,12 +316,25 @@ The actions:
 | **Route guided net** | Routes one selected net along selected graphic lines, arcs, or polylines on a `User.*` layer. Shows the corridor before routing starts, reports any corridor departure and its cause, and keeps the guide line on its `User.*` layer. | `--only-nets`, `--pcb-in`, `--guide-layer`, `--guide-mode` |
 | **Re-route selected parts** | After you move parts: select them, and it removes the tracks left pointing at where their pads were and routes their nets again. | `--only-parts`, `--drop-dangling` |
 | **Explain unrouted** | Changes nothing. Tries the route and lists, pad by pad, what would stay unrouted, which nets are in the way, and where. Choosing a row selects that pad in the editor. | `--explain-unrouted` |
+| **Routing settings** | Edit the eight tabs, compare two routes or inspect the selected pair. | `--autoroute`, `--plan` |
+
+Select **Show Button** for **Routing settings**. Open the dialog from the toolbar.
+
+- Select **Run Autoroute** to use the automatic sequence.
+- Select **Run Plan** to use the file in **Log/Plan**. With no file, the plugin uses the current tabs.
+- Use **Compare Default and Autoroute** to compare the two modes on one copy with the same scope.
+- Select both nets of a differential pair. Use **Inspect Selected Pair** to see the proposed correction.
+- Drag the preview to pan. Use **Zoom +** or **Zoom -** to change the scale.
+- Select **Apply** to commit the selected proposal. Select **Discard** to keep the board unchanged.
+
+The route tab stores placement options for the separate `--place` command. The copper preview does not move parts.
+**Focus in KiCad** selects a pad. The editor can pan and zoom only if the IPC host supports these commands.
 
 What to expect:
 - **Your file is not saved.** The plugin asks KiCad for a copy of the board as it stands in the
   editor, unsaved changes included, and routes the copy.
-- **One undo step.** The new tracks and vias, and the removal of dangling ones, arrive as one
-  commit: one **Undo** takes all of it back.
+- **One undo step.** The plugin puts track, via and supported zone changes in one IPC commit.
+  One **Undo** reverses this commit. A part move before the action is a separate edit.
 - **Do not edit the board while it routes.** The progress window does not stop you, but the
   plugin compares the board before routing and before adding the result (footprints, tracks,
   vias, zone outlines, graphics; a pour's fill is not compared). If anything changed, the
@@ -341,8 +354,7 @@ What to expect:
 - All of the result or none of it. If a track or via the router added cannot be made on the
   board (its net or layer is not there, or the session does not give a via's size), nothing is
   added or removed, and the message names what could not be made.
-- The progress window does not repaint, and Cancel is not read, while the board is being
-  exported (the first step).
+- During DSN export, **Cancel** stops the export before routing starts. The board stays unchanged.
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
 
@@ -381,44 +393,24 @@ folder.
 
 #### How the board reaches the router on KiCad 10
 
-KiCad's IPC API cannot export files in KiCad 9 and 10. KiCad's developer documentation ("For
-Add-on Developers", read 2026-11-19) says plotting and exporting arrive with KiCad 11, as does
-running without the editor, and that until then a plugin can call `kicad-cli`; `kicad-cli` in
-KiCad 10 has no Specctra export. The plan named three ways round this, in order. What was
-found:
+The plugin saves a private copy of the open board and the project rules.
+A worker starts `hr_bridge.py` to export the DSN. The bridge uses `pcbnew` if available.
+If Python cannot import `pcbnew`, the native reader exports the board.
+Set `KR_NO_SWIG=1` to select the native reader. Set `HYPERROUTE_KICAD_PYTHON` to select the interpreter.
 
-1. **KiCad's `pcbnew` Python module exports the board: chosen.** Whether the plugin's own
-   interpreter can import it depends on how its virtual environment was made. In the
-   environment KiCad 10.0.8 builds on Linux it can: KiCad makes it with
-   `--system-site-packages`, so it sees what the interpreter it was made from sees (tried:
-   `import pcbnew` works there). In a plain virtual environment it cannot (tried: `No module
-   named 'pcbnew'`), and the interpreter the environment was made from can. The plugin
-   depends on neither case: the export is one small script, `hr_bridge.py`, run as a process
-   of its own with the first interpreter that has the module, looked for in this order:
-   `HYPERROUTE_KICAD_PYTHON`; the interpreter the environment was made from; the plugin's
-   own; the Python beside KiCad's programs; the usual install places.
-   The route preview also needs `pcbnew` to refill the comparison copies.
-   **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
-   bundled Python there, which is the one that has `pcbnew`, so the second or third candidate
-   should be right. If none works, the plugin says which interpreters it tried: set
-   `HYPERROUTE_KICAD_PYTHON` to KiCad's `python.exe` (in KiCad's `bin` folder).
-2. **Building the DSN from the objects the API returns: not built.** It would mean writing
-   KiCad's Specctra exporter again from pads, outlines, zones and rules, and proving it equal
-   to KiCad's on every board. Not needed while 1 works. One thing learned for whoever does it:
-   `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own classes (it
-   fails on an item type it does not know, `ReferencePoint`); the plugin reads them as raw
-   messages.
-3. **File export without SWIG.** Set `KR_NO_SWIG=1` for the IPC bridge to export a supported board without a `pcbnew` probe.
-   This option does not enable the route preview or the older action plugin.
-   The exporter uses separate DSN names for repeated component references.
-   For example, the second `TP4` becomes `TP4@1` if that name is available.
-   For a footprint with pads and no reference, the exporter gives the footprint a free
-   name such as `REF@1`. The warning gives the footprint number and the DSN name.
-   The board keeps its original references.
+For a preview, `kicad-cli` refills the zones and checks both copies with the same rules.
+A new DRC error prevents **Apply**. The plugin also checks for board edits and rule changes before **Apply**.
+If the IPC host cannot commit zones, the plugin refuses the zone change.
 
-   If the reader reports an open edge, check the position in the message.
-   KiCad 10.0.9 joins ends up to 0.01 mm apart. A larger gap in the outer edge can
-   make the DSN use a rectangle around the board. Repair the outline before you route it.
+The exporter uses separate DSN names for repeated component references.
+For example, the second `TP4` becomes `TP4@1` if that name is available.
+For a footprint with pads and no reference, the exporter gives the footprint a free
+name such as `REF@1`. The message gives the footprint number and the DSN name.
+The board keeps its original references.
+
+If the reader reports an open edge, check the position in the message.
+KiCad 10.0.9 joins ends up to 0.01 mm apart. A larger gap in the outer edge can
+make the DSN use a rectangle around the board. Repair the outline before you route it.
 
 The [KiCad 11 comparison](../bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) used a separate installation.
 The candidate saves version `20261031`. The readers refuse that version.

@@ -11707,11 +11707,21 @@ coverage.
 
 **Status:** in progress
 
-**22 December 2026.** [PR #387](https://github.com/lfarrand/hyperroute/pull/387) is open and waits for merge. The pull request is a draft. The visible Windows editor must pass the checks of item 7.
+**Progress (26 December 2026).** [PR #387](https://github.com/lfarrand/hyperroute/pull/387) adds eight editable tabs for `--autoroute` and `--plan`.
+The plugin exports the DSN on a worker thread. The preview uses KiCad CLI to refill and check both copies without `pcbnew`.
+The plugin can compare two routes or show the selected pair and the proposed correction.
 
-**Item 136 follow-up (2026-12-21).** The [headless server](../bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) refused `GetSelection` and `ClearSelection`.
-Check pad selection and Undo in the editor. Replace the preview dependency on `pcbnew`.
-Support candidate board copies before direct IPC export. Until then, use a separate KiCad 10 downgrade for file export.
+One IPC commit can include tracks, vias and supported copper zones. The reload record covers tracks and vias.
+Version 1 plans keep the guide, bus and placement options. Placement uses a separate command.
+
+**Editor test.** KiCad 10.0.9 under Xvfb added a zone to a copy of `pic_programmer`.
+The plugin used `F.Cu` for the layer that the DSN calls `top_layer`. One Undo restored the board fingerprint.
+
+**Remaining checks.** Use the visible Windows editor for item 7. Check the panes on a dense board at high DPI.
+Check pad selection, pan and zoom where the host permits them.
+Check the pair preview and the selected parts action. Check Discard, Apply and one Undo for a native zone.
+
+The KiCad 11 file check still requires a separate KiCad 10 copy. See item 136.
 
 **PR review (2026-12-17).** Include #162’s dense-board live check of pane sizes, high-DPI scaling, pan and zoom. Exercise item 58’s pair inspector and item 60’s tuner from the editor (#170, #173). Show the selected pair and tuning preview before Apply, then verify Discard and a single Undo.
 
