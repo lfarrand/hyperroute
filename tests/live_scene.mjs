@@ -36,9 +36,16 @@ async function test() {
   const socket=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{socket.onopen=resolve; socket.onerror=reject;});
   const queue=new Map();
+  const problems=[];
   let seq=0;
   socket.onmessage=e=>{
-    const {id,result,error}=JSON.parse(e.data);
+    const {id,result,error,method,params}=JSON.parse(e.data);
+    if (method==='Runtime.exceptionThrown') problems.push(params.exceptionDetails.text);
+    if (method==='Log.entryAdded' && params.entry.level==='error') problems.push(params.entry.text);
+    if (method==='Runtime.consoleAPICalled' && params.type==='error')
+      problems.push(params.args.map(a=>a.value||a.description).join(' '));
+    if (method==='Network.requestWillBeSent' && /^https?:/.test(params.request.url)
+        && new URL(params.request.url).origin!==new URL(url).origin) problems.push(params.request.url);
     if (id) {
       const {resolve,reject}=queue.get(id);
       queue.delete(id);
@@ -63,6 +70,9 @@ async function test() {
     await send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
   }
   await send('Page.enable');
+  await send('Log.enable');
+  await send('Runtime.enable');
+  await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile});
   await keepFrames(send);
@@ -100,6 +110,25 @@ async function test() {
   const png=join(profile,'HyperRoute.png');
   await until(()=>existsSync(png));
   assert.deepEqual(await pixels(readFileSync(png).toString('base64')),image);
+  const lens='#scene-lens button';
+  const lensState=()=>evaluate(`Array.from(document.querySelectorAll('#scene-lens input'),e=>e.disabled)`);
+  assert.deepEqual(await lensState(),[true,true]);
+  await click(lens);
+  assert.deepEqual(await lensState(),[false,false]);
+  await evaluate(`document.querySelectorAll('#scene-lens input').forEach((e,i)=>{
+    e.value=i?'4':'70';
+    e.dispatchEvent(new Event('input',{bubbles:true}));
+  })`);
+  await ready();
+  assert.notDeepEqual(await capture(),image,'The lens changes the image.');
+  await click('[data-proj="plan"]');
+  assert.deepEqual(await lensState(),[true,true]);
+  assert.ok(await evaluate("document.querySelector('#scene-lens button').disabled"));
+  await click('[data-proj="3-point"]');
+  assert.deepEqual(await lensState(),[false,false]);
+  await click(lens);
+  await ready();
+  assert.deepEqual(await capture(),image,'The sharp view returns.');
   await mouse('mousePressed',720,535);
   await mouse('mouseReleased',720,535);
   assert.equal(await evaluate("document.querySelector('#scene-ref').textContent"),'U1');
@@ -123,6 +152,27 @@ async function test() {
   await ready();
   const planImg=await capture();
   assert.notDeepEqual(planImg,image,'plan differs from 3-point');
+  const [ink,bevel,shadow,clearMask]=await evaluate(`(()=>{
+    const s=document.querySelector('#scene-viewer').__scene;
+    const gl=document.querySelector('#scene-viewer canvas').getContext('webgl2');
+    const saved={...s.cam};
+    // The right edge of the test print is at x = 9 mm. Use 1 micrometer per pixel.
+    const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+    Object.assign(s.cam,{target:[9,3.5,.86],orthoHalf:h*.0005});
+    s.render(0);
+    function sample(offset) {
+      const bytes=new Uint8Array(4*4*128);
+      gl.readPixels(w/2+offset-2,h/2-64,4,128,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+      let total=0;
+      for(let i=0;i<bytes.length;i+=4) total+=bytes[i]+bytes[i+1]+bytes[i+2];
+      return total/(4*128*3);
+    }
+    const levels=[-100,-7,7,100].map(sample);
+    Object.assign(s.cam,saved);
+    return levels;
+  })()`);
+  assert.ok(ink>bevel+12 && bevel>clearMask+40,'The print has a rounded white edge.');
+  assert.ok(shadow<clearMask-8,'The print casts a short shadow on the mask.');
   await click('[data-proj="cabinet"]');
   await ready();
   const cabImg=await capture();
@@ -185,6 +235,15 @@ async function test() {
   await click('#scene-close');
   await click('#btn-mode-3d');
   assert.ok(await evaluate("!document.querySelector('#scene-viewer').open"));
+  await until(()=>evaluate("parseInt(document.querySelector('#spp-badge').textContent)>=8"));
+  await click('#bar3d [data-proj3d="plan"]');
+  await until(()=>evaluate("document.querySelector('#bar3d button[title^=Depth]').disabled"));
+  await click('#bar3d [data-proj3d="3-point"]');
+  await until(()=>evaluate("!document.querySelector('#bar3d button[title^=Depth]').disabled"));
+  await click('#btn-3d-png');
+  const routePng=join(profile,'HyperRoute-3D.png');
+  await until(()=>existsSync(routePng));
+  assert.ok(readFileSync(routePng).length>1000,'The route view saves an image.');
   await send('Page.reload',{ignoreCache:true});
   await until(()=>evaluate("document.querySelector('#scene-viewer')?.open"));
   await ready();
@@ -232,6 +291,7 @@ async function test() {
   assert.ok(await evaluate("document.getElementById('board').clientWidth>0"));
   assert.ok(await evaluate("document.getElementById('layers').childElementCount>0"));
   await click('#btn-stop');
+  assert.deepEqual(problems,[],'No script errors or external requests.');
   socket.close();
   console.log('Scene, PNG, part selection, camera and reload passed.',image);
 }
