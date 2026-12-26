@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "kr/protection_audit.hpp"
 #include "kr/thermal_dc.hpp"
 #include "kr/via_current.hpp"
 #include "kr/vmin_signoff.hpp"
@@ -621,7 +622,247 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     }
     *html << "</section>";
 }
+
+// A bit identifies one connection or latch. The complete word is the state key.
+using Bits = std::uint64_t;
+using Names = std::map<std::string, Bits>;
+
+struct Conditions {
+    Bits mask = 0;
+    Bits value = 0;
+    bool matches(Bits state) const { return (state & mask) == value; }
+};
+
+Conditions conditions(const Value& obj, const char* key, const Names& names) {
+    Conditions result;
+    for (const auto& [name, value] : get(obj, key, Kind::Object).obj_val) {
+        const auto bit = names.find(name);
+        if (bit == names.end() || value.kind != Kind::Bool)
+            throw std::invalid_argument(std::string("Invalid Boolean in ") + key + " for " + name);
+        result.mask |= bit->second;
+        if (value.bool_val) result.value |= bit->second;
+    }
+    return result;
+}
+
+void reject_memory(const Value& obj) {
+    for (const char* key : {"memory", "memory_effects", "hysteresis"})
+        if (obj.obj_val.contains(key))
+            throw UnsupportedSupplyMemory("Only Boolean latches can retain a value between events.");
+}
+
+struct SupplyEvent {
+    std::string name;
+    Conditions before;
+    Conditions after;
+};
+
+struct SupplyProfile {
+    std::string name;
+    Conditions when;
+    std::vector<PinVoltageCheckResult> pins;
+    std::vector<ProtectionCheckReport> protection;
+
+    bool passed() const {
+        return pin_voltages_passed(pins) &&
+               std::all_of(protection.begin(), protection.end(),
+                           [](const auto& r) { return r.status == ProtectionStatus::Pass; });
+    }
+};
+
+struct SupplyModel {
+    Names names;
+    Bits initial = 0;
+    std::size_t limit = 4096;
+    std::vector<SupplyEvent> events;
+    std::vector<SupplyProfile> profiles;
+};
+
+SupplyModel read_supply_model(const Value& root, const KiCadPcb& pcb,
+                              const std::vector<ProtectionCheckSpec>& protection) {
+    reject_memory(root);
+    fields(root, {"schema_version", "sources", "latches", "events", "profiles", "state_limit"});
+    if (get(root, "schema_version", Kind::Number).num_val != 1)
+        throw std::invalid_argument("Use schema_version 1.");
+    SupplyModel model;
+    if (root.obj_val.contains("state_limit")) {
+        const auto& limit = get(root, "state_limit", Kind::Number);
+        if (!limit.is_int || limit.int_val < 1 || limit.int_val > 65536)
+            throw std::invalid_argument("Use an integer from 1 to 65536 for state_limit.");
+        model.limit = static_cast<std::size_t>(limit.int_val);
+    }
+    Names sources, latches;
+    const auto declare = [&](const char* key, Names& group) {
+        for (const auto& [name, value] : get(root, key, Kind::Object).obj_val) {
+            if (model.names.size() == 64 || model.names.contains(identifier(name)))
+                throw std::invalid_argument("Use a maximum of 64 different source and latch names.");
+            if (value.kind != Kind::Bool) {
+                if (std::string_view(key) == "latches") throw UnsupportedSupplyMemory("Use a Boolean for each latch.");
+                throw std::invalid_argument("Use a Boolean for each source.");
+            }
+            const Bits bit = Bits{1} << model.names.size();
+            model.names.emplace(name, bit);
+            group.emplace(name, bit);
+            if (value.bool_val) model.initial |= bit;
+        }
+    };
+    declare("sources", sources);
+    if (sources.empty()) throw std::invalid_argument("Specify at least one source.");
+    if (root.obj_val.contains("latches")) declare("latches", latches);
+
+    std::set<std::string> event_names;
+    for (const auto& e : get(root, "events", Kind::Array).arr_val) {
+        reject_memory(e);
+        fields(e, {"name", "connect", "remove", "requires", "set"});
+        SupplyEvent event;
+        event.name = name_of(e, "name");
+        const bool connect = e.obj_val.contains("connect");
+        if (!event_names.insert(event.name).second || connect == e.obj_val.contains("remove"))
+            throw std::invalid_argument("Give each event a unique name and one connect or remove action.");
+        const auto& source = name_of(e, connect ? "connect" : "remove");
+        if (!sources.contains(source)) throw std::invalid_argument("Unknown source " + source);
+        const Bits bit = sources.at(source);
+        if (e.obj_val.contains("requires")) event.before = conditions(e, "requires", model.names);
+        if ((event.before.mask & bit) && ((event.before.value & bit) != 0) == connect)
+            throw std::invalid_argument("The prerequisite prevents event " + event.name);
+        event.before.mask |= bit;
+        if (!connect) event.before.value |= bit;
+        if (e.obj_val.contains("set")) event.after = conditions(e, "set", latches);
+        event.after.mask |= bit;
+        if (connect) event.after.value |= bit;
+        model.events.push_back(std::move(event));
+    }
+    if (model.events.empty()) throw std::invalid_argument("Specify at least one event.");
+
+    // The board and the limits of a profile do not change. Compute each result once.
+    const auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    const auto audits = audit_protection_checks(pcb, protection);
+    std::set<std::string> profile_names;
+    for (const auto& p : get(root, "profiles", Kind::Array).arr_val) {
+        reject_memory(p);
+        fields(p, {"name", "when", "pin_voltage_states", "protection_state"});
+        SupplyProfile profile;
+        profile.name = name_of(p, "name");
+        if (!profile_names.insert(profile.name).second)
+            throw std::invalid_argument("Repeated profile " + profile.name);
+        profile.when = conditions(p, "when", model.names);
+        profile.pins = check_pin_voltages(board, parse_pin_voltage_states(get(p, "pin_voltage_states", Kind::Object)));
+        if (!audits.empty() || p.obj_val.contains("protection_state")) {
+            const auto& state = name_of(p, "protection_state");
+            if (audits.empty()) throw std::invalid_argument("Use --plan for protection_state.");
+            for (const auto& audit : audits) {
+                const auto found = std::find_if(audit.states.begin(), audit.states.end(),
+                                                [&](const auto& s) { return s.state == state; });
+                if (found == audit.states.end())
+                    throw std::invalid_argument("Missing protection state " + state + " in " + audit.name);
+                profile.protection.push_back({audit.name, audit.source, found->status, audit.parts, {*found}});
+            }
+        }
+        model.profiles.push_back(std::move(profile));
+    }
+    return model;
+}
+
+struct SupplyNode {
+    Bits bits;
+    std::size_t parent;
+    std::string event;
+};
+
+const SupplyProfile& select_profile(const SupplyModel& model, Bits bits) {
+    const SupplyProfile* match = nullptr;
+    for (const auto& profile : model.profiles) {
+        if (!profile.when.matches(bits)) continue;
+        if (match) throw std::invalid_argument("Two profiles apply: " + match->name + " and " + profile.name);
+        match = &profile;
+    }
+    if (!match) throw std::invalid_argument("No profile applies to a reachable state.");
+    return *match;
+}
+
 }  // namespace
+
+DcCaseReports check_supply_order(const KiCadPcb& pcb, std::string_view input, bool html,
+                                 const std::vector<ProtectionCheckSpec>& protection) {
+    Value root;
+    std::string error;
+    if (!detail::StrictJsonParser(input).parse(root, error)) throw std::invalid_argument(error);
+    const auto model = read_supply_model(root, pcb, protection);
+    std::vector<SupplyNode> queue{{model.initial, 0, {}}};
+    std::map<Bits, std::size_t> ids{{model.initial, 0}};
+    std::optional<std::size_t> first_bad;
+    DcCaseReports result;
+    std::ostringstream json, page;
+    json.imbue(std::locale::classic());
+    page.imbue(std::locale::classic());
+    json << std::boolalpha << "{\"schema_version\":1,\"state_limit\":" << model.limit << ",\"states\":[";
+
+    // The first path to each state is shortest. The event order in the file decides ties.
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+        const Bits bits = queue[i].bits;
+        const auto& profile = select_profile(model, bits);
+        std::vector<std::string> sequence;
+        for (auto n = i; n != 0; n = queue[n].parent) sequence.push_back(queue[n].event);
+        std::reverse(sequence.begin(), sequence.end());
+        if (i) json << ',';
+        json << "{\"id\":" << i << ",\"values\":{";
+        bool comma = false;
+        for (const auto& [name, bit] : model.names) {
+            if (comma) json << ',';
+            json << std::quoted(name) << ':' << ((bits & bit) != 0);
+            comma = true;
+        }
+        json << "},\"profile\":" << std::quoted(profile.name) << ",\"sequence\":[";
+        std::string path = "Initial state";
+        for (std::size_t j = 0; j < sequence.size(); ++j) {
+            json << (j ? "," : "") << std::quoted(sequence[j]);
+            path += " -> " + sequence[j];
+        }
+        const bool passed = profile.passed();
+        const auto title = "State " + std::to_string(i) + " (" + profile.name + ") " + path;
+        if (!passed) {
+            if (!first_bad) first_bad = i;
+            result.warnings.push_back(title + " did not pass.");
+        }
+        json << "],\"passed\":" << passed << ",\"pin_voltage_limits\":" << format_pin_voltage_json(profile.pins)
+             << ",\"protection_checks\":" << format_protection_checks_json(profile.protection) << ",\"transitions\":{";
+        if (html) {
+            page << "<h2>" << escape(title) << (passed ? " PASS" : " FAIL") << "</h2>"
+                 << render_pin_voltage_html(profile.pins);
+            if (!profile.protection.empty()) page << render_protection_checks_html(profile.protection);
+        }
+
+        // Keep the distinct successors at the limit. Do not expand them or count them as checked.
+        comma = false;
+        for (const auto& event : model.events) {
+            if (!event.before.matches(bits)) continue;
+            const Bits next = (bits & ~event.after.mask) | event.after.value;
+            const auto [it, fresh] = ids.emplace(next, ids.size());
+            if (fresh && queue.size() < model.limit) queue.push_back({next, i, event.name});
+            if (comma) json << ',';
+            json << std::quoted(event.name) << ':' << it->second;
+            comma = true;
+        }
+        json << "}}";
+    }
+    const auto remaining = ids.size() - queue.size();
+    const bool complete = remaining == 0;
+    json << "],\"checked_states\":" << queue.size() << ",\"unexplored_states\":" << remaining
+         << ",\"truncated\":" << !complete << ",\"complete\":" << complete
+         << ",\"passed\":" << (complete && !first_bad)
+         << ",\"first_bad_state\":" << (first_bad ? std::to_string(*first_bad) : "null") << "}\n";
+    const std::string summary = complete ? "The search is complete." :
+        "The state limit stopped the search. Unchecked states (minimum) = " + std::to_string(remaining) + ".";
+    if (!complete) result.warnings.push_back(summary);
+    if (html) {
+        result.html = "<!doctype html><meta charset=\"utf-8\"><title>Supply order</title><h1>Supply order</h1><p>" +
+                      summary + "</p>";
+        if (first_bad) result.html += "<p>First state that did not pass = " + std::to_string(*first_bad) + ".</p>";
+        result.html += page.str();
+    }
+    result.json = std::move(json).str();
+    return result;
+}
 
 DcCaseReports simulate_dc_cases(
     const ThermalDcBoard& board,

@@ -3197,7 +3197,7 @@ item's work can be done on a cloud machine.
 | 456 | Check plug travel and cable bends inside a case | CI, PC | scene_export, tool_access_audit, placement_rules, tests | 103, 201, 345, 443, 455 | open |
 | 457 | Check cable connections between board variants | CI | assembly_variant, tools/netlist_check.py, tests | 199, 204, 310 | open |
 | 458 | Draw cable assembly steps with a connection checklist | CI, PC | tools/visual_report.py, assembly_variant, tests | 457 | open |
-| 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | open |
+| 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | done 2026-12-26 |
 | 460 | Check boot strap levels at reset release | CI | pin_voltage_limits, assembly_variant, dc_cases, tests | 199, 204, 459 | open |
 | 461 | Verify the regulator feedback circuit against its data sheet | CI | current_infer, assembly_variant, part_data, tests | 44, 199, 310 | open |
 | 462 | Check load demand against minimum current limits | CI | current_infer, dc_cases, part_data, tests | 44, 117, 342 | open |
@@ -3838,7 +3838,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 458 -->
     - **458** Draw cable assembly steps with a connection checklist (follows 457).
     <!-- 459 -->
-    - **459** Check each permitted order of supply connection (follows 203, 204).
     <!-- 460 -->
     - **460** Check boot strap levels at reset release (follows 204, 459).
     <!-- 461 -->
@@ -4442,7 +4441,6 @@ flowchart LR
   %% Lane: supply and reset checks
   subgraph supply_and_reset_checks ["Lane: supply and reset checks"]
     %% 459
-    i459["459 Check each permitted order of supply connection"]
     %% 460
     i460["460 Check boot strap levels at reset release"]
     %% 461
@@ -5045,7 +5043,6 @@ flowchart LR
   %% 459 follows 204
   %% 460 follows 204
   %% 460 follows 459
-  i459 --> i460
   %% 461 follows 310
   %% 462 follows 342
   %% 463 follows 286
@@ -21653,7 +21650,12 @@ For each view, check an empty document, a selection and a reload.
 
 ### 459. Check each permitted order of supply connection
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** `--supply-order` checks each reachable state up to the specified limit. The report gives a shortest sequence for each state.
+The two supplies and the cable give eight states and 24 transitions. The prerequisites permit six states.
+Only the connection of B and then the cable before A causes the first excess voltage.
+The tests also cover latch history, protection paths and incomplete searches.
 
 **Why.** Item 204 checks specified power states. A list of states can omit the interval between two plug events.
 

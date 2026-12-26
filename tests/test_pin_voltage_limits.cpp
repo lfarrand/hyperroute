@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -22,6 +23,7 @@
 #include "kr/pin_voltage_limits.hpp"
 #include "kr/thermal_dc.hpp"
 #include "kr/vmin_signoff.hpp"
+#include "strict_json.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::MessageMatches;
@@ -131,7 +133,7 @@ std::string json_check(const std::string& supply_min, const std::string& supply_
 
 struct TempFolder {
     std::filesystem::path dir;
-    TempFolder() : dir(std::filesystem::temp_directory_path() / "kr_pin_voltage_test") {
+    explicit TempFolder(const char* name = "kr_pin_voltage_test") : dir(std::filesystem::temp_directory_path() / name) {
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
     }
@@ -498,4 +500,242 @@ TEST_CASE("pin voltage: the case reader rejects malformed states", "[pin_voltage
     CHECK_THAT(rep.json, ContainsSubstring("\"pin_voltage.pull_up_load_unknown\""));
     CHECK_THAT(rep.json, ContainsSubstring("\"state\":\"inactive\""));
     CHECK_THAT(rep.html, ContainsSubstring("pin_voltage.unassessed"));
+}
+
+namespace {
+
+using Json = detail::JsonValue;
+
+Json report_json(const std::string& text) {
+    Json root;
+    std::string problem;
+    const bool parsed = detail::StrictJsonParser(text).parse(root, problem);
+    INFO(problem);
+    REQUIRE(parsed);
+    return root;
+}
+
+std::string profile(const std::string& name, const std::string& when, bool powered, bool driven,
+                    const std::string& protection = "") {
+    const std::string supply = powered ? "3300000" : "0";
+    auto check_text = json_check(supply, supply);
+    if (!driven) {
+        check_text.replace(check_text.find("3300000"), 7, "0");
+        check_text.replace(check_text.find("3300000"), 7, "0");
+        check_text.replace(check_text.find("active"), 6, "inactive");
+    }
+    return "{\"name\":\"" + name + "\",\"when\":{" + when + "}," + protection +
+           "\"pin_voltage_states\":{\"normal\":[" + check_text + "]}}";
+}
+
+std::string order_input(bool guarded = false, const std::string& extra = "") {
+    const std::string cable = guarded ? R"(,"requires":{"B":true})" : "";
+    const std::string unplug = guarded ? R"(,"requires":{"C":false})" : "";
+    return R"({"schema_version":1,"sources":{"A":false,"B":false,"C":false},)" + extra +
+           R"("events":[{"name":"A+","connect":"A"},{"name":"B+","connect":"B"},{"name":"C+","connect":"C")" +
+           cable + R"(},{"name":"A-","remove":"A")" + unplug + R"(},{"name":"B-","remove":"B")" + unplug +
+           R"(},{"name":"C-","remove":"C"}],"profiles":[)" +
+           profile("local", R"("A":true)", true, true) + "," +
+           profile("off", R"("A":false,"B":false)", false, false) + "," +
+           profile("open", R"("A":false,"B":true,"C":false)", false, false) + "," +
+           profile("exposed", R"("A":false,"B":true,"C":true)", false, true) + "]}";
+}
+
+Json explore(const std::string& text) {
+    return report_json(check_supply_order(read_kicad_pcb(kBoard), text, false, {}).json);
+}
+
+std::vector<std::string> sequence(const Json& state) {
+    std::vector<std::string> events;
+    for (const auto& value : state.obj_val.at("sequence").arr_val) events.push_back(value.str_val);
+    return events;
+}
+
+}  // namespace
+
+TEST_CASE("Supply order checks all 24 connections and removals", "[supply_order][item459][dc_cases]") {
+    const auto report = explore(order_input());
+    const auto& states = report.obj_val.at("states").arr_val;
+    REQUIRE(states.size() == 8);
+    CHECK(report.obj_val.at("complete").bool_val);
+    CHECK_FALSE(report.obj_val.at("passed").bool_val);
+    CHECK(report.obj_val.at("first_bad_state").int_val == 6);
+    CHECK(report.obj_val.at("state_limit").int_val == 4096);
+    // Each row gives A, B and C, then the destination after a change to A, B or C.
+    const std::vector<std::string> values{"000", "100", "010", "001", "110", "101", "011", "111"};
+    const std::vector<std::string> targets{"123", "045", "406", "560", "217", "371", "732", "654"};
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        CAPTURE(i);
+        const auto& row = states[i].obj_val;
+        const auto& edges = row.at("transitions").obj_val;
+        REQUIRE(edges.size() == 3);
+        for (std::size_t j = 0; j < 3; ++j) {
+            const std::string source(1, "ABC"[j]);
+            const bool connected = values[i][j] == '1';
+            CHECK(row.at("values").obj_val.at(source).bool_val == connected);
+            CHECK(edges.at(source + (connected ? "-" : "+")).int_val == targets[i][j] - '0');
+        }
+        CHECK(row.at("passed").bool_val == (i != 6));
+        const auto& pins = row.at("pin_voltage_limits").obj_val.at("checks").arr_val;
+        REQUIRE(pins.size() == 1);
+        CHECK(pins.front().obj_val.at("verdict").str_val == (i == 6 ? "definite_excess" : "pass"));
+    }
+    CHECK(sequence(states[6]) == std::vector<std::string>{"B+", "C+"});
+}
+
+TEST_CASE("Only B then C can give the first unsafe state before A", "[supply_order][item459]") {
+    const auto report = explore(order_input(true));
+    const auto& states = report.obj_val.at("states").arr_val;
+    REQUIRE(states.size() == 6);
+    CHECK(report.obj_val.at("first_bad_state").int_val == 4);
+    CHECK(sequence(states[4]) == std::vector<std::string>{"B+", "C+"});
+    CHECK_FALSE(states[4].obj_val.at("passed").bool_val);
+    const std::vector<std::map<std::string, int>> edges{
+        {{"A+",1},{"B+",2}}, {{"A-",0},{"B+",3}}, {{"A+",3},{"B-",0},{"C+",4}},
+        {{"A-",2},{"B-",1},{"C+",5}}, {{"A+",5},{"C-",2}}, {{"C-",3}}};
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        const auto& actual = states[i].obj_val.at("transitions").obj_val;
+        REQUIRE(actual.size() == edges[i].size());
+        for (const auto& [event, target] : edges[i]) CHECK(actual.at(event).int_val == target);
+    }
+}
+
+TEST_CASE("The latch retains the drive after removal", "[supply_order][item459]") {
+    const auto report = explore(R"({"schema_version":1,"sources":{"A":false},"latches":{"hold":false},
+        "events":[{"name":"plug","connect":"A","set":{"hold":true}},
+                  {"name":"remove","remove":"A","requires":{"hold":true}}],
+        "profiles":[)" + profile("cold", R"("hold":false)", false, false) + "," +
+        profile("on", R"("hold":true,"A":true)", true, true) + "," +
+        profile("held", R"("hold":true,"A":false)", false, true) + "]}");
+    const auto& states = report.obj_val.at("states").arr_val;
+    REQUIRE(states.size() == 3);
+    CHECK(states[0].obj_val.at("passed").bool_val);
+    CHECK_FALSE(states[2].obj_val.at("passed").bool_val);
+    CHECK_FALSE(states[2].obj_val.at("values").obj_val.at("A").bool_val);
+    CHECK(states[2].obj_val.at("values").obj_val.at("hold").bool_val);
+    CHECK(sequence(states[2]) == std::vector<std::string>{"plug","remove"});
+    CHECK(report.obj_val.at("first_bad_state").int_val == 2);
+}
+
+TEST_CASE("The last latch bit can change from true to false", "[supply_order][item459]") {
+    std::string input = R"({"schema_version":1,"sources":{"A":true},"latches":{)";
+    for (int n = 0; n < 62; ++n) input += "\"L" + std::to_string(n) + "\":false,";
+    input += R"("reset":true},"events":[{"name":"remove","remove":"A","set":{"reset":false}},
+        {"name":"plug","connect":"A"}],"profiles":[)" + profile("safe", "", true, true) + "]}";
+    const auto report = explore(input);
+    CHECK(report.obj_val.at("passed").bool_val);
+    const auto& states = report.obj_val.at("states").arr_val;
+    REQUIRE(states.size() == 3);
+    CHECK(states[0].obj_val.at("values").obj_val.at("reset").bool_val);
+    CHECK_FALSE(states[2].obj_val.at("values").obj_val.at("reset").bool_val);
+    input.insert(input.find("\"reset\""), "\"extra\":false,");
+    CHECK_THROWS_WITH(explore(input), ContainsSubstring("64"));
+}
+
+TEST_CASE("Count distinct unchecked successors at the state limit", "[supply_order][item459]") {
+    const auto limited = explore(order_input(false, R"("state_limit":4,)"));
+    CHECK(limited.obj_val.at("checked_states").int_val == 4);
+    CHECK(limited.obj_val.at("unexplored_states").int_val == 3);
+    CHECK(limited.obj_val.at("truncated").bool_val);
+    CHECK_FALSE(limited.obj_val.at("complete").bool_val);
+    CHECK_FALSE(limited.obj_val.at("passed").bool_val);
+    CHECK(limited.obj_val.at("first_bad_state").kind == Json::Kind::Null);
+    const auto exact = explore(order_input(false, R"("state_limit":8,)"));
+    CHECK(exact.obj_val.at("complete").bool_val);
+    CHECK_FALSE(exact.obj_val.at("truncated").bool_val);
+    CHECK(exact.obj_val.at("unexplored_states").int_val == 0);
+}
+
+TEST_CASE("Reject invalid supply events and incomplete or ambiguous profiles", "[supply_order][item459]") {
+    const auto bad = [&](const std::string& from, const std::string& to, const std::string& reason) {
+        auto input = order_input();
+        input.replace(input.find(from), from.size(), to);
+        CHECK_THROWS_WITH(explore(input), ContainsSubstring(reason));
+    };
+    bad("schema_version", "schema_versio", "unknown field");
+    bad("version\":1", "version\":2", "schema_version");
+    bad("\"A\":false", "\"A\":1", "Boolean");
+    bad("\"B+\"", "\"A+\"", "unique");
+    bad("\"connect\":\"B\"", "\"connect\":\"X\"", "Unknown source");
+    bad("\"connect\":\"B\"", R"("connect":"B","requires":{"B":true})", "prevents");
+    bad("\"connect\":\"B\"", R"("connect":"B","set":{"A":true})", "Invalid Boolean");
+    bad("\"connect\":\"B\"", R"("connect":"B","memory":"delay")", "Boolean latches");
+    bad("\"local\"", "\"off\"", "Repeated profile");
+    bad("\"A\":true", "\"A\":false", "Two profiles");
+    bad("\"A\":true", "\"A\":true,\"B\":true", "No profile");
+    CHECK_THROWS_AS(explore(order_input(false, R"("latches":{"h":"analog"},)")), UnsupportedSupplyMemory);
+    CHECK_THROWS_AS(explore(order_input(false, R"("latches":{"A":true},)")), std::invalid_argument);
+    for (const std::string n : {"0", "65537", "1.5"})
+        CHECK_THROWS_WITH(explore(order_input(false, "\"state_limit\":" + n + ",")), ContainsSubstring("state_limit"));
+    CHECK_THROWS_AS(explore("{"), std::invalid_argument);
+}
+
+TEST_CASE("Supply order CLI reports the same paths with one and four threads", "[supply_order][cli][item459]") {
+    TempFolder tmp("kr_supply_order_cli");
+    const auto pcb = tmp.write("order.kicad_pcb", kBoard);
+    const auto file = tmp.write("order.json", order_input(true));
+    const auto run = [&](const std::string& threads) {
+        std::ostringstream out, err;
+        REQUIRE(run_cli({"--pcb-in", pcb, "--supply-order", file, "--threads", threads,
+                         "--report-html", tmp.at(threads + ".html")}, out, err) == kExitOk);
+        CHECK_THAT(err.str(), ContainsSubstring("State 4 (exposed) Initial state -> B+ -> C+"));
+        return std::pair{out.str(), err.str()};
+    };
+    const auto one = run("1");
+    CHECK(run("4") == one);
+    CHECK(tmp.read("1.html") == tmp.read("4.html"));
+    CHECK_THAT(tmp.read("1.html"), ContainsSubstring("B+ -&gt; C+ FAIL"));
+    std::ostringstream out, err;
+    CHECK(run_cli({"--supply-order"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--supply-order", file}, out, err) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", pcb, "--supply-order", file, "--dc-cases", file}, out, err) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", pcb, "--supply-order", file, "--report", file}, out, err) == kExitUsage);
+    CHECK(tmp.read("order.json") == order_input(true));
+    tmp.write("order.json", order_input(false, R"("hysteresis":true,)"));
+    CHECK(run_cli({"--pcb-in", pcb, "--supply-order", file, "--report", tmp.at("error.json")}, out, err)
+          == kExitSimulationFailed);
+    CHECK(report_json(tmp.read("error.json")).obj_val.at("code").str_val == "supply.unsupported_memory");
+    tmp.write("order.json", order_input(false, R"("state_limit":1,)"));
+    CHECK(run_cli({"--pcb-in", pcb, "--supply-order", file}, out, err) == kExitOk);
+    CHECK_THAT(err.str(), ContainsSubstring("The state limit stopped the search"));
+}
+
+TEST_CASE("The selected protection state can fail when all pins pass", "[supply_order][item459]") {
+    TempFolder tmp("kr_supply_order_plan");
+    const auto pcb = tmp.write("test.kicad_pcb", kBoard);
+    const auto plan = tmp.write("plan.json", R"({"schema_version":1,"stages":[{"stage":"route"}],
+        "protection_checks":[{"name":"link","source":"test","states":[
+        {"state":"closed","exposed":["J1.1"],"protected":["U1.1"]},
+        {"state":"open","exposed":["J1.1"],"protected":["U1.3"]}]}]})");
+    const auto input = R"({"schema_version":1,"sources":{"A":true},"events":[{"name":"unplug","remove":"A"}],
+        "profiles":[)" + profile("on", R"("A":true)", true, true, R"("protection_state":"closed",)") + "," +
+        profile("off", R"("A":false)", false, false, R"("protection_state":"open",)") + "]}";
+    const auto file = tmp.write("order.json", input);
+    std::ostringstream out, err;
+    auto run = [&] {
+        return run_cli({"--pcb-in", pcb, "--supply-order", file, "--plan", plan, "--report", tmp.at("out.json"),
+                        "--report-html", tmp.at("out.html")}, out, err);
+    };
+    const auto status = run();
+    INFO(err.str());
+    REQUIRE(status == kExitOk);
+    const auto report = report_json(tmp.read("out.json"));
+    const auto& states = report.obj_val.at("states").arr_val;
+    REQUIRE(states.size() == 2);
+    CHECK(report.obj_val.at("first_bad_state").int_val == 0);
+    CHECK(sequence(states[0]).empty());
+    CHECK(states[0].obj_val.at("pin_voltage_limits").obj_val.at("passed").bool_val);
+    CHECK_FALSE(states[0].obj_val.at("passed").bool_val);
+    CHECK_THAT(tmp.read("out.json"), ContainsSubstring("protection_bypass_path"));
+    CHECK(sequence(states[1]) == std::vector<std::string>{"unplug"});
+    CHECK_THROWS_WITH(explore(input), ContainsSubstring("--plan"));
+    auto invalid = input;
+    invalid.replace(invalid.find("closed"), 6, "missing");
+    tmp.write("order.json", invalid);
+    CHECK(run() == kExitSimulationFailed);
+    CHECK_THAT(err.str(), ContainsSubstring("Missing protection state"));
+    tmp.write("plan.json", R"({"schema_version":1,"stages":[{"stage":"route"}]})");
+    CHECK(run() == kExitSimulationFailed);
+    tmp.write("plan.json", "{");
+    CHECK(run() == kExitSimulationFailed);
 }

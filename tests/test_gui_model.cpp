@@ -95,6 +95,19 @@ TEST_CASE("GUI option catalog covers 100% of CLI options with zero drift", "[gui
     }
 }
 
+TEST_CASE("Supply order needs a native board and a separate mode", "[gui_model][item459]") {
+    kr::GuiOptionState state;
+    state.set_string("supply_order", "order.json");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("pcb_in", "board.kicad_pcb");
+    CHECK(kr::gui_validate_state(state).empty());
+    const auto args = kr::gui_build_cli_args(state);
+    CHECK(std::set<std::string>(args.begin(), args.end()) ==
+          std::set<std::string>{"--pcb-in", "board.kicad_pcb", "--supply-order", "order.json"});
+    state.set_string("dc_cases", "dc.json");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}
+
 TEST_CASE("GUI state mutations, presets, filtering, and fuzzy search", "[gui_model]") {
     kr::GuiOptionState st;
     CHECK(st.modified_count() == 0);

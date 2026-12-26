@@ -3432,6 +3432,75 @@ A missing pad, an incorrect drive path or a repeated input pin in one state stop
 The conditions are assumptions, not measurements. The check compares nets. It does not check that the copper is continuous.
 It does not predict damage.
 
+## Check the order of supply connections
+
+Use this command to check the interval between events. The command does not change the board.
+
+```text
+hyperroute --pcb-in board.kicad_pcb --supply-order order.json --report order-out.json --report-html order.html
+```
+
+In this example, the supply at U1 pin 1 is off. The cable can apply 3.3 V to pin 3.
+The latch keeps the drive active after cable removal. The first connection causes an excess voltage.
+
+```json
+{
+  "schema_version": 1,
+  "sources": {"local": false, "cable": false},
+  "latches": {"hold": false},
+  "state_limit": 4096,
+  "events": [
+    {"name": "plug", "connect": "cable", "requires": {"local": false}, "set": {"hold": true}},
+    {"name": "unplug", "remove": "cable"}
+  ],
+  "profiles": [
+    {"name": "cold", "when": {"hold": false}, "pin_voltage_states": {"startup": [{
+      "input": {"ref":"U1", "pin":"3", "min_uv":0, "max_uv":0},
+      "supply": {"ref":"U1", "pin":"1", "min_uv":0, "max_uv":0},
+      "reference": {"ref":"U1", "pin":"2"},
+      "drive": {"path":"direct_strap", "source":{"ref":"J1","pin":"3"}, "state":"inactive"},
+      "maximum": {"uv":6000000, "source":"Table 5"},
+      "above_supply": {"uv":300000, "source":"Table 5"}
+    }]}},
+    {"name": "live", "when": {"hold": true}, "pin_voltage_states": {"startup": [{
+      "input": {"ref":"U1", "pin":"3", "min_uv":3300000, "max_uv":3300000},
+      "supply": {"ref":"U1", "pin":"1", "min_uv":0, "max_uv":0},
+      "reference": {"ref":"U1", "pin":"2"},
+      "drive": {"path":"direct_strap", "source":{"ref":"J1","pin":"3"}, "state":"active"},
+      "maximum": {"uv":6000000, "source":"Table 5"},
+      "above_supply": {"uv":300000, "source":"Table 5"}
+    }]}}
+  ]
+}
+```
+
+1. Give the initial Boolean values in `sources` and optional `latches`. Use up to 64 different names in total.
+   A true source value means that the source is connected.
+2. Give each event a unique name and one action. Use `connect` for a disconnected source or `remove` for a connected source.
+   The program permits only the specified events. You can use an event again when its conditions apply.
+3. Use `requires` for source and latch conditions before the event. All conditions must agree with the state.
+   Use `set` to change latch values at the same time as the connection. Other latches keep their values.
+   The program rejects other memory effects, such as hysteresis.
+4. Give each profile a unique name. Use `when` for the source and latch values that select the profile.
+   An absent name has no effect on the selection. Exactly one profile must apply to each reachable state.
+5. Specify `pin_voltage_states` in each profile as above. Include the bounds for disconnected sources.
+   The program does not calculate voltages from the connection names.
+6. For [protection checks](#paths-around-a-series-protection-switch), add `--plan plan.json`.
+   Give each profile a `protection_state` that names a state in each protection check.
+   The command uses only the protection checks from the plan.
+
+The search starts at state 0. The `sequence` for each state gives a shortest path.
+The order of events in the file decides ties. The `transitions` object gives the destination ID for each permitted event.
+The field `first_bad_state` gives the first ID with a failed or unassessed check. If all checked states pass, the value is `null`.
+
+The optional `state_limit` is an integer from 1 to 65536. The default is 4096, inclusive of the initial state.
+If successors remain, `truncated` is true and both `complete` and `passed` are false.
+`unexplored_states` counts distinct known successors without a check. Their IDs start at `checked_states`.
+More states can exist beyond these successors.
+
+Without `--report`, the command writes JSON to stdout. The command writes warnings to stderr.
+Exit code 0 means that the command produced a report. Check `passed` for the result. Invalid model data gives exit code 4.
+
 ## Check an assembly variant
 
 Update the board from the schematic in KiCad 10. Save the board and the project together.
@@ -3884,6 +3953,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `solder_mask_hazard` | Solder can join two nets, because the solder mask between them is too narrow or absent. |
 | `fragile_sliver_connection`, `below_min_track_width` | The copper is too narrow, so production can break the connection. |
 | `below_min_pth_annular_ring`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring, the plating or the slot geometry of the hole can be bad, so the connection can open later. |
+| `supply.unsupported_memory` | An unsupported memory effect can change the result after an event. |
 | `pin_voltage.possible_excess` | A part of the permitted input range is above the limit of the pin. |
 | `passive_rating.voltage_margin`, `passive_rating.power_margin`, `passive_rating.current_margin` | A passive part operates within its absolute limit, but above the stated margin. |
 | `MisplacedPin1Marker`, `MissingPin1Marker`, `HiddenPin1Marker`, `PolarityLabelMismatch` | A person can fit the part or the plug in the wrong direction. |
@@ -3966,6 +4036,7 @@ or `status` field is an explanation and has no row.
 | [`SenseTapViolation`](troubleshooting/open-connection.md) | The sense pin has no permitted connection to the load. | The first junction on the load copper, the distance to the permitted pad and the tap radius. | Connect the sense trace directly to a permitted pad. Keep it clear of the other load pads. |
 | [`QuietZoneViolation`](troubleshooting/more-drc-errors.md) | Sense copper is too close to switch copper. | The edge clearance on the specified layers and the minimum clearance. | Move the sense trace or via outside the quiet zone. |
 | [`pin_voltage.definite_excess`](troubleshooting/more-drc-errors.md) | All of the declared input range is above the limit. | Lowest input against the limit at the highest local supply, in microvolts. | Change the drive path or the power sequence, or add protection to the input. |
+| [`supply.unsupported_memory`](troubleshooting/rule-not-supported.md) | The model specifies an unsupported memory effect. | The event, latch or model field. | Use Boolean latches only if they fully describe the effect. |
 | [`pin_voltage.possible_excess`](troubleshooting/more-drc-errors.md) | Part of the declared input range is above the limit. | Highest input against the limit at the lowest local supply, in microvolts. | Get tighter bounds for this state or reduce the input voltage. |
 | [`pin_voltage.unassessed`](troubleshooting/rule-not-supported.md) | The check lacks data for a verdict. | Fields of the check. The message gives each reason. | Supply the data in the reasons and repeat the check. |
 | [`pin_voltage.drive_path_incomplete`](troubleshooting/open-connection.md) | The path, its source or the pull-up resistor is missing. | The `drive` fields. | Specify the complete path to the input. |

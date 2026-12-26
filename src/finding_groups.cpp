@@ -242,6 +242,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"pin_voltage.supply_bounds_missing", G::Unreliable, "rule-not-supported"},
     {"pin_voltage.supply_pin_missing", G::Unreliable, "rule-not-supported"},
     {"pin_voltage.unassessed", G::Unreliable, "rule-not-supported"},
+    {"supply.unsupported_memory", G::Unreliable, "rule-not-supported"},
     {"insulation.input-missing", G::Unreliable, "rule-not-supported"},
     {"insulation.not-measured", G::Unreliable, "rule-not-supported"},
     {"insulation.record-conflict", G::Unreliable, "rule-not-supported"},

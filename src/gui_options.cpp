@@ -663,6 +663,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("dc_cases", "--dc-cases", "DC Load & Vmin Cases JSON", C::ThermalDc, "DC & Thermal Simulation", T::FilePath)
             .filter("DC Cases JSON (*.json)").hint("dc_cases.json")
             .desc("Simulate named DC loads, via barrel currents, and per-pin Vmin sign-off on --pcb-in."));
+    add(SpecBuilder("supply_order", "--supply-order", "Supply Connection Order", C::ThermalDc, "DC & Thermal Simulation", T::FilePath)
+            .filter("Supply Events JSON (*.json)").hint("order.json")
+            .desc("Check pin voltages after each permitted event. Use --plan for protection checks."));
     add(SpecBuilder("net_current", "--net-current", "Per-Net Continuous Currents", C::ThermalDc, "Current Sizing (IPC-2152)", T::RepeatableList)
             .unit("A").hint("+5V:3.0A or +12V:5.0A@20C")
             .desc("Declare net currents for IPC-2152 per-layer copper sizing and multi-via taps."));
@@ -1687,7 +1690,11 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                !state.value("emc_config").str_val.empty() ||
                                !state.value("emc_json").str_val.empty() ||
                                !state.value("emc_html").str_val.empty();
-    const bool dc_mode = !state.value("dc_cases").str_val.empty();
+    const bool supply_order = !state.value("supply_order").str_val.empty();
+    if (supply_order && (pcb_in.empty() || !input.empty() || !output.empty() || !pcb_out.empty() ||
+                         !state.value("dc_cases").str_val.empty() || !state.value("part_data").str_val.empty()))
+        add_err("supply_order", "Use --supply-order with --pcb-in and optional --plan and report files.");
+    const bool dc_mode = supply_order || !state.value("dc_cases").str_val.empty();
     const bool spice_mode = !state.value("spice").str_val.empty();
     if (!spice_mode && (state.is_modified("spice_engine") || state.is_modified("spice_schematic") ||
                         state.is_modified("spice_pex")))

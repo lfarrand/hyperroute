@@ -261,11 +261,12 @@ Options:
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
                          layers from JSON roles and pair limits (implies --audit-board)
-  --report-html FILE     write HTML for --spice, --dc-cases or an audit (otherwise implies --audit-board)
+  --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
                          (exit 0 on success or 4 for a bad input or failed simulation)
+  --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
@@ -2853,25 +2854,28 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }
 
 int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
-                 const std::string& part_data_path, const std::string& report, const std::string& html,
+                 bool order, const std::string& plan, const std::string& part_data_path,
+                 const std::string& report, const std::string& html,
                  std::ostream& out, std::ostream& err) {
     // This standalone mode must never start a route or change a board.
+    const char* mode = order ? "--supply-order" : "--dc-cases";
     std::set<std::string> allowed{
-        "--pcb-in", "--dc-cases", "--threads", "--report", "--report-html", "--part-data"};
+        "--pcb-in", mode, "--threads", "--report", "--report-html", order ? "--plan" : "--part-data"};
     for (std::size_t i = 0; i < args.size(); i += 2) {
         if (!allowed.erase(args[i]) || i + 1 == args.size() || args[i + 1].empty() ||
             args[i + 1].starts_with('-')) {
-            err << "error: invalid or repeated option for --dc-cases: " << args[i] << '\n';
+            err << "error: invalid or repeated option for " << mode << ": " << args[i] << '\n';
             return kExitUsage;
         }
     }
     if (lower_extension(pcb) != ".kicad_pcb") {
-        err << "error: --dc-cases needs --pcb-in FILE.kicad_pcb\n";
+        err << "error: " << mode << " needs --pcb-in FILE.kicad_pcb\n";
         return kExitUsage;
     }
     std::vector<fs::path> paths{pcb, cases, fs::path(pcb).replace_extension(".kicad_pro"),
                                 fs::path(pcb).replace_extension(".kicad_dru")};
     if (!part_data_path.empty()) paths.emplace_back(part_data_path);
+    if (!plan.empty()) paths.emplace_back(plan);
 #ifdef _WIN32
     if (report.ends_with('.') || report.ends_with(' ') || html.ends_with('.') || html.ends_with(' ')) {
         err << "error: report paths must not end with a period or space on Windows\n";
@@ -2888,7 +2892,6 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     paths.emplace_back(html);
     try {
         const auto parsed_pcb = read_kicad_pcb_file(pcb);
-        const auto board = ThermalDcBoard::from_kicad_pcb(parsed_pcb);
         std::map<std::string, double> part_vmin;
         if (!part_data_path.empty()) {
             PartDataCache cache;
@@ -2898,21 +2901,34 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
             }
             part_vmin = resolve_part_vmin_map(parsed_pcb, cache);
         }
-        const auto result = simulate_dc_cases(
-            board, read_file(cases), !html.empty(),
-            part_data_path.empty() ? nullptr : &part_vmin, &parsed_pcb);
+        std::vector<ProtectionCheckSpec> protection;
+        if (!plan.empty()) {
+            auto parsed = parse_routing_plan_json(read_file(plan));
+            if (!parsed.ok) throw std::invalid_argument(parsed.errors.front().format());
+            protection = std::move(parsed.plan.protection_checks);
+            if (protection.empty()) throw std::invalid_argument("The plan has no protection checks.");
+        }
+        const auto result = order
+            ? check_supply_order(parsed_pcb, read_file(cases), !html.empty(), protection)
+            : simulate_dc_cases(ThermalDcBoard::from_kicad_pcb(parsed_pcb), read_file(cases), !html.empty(),
+                                part_data_path.empty() ? nullptr : &part_vmin, &parsed_pcb);
         for (const auto& warning : result.warnings) {
-            err << "warning: --dc-cases: " << warning << '\n';
+            err << "warning: " << mode << ": " << warning << '\n';
         }
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
+    } catch (const UnsupportedSupplyMemory& e) {
+        const char* code = "supply.unsupported_memory";
+        err << "error: " << mode << ": " << code << ": " << e.what() << '\n';
+        InputReport{cases, {}, {}}.fail(report, err, code, cases, e.what());
+        return kExitSimulationFailed;
     } catch (const UnknownDcField& e) {
-        err << "error: --dc-cases: " << e.what() << '\n';
+        err << "error: " << mode << ": " << e.what() << '\n';
         InputReport{cases, {}, {}}.fail(report, err, "input.invalid", cases, e.what());
         return kExitSimulationFailed;
     } catch (const std::exception& e) {
-        err << "error: --dc-cases: " << e.what() << '\n';
+        err << "error: " << mode << ": " << e.what() << '\n';
         return kExitSimulationFailed;
     }
     return kExitOk;
@@ -3474,6 +3490,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool policy_flag_set = false;
     std::string dc_cases_file;
     std::map<std::string, std::string> spice;
+    bool supply_order = false;
     std::string extract_pex_file;
     PexOptions pex_opt;
     bool pex_flag_set = false;
@@ -3565,11 +3582,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             spice.emplace(a, args[++i]);
             continue;
         }
-        if (a == "--dc-cases") {
+        if (a == "--dc-cases" || a == "--supply-order") {
             if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
-                err << "error: --dc-cases needs a path\n";
+                err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
+            supply_order = a == "--supply-order";
             dc_cases_file = args[++i];
             continue;
         }
@@ -5748,7 +5766,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     if (!dc_cases_file.empty())
-        return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
+        return run_dc_cases(args, pcb_in, dc_cases_file, supply_order, plan_file, native.cache,
+                            report, report_html_path, out, err);
     if (pex_flag_set && extract_pex_file.empty()) {
         err << "error: --pex-* options require --extract-pex <file.spice>\n";
         return kExitUsage;
