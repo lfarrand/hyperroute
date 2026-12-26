@@ -105,25 +105,26 @@ std::optional<double> edge_gap(const std::vector<Vec2>& outline, const PlacerPar
 
 class Checker {
 public:
-    Checker(const KiCadPcb& pcb, const FloorplanSpec& spec, const KiCadDesignRules* rules,
-            const PlacerOptions& options)
-        : pcb_(pcb), spec_(spec), options_(options),
-          board_(build_placer_board_from_placement(extract_placement_board(pcb), pcb, rules)),
-          ids_(resolve_placer_identities(board_)) {
+    Checker(const PlacerBoard& board, const FloorplanSpec& spec, const PlacerOptions& options)
+        : spec_(spec), options_(options), board_(board), ids_(resolve_placer_identities(board_)) {}
+
+    FloorplanRuleReport check_parts() {
+        part_rules();
+        return std::move(report_);
+    }
+
+    FloorplanRuleReport run(const KiCadPcb& pcb, const KiCadDesignRules* rules) {
         if (rules && rules->board_rules.min_copper_edge_clearance_um) {
             options_.copper_to_edge_um =
                 std::max(options_.copper_to_edge_um, *rules->board_rules.min_copper_edge_clearance_um);
         }
-    }
-
-    FloorplanRuleReport run() {
         blocks();
         keep_away();
         adjacency();
         connectors();
         part_rules();
         channel_arrays();
-        intent();
+        intent(pcb);
         return std::move(report_);
     }
 
@@ -133,10 +134,9 @@ private:
         std::string problem;  // why the block has no usable members
     };
 
-    const KiCadPcb& pcb_;
     const FloorplanSpec& spec_;
     PlacerOptions options_;
-    PlacerBoard board_;
+    const PlacerBoard& board_;
     PlacerIdentityTable ids_;
     std::map<std::string, Members> members_;
     FloorplanRuleReport report_;
@@ -521,8 +521,9 @@ private:
 
     // Item 102 makes the measurement. A bad reference gets its reason here, because the
     // audit gives one reason for an unknown part and for a shared reference.
-    void add_audit(const std::string& path, const PlacementIntent& one, const std::string& problem) {
-        for (const auto& m : audit_placement_intent(pcb_, one)) {
+    void add_audit(const KiCadPcb& pcb, const std::string& path, const PlacementIntent& one,
+                   const std::string& problem) {
+        for (const auto& m : audit_placement_intent(pcb, one)) {
             // A missing limit is -1. The audit then has no permitted value.
             auto& row = add(path + (m.check == "chain_order" ? ".refs" : m.check == "chain_detour" ? ".max_detour_ratio" : ""),
                             m.check, m.subject, m.permitted.has_value());
@@ -541,7 +542,7 @@ private:
         }
     }
 
-    void intent() {
+    void intent(const KiCadPcb& pcb) {
         const auto& all = spec_.intent;
         const auto path = [](const char* list, std::size_t i) {
             return std::string("intent.") + list + "[" + std::to_string(i) + "]";
@@ -551,22 +552,22 @@ private:
             one.hot_loops = {all.hot_loops[i]};
             std::vector<std::string> refs;
             for (const auto& contact : all.hot_loops[i].contacts) refs.push_back(contact.reference);
-            add_audit(path("hot_loops", i), one, refs_problem(refs));
+            add_audit(pcb, path("hot_loops", i), one, refs_problem(refs));
         }
         for (std::size_t i = 0; i < all.chains.size(); ++i) {
             PlacementIntent one;
             one.chains = {all.chains[i]};
-            add_audit(path("chains", i), one, refs_problem(all.chains[i].references));
+            add_audit(pcb, path("chains", i), one, refs_problem(all.chains[i].references));
         }
         for (const auto& limit : all.crystal_min_edge_mm) {
             PlacementIntent one;
             one.crystal_min_edge_mm = {limit};
-            add_audit("intent.crystal_min_edge_mm." + limit.first, one, ref_problem(limit.first));
+            add_audit(pcb, "intent.crystal_min_edge_mm." + limit.first, one, ref_problem(limit.first));
         }
         for (const auto& limit : all.radio_max_edge_mm) {
             PlacementIntent one;
             one.radio_max_edge_mm = {limit};
-            add_audit("intent.radio_max_edge_mm." + limit.first, one, ref_problem(limit.first));
+            add_audit(pcb, "intent.radio_max_edge_mm." + limit.first, one, ref_problem(limit.first));
         }
         for (std::size_t i = 0; i < all.blocks.size(); ++i) {
             const auto& block = all.blocks[i];
@@ -576,7 +577,7 @@ private:
             for (std::size_t k = 0; k < block.foreign_parts.size(); ++k) {
                 PlacementIntent one;
                 one.blocks = {{block.name, block.members, {block.foreign_parts[k]}}};
-                add_audit(path("blocks", i) + ".foreign_refs[" + std::to_string(k) + "]", one,
+                add_audit(pcb, path("blocks", i) + ".foreign_refs[" + std::to_string(k) + "]", one,
                           problem.empty() ? ref_problem(block.foreign_parts[k]) : problem);
             }
         }
@@ -587,7 +588,12 @@ private:
 
 FloorplanRuleReport check_floorplan_rules(const KiCadPcb& pcb, const FloorplanSpec& floorplan,
                                           const KiCadDesignRules* rules, const PlacerOptions& options) {
-    return Checker(pcb, floorplan, rules, options).run();
+    const auto board = build_placer_board_from_placement(extract_placement_board(pcb), pcb, rules);
+    return Checker(board, floorplan, options).run(pcb, rules);
+}
+
+FloorplanRuleReport check_placer_part_rules(const PlacerBoard& board, const FloorplanSpec& floorplan) {
+    return Checker(board, floorplan, {}).check_parts();
 }
 
 std::string floorplan_rule_messages(const FloorplanRuleReport& report) {

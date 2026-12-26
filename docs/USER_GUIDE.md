@@ -968,8 +968,7 @@ with `--reuse-layout`.
 
 A `part_rules` entry can specify `board_edge`. The values `east`, `north`, `west`
 and `south` select the right, top, left and bottom edges, respectively.
-The placer uses the edge margin, fixed point and attachment distance to place an edge connector.
-It does not move other parts to obey a part rule, but it [checks all part rules](#check-each-floorplan-rule-on-a-placed-board) on the new board.
+The placer uses [part rules](#place-parts-with-floorplan-rules) for connectors and other parts.
 If both arrays specify an edge, use the same edge in both arrays.
 
 Without a specified edge, the placer selects the edge nearest the center of the first
@@ -1011,6 +1010,44 @@ reference, edge, reason, rotation reason, angle and required gap. A vertical
 header has an empty edge and the reason `vertical_header`. Check placement
 legality before you use the board. If a part does not fit, its decision gives the first edge and
 angle that the placer tried.
+
+### Place parts with floorplan rules
+
+Use `part_rules` in a version 1 floorplan. Give each rule a `ref` and one or more conditions.
+Use a footprint UUID if two parts have the same reference.
+
+- `fixed_point_mm` or `fixed_point` gives the part origin as `[x, y]` in mm. The Y axis points up.
+  The maximum error is 0.05 mm. You can specify a point between grid lines.
+
+- `board_edge` selects `east`, `north`, `west` or `south`. Use `any` for the nearest edge.
+  `edge_margin_mm` gives the maximum gap from the courtyard to the board bounds. The default is 2 mm.
+
+- `attach_to_part` selects the anchor origin. To select a pad, add `attach_to_pin` with a pad number or a net name.
+  You can also use `"attach_to_pin": "U1.1"` or `"attach_to_pin": "U1:1"` alone.
+  Set `max_distance_mm` to a positive value. The placer uses the shortest distance from the part origin or a pad center to the anchor.
+
+For a side or a region, use a block with `refs`, `preferred_side`, `target_box_um` or `hard_fence_um`.
+The placer can move either part of a distance rule. It keeps locked parts in position.
+The [final check](#check-each-floorplan-rule-on-a-placed-board) gives the measured distance and the limit for each unmet condition.
+
+Save this example as `rules.json`.
+
+The position of U1 in KiCad is (9.125 mm, 8.125 mm).
+
+```json
+{
+  "schema_version": 1,
+  "part_rules": [
+    {"ref": "U1", "fixed_point_mm": [9.125, -8.125]},
+    {"ref": "R1", "attach_to_pin": "U1.1", "max_distance_mm": 3},
+    {"ref": "D1", "board_edge": "east", "edge_margin_mm": 1}
+  ]
+}
+```
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --floorplan rules.json --place all --place-only --pcb-out placed.kicad_pcb --place-report place.json
+```
 
 ## Inspect the floorplan before placement
 

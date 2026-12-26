@@ -742,8 +742,7 @@ struct PlacerReport {
     PlacerLegalityReport legality;
     std::vector<PlacerBlockReport> blocks;
     std::vector<PlacerKeepAwayReport> keep_away;
-    // The rules of the user on the written board. The caller of place_board() fills this,
-    // because the check needs the board file. Empty without a floorplan.
+    // place_board() checks the part rules. The caller checks all rules on the output board.
     FloorplanRuleReport floorplan_rules;
     std::optional<FloorplanSignals> input_signals;
     std::vector<ConnectorPlacement> connectors;
