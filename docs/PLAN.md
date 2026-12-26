@@ -3200,7 +3200,7 @@ item's work can be done on a cloud machine.
 | 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | done 2026-12-26 |
 | 460 | Check boot strap levels at reset release | CI | pin_voltage_limits, assembly_variant, dc_cases, tests | 199, 204, 459 | open |
 | 461 | Verify the regulator feedback circuit against its data sheet | CI | current_infer, assembly_variant, part_data, tests | 44, 199, 310 | open |
-| 462 | Check load demand against minimum current limits | CI | current_infer, dc_cases, part_data, tests | 44, 117, 342 | open |
+| 462 | Check load demand against minimum current limits | CI | current_infer, dc_cases, part_data, tests | 44, 117, 342 | done 2026-12-26 |
 | 463 | Calculate variant costs from supplier quantity breaks | CI | assembly_variant, tools, tests | 199, 286 | open |
 | 464 | Check row alignment and pitch within a placement group | CI | placement_rules, placement_io, tools/visual_report.py, tests | 102, 336, 347 | open |
 | 465 | Read large boards one record at a time for display | CI, PC | kicad_pcb, live_view, tests | 145, 355, 451 | open |
@@ -3841,7 +3841,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 461 -->
     - **461** Verify the regulator feedback circuit against its data sheet (follows 310).
     <!-- 462 -->
-    - **462** Check load demand against minimum current limits (follows 342).
     <!-- 463 -->
     - **463** Calculate variant costs from supplier quantity breaks (follows 286).
     <!-- 464 -->
@@ -4442,7 +4441,6 @@ flowchart LR
     %% 461
     i461["461 Verify the regulator feedback circuit against its data sheet"]
     %% 462
-    i462["462 Check load demand against minimum current limits"]
   end
   %% Lane: parts and placement review
   subgraph parts_and_placement_review ["Lane: parts and placement review"]
@@ -21712,7 +21710,14 @@ The tests also cover latch history, protection paths and incomplete searches.
 
 ### 462. Check load demand against minimum current limits
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** The optional `current_limits` check uses the full demand of each DC case.
+The two concurrent loads require 0.30 A. The 0.25 A regulator gives a margin of −0.05 A.
+The fuse holds 0.375 A at 60 °C for 30 s. Its margin is +0.075 A.
+
+The larger of the two exclusive loads requires 0.20 A. The check gives `unknown` for incomplete limits.
+The check does not change route widths.
 
 **Why.** An upper bound on available current cannot show that a regulator supplies the required load at its minimum limit.
 

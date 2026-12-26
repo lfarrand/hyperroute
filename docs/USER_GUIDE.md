@@ -3276,6 +3276,52 @@ The model gave a junction temperature 17.72 K below the measurement on the SO-8 
 In the [still-air tests](../bench/sweeps/2026-12-25_item303-still-air/README.md), six of 18 errors exceeded 10% of the measured rise above ambient.
 This comparison does not certify the temperature of a part on your board.
 
+### Check the load against a current limit
+
+Add these fields to the `Transmit` case to check each device that supplies the full load.
+
+```json
+{
+  "ambient_c": 60,
+  "duration_s": 30,
+  "current_limits": [
+    {"ref": "U3", "kind": "regulator", "qualification": "min_guaranteed",
+     "limit_a": 0.3, "min_temp_c": -40, "max_temp_c": 85, "continuous": true},
+    {"ref": "F1", "kind": "fuse_hold", "qualification": "min_guaranteed",
+     "limit_a": 0.5, "min_temp_c": 60, "max_temp_c": 70,
+     "derating_permille": 750, "max_duration_s": 30}
+  ]
+}
+```
+
+Use the device reference and the guaranteed minimum from the data sheet.
+The case specifies which devices supply the load. HyperRoute does not trace the supply path or divide demand between sources.
+The check does not use the maximum current in the part cache or a current estimate from the router.
+
+The check adds the magnitudes of all negative terminal currents. This sum includes the sense currents.
+Positive currents and the reference current do not decrease demand.
+Use whole microamperes for loads and limits. Give the values in amperes. The total demand and each limit must be below 1 MA.
+
+For mutually exclusive loads, add the same `"exclusive_group": "mode"` to each applicable entry in `terminals`.
+The check and the DC solver use the largest load in each group and zero current for the other members.
+The first load in the group has priority for equal currents. The other groups and all ungrouped loads operate at the same time.
+Use separate cases if the alternatives have different power losses or return currents.
+
+- Set `ambient_c` in the case or at the top level. The case value has priority.
+  Give the inclusive temperature range for the guarantee in `min_temp_c` and `max_temp_c`.
+- For a fuse, give the hold factor for that range in thousandths. Use 1000 for full hold current.
+  The permitted integer range is 0 to 1000. The default for a regulator is 1000.
+- For a continuous guarantee, set `continuous` to `true`. For a time limit, give the case duration and the maximum guaranteed duration in seconds.
+  HyperRoute does not calculate a fuse trip time.
+
+The example has a demand of 0.35 A. The regulator margin is −0.05 A.
+The fuse holds 0.5 × 0.750 = 0.375 A. Its margin is +0.025 A.
+
+Each JSON row gives `demand_a`, the applicable `limit_a` and `margin_a` (limit minus demand).
+Zero margin gives `pass`. A negative margin gives `fail`.
+Missing guarantees, typical values, incomplete conditions and conditions outside the specified range give `unknown` with a reason and null limit and margin.
+The check does not change the simulation exit code or route widths.
+
 ### Forced-air cooling limits
 
 Forced-air cooling results are not validated. Do not use forced-air temperatures to certify a board or a part against a thermal limit.

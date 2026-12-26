@@ -662,7 +662,7 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     add(SpecBuilder("dc_cases", "--dc-cases", "DC Load & Vmin Cases JSON", C::ThermalDc, "DC & Thermal Simulation", T::FilePath)
             .filter("DC Cases JSON (*.json)").hint("dc_cases.json")
-            .desc("Simulate named DC loads, via barrel currents, and per-pin Vmin sign-off on --pcb-in."));
+            .desc("Simulate DC loads and via currents on --pcb-in. Check pin voltages and optional regulator and fuse hold limits."));
     add(SpecBuilder("supply_order", "--supply-order", "Supply Connection Order", C::ThermalDc, "DC & Thermal Simulation", T::FilePath)
             .filter("Supply Events JSON (*.json)").hint("order.json")
             .desc("Check pin voltages after each permitted event. Use --plan for protection checks."));

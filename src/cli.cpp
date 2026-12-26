@@ -264,7 +264,7 @@ Options:
   --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
-  --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
+  --dc-cases FILE        simulate loads and check optional current limits on --pcb-in (JSON to --report or stdout)
                          (exit 0 on success or 4 for a bad input or failed simulation)
   --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by

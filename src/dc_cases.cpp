@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "kr/part_data.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/thermal_dc.hpp"
 #include "kr/via_current.hpp"
@@ -163,6 +164,20 @@ struct ParsedCaseInputs {
     bool run_vmin_signoff = false;
 };
 
+// Use the same active loads for the solver and the limit check. The first load wins a tie.
+std::map<std::string, const Value*> active_loads(const std::vector<Value>& terminals, bool check_limits) {
+    std::map<std::string, const Value*> active;
+    for (const auto& t : terminals) {
+        if (!t.obj_val.contains("exclusive_group")) continue;
+        if (!check_limits) throw std::invalid_argument("exclusive_group requires current_limits");
+        const auto amps = get(t, "current_a", Kind::Number).num_val;
+        if (amps > 0) throw std::invalid_argument("a source cannot be an exclusive load");
+        auto& selected = active[name_of(t, "exclusive_group")];
+        if (!selected || amps < get(*selected, "current_a", Kind::Number).num_val) selected = &t;
+    }
+    return active;
+}
+
 ParsedCaseInputs set_terminals(ThermalDcBoard& board,
                                const Value& c,
                                const std::string& case_name,
@@ -286,6 +301,7 @@ ParsedCaseInputs set_terminals(ThermalDcBoard& board,
 
     const auto& terminals = get(c, "terminals", Kind::Array).arr_val;
     if (terminals.empty()) throw std::invalid_argument("no terminals");
+    const auto active = active_loads(terminals, c.obj_val.contains("current_limits"));
     std::set<std::pair<std::string, std::string>> seen;
     board.pad_currents.clear();
     auto add = [&](const std::string& part, const std::string& pin, double amps,
@@ -300,11 +316,13 @@ ParsedCaseInputs set_terminals(ThermalDcBoard& board,
     double balance = 0.0;
     for (const auto& t : terminals) {
         fields(t, {"ref", "pin", "current_a", "v_min", "sense", "max_sense_mohm",
-                   "kelvin_reference", "return_pin"});
+                   "kelvin_reference", "return_pin", "exclusive_group"});
         VminPinSpec ps;
         ps.ref = name_of(t, "ref");
         ps.pin = name_of(t, "pin");
         ps.current_a = get(t, "current_a", Kind::Number).num_val;
+        if (t.obj_val.contains("exclusive_group") && active.at(name_of(t, "exclusive_group")) != &t)
+            ps.current_a = 0.0;
         if (t.obj_val.contains("v_min")) {
             ps.v_min_v = finite_pos_number(t, "v_min");
             parsed.run_vmin_signoff = true;
@@ -429,6 +447,143 @@ std::string escape(std::string_view s) {
     return text;
 }
 
+// Whole microamperes times a factor in thousandths give exact nanoamperes.
+// Keep the result within the 15 significant digits of the DC report.
+constexpr std::int64_t max_current_ua = 999'999'999'999;
+
+std::int64_t microamps(double amps) {
+    const auto ua = std::round(amps * 1e6);
+    if (ua > max_current_ua || ua / 1e6 != amps)
+        throw std::invalid_argument("current_limits requires whole microamperes below 1 MA");
+    return static_cast<std::int64_t>(ua);
+}
+
+struct CurrentCheck {
+    std::string ref;
+    std::string kind;
+    std::optional<double> ambient_c, duration_s, min_temp_c, max_temp_c, max_duration_s;
+    bool continuous = false;
+    std::optional<double> derating_permille;
+    std::int64_t demand_na = 0;
+    std::optional<std::int64_t> limit_na;
+    std::string reason;
+};
+
+bool missing(const Value& v, const char* key) {
+    const auto it = v.obj_val.find(key);
+    return it == v.obj_val.end() || it->second.kind == Kind::Null;
+}
+
+std::optional<double> optional_number(const Value& v, const char* key) {
+    if (missing(v, key)) return std::nullopt;
+    return get(v, key, Kind::Number).num_val;
+}
+
+std::vector<CurrentCheck> check_current_limits(const Value& c, const VminCaseSpec& spec) {
+    if (!c.obj_val.contains("current_limits")) {
+        if (c.obj_val.contains("duration_s")) throw std::invalid_argument("duration_s requires current_limits");
+        return {};
+    }
+    const auto& devices = get(c, "current_limits", Kind::Array).arr_val;
+    if (devices.empty()) throw std::invalid_argument("empty current_limits");
+
+    // Count each sink once. Neither positive injections nor the reference balance reduce demand.
+    std::int64_t demand_ua = 0;
+    for (const auto& pin : spec.terminals) {
+        if (pin.current_a >= 0) continue;
+        demand_ua += microamps(-pin.current_a);
+        if (demand_ua > max_current_ua) throw std::invalid_argument("load demand must be below 1 MA");
+    }
+    const auto duration = optional_number(c, "duration_s");
+    if (duration && *duration <= 0) throw std::invalid_argument("invalid duration_s");
+    std::vector<CurrentCheck> rows;
+    for (const auto& device : devices) {
+        fields(device, {"ref", "kind", "limit_a", "qualification", "min_temp_c", "max_temp_c",
+                        "continuous", "max_duration_s", "derating_permille"});
+        auto& row = rows.emplace_back();
+        row.ref = name_of(device, "ref");
+        row.kind = name_of(device, "kind");
+        if (row.kind != "regulator" && row.kind != "fuse_hold")
+            throw std::invalid_argument("invalid current limit kind " + row.kind);
+        row.demand_na = demand_ua * 1000;
+        row.ambient_c = spec.ambient_c;
+        row.duration_s = duration;
+        row.min_temp_c = optional_number(device, "min_temp_c");
+        row.max_temp_c = optional_number(device, "max_temp_c");
+        row.max_duration_s = optional_number(device, "max_duration_s");
+        row.continuous = !missing(device, "continuous") && get(device, "continuous", Kind::Bool).bool_val;
+        if (row.continuous && row.max_duration_s)
+            throw std::invalid_argument("continuous conflicts with max_duration_s");
+        row.derating_permille = optional_number(device, "derating_permille");
+        if (row.derating_permille) {
+            const auto factor = *row.derating_permille;
+            if (factor < 0 || factor > 1000 || std::trunc(factor) != factor)
+                throw std::invalid_argument("derating_permille must be an integer from 0 to 1000");
+        }
+        const auto limit = optional_number(device, "limit_a");
+        if (missing(device, "qualification") ||
+            parse_part_value_qualification(name_of(device, "qualification")) != PartValueQualification::MinGuaranteed)
+            row.reason = "no guaranteed minimum";
+        else if (!limit || *limit < 0)
+            row.reason = "missing or invalid limit";
+        else if (!row.ambient_c || !row.min_temp_c || !row.max_temp_c ||
+                 *row.ambient_c < *row.min_temp_c || *row.ambient_c > *row.max_temp_c)
+            row.reason = "temperature outside the known range or missing data";
+        else if (!row.continuous && (!duration || !row.max_duration_s || *duration > *row.max_duration_s))
+            row.reason = "duration outside the known range or missing data";
+        else if (!row.derating_permille && (row.kind == "fuse_hold" || device.obj_val.contains("derating_permille")))
+            row.reason = "missing current derating factor";
+        else
+            row.limit_na = microamps(*limit) * static_cast<std::int64_t>(row.derating_permille.value_or(1000));
+    }
+    return rows;
+}
+
+void report_current_checks(const std::vector<CurrentCheck>& rows, std::ostream& json, std::ostream* html) {
+    if (rows.empty()) return;
+    json << ",\"current_limits\":[";
+    for (const auto& row : rows) {
+        if (&row != &rows.front()) json << ',';
+        const auto status = !row.limit_na ? "unknown" : (*row.limit_na >= row.demand_na ? "pass" : "fail");
+        json << "{\"ref\":" << std::quoted(row.ref) << ",\"kind\":" << std::quoted(row.kind)
+             << ",\"status\":\"" << status << "\",\"reason\":" << std::quoted(row.reason)
+             << ",\"continuous\":" << (row.continuous ? "true" : "false");
+        auto number = [&](const char* key, std::optional<double> value) {
+            json << ",\"" << key << "\":";
+            if (value) json << *value;
+            else json << "null";
+        };
+        number("ambient_c", row.ambient_c);
+        number("min_temp_c", row.min_temp_c);
+        number("max_temp_c", row.max_temp_c);
+        number("duration_s", row.duration_s);
+        number("max_duration_s", row.max_duration_s);
+        number("derating_permille", row.derating_permille);
+        const double demand = static_cast<double>(row.demand_na) / 1e9;
+        number("demand_a", demand);
+        std::optional<double> limit, margin;
+        if (row.limit_na) {
+            limit = static_cast<double>(*row.limit_na) / 1e9;
+            margin = static_cast<double>(*row.limit_na - row.demand_na) / 1e9;
+        }
+        number("limit_a", limit);
+        number("margin_a", margin);
+        json << '}';
+        if (html) {
+            const auto precision = html->precision(15);
+            *html << "<p>" << escape(row.ref) << " (" << row.kind << ") " << status
+                  << " · demand " << demand << " A";
+            if (row.ambient_c) *html << " at " << *row.ambient_c << " °C";
+            if (row.duration_s) *html << " for " << *row.duration_s << " s";
+            if (limit) *html << " · limit " << *limit << " A · margin " << *margin << " A";
+            else *html << " · " << row.reason;
+            *html << "</p>";
+            html->precision(precision);
+        }
+    }
+    json << ']';
+}
+
 // Both faces use the same scale. Combine adjacent cells with the same colour.
 // The current map also shows each via of the case net. A red outline is a via above its limit.
 void panel(std::ostream& html, const ThermalDcReport& result, const ViaCurrentReport& vias,
@@ -483,6 +638,7 @@ void panel(std::ostream& html, const ThermalDcReport& result, const ViaCurrentRe
 
 void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
                  const Limits& limits, std::string_view name,
+                 const std::vector<CurrentCheck>& current_checks,
                  const VminCaseSignoffResult* vmin,
                  const std::vector<ViaCurrentReport>& via_currents,
                  const ZoneFillCheckReport& zone_fill_check,
@@ -568,9 +724,11 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
         json << ",\"vmin_signoff\":" << format_vmin_signoff_json(*vmin);
     }
     json << ",\"zone_fill_check\":" << zone_fill_check.to_json();
+    if (html) *html << "<section><h2>" << escape(name) << " · " << escape(dc.net) << "</h2>";
+    report_current_checks(current_checks, json, html);
     json << '}';
     if (!html) return;
-    *html << "<section><h2>" << escape(name) << " · " << escape(dc.net) << "</h2><p>"
+    *html << "<p>"
           << dc.delta_v_v * 1000 << " mV drop · " << dc.total_joule_w << " W loss</p>";
     for (const auto& warning : zone_fill_check.warning_messages()) {
         *html << "<p><strong>Zone fill warning:</strong> " << escape(warning) << "</p>";
@@ -922,7 +1080,8 @@ DcCaseReports simulate_dc_cases(
                    "return_net", "include_return_drop", "return_reference", "return_terminals",
                    "via_wall_um", "ambient_c", "sense_pins", "max_sense_mohm",
                    "sense_current_threshold_a", "via_cluster_pitch_um",
-                   "delta_t_c", "parallel_via_sharing_factor", "pin_voltage_states"});
+                   "delta_t_c", "parallel_via_sharing_factor", "pin_voltage_states",
+                   "current_limits", "duration_s"});
         const auto& name = name_of(c, "name");
         if (!names.empty()) json << ',';
         if (!names.insert(name).second) throw std::invalid_argument("duplicate case " + name);
@@ -931,6 +1090,7 @@ DcCaseReports simulate_dc_cases(
             auto copy = board;
             const auto parsed = set_terminals(
                 copy, c, name, opt.cell_size_um, root_via_wall_um, root_ambient_c, has_cache);
+            const auto current_checks = check_current_limits(c, parsed.vmin_spec);
             std::vector<std::string> checked_nets{parsed.vmin_spec.net};
             if (parsed.vmin_spec.include_return_drop && !parsed.vmin_spec.return_net.empty()) {
                 checked_nets.push_back(parsed.vmin_spec.return_net);
@@ -969,7 +1129,7 @@ DcCaseReports simulate_dc_cases(
             const auto via_currents =
                 vmin_res ? vmin_res->via_currents
                          : std::vector{check_via_currents(copy.stackup, result.dc_results.at(0))};
-            report_case(copy, result, limits, name,
+            report_case(copy, result, limits, name, current_checks,
                         vmin_res ? &(*vmin_res) : nullptr, via_currents,
                         zone_fill_check, json, html ? &page : nullptr);
         } catch (const UnknownDcField& e) {
