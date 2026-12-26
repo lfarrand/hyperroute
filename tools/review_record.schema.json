@@ -5,11 +5,25 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "rule_changes", "zone_fill_drc", "result", "nets", "drc",
-               "finding_order", "open_pins", "stackup", "audit", "not_shown", "reviewer"],
+               "schematic_parity", "finding_order", "open_pins", "stackup", "audit", "not_shown", "reviewer"],
   "properties": {
     "schema": {"const": "hyperroute-review-record"},
     "schema_version": {"const": 1},
     "board": {"type": "string"},
+    "schematic_parity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checked", "passed", "status", "detail", "parity_violations", "net_conflict_count", "parity_types"],
+      "properties": {
+        "checked": {"type": "boolean"},
+        "passed": {"type": "boolean"},
+        "status": {"enum": ["passed", "failed", "not_checked"]},
+        "detail": {"type": "string"},
+        "parity_violations": {"type": ["integer", "null"], "minimum": 0},
+        "net_conflict_count": {"type": ["integer", "null"], "minimum": 0},
+        "parity_types": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+      }
+    },
     "versions": {
       "type": "object",
       "additionalProperties": false,

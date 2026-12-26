@@ -109,6 +109,19 @@ in KiCad. Use the editor or an incremental DSN for a board whose tracks you want
 The last command writes a review record as `out/cap_chain.review.json` and `out/cap_chain.review.html`:
 the file hashes, options, rules, result for each net, DRC difference and audit findings, with empty fields
 for the reviewer. The user guide explains each field.
+If the run includes a schematic, the record also gives the result of the KiCad parity check.
+
+### Compare hardware interfaces
+
+Use two saved boards for a revision check. Use one board and two variant names for an assembly check.
+
+```bash
+python3 tools/interface_diff.py old/unit.kicad_pcb new/unit.kicad_pcb --router build/hyperroute --out revisions
+python3 tools/interface_diff.py unit.kicad_pcb --variants A B --router build/hyperroute --out variants
+```
+
+Each new directory contains a JSON report, a Markdown summary and a CSV form for the reviewer.
+The tool reads the schematic and the PCB. A pin match does not prove firmware compatibility or electrical function.
 
 ## Use with KiCad
 
