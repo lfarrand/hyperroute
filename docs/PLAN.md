@@ -3142,7 +3142,7 @@ item's work can be done on a cloud machine.
 | 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | done 2026-12-25 |
 | 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | package_3d, footprint_gen, live_view_3d, live_scene, scene_export, cli, tests | 378, 401 | in progress |
 | 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | done 2026-12-25 |
-| 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | new spice_sim module, cli, audit_report, tools, tests | 400, 403 | open |
+| 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | spice_sim, cli, gui_options, tests | 400, 403 | done 2026-12-26 |
 | 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 206, 210, 404 | open |
 | 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | done 2026-12-25 |
 | 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | open |
@@ -3695,7 +3695,6 @@ than a wave has items, take them in the order the wave lists them.
     - **402** Generate parametric STEP and GLB 3D component packages (in progress; follows 378, 401).
     <!-- 403 -->
     <!-- 404 -->
-    - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (follows 206, 210, 404).
     <!-- 406 -->
@@ -4208,7 +4207,6 @@ flowchart LR
   subgraph pex_spice_and_signal_integrity ["Lane: PEX, SPICE and signal integrity"]
     %% 403
     %% 404
-    i404["404 Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets"]
     %% 405
     i405["405 Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS"]
     %% 406
@@ -4663,7 +4661,6 @@ flowchart LR
   i206 --> i405
   %% 405 follows 210
   %% 405 follows 404
-  i404 --> i405
   %% 406 follows 338
   %% 406 follows 340
   %% 406 follows 341
@@ -4671,7 +4668,6 @@ flowchart LR
   %% 407 follows 343
   %% 407 follows 403
   %% 407 follows 404
-  i404 --> i407
   %% 408 follows 312
   %% 409 follows 277
   %% 410 follows 277
@@ -20285,7 +20281,13 @@ The PC has other jobs. Repeat the [item 378 frame rate check](../bench/sweeps/20
 
 ### 404. Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** The native CPU solver runs all five commands on linear circuits.
+It connects the ports from item 403 to the pins from item 400.
+The optional ngspice solver uses KLU for DC, AC and transient analysis.
+It uses SPARSE for noise because ngspice 42 rejects KLU for noise.
+See [SPICE simulation](USER_GUIDE.md#spice-simulation) for the models, limits and reports.
 
 **Why.** HyperRoute checks static geometry and lumped rules, but it cannot simulate actual circuit voltages, currents, frequency responses or noise on a schematic or on a post-layout board. Without SPICE simulation, filter cutoffs, regulator stability, ringing and crosstalk waveforms stay unverified.
 

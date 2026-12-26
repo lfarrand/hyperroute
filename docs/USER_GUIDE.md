@@ -5406,6 +5406,82 @@ hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb \
 
 Both sync directions write a `schema_version = 1` JSON report listing `added_nets`, `removed_nets`, `renamed_nets`, `modified_nets`, `added_footprints`, `removed_footprints`, `modified_footprints`, `preserved_footprints`, `preserved_copper_items`, and `copper_nets_updated`.
 
+## SPICE simulation
+
+Use one analysis per deck. Put one card on each line. Start a comment with `*`.
+Save this example as `filter.cir`.
+
+```text
+* RC filter
+Vin in 0 DC 1 AC 1
+R1 in out 1k
+C1 out 0 100n
+.ac dec 100 1 1meg
+.probe out
+.assert bandwidth out 1584 1600
+.end
+```
+
+```sh
+hyperroute --spice filter.cir --report filter.json --report-html filter.html
+hyperroute --spice bench.cir --spice-schematic root.kicad_sch --spice-pex board.spice --report board.json
+```
+
+The first command solves the filter. The second command adds the sources and probes in `bench.cir` to the schematic.
+Omit `--spice-pex` for the ideal schematic. Use the same schematic revision as the board.
+
+The solver connects each extracted port to its `RefDes.Pin`. Use these names for probes on an extracted net.
+For example, use `.probe r2.1 r4.1` for two far ends.
+The solver rejects unknown ports and partial net matches. Without a schematic, connect deck elements directly to the port names.
+
+Use the reference prefix for the model. The schematic supplies the value and the pins in pin number order.
+The solver skips DNP parts. A connector with prefix `J` supplies terminals only.
+
+Use distinct names after conversion to lowercase. Use `0` or `GND` for ground.
+Use SI values or a suffix from `t g meg k m u n p f`. The suffix `m` means milli.
+
+| Card | Function |
+| --- | --- |
+| `R1 p n R`, `L1 p n L`, `C1 p n C` | Use a positive resistance, inductance or capacitance. |
+| `K1 L1 L2 k` | Couple two previous inductors. The first terminal of each coil has the dot. |
+| `E1 p n cp cn gain`, `G1 p n cp cn gm` | Multiply the control voltage by the gain or transconductance. The output is voltage or current, respectively. |
+| `V1 p n DC 0 AC 1 WHITE 3n` | Give the bias, AC amplitude and independent white noise in V per square root Hz. Each field is optional. |
+| `I1 p n PULSE(0 1 1n 1n 1n 5n 10n)` | Set the initial and high levels, delay, rise time, fall time, pulse width and period. Both source types accept pulses. Current flows from p to n. |
+| `.op`, `.dc V1 0 5 .1` | Solve the bias point or sweep an independent source. Use a signed step. |
+| `.ac dec 100 1 1meg` | Use points per decade. Use `lin` for a total point count. Frequencies are in Hz. |
+| `.tran 1p 1n` | Specify the step and stop time in seconds. Start at the bias point. |
+| `.noise v(out) V1 lin 101 10 10k` | Specify the only probe here. Use a source with a nonzero AC amplitude. Include resistor noise at 27 °C and explicit source noise. |
+
+Use `.probe node ...` for each other analysis. Use `.assert metric node min max` for inclusive limits.
+Use a unit AC input for gain. Use the open loop return ratio for phase margin.
+
+- `dc_voltage` gives the last voltage in volts.
+- `gain` and `phase_deg` give the first magnitude and phase.
+  `bandwidth` gives the first downward half-power frequency relative to that magnitude.
+  `phase_margin` adds 180 degrees to the unwrapped phase where the gain first decreases to unity.
+- `final_voltage` gives the last sample. `overshoot` and `undershoot` measure the excess beyond the two end levels.
+  `crosstalk_peak` gives the largest absolute change from the initial voltage.
+  `settling_time` gives the first time after the last excursion outside 2% of the full step about the final sample.
+  Select a stop time after the response becomes stable.
+- `spot_noise` gives the first spectral amplitude. `rms_noise` gives the square root of the trapezoidal integral of the power density.
+
+The JSON report gives an axis and pairs of real and imaginary values. The HTML report contains offline SVG plots.
+Both reports give the limits, results, solver options, input hashes and convergence data.
+Exit code 4 indicates a failed limit, missing model, unavailable metric or solver error.
+A failed limit retains the reports. A solver error sends the diagnostic to standard error.
+
+The native solver uses dense matrices with at most 1024 unknowns and 100000 requested points.
+It uses backward Euler with a fixed step and a shorter last step if necessary.
+Use a step smaller than the shortest input transition and circuit time constant.
+The solver runs in a fixed order for all thread counts.
+
+Use `--spice-engine ngspice` for an independent calculation with ngspice on PATH.
+Both engines accept the same linear models. They exclude nonlinear devices, external libraries and control commands.
+The external solver uses first-order Gear with adaptive steps. It uses KLU except for noise.
+For noise it uses SPARSE because ngspice 42 rejects KLU for this analysis.
+
+Set `KR_TEST_NGSPICE=1` to include the external comparison in the `[spice_sim]` tests.
+
 ## Post-layout parasitic extraction (PEX) to SPICE subcircuits
 
 Use `--extract-pex FILE` to extract post-layout parasitic resistance (`R`),

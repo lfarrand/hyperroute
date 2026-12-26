@@ -54,6 +54,7 @@
 #include "scene_export.hpp"
 #include "kr/part_data.hpp"
 #include "kr/pex_extract.hpp"
+#include "kr/spice_sim.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
@@ -149,6 +150,8 @@ Usage:
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
+  hyperroute --spice test.cir [--spice-schematic root.kicad_sch] [--spice-pex board.spice]
+             [--spice-engine native|ngspice] [--report out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --extract-pex out.spice [--pex-fmax-mhz N]
              [--pex-nets LIST]... [--pex-reduce-r-ohm N] [--pex-reduce-tau-ps N]
              [--pex-no-coupling] [--report manifest.json]
@@ -256,7 +259,7 @@ Options:
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
                          layers from JSON roles and pair limits (implies --audit-board)
-  --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
+  --report-html FILE     write HTML for --spice, --dc-cases or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
@@ -646,6 +649,10 @@ Options:
   --pex-reduce-tau-ps N  With --extract-pex: opt-in passive RC reduction that collapses internal
                          RC nodes with time constant below N ps while conserving total C (0 = off).
   --pex-no-coupling      With --extract-pex: omit mutual inductance (K) and coupling capacitance (CC).
+)" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
+  --spice-engine NAME    Select native (default) or ngspice.
+  --spice-schematic FILE Read the circuit from a KiCad schematic.
+  --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -3412,6 +3419,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool fab_tier_set = false;
     bool policy_flag_set = false;
     std::string dc_cases_file;
+    std::map<std::string, std::string> spice;
     std::string extract_pex_file;
     PexOptions pex_opt;
     bool pex_flag_set = false;
@@ -3491,6 +3499,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             query_via = a == "--query-via-sites";
             query_spec = args[++i];
+            continue;
+        }
+        if (a == "--spice" || a == "--spice-engine" || a == "--spice-schematic" || a == "--spice-pex") {
+            if (i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-') || spice.contains(a)) {
+                err << "error: Specify " << a << " once with a value.\n";
+                return kExitUsage;
+            }
+            spice.emplace(a, args[++i]);
             continue;
         }
         if (a == "--dc-cases") {
@@ -5413,6 +5429,54 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (package_3d && gen_footprint_spec.empty()) {
         err << "error: --package-3d requires --gen-footprint\n";
         return kExitUsage;
+    }
+    if (!spice.empty()) {
+        std::set<std::string> allowed{"--spice", "--spice-engine", "--spice-schematic", "--spice-pex",
+                                      "--threads", "--report", "--report-html"};
+        for (std::size_t i = 0; i < args.size(); i += 2) {
+            if (!allowed.erase(args[i]) || i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-')) {
+                err << "error: Invalid or repeated option for --spice: " << args[i] << '\n';
+                return kExitUsage;
+            }
+        }
+        if (!spice.contains("--spice")) {
+            err << "error: Specify --spice FILE.\n";
+            return kExitUsage;
+        }
+        try {
+            SpiceOptions settings;
+            if (spice.contains("--spice-engine")) settings.engine = spice.at("--spice-engine");
+            std::vector<fs::path> paths{spice.at("--spice")};
+            ExtractedSchematicNetlist schematic;
+            if (spice.contains("--spice-schematic")) {
+                const auto& root = spice.at("--spice-schematic");
+                schematic = extract_schematic_netlist_file(root);
+                settings.schematic = &schematic;
+                for (const auto& sheet : schematic.loaded_sheets) {
+                    paths.push_back(fs::path(root).parent_path()/sheet);
+                    settings.sheet_hashes.push_back(input_sha256(read_file(paths.back().string())));
+                }
+            }
+            if (spice.contains("--spice-pex")) {
+                paths.emplace_back(spice.at("--spice-pex"));
+                settings.pex = read_file(paths.back().string());
+                if (settings.pex.empty()) throw std::runtime_error("Empty PEX file");
+            }
+            if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+            paths.emplace_back(report);
+            if (!check_no_path_alias(report_html_path, "--report-html", paths, err)) return kExitUsage;
+            paths.emplace_back(report_html_path);
+            const auto result = simulate_spice(read_file(spice.at("--spice")), settings);
+            if (!report_html_path.empty() &&
+                !write_atomic_bytes(report_html_path, result.html, paths, "SPICE waveforms", err)) return kExitError;
+            if (report.empty()) out << result.json;
+            else if (!write_atomic_bytes(report, result.json, paths, "SPICE report", err)) return kExitError;
+            if (result.passed) return 0;
+            err << "error: SPICE probe assertion failed.\n";
+        } catch (const std::exception& e) {
+            err << "error: --spice: " << e.what() << '\n';
+        }
+        return kExitSimulationFailed;
     }
     if (!live_board.empty()) {
         const fs::path path(std::u8string(live_board.begin(), live_board.end()));
