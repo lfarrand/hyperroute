@@ -3546,6 +3546,65 @@ More states can exist beyond these successors.
 
 Without `--report`, the command writes JSON to stdout. The command writes warnings to stderr.
 Exit code 0 means that the command produced a report. Check `passed` for the result. Invalid model data gives exit code 4.
+## Check a cable between assemblies
+
+Save the boards and their projects with KiCad 10.0.9. Give each board instance and module a different name.
+Use the connector reference for the selected assembly and the pad number for each pin.
+Use an empty variant name for the base assembly.
+
+This example uses two instances of one board. The second instance uses variant A.
+The module has one input. The rule prohibits a connection between the supply and ground.
+
+```json
+{
+  "boards": {
+    "left": {"pcb": "unit.kicad_pcb", "variant": "", "connectors": {
+      "J1": {"1": {"role": "supply", "rail": "VCC"}, "2": {"role": "ground"}}}},
+    "right": {"pcb": "unit.kicad_pcb", "variant": "A", "connectors": {
+      "J1": {"1": {"role": "passive", "max_v": 3.6}, "2": {"role": "ground"}}}}
+  },
+  "modules": {"meter": {"IN": {"role": "input", "min_v": 0, "max_v": 5}}},
+  "rails": {"VCC": 3.3},
+  "wires": {
+    "red": {"from": "left.J1.1", "to": "right.J1.1"},
+    "black": {"from": "left.J1.2", "to": "right.J1.2"},
+    "probe": {"from": "right.J1.1", "to": "meter.IN"}
+  },
+  "forbidden": {"isolation": {"from": "left.J1.1", "to": "right.J1.2"}}
+}
+```
+
+Save the manifest as `harness.json`. Give board paths relative to the manifest.
+Use unique keys in each object. Do not use a period in an identity.
+
+Give each wire and each optional rule two terminal names.
+Use explicit wires for connections inside a module. Use an empty `wires` object for separate assemblies.
+
+```sh
+python3 tools/cable_check.py harness.json --router build/hyperroute > cable.json
+```
+
+The check uses only the pins in the manifest. It reads the fit decision and the pad nets from the saved assembly.
+The same net name connects pads only in one board instance. A pad without a net has no local connection.
+The check does not verify physical copper continuity.
+
+- Use `supply` with a rail name. Give the rail voltage in volts or use `null` for an unknown voltage.
+  Different supply rails conflict, even at the same voltage. Each supply conflicts with `ground` (0 V).
+
+- Use `min_v` and `max_v` for permitted voltages. The check compares each available limit with supply, ground and output voltages.
+
+- For an `output`, give the maximum low voltage in `low_v` and the minimum high voltage in `high_v`.
+  For an `input`, give the maximum permitted low voltage and the minimum permitted high voltage in the same fields.
+
+- Use `passive` for a pin without a driver or logic thresholds. An omitted role gives `unknown`.
+  Examine `terminals` for each `not_checked` list. A pass applies only to the available data.
+
+Exit code 0 indicates no known conflict. Exit code 1 indicates a fault.
+Exit code 2 indicates invalid data or a failed assembly check.
+
+Each `absent_pin` identifies a missing, ambiguous or unfitted pin or a missing endpoint.
+For a `forbidden_join`, `supply_conflict`, `voltage_limit` or `logic_level` fault, follow the `path` from the first terminal to the last.
+Each step gives both terminals and the wire or local net. The check selects a shortest path in terminal name order.
 
 ## Check an assembly variant
 

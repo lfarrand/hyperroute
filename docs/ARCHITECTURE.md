@@ -868,6 +868,14 @@ files without KiCad.
   cause and 2 when it could not check a board. `.github/workflows/netlist-gate.yml` runs it on the
   29 routed boards each week and is not a required check.
 
+- **Cable check (item 457).** `tools/cable_check.py` uses the assembly audit in
+  `tools/interface_diff.py` on a temporary copy of each board and project.
+  It matches the footprint UUID and sheet path to the copper pads from `tools/kicad_noswig.py`.
+  The local net key contains the board instance and the net name. Only explicit wires connect instances.
+
+  A breadth-first search visits adjacent terminals in name order. Each wire or local net counts as one step.
+  The report gives one shortest path per conflict. The check uses the board netlist. It does not verify copper continuity.
+
 ## DSN interpretation (observed from KiCad 10 exports)
 
 The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for

@@ -125,6 +125,17 @@ python3 tools/interface_diff.py unit.kicad_pcb --variants A B --router build/hyp
 Each new directory contains a JSON report, a Markdown summary and a CSV form for the reviewer.
 The tool reads the schematic and the PCB. A pin match does not prove firmware compatibility or electrical function.
 
+### Check a cable between assemblies
+
+Prepare a local JSON manifest as specified in the cable section of docs/USER_GUIDE.md.
+Give each board instance a different identity, even if the instances use the same file.
+
+```bash
+python3 tools/cable_check.py harness.json --router build/hyperroute > cable.json
+```
+
+The report gives the shortest path for each conflict. Examine the `not_checked` lists for missing data.
+
 ## Use with KiCad
 
 ### From the PCB editor: two plugins

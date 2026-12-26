@@ -3195,7 +3195,7 @@ item's work can be done on a cloud machine.
 | 454 | Compare each sheet image with the KiCad plot | CI, PC | tools, gui_app, tests | 400, 419, 451 | open |
 | 455 | Check imported component models against their footprints | CI, PC | scene_export, kicad_pcb, tools, tests | 197, 378, 401 | open |
 | 456 | Check plug travel and cable bends inside a case | CI, PC | scene_export, tool_access_audit, placement_rules, tests | 103, 201, 345, 443, 455 | open |
-| 457 | Check cable connections between board variants | CI | assembly_variant, tools/netlist_check.py, tests | 199, 204, 310 | open |
+| 457 | Check cable connections between board variants | CI | assembly_variant, tools/cable_check.py, tests | 199, 204, 310 | done 2026-12-26 |
 | 458 | Draw cable assembly steps with a connection checklist | CI, PC | tools/visual_report.py, assembly_variant, tests | 457 | open |
 | 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | done 2026-12-26 |
 | 460 | Check boot strap levels at reset release | CI | pin_voltage_limits, assembly_variant, dc_cases, tests | 199, 204, 459 | open |
@@ -3832,7 +3832,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 456 -->
     - **456** Check plug travel and cable bends inside a case (follows 345, 443, 455).
     <!-- 457 -->
-    - **457** Check cable connections between board variants (follows 204, 310).
     <!-- 458 -->
     - **458** Draw cable assembly steps with a connection checklist (follows 457).
     <!-- 459 -->
@@ -4429,7 +4428,6 @@ flowchart LR
     %% 456
     i456["456 Check plug travel and cable bends inside a case"]
     %% 457
-    i457["457 Check cable connections between board variants"]
     %% 458
     i458["458 Draw cable assembly steps with a connection checklist"]
   end
@@ -5032,7 +5030,6 @@ flowchart LR
   %% 457 follows 204
   %% 457 follows 310
   %% 458 follows 457
-  i457 --> i458
   %% 459 follows 203
   %% 459 follows 204
   %% 460 follows 204
@@ -21619,7 +21616,11 @@ The review shows the first difference or the cause of an incomplete check.
 
 ### 457. Check cable connections between board variants
 
-**Status:** open
+**Status:** done 2026-12-26
+
+`tools/cable_check.py` checks the selected assemblies and the explicit wires in a local manifest.
+The tests cover separate instances, a reversed plug, indirect shorts, missing pins and unknown limits.
+The [user guide](USER_GUIDE.md#check-a-cable-between-assemblies) gives the manifest format.
 
 **Why.** Separate board checks cannot find a cable that connects a supply on one board to ground on another.
 
