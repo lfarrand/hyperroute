@@ -3148,7 +3148,7 @@ item's work can be done on a cloud machine.
 | 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | open |
 | 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | open |
 | 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | in progress |
-| 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/review_record.py, tools/review_record.schema.json, tools/kicad_noswig.py, assembly_variant, tests | 198, 199, 277 | open |
+| 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/interface_diff.py, tools/review_record.py, tools/review_record.schema.json, tests | 198, 199, 277 | done 2026-12-26 |
 | 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | open |
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | open |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
@@ -3649,7 +3649,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 409 -->
     - **409** Read-only local MCP server, bounded design queries and claim verification (in progress; follows 277).
     <!-- 410 -->
-    - **410** Compare hardware-to-firmware interfaces across revisions and assembly variants (follows 277).
     <!-- 411 -->
     - **411** Local browser Gerber and Excellon visual inspector with audit overlay.
     <!-- 412 -->
@@ -4048,7 +4047,6 @@ flowchart LR
     %% 409
     i409["409 Read-only local MCP server, bounded design queries and claim verification (in progress)"]
     %% 410
-    i410["410 Compare hardware-to-firmware interfaces across revisions and assembly variants"]
     %% 411
     i411["411 Local browser Gerber and Excellon visual inspector with audit overlay"]
     %% 412
@@ -20214,10 +20212,16 @@ HyperRoute already has `--board-facts` (item 109) for `git diff`, DSN point quer
 
 ### 410. Compare hardware-to-firmware interfaces across revisions and assembly variants
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** `tools/interface_diff.py` compares two saved boards or two variants of one board.
+The [user guide](USER_GUIDE.md#compare-hardware-interfaces) gives the commands and the limits of the check.
+Item 198 supplies the parity check. Item 199 supplies the population and the part values.
+The review record gives the parity result for the routed board.
+The synthetic projects in `tests/python/test_interface_diff.py` check the pin changes and the bytes of all three reports.
 
 **Why.** Firmware engineers and reviewers need to know whether a board revision or an assembly variant changed a connector pin, an IC net assignment, a pull-up or boot strap, or the fitted state of an optional part.
-Item 198 checks schematic-to-board parity on one revision, item 199 checks one variant's BOM, item 321 compares PCB copper only, and `tools/review_record.py` (item 277) still states in `not_shown` that it does not compare the board with the schematic.
+Item 198 checks schematic parity on one revision. Item 199 checks one variant's BOM. Item 321 compares PCB copper only.
 BoardRepo's hardware-handoff guide and `compare_hardware_interfaces` workflow show the missing primitive: a deterministic pin-by-pin interface diff across two revisions or two assembly variants, paired with explicit `changed`, `unchanged`, and `not_checked` states.
 
 **Do.**

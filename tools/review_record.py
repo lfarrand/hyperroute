@@ -41,6 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import interface_diff  # noqa: E402
 import kicad_noswig as noswig  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import visual_report as vr  # noqa: E402
@@ -103,13 +104,14 @@ ERC_PIN_TYPES = ("pin_not_connected", "pin_not_driven")
 MAX_KICAD_PROCESSES = 4
 ERC_PIN = re.compile(r"^Symbol (\S+) (?:Hidden pin|Pin) (\S+) \[")
 
+SCHEMATIC_LIMIT = "The schematic: the record does not compare the board with it."
 NOT_SHOWN = (
     "Impedance: the audit uses formulas and the stackup in the board file. It is not a field solution "
     "or a measurement.",
     "Thermal behaviour: the record has no temperature of a part, a track or a plane.",
     "Current and voltage drop: the record does not show that the copper can carry the load current.",
     "Crosstalk, timing and electromagnetic emission.",
-    "The schematic: the record does not compare the board with it.",
+    SCHEMATIC_LIMIT,
     "Fabrication: the limits are those of a reference profile, not those of your manufacturer.",
     "Function: the record does not show that the circuit operates or that the parts are correct.",
 )
@@ -525,9 +527,11 @@ def audit_rows(audit):
     return rows
 
 
-def not_shown(audit, drc, kicad_checks_opens, erc, rule_changes=None, zone_fill_drc=None):
+def not_shown(audit, drc, kicad_checks_opens, erc, rule_changes=None, zone_fill_drc=None, parity=None):
     """What a reader must not conclude from the record: the fixed limits, then those of this board."""
     rows = list(NOT_SHOWN)
+    if parity and parity["checked"]:
+        rows.remove(SCHEMATIC_LIMIT)
     if drc["severities"] == ["error"]:
         rows.append("KiCad warnings: the DRC reports have errors only.")
     rows += [f"KiCad check that is off in the project: {c['description'] or c['key']}." for c in drc["checks_off"]]
@@ -3090,7 +3094,9 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
             severities=tuple(after.get("included_severities") or ("error",)),
             kicad_cli=kicad_cli,
         )
-    erc = run_erc(kr.schematic_copy(folder, name))
+    companion = kr.schematic_copy(folder, name)
+    erc = run_erc(companion)
+    parity = interface_diff.review_parity(stem + ".routed.kicad_pcb", companion, erc, run["files"])
     errors = erc.pop("errors")
     nets = net_rows(board, after, route, kicad_checks_opens)
     verdict = audit.get("verdict") or {}
@@ -3120,6 +3126,7 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
         },
         "nets": nets,
         "drc": drc,
+        "schematic_parity": parity,
         "finding_order": audit.get("finding_order"),
         "open_pins": {"erc": erc, "pins": open_pin_rows(audit, errors)},
         "stackup": {"copper_layers": list(board.copper_layers),
@@ -3130,7 +3137,7 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
         "audit": {"source": "file" if audit_path else "router of this run",
                   "verdict": verdict.get("verdict"), "reasons": verdict.get("reasons", []),
                   "unverified_pad_shapes": audit.get("unverified_pad_shapes"), "sections": audit_rows(audit)},
-        "not_shown": not_shown(audit, drc, kicad_checks_opens, erc, rule_changes, zone_fill_drc),
+        "not_shown": not_shown(audit, drc, kicad_checks_opens, erc, rule_changes, zone_fill_drc, parity),
         "reviewer": {"name": "", "date": "", "decision": "", "comments": ""},
     }
 
@@ -3403,6 +3410,7 @@ def record_html(record):
     result, drc, rules = record["result"], record["drc"], record["rules"]
     rc = record.get("rule_changes")
     zfd = record.get("zone_fill_drc")
+    parity = record["schematic_parity"]
     nets = sorted(record["nets"], key=lambda n: (n["status"] != "open", n["net"]))
     open_nets, new = result["nets"]["open"], len(drc["new"])
     file_labels = (("source_board", "Board you gave"), ("input_board", "Input: the copy that was routed"),
@@ -3420,6 +3428,11 @@ def record_html(record):
         ("Router exit code", result["router_exit"]), ("Router stopped at the time limit", result["timed_out"]),
         ("Pads off the board", len(result["off_board_pads"])),
         ("Audit verdict", record["audit"]["verdict"]),
+        ("Schematic parity", parity["status"]),
+        ("Schematic parity violations", parity["parity_violations"]),
+        ("Schematic net conflicts", parity["net_conflict_count"]),
+        ("Schematic parity details", parity["detail"] or ", ".join(
+            f"{k} ({v})" for k, v in sorted(parity["parity_types"].items()))),
         ("Audit findings", sum(s["finding_count"] or 0 for s in record["audit"]["sections"])),
         ("Audit reasons", ", ".join(record["audit"]["reasons"])),
     ]

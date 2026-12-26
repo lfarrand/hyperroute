@@ -4176,6 +4176,47 @@ This strips a copy of the board, routes it, imports the result and runs `kicad-c
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
 
+### Compare hardware interfaces
+
+Keep the project, board, schematic and all sheets together for each revision.
+Use KiCad 10.0.9 and a HyperRoute executable. Give a new directory for each report.
+
+For two revisions, give the baseline board first.
+
+```bash
+python3 tools/interface_diff.py old/unit.kicad_pcb new/unit.kicad_pcb --router build/hyperroute --out revisions
+```
+
+For two assembly variants, give one board and the two names in order.
+
+```bash
+python3 tools/interface_diff.py unit.kicad_pcb --variants A B --router build/hyperroute --out variants
+```
+
+The tool works on temporary copies. It uses the KiCad netlist for the schematic and the HyperRoute assembly list for each variant.
+The assembly list applies the DNP flag and the field values of each variant to the base assembly.
+An explicit DNP gives `dnp`. A part without a DNP flag in a valid assembly list has the KiCad default state `fitted`.
+An absent or ambiguous assembly entry gives `unknown`.
+
+The tool uses the saved reference and pin number as the key.
+It includes all numbered pins except those of the support parts.
+It identifies support parts by the prefixes `R`, `RN`, `C`, `L`, `FB`, `JP` and `SJ` before a digit.
+Each pin includes the support parts on its net, with their values, nets and population.
+This includes common pull-ups, pull-downs, series resistors and boot straps.
+
+| File | Contents |
+|---|---|
+| `interface.json` | SHA-256 for each input file, title block revision, board silkscreen text, parity results and both sides of each pin. |
+| `interface.md` | Counts and pin details for the firmware engineer. A question mark identifies missing data. |
+| `findings.csv` | All rows except `unchanged`. The reviewer completes the last three fields. |
+
+The status `changed` identifies a difference, an added pin or a removed pin.
+The status `unchanged` requires complete data on both sides.
+A missing sheet, failed parity check, missing netlist or invalid variant gives `not_checked` for all rows.
+Incomplete pin data or unknown population gives `not_checked` for the applicable rows.
+The file hashes can change even when the board revision stays the same.
+A pin match does not prove firmware compatibility or electrical function.
+
 ### Write a review record
 
 A review record joins the results of one routed board for the person who must approve it.
@@ -4225,6 +4266,9 @@ findings of the board audit. If the ERC cannot run, or if a sheet is absent, the
 KiCad gives no error when it cannot load a sheet below the first one. The tool thus runs the ERC on each sheet file, with not more than four
 KiCad programs at one time. If KiCad refuses a sheet, the ERC has the status `not run`, and the reason gives the name of the sheet.
 
+After the ERC, the tool compares a copy of the routed board with the schematic from the run.
+The record keeps the schematic limitation in `not_shown` until KiCad completes the parity check.
+
 The same files give the same bytes. Two runs with the same board, router and options also give the
 same record. The record has no date, no duration and no local path.
 
@@ -4256,6 +4300,7 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `rules.not_supported` | Custom rules that the router did not apply, or applied as a different limit. KiCad still checks them. |
 | `rules.without_effect` | Patterns and selectors that agree with no net, and other possible errors in the rules. |
 | `rule_changes` | Comparison of baseline and candidate design rules (plan item 398), or null when no baseline was given. |
+| `schematic_parity` | KiCad result (`passed`, `failed` or `not_checked`), counts by type, net conflicts and the reason for an incomplete check. |
 | `rule_changes.status`, `rule_changes.all_clear`, `rule_changes.formatting_only` | `unchanged`, `changed` or `incomplete`. `all_clear` is true only when `status` is `unchanged` with no stale approval. |
 | `rule_changes.baseline`, `rule_changes.candidate` | Hash-identified snapshot files (`present` or `absent`), audit source, and item 187/351/374 diagnostics. |
 | `rule_changes.changes` | Additions, removals, changes and order changes across board minima, net classes, assignments, patterns, ordered custom rules, DRC severities and exclusions, with old/new values, sources, scope status, proven/possible nets, effective limit changes and hash-bound approval status. |
