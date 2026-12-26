@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 470.
+- Items in the plan: 495.
 
 - Done: 315.
 
-- Not done: 155.
+- Not done: 180.
 
 - In progress: 33.
 
-- Open: 122.
+- Open: 147.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026 (Merge Train 17).** Landed 18 reviewed changes atop `6d53097a`: completed items **233** (bounded shove Kill-gate removal), **240 / 241 / 245** (free-angle open-connection study and Kill-gate closure), **248** (KiCad 10.0.9 surface-creepage comparison), **301** (region agreement `98.5%` on verification set), **320** (reloaded-board IPC copper provenance), **343** (supply-rail PDN impedance, Kill-gate relative comparison), **348** (KiCad placement rule areas as block regions), **371** (SWIG-free DSN pad corners within `0.0071 um`), **385** (four router-vs-KiCad connectivity/rule/plane faults fixed), **400** (programmatic KiCad 10 schematic authoring and sync), **401** (parametric IPC-7351 footprint generator), **403** (post-layout R/L/C parasitic extraction to SPICE), **406** (unified EMC pre-compliance risk analysis), **413** (interactive dimmed-overlay diff and local BOM/3D cross-probing), and nine KiCad 10 DRU routing, pairwise HV reach, pour-keepout, and plan-runner handover fixes. Advanced partial (`in progress`) items **316** (reproducible release binaries/zips, awaiting macOS runner dry run), **323** (manual `route-pictures.yml` workflow, awaiting post-merge `workflow_dispatch` check), and **409** (read-only local MCP server and claim verification, awaiting coding-agent A/B benchmark).
 
 **26 December 2026.** Item 92 stays in progress. [PR #387](https://github.com/lfarrand/hyperroute/pull/387) adds the **Routing settings** action and a separate worker for DSN export.
 The plugin checks the proposed copper on private copies. The visible Windows editor check in item 7 remains open.
@@ -2130,6 +2132,58 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **469** Insert a via and continue the active trace (follows 423).
     <!-- 470 -->
     - **470** Show each clearance error and short on the actual copper (follows 277, 310, 382, 423, 437, 440).
+
+49. **Wave 49.** Phase BH, local design and verification tools from the Kelvin review.
+    <!-- 471 -->
+    - **471** Keep selected nets from a route preview (follows 275, 276, 415, 425).
+    <!-- 472 -->
+    - **472** Convert a route request into a local preview (follows 286, 387, 409, 430, 441, 471).
+    <!-- 473 -->
+    - **473** Route a group of traces with one gesture (follows 245, 423, 469, 470).
+    <!-- 474 -->
+    - **474** Move a pair or a part with its connected traces (follows 415, 436, 467).
+    <!-- 475 -->
+    - **475** Preview impedance rules for each signal layer (follows 312, 341, 423, 429).
+    <!-- 476 -->
+    - **476** Inspect noise at the receiver on a selected trace (follows 338, 403, 404, 421, 429).
+    <!-- 477 -->
+    - **477** Locate the copper that causes a load voltage loss (follows 118, 306, 325, 415, 417, 429).
+    <!-- 478 -->
+    - **478** Save probe and parameter sweeps with the schematic (follows 400, 404, 419, 421).
+    <!-- 479 -->
+    - **479** Add optional network and distortion analyses to SPICE (follows 404).
+    <!-- 480 -->
+    - **480** Use local IBIS models at the pins of extracted nets (follows 400, 403, 404).
+    <!-- 481 -->
+    - **481** Check circuit claims against a specific data sheet page (follows 286, 388, 409, 412, 432, 437).
+    <!-- 482 -->
+    - **482** Keep several board layouts for one schematic (follows 400, 415, 422).
+    <!-- 483 -->
+    - **483** Merge independent edits to a board or schematic (follows 321, 400, 413, 415, 438, 449).
+    <!-- 484 -->
+    - **484** Arrange schematic symbols without a net change (follows 310, 400, 420, 450).
+    <!-- 485 -->
+    - **485** Import a local part archive into a project library (follows 286, 400, 401, 443, 449, 455).
+    <!-- 486 -->
+    - **486** Compare converted boards with original fabrication files (follows 272, 411, 446).
+    <!-- 487 -->
+    - **487** Build a panel with tabs or score lines (follows 268, 272, 334, 373).
+    <!-- 488 -->
+    - **488** Export one checked fabrication package per assembly variant (follows 270, 414, 421).
+    <!-- 489 -->
+    - **489** Track manual assembly by board copy and part (follows 413).
+    <!-- 490 -->
+    - **490** Open a local assembly scene in Blender (follows 286, 378, 413, 417, 455).
+    <!-- 491 -->
+    - **491** Withhold route files when a required connection stays open (follows 222, 387).
+    <!-- 492 -->
+    - **492** Read EAGLE XML boards through the common input contract.
+    <!-- 493 -->
+    - **493** Read EasyEDA Standard boards without an online service (follows 286).
+    <!-- 494 -->
+    - **494** Locate a board pad in the actual Gerber layers (follows 411, 416, 421, 446, 451).
+    <!-- 495 -->
+    - **495** Compare Kelvin with the other routers under the same checks (follows 238, 286).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
