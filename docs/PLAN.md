@@ -3183,6 +3183,28 @@ item's work can be done on a cloud machine.
 | 442 | Export a progressive studio render offline | CI, PC | gui_app, gui_main, scene_export, tests | 378, 417 | open |
 | 443 | Edit library parts and check a STEP enclosure | CI, PC | gui_app, scene_export, schematic_writer, footprint_gen, package_3d, tests | 400, 401, 402, 417, 420, 427 | open |
 | 444 | Customize desktop themes and board colors | CI, PC | gui_app, gui_theme, gui_main, tests | 416 | open |
+| 445 | Resolve the copper ring on each layer | CI | kicad_pcb, zone_fill_check, copper_density, tests | 65, 66, 269, 325 | open |
+| 446 | Compare mask and paste apertures with the native pads | CI | kicad_pcb, gerber_reader, fab_profile_audit, tests | 65, 167, 190, 327, 353 | open |
+| 447 | Check which differential pairs KiCad recognizes | CI | kicad_pcb, diff_pair_inspector, tools, tests | 56, 187, 374 | open |
+| 448 | Check that a second zone refill preserves copper | CI | tools/review_record.py, tools/kicad_roundtrip.py, tests | 198, 365, 414 | open |
+| 449 | Detect format upgrades and broken library links before save | CI | schematic_writer, kicad_pcb, tools, tests | 186, 198, 400, 415 | open |
+| 450 | Locate text collisions on sheets and assembly drawings | CI | schematic_writer, semantic_silkscreen, tools/visual_report.py, tests | 337, 400, 419 | open |
+| 451 | Use a checked scene format for 2D design views | CI, PC | live_view, gui_app, tools, tests | 65, 400, 415 | open |
+| 452 | Select objects under other objects in a dense view | CI, PC | gui_app, live_view, tests | 416, 439, 451 | open |
+| 453 | Reuse component models and sheet scenes across edits | CI, PC | scene_export, live_scene, gui_app, tests | 378, 417, 419, 451 | open |
+| 454 | Compare each sheet image with the KiCad plot | CI, PC | tools, gui_app, tests | 400, 419, 451 | open |
+| 455 | Check imported component models against their footprints | CI, PC | scene_export, kicad_pcb, tools, tests | 197, 378, 401 | open |
+| 456 | Check plug travel and cable bends inside a case | CI, PC | scene_export, tool_access_audit, placement_rules, tests | 103, 201, 345, 443, 455 | open |
+| 457 | Check cable connections between board variants | CI | assembly_variant, tools/netlist_check.py, tests | 199, 204, 310 | open |
+| 458 | Draw cable assembly steps with a connection checklist | CI, PC | tools/visual_report.py, assembly_variant, tests | 457 | open |
+| 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | open |
+| 460 | Check boot strap levels at reset release | CI | pin_voltage_limits, assembly_variant, dc_cases, tests | 199, 204, 459 | open |
+| 461 | Verify the regulator feedback circuit against its data sheet | CI | current_infer, assembly_variant, part_data, tests | 44, 199, 310 | open |
+| 462 | Check load demand against minimum current limits | CI | current_infer, dc_cases, part_data, tests | 44, 117, 342 | open |
+| 463 | Calculate variant costs from supplier quantity breaks | CI | assembly_variant, tools, tests | 199, 286 | open |
+| 464 | Check row alignment and pitch within a placement group | CI | placement_rules, placement_io, tools/visual_report.py, tests | 102, 336, 347 | open |
+| 465 | Read large boards one record at a time for display | CI, PC | kicad_pcb, live_view, tests | 145, 355, 451 | open |
+| 466 | Check the installed KiCad Python API against plugin calls | CI, PC | kicad_plugin, tools, tests | 110, 136 | open |
 
 
 ### Order of work
@@ -3249,6 +3271,7 @@ than a wave has items, take them in the order the wave lists them.
 | 44 | Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals | 400, 401, 402, 403, 404, 405, 406, 407, 408 | From Lee's 11-item audit and the [ngspice-cuda notes](research/ngspice-cuda-2026-12-25/NOTES.md). |
 | 45 | Phase BD, BoardRepo local query, review and inspection ideas | 409, 410, 411, 412, 413, 414 | |
 | 46 | Phase BE, the native C++ design workspace | 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444 | Keep the engine and plugin offline. |
+| 47 | Phase BF, Sprocket design checks and assembly aids | 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466 | See the [source review](research/sprocket-2026-12-26/NOTES.md). |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -3748,6 +3771,52 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 444 -->
     - **444** Customize desktop themes and board colors (follows 416).
 
+47. **Wave 47.** Phase BF, Sprocket design checks and assembly aids.
+    <!-- 445 -->
+    - **445** Resolve the copper ring on each layer (follows 269, 325).
+    <!-- 446 -->
+    - **446** Compare mask and paste apertures with the native pads (follows 327, 353).
+    <!-- 447 -->
+    - **447** Check which differential pairs KiCad recognizes (follows 374).
+    <!-- 448 -->
+    - **448** Check that a second zone refill preserves copper (follows 365, 414).
+    <!-- 449 -->
+    - **449** Detect format upgrades and broken library links before save (follows 400, 415).
+    <!-- 450 -->
+    - **450** Locate text collisions on sheets and assembly drawings (follows 337, 400, 419).
+    <!-- 451 -->
+    - **451** Use a checked scene format for 2D design views (follows 400, 415).
+    <!-- 452 -->
+    - **452** Select objects under other objects in a dense view (follows 416, 439, 451).
+    <!-- 453 -->
+    - **453** Reuse component models and sheet scenes across edits (follows 378, 417, 419, 451).
+    <!-- 454 -->
+    - **454** Compare each sheet image with the KiCad plot (follows 400, 419, 451).
+    <!-- 455 -->
+    - **455** Check imported component models against their footprints (follows 378, 401).
+    <!-- 456 -->
+    - **456** Check plug travel and cable bends inside a case (follows 345, 443, 455).
+    <!-- 457 -->
+    - **457** Check cable connections between board variants (follows 204, 310).
+    <!-- 458 -->
+    - **458** Draw cable assembly steps with a connection checklist (follows 457).
+    <!-- 459 -->
+    - **459** Check each permitted order of supply connection (follows 203, 204).
+    <!-- 460 -->
+    - **460** Check boot strap levels at reset release (follows 204, 459).
+    <!-- 461 -->
+    - **461** Verify the regulator feedback circuit against its data sheet (follows 310).
+    <!-- 462 -->
+    - **462** Check load demand against minimum current limits (follows 342).
+    <!-- 463 -->
+    - **463** Calculate variant costs from supplier quantity breaks (follows 286).
+    <!-- 464 -->
+    - **464** Check row alignment and pitch within a placement group (follows 336, 347).
+    <!-- 465 -->
+    - **465** Read large boards one record at a time for display (follows 355, 451).
+    <!-- 466 -->
+    - **466** Check the installed KiCad Python API against plugin calls.
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -4217,6 +4286,71 @@ flowchart LR
     %% 434
     i434["434 Request optional AI suggestions for parts and electrical classes"]
   end
+  %% Lane: KiCad copper and file checks
+  subgraph kicad_copper_and_file_checks ["Lane: KiCad copper and file checks"]
+    %% 445
+    i445["445 Resolve the copper ring on each layer"]
+    %% 446
+    i446["446 Compare mask and paste apertures with the native pads"]
+    %% 447
+    i447["447 Check which differential pairs KiCad recognizes"]
+    %% 448
+    i448["448 Check that a second zone refill preserves copper"]
+    %% 449
+    i449["449 Detect format upgrades and broken library links before save"]
+  end
+  %% Lane: design views and plots
+  subgraph design_views_and_plots ["Lane: design views and plots"]
+    %% 450
+    i450["450 Locate text collisions on sheets and assembly drawings"]
+    %% 451
+    i451["451 Use a checked scene format for 2D design views"]
+    %% 452
+    i452["452 Select objects under other objects in a dense view"]
+    %% 453
+    i453["453 Reuse component models and sheet scenes across edits"]
+    %% 454
+    i454["454 Compare each sheet image with the KiCad plot"]
+  end
+  %% Lane: assembly and cables
+  subgraph assembly_and_cables ["Lane: assembly and cables"]
+    %% 455
+    i455["455 Check imported component models against their footprints"]
+    %% 456
+    i456["456 Check plug travel and cable bends inside a case"]
+    %% 457
+    i457["457 Check cable connections between board variants"]
+    %% 458
+    i458["458 Draw cable assembly steps with a connection checklist"]
+  end
+  %% Lane: supply and reset checks
+  subgraph supply_and_reset_checks ["Lane: supply and reset checks"]
+    %% 459
+    i459["459 Check each permitted order of supply connection"]
+    %% 460
+    i460["460 Check boot strap levels at reset release"]
+    %% 461
+    i461["461 Verify the regulator feedback circuit against its data sheet"]
+    %% 462
+    i462["462 Check load demand against minimum current limits"]
+  end
+  %% Lane: parts and placement review
+  subgraph parts_and_placement_review ["Lane: parts and placement review"]
+    %% 463
+    i463["463 Calculate variant costs from supplier quantity breaks"]
+    %% 464
+    i464["464 Check row alignment and pitch within a placement group"]
+  end
+  %% Lane: board display reader
+  subgraph board_display_reader ["Lane: board display reader"]
+    %% 465
+    i465["465 Read large boards one record at a time for display"]
+  end
+  %% Lane: plugin compatibility
+  subgraph plugin_compatibility ["Lane: plugin compatibility"]
+    %% 466
+    i466["466 Check the installed KiCad Python API against plugin calls"]
+  end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
     %% 17
@@ -4669,6 +4803,68 @@ flowchart LR
   i427 --> i443
   %% 444 follows 416
   i416 --> i444
+  %% 445 follows 269
+  %% 445 follows 325
+  %% 446 follows 327
+  %% 446 follows 353
+  %% 447 follows 374
+  %% 448 follows 365
+  %% 448 follows 414
+  %% 449 follows 400
+  %% 449 follows 415
+  i415 --> i449
+  %% 450 follows 337
+  %% 450 follows 400
+  %% 450 follows 419
+  i419 --> i450
+  %% 451 follows 400
+  %% 451 follows 415
+  i415 --> i451
+  %% 452 follows 416
+  i416 --> i452
+  %% 452 follows 439
+  i439 --> i452
+  %% 452 follows 451
+  i451 --> i452
+  %% 453 follows 378
+  %% 453 follows 417
+  i417 --> i453
+  %% 453 follows 419
+  i419 --> i453
+  %% 453 follows 451
+  i451 --> i453
+  %% 454 follows 400
+  %% 454 follows 419
+  i419 --> i454
+  %% 454 follows 451
+  i451 --> i454
+  %% 455 follows 378
+  %% 455 follows 401
+  %% 456 follows 345
+  i345 --> i456
+  %% 456 follows 443
+  i443 --> i456
+  %% 456 follows 455
+  i455 --> i456
+  %% 457 follows 204
+  %% 457 follows 310
+  %% 458 follows 457
+  i457 --> i458
+  %% 459 follows 203
+  %% 459 follows 204
+  %% 460 follows 204
+  %% 460 follows 459
+  i459 --> i460
+  %% 461 follows 310
+  %% 462 follows 342
+  %% 463 follows 286
+  i286 --> i463
+  %% 464 follows 336
+  i336 --> i464
+  %% 464 follows 347
+  %% 465 follows 355
+  %% 465 follows 451
+  i451 --> i465
 ```
 
 <!-- plan_graph: end graph -->
@@ -5000,6 +5196,13 @@ item 27.
 | desktop circuit and review | `src/gui_app.cpp`, `src/gui_runner.cpp`, `src/kicad_pcb.cpp`, `tools/netlist_check.py`, `tools/review_record.py`, `tools/visual_report.py`, `src/gui_options.cpp`, `src/fab_profile_audit.cpp`, `src/dru_rules.cpp`, `src/copper_density.cpp`, `tests/` | **419**, **420**, **421**, **422**, **437**, **438**, **440**, **441** | Edit sheets, review rules and inspect active jobs. |
 | desktop layout | `src/gui_app.cpp`, `src/kicad_pcb.cpp`, `src/existing.cpp`, `src/verify.cpp`, `src/native_plan.cpp`, `src/zone_fill_check.cpp`, `src/dru_rules.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/placer.cpp`, `src/place_route_loop.cpp`, `src/router_repair.cpp`, `tests/` | **423**, **424**, **425**, **426**, **428**, **436** | Check each placement and copper edit. |
 | desktop parts and classes | `src/gui_app.cpp`, `src/gui_runner.cpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `src/net_bounds.cpp`, `src/dc_cases.cpp`, `src/routing_plan.cpp`, `src/assembly_variant.cpp`, `tests/` | **429**, **430**, **431**, **432**, **433**, **434** | Check part evidence and keep all external services optional. |
+| KiCad copper and file checks | `src/kicad_pcb.cpp`, `src/zone_fill_check.cpp`, `src/copper_density.cpp`, `src/gerber_reader.cpp`, `src/fab_profile_audit.cpp`, `src/diff_pair_inspector.cpp`, `src/schematic_writer.cpp`, `tools/`, `tests/` | **445**, **446**, **447**, **448**, **449** | Check the actual copper, plots, rules and library links. |
+| design views and plots | `src/schematic_writer.cpp`, `src/semantic_silkscreen.cpp`, `src/gui_app.cpp`, `src/live_view.cpp`, `src/live_scene.cpp`, `src/scene_export.cpp`, `tools/`, `tests/` | **450**, **451**, **452**, **453**, **454** | Check the display geometry and each selection. |
+| assembly and cables | `src/scene_export.cpp`, `src/tool_access_audit.cpp`, `src/placement_rules.cpp`, `src/assembly_variant.cpp`, `tools/netlist_check.py`, `tools/visual_report.py`, `tests/` | **455**, **456**, **457**, **458** | Check mechanical fit and cable connections. |
+| supply and reset checks | `src/dc_cases.cpp`, `src/pin_voltage_limits.cpp`, `src/assembly_variant.cpp`, `src/current_infer.cpp`, `src/part_data.cpp`, `tests/` | **459**, **460**, **461**, **462** | Check event order and electrical limits. |
+| parts and placement review | `src/assembly_variant.cpp`, `src/placement_rules.cpp`, `src/placement_io.cpp`, `tools/`, `tests/` | **463**, **464** | Check order costs and row dimensions. |
+| board display reader | `src/kicad_pcb.cpp`, `src/live_view.cpp`, `tests/` | **465** | Limit temporary storage for each record. |
+| plugin compatibility | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `tools/`, `tests/` | **466** | Identify each incompatible plugin call before use. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -20653,6 +20856,389 @@ Reject new design rule violations. Preserve default route bytes.
 **Kill criterion.** Stop if a built-in preset fails contrast checks or an import overwrites a preset.
 
 **Done when.** All eight presets pass the contrast checks. Custom preferences survive a JSON round trip. The design files stay byte-identical.
+
+### Phase BF (2026-12-26). Sprocket design checks and assembly aids (items 445 to 466)
+
+The [source review](research/sprocket-2026-12-26/NOTES.md) separates the Sprocket code from its design instructions.
+Use local copies and KiCad 10.0.9 for independent checks.
+Keep the checks optional. Preserve the source files and default route bytes.
+For each view, check an empty document, a selection and a reload.
+
+### 445. Resolve the copper ring on each layer
+
+**Status:** open
+
+**Why.** Item 66 preserves the flags for removable rings. The density check can exclude a complete via.
+
+**Do.**
+- Resolve each plated pad and via by layer after a verified refill. Keep the drill and barrel separate from the ring.
+- Check the span, end flags, zone contacts and same-net track or arc contacts. Report conflicts and unsupported data as unknown.
+- Use the result in a read-only density comparison. Keep the router obstacles unchanged.
+
+**Tests.** Compare each layer with KiCad copper plots. Reverse the record order. Include a blind via, a slot and an isolated inner ring.
+
+**Kill criterion.** Stop if a missing ring removes the drill or an unknown contact gives a definite result.
+
+**Done when.** Each supported layer agrees with the plot. The report identifies each excluded area and its cause.
+
+### 446. Compare mask and paste apertures with the native pads
+
+**Status:** open
+
+**Why.** An aperture can have the correct center and the wrong shape. A check of copper continuity cannot detect this fault.
+
+**Do.**
+- Calculate each face separately. Resolve local and inherited margins, paste ratios, pad shapes, offsets and via covers.
+- Compare the union of the expected openings with the actual Gerber image in board coordinates. Use the documented plot precision.
+- Locate extra and missing areas by layer and pad. Mark unsupported shapes as unknown.
+
+**Tests.** Use a mirrored trapezoid, a chamfer, split paste, a closed aperture and a pad without copper. Change one ratio.
+
+**Kill criterion.** Stop if the check treats a paste aperture as copper or reports an unsupported layer as correct.
+
+**Done when.** Unchanged KiCad plots agree within the stated tolerance. The report locates each added, lost or resized aperture.
+
+### 447. Check which differential pairs KiCad recognizes
+
+**Status:** open
+
+**Why.** HyperRoute accepts several pair suffixes. KiCad can omit a pair rule if it does not recognize the names.
+
+**Do.**
+- Compare explicit pairs and name matches with KiCad recognition. Keep recognition separate from the scope of a custom rule.
+- Use a private test board with the exact net names. Change only the pair gap across a known limit.
+- Verify the control case first. Report both mates and the source of each difference. Never rename a net.
+
+**Tests.** Check plus and minus signs, P and N before digits, DP and DM. Include hierarchy, a missing mate and an excluded rule.
+
+**Kill criterion.** Stop if the check infers recognition from a clean board alone or changes pair intent.
+
+**Done when.** Each supported name pair agrees with the KiCad control. A failed control gives an unknown result.
+
+### 448. Check that a second zone refill preserves copper
+
+**Status:** open
+
+**Why.** Item 414 compares the saved fill with one refill. A second refill can change a teardrop or a contact.
+
+**Do.**
+- Refill a private project copy. Save the result. Reopen that result for one more refill under the same rules.
+- Compare copper unions by layer and net, teardrops, pad groups and design rule check (DRC) results after each refill.
+- Ignore record order and new identifiers. Show the first geometric or electrical difference. Stop after two refills.
+
+**Tests.** Use a stable thermal relief and a teardrop. Inject a changed contact with the same area. Simulate a failed second export.
+
+**Kill criterion.** Stop if the check reports stability after a failed refill or ignores a change of net.
+
+**Done when.** Both passes have separate records. Each injected change appears at its location. The source files retain their original bytes.
+
+### 449. Detect format upgrades and broken library links before save
+
+**Status:** open
+
+**Why.** A valid netlist can hide a new symbol alias or a file that the original editor cannot open.
+
+**Do.**
+- Compare format versions on a private save of the board and each sheet. Show the writer version separately.
+- Resolve project library tables and relative sheet paths. Compare symbol links, units, footprint links and pad sets before and after reload.
+- Block an unexpected link change. Require separate approval for a format upgrade. Preserve the original project.
+
+**Tests.** Use an older file, two copies of one symbol and a local library. Rename the copy. Remove a table or a pad.
+
+**Kill criterion.** Stop if a failed comparison permits an overwrite or a new library identity passes without notice.
+
+**Done when.** The report lists each file upgrade and link change. An unchanged project retains all links after relocation.
+
+### 450. Locate text collisions on sheets and assembly drawings
+
+**Status:** open
+
+**Why.** Electrical checks do not detect a value across a pin label. Item 337 targets visible board references.
+
+**Do.**
+- Check visible fields, net labels and symbol graphics on each sheet instance. Use the actual glyph extents after rotation and reflection.
+- Check each fabrication reference against its own body outline and adjacent text on the same face. Respect hidden fields.
+- Show the two objects and a local image. Report unavailable font or body data. Do not move text.
+
+**Tests.** Use repeated sheets, a vertical value, a hidden field and a back face. Compare a clear gap with a one-stroke overlap.
+
+**Kill criterion.** Stop if a hidden field causes a collision or a missing font gives a pass.
+
+**Done when.** Each deliberate overlap selects the correct objects. Clear controls have no reports. Both fabrication faces have separate results.
+
+### 451. Use a checked scene format for 2D design views
+
+**Status:** open
+
+**Why.** The browser and desktop need the same object identities and layer geometry. A display mesh loses the original curves.
+
+**Do.**
+- Define one versioned display format for boards and sheets. Separate the object table from flat geometry arrays and image data.
+- Record units, layer order, sheet instances, curve tolerance and source revision. Preserve holes. Apply opacity once per layer.
+- Store separate ranges for zones, holes and labels within a layer. Keep the identity of each parent object.
+- Check lengths, offsets, parent links and memory limits before allocation. Keep the native file model as the only edit source.
+
+**Tests.** Round-trip a cutout, a curved pad and an embedded image. Try a truncated array, a cycle, an unknown version and excessive counts.
+
+**Kill criterion.** Stop if a display approximation reaches a clearance decision or either reader accepts an invalid reference.
+
+**Done when.** The two readers return the same object and layer identities. All invalid fixtures fail before display.
+
+### 452. Select objects under other objects in a dense view
+
+**Status:** open
+
+**Why.** A pad, trace and zone can occupy the same screen point. A single hit can hide the intended target.
+
+**Do.**
+- Build a bounded grid of primitive indices after the first frame. Use a complete scan until the grid is ready.
+- Check visible shapes at the cursor. Rank non-zone objects first, then layer order, area and stable identity.
+- Let the user cycle through all hits. Reset the list after a view or revision change. Keep holes empty.
+
+**Tests.** Compare the ordered list with a full scan at two scales. Include a large zone, coincident pads and an object outside the outline.
+
+**Kill criterion.** Stop if the index drops a hit or a hidden object enters the list.
+
+**Done when.** Every visible hit is accessible once. Indexed and direct queries agree before and after a layer change.
+
+### 453. Reuse component models and sheet scenes across edits
+
+**Status:** open
+
+**Why.** A copper edit can leave all component models unchanged. A missing child sheet can appear after the first load.
+
+**Do.**
+- Separate component geometry from board copper. Key the model export by file contents, transforms, board datum, thickness and exporter version.
+- Track each sheet and model path, even after a failed read. Invalidate dependent entries when a source appears, changes or disappears.
+- Limit cache bytes. Combine identical requests. Discard late results. Preserve the model path restrictions.
+
+**Tests.** Edit copper only. Change a model at the same path. Move a footprint. Add a missing sheet. Force eviction and reload.
+
+**Kill criterion.** Stop if a reused scene differs from a clean export or a stale result replaces a newer one.
+
+**Done when.** A copper edit reuses the unchanged model export. Affected entries rebuild once. A clean load gives identical geometry and object links.
+
+### 454. Compare each sheet image with the KiCad plot
+
+**Status:** open
+
+**Why.** A correct pin graph cannot detect an omitted line or an extra glyph in the display.
+
+**Do.**
+- Render each instance and its KiCad SVG plot at the same origin, page size and resolution. Check page identity first.
+- Measure missing and extra marks separately. State the pixel tolerance in physical units. Save a two-color difference image.
+- Check small regions around junctions and pins separately. Report an absent or ambiguous page as incomplete.
+
+**Tests.** Use a mirrored unit, repeated sheets and two plot scales. Remove a junction dot. Add a wire. Shift a pin beyond tolerance.
+
+**Kill criterion.** Stop if a missing page passes or the page average hides a seeded local defect.
+
+**Done when.** Each seeded defect appears on the correct instance. Identical plots give zero differences. The report states both error fractions.
+
+### 455. Check imported component models against their footprints
+
+**Status:** open
+
+**Why.** Item 402 covers generated models. An external model can have a different origin, scale or pin order.
+
+**Do.**
+- Read a local model and a user map of terminal faces to pad numbers. Require units and a source for each tolerance.
+- Apply the footprint and model transforms. Compare terminal contact areas, drill axes, body height and pin one in board coordinates.
+- Show top and side sections for each mismatch. Mark an absent terminal map as unknown.
+
+**Tests.** Use a rotated back-side part, an offset header and a reversed connector. Change the scale and omit one terminal.
+
+**Kill criterion.** Stop if the check substitutes a body box for terminal evidence or accepts a mirror error.
+
+**Done when.** The report locates each incorrect terminal. Correct front and back controls agree with the specified dimensions.
+
+### 456. Check plug travel and cable bends inside a case
+
+**Status:** open
+
+**Why.** A plug can fit in its final position but hit the case during insertion.
+
+**Do.**
+- Use the STEP assembly from the Phase BE mechanical view. Check the board datum against the specified hole and boss axes.
+- Sweep the plug along its declared insertion path. Check the cable section along its path against the case and fasteners.
+- Compare each bend radius with its specified minimum. Show the first obstruction or tight bend in a section view.
+
+**Tests.** Use a shifted boss and a plug that hits a lip only in transit. Check bends at and below the limit. Omit the case datum.
+
+**Kill criterion.** Stop if a clear final position hides an obstruction or a missing path gives a pass.
+
+**Done when.** Each obstruction has a position along the path. The report gives the minimum radius and identifies each incomplete check.
+
+### 457. Check cable connections between board variants
+
+**Status:** open
+
+**Why.** Separate board checks cannot find a cable that connects a supply on one board to ground on another.
+
+**Do.**
+- Read a local list of board instances, fitted variants, connector pins, module pins, rails and wires. Require explicit identities.
+- Join terminals through wires and verified local nets. Check absent pins, forbidden joins, supply conflicts and declared logic limits.
+- Give a wire path for each conflict. Keep unknown pin roles and missing limits explicit. Never infer ratings from names.
+
+**Tests.** Connect two instances of one board. Reverse a plug. Create a short through a third module. Remove a fitted connector.
+
+**Kill criterion.** Stop if the check joins two boards by net name alone or misses an indirect short.
+
+**Done when.** Each bad cable gives the exact terminal path. The correct cable passes. An incomplete map identifies each missing endpoint.
+
+### 458. Draw cable assembly steps with a connection checklist
+
+**Status:** open
+
+**Why.** A complete cable diagram can hide the next connection. A branch can appear before the wire that supports it.
+
+**Do.**
+- Use the checked terminal list. Draw parts, rails and one group of new wires per step. Link each row to both pins.
+- Reserve pin exits and corners on a rectangular grid. Charge bends and crossings separately. Allow straight crossings without a junction.
+- Join only visible wires of the same net. Retry blocked wires first within a fixed limit. Mark unresolved paths as incomplete.
+- Keep local check marks by wire identity and revision. Clear affected marks after a pin change.
+
+**Tests.** Use a shared rail, two wires that cross, a late branch and a blocked exit. Select one part. Advance, return and reload.
+
+**Kill criterion.** Stop if the diagram implies a false join or retains a check mark for a changed wire.
+
+**Done when.** Each step shows both ends and all required branches. Repeated exports agree. Each checklist row identifies exactly one wire.
+
+### 459. Check each permitted order of supply connection
+
+**Status:** open
+
+**Why.** Item 204 checks specified power states. A list of states can omit the interval between two plug events.
+
+**Do.**
+- Read sources, connection and removal events, prerequisites and a state limit. Start with the declared initial state.
+- Enumerate reachable states in a fixed order. Preserve history when a latch changes the result. Reject unsupported memory effects.
+- Apply the pin and protection checks at each step. Give the shortest event sequence for each fault. Report unexplored states.
+
+**Tests.** Use two supplies and a cable. Compare all legal orders by hand. Add a prerequisite and a latch. Reach the state limit.
+
+**Kill criterion.** Stop if the check reports complete coverage after truncation or combines states with different outputs.
+
+**Done when.** The fixture matches the manual list. The report identifies the one unsafe order and its first bad state.
+
+### 460. Check boot strap levels at reset release
+
+**Status:** open
+
+**Why.** A pin can stay below its absolute maximum and still select the wrong boot mode.
+
+**Do.**
+- Specify the sample interval, required logic state, supply bounds and input thresholds from the device data.
+- Resolve fitted pulls, internal pulls, leakage and external drives for each applicable state. Separate the sample interval from later firmware control.
+- Compare the voltage interval with both thresholds. Report an indeterminate level for incomplete data or an unresolved transition.
+
+**Tests.** Check a valid high, a missing pull, opposite pulls and a late rail. Move a driver change across the sample interval.
+
+**Kill criterion.** Stop if a pin name sets the required state or a voltage between thresholds gives a pass.
+
+**Done when.** Each variant gives the expected boot state or a specific uncertainty. The report includes the voltage limit and event.
+
+### 461. Verify the regulator feedback circuit against its data sheet
+
+**Status:** open
+
+**Why.** Item 44 estimates rail voltage. A nominal voltage can hide a fixed regulator with an incorrect sense connection.
+
+**Do.**
+- Read the exact regulator variant, pin roles, required sense point, permitted circuit and output limits. Require a source for each value.
+- Trace the fitted feedback path. Check fixed sense links and adjustable dividers separately. Reject an unexpected branch.
+- Use supported equations with reference, bias and resistance bounds. Compare the complete output interval with the required range.
+
+**Tests.** Use a fixed part, an open sense pin, reversed resistors and an optional parallel load. Compare voltage bounds with hand calculations.
+
+**Kill criterion.** Stop if an inferred rail name overrides a broken path or an unsupported equation gives a pass.
+
+**Done when.** Each wrong link identifies the affected pins. Each valid circuit gives the expected interval and its source values.
+
+### 462. Check load demand against minimum current limits
+
+**Status:** open
+
+**Why.** An upper bound on available current cannot show that a regulator supplies the required load at its minimum limit.
+
+**Do.**
+- Keep the required load separate from any estimate that the source limit caps. Sum concurrent loads in each declared case.
+- Compare demand with the guaranteed minimum regulator limit and the applicable fuse hold current. Require temperature and duration where applicable.
+- Report the device, condition and margin. Do not infer a fuse trip time from its nominal current.
+
+**Tests.** Use two simultaneous loads and two exclusive loads. Check equality, a derated fuse and a missing temperature range.
+
+**Kill criterion.** Stop if the check caps demand before comparison or treats a typical current as a guarantee.
+
+**Done when.** Each hand calculation agrees with the reported margin. Incomplete limits give an unknown result. Route widths stay unchanged.
+
+### 463. Calculate variant costs from supplier quantity breaks
+
+**Status:** open
+
+**Why.** An available part can cost a different amount at each order quantity. Stock alone cannot give the assembly cost.
+
+**Do.**
+- Use local offers for JLCPCB assembly and LCSC component supply. Keep the sales channels separate. Accept other sources with equivalent fields.
+- Group fitted quantities by exact manufacturer, order code and package. Apply board count, minimum order, pack size and the applicable price break.
+- Show quantity, currency, unit price, excess parts, stock date and subtotal. Exclude private stock. Mark incomplete totals. Send no orders.
+
+**Tests.** Check adjacent price breaks, a shared part, an omitted part, a private offer, mixed currencies and a stale quote.
+
+**Kill criterion.** Stop if the total uses a different package, duplicate stock or zero for a missing price.
+
+**Done when.** The totals match hand calculations for two variants. Each amount identifies its offer. The calculation works offline.
+
+### 464. Check row alignment and pitch within a placement group
+
+**Status:** open
+
+**Why.** A group can satisfy its region and pin distance rules with one passive outside the intended row.
+
+**Do.**
+- Accept a declared row, axis, center or edge datum, pitch and tolerance. Allow an intentional gap at a named position.
+- Report the perpendicular offset and pitch error of each member. Keep different body sizes and back-side transforms explicit.
+- Show advisory guides only. Preserve functional constraints, locks and all part positions.
+
+**Tests.** Check a rotated row, unequal bodies, a vacant position and a locked outlier. Reverse the file order.
+
+**Kill criterion.** Stop if the check invents a row from proximity or changes any placement.
+
+**Done when.** Each declared deviation has the correct sign and magnitude. Unspecified groups produce no alignment faults.
+
+### 465. Read large boards one record at a time for display
+
+**Status:** open
+
+**Why.** Item 355 raised the record limit. The native reader still keeps the full tree for a read-only view.
+
+**Do.**
+- Add a read-only visitor for each direct child of the board root. Reuse a flat node array with byte offsets and links to adjacent nodes.
+- Resolve forward references in a separate pass. Check every record, even if the view omits it. Keep all input limits.
+- Compare peak parser storage with the full reader. Count the input bytes and display geometry separately. Keep the writer unchanged.
+
+**Tests.** Use the large fills from item 355. Double the number of identical small records. Include escaped text, reordered nets and an invalid final record.
+
+**Kill criterion.** Stop if the visitor accepts a malformed file or a view retains a pointer into reused storage.
+
+**Done when.** Both readers give identical scene records and refusal codes on the fixtures. Duplicate records do not increase temporary node capacity.
+
+### 466. Check the installed KiCad Python API against plugin calls
+
+**Status:** open
+
+**Why.** Item 110 checks the installation. A module can exist without a method or an argument that the plugin needs.
+
+**Do.**
+- List the methods, arguments, message fields and enum values that each plugin action uses. Check the list against the adapter.
+- Inspect the installed `kipy` package in the plugin interpreter on request. Report its version and each incompatible action.
+- Separate a missing member from an unknown signature. Keep the live editor checks separate. Do not open a project.
+
+**Tests.** Check the supported installation. Remove a method, change a parameter and omit an enum in separate test modules. Try an unavailable interpreter.
+
+**Kill criterion.** Stop if the probe changes the installation or reports a live operation as successful.
+
+**Done when.** Each altered module identifies the affected action and member. The report contains no project data or credentials.
 
 ## 5. Findings for later stages, and left out on purpose
 

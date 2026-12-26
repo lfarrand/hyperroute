@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 444.
+- Items in the plan: 466.
 
 - Done: 312.
 
-- Not done: 132.
+- Not done: 154.
 
 - In progress: 32.
 
-- Open: 100.
+- Open: 122.
 
 - Blocked: 0.
 
@@ -2031,6 +2031,52 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **443** Edit library parts and check a STEP enclosure (follows 400, 401, 402, 417, 420, 427).
     <!-- 444 -->
     - **444** Customize desktop themes and board colors (follows 416).
+
+47. **Wave 47.** Phase BF, Sprocket design checks and assembly aids.
+    <!-- 445 -->
+    - **445** Resolve the copper ring on each layer (follows 269, 325).
+    <!-- 446 -->
+    - **446** Compare mask and paste apertures with the native pads (follows 327, 353).
+    <!-- 447 -->
+    - **447** Check which differential pairs KiCad recognizes (follows 374).
+    <!-- 448 -->
+    - **448** Check that a second zone refill preserves copper (follows 365, 414).
+    <!-- 449 -->
+    - **449** Detect format upgrades and broken library links before save (follows 400, 415).
+    <!-- 450 -->
+    - **450** Locate text collisions on sheets and assembly drawings (follows 337, 400, 419).
+    <!-- 451 -->
+    - **451** Use a checked scene format for 2D design views (follows 400, 415).
+    <!-- 452 -->
+    - **452** Select objects under other objects in a dense view (follows 416, 439, 451).
+    <!-- 453 -->
+    - **453** Reuse component models and sheet scenes across edits (follows 378, 417, 419, 451).
+    <!-- 454 -->
+    - **454** Compare each sheet image with the KiCad plot (follows 400, 419, 451).
+    <!-- 455 -->
+    - **455** Check imported component models against their footprints (follows 378, 401).
+    <!-- 456 -->
+    - **456** Check plug travel and cable bends inside a case (follows 345, 443, 455).
+    <!-- 457 -->
+    - **457** Check cable connections between board variants (follows 204, 310).
+    <!-- 458 -->
+    - **458** Draw cable assembly steps with a connection checklist (follows 457).
+    <!-- 459 -->
+    - **459** Check each permitted order of supply connection (follows 203, 204).
+    <!-- 460 -->
+    - **460** Check boot strap levels at reset release (follows 204, 459).
+    <!-- 461 -->
+    - **461** Verify the regulator feedback circuit against its data sheet (follows 310).
+    <!-- 462 -->
+    - **462** Check load demand against minimum current limits (follows 342).
+    <!-- 463 -->
+    - **463** Calculate variant costs from supplier quantity breaks (follows 286).
+    <!-- 464 -->
+    - **464** Check row alignment and pitch within a placement group (follows 336, 347).
+    <!-- 465 -->
+    - **465** Read large boards one record at a time for display (follows 355, 451).
+    <!-- 466 -->
+    - **466** Check the installed KiCad Python API against plugin calls.
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
