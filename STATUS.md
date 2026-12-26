@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 414.
+- Items in the plan: 444.
 
 - Done: 312.
 
-- Not done: 102.
+- Not done: 132.
 
 - In progress: 32.
 
-- Open: 70.
+- Open: 100.
 
 - Blocked: 0.
 
@@ -1969,6 +1969,68 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 412 -->
     <!-- 413 -->
     <!-- 414 -->
+
+46. **Wave 46.** Phase BE, the native C++ design workspace.
+    <!-- 415 -->
+    - **415** Keep one local design and one undo history.
+    <!-- 416 -->
+    - **416** Add the split PCB workspace and the layer panel (follows 415).
+    <!-- 417 -->
+    - **417** Build and render the 3D scene on a dedicated thread (follows 378, 413, 416).
+    <!-- 418 -->
+    - **418** Search the open board as the user types (follows 382, 416).
+    <!-- 419 -->
+    - **419** Show hierarchical schematics in a native vector view (follows 400, 415).
+    <!-- 420 -->
+    - **420** Edit schematic objects and locate electrical errors (follows 419).
+    <!-- 421 -->
+    - **421** Highlight nets, parts and pins across the schematic and PCB (follows 413, 416, 419).
+    <!-- 422 -->
+    - **422** Synchronize the schematic and PCB from the desktop (follows 310, 400, 420, 421).
+    <!-- 423 -->
+    - **423** Draw a trace only between pins of the same net (follows 416).
+    <!-- 424 -->
+    - **424** Draw and change copper zone polygons (follows 326, 416).
+    <!-- 425 -->
+    - **425** Preview and apply a checked zone refill (follows 325, 365, 396, 414, 424).
+    <!-- 426 -->
+    - **426** Draw local rule areas on the board (follows 348, 351, 374, 416).
+    <!-- 427 -->
+    - **427** Measure distances in the 2D and 3D views (follows 247, 251, 417).
+    <!-- 428 -->
+    - **428** Place functional blocks and preview a route (follows 302, 347, 348, 388, 416).
+    <!-- 429 -->
+    - **429** Set electrical classes on individual pins and traces (follows 341, 366, 367, 416).
+    <!-- 430 -->
+    - **430** Isolate optional services and protect user credentials (follows 286, 415).
+    <!-- 431 -->
+    - **431** Refresh distributor stock for an exact part (follows 430).
+    <!-- 432 -->
+    - **432** Compare part attributes with manufacturer evidence (follows 388, 430).
+    <!-- 433 -->
+    - **433** Compare alternative parts and show a circular status indicator (follows 401, 431, 432).
+    <!-- 434 -->
+    - **434** Request optional AI suggestions for parts and electrical classes (follows 421, 429, 430, 432, 433).
+    <!-- 435 -->
+    - **435** Select similar objects and edit shared properties (follows 418, 420).
+    <!-- 436 -->
+    - **436** Drag a trace around obstacles or move permitted copper (follows 423).
+    <!-- 437 -->
+    - **437** Show current review markers after each local save (follows 277, 382, 411, 412, 421).
+    <!-- 438 -->
+    - **438** Restore a local design as a new revision (follows 321, 369, 412, 413, 422).
+    <!-- 439 -->
+    - **439** Isolate objects and attach numbered notes to the canvas (follows 412, 416, 421).
+    <!-- 440 -->
+    - **440** Open commands and compare fabrication rules in the workbench (follows 263, 271, 414, 418, 426, 433, 437).
+    <!-- 441 -->
+    - **441** Show engine activity and query the current selection (follows 269, 286, 409, 417, 430).
+    <!-- 442 -->
+    - **442** Export a progressive studio render offline (follows 378, 417).
+    <!-- 443 -->
+    - **443** Edit library parts and check a STEP enclosure (follows 400, 401, 402, 417, 420, 427).
+    <!-- 444 -->
+    - **444** Customize desktop themes and board colors (follows 416).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->

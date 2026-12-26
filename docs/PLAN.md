@@ -3153,6 +3153,36 @@ item's work can be done on a cloud machine.
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_anchors.py, tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | done 2026-12-26 |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
 | 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | done 2026-12-25 |
+| 415 | Keep one local design and one undo history | CI, PC | gui_app, kicad_pcb, tests | 65, 186 | open |
+| 416 | Add the split PCB workspace and the layer panel | CI, PC | gui_app, gui_theme, tests | 415 | open |
+| 417 | Build and render the 3D scene on a dedicated thread | CI, PC | gui_main, gui_app, scene_export, tests | 378, 413, 416 | open |
+| 418 | Search the open board as the user types | CI, PC | gui_app, kicad_pcb, finding_order, tests | 109, 382, 416 | open |
+| 419 | Show hierarchical schematics in a native vector view | CI, PC | gui_app, schematic_writer, tests | 400, 415 | open |
+| 420 | Edit schematic objects and locate electrical errors | CI, PC | gui_app, schematic_writer, gui_runner, tests | 419 | open |
+| 421 | Highlight nets, parts and pins across the schematic and PCB | CI, PC | gui_app, schematic_writer, live_scene, tests | 198, 413, 416, 419 | open |
+| 422 | Synchronize the schematic and PCB from the desktop | CI, PC | gui_app, schematic_writer, tests | 198, 310, 400, 420, 421 | open |
+| 423 | Draw a trace only between pins of the same net | CI, PC | gui_app, existing, verify, tests | 119, 122, 416 | open |
+| 424 | Draw and change copper zone polygons | CI, PC | gui_app, kicad_pcb, tests | 68, 326, 416 | open |
+| 425 | Preview and apply a checked zone refill | CI, PC | gui_app, native_plan, zone_fill_check, tests | 325, 365, 396, 414, 424 | open |
+| 426 | Draw local rule areas on the board | CI, PC | gui_app, dru_rules, placement_io, tests | 67, 348, 351, 374, 416 | open |
+| 427 | Measure distances in the 2D and 3D views | CI, PC | gui_app, insulation, insulation_surface, tests | 247, 251, 417 | open |
+| 428 | Place functional blocks and preview a route | CI, PC | gui_app, region_infer, placer, place_route_loop, tests | 302, 347, 348, 388, 416 | open |
+| 429 | Set electrical classes on individual pins and traces | CI, PC | gui_app, net_bounds, dc_cases, routing_plan, tests | 44, 49, 69, 100, 341, 366, 367, 416 | open |
+| 430 | Isolate optional services and protect user credentials | CI, PC | gui_app, gui_runner, offline tests, tests | 286, 415 | open |
+| 431 | Refresh distributor stock for an exact part | CI, PC | gui_app, part_data_fetch, tests | 43, 176, 430 | open |
+| 432 | Compare part attributes with manufacturer evidence | CI, PC | gui_app, part_data, part_data_fetch, tests | 100, 157, 176, 388, 430 | open |
+| 433 | Compare alternative parts and show a circular status indicator | CI, PC | gui_app, part_data, assembly_variant, tests | 199, 401, 431, 432 | open |
+| 434 | Request optional AI suggestions for parts and electrical classes | CI, PC | gui_app, part_data, net_bounds, tests | 421, 429, 430, 432, 433 | open |
+| 435 | Select similar objects and edit shared properties | CI, PC | gui_app, kicad_pcb, schematic_writer, tests | 418, 420 | open |
+| 436 | Drag a trace around obstacles or move permitted copper | CI, PC | gui_app, router_repair, verify, tests | 129, 423 | open |
+| 437 | Show current review markers after each local save | CI, PC | gui_app, gui_runner, review_record, tests | 277, 382, 411, 412, 421 | open |
+| 438 | Restore a local design as a new revision | CI, PC | gui_app, review_record, visual_report, tests | 321, 369, 412, 413, 422 | open |
+| 439 | Isolate objects and attach numbered notes to the canvas | CI, PC | gui_app, live_scene, review_record, tests | 412, 416, 421 | open |
+| 440 | Open commands and compare fabrication rules in the workbench | CI, PC | gui_app, gui_options, gui_runner, fab_profile_audit, dru_rules, tests | 263, 271, 414, 418, 426, 433, 437 | open |
+| 441 | Show engine activity and query the current selection | CI, PC | gui_app, gui_runner, live_scene, copper_density, tests | 85, 269, 286, 409, 417, 430 | open |
+| 442 | Export a progressive studio render offline | CI, PC | gui_app, gui_main, scene_export, tests | 378, 417 | open |
+| 443 | Edit library parts and check a STEP enclosure | CI, PC | gui_app, scene_export, schematic_writer, footprint_gen, package_3d, tests | 400, 401, 402, 417, 420, 427 | open |
+| 444 | Customize desktop themes and board colors | CI, PC | gui_app, gui_theme, gui_main, tests | 416 | open |
 
 
 ### Order of work
@@ -3218,6 +3248,7 @@ than a wave has items, take them in the order the wave lists them.
 | 43 | Phase BB, checks before ordering a board | 397, 398, 399 | |
 | 44 | Phase BC, schematic authoring, footprints, 3D packages, PEX, SPICE, EMC, PDN and xSignals | 400, 401, 402, 403, 404, 405, 406, 407, 408 | From Lee's 11-item audit and the [ngspice-cuda notes](research/ngspice-cuda-2026-12-25/NOTES.md). |
 | 45 | Phase BD, BoardRepo local query, review and inspection ideas | 409, 410, 411, 412, 413, 414 | |
+| 46 | Phase BE, the native C++ design workspace | 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444 | Keep the engine and plugin offline. |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -3655,6 +3686,68 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 413 -->
     <!-- 414 -->
 
+46. **Wave 46.** Phase BE, the native C++ design workspace.
+    <!-- 415 -->
+    - **415** Keep one local design and one undo history.
+    <!-- 416 -->
+    - **416** Add the split PCB workspace and the layer panel (follows 415).
+    <!-- 417 -->
+    - **417** Build and render the 3D scene on a dedicated thread (follows 378, 413, 416).
+    <!-- 418 -->
+    - **418** Search the open board as the user types (follows 382, 416).
+    <!-- 419 -->
+    - **419** Show hierarchical schematics in a native vector view (follows 400, 415).
+    <!-- 420 -->
+    - **420** Edit schematic objects and locate electrical errors (follows 419).
+    <!-- 421 -->
+    - **421** Highlight nets, parts and pins across the schematic and PCB (follows 413, 416, 419).
+    <!-- 422 -->
+    - **422** Synchronize the schematic and PCB from the desktop (follows 310, 400, 420, 421).
+    <!-- 423 -->
+    - **423** Draw a trace only between pins of the same net (follows 416).
+    <!-- 424 -->
+    - **424** Draw and change copper zone polygons (follows 326, 416).
+    <!-- 425 -->
+    - **425** Preview and apply a checked zone refill (follows 325, 365, 396, 414, 424).
+    <!-- 426 -->
+    - **426** Draw local rule areas on the board (follows 348, 351, 374, 416).
+    <!-- 427 -->
+    - **427** Measure distances in the 2D and 3D views (follows 247, 251, 417).
+    <!-- 428 -->
+    - **428** Place functional blocks and preview a route (follows 302, 347, 348, 388, 416).
+    <!-- 429 -->
+    - **429** Set electrical classes on individual pins and traces (follows 341, 366, 367, 416).
+    <!-- 430 -->
+    - **430** Isolate optional services and protect user credentials (follows 286, 415).
+    <!-- 431 -->
+    - **431** Refresh distributor stock for an exact part (follows 430).
+    <!-- 432 -->
+    - **432** Compare part attributes with manufacturer evidence (follows 388, 430).
+    <!-- 433 -->
+    - **433** Compare alternative parts and show a circular status indicator (follows 401, 431, 432).
+    <!-- 434 -->
+    - **434** Request optional AI suggestions for parts and electrical classes (follows 421, 429, 430, 432, 433).
+    <!-- 435 -->
+    - **435** Select similar objects and edit shared properties (follows 418, 420).
+    <!-- 436 -->
+    - **436** Drag a trace around obstacles or move permitted copper (follows 423).
+    <!-- 437 -->
+    - **437** Show current review markers after each local save (follows 277, 382, 411, 412, 421).
+    <!-- 438 -->
+    - **438** Restore a local design as a new revision (follows 321, 369, 412, 413, 422).
+    <!-- 439 -->
+    - **439** Isolate objects and attach numbered notes to the canvas (follows 412, 416, 421).
+    <!-- 440 -->
+    - **440** Open commands and compare fabrication rules in the workbench (follows 263, 271, 414, 418, 426, 433, 437).
+    <!-- 441 -->
+    - **441** Show engine activity and query the current selection (follows 269, 286, 409, 417, 430).
+    <!-- 442 -->
+    - **442** Export a progressive studio render offline (follows 378, 417).
+    <!-- 443 -->
+    - **443** Edit library parts and check a STEP enclosure (follows 400, 401, 402, 417, 420, 427).
+    <!-- 444 -->
+    - **444** Customize desktop themes and board colors (follows 416).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -4052,6 +4145,78 @@ flowchart LR
     %% 413
     %% 414
   end
+  %% Lane: desktop views
+  subgraph desktop_views ["Lane: desktop views"]
+    %% 415
+    i415["415 Keep one local design and one undo history"]
+    %% 416
+    i416["416 Add the split PCB workspace and the layer panel"]
+    %% 417
+    i417["417 Build and render the 3D scene on a dedicated thread"]
+    %% 418
+    i418["418 Search the open board as the user types"]
+    %% 427
+    i427["427 Measure distances in the 2D and 3D views"]
+    %% 435
+    i435["435 Select similar objects and edit shared properties"]
+    %% 439
+    i439["439 Isolate objects and attach numbered notes to the canvas"]
+    %% 442
+    i442["442 Export a progressive studio render offline"]
+    %% 443
+    i443["443 Edit library parts and check a STEP enclosure"]
+    %% 444
+    i444["444 Customize desktop themes and board colors"]
+  end
+  %% Lane: desktop circuit and review
+  subgraph desktop_circuit_and_review ["Lane: desktop circuit and review"]
+    %% 419
+    i419["419 Show hierarchical schematics in a native vector view"]
+    %% 420
+    i420["420 Edit schematic objects and locate electrical errors"]
+    %% 421
+    i421["421 Highlight nets, parts and pins across the schematic and PCB"]
+    %% 422
+    i422["422 Synchronize the schematic and PCB from the desktop"]
+    %% 437
+    i437["437 Show current review markers after each local save"]
+    %% 438
+    i438["438 Restore a local design as a new revision"]
+    %% 440
+    i440["440 Open commands and compare fabrication rules in the workbench"]
+    %% 441
+    i441["441 Show engine activity and query the current selection"]
+  end
+  %% Lane: desktop layout
+  subgraph desktop_layout ["Lane: desktop layout"]
+    %% 423
+    i423["423 Draw a trace only between pins of the same net"]
+    %% 424
+    i424["424 Draw and change copper zone polygons"]
+    %% 425
+    i425["425 Preview and apply a checked zone refill"]
+    %% 426
+    i426["426 Draw local rule areas on the board"]
+    %% 428
+    i428["428 Place functional blocks and preview a route"]
+    %% 436
+    i436["436 Drag a trace around obstacles or move permitted copper"]
+  end
+  %% Lane: desktop parts and classes
+  subgraph desktop_parts_and_classes ["Lane: desktop parts and classes"]
+    %% 429
+    i429["429 Set electrical classes on individual pins and traces"]
+    %% 430
+    i430["430 Isolate optional services and protect user credentials"]
+    %% 431
+    i431["431 Refresh distributor stock for an exact part"]
+    %% 432
+    i432["432 Compare part attributes with manufacturer evidence"]
+    %% 433
+    i433["433 Compare alternative parts and show a circular status indicator"]
+    %% 434
+    i434["434 Request optional AI suggestions for parts and electrical classes"]
+  end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
     %% 17
@@ -4360,6 +4525,150 @@ flowchart LR
   %% 414 follows 277
   %% 414 follows 329
   %% 414 follows 373
+  %% 416 follows 415
+  i415 --> i416
+  %% 417 follows 378
+  %% 417 follows 413
+  %% 417 follows 416
+  i416 --> i417
+  %% 418 follows 382
+  %% 418 follows 416
+  i416 --> i418
+  %% 419 follows 400
+  %% 419 follows 415
+  i415 --> i419
+  %% 420 follows 419
+  i419 --> i420
+  %% 421 follows 413
+  %% 421 follows 416
+  i416 --> i421
+  %% 421 follows 419
+  i419 --> i421
+  %% 422 follows 310
+  %% 422 follows 400
+  %% 422 follows 420
+  i420 --> i422
+  %% 422 follows 421
+  i421 --> i422
+  %% 423 follows 416
+  i416 --> i423
+  %% 424 follows 326
+  %% 424 follows 416
+  i416 --> i424
+  %% 425 follows 325
+  %% 425 follows 365
+  %% 425 follows 396
+  i396 --> i425
+  %% 425 follows 414
+  %% 425 follows 424
+  i424 --> i425
+  %% 426 follows 348
+  %% 426 follows 351
+  %% 426 follows 374
+  %% 426 follows 416
+  i416 --> i426
+  %% 427 follows 247
+  %% 427 follows 251
+  %% 427 follows 417
+  i417 --> i427
+  %% 428 follows 302
+  %% 428 follows 347
+  %% 428 follows 348
+  %% 428 follows 388
+  %% 428 follows 416
+  i416 --> i428
+  %% 429 follows 341
+  %% 429 follows 366
+  %% 429 follows 367
+  i367 --> i429
+  %% 429 follows 416
+  i416 --> i429
+  %% 430 follows 286
+  i286 --> i430
+  %% 430 follows 415
+  i415 --> i430
+  %% 431 follows 430
+  i430 --> i431
+  %% 432 follows 388
+  %% 432 follows 430
+  i430 --> i432
+  %% 433 follows 401
+  %% 433 follows 431
+  i431 --> i433
+  %% 433 follows 432
+  i432 --> i433
+  %% 434 follows 421
+  i421 --> i434
+  %% 434 follows 429
+  i429 --> i434
+  %% 434 follows 430
+  i430 --> i434
+  %% 434 follows 432
+  i432 --> i434
+  %% 434 follows 433
+  i433 --> i434
+  %% 435 follows 418
+  i418 --> i435
+  %% 435 follows 420
+  i420 --> i435
+  %% 436 follows 423
+  i423 --> i436
+  %% 437 follows 277
+  %% 437 follows 382
+  %% 437 follows 411
+  i411 --> i437
+  %% 437 follows 412
+  %% 437 follows 421
+  i421 --> i437
+  %% 438 follows 321
+  i321 --> i438
+  %% 438 follows 369
+  %% 438 follows 412
+  %% 438 follows 413
+  %% 438 follows 422
+  i422 --> i438
+  %% 439 follows 412
+  %% 439 follows 416
+  i416 --> i439
+  %% 439 follows 421
+  i421 --> i439
+  %% 440 follows 263
+  i263 --> i440
+  %% 440 follows 271
+  i271 --> i440
+  %% 440 follows 414
+  %% 440 follows 418
+  i418 --> i440
+  %% 440 follows 426
+  i426 --> i440
+  %% 440 follows 433
+  i433 --> i440
+  %% 440 follows 437
+  i437 --> i440
+  %% 441 follows 269
+  %% 441 follows 286
+  i286 --> i441
+  %% 441 follows 409
+  i409 --> i441
+  %% 441 follows 417
+  i417 --> i441
+  %% 441 follows 430
+  i430 --> i441
+  %% 442 follows 378
+  %% 442 follows 417
+  i417 --> i442
+  %% 443 follows 400
+  %% 443 follows 401
+  %% 443 follows 402
+  i402 --> i443
+  %% 443 follows 417
+  i417 --> i443
+  %% 443 follows 420
+  i420 --> i443
+  %% 443 follows 427
+  i427 --> i443
+  %% 444 follows 416
+  i416 --> i444
 ```
 
 <!-- plan_graph: end graph -->
@@ -4687,6 +4996,10 @@ item 27.
 | authoring and libraries | `src/kicad_pcb.cpp`, `src/outline_shapes.cpp`, `src/semantic_silkscreen.cpp`, `src/live_view_3d.cpp`, `src/scene_export.cpp`, `src/cli.cpp`, `tools/`, `tests/` | **400**, **401**, **402** | Programmatic schematic authoring, IPC-7351 footprint generation and parametric STEP/GLB 3D packages. |
 | PEX, SPICE and signal integrity | `src/pex_extract.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/commutation_loop.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_tuner.cpp`, `src/gpu_capability.cpp`, `src/cli.cpp`, `experiments/native_gpu/`, `tests/` | **403**, **404**, **405**, **406**, **407**, **408** | Post-layout PEX, CPU and cross-GPU Vulkan/CUDA SPICE, unified EMC pre-compliance, AC PDN plane resonance and first-class xSignals. |
 | local query and inspection | `src/cli.cpp`, `src/live_view.cpp`, `src/live_scene.cpp`, `src/gerber_reader.cpp`, `src/fab_profile_audit.cpp`, `src/fab_board_limits.cpp`, `src/assembly_variant.cpp`, `tools/kicad_noswig.py`, `tools/review_record.py`, `tools/review_record.schema.json`, `tools/visual_report.py`, `tools/fab_output_check.py`, `tests/` | **409**, **410**, **411**, **412**, **413**, **414** | Give local coding agents and reviewers exact design queries, claim checks, interface diffs, Gerber views, stable anchors, interactive visual diffs, and custom fab-limit checks. |
+| desktop views | `src/gui_main.cpp`, `src/gui_app.cpp`, `src/gui_app.hpp`, `src/gui_theme.cpp`, `src/scene_export.cpp`, `src/live_scene.cpp`, `src/finding_order.cpp`, `src/kicad_pcb.cpp`, `src/insulation.cpp`, `src/insulation_surface.cpp`, `tests/` | **415**, **416**, **417**, **418**, **427**, **435**, **439**, **442**, **443**, **444** | Link the layout, search, measurement, library, mechanical and appearance controls. |
+| desktop circuit and review | `src/gui_app.cpp`, `src/gui_runner.cpp`, `src/kicad_pcb.cpp`, `tools/netlist_check.py`, `tools/review_record.py`, `tools/visual_report.py`, `src/gui_options.cpp`, `src/fab_profile_audit.cpp`, `src/dru_rules.cpp`, `src/copper_density.cpp`, `tests/` | **419**, **420**, **421**, **422**, **437**, **438**, **440**, **441** | Edit sheets, review rules and inspect active jobs. |
+| desktop layout | `src/gui_app.cpp`, `src/kicad_pcb.cpp`, `src/existing.cpp`, `src/verify.cpp`, `src/native_plan.cpp`, `src/zone_fill_check.cpp`, `src/dru_rules.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/placer.cpp`, `src/place_route_loop.cpp`, `src/router_repair.cpp`, `tests/` | **423**, **424**, **425**, **426**, **428**, **436** | Check each placement and copper edit. |
+| desktop parts and classes | `src/gui_app.cpp`, `src/gui_runner.cpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `src/net_bounds.cpp`, `src/dc_cases.cpp`, `src/routing_plan.cpp`, `src/assembly_variant.cpp`, `tests/` | **429**, **430**, **431**, **432**, **433**, **434** | Check part evidence and keep all external services optional. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -19800,6 +20113,546 @@ Repeated create, edit, and sync runs produce byte-identical output SHA-256 hashe
 **Tests.** Build a four-layer fixture with (a) a single-ended pin-to-pin path through a series termination resistor, (b) a differential pair passing through two AC-coupling capacitors across two signal layers with vias, and (c) a matched `xSignal` group of four byte-lane signals. Verify automatic discovery finds all paths deterministically, Z-stack delay changes correctly when a segment moves from microstrip to stripline or changes via barrel span, tuning closes skew within tolerance with zero new KiCad 10.0.9 DRC violations and `copper_connected()` passing, and unconstrained boards remain byte-identical to `main`.
 
 **Done when.** Named `xSignal` definitions and automatic discovery work across series passives and differential pairs, router/tuner/audit all use the same 3D Z-stack delay model, all fixture skew and DRC checks pass under KiCad 10.0.9, and default routing on the 29 benchmark boards is byte-identical.
+
+### Phase BE (2026-12-26). The native C++ design workspace (items 415 to 444)
+
+The [research notes](research/cpp-gui-roadmap-2026-12-26/NOTES.md) map each request to the plan.
+The desktop reuses the native file tools and checks.
+Only the optional helper can request supplier or model data.
+This changes the scope of stock lookup from phase BD for the desktop only.
+Item 286 still applies to the engine and the plugin.
+
+Use KiCad 10.0.9 for the independent checks.
+Check each new view with an empty document, a selection and a reload.
+Reject new design rule violations. Preserve default route bytes.
+
+### 415. Keep one local design and one undo history
+
+**Status:** open
+
+**Why.** The desktop option panel has no editable board. Separate copies can lose edits.
+
+**Do.**
+- Open the native board in a document with a revision number. Give each object a stable identity. Give each worker a read-only copy.
+- Stage each command against its source revision. Reject stale results and external file changes. Keep the original until the user accepts the preview.
+- Add Undo, Redo and Save As. Preserve unknown records. Restore all files if one write fails.
+
+**Tests.** Exercise a blank board, a failed write, a concurrent edit and a late result. Compare untouched bytes after reload.
+
+**Kill criterion.** Stop if a canceled command changes a file or a worker can change the document.
+
+**Done when.** One undo restores the input bytes. Redo and reload reproduce the accepted revision.
+
+### 416. Add the split PCB workspace and the layer panel
+
+**Status:** open
+
+**Why.** The desktop needs a board canvas beside the option controls.
+
+**Do.**
+- Put the tools on the left. Put the 3D pane above the 2D canvas. Reserve the upper pane for item 417.
+- Show the active layer and visibility controls on the right. Switch layers with the wheel only over that panel. Keep canvas zoom separate.
+- Open the inspector for a selected object. Show part attributes, net properties or area rules. Apply supported edits through item 415.
+
+**Tests.** Check hidden layers, the first and last layers, empty space, zoom and reload. Check both themes.
+
+**Kill criterion.** Stop if a hidden object receives an edit or the wheel changes two controls.
+
+**Done when.** The active layer stays visible by name. Each click selects the correct object at each zoom level.
+
+### 417. Build and render the 3D scene on a dedicated thread
+
+**Status:** open
+
+**Why.** A large scene can stop the input loop.
+
+**Do.**
+- Build the scene and draw offscreen on a dedicated thread. Keep window events, Dear ImGui and screen output on the interface thread.
+- Use separate graphics contexts and a bounded queue. Wait for GPU completion before texture use and reuse. Never block input for a frame.
+- Discard obsolete frames and picks by revision. Connect 3D picks to the same inspector. Stop the worker before device release.
+
+**Tests.** Pause the worker during a large load. Pan in 2D and cancel. Exercise resize, reload and close on Direct3D 11 and OpenGL.
+
+**Kill criterion.** Stop if a stale frame accepts a click or either thread uses a released texture.
+
+**Done when.** The event loop accepts input during the pause. Both views select the same object after the load.
+
+### 418. Search the open board as the user types
+
+**Status:** open
+
+**Why.** The option search cannot locate a board object.
+
+**Do.**
+- Build one local index per revision. Include parts, references, values, manufacturer part numbers, footprints, nets, pins, rules, coordinates and audit results.
+- Update the results after each keystroke. Combine category, layer, net and coordinate range filters. Accept millimeters and mils.
+- Cancel earlier queries. Sort ties by identity. Select the result in the canvas and inspector.
+
+**Tests.** Compare each category with a full scan. Exercise duplicate references, blank queries, zero matches, rapid edits and reload.
+
+**Kill criterion.** Stop if a result selects an old object or a query scans the file on the interface thread.
+
+**Done when.** Each query shows only current matches. The first results appear within 100 ms for 95% of keystrokes on the indexed board. Measure this interval on Lee's PC for each benchmark board.
+
+### 419. Show hierarchical schematics in a native vector view
+
+**Status:** open
+
+**Why.** The command interface has no sheet navigator.
+
+**Do.**
+- Read the root sheet and its children. Show the instance tree, current path and return command. Keep a camera for each instance.
+- Draw vector symbols, pins, wires, buses, entries, junctions, power symbols and labels at each zoom level. Transform mirrored and rotated units before selection.
+- Identify unsupported graphics and missing sheets. Keep incomplete objects read-only.
+
+**Tests.** Compare two instances of one sheet with KiCad. Check pin positions, wire intersections, junctions, power labels and text at two display scales.
+
+**Kill criterion.** Stop if navigation loses the instance path or a pin moves relative to its wire.
+
+**Done when.** Each visible pin selects the correct unit and instance. Navigation leaves all source bytes intact.
+
+### 420. Edit schematic objects and locate electrical errors
+
+**Status:** open
+
+**Why.** A visual edit needs a check of the actual circuit.
+
+**Do.**
+- Place and move symbols. Edit properties, wires, junctions, labels, buses and bus entries. Preview the effect on all instances of a shared sheet.
+- Use item 400 for each edit batch. Make each gesture one Undo or Redo step.
+- Run the KiCad electrical rules check (ERC) on a temporary project. Select each marker on its sheet. Invalidate old markers after an edit.
+
+**Tests.** Wire a two-sheet circuit. Add a bus entry and a power label. Create an ERC fault. Select it, correct it, undo and redo.
+
+**Kill criterion.** Stop if a wire intersection adds a junction without a command or a shared sheet changes without notice.
+
+**Done when.** KiCad reads the saved sheets. The netlist and ERC markers agree with the expected circuit after reload.
+
+### 421. Highlight nets, parts and pins across the schematic and PCB
+
+**Status:** open
+
+**Why.** A board reference alone cannot identify a repeated sheet or unit.
+
+**Do.**
+- Resolve the sheet path, symbol identity, unit, pin and pad through the netlist. Show ambiguous or absent targets without a guess.
+- Link clicks in both directions. Highlight the target in the next frame. Give each selected net a distinct color and name.
+- Dim other copper. Step through the pins of a net. Restore the previous layer view on clear.
+
+**Tests.** Use repeated sheets, local labels with the same name, multiple pads per pin and a missing footprint.
+
+**Kill criterion.** Stop if a click highlights an unrelated net or changes design data.
+
+**Done when.** Every unambiguous selection reaches its correct peers. Clear restores the original view.
+
+### 422. Synchronize the schematic and PCB from the desktop
+
+**Status:** open
+
+**Why.** The user needs to see the effect of each direction before a file changes.
+
+**Do.**
+- Add one command for each direction. Call the item 400 synchronizer on a copy. Show each net, pad and footprint change.
+- Link each difference to both views. Refuse ambiguous links and changes to either source after preview.
+- Apply the reviewed set with one click. Check parity, ERC and PCB design rules before commit. Undo the set as one unit.
+
+**Tests.** Rename a net in each direction. Add a part. Change a source during preview. Simulate a partial write failure.
+
+**Kill criterion.** Stop if either direction loses untouched copper or accepts a partial update.
+
+**Done when.** Items 198 and 310 agree on the result. The checks report no new errors. Undo restores both inputs.
+
+### 423. Draw a trace only between pins of the same net
+
+**Status:** open
+
+**Why.** A guide or a file of manual routes gives no live protection at the cursor.
+
+**Do.**
+- Start on a connected pad. Lock the net identity for the gesture. Preview width, clearance, obstacles and the applicable rule at the cursor.
+- Require a destination pad on the same net. Reject unknown nets, shorts, illegal vias and locked copper changes.
+- Check exact geometry and connectivity before acceptance. Make the complete path one command.
+
+**Tests.** Try a legal pair, two unassigned pads, a wrong net, a foreign zone and clearance at the limit and below it.
+
+**Kill criterion.** Stop if a new short passes or a refused path leaves copper.
+
+**Done when.** Only the intended pins connect. The CPU verifier, copper connectivity test and KiCad check agree.
+
+### 424. Draw and change copper zone polygons
+
+**Status:** open
+
+**Why.** The desktop needs a way to specify a zone boundary.
+
+**Do.**
+- Select the net, layers, priority, clearance and thermal rules. Snap each edge to a multiple of 45 degrees by default.
+- Allow any angle while the user holds Shift. Restore the snap on release. Preview the last edge and cutouts.
+- Reject self-intersections, zero area and invalid holes. Save the outline as one command. Mark the fill stale.
+
+**Tests.** Draw a concave zone with a hole. Change Shift during a segment. Cancel, undo, reload and compare vertices.
+
+**Kill criterion.** Stop if the saved outline differs from the preview or the view shows a stale fill as valid.
+
+**Done when.** KiCad reads the same net, vertices, layers and holes. Cancel leaves no zone.
+
+### 425. Preview and apply a checked zone refill
+
+**Status:** open
+
+**Why.** An outline or an estimated pour does not prove connectivity.
+
+**Do.**
+- Mark fills stale after relevant edits. Show the affected zones. Refill all zones on a copy with item 365.
+- Compare the saved and new fills with item 414. Show islands, thermal contacts, open connections and new violations.
+- Reject incomplete checks and new faults. Apply only the checked revision. Keep the last valid fill on failure.
+
+**Tests.** Exercise priority overlap, a cutout, a divided plane, an absent KiCad executable, cancellation and a late result.
+
+**Kill criterion.** Stop if a stale fill counts as a connection or a failed check overwrites the board.
+
+**Done when.** The accepted fill matches an independent KiCad refill and design rule check. Undo restores the prior fill state.
+
+### 426. Draw local rule areas on the board
+
+**Status:** open
+
+**Why.** The reader accepts local constraints. The desktop cannot draw their limits.
+
+**Do.**
+- Drag a box or draw a polygon. Name the area. Select layers, object types, nets and local limits.
+- Show the effective rule inside, outside and at the boundary. Keep all safety floors. Report unsupported conditions before any write.
+- Save the area and its project rules together. Distinguish placement regions from copper restrictions.
+
+**Tests.** Check two areas that overlap, a trace across a boundary, an excluded layer and a weaker limit. Compare the result with KiCad.
+
+**Kill criterion.** Stop if a local rule weakens a floor or changes an unrelated object.
+
+**Done when.** Reload restores the scope. The inspector and verifier agree on all fixture points.
+
+### 427. Measure distances in the 2D and 3D views
+
+**Status:** open
+
+**Why.** A straight distance through air differs from a path on the insulation.
+
+**Do.**
+- Snap to points, edges and faces. Show point distance, minimum edge gap, signed X and Y differences and height difference in board coordinates.
+- Show clearance and creepage separately. Draw the surface path from item 247. State the units and applicable limit.
+- Mark unsupported surfaces as unknown. Never infer creepage from a screen projection.
+
+**Tests.** Measure a known gap, a slot, opposite faces and a missing model. Rotate the camera and change units.
+
+**Kill criterion.** Stop if camera motion changes a result or an unknown surface gives a pass.
+
+**Done when.** Both views agree on common points. The surface path and distance agree with the insulation check.
+
+### 428. Place functional blocks and preview a route
+
+**Status:** open
+
+**Why.** The floorplan export needs a visual way to correct groups and try a layout.
+
+**Do.**
+- Load the inferred groups from `--floorplan-out`. Split or join groups. Estimate area and shape from courtyards, gaps and space for traces.
+- Drag or resize a block. Respect locks and rule areas. Show the estimate separately from a legal placement.
+- Match the manufacturer reference circuit from item 388 by pins and nets. Show the source and deviations. Preview placement and routing before acceptance.
+
+**Tests.** Exercise a locked connector, an undersized block, a wrong pin map and a valid template. Reload the accepted floorplan.
+
+**Kill criterion.** Stop if the preview moves a locked part or treats an estimate as a hard constraint.
+
+**Done when.** The saved plan reproduces the selected groups. The accepted route passes the placement and copper checks.
+
+### 429. Set electrical classes on individual pins and traces
+
+**Status:** open
+
+**Why.** A net class alone cannot describe every load branch or fast signal segment.
+
+**Do.**
+- Select a pin or trace. Set the power class, current and layer copper thickness. For signals, set frequency and edge time separately.
+- Show local datasheet defaults with their source and conditions. Require confirmation. Resolve explicit local values before net defaults. Reject conflicts with safety floors.
+- Save the tags by object identity in a local file. Flag ambiguous tags after a trace split or a net change.
+- Send accepted values to DC width checks or signal rules for length, bend angles, impedance and return paths. Identify each unsupported rule.
+
+**Tests.** Use two loads on one rail and a slow clock with fast edges. Check units, missing thickness, edits and a split trace.
+
+**Kill criterion.** Stop if a maximum becomes a load value or an edit affects an unrelated branch.
+
+**Done when.** The report links each applied rule to its source object. Untagged routes stay byte-identical.
+
+### 430. Isolate optional services and protect user credentials
+
+**Status:** open
+
+**Why.** The engine and the plugin must stay offline. A stored key does not give permission to send data.
+
+**Do.**
+- Keep each service off by default. Start a separate helper only after explicit consent. Show the destination and exact fields before each request.
+- Accept a user endpoint URL, protocol, model and key. Require verified HTTPS for remote hosts. Permit a local endpoint only by explicit choice.
+- Bind each key to one origin in the system credential store. Refuse redirects. Exclude secrets from project files, arguments and logs. Stop requests on disable.
+
+**Tests.** Extend item 286 to startup, search, reload and disabled services. Check DNS and socket attempts. Exercise a locked vault, cancellation and an endpoint change.
+
+**Kill criterion.** Stop if a disabled service makes a request or a key reaches another origin.
+
+**Done when.** Offline tests detect zero attempts. Only the approved helper sends the approved fields. Key removal prevents reuse.
+
+### 431. Refresh distributor stock for an exact part
+
+**Status:** open
+
+**Why.** Search results can show old stock or stock for another package.
+
+**Do.**
+- Offer direct requests to DigiKey, Mouser, Farnell and RS Online where contracts permit. Offer Nexar for discovery and authorized stock queries.
+- Match manufacturer, full part number, package, seller and destination. Show available units, source, time and freshness for each seller. Separate expected receipts.
+- Respect access, rate and retention limits. Mark unavailable feeds as unknown. Never add the same offer twice.
+
+**Tests.** Use permitted response fixtures for a region change, zero quantity, a duplicate offer, rate limits and missing access. Verify authorized live feeds separately.
+
+**Kill criterion.** Stop a connector if terms exclude this use or the response cannot identify the part.
+
+**Done when.** Each seller shows a verified quantity and age or a specific reason for no result. A cached feed never claims live status.
+
+### 432. Compare part attributes with manufacturer evidence
+
+**Status:** open
+
+**Why.** A distributor field can omit the conditions of an electrical limit.
+
+**Do.**
+- Read permitted structured attributes first. Reuse the local datasheet reader. Fetch a manufacturer document only on request and with permission.
+- Match the exact order code, package and revision. Show each value with units, conditions, source and page or field. Separate typical and maximum values.
+- Flag conflicts and missing rows. Require review before use. Keep restricted provider data out of the local cache.
+
+**Tests.** Compare two suffixes, a scanned table, a unit conversion and limits that disagree. Repeat the local case offline.
+
+**Kill criterion.** Stop if extraction invents a value or a typical value replaces a limit.
+
+**Done when.** Each accepted attribute has evidence for the selected part. An unreadable table leaves the attribute unknown.
+
+### 433. Compare alternative parts and show a circular status indicator
+
+**Status:** open
+
+**Why.** A supplier suggestion alone cannot prove electrical or physical compatibility.
+
+**Do.**
+- Find candidates by part number or attributes. Filter by required ratings, tolerance, package, footprint, pin map and lifecycle. Show each mismatch. Require review of missing evidence.
+- Exclude obsolete parts and parts not recommended for new designs (NRND) by default. Show a red circle for either state.
+- Require a positive quantity and at least one seller. For active parts, compare fresh stock at each required seller with that quantity. Use green if all meet it. Use amber for a known shortage.
+- Use gray for unknown lifecycle or incomplete stock data without a known shortage. Add text to each circle. Never replace a part automatically.
+
+**Tests.** Check equality at the threshold, zero stock, stale data, an obsolete part with stock and a reversed pin map.
+
+**Kill criterion.** Stop if an unknown status gives green or a different pin map passes.
+
+**Done when.** Each candidate shows its evidence and status reason. A user can change the quantity and seller set without a new design edit.
+
+### 434. Request optional AI suggestions for parts and electrical classes
+
+**Status:** open
+
+**Why.** A user can describe a part or pin function in words. A model can give an incorrect answer.
+
+**Do.**
+- Use the selected bring-your-own-key (BYOK) profile. Send only approved query fields. Exclude board files, restricted data and unrelated nets.
+- Translate free text into typed part filters or proposed pin and net classes. Require source references. Validate each reply against a schema and local facts.
+- Show conflicts and a reject option. Apply only a confirmed value through the normal editor. Keep local search independent.
+
+**Tests.** Exercise a refusal, a missing field, a fictitious part, an incorrect pin and instructions in a datasheet. Repeat with the service off.
+
+**Kill criterion.** Stop if a response executes a command or changes the design without approval.
+
+**Done when.** Every proposal links to local evidence or shows an unknown result. Rejection leaves all inputs unchanged.
+
+### 435. Select similar objects and edit shared properties
+
+**Status:** open
+
+**Why.** A text match alone cannot select parts with the same set of properties.
+
+**Do.**
+- Use a selected object as a template. Let the user require equal, different or unrestricted values for each property.
+- Mask other objects. Show the affected count and mixed values. Preview changes to a shared editable property.
+- Exclude locked targets with a reason. Apply the reviewed set as one command.
+
+**Tests.** Select by footprint and side. Include a locked part and a hidden layer. Cancel a preview. Undo a batch.
+
+**Kill criterion.** Stop if the command affects an object outside the preview.
+
+**Done when.** The selected identities match the filters. One undo restores every changed property.
+
+### 436. Drag a trace around obstacles or move permitted copper
+
+**Status:** open
+
+**Why.** A user needs to move a segment without a break in its net.
+
+**Do.**
+- Preview a drag with fixed endpoints. Offer a path around obstacles first. Allow a bounded shove only on request.
+- Mark every displaced segment. Protect locks, pads, tuned paths and pairs. Check all affected nets and clearances together.
+- Reject the complete move if any check fails. Keep the default router unchanged.
+
+**Tests.** Drag beside a locked via, a movable trace and a blocked channel. Cancel midway. Compare connectivity before and after each move.
+
+**Kill criterion.** Stop if a protected object moves or a failed drag leaves a partial change.
+
+**Done when.** Both modes preserve all connections and pass KiCad checks. One undo restores every displaced segment.
+
+### 437. Show current review markers after each local save
+
+**Status:** open
+
+**Why.** A saved edit can invalidate a report while its markers stay visible.
+
+**Do.**
+- Offer local checks after save. Combine repeated saves into one job for the latest revision. Mark previous results stale at once.
+- Link markers to the correct sheet, board object or fabrication view. Use item 411 for available fabrication results. Keep expensive checks on request.
+- Show the revision and scope of each result. Separate skipped, incomplete and failed checks.
+
+**Tests.** Save twice during a check. Change only a child sheet or rule file. Remove a fabrication file. Select each marker.
+
+**Kill criterion.** Stop if an old result clears a newer fault or an absent check appears to pass.
+
+**Done when.** Only results for the current inputs appear as current. Each marker opens the correct view or explains the missing target.
+
+### 438. Restore a local design as a new revision
+
+**Status:** open
+
+**Why.** Undo ends with the session. A route checkpoint does not restore the complete design.
+
+**Do.**
+- Keep local snapshots on request. Include the board, sheets, project and rules. Exclude credentials and supplier responses.
+- Select a prior snapshot. Show the differences from the current files and any missing input. Require explicit approval before restore.
+- Create a new revision from the snapshot. Keep both earlier revisions. Invalidate old checks and approvals.
+
+**Tests.** Restore revision A after revision B. Compare all file digests. Try an incomplete snapshot, external edits and a failed write.
+
+**Kill criterion.** Stop if restore deletes history, loses local edits or inherits approval.
+
+**Done when.** Revision C reproduces A. The user can still inspect B. A failed restore changes no file.
+
+### 439. Isolate objects and attach numbered notes to the canvas
+
+**Status:** open
+
+**Why.** The layer panel controls visibility. The user also needs independent control of focus and selection.
+
+**Do.**
+- Add `Show`, `Dim` and `Hide` for inactive layers. Add layer group chips for `All`, `Front`, `Back`, `Copper` and `Fab`.
+- Add `Flip view` to the 2D toolbar. Show keyboard shortcuts along the bottom edge.
+- Add a `Selection Filter` panel with `All` and `None`. On the PCB, include footprints, pads, tracks, vias, zones, graphics, text and locked items.
+- On a sheet, include symbols, wires and buses, labels, graphics and text. Keep edit locks independent of selection.
+- Show a `Focus Mode` banner and colored chips for selected nets and parts. Add a slider for background intensity. Restore the previous view with `Esc`.
+- Attach numbered notes to exact pads or trace segments with leader lines. Use item 412 for the anchors.
+
+**Tests.** Flip the board and change layers at 18% background intensity. Exercise both filters. Move a pad, split a trace and reload.
+
+**Kill criterion.** Stop if a note moves to the wrong object or a filter permits a locked edit.
+
+**Done when.** Each filter selects only the requested types. Notes follow valid anchors. Ambiguous anchors show an alert. Escape restores the prior view.
+
+### 440. Open commands and compare fabrication rules in the workbench
+
+**Status:** open
+
+**Why.** The option search cannot open a design tool or apply a reviewed fabrication limit.
+
+**Do.**
+- Extend `Ctrl+K` to open one command palette. Include panels, tools, nets, parts, views, options and CLI actions. Keep the option search available.
+- Add a collapsible bottom drawer with `BOM`, `Lifecycle`, `Checks`, `Terminal` and `Fab` tabs.
+- Group BOM references by part. Show counts and the filter chips `All`, `Issues`, `Out`, `Unmatched` and `Extended`. Distinguish unknown stock from zero stock.
+- Show current DRC, ERC and audit counts. Mark stale results. Show command output in the terminal.
+- Compare the board rules with the base price and higher cost limits of the active fabrication profile. Show via hole diameter, track width, silkscreen text height, line width and layer count.
+- Preview the exact changes to `.kicad_pro` and `.kicad_dru`. Use one click on `Apply` for one rule or `Write` for the reviewed set. Keep each action reversible.
+- Preserve stricter limits. Mark unsupported limits and physical layer count differences for review. Never change the stackup from this panel.
+
+**Tests.** Use the keyboard to reach each target type. Check tab counts, a missing price tier, a stricter rule and a failed write. Repeat the write and undo it.
+
+**Kill criterion.** Stop if a search executes a command, a write weakens a rule or only one file changes after failure.
+
+**Done when.** KiCad reads the reviewed limits. Repeated writes produce identical bytes. One undo restores both original files.
+
+### 441. Show engine activity and query the current selection
+
+**Status:** open
+
+**Why.** A progress count does not locate the active region. A design question needs evidence for the selected revision.
+
+**Do.**
+- Overlay live activity regions on the PCB canvas. Show color codes and status chips below the canvas for routing, placement, negotiation and parallel workers.
+- Send bounded progress snapshots without a wait in the engine. Drop obsolete snapshots. Clear the overlays at job end.
+- Add `Ask about selection` to the inspector. Keep the assistant dock off by default. Use the read-only MCP tools of item 409 through local standard input and output.
+- Offer a local model or an optional BYOK profile through item 430. Show the selected fields before any transfer.
+- For copper density, show exact values from item 269 by layer and cell. Link each result to its revision and region. Zoom both docked views to the result.
+- Keep queries read-only. Require separate approval in the editor for any proposed change.
+
+**Tests.** Pause the display during a job. Compare route bytes and expansion counts with overlays off. Check a known density map, a stale selection and zero network attempts with the assistant off.
+
+**Kill criterion.** Stop if display work changes a route, a query writes a file or an answer invents a measurement.
+
+**Done when.** Each overlay identifies the current job. Both views locate the reported region. The values match the audit or show why data are unavailable.
+
+### 442. Export a progressive studio render offline
+
+**Status:** open
+
+**Why.** The interactive viewport must accept input during a high resolution export.
+
+**Do.**
+- Add a studio view beside the 2D canvas. Use a progressive path tracer in a separate background job. Support a CPU and an optional GPU.
+- Show the sample count per pixel, for example `32 spp`. Offer Open Image Denoise (OIDN) and a deterministic local filter when OIDN is unavailable.
+- Add subtle depth of field, a translucent solder mask, copper relief, metallic shields and a calibrated millimeter grid mat.
+- Add camera controls for `Fit`, `Iso`, `Top`, `Bottom`, `Front`, `Right`, `Back` and `Studio`.
+- Export a high resolution still with the selected dimensions. Record the revision, camera, seed, backend, filter and sample count. Cancel obsolete jobs.
+
+**Tests.** Exercise all cameras, a known grid distance, CPU output without OIDN and an available GPU. Pan the interactive view during export. Cancel and reload.
+
+**Kill criterion.** Stop if the job blocks the viewport, requires network access or combines samples from different revisions.
+
+**Done when.** The export has the requested dimensions and sample count. The CPU fallback repeats the same image with the same inputs and seed. Item 417 stays responsive.
+
+### 443. Edit library parts and check a STEP enclosure
+
+**Status:** open
+
+**Why.** A correct package outline alone cannot prove that the assembly fits the enclosure.
+
+**Do.**
+- Add `Symbol`, `Footprint` and `Mech` tabs beside `Project`, `Schematic`, `PCB` and `3D`.
+- Inspect and edit library symbols and parametric footprints. Preview pin and pad changes in affected instances. Save library changes only on request.
+- Load the board and enclosure STEP assemblies in `Mech`. Add a 3D orientation gizmo and a visibility tree for the PCB, connectors, cells, switches and enclosure parts.
+- Check board clearance to the enclosure in assembly coordinates. Show the closest faces and any interference. Keep hidden bodies in the check.
+- Check wall thickness and overhang angles against explicit 3D print limits and a build direction. Mark incomplete geometry as unknown.
+
+**Tests.** Edit a symbol and footprint, undo and reload. Check a known gap, a collision, a hidden body, a thin wall and an overhang after rotation.
+
+**Kill criterion.** Stop if the editor changes a library without approval or missing geometry gives a pass.
+
+**Done when.** The saved parts retain the approved pin map. The mechanical view identifies each failed limit and the affected faces.
+
+### 444. Customize desktop themes and board colors
+
+**Status:** open
+
+**Why.** The current desktop supplies Dark and Light themes. The user needs separate controls for appearance and board colors.
+
+**Do.**
+- Keep `Dark`, `Light` and system selection. Add `Workbench`, `Night`, `Daylight`, `Warm`, `Graphite` and `Neon`.
+- Add sliders for `Contrast`, `Brightness`, `Depth`, `Corner radius`, `Padding`, `Row height` and `Lit edges`. Add font and text size selectors.
+- Offer `Vivid`, `Classic` and `Altium-style` board palettes. Keep net identity and layer visibility independent of color.
+- Preview changes. Add `Save as new` and `Undo changes`. Import and export custom themes as versioned JSON. Reject invalid values before a preference change.
+- Check WCAG AA contrast for every built-in preset. Warn about contrast loss in a custom theme.
+
+**Tests.** Check text, controls and focus indicators in each preset. Exercise large text, compact rows, a missing font, invalid JSON, undo and reload.
+
+**Kill criterion.** Stop if a built-in preset fails contrast checks or an import overwrites a preset.
+
+**Done when.** All eight presets pass the contrast checks. Custom preferences survive a JSON round trip. The design files stay byte-identical.
 
 ## 5. Findings for later stages, and left out on purpose
 
