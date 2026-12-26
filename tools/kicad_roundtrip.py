@@ -29,7 +29,7 @@ other DSN -> SES router, e.g. "/opt/fastroute -de {dsn} -do {ses}", or a templat
 Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import codecs
-from collections import Counter
+from collections import Counter, defaultdict
 from decimal import Decimal
 from itertools import zip_longest
 from pathlib import Path
@@ -2237,6 +2237,112 @@ def off_board_pads(pcbnew, board):
                               "net": pad.GetNetname(), "why": why,
                               "x_mm": round(pos.x / 1e6, 4), "y_mm": round(pos.y / 1e6, 4)}))
     return out
+
+
+def zone_fill_snapshot(board_path):
+    """Read one saved refill. Do not ask KiCad to refill the board again."""
+    if use_no_swig():
+        raise RuntimeError("the copper comparison needs the KiCad 10.0.9 Python module")
+    api = _pcbnew()
+    if api.GetBuildVersion().split("-")[0] != "10.0.9":
+        raise RuntimeError("the copper comparison needs KiCad 10.0.9")
+    board = api.LoadBoard(board_path)
+    if not board:
+        raise ValueError("KiCad cannot open the saved board")
+    board.BuildConnectivity()
+    connectivity = board.GetConnectivity()
+    fills = defaultdict(api.SHAPE_POLY_SET)
+    drops = defaultdict(api.SHAPE_POLY_SET)
+    drop_outlines = defaultdict(api.SHAPE_POLY_SET)
+    for zone in board.Zones():
+        if zone.GetIsRuleArea():
+            continue
+        for layer in zone.GetLayerSet().CuStack():
+            key = board.GetLayerName(layer), zone.GetNetname()
+            fill = zone.GetFilledPolysList(layer)
+            fills[key].Append(fill)
+            if zone.IsTeardropArea():
+                drops[key].Append(fill)
+                drop_outlines[key].Append(zone.Outline())
+    # Take the union once per net and layer. Keep the holes in the thermal reliefs.
+    for shapes in (fills, drops, drop_outlines):
+        for poly in shapes.values():
+            poly.Simplify()
+
+    # Keep the fill separate. Other copper can cover a change in a fill.
+    copper = defaultdict(api.SHAPE_POLY_SET)
+    for key, poly in fills.items():
+        copper[key].Append(poly)
+    max_error = board.GetDesignSettings().m_MaxError
+    for track in board.GetTracks():
+        for layer in track.GetLayerSet().CuStack():
+            if track.Type() != api.PCB_VIA_T or track.FlashLayer(layer):
+                poly = copper[board.GetLayerName(layer), track.GetNetname()]
+                track.TransformShapeToPolygon(poly, layer, 0, max_error, api.ERROR_INSIDE)
+
+    pads = {}
+    contacts = []
+    for pad in board.GetPads():
+        layers = list(pad.GetLayerSet().CuStack())
+        if not layers:
+            continue
+        pos = pad.GetPosition()
+        name = f"{pad.GetParentFootprint().GetReference()} pad {pad.GetNumber()}"
+        key = pad.GetNetname(), name, pos.x, pos.y
+        pads[int(pad.this)] = (pad, (*key, tuple(board.GetLayerName(i) for i in layers)))
+        for layer in layers:
+            if not pad.FlashLayer(layer):
+                continue
+            layer_name = board.GetLayerName(layer)
+            poly = copper[layer_name, pad.GetNetname()]
+            pad.TransformShapeToPolygon(poly, layer, 0, max_error, api.ERROR_INSIDE)
+            fill = fills.get((layer_name, pad.GetNetname()))
+            if fill and fill.Collide(pad.GetEffectiveShape(layer)):
+                contacts.append((*key, (layer_name,)))
+    for poly in copper.values():
+        poly.Simplify()
+
+    # A pointer identifies a pad only in this board. Compare physical pad keys across boards.
+    groups = []
+    remaining = set(pads)
+    for address, (pad, _) in pads.items():
+        if address in remaining:
+            members = {int(i.this) for i in connectivity.GetConnectedItems(pad)
+                       if i.Type() == api.PCB_PAD_T and int(i.this) in pads}
+            members.add(address)
+            remaining.difference_update(members)
+            groups.append(tuple(sorted(pads[i][1] for i in members)))
+    return {"copper": dict(copper), "zone": dict(fills), "teardrop": dict(drops), "teardrop outline": dict(drop_outlines),
+            "pad contact": sorted(contacts), "pad group": sorted(groups)}
+
+
+def _polygon_difference(before, after, kinds):
+    for kind in kinds:
+        left, right = before[kind], after[kind]
+        for key in sorted(left.keys() | right.keys()):
+            delta = _pcbnew().SHAPE_POLY_SET()
+            empty = _pcbnew().SHAPE_POLY_SET()
+            delta.BooleanXor(left.get(key, empty), right.get(key, empty))
+            if delta.OutlineCount():
+                point = delta.Outline(0).CPoint(0)
+                return dict(kind=kind, layer=key[0], net=key[1], x_nm=point.x, y_nm=point.y, object=kind)
+            if key not in left or key not in right:
+                raise ValueError(f"an empty {kind} changed on {key[0]} net {key[1]}")
+    return None
+
+
+def first_fill_difference(before, after):
+    """Locate the first change in the copper or the pad connections, in nanometers."""
+    change = _polygon_difference(before, after, ("teardrop", "teardrop outline", "zone"))
+    if change:
+        return change
+    for kind in ("pad contact", "pad group"):
+        left, right = Counter(before[kind]), Counter(after[kind])
+        if left != right:
+            change = min((left - right) or (right - left))
+            net, name, x, y, layers = change[0] if kind == "pad group" else change
+            return dict(kind=kind, layer=", ".join(layers), net=net, x_nm=x, y_nm=y, object=name)
+    return _polygon_difference(before, after, ("copper",))
 
 
 def connection_counts(board_path, refill=False, reader=None):

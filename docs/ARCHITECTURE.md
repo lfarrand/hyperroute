@@ -2227,6 +2227,12 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
   A sheet that KiCad refuses gives `not run`. The part and the pin number join an ERC error and a finding of `audit_open_pins()`.
 - **New audits.** A section of the audit file that the tool does not know goes into the record whole.
   `tests/python/test_review_record.py` compares the known sections with `format_unified_audit_json`.
+- **Zone refills (item 448).** `--compare-zone-fill-drc` saves the first refill on a private copy.
+  The second pass starts with those bytes and the same project rules.
+  `tools/kicad_roundtrip.py` uses the KiCad polygon operations to compare zone unions by layer and net.
+  It checks the teardrop outlines and fills separately. A pad contact can change without a change in total area.
+  The check compares pad contacts and connected groups by physical pad position, reference, pin, layer and net.
+  It ignores UUIDs and the order of the records.
 - **The reviewer.** The tool writes empty fields. It does not replace a record that a person completed.
 - **Review anchors (item 412).** `tools/review_anchors.py` reads the routed board and the copies of the schematic sheets.
   It compares a note with the catalog of the specified revision before it looks for a target in the new catalog.

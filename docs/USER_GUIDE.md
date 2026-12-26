@@ -4488,11 +4488,16 @@ custom rule sets `rule_changes.status` to `incomplete` with `all_clear` set to `
 the board alone does not approve any specific rule change. The tool never grants approval or
 rewrites a rule.
 
-To compare KiCad DRC on saved zone fills against DRC after KiCad refills zones (plan item 414), pass
-`--compare-zone-fill-drc`. When copper zones exist on the routed board, the tool copies the board and
-its companion `.kicad_pro` and `.kicad_dru` files into a temporary directory, runs DRC without refill
-and with `--refill-zones`, and reports `stale_fill_detected`, `saved_only`, and `refilled_only`.
-The tool never modifies the input board or project files.
+Use `--compare-zone-fill-drc` to check the saved fill and two refills (items 414 and 448).
+The tool copies the board, project and custom rules to a temporary directory.
+The source files do not change. KiCad compares the saved fill with the first refill for
+`stale_fill_detected`, `saved_only` and `refilled_only`.
+
+The second check needs the KiCad 10.0.9 Python module (`pcbnew`).
+KiCad opens a copy of the first result and refills the zones once more with the same rules.
+The review compares the copper on each layer and net, teardrops, pad contacts, pad groups and DRC results.
+A stable result means that the two refills agree. Both can have the same DRC errors.
+If the check is incomplete, read the reason before you approve the board.
 
 The tool writes `out/my_board.review.json` and `out/my_board.review.html`. Use `--json` and `--html`
 to select other names. The tool runs the board audit (`--audit-board`) on the routed board. For an audit
@@ -4614,6 +4619,9 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `zone_fill_drc` | Saved-fill versus refilled-zone KiCad DRC comparison (plan item 414), or null when `--compare-zone-fill-drc` was not set. |
 | `zone_fill_drc.status`, `zone_fill_drc.stale_fill_detected` | `complete`, `no_zones`, or `not run`. `stale_fill_detected` is true when saved-fill DRC and refilled-zone DRC disagree. |
 | `zone_fill_drc.saved_only`, `zone_fill_drc.refilled_only` | Violations present only in the saved fill and violations introduced only after KiCad refills zones. |
+| `zone_fill_drc.stability` | The second check gives `stable`, `changed` or `incomplete`. The field is null if the first DRC comparison did not run. |
+| `stability.pass_1`, `stability.pass_2` | Each pass gives the counts for copper unions, teardrops, pad groups, pad contacts, violations and open connections. A null value means that the pass did not finish. |
+| `stability.first_difference` | The first change gives the layer, net, object and coordinates in nanometers. For a DRC change, the tool uses the location data that KiCad supplies. |
 | `result.router_exit`, `result.timed_out` | The exit code of the router, and if the time limit stopped it. |
 | `result.router_connections`, `result.router_connected` | The counts in the router report. Null if there is no report. |
 | `result.kicad_connections`, `result.kicad_connected`, `result.kicad_open` | The counts of KiCad's connectivity, without pads off the board. |

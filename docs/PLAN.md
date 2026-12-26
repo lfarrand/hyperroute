@@ -3186,7 +3186,7 @@ item's work can be done on a cloud machine.
 | 445 | Resolve the copper ring on each layer | CI | kicad_pcb, zone_fill_check, copper_density, tests | 65, 66, 269, 325 | done 2026-12-26 |
 | 446 | Compare mask and paste apertures with the native pads | CI | kicad_pcb, gerber_reader, fab_profile_audit, tests | 65, 167, 190, 327, 353 | open |
 | 447 | Check which differential pairs KiCad recognizes | CI | kicad_pcb, diff_pair_inspector, tools, tests | 56, 187, 374 | open |
-| 448 | Check that a second zone refill preserves copper | CI | tools/review_record.py, tools/kicad_roundtrip.py, tests | 198, 365, 414 | open |
+| 448 | Check that a second zone refill preserves copper | CI | tools/review_record.py, tools/kicad_roundtrip.py, tests | 198, 365, 414 | done 2026-12-26 |
 | 449 | Detect format upgrades and broken library links before save | CI | schematic_writer, kicad_pcb, tools, tests | 186, 198, 400, 415 | open |
 | 450 | Locate text collisions on sheets and assembly drawings | CI | schematic_writer, semantic_silkscreen, tools/visual_report.py, tests | 337, 400, 419 | open |
 | 451 | Use a checked scene format for 2D design views | CI, PC | live_view, gui_app, tools, tests | 65, 400, 415 | open |
@@ -3815,7 +3815,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 447 -->
     - **447** Check which differential pairs KiCad recognizes (follows 374).
     <!-- 448 -->
-    - **448** Check that a second zone refill preserves copper (follows 365, 414).
     <!-- 449 -->
     - **449** Detect format upgrades and broken library links before save (follows 400, 415).
     <!-- 450 -->
@@ -4408,7 +4407,6 @@ flowchart LR
     %% 447
     i447["447 Check which differential pairs KiCad recognizes"]
     %% 448
-    i448["448 Check that a second zone refill preserves copper"]
     %% 449
     i449["449 Detect format upgrades and broken library links before save"]
   end
@@ -21466,7 +21464,10 @@ It also reverses the board records and compares the density report with one and 
 
 ### 448. Check that a second zone refill preserves copper
 
-**Status:** open
+**Status:** done 2026-12-26
+
+`--compare-zone-fill-drc` keeps a record of each refill. KiCad opens a copy of the first result for the second pass.
+The review shows the first difference or the cause of an incomplete check.
 
 **Why.** Item 414 compares the saved fill with one refill. A second refill can change a teardrop or a contact.
 
