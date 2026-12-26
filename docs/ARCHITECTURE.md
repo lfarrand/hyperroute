@@ -2272,6 +2272,37 @@ Three libFuzzer targets in `fuzz/` test the Altium, Allegro and Gerber readers u
 
 `tools/design_query_mcp.py` provides six deterministic, read-only operations (`read_schematic`, `read_pcb`, `query_design`, `get_checks`, `verify_claims`, and `board_summary_md`) through both a command-line interface and a single-threaded stdio JSON-RPC 2.0 MCP server with zero network sockets. It reuses `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, and `tools/review_record.py` as read-only dependencies without modifying board or project files. Live schematic netlists run `kicad-cli sch export netlist` against a private temporary copy of the schematic sheets, project file, and local symbol tables so KiCad cannot write `.kicad_prl` or lock files into the user's project folder. Every response echoes exact SHA-256 digests for all active input files, escapes untrusted board text, enforces strict project-folder path boundaries, and marks truncated or unavailable responses explicitly. `tests/python/test_design_query_mcp.py` checks synthetic single-sheet and hierarchical projects, stale zone fill detection, multi-polygon outlines, pagination cursors, zero socket use, and live KiCad 10.0.9 runs on `pic_programmer` and `StickHub`.
 
+## Release packages (item 137)
+
+The release workflow compares two independent sets of nine unsigned ZIP files and their records.
+The `package` job uses the first set only after `verify` confirms that both sets are identical.
+If a platform supplies a signature, the job rebuilds all three archives and their records with the signed router.
+Otherwise, the job keeps the verified files unchanged.
+
+`tools/check_release_zip.py` checks the CLI and manual plugin archives.
+`tools/build_pcm_package.py` puts the IPC files directly under `plugins/`.
+KiCad adds the package directory at installation. The tool checks both
+metadata files offline with the KiCad v1 schema in `tools/pcm-v1.schema.json`.
+The source is [KiCad PCM v1](https://go.kicad.org/pcm/schemas/v1).
+
+The v1 license list has no AGPL entry. The package uses `open-source` and gives the exact
+license in `license_spdx`, the description and the SBOM. The installed size counts the plugin files.
+Only the separate `.metadata.json` file contains the final ZIP size, URL and SHA-256 digest.
+
+Pull requests always use unsigned builds. Only a tag push or a manual run on `main` can use certificates.
+Windows requires `WINDOWS_SIGN_CERT_PFX` and `WINDOWS_SIGN_CERT_PASSWORD`.
+macOS requires `MACOS_SIGN_CERT_P12`,
+`MACOS_SIGN_CERT_PASSWORD`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID` and
+`MACOS_NOTARY_PASSWORD`. Each certificate secret contains base64 data.
+
+An incomplete set gives an unsigned build. A signature error or a notarization failure stops the job.
+Only a tag push can start the `publish` job.
+
+`tools/build_release_attestation.py` checks that all copies of the router match.
+It writes a manifest per platform and a CycloneDX SBOM and an in-toto statement per ZIP.
+The `records` job checks the records against the archives and the source commit.
+The records describe the build. They have no independent signature.
+
 ## Reproducible release builds (item 316)
 
 `CMakeLists.txt` sorts the `docs/troubleshooting/*.md` glob before generating `generated/kr/troubleshooting.inc`, and provides `-DKR_REPRODUCIBLE_BUILD=ON` to remove path, timestamp, and linker metadata differences:

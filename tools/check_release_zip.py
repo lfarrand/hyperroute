@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """Check the zips the release workflow builds, before anything is published.
 
-A release is two zips per platform, and they do not hold the same things:
+This tool checks two ZIP files per platform. build_pcm_package.py checks the PCM package.
 
   hyperroute-<tag>-<os>.zip               the command-line router: the binary, README.md,
                                           LICENSE and NOTICE

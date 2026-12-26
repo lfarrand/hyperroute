@@ -154,6 +154,7 @@ The CLI alone cannot give a native KiCad verdict for a tier.
 GitHub releases page.
 - `hyperroute-<version>-<os>.zip` holds the command-line router.
 - `hyperroute-kicad-plugin-<version>-<os>.zip` holds both KiCad plugins, each with the router inside.
+- `hyperroute-kicad-pcm-<version>-<os>.zip` contains the IPC plugin and the router for KiCad 10.
 
 **From source** (CMake 3.20+ and a C++20 compiler):
 
@@ -165,9 +166,43 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+### Check a release archive
+
+Each ZIP has a CycloneDX 1.5 software bill of materials (`.sbom.json`) and an in-toto statement
+(`.provenance.json`). The statement uses SLSA build provenance v1. The records have no digital
+signature. The digest alone cannot identify the publisher.
+
+1. Get the ZIP, both records and `<os>.manifest.json` from the same trusted release.
+2. Read the `signature` field in the manifest. It applies to the router executable only.
+   - `unsigned` means that the workflow supplies no publisher signature.
+   - For `signed`, check the publisher on the **Digital Signatures** tab of the Windows executable.
+   - For `signed and notarized`, run `codesign --verify --strict hyperroute` in the folder of the extracted macOS router.
+     Then run `spctl --assess --type execute hyperroute`.
+3. Calculate the SHA-256 digest of the ZIP. Replace `FILE` with its path.
+   - On Windows, use `Get-FileHash -Algorithm SHA256 FILE`
+   - On Linux, use `sha256sum FILE`
+   - On macOS, use `shasum -a 256 FILE`
+4. Compare the digest with the manifest entry, `metadata.component.hashes[0].content` in the SBOM and `subject[0].digest.sha256` in the statement.
+5. Compare `predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit` with the release commit.
+6. If a check fails, stop. Do not install the package.
+
+### Install the IPC package with KiCad 10
+
+The release workflow makes a local package. It does not submit a package to the KiCad catalog.
+
+1. Select the PCM ZIP for `windows-x86_64`, `linux-x86_64` or `macos-arm64`.
+2. Check the archive as specified above.
+3. Open **Plugin and Content Manager** in the KiCad project manager.
+4. Select **Install from File**.
+5. Select the intact PCM ZIP.
+6. Apply the changes.
+   Do not install a second copy of the IPC plugin.
+7. Continue at step 3 of the IPC procedure below to enable the API.
+
 ### Reproducible release builds
 
-To reproduce a release binary and its zip archives from the same Git commit and toolchain:
+Use the same Git commit and toolchain for both builds. Save each `dist` folder as `dist-a` or `dist-b` before the comparison.
+Compare the unsigned archives. A publisher signature changes the executable and the ZIP files.
 
 ```bash
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
@@ -177,6 +212,7 @@ ZERO_AR_DATE=1 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 ZERO_AR_DATE=1 cmake --build build --target hyperroute --parallel
 python3 tools/package_release.py --binary build/hyperroute --tag "v$(python3 tools/check_version.py)" \
   --platform linux-x86_64 --out-dir dist --source-date-epoch "$SOURCE_DATE_EPOCH"
+python3 tools/build_pcm_package.py linux-x86_64 --binary build/hyperroute --source-date-epoch "$SOURCE_DATE_EPOCH"
 python3 tools/check_reproducible.py dist-a dist-b
 ```
 

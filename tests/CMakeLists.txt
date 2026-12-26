@@ -492,6 +492,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_creepage_kicad_compare PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 316: deterministic release packaging, comparator, and workflow contract checks.
   add_test(NAME python_reproducible_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reproducible_release.py)
+  add_test(NAME python_pcm_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pcm_release.py)
   set_tests_properties(python_reproducible_release PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Anti-drift check: 100% of CLI options in src/cli.cpp appear in src/gui_options.cpp.
   add_test(NAME python_gui_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gui_options.py)

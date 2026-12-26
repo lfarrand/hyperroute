@@ -101,11 +101,12 @@ is in [STATUS.md](STATUS.md), not here.
   platforms. The version is written once, in `CMakeLists.txt`'s `project(VERSION)`; the code reads
   it from the generated `kr/version.hpp`. The release fails unless the tag is `v` plus that
   version, and `tools/check_version.py --sources` fails if a source file spells it out.
-- A release is six zips: a command-line zip and a plugin zip for each of three platforms.
-  `tools/check_release_zip.py` checks each kind's own contents and runs the binary inside.
-  The whole build can be tried without publishing: Actions, release, Run workflow, or a pull
-  request that edits `.github/workflows/release.yml` or the two tools it calls. Only a pushed
-  tag reaches the publish job.
+- A release has nine ZIP files. Each platform has a CLI archive, a manual plugin archive
+  and a PCM package. `tools/check_release_zip.py` checks the first two archives and runs the router.
+  `tools/build_pcm_package.py` checks the PCM package. `tools/build_release_attestation.py`
+  checks all router copies, manifests, SBOMs and provenance records.
+- For a dry run, select **Actions > release > Run workflow**. Pull requests that change the
+  workflow or its release tools also start a dry run. Only a tag push can start the publish job.
 - `README.md` ships inside the release zips. Name repository-only files there as plain text, not as
   links.
 
