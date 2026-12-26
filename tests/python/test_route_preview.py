@@ -1358,8 +1358,10 @@ class DiscardStaleAndSingleUndoTest(unittest.TestCase):
 
     def test_zone_apply_checks_capability_refill_and_new_project_rules(self):
         live = StatefulMockLive(self.board_path)
+        live.zone_support = False
         ctrl, _ = self._make_controller(live)
         ctrl.reviewed_changes["add"].append({"kind": "zone", "net": "GND", "layers": ["F.Cu"]})
+        ctrl._changes_digest = rp._digest(ctrl.reviewed_changes)
         ctrl.preview["comparison_copies"]["zones_refilled"] = False
         summary = ctrl.format_summary()
         self.assertIn("Native zone add: GND on F.Cu", summary)
@@ -2164,8 +2166,9 @@ class NativePluginTest(unittest.TestCase):
                 ui.settings_tabs = lambda ctrl: choice
                 code = hr_core.run_with_settings_tabs(live, ui, self.env, str(self.work))
                 self.assertEqual(code, 2)
-                self.assertTrue((self.work / "demo.plan.report.json").is_file())
-                (self.work / "demo.plan.report.json").unlink()
+                plan_reports = sorted(self.work.glob("preview-*/demo.plan.report.json"))
+                self.assertEqual(len(plan_reports), 1, plan_reports)
+                plan_reports[0].unlink()
                 self.assertEqual(board.read_text(encoding="utf-8"), source)
                 self.assertFalse(live.commits)
         self.assertEqual(reviewed, ["route_unrouted", "route_unrouted"])
@@ -2320,8 +2323,10 @@ class NativePluginTest(unittest.TestCase):
         with mock.patch.object(live, "plan", wraps=live.plan) as plan:
             code = hr_core.run("reroute_selected_parts", live, ui, self.env, str(self.work))
         self.assertIn(code, (0, 2))  # The cut-down public board has open GND connections.
-        self.assertEqual((self.work / "parts.txt").read_text().strip(), "R6")
-        report = json.loads((self.work / src.with_suffix(".route.json").name).read_text(encoding="utf-8"))
+        preview_dirs = sorted(self.work.glob("preview-*"))
+        self.assertEqual(len(preview_dirs), 1, preview_dirs)
+        self.assertEqual((preview_dirs[0] / "parts.txt").read_text().strip(), "R6")
+        report = json.loads((preview_dirs[0] / src.with_suffix(".route.json").name).read_text(encoding="utf-8"))
         self.assertTrue(any("dangling" in n for n in report["notes"]))
         self.assertGreater(report["connections_routed"], 0)
         delta = plan.call_args.args[0]

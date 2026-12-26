@@ -226,7 +226,7 @@ def _strip_guide_flags(extra):
     return out
 
 
-def router_args(action, nets, refs, workdir, extra, *, guide_pcb=None, guide_layer=None, guide_mode=\"soft\", autoroute=False, plan_path=None, plan_report=None):
+def router_args(action, nets, refs, workdir, extra, *, guide_pcb=None, guide_layer=None, guide_mode="soft", autoroute=False, plan_path=None, plan_report=None):
     """The router options of an action. Net and part names go through @files, one name per
     line, so a name with a comma in it stays one name."""
     args = []
@@ -250,7 +250,7 @@ def router_args(action, nets, refs, workdir, extra, *, guide_pcb=None, guide_lay
         args.append("--autoroute")
     if plan_report and (plan_path or autoroute):
         args += ["--plan-report", plan_report]
-    if \"--time-limit-s\" not in tail:
+    if "--time-limit-s" not in tail:
         args += ["--time-limit-s", DEFAULT_TIME_LIMIT_S]
     return args + tail
 
@@ -683,7 +683,7 @@ def run_multi_candidate_preview(
     router = rt.find_router(HERE, env)
     if not router:
         raise Problem("hyperroute was not found.")
-    nets, refs = _action_selection(action, live)
+    nets, refs, _guide = _action_selection(action, live)
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
     os.makedirs(workdir, exist_ok=True)
