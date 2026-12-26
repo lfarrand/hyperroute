@@ -538,7 +538,7 @@ Lee's 11-item capability audit identified nine gaps that items 1 to 399 do not c
 
 - Items 62, 198 and 310 read and check schematics against boards, but HyperRoute cannot create or edit `.kicad_sch` files or sync schematic edits to a board (item 400).
 - Items 197 and 377 audit polarity silkscreen and outline shapes, but HyperRoute cannot generate parametric IPC-7351 `.kicad_mod` footprints (item 401).
-- Item 378 renders existing 3D board scenes in the browser viewer, but HyperRoute cannot generate parametric STEP and GLB 3D package models for standard parts (item 402).
+- Item 402 adds STEP models and GLB meshes to the footprint generator. The frame rate check for the viewer remains open.
 - Items 196 and 312 estimate single-loop partial inductance and stackup trace delay, but HyperRoute cannot extract coupled multi-net post-layout `R`, `L` and `C` networks to SPICE `.subckt` files (item 403).
 - HyperRoute has no deterministic SPICE circuit simulator for DC, AC, transient and noise checks on schematics or extracted PCB nets (item 404).
 - Our [primary-source review of `kentaroy47/ngspice-cuda`](research/ngspice-cuda-2026-12-25/NOTES.md) shows how FP64 GPU offload accelerates large `R+C+CC` PEX transient solves, while proprietary NVIDIA `cuDSS` leaves AMD and Intel GPUs uncovered. Item 405 adds a portable Vulkan compute FP64 solver across AMD, NVIDIA and Intel GPUs with an optional CUDA `cuDSS` backend and automatic CPU fallback.
@@ -3140,7 +3140,7 @@ item's work can be done on a cloud machine.
 | 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | done 2026-12-25 |
 | 400 | Author and edit KiCad schematics programmatically with board sync | CI | new schematic_writer module, kicad_pcb, cli, tools, tests | 62, 198, 310 | done 2026-12-25 |
 | 401 | Generate parametric IPC-7351 component footprints verified against KiCad DRC | CI | new footprint_gen module, outline_shapes, semantic_silkscreen, cli, tests | 197, 377 | done 2026-12-25 |
-| 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | new package_3d module, live_view_3d, scene_export, cli, tests | 378, 401 | open |
+| 402 | Generate parametric STEP and GLB 3D component packages | CI, PC | package_3d, footprint_gen, live_view_3d, live_scene, scene_export, cli, tests | 378, 401 | in progress |
 | 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | done 2026-12-25 |
 | 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | new spice_sim module, cli, audit_report, tools, tests | 400, 403 | open |
 | 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 206, 210, 404 | open |
@@ -3692,7 +3692,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 400 -->
     <!-- 401 -->
     <!-- 402 -->
-    - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
+    - **402** Generate parametric STEP and GLB 3D component packages (in progress; follows 378, 401).
     <!-- 403 -->
     <!-- 404 -->
     - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
@@ -4202,7 +4202,7 @@ flowchart LR
     %% 400
     %% 401
     %% 402
-    i402["402 Generate parametric STEP and GLB 3D component packages"]
+    i402["402 Generate parametric STEP and GLB 3D component packages (in progress)"]
   end
   %% Lane: PEX, SPICE and signal integrity
   subgraph pex_spice_and_signal_integrity ["Lane: PEX, SPICE and signal integrity"]
@@ -20242,7 +20242,16 @@ Repeated create, edit, and sync runs produce byte-identical output SHA-256 hashe
 
 ### 402. Generate parametric STEP and GLB 3D component packages
 
-**Status:** open
+**Status:** in progress
+
+**26 December 2026.** `--gen-footprint SPEC --package-3d` writes an AP214 STEP model and a glTF 2.0 GLB mesh.
+The footprint refers to the STEP file in the project directory.
+`--live-board FILE.glb` opens the package without KiCad.
+All 31 presets met the 10 µm limit for the model bounds.
+Windows and Linux gave identical bytes for all 62 model files.
+KiCad 10.0.9 exported the 16 parts on the test board without a warning.
+The board scene contained all 16 references. Chrome displayed the QFN-24 and BGA-64 meshes after a reload.
+The PC has other jobs. Repeat the [item 378 frame rate check](../bench/sweeps/2026-12-24_item378-3d-frame-rate/README.md) in an exclusive slot.
 
 **Why.** Item 378 renders 3D scenes in the browser viewer, but boards with missing external 3D models show bare pads. Designers also need accurate STEP bodies for mechanical enclosure checks and GLB meshes for fast browser previews.
 

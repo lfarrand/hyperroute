@@ -254,7 +254,7 @@ bool parse_footprint_spec_json(std::string_view json_text,
 bool validate_footprint_spec(const FootprintSpec& spec, std::string& error);
 
 // Generate a KiCad 10 .kicad_mod footprint and its analytical IPC-7351 metrics.
-GeneratedFootprint generate_footprint(const FootprintSpec& spec);
+GeneratedFootprint generate_footprint(const FootprintSpec& spec, std::string_view model_path = {});
 
 // Serialize footprint metrics as deterministic schema_version=1 JSON.
 std::string footprint_metrics_json(const GeneratedFootprint& fp);

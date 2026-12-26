@@ -97,6 +97,7 @@ function createScene(canvas, bytes) {
   const header = new DataView(bytes);
   const size = header.getUint32(12,true);
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,size)));
+  const singlePackage=doc.extras?.package===true;
   function array(id) {
     const a=doc.accessors[id], b=doc.bufferViews[a.bufferView];
     const start=28+size+(b.byteOffset||0)+(a.byteOffset||0);
@@ -135,9 +136,9 @@ function createScene(canvas, bytes) {
     for (const child of node.children||[]) collect(child,pos,axes,ref||node.name,level+1);
   }
   for (const id of doc.scenes[doc.scene].nodes)
-    collect(id,[0,0,0],[[1,0,0],[0,0,1],[0,-1,0]],'');
+    collect(id,[0,0,0],[[1,0,0],[0,0,1],[0,-1,0]],singlePackage?'Package':'');
   solids.sort((a,b)=>a.layer-b.layer);
-  if (!solids.length || solids[0].layer!==1) throw Error('KiCad did not export a board body.');
+  if (!singlePackage && (!solids.length || solids[0].layer!==1)) throw Error('KiCad did not export a board body.');
   check(Number.isSafeInteger(nv)&&Number.isSafeInteger(ni)&&nv>0&&ni>0&&nv<=8000000&&ni<=24000000);
   const vertices=new Float32Array(nv*stride), indices=new Uint32Array(ni);
   const lo=[Infinity,Infinity,Infinity], hi=lo.map(x=>-x);
@@ -164,7 +165,8 @@ function createScene(canvas, bytes) {
       const color=doc.materials[p.material].pbrMetallicRoughness.baseColorFactor;
       const neutralMetal=color[0]>.38 && color[0]<.96 && color[2]>.28 && Math.abs(color[0]-color[2])<.22 && Math.abs(color[1]-color[2])<.18;
       const goldMetal=color[0]>.62 && color[1]>.42 && color[2]<.35 && (color[0]-color[2])>.32 && (color[1]-color[2])>.16;
-      const material=layer>0 ? layer : (neutralMetal||goldMetal) ? 7 : 0;
+      const material=singlePackage ? (doc.materials[p.material].pbrMetallicRoughness.metallicFactor>.5 ? 7 : 0)
+        : layer>0 ? layer : (neutralMetal||goldMetal) ? 7 : 0;
       check(positions.length===normals.length);
       const triangles=array(p.indices);
       check(triangles.length%3===0);
@@ -205,8 +207,9 @@ function createScene(canvas, bytes) {
       else viaChunks.push(chunk);
     }
   }
+  if (singlePackage) packageFrame(lo,hi,bounds,top);
   const center=scale(add(lo,hi),.5), extent=add(hi,lo,-1);
-  const span=Math.max(extent[0],extent[1]);
+  const span=singlePackage ? Math.max(...extent) : Math.max(extent[0],extent[1]);
   const asmExtent=add(top,bounds,-1);
   const asmSpan=Math.max(span,asmExtent[0],asmExtent[1],asmExtent[2]);
   low-=center[2]; high-=center[2];

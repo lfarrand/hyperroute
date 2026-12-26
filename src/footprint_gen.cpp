@@ -791,7 +791,7 @@ std::int64_t compute_min_silk_to_mask_nm(const GeneratedFootprint& fp,
 }
 
 // Serialize GeneratedFootprint into deterministic KiCad 10 .kicad_mod text.
-std::string serialize_kicad_mod(const GeneratedFootprint& fp) {
+std::string serialize_kicad_mod(const GeneratedFootprint& fp, std::string_view model_path) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
 
@@ -959,6 +959,10 @@ std::string serialize_kicad_mod(const GeneratedFootprint& fp) {
         o << "\t)\n";
     }
 
+    if (!model_path.empty()) {
+        o << "\t(model " << quote_sexpr(model_path) << "\n"
+          << "\t\t(offset (xyz 0 0 0))\n\t\t(scale (xyz 1 1 1))\n\t\t(rotate (xyz 0 0 0))\n\t)\n";
+    }
     o << "\t(embedded_fonts no)\n";
     o << ")\n";
     return o.str();
@@ -1655,7 +1659,7 @@ bool validate_footprint_spec(const FootprintSpec& spec, std::string& error) {
     return false;
 }
 
-GeneratedFootprint generate_footprint(const FootprintSpec& input_spec) {
+GeneratedFootprint generate_footprint(const FootprintSpec& input_spec, std::string_view model_path) {
     std::string err;
     if (!validate_footprint_spec(input_spec, err)) {
         throw std::invalid_argument("footprint_gen: " + err);
@@ -2335,7 +2339,7 @@ GeneratedFootprint generate_footprint(const FootprintSpec& input_spec) {
 
     // 9. Measure final silkscreen-to-mask clearance and serialize .kicad_mod.
     out.metrics.min_silk_to_mask_clearance_nm = compute_min_silk_to_mask_nm(out, keepouts);
-    out.kicad_mod = serialize_kicad_mod(out);
+    out.kicad_mod = serialize_kicad_mod(out, model_path);
     return out;
 }
 
