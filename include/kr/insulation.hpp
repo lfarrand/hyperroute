@@ -56,10 +56,20 @@ struct InsulationPair {
     InsulationRecord record;
 };
 
+// The center is the footprint origin or the center of a mounting hole.
+struct InsulationHardware {
+    std::string name, reference, layer, potential;
+    int hole = 0;  // The first mounting hole in pad order is 1. Zero selects the part.
+    std::string outline;
+    Vec2 size_mm;
+    std::optional<double> position_tolerance_mm;
+};
+
 struct InsulationSpec {
     std::vector<InsulationDomain> domains;  // In name order.
     std::vector<InsulationPair> pairs;      // In file order. One pair can have more than one record.
     InsulationConstruction construction;    // Optional board-level default construction record.
+    std::vector<InsulationHardware> hardware;
 
     bool empty() const { return domains.empty(); }
 };
@@ -126,6 +136,14 @@ struct InsulationPairResult {
     InsulationResult result = InsulationResult::Unknown;  // The worst result of the checks.
 };
 
+struct InsulationEnvelope {
+    InsulationHardware hardware;
+    Vec2 center_um;
+    double rotation_deg = 0;
+
+    std::string description() const;
+};
+
 struct InsulationDomainNets {
     std::string name;
     std::vector<std::string> nets;
@@ -135,6 +153,8 @@ struct InsulationReport {
     InsulationConstruction construction;    // Board-level construction record, if supplied.
     std::vector<InsulationDomainNets> domains;
     std::vector<InsulationPairResult> pairs;
+    std::vector<InsulationEnvelope> envelopes;
+    std::vector<std::string> hardware_unknown;
 
     bool empty() const { return pairs.empty(); }
     int count(InsulationResult result) const;

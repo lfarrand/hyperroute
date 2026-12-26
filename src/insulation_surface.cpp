@@ -1710,10 +1710,13 @@ bool copper_outside_surface(const BoardSurfaceModel& model, const ActiveSurface&
         if (c->shape.kind == Shape::Kind::Circle) {
             const Vec2 ctr = c->shape.a;
             const double r = c->shape.r + c->grow;
-            if (!surf.point_free(ctr)) return true;
+            if (c->hardware ? !point_inside_or_on_outer(ctr, model, kFreeTol) : !surf.point_free(ctr)) return true;
             if (r > kFreeTol) {
                 if (dist_point_polyline_closed(ctr, model.outer_poly) < r - kFreeTol) return true;
                 for (const auto* op : surf.active_openings) {
+                    // A washer can cover a complete hole. Its outer rim stays on the board.
+                    if (c->hardware && op->kind != BoardSurfaceModel::Opening::Kind::Polygon &&
+                        std::max(norm(ctr - op->a), norm(ctr - op->b)) + op->r <= r) continue;
                     if (dist_point_shape(ctr, opening_to_shape(*op)) < r - kFreeTol) return true;
                 }
             }
@@ -1731,7 +1734,15 @@ bool copper_outside_surface(const BoardSurfaceModel& model, const ActiveSurface&
         } else {
             const std::size_t n = c->shape.pts.size();
             for (std::size_t i = 0; i < n; ++i) {
-                if (!surf.segment_free(c->shape.pts[i], c->shape.pts[(i + 1) % n])) return true;
+                const Vec2 a = c->shape.pts[i], b = c->shape.pts[(i + 1) % n];
+                if (!surf.segment_free(a, b)) return true;
+                if (!c->hardware || c->grow <= kFreeTol) continue;
+                for (const auto* op : surf.active_openings)
+                    if (dist_segment_shape(a, b, opening_to_shape(*op)) < c->grow - kFreeTol) return true;
+                const auto& border = model.outer_poly;
+                for (std::size_t j = 0; j < border.size(); ++j)
+                    if (dist_segment_segment(a, b, border[j], border[(j + 1) % border.size()]) < c->grow - kFreeTol)
+                        return true;
             }
         }
     }
@@ -2059,10 +2070,10 @@ BoardSurfaceModel build_board_surface_model(const KiCadPcb& pcb) {
 namespace {
 
 SurfacePathResult solve_at_slot_width(const BoardSurfaceModel& model,
-                                      const std::vector<const SurfaceCopper*>& fa,
-                                      const std::vector<const SurfaceCopper*>& ba,
-                                      const std::vector<const SurfaceCopper*>& fb,
-                                      const std::vector<const SurfaceCopper*>& bb,
+                                      std::vector<const SurfaceCopper*> fa,
+                                      std::vector<const SurfaceCopper*> ba,
+                                      std::vector<const SurfaceCopper*> fb,
+                                      std::vector<const SurfaceCopper*> bb,
                                       double min_slot_width_um) {
     SurfacePathResult res;
 
@@ -2082,8 +2093,14 @@ SurfacePathResult solve_at_slot_width(const BoardSurfaceModel& model,
     // Verify all outer-face copper lies on board surface (not outside outline or inside an active cutout).
     if (copper_outside_surface(model, surf, fa) || copper_outside_surface(model, surf, ba) ||
         copper_outside_surface(model, surf, fb) || copper_outside_surface(model, surf, bb)) {
+        // An envelope outside the model must not hide a failure between other conductors.
         res.uncovered.push_back("Outer-layer copper extends outside the board outline or into a cutout.");
-        return res;
+        for (auto* items : {&fa, &ba, &fb, &bb}) {
+            std::erase_if(*items, [&](const SurfaceCopper* item) {
+                return item->hardware && copper_outside_surface(model, surf, {item});
+            });
+            if (copper_outside_surface(model, surf, *items)) return res;
+        }
     }
 
     const bool narrow_notch = std::isfinite(min_slot_width_um) && outer_has_narrow_notch(model, min_slot_width_um);
@@ -2125,7 +2142,7 @@ SurfacePathResult solve_at_slot_width(const BoardSurfaceModel& model,
         res.uncovered.push_back("No continuous outer board surface path was found between the domains.");
         return res;
     }
-    res.covered = true;
+    res.covered = res.uncovered.empty();
     return res;
 }
 

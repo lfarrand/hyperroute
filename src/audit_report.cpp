@@ -2986,6 +2986,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             o << "<tr><td>qualified</td><td>" << (is_qualified_construction(con) ? "yes" : "no")
               << "</td></tr>\n</tbody></table>\n";
         }
+        for (const auto& envelope : res.board_audit.insulation.envelopes)
+            o << "<p>" << html_escape(envelope.description()) << "</p>\n";
+        for (const auto& reason : res.board_audit.insulation.hardware_unknown)
+            o << "<p>Hardware unknown. " << html_escape(reason) << "</p>\n";
         for (const auto& row : res.board_audit.insulation.pairs) {
             o << "<h3><code>" << html_escape(row.a) << "</code> / <code>" << html_escape(row.b)
               << "</code> &mdash; " << insulation_result_name(row.result) << "</h3>\n"

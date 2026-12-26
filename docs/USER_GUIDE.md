@@ -3855,7 +3855,7 @@ or `status` field is an explanation and has no row.
 | [`insulation.clearance-low`](troubleshooting/more-drc-errors.md) | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
 | [`insulation.creepage-low`](troubleshooting/more-drc-errors.md) | The shortest surface path between two voltage domains is too short. | Shortest path along the outer board surface around qualifying slots, cutouts, unplated holes and board edges in mm against `min_creepage_mm` of the record. | Move the copper apart, add or widen an isolation slot to at least `min_slot_width_mm`, or correct the record if its value is wrong. |
 | [`insulation.inner-clearance-low`](troubleshooting/more-drc-errors.md) | The inner-layer copper distance between two voltage domains is less than `min_inner_clearance_mm`. | Measured inner-layer distance against `min_inner_clearance_mm`. | Increase the inner-layer copper spacing between the two domains. |
-| [`insulation.input-missing`](troubleshooting/rule-not-supported.md) | The check lacks an input for this pair, so the result is unknown. | Record fields, `min_slot_width_mm` when an opening affects the surface path, and net patterns. | Supply the missing value, or correct the net pattern. |
+| [`insulation.input-missing`](troubleshooting/rule-not-supported.md) | The check lacks an input for this pair, so the result is unknown. | Record fields, hardware envelopes, potentials, `min_slot_width_mm` when an opening affects the surface path, and net patterns. | Supply the missing value, or correct the net pattern. |
 | [`insulation.record-conflict`](troubleshooting/rule-not-supported.md) | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
 | [`insulation.not-measured`](troubleshooting/rule-not-supported.md) | The check cannot measure some copper or the board surface, so the result is unknown. | Copper without a measured shape, inner-layer or intermediate copper, or board surface geometry that the model does not cover against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Supply the board outline and thickness, move the copper that the reason names, or measure the path with an independent tool. |
 | [`insulation.unqualified-coating`](troubleshooting/rule-not-supported.md) | A record requests a reduced distance without a qualified coating construction or qualifying document. | Construction record (`outer_surface`, `inner_layer`, `coating_type`, `qualifying_document`) against `reduced_clearance_mm` and `reduced_creepage_mm`. | Supply a qualified coating construction and its qualifying document, or remove the reduced distance and meet the unreduced value. |
@@ -4742,7 +4742,7 @@ The check cannot measure these objects. Each one prevents a pass for every pair,
 - Text, graphics, barcodes, dimensions and images on a copper layer.
 - Plating on the board edge.
 
-The check does not include component bodies, leads or other metal parts.
+The check uses only the metal parts that you specify in the hardware list.
 It does not use the thickness of the insulation between layers.
 
 Read `insulation` in the audit JSON or **Insulation requirements** in the HTML report.
@@ -4775,6 +4775,44 @@ Zero known violations pass in HyperRoute.
 | Unplated hole-wall wrap-around between `F.Cu` and `B.Cu` (`1.6 mm` thick) | 7.6000 | 7.6100 / 7.5900 | fail (7.6000) / pass | **pass** / pass | Same cause (per-layer 2D creepage check only in KiCad 10.0.9). |
 | Wide concave `Edge.Cuts` notch (`4.0 mm` wide, `>= 1.0 mm`) | 11.2111 | 11.2211 / 11.2011 | fail (11.2111) / pass | fail (11.2111) / pass | Both tools agree within 1 um. |
 | Staggered multi-NPTH slots (KiCad issue 24523 pattern, `5.0 mm` rule and `±10 um`) | 2.9985 | 5.0000; 3.0085 / 2.9885 | fail (2.9985) / pass | fail (2.9985) / pass | Both tools catch the `3.0 mm` winding path against the `5.0 mm` rule and agree within `1 um`. KiCad issue 24523 affected a `10.99.0` development build and is not present in KiCad 10.0.9. |
+
+#### Conductive hardware and package bodies
+
+Add a `hardware` list beside `domains` and `pairs`. Give each envelope a unique name.
+Use the exact footprint reference. For a conductive package body, set the KiCad footprint property `ConductiveHardware` to `yes`.
+The list can also identify a body without this property.
+
+This example shows two synthetic records for the domains above.
+
+```json
+[
+  {"name":"Washer","reference":"MH1","hole":1,"layer":"F.Cu",
+   "outline":{"diameter_mm":6},"potential":"SECONDARY","position_tolerance_mm":0.25},
+  {"name":"Heat sink","reference":"Q1","layer":"B.Cu",
+   "outline":{"width_mm":12,"height_mm":8},"potential":"PRIMARY","position_tolerance_mm":0.1}
+]
+```
+
+- For each mounting hole, specify `hole`. Count only mounting holes in pad order, from 1 for each footprint.
+  The audit uses the assembly rules. These include unplated holes with a drill diameter of 2 mm or more.
+  The envelope center is the hole center.
+
+- For a body, omit `hole`. The envelope center is the footprint origin.
+
+- Specify one face per envelope. Use separate records for metal on both faces.
+  A rectangle turns with the footprint. The check adds the position tolerance in all directions to the circle or rectangle.
+  Use zero for a fixed position.
+
+- For `potential`, give a domain name. A domain with only hardware can have an empty net list.
+  If you omit the potential or use `null`, the audit checks the conductor against both sides of each pair.
+  It cannot select a limit for this conductor.
+
+The JSON report lists the envelopes in `insulation.hardware` and the problems in `insulation.hardware_unknown`.
+The HTML report lists them under **Insulation requirements**.
+
+An unknown potential, a missing envelope or an incomplete envelope prevents a pass for all pairs. A measured failure still gives `fail`.
+
+The model uses the projection on the board face. It does not calculate the distance above the board.
 
 ### Limit copper overlap capacitance
 

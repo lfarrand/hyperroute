@@ -6648,7 +6648,29 @@ std::string format_insulation_json(const InsulationReport& report) {
         o << (i ? "," : "") << json_escape(report.domains[i].name) << ":";
         list(report.domains[i].nets);
     }
-    o << "},\"failed\":" << report.count(InsulationResult::Fail) << ",\"pairs\":[";
+    o << "}";
+    if (!report.envelopes.empty() || !report.hardware_unknown.empty()) {
+        o << ",\"hardware\":[";
+        for (const auto& envelope : report.envelopes) {
+            const auto& h = envelope.hardware;
+            if (&envelope != &report.envelopes.front()) o << ",";
+            o << "{\"name\":" << json_escape(h.name) << ",\"reference\":" << json_escape(h.reference)
+              << ",\"hole\":" << (h.hole ? std::to_string(h.hole) : "null")
+              << ",\"layer\":" << json_escape(h.layer)
+              << ",\"potential\":" << (h.potential.empty() ? "null" : json_escape(h.potential))
+              << ",\"x_mm\":" << net_bound_number(envelope.center_um.x / 1000)
+              << ",\"y_mm\":" << net_bound_number(envelope.center_um.y / 1000)
+              << ",\"rotation_deg\":" << net_bound_number(envelope.rotation_deg)
+              << ",\"position_tolerance_mm\":" << net_bound_number(h.position_tolerance_mm)
+              << ",\"outline\":{";
+            if (h.outline == "circle") o << "\"diameter_mm\":" << net_bound_number(h.size_mm.x);
+            else o << "\"width_mm\":" << net_bound_number(h.size_mm.x) << ",\"height_mm\":" << net_bound_number(h.size_mm.y);
+            o << "}}";
+        }
+        o << "],\"hardware_unknown\":";
+        list(report.hardware_unknown);
+    }
+    o << ",\"failed\":" << report.count(InsulationResult::Fail) << ",\"pairs\":[";
     for (std::size_t i = 0; i < report.pairs.size(); ++i) {
         const auto& row = report.pairs[i];
         o << (i ? "," : "") << "\n    {\"air_between\":";
