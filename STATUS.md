@@ -18,6 +18,10 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**26 December 2026.** Item 135 stays in progress. The new `--variant-portfolio` option is off by default.
+It compares five variants with the normal route and reports each rejection.
+The 29-board comparison, the time measurements on the PC and the final evaluation on 17 held-out boards remain open.
+
 **26 December 2026 (item 137).** [PR #393](https://github.com/lfarrand/hyperroute/pull/393) adds [KiCad 10 PCM packages and release checks](docs/USER_GUIDE.md#check-a-release-archive).
 The workflow compares both unsigned builds before it signs the router. Item 137 stays in progress.
 The release dry run, items 7 and 20, and the choice of certificates remain open.

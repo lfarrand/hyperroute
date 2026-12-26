@@ -61,6 +61,7 @@
 #include "kr/power_planes.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/router.hpp"
+#include "kr/variant_portfolio.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
@@ -404,6 +405,9 @@ Options:
                          cores (attempt 0 is always the unmodified baseline) and keep the single
                          best legal result (fewest verifier violations, most routed, fewest vias,
                          shortest track, lowest attempt index); identical for any --threads
+  --variant-portfolio    run the normal route first, then compare five variants (off by default).
+                         Keep only verified routes that preserve the original pad connections.
+                         All attempts share one time limit. Only the first writes checkpoints.
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -3380,6 +3384,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     int place_rounds = 4;
     bool place_rounds_set = false;
     bool autoroute = false;
+    bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
     bool time_matching = false;
     bool audit_board_flag = false;
@@ -5021,6 +5026,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.speculate = static_cast<int>(v);
             continue;
         }
+        if (a == "--variant-portfolio") {
+            variant_portfolio = true;
+            continue;
+        }
         if (a == "--portfolio") {
             if (!need(v, 1, 16)) return kExitUsage;
             if (std::floor(v) != v) {
@@ -5573,6 +5582,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (!floorplan_svg.empty() && lower_extension(floorplan_svg) != ".svg") {
             err << "error: --floorplan-svg needs a .svg file\n";
+            return kExitUsage;
+        }
+    }
+    if (variant_portfolio) {
+        const char* conflict = nullptr;
+        if (opt.portfolio > 1) conflict = "--portfolio";
+        else if (opt.pass_rollback) conflict = "--pass-rollback";
+        else if (opt.prune_unroutable) conflict = "--prune-unroutable";
+        else if (opt.parallel_astar) conflict = "--parallel-astar";
+        else if (opt.global_route) conflict = "--global-route";
+        else if (opt.bus_lane_orders) conflict = "--bus-lane-orders";
+        else if (!plan_file.empty()) conflict = "--plan";
+        else if (autoroute) conflict = "--autoroute";
+        else if (!resume_file.empty()) conflict = "--resume";
+        else if (!save_plan_file.empty()) conflict = "--save-plan";
+        else if (!replay_wave_file.empty()) conflict = "--replay-wave";
+        if (conflict) {
+            err << "error: --variant-portfolio conflicts with " << conflict << "\n";
             return kExitUsage;
         }
     }
@@ -8839,8 +8866,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("output.write", save_plan_file, "Cannot write the plan.");
         }
     }
-    for (const std::string& note : dsn_rule_notes) res.notes.push_back(note);
-    if (stop_requested()) res.notes.push_back("interrupted by signal; flushed best routed session");
+    const auto append_route_notes = [&] {
+        for (const std::string& note : dsn_rule_notes) res.notes.push_back(note);
+        if (stop_requested()) res.notes.push_back("interrupted by signal; flushed best routed session");
+    };
+    if (!variant_portfolio) append_route_notes();
     if (ckpt) {
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
@@ -8880,6 +8910,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (auto best = ckpt->best_result()) {
                 restore_checkpoint(std::move(*best), ckpt->best_stage());
             }
+        }
+    }
+    // Compare each variant with the same session that a normal run writes after checkpoint recovery.
+    std::optional<VariantPortfolioReport> variant_portfolio_report;
+    if (variant_portfolio) {
+        try {
+            auto run = select_route_variants(board, route_opt, std::move(res));
+            res = std::move(run.result);
+            variant_portfolio_report = std::move(run.report);
+            append_route_notes();
+        } catch (const std::exception& e) {
+            err << "error: routing failed: " << e.what() << "\n";
+            return fail("operation.failed", input, e.what());
         }
     }
     // A plan already has these counts. The report, the audit and the exit code use them.
@@ -9337,6 +9380,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (variant_portfolio_report)
+            r << ",\n  \"variant_portfolio\": " << variant_portfolio_report_json(*variant_portfolio_report);
         if (res.bus_lane_orders.enabled)
             r << ",\n  \"bus_lane_orders\": " << bus_lane_orders_json(res.bus_lane_orders);
         if (res.power_planes.enabled)

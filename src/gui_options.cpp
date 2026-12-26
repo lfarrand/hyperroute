@@ -808,6 +808,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("portfolio", "--portfolio", "Deterministic Parallel Portfolio", C::AdvancedPerf, "Parallelism & Memory", T::Int)
             .def_int(1, 1.0, 16.0)
             .desc("Run N independent deterministic routing strategies concurrently and keep the best (1..16)."));
+    add(SpecBuilder("variant_portfolio", "--variant-portfolio", "Verified Route Variants", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Compare five variants with the normal route. Keep its pad connections and reject routes with violations."));
     add(SpecBuilder("speculate", "--speculate", "Speculative Lookahead Replicas", C::AdvancedPerf, "Parallelism & Memory", T::Int)
             .adv().def_int(1, 0.0, 256.0)
             .desc("Run N-1 upcoming second-chance/repair attempts on router replicas (1 = off, 0 = auto up to 8)."));
@@ -1568,6 +1571,16 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     }
     if (!state.value("fab_profile").str_val.empty() && !state.value("fab_limits_file").str_val.empty()) {
         add_err("fab_limits_file", "--fab-limits-file cannot be combined with --fab-profile");
+    }
+    if (state.value("variant_portfolio").bool_val) {
+        if (state.value("portfolio").int_val > 1)
+            add_err("variant_portfolio", "Do not combine --variant-portfolio with --portfolio > 1");
+        for (const char* id : {"pass_rollback", "prune_unroutable", "parallel_astar", "global_route",
+                               "bus_lane_orders", "autoroute", "plan", "resume", "save_plan", "replay_wave"}) {
+            const auto& value = state.value(id);
+            if (value.bool_val || !value.str_val.empty())
+                add_err("variant_portfolio", "--variant-portfolio conflicts with " + gui_find_option(id)->flag);
+        }
     }
     if (state.value("bus_lane_orders").bool_val && state.value("portfolio").int_val > 1) {
         add_err("bus_lane_orders", "Do not combine --bus-lane-orders with --portfolio > 1");
