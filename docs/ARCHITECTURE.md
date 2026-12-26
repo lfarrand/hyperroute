@@ -924,6 +924,17 @@ hole gets a `path hole` record for the exact rule (plan item 384).
 
 ## Router
 
+**Bus lane orders** (items 131 and 293). With `--bus-lane-orders`, each alternative has one expansion limit across all active buses.
+A bus needs at least two nets with two or more pads on the board.
+The router adds the widths of the active buses to get the net count `W`.
+It checks the limit after each negotiation pass with conflicts.
+
+The upper bound is `max(2,000,000, default total expansions)`.
+For fewer than eight copper layers or fewer than 162 active bus nets, the router uses that bound.
+Otherwise, it uses `min(upper bound, max(N, 100,000 × W × copper layers))`.
+`N` counts fine expansions in the negotiation passes of the default route that the router kept.
+The [six-board sweep](../bench/sweeps/2026-12-26_item293-lane-order/README.md) gives the data for this rule.
+
 **Optional parts** (item 121). The CLI and region inference use `read_footprint_power` (item 163)
 to read DNP flags from the KiCad board.
 The CLI routes the DSN, then calls `exclude_part_terminals` in `src/board.cpp` on the in-memory

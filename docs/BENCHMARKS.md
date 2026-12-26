@@ -966,6 +966,10 @@ The time limit can change the sessions, so a clean run alone does not show that 
 The [region copies](../tests/fixtures/large_board_regions/README.md) show that: KiCad reports each recorded clearance and mask error on them,
 and the corrected export and router give no new error there.
 
+[Item 293](../bench/sweeps/2026-12-26_item293-lane-order/README.md) measured only the bus nets on these six boards.
+The default order routed 2,712 of 3,009 bus connections. The previous limit and the new limit for `--bus-lane-orders` gave 2,718.
+KiCad found no new DRC violations in the selected sessions. The PC was in use. These counts give no measure of speed.
+
 ## A corpus of your own boards
 
 Plan item 25. A corpus is a folder of KiCad projects; `tools/bench.py --boards DIR` routes every

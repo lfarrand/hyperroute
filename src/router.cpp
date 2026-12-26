@@ -3092,6 +3092,21 @@ bool bus_lane_order_better(const BusLaneOrderAttemptReport& a, const BusLaneOrde
     return a.index < b.index;
 }
 
+long long grid_router::bus_lane_order_budget(const RouteResult& base, long long width, long long layers) {
+    constexpr long long floor = 2'000'000;
+    constexpr long long per_net_layer = 100'000;
+    const long long previous = std::max(floor, base.expansions);
+    // The smallest board in the item 293 sweep had 162 active bus nets and eight layers.
+    // Check the upper bound before the multiplication to prevent overflow.
+    if (width < 162 || layers < 8 || width > previous / layers / per_net_layer) return previous;
+
+    // The pass counter excludes coarse searches. Count only the route that the router kept.
+    long long negotiation = 0;
+    for (const auto& phase : base.phases)
+        if (phase.name.starts_with("negotiate ")) negotiation += phase.expansions - phase.coarse_expansions;
+    return std::max(negotiation, width * layers * per_net_layer);
+}
+
 RouteResult detail::route_board_bus_lane_orders(const Board& board, const RouterOptions& opt) {
     const auto t0 = std::chrono::steady_clock::now();
     RouterOptions base_opt = opt;
@@ -3103,6 +3118,7 @@ RouteResult detail::route_board_bus_lane_orders(const Board& board, const Router
     // Count bus clusters with at least two routable nets (at least two on-board pads).
     const BusPlan detected = cluster_buses(board, opt.bus_options);
     int active_clusters = 0;
+    long long active_width = 0;
     for (const auto& cl : detected.clusters) {
         int routable = 0;
         for (const auto& mem : cl.members) {
@@ -3117,7 +3133,10 @@ RouteResult detail::route_board_bus_lane_orders(const Board& board, const Router
             }
             if (on_board >= 2) ++routable;
         }
-        if (routable >= 2) ++active_clusters;
+        if (routable >= 2) {
+            ++active_clusters;
+            active_width += routable;
+        }
     }
 
     if (active_clusters == 0) {
@@ -3166,7 +3185,8 @@ RouteResult detail::route_board_bus_lane_orders(const Board& board, const Router
     }
 
     // Deterministic expansion limit per alternative (counted in A* expansions, never seconds).
-    const long long budget = std::max<long long>(2000000LL, r0.expansions);
+    const long long budget =
+        grid_router::bus_lane_order_budget(r0, active_width, static_cast<long long>(board.layers.size()));
 
     static constexpr BusLaneOrder kOrders[] = {
         BusLaneOrder::Default,

@@ -3031,7 +3031,7 @@ item's work can be done on a cloud machine.
 | 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps |  | open |
 | 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps |  | in progress |
 | 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | open |
-| 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | open |
+| 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | done 2026-12-26 |
 | 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
 | 295 | Keep one engine process for an editor session | VM, PC | plugin, cli, router_session | 92 | open |
 | 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | open |
@@ -3466,7 +3466,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 292 -->
     - **292** Compare the memory estimate with measured peaks (follows 123, 148).
     <!-- 293 -->
-    - **293** Set the lane-order expansion limit from large-board data (follows 131, 231).
     <!-- 294 -->
     - **294** Measure time and memory up to 46,656 connections (follows 81, 95).
     <!-- 295 -->
@@ -4203,7 +4202,6 @@ flowchart LR
     %% 292
     i292["292 Compare the memory estimate with measured peaks"]
     %% 293
-    i293["293 Set the lane-order expansion limit from large-board data"]
     %% 294
     i294["294 Measure time and memory up to 46,656 connections"]
     %% 295
@@ -20536,7 +20534,23 @@ Keep the arc and rectangular pad from item 389 as a separate test. Leave a gap, 
 
 ### 396. Distinguish estimated pour connections from verified connections
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result (2026-12-26).** The [sweep](../bench/sweeps/2026-12-26_item293-lane-order/README.md) measured five orders on 344 buses on six large boards.
+The probe routed only the bus nets. The previous limit and the new limit kept six extra connections over the default order.
+The lower trial lost all six. The stop condition for this item did not apply.
+
+The controller uses one limit per order across all active buses.
+With at least 162 active bus nets and eight copper layers, allow 100,000 expansions per active bus net per layer.
+Use at least the fine negotiation count of the default route. Keep the previous limit as the upper bound.
+Smaller boards keep the previous limit.
+
+PolarFire gave the same session with one thread and 16 threads.
+
+Only one of the 29 benchmark boards met both thresholds.
+With `--bus-lane-orders`, the full `haasoscope_pro_max_test` board gained six connections over the previous limit (345 to 351).
+All 29 boards kept their default connection and expansion counts. KiCad 10.0.9 found no new DRC violations.
+The PC was in use. These results give no measure of speed.
 
 **Why.** A skipped net can appear complete when its estimated pour reaches every pad. On `pic_programmer` the job reported completion while KiCad found two open connections.
 

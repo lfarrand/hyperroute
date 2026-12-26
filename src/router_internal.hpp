@@ -98,6 +98,9 @@ namespace kr::grid_router {
 struct LiveRayTiles;
 #endif
 
+// Item 293. The limit applies to one order across all active buses.
+long long bus_lane_order_budget(const RouteResult& base, long long width, long long layers);
+
 // Use the verifier's options, which already include the safety margin.
 bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt);
 
