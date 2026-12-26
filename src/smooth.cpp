@@ -19,7 +19,9 @@
 #include <vector>
 
 #include "kr/exact_geometry.hpp"
+#include "kr/kicad_pcb.hpp"
 #include "kr/route_tidy.hpp"
+#include "kr/ses_writer.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
 #include "obstacles.hpp"
@@ -1017,6 +1019,14 @@ CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptio
                 by_layer[w.layer].push_back({w.pts[k], w.pts[k + 1], w.width, L, Shape::capsule(w.pts[k], w.pts[k + 1], hw)});
             }
         }
+        for (const auto& a : nr.arcs) {
+            KiCadArc ka;
+            ka.start_um = a.start;
+            ka.mid_um = a.mid;
+            ka.end_um = a.end;
+            ka.width_um = a.width;
+            total_um += ka.length_um();
+        }
 
         for (const auto& [layer, segs] : by_layer) {
             struct Inc {
@@ -1103,6 +1113,16 @@ CopperAudit audit_copper(const Board& b, const RouteResult& r, const RouterOptio
                         for (std::size_t si = 0; si < segs.size(); ++si) {
                             if (si == own_si) continue;
                             if (dist_shape_shape(end_c, segs[si].shape) <= kZeroGap) {
+                                anchored = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!anchored && !nr.arcs.empty()) {
+                        for (const auto& a : nr.arcs) {
+                            if (a.layer != layer) continue;
+                            if (norm(nd.pt - a.start) <= hw + a.width * 0.5 + kZeroGap ||
+                                norm(nd.pt - a.end) <= hw + a.width * 0.5 + kZeroGap) {
                                 anchored = true;
                                 break;
                             }
@@ -2605,6 +2625,1093 @@ std::string taut_corridor_report_json(const TautCorridorStats& s) {
       << ", \"segments_after\": " << s.segments_after
       << ", \"bends_before\": " << s.bends_before
       << ", \"bends_after\": " << s.bends_after
+      << ", \"vias_before\": " << s.vias_before
+      << ", \"vias_after\": " << s.vias_after << "}";
+    return o.str();
+}
+
+namespace {
+
+struct FilletItem {
+    int net = -1;
+    LayerSpan copper_span{-1, -1};
+    LayerSpan drill_span{-1, -1};
+    Shape shape;
+    KiCadArc arc;
+    std::vector<Shape> qchords;
+    Box bbox{};
+    double drill = 0.0;
+    bool via = false;
+    bool is_arc = false;
+    bool alive = true;
+};
+
+class FilletDynamicIndex {
+public:
+    FilletDynamicIndex(const Box& area, double bucket) : area_(area), bucket_(bucket) {
+        bucket_ = detail::bucket_grid(area, bucket, nx_, ny_);
+        cells_.resize(static_cast<std::size_t>(nx_) * static_cast<std::size_t>(ny_));
+    }
+
+    int add(FilletItem it) {
+        const int id = static_cast<int>(items_.size());
+        const Box bb = it.bbox;
+        items_.push_back(std::move(it));
+        seen_.push_back(0);
+        visit_cells(bb, [&](std::vector<int>& cell) { cell.push_back(id); });
+        return id;
+    }
+
+    void remove(int id) {
+        if (id >= 0 && static_cast<std::size_t>(id) < items_.size()) {
+            items_[static_cast<std::size_t>(id)].alive = false;
+        }
+    }
+
+    template <class F>
+    void query(const Box& q, F&& f) {
+        if (++stamp_ == 0) {
+            std::fill(seen_.begin(), seen_.end(), 0u);
+            stamp_ = 1;
+        }
+        visit_cells(q, [&](const std::vector<int>& cell) {
+            for (int id : cell) {
+                const std::size_t uid = static_cast<std::size_t>(id);
+                if (seen_[uid] == stamp_ || !items_[uid].alive) continue;
+                seen_[uid] = stamp_;
+                f(items_[uid]);
+            }
+        });
+    }
+
+private:
+    template <class F>
+    void visit_cells(const Box& b, F&& f) {
+        const int x0 = cx(b.x0), x1 = cx(b.x1), y0 = cy(b.y0), y1 = cy(b.y1);
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                f(cells_[static_cast<std::size_t>(y) * static_cast<std::size_t>(nx_) + static_cast<std::size_t>(x)]);
+            }
+        }
+    }
+
+    int cx(double x) const { return std::clamp(detail::floor_to_cell((x - area_.x0) / bucket_), 0, nx_ - 1); }
+    int cy(double y) const { return std::clamp(detail::floor_to_cell((y - area_.y0) / bucket_), 0, ny_ - 1); }
+
+    Box area_;
+    double bucket_;
+    int nx_ = 1, ny_ = 1;
+    std::vector<std::vector<int>> cells_;
+    std::vector<FilletItem> items_;
+    std::vector<uint32_t> seen_;
+    uint32_t stamp_ = 0;
+};
+
+Vec2 round_nm_pt(Vec2 p) {
+    return {static_cast<double>(taut_clamp_ll(p.x * 1000.0)) / 1000.0,
+            static_cast<double>(taut_clamp_ll(p.y * 1000.0)) / 1000.0};
+}
+
+double quantize_um_scalar(double v, double upu) {
+    if (upu <= 0.0 || !std::isfinite(v)) return v;
+    return static_cast<double>(taut_clamp_ll(v * upu)) / upu;
+}
+
+Box arc_enclosing_bbox(const KiCadArc& ka) {
+    Box bb;
+    for (const auto& c : ka.chords(true)) {
+        bb.add(Shape::capsule(c.start_um, c.end_um, c.width_um * 0.5).bbox());
+    }
+    return bb;
+}
+
+bool compute_arc_radius_sweep(const KiCadArc& ka, double& radius_out, double& sweep_out) {
+    const Vec2 da = ka.mid_um - ka.start_um;
+    const Vec2 db = ka.end_um - ka.start_um;
+    const double det = 2.0 * cross(da, db);
+    if (std::abs(det) <= 1e-12) return false;
+    const Vec2 off{(dot(da, da) * db.y - dot(db, db) * da.y) / det,
+                   (dot(db, db) * da.x - dot(da, da) * db.x) / det};
+    const double rad = norm(off);
+    const double sw = 2.0 * std::atan2(cross(da, db), dot(da, db - da));
+    if (!std::isfinite(rad) || !std::isfinite(sw) || rad <= 0.0) return false;
+    radius_out = rad;
+    sweep_out = sw;
+    return true;
+}
+
+}  // namespace
+
+ArcFilletStats apply_arc_fillets(const Board& board,
+                                 RouteResult& result,
+                                 const RouterOptions& router_opt,
+                                 const ProtectedIntent& user_intent,
+                                 const KiCadPcb* pcb,
+                                 const ArcFilletVerifierFn& verifier_override) {
+    ArcFilletStats stats;
+    const bool has_removals = !result.fixed_wire_removed.empty() || !result.fixed_via_removed.empty();
+    const Board written_board = has_removals ? detail::board_as_written(board, result) : Board{};
+    const Board& b = has_removals ? written_board : board;
+    const std::size_t n_nets = std::min(b.nets.size(), result.nets.size());
+
+    auto measure_length_vias = [&](double& len_um, int& vias) {
+        len_um = 0.0;
+        vias = 0;
+        for (std::size_t ni = 0; ni < n_nets; ++ni) {
+            const NetRoute& nr = result.nets[ni];
+            vias += static_cast<int>(nr.vias.size());
+            for (const auto& w : nr.wires) len_um += taut_total_len(w.pts);
+            for (const auto& a : nr.arcs) {
+                KiCadArc ka;
+                ka.start_um = a.start;
+                ka.mid_um = a.mid;
+                ka.end_um = a.end;
+                ka.width_um = a.width;
+                len_um += ka.length_um();
+            }
+        }
+    };
+    measure_length_vias(stats.length_before_um, stats.vias_before);
+    stats.length_after_um = stats.length_before_um;
+    stats.vias_after = stats.vias_before;
+    if (n_nets == 0) return stats;
+
+    // Collect protected intent (matched lengths, differential pairs, locked/kept copper, teardrops, policy nets).
+    const ProtectedIntent intent = collect_protected_intent(b, result, router_opt, user_intent, pcb);
+    const RouterOptions opt = detail::with_margin(router_opt);
+    const PolicyContext pol = PolicyContext::build(b, opt);
+    const bool pol_on = pol.active;
+    const double rm = detail::routed_margin(b, opt);
+    const double upu = b.units_per_um();
+    const double exact_scale = upu > 0.0 ? std::max(upu, 1000.0) : 1000.0;
+    const int nl = static_cast<int>(b.layers.size());
+    const LayerSpan all_layers{0, std::max(0, nl - 1)};
+
+    std::vector<uint8_t> skip_net(n_nets, 0);
+    std::map<std::string, std::size_t> name_to_idx;
+    for (std::size_t ni = 0; ni < n_nets; ++ni) name_to_idx.emplace(b.nets[ni].name, ni);
+    for (std::size_t ni = 0; ni < n_nets; ++ni) {
+        const int net = static_cast<int>(ni);
+        const std::string& nm = b.nets[ni].name;
+        bool exempt = false;
+        if (intent.tuned_nets.count(net) != 0 || intent.tuned_net_names.count(nm) != 0) exempt = true;
+        if (intent.diff_pair_nets.count(net) != 0 || intent.diff_pair_net_names.count(nm) != 0) exempt = true;
+        if (intent.locked_nets.count(net) != 0 || intent.locked_net_names.count(nm) != 0) exempt = true;
+        if (pol_on && (pol.is_kelvin_net(net) || pol.is_sense_tap_net(net) || pol.net_has_quiet_rules(net) ||
+                       pol.is_quiet_aggressor(net) || pol.net_has_soft_keep_away(net)))
+            exempt = true;
+        if (!exempt && intent.auto_detect_diff_pairs) {
+            std::string mate;
+            if (nm.ends_with("_P")) mate = nm.substr(0, nm.size() - 1) + "N";
+            else if (nm.ends_with("_N")) mate = nm.substr(0, nm.size() - 1) + "P";
+            else if (nm.ends_with('+')) mate = nm.substr(0, nm.size() - 1) + "-";
+            else if (nm.ends_with('-')) mate = nm.substr(0, nm.size() - 1) + "+";
+            if (!mate.empty() && name_to_idx.count(mate) != 0) exempt = true;
+        }
+        if (exempt) skip_net[ni] = 1;
+    }
+
+    // Build static obstacle index with claimable mask apertures closed.
+    const std::vector<StaticItem> statics = detail::build_static_items(b, opt, true);
+    const std::vector<detail::EdgePadOutlineWindow> edge_windows =
+        opt.edge_pad_windows ? detail::edge_pad_outline_windows(b, opt.edge_clearance_um)
+                             : std::vector<detail::EdgePadOutlineWindow>{};
+    SpatialIndex sidx;
+    Box area;
+    {
+        std::vector<Box> sboxes;
+        sboxes.reserve(statics.size());
+        for (const auto& s : statics) {
+            sboxes.push_back(s.shape.bbox());
+            area.add(sboxes.back());
+        }
+        sidx.build(sboxes, 2000.0);
+    }
+    for (std::size_t ni = 0; ni < n_nets; ++ni) {
+        for (const auto& w : result.nets[ni].wires)
+            for (const Vec2& p : w.pts) area.add(p);
+        for (const auto& a : result.nets[ni].arcs) {
+            area.add(a.start);
+            area.add(a.mid);
+            area.add(a.end);
+        }
+        for (const auto& v : result.nets[ni].vias) area.add(v.pos);
+    }
+    if (area.empty()) return stats;
+
+    double max_c = opt.edge_clearance_um;
+    for (const auto& s : statics) max_c = std::max(max_c, s.clearance);
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni)
+        max_c = std::max(max_c, detail::net_clearance(b, static_cast<int>(ni), opt));
+    double max_drill = 0.0;
+    for (const auto& vp : b.vias) max_drill = std::max(max_drill, vp.drill);
+    max_c = std::max(max_c, opt.hole_clearance_um + max_drill * 0.5);
+    if (pol_on) {
+        max_c = std::max(max_c, std::max(pol.global_max_hard_ka, pol.global_max_dru_clearance) +
+                                    opt.clearance_margin_um);
+    }
+    double max_w = b.default_width;
+    for (std::size_t ni = 0; ni < n_nets; ++ni) {
+        for (const auto& w : result.nets[ni].wires) max_w = std::max(max_w, w.width);
+        for (const auto& a : result.nets[ni].arcs) max_w = std::max(max_w, a.width);
+    }
+    const double reach = max_c + max_w + max_drill + 2.0;
+
+    auto build_qchords = [&](const KiCadArc& ka) -> std::vector<Shape> {
+        const auto chords = ka.chords(false);
+        const double eff_w = std::max(ka.width_um, quantize_um_scalar(ka.width_um, upu));
+        const double hw = eff_w * 0.5;
+        std::vector<Shape> out;
+        out.reserve(chords.size());
+        for (const auto& c : chords) {
+            out.push_back(Shape::capsule(taut_quantize(c.start_um, upu), taut_quantize(c.end_um, upu), hw));
+        }
+        return out;
+    };
+
+    FilletDynamicIndex didx(area.inflated(reach), 2000.0);
+    std::vector<std::vector<int>> net_dids(n_nets);
+    auto index_net = [&](std::size_t ni) {
+        const int net = static_cast<int>(ni);
+        const NetRoute& nr = result.nets[ni];
+        for (const auto& w : nr.wires) {
+            const LayerSpan wsp{w.layer, w.layer};
+            const double hw = w.width * 0.5;
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                FilletItem it;
+                it.net = net;
+                it.copper_span = wsp;
+                it.drill_span = wsp;
+                it.shape = Shape::capsule(w.pts[k], w.pts[k + 1], hw);
+                it.bbox = it.shape.bbox();
+                net_dids[ni].push_back(didx.add(std::move(it)));
+            }
+        }
+        for (const auto& a : nr.arcs) {
+            const LayerSpan asp{a.layer, a.layer};
+            FilletItem it;
+            it.net = net;
+            it.copper_span = asp;
+            it.drill_span = asp;
+            it.is_arc = true;
+            it.arc.start_um = a.start;
+            it.arc.mid_um = a.mid;
+            it.arc.end_um = a.end;
+            it.arc.width_um = a.width;
+            it.qchords = build_qchords(it.arc);
+            it.bbox = arc_enclosing_bbox(it.arc);
+            for (const auto& qc : it.qchords) it.bbox.add(qc.bbox());
+            net_dids[ni].push_back(didx.add(std::move(it)));
+        }
+        for (const auto& v : nr.vias) {
+            const bool known = v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b.vias.size();
+            const double rad = known ? b.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5 : 0.0;
+            const double drill = known ? b.vias[static_cast<std::size_t>(v.padstack)].drill : 0.0;
+            LayerSpan csp = all_layers;
+            LayerSpan dsp = all_layers;
+            if (known) {
+                const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
+                const LayerSpan eff = effective_via_span(vp, nl);
+                const LayerSpan raw = resolve_via_span(vp, nl);
+                if (eff.valid(nl)) csp = eff;
+                if (raw.valid(nl)) dsp = raw;
+            }
+            FilletItem it;
+            it.net = net;
+            it.copper_span = csp;
+            it.drill_span = dsp;
+            it.shape = Shape::circle(v.pos, rad);
+            it.bbox = it.shape.bbox();
+            it.drill = drill;
+            it.via = true;
+            net_dids[ni].push_back(didx.add(std::move(it)));
+        }
+    };
+    auto reindex_net = [&](std::size_t ni) {
+        for (int id : net_dids[ni]) didx.remove(id);
+        net_dids[ni].clear();
+        index_net(ni);
+    };
+    for (std::size_t ni = 0; ni < n_nets; ++ni) index_net(ni);
+
+    std::vector<std::vector<LayerShape>> own_fixed(n_nets);
+    for (const auto& fw : b.fixed_wires) {
+        if (fw.net >= 0 && static_cast<std::size_t>(fw.net) < n_nets) {
+            const double hw = fw.width * 0.5;
+            for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+                own_fixed[static_cast<std::size_t>(fw.net)].push_back(
+                    {fw.layer, Shape::capsule(fw.pts[k], fw.pts[k + 1], hw)});
+            }
+        }
+    }
+    for (const auto& fv : b.fixed_vias) {
+        if (fv.net < 0 || static_cast<std::size_t>(fv.net) >= n_nets) continue;
+        const bool known = fv.padstack >= 0 && static_cast<std::size_t>(fv.padstack) < b.vias.size();
+        const double rad = known ? b.vias[static_cast<std::size_t>(fv.padstack)].diameter * 0.5 : 0.0;
+        own_fixed[static_cast<std::size_t>(fv.net)].push_back({-1, Shape::circle(fv.pos, rad)});
+    }
+
+    // Shared static-item clearance check for either a straight segment or an exact circular arc.
+    auto check_static_item = [&](int net, int layer, double c, const StaticItem& s, const Shape* seg,
+                                 const KiCadArc* ka, const std::vector<KiCadSegment>* enclosed) -> bool {
+        if (s.layer >= 0 && s.layer != layer) return true;
+        double need = c;
+        switch (s.kind) {
+            case StaticItem::Kind::ViaKeepout:
+                return true;
+            case StaticItem::Kind::Edge:
+                if (!edge_windows.empty() && !s.is_cutout) {
+                    if (seg) {
+                        if (detail::edge_window_exempts(edge_windows, net, layer, false, *seg, s.shape.a, s.shape.b,
+                                                        opt.edge_clearance_um))
+                            return true;
+                    } else if (enclosed) {
+                        bool all_exempt = true;
+                        for (const auto& ec : *enclosed) {
+                            const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                            if (!detail::edge_window_exempts(edge_windows, net, layer, false, ecs, s.shape.a, s.shape.b,
+                                                             opt.edge_clearance_um)) {
+                                all_exempt = false;
+                                break;
+                            }
+                        }
+                        if (all_exempt) return true;
+                    }
+                }
+                need = opt.edge_clearance_um;
+                break;
+            case StaticItem::Kind::Keepout:
+            case StaticItem::Kind::WireKeepout:
+                if (s.rule_area) need = s.clearance;
+                break;
+            case StaticItem::Kind::MaskKeepout:
+                if (s.net == net && net >= 0) return true;
+                need = s.clearance;
+                break;
+            case StaticItem::Kind::Pad:
+            case StaticItem::Kind::FixedCopper:
+                if (s.net == net && net >= 0) return true;
+                need = std::max(c, s.clearance);
+                if (pol_on) {
+                    if (seg) {
+                        need = pol.effective_pair_clearance_span(net, s.net, layer, layer, *seg, s.shape, need,
+                                                                 opt.clearance_margin_um);
+                    } else if (enclosed) {
+                        for (const auto& ec : *enclosed) {
+                            const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                            need = std::max(need, pol.effective_pair_clearance_span(net, s.net, layer, layer, ecs,
+                                                                                    s.shape, need, opt.clearance_margin_um));
+                        }
+                    }
+                }
+                if (s.drill > 0.0) {
+                    const double base_hc = std::max(opt.hole_clearance_um, s.pad_floor);
+                    const double eff_hc =
+                        pol_on ? pol.dru_hole_clearance(s.net, layer, s.shape.a, base_hc, opt.clearance_margin_um)
+                               : base_hc;
+                    const double hole_d =
+                        seg ? dist_point_shape(s.shape.a, *seg) : (ka->distance_um(s.shape.a) - ka->width_um * 0.5);
+                    if (hole_d < s.drill * 0.5 + eff_hc) return false;
+                }
+                break;
+        }
+        const double d =
+            seg ? dist_shape_shape(*seg, s.shape) : std::max(0.0, ka->distance_to_shape_um(s.shape) - ka->width_um * 0.5);
+        return d >= need && d > kZeroGap;
+    };
+
+    // Exact clearance test for one straight segment against statics and dynamic copper (including arcs).
+    auto seg_clear = [&](int net, int layer, Vec2 a, Vec2 b_pt, double width) -> bool {
+        if (norm(b_pt - a) <= 1e-6) return true;
+        const Shape seg = Shape::capsule(a, b_pt, width * 0.5);
+        if (!b.boundaries.empty()) {
+            if ((!b.inside_outline(a) || !b.inside_outline(b_pt)) &&
+                (edge_windows.empty() || !detail::shape_outline_ok_with_windows(b, edge_windows, net, layer, false, seg)))
+                return false;
+        }
+        if (pol_on) {
+            if (!pol.is_layer_allowed(net, layer)) return false;
+            if (pol.dru_active && !pol.check_dru_segment(net, layer, a, b_pt, width, opt.clearance_margin_um))
+                return false;
+        }
+        const double c = detail::net_clearance(b, net, opt);
+        const Box q = seg.bbox().inflated(reach);
+        bool ok = true;
+        sidx.query(q, [&](int si) {
+            if (ok && !check_static_item(net, layer, c, statics[static_cast<std::size_t>(si)], &seg, nullptr, nullptr))
+                ok = false;
+        });
+        if (!ok) return false;
+
+        const LayerSpan lsp{layer, layer};
+        const double rc = detail::routed_clearance(b, net, opt);
+        didx.query(q, [&](const FilletItem& o) {
+            if (!ok || o.net == net) return;
+            const bool copper_hit = spans_overlap(lsp, o.copper_span);
+            const bool drill_hit = o.via && o.drill > 0.0 && spans_overlap(lsp, o.drill_span);
+            if (!copper_hit && !drill_hit) return;
+            if (drill_hit) {
+                const double hc = pol_on ? pol.dru_hole_clearance(o.net, layer, o.shape.a, opt.hole_clearance_um, rm)
+                                         : opt.hole_clearance_um;
+                if (dist_point_shape(o.shape.a, seg) < o.drill * 0.5 + hc) {
+                    ok = false;
+                    return;
+                }
+            }
+            if (!copper_hit) return;
+            double need = std::max(rc, detail::routed_clearance(b, o.net, opt));
+            if (o.is_arc) {
+                if (pol_on) {
+                    for (const auto& qc : o.qchords) {
+                        need = std::max(need, pol.effective_pair_clearance_span(net, o.net, layer, layer, seg, qc, need, rm));
+                    }
+                }
+                const double d_exact = std::max(0.0, o.arc.distance_to_shape_um(seg) - o.arc.width_um * 0.5);
+                if (d_exact < need || d_exact <= kZeroGap) {
+                    ok = false;
+                    return;
+                }
+                for (const auto& qc : o.qchords) {
+                    const double dc = dist_shape_shape(seg, qc);
+                    if (dc < need || dc <= kZeroGap) {
+                        ok = false;
+                        return;
+                    }
+                }
+            } else {
+                if (pol_on) {
+                    need = pol.effective_pair_clearance_span(net, o.net, layer, layer, seg, o.shape, need, rm);
+                }
+                const double d = dist_shape_shape(seg, o.shape);
+                if (d < need || d <= kZeroGap) ok = false;
+            }
+        });
+        return ok;
+    };
+
+    // Exact clearance test for one candidate arc (both exact circular arc AND its quantized SES chords).
+    auto arc_and_chords_clear = [&](int net, int layer, const KiCadArc& ka, const std::vector<Shape>& qchords) -> bool {
+        const double hw = ka.width_um * 0.5;
+        const auto enclosed = ka.chords(true);
+        if (enclosed.empty() || qchords.empty()) return false;
+        if (!b.boundaries.empty()) {
+            auto pt_ok = [&](Vec2 p) -> bool {
+                if (b.inside_outline(p)) return true;
+                if (!edge_windows.empty()) {
+                    return detail::shape_outline_ok_with_windows(b, edge_windows, net, layer, false,
+                                                                 Shape::circle(p, hw));
+                }
+                return false;
+            };
+            if (!pt_ok(ka.start_um) || !pt_ok(ka.mid_um) || !pt_ok(ka.end_um)) return false;
+            for (const auto& c : enclosed) {
+                if (!pt_ok(c.end_um)) return false;
+            }
+        }
+        if (pol_on) {
+            if (!pol.is_layer_allowed(net, layer)) return false;
+            if (pol.dru_active) {
+                for (const auto& c : enclosed) {
+                    if (!pol.check_dru_segment(net, layer, c.start_um, c.end_um, c.width_um, opt.clearance_margin_um))
+                        return false;
+                }
+            }
+        }
+
+        const double c = detail::net_clearance(b, net, opt);
+        const Box bb = arc_enclosing_bbox(ka);
+        const Box q = bb.inflated(reach);
+        bool ok = true;
+        sidx.query(q, [&](int si) {
+            if (ok && !check_static_item(net, layer, c, statics[static_cast<std::size_t>(si)], nullptr, &ka, &enclosed))
+                ok = false;
+        });
+        if (!ok) return false;
+
+        const LayerSpan lsp{layer, layer};
+        const double rc = detail::routed_clearance(b, net, opt);
+        didx.query(q, [&](const FilletItem& o) {
+            if (!ok || o.net == net) return;
+            const bool copper_hit = spans_overlap(lsp, o.copper_span);
+            const bool drill_hit = o.via && o.drill > 0.0 && spans_overlap(lsp, o.drill_span);
+            if (!copper_hit && !drill_hit) return;
+            if (drill_hit) {
+                const double hc = pol_on ? pol.dru_hole_clearance(o.net, layer, o.shape.a, opt.hole_clearance_um, rm)
+                                         : opt.hole_clearance_um;
+                if (ka.distance_um(o.shape.a) - hw < o.drill * 0.5 + hc) {
+                    ok = false;
+                    return;
+                }
+            }
+            if (!copper_hit) return;
+            double need = std::max(rc, detail::routed_clearance(b, o.net, opt));
+            if (o.is_arc) {
+                if (pol_on) {
+                    for (const auto& ec : enclosed) {
+                        const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                        for (const auto& oqc : o.qchords) {
+                            need = std::max(need, pol.effective_pair_clearance_span(net, o.net, layer, layer, ecs, oqc, need, rm));
+                        }
+                    }
+                }
+                const double d = std::max(0.0, ka.arc_distance_um(o.arc) - (hw + o.arc.width_um * 0.5));
+                if (d < need || d <= kZeroGap) ok = false;
+            } else {
+                if (pol_on) {
+                    for (const auto& ec : enclosed) {
+                        const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                        need = std::max(need, pol.effective_pair_clearance_span(net, o.net, layer, layer, ecs, o.shape, need, rm));
+                    }
+                }
+                const double d = std::max(0.0, ka.distance_to_shape_um(o.shape) - hw);
+                if (d < need || d <= kZeroGap) ok = false;
+            }
+        });
+        if (!ok) return false;
+
+        // Also verify every quantized Specctra SES chord with the same rules so SES export stays DRC-clean.
+        for (const auto& qc : qchords) {
+            if (!seg_clear(net, layer, qc.a, qc.b, qc.r * 2.0)) return false;
+        }
+        return true;
+    };
+
+    // Exact integer winding-number check: no foreign obstacle may sit strictly inside the cut corner triangle.
+    auto corner_triangle_free = [&](int net, int layer, Vec2 t1, Vec2 corner, Vec2 t2) -> bool {
+        const std::vector<exact::Point> tri{
+            taut_to_exact(t1, exact_scale),
+            taut_to_exact(corner, exact_scale),
+            taut_to_exact(t2, exact_scale),
+        };
+        if (exact::orientation(tri[0], tri[1], tri[2]) == 0) return true;
+        Box bb;
+        bb.add(t1);
+        bb.add(corner);
+        bb.add(t2);
+        const Box q = bb.inflated(1.0);
+        bool free = true;
+        auto check_sh = [&](const Shape& sh) {
+            if (!free) return;
+            switch (sh.kind) {
+                case Shape::Kind::Circle:
+                    if (taut_point_in_exact_poly(taut_to_exact(sh.a, exact_scale), tri)) free = false;
+                    break;
+                case Shape::Kind::Capsule:
+                    if (taut_point_in_exact_poly(taut_to_exact(sh.a, exact_scale), tri) ||
+                        taut_point_in_exact_poly(taut_to_exact(sh.b, exact_scale), tri))
+                        free = false;
+                    break;
+                case Shape::Kind::Polygon:
+                    for (const Vec2& vp : sh.pts) {
+                        if (taut_point_in_exact_poly(taut_to_exact(vp, exact_scale), tri)) {
+                            free = false;
+                            break;
+                        }
+                    }
+                    break;
+            }
+        };
+        sidx.query(q, [&](int si) {
+            if (!free) return;
+            const StaticItem& s = statics[static_cast<std::size_t>(si)];
+            if (s.layer >= 0 && s.layer != layer) return;
+            if (s.kind == StaticItem::Kind::ViaKeepout) return;
+            if ((s.kind == StaticItem::Kind::Pad || s.kind == StaticItem::Kind::FixedCopper ||
+                 s.kind == StaticItem::Kind::MaskKeepout) &&
+                s.net == net && net >= 0)
+                return;
+            check_sh(s.shape);
+        });
+        if (!free) return false;
+        const LayerSpan lsp{layer, layer};
+        didx.query(q, [&](const FilletItem& o) {
+            if (!free || o.net == net) return;
+            if (!spans_overlap(lsp, o.copper_span) && !(o.via && o.drill > 0.0 && spans_overlap(lsp, o.drill_span)))
+                return;
+            if (o.is_arc) {
+                if (taut_point_in_exact_poly(taut_to_exact(o.arc.start_um, exact_scale), tri) ||
+                    taut_point_in_exact_poly(taut_to_exact(o.arc.mid_um, exact_scale), tri) ||
+                    taut_point_in_exact_poly(taut_to_exact(o.arc.end_um, exact_scale), tri))
+                    free = false;
+            } else {
+                check_sh(o.shape);
+            }
+        });
+        return free;
+    };
+
+    const double min_straight = std::max(2.0, upu > 0.0 ? 2.0 / upu : 2.0);
+    std::vector<std::pair<std::size_t, NetRoute>> filleted_backups;
+
+    for (std::size_t ni = 0; ni < n_nets; ++ni) {
+        NetRoute& nr = result.nets[ni];
+        if (nr.wires.empty()) continue;
+        if (skip_net[ni]) {
+            ++stats.nets_skipped_protected;
+            continue;
+        }
+        ++stats.nets_considered;
+
+        const int net = static_cast<int>(ni);
+        const NetRoute saved_net = nr;
+
+        // Gather required same-net contacts (pads, fixed copper, vias).
+        std::vector<LayerShape> own_contacts;
+        for (int pi : b.nets[ni].pads) {
+            for (const auto& cs : b.pads[static_cast<std::size_t>(pi)].copper) own_contacts.push_back(cs);
+        }
+        for (const auto& fs : own_fixed[ni]) own_contacts.push_back(fs);
+        std::set<TautPtKey> via_pts;
+        for (const auto& v : nr.vias) {
+            via_pts.insert(taut_pt_key(v.pos));
+            const bool known = v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b.vias.size();
+            const double rad = known ? b.vias[static_cast<std::size_t>(v.padstack)].diameter * 0.5 : 0.0;
+            own_contacts.push_back({-1, Shape::circle(v.pos, rad)});
+        }
+
+        // Merge degree-2 same-layer same-width wire splices so corners across splices can be filleted.
+        taut_merge_degree2_wires(nr, intent, net);
+
+        int net_arcs_added = 0;
+        std::vector<RoutedWire> replacement_wires;
+        replacement_wires.reserve(nr.wires.size());
+        std::vector<RoutedArc> replacement_arcs = nr.arcs;
+
+        for (std::size_t wi = 0; wi < nr.wires.size(); ++wi) {
+            const RoutedWire& w = nr.wires[wi];
+            const std::size_t m = w.pts.size();
+            if (m < 3 || w.width <= 0.0) {
+                replacement_wires.push_back(w);
+                continue;
+            }
+
+            // Build anchors: endpoints, vias, shared wire vertices, protected intent, mid-segment T-junctions.
+            std::vector<char> anchor(m, 0);
+            anchor[0] = anchor[m - 1] = 1;
+            std::set<TautPtKey> other_pts;
+            std::vector<std::pair<Vec2, double>> other_ends;
+            for (std::size_t o = 0; o < nr.wires.size(); ++o) {
+                if (o == wi || nr.wires[o].layer != w.layer || nr.wires[o].pts.size() < 2) continue;
+                other_ends.emplace_back(nr.wires[o].pts.front(), nr.wires[o].width * 0.5);
+                other_ends.emplace_back(nr.wires[o].pts.back(), nr.wires[o].width * 0.5);
+                for (const Vec2& pt : nr.wires[o].pts) other_pts.insert(taut_pt_key(pt));
+            }
+            for (const auto& existing_arc : nr.arcs) {
+                if (existing_arc.layer != w.layer) continue;
+                other_pts.insert(taut_pt_key(existing_arc.start));
+                other_pts.insert(taut_pt_key(existing_arc.end));
+            }
+            for (std::size_t k = 1; k + 1 < m; ++k) {
+                const TautPtKey pk = taut_pt_key(w.pts[k]);
+                if (via_pts.count(pk) != 0 || other_pts.count(pk) != 0 ||
+                    taut_protected_point(intent, net, w.layer, w.pts[k])) {
+                    anchor[k] = 1;
+                }
+            }
+            const double hw = w.width * 0.5;
+            for (std::size_t k = 0; k + 1 < m; ++k) {
+                if (taut_protected_segment(intent, net, w.layer, w.pts[k], w.pts[k + 1])) {
+                    anchor[k] = 1;
+                    anchor[k + 1] = 1;
+                    continue;
+                }
+                const Shape seg = Shape::capsule(w.pts[k], w.pts[k + 1], hw);
+                for (const auto& [ep, ehw] : other_ends) {
+                    if (dist_point_shape(ep, seg) <= ehw + kZeroGap) {
+                        anchor[k] = 1;
+                        anchor[k + 1] = 1;
+                        break;
+                    }
+                }
+            }
+
+            std::vector<double> seg_len(m - 1, 0.0);
+            for (std::size_t k = 0; k + 1 < m; ++k) seg_len[k] = norm(w.pts[k + 1] - w.pts[k]);
+
+            struct CornerFillet {
+                bool active = false;
+                double setback = 0.0;
+                Vec2 t1{};
+                Vec2 mid{};
+                Vec2 t2{};
+            };
+            std::vector<CornerFillet> fillets(m);
+            double prev_cut_start = 0.0;
+            bool wire_has_fillet = false;
+
+            for (std::size_t k = 1; k + 1 < m; ++k) {
+                if (anchor[k]) {
+                    prev_cut_start = 0.0;
+                    continue;
+                }
+                const double l1 = seg_len[k - 1];
+                const double l2 = seg_len[k];
+                if (l1 <= min_straight || l2 <= min_straight) {
+                    prev_cut_start = 0.0;
+                    continue;
+                }
+                const Vec2 pt_a = w.pts[k - 1];
+                const Vec2 pt_b = w.pts[k];
+                const Vec2 pt_c = w.pts[k + 1];
+                const Vec2 u1 = (pt_a - pt_b) * (1.0 / l1);
+                const Vec2 u2 = (pt_c - pt_b) * (1.0 / l2);
+                const double cos_theta = std::clamp(dot(u1, u2), -1.0, 1.0);
+                // Nearly straight (< ~5 deg turn): not a corner.
+                if (cos_theta < -0.996) {
+                    prev_cut_start = 0.0;
+                    continue;
+                }
+                ++stats.corners_considered;
+                // Skip very sharp acute hairpins (< 30 deg interior angle).
+                if (cos_theta > 0.866) {
+                    ++stats.corners_rejected;
+                    prev_cut_start = 0.0;
+                    continue;
+                }
+
+                const double theta = std::acos(cos_theta);
+                const double half_theta = 0.5 * theta;
+                const double tan_half = std::tan(half_theta);
+                const double cos_half = std::cos(half_theta);
+                if (tan_half <= 1e-6 || cos_half <= 1e-6) {
+                    ++stats.corners_rejected;
+                    prev_cut_start = 0.0;
+                    continue;
+                }
+
+                const double avail_in = l1 - prev_cut_start;
+                const double max_t_in = avail_in - min_straight;
+                const double max_t_out = (k + 1 < m - 1 && !anchor[k + 1])
+                                             ? std::min(0.45 * l2, l2 - min_straight)
+                                             : std::min(0.90 * l2, l2 - min_straight);
+                const double target_r = std::clamp(4.0 * w.width, 250.0, 2000.0);
+                const double max_t_r = target_r / tan_half;
+                const double t_cap = std::min({max_t_in, max_t_out, max_t_r});
+                const double r_min = std::max(50.0, 0.5 * w.width);
+                const double t_min = std::max({25.0, 0.25 * w.width, r_min / tan_half});
+                if (t_cap < t_min) {
+                    ++stats.corners_rejected;
+                    prev_cut_start = 0.0;
+                    continue;
+                }
+
+                const Vec2 bis_raw = u1 + u2;
+                const double bis_len = norm(bis_raw);
+                if (bis_len <= 1e-9) {
+                    ++stats.corners_rejected;
+                    prev_cut_start = 0.0;
+                    continue;
+                }
+                const Vec2 bis = bis_raw * (1.0 / bis_len);
+                const Vec2 prev_seg_start = fillets[k - 1].active ? fillets[k - 1].t2 : pt_a;
+
+                const Shape old_s1 = Shape::capsule(pt_a, pt_b, hw);
+                const Shape old_s2 = Shape::capsule(pt_b, pt_c, hw);
+
+                bool accepted = false;
+                for (double scale : {1.0, 0.7, 0.5, 0.35, 0.25}) {
+                    const double t = t_cap * scale;
+                    if (t < t_min) break;
+                    const double rad = t * tan_half;
+                    if (rad < r_min || rad > 50000.0) continue;
+
+                    const Vec2 t1 = round_nm_pt(pt_b + u1 * t);
+                    const Vec2 t2 = round_nm_pt(pt_b + u2 * t);
+                    const Vec2 mid = round_nm_pt(pt_b + bis * (t / cos_half - rad));
+                    if (norm(t1 - prev_seg_start) < min_straight || norm(pt_c - t2) < min_straight) continue;
+                    if (dist_point_segment(mid, t1, t2) < 5.0) continue;
+
+                    KiCadArc ka;
+                    ka.start_um = t1;
+                    ka.mid_um = mid;
+                    ka.end_um = t2;
+                    ka.width_um = w.width;
+                    double actual_r = 0.0, actual_sw = 0.0;
+                    if (!compute_arc_radius_sweep(ka, actual_r, actual_sw)) continue;
+                    if (actual_r < r_min * 0.9 || actual_r > 55000.0) continue;
+                    const double arc_len = ka.length_um();
+                    const double old_corner_len = norm(t1 - pt_b) + norm(pt_b - t2);
+                    if (!std::isfinite(arc_len) || arc_len < std::max(50.0, 0.5 * w.width) ||
+                        arc_len >= old_corner_len - 1e-3)
+                        continue;
+
+                    const std::vector<Shape> qchords = build_qchords(ka);
+                    if (qchords.size() < 2) continue;
+
+                    // Verify quantized SES endpoints do not collapse straight legs or arc ends.
+                    const Vec2 qp_prev = taut_quantize(prev_seg_start, upu);
+                    const Vec2 qt1 = taut_quantize(t1, upu);
+                    const Vec2 qt2 = taut_quantize(t2, upu);
+                    const Vec2 qp_next = taut_quantize(pt_c, upu);
+                    if (norm(qt1 - qp_prev) <= 1e-3 || norm(qp_next - qt2) <= 1e-3 || norm(qt1 - qt2) <= 1e-3)
+                        continue;
+
+                    // Exact arc + quantized SES chords clearance checks.
+                    if (!arc_and_chords_clear(net, w.layer, ka, qchords)) continue;
+
+                    // Check shortened straight legs (both exact 1 nm and SES-quantized).
+                    const double eff_w = std::max(w.width, quantize_um_scalar(w.width, upu));
+                    if (!seg_clear(net, w.layer, prev_seg_start, t1, w.width) ||
+                        !seg_clear(net, w.layer, t2, pt_c, w.width) ||
+                        !seg_clear(net, w.layer, qp_prev, qt1, eff_w) ||
+                        !seg_clear(net, w.layer, qt2, qp_next, eff_w))
+                        continue;
+
+                    // Homotopy guard: no foreign obstacle strictly inside corner triangle (t1, B, t2).
+                    if (!corner_triangle_free(net, w.layer, t1, pt_b, t2)) continue;
+
+                    // Self-intersection guard against non-adjacent segments of this wire.
+                    bool self_ok = true;
+                    for (std::size_t s = 0; s + 1 < m; ++s) {
+                        if (s == k - 1 || s == k) continue;
+                        const Shape oseg = Shape::capsule(w.pts[s], w.pts[s + 1], hw);
+                        if (ka.distance_to_shape_um(oseg) <= hw + kZeroGap) {
+                            self_ok = false;
+                            break;
+                        }
+                    }
+                    if (!self_ok) continue;
+
+                    // Same-net contact preservation: every pad, fixed copper, or via touching the old corner
+                    // must still touch the replacement straight legs or arc (both exact and chorded).
+                    const Shape new_s1 = Shape::capsule(pt_a, t1, hw);
+                    const Shape new_s2 = Shape::capsule(t2, pt_c, hw);
+                    bool contacts_ok = true;
+                    for (const LayerShape& cs : own_contacts) {
+                        if (cs.layer != -1 && cs.layer != w.layer) continue;
+                        const bool old_hit = (dist_shape_shape(old_s1, cs.shape) <= kZeroGap) ||
+                                             (dist_shape_shape(old_s2, cs.shape) <= kZeroGap);
+                        if (!old_hit) continue;
+                        const bool exact_hit = (dist_shape_shape(new_s1, cs.shape) <= 0.0) ||
+                                               (dist_shape_shape(new_s2, cs.shape) <= 0.0) ||
+                                               (ka.distance_to_shape_um(cs.shape) <= hw);
+                        if (!exact_hit) {
+                            contacts_ok = false;
+                            break;
+                        }
+                        bool chord_hit = (dist_shape_shape(new_s1, cs.shape) <= 0.0) ||
+                                         (dist_shape_shape(new_s2, cs.shape) <= 0.0);
+                        for (const auto& qc : qchords) {
+                            if (chord_hit) break;
+                            if (dist_shape_shape(qc, cs.shape) <= 0.0) chord_hit = true;
+                        }
+                        if (!chord_hit) {
+                            contacts_ok = false;
+                            break;
+                        }
+                    }
+                    if (!contacts_ok) continue;
+
+                    fillets[k] = {true, t, t1, mid, t2};
+                    prev_cut_start = t;
+                    wire_has_fillet = true;
+                    accepted = true;
+                    ++stats.corners_filleted;
+                    break;
+                }
+                if (!accepted) {
+                    ++stats.corners_rejected;
+                    prev_cut_start = 0.0;
+                }
+            }
+
+            if (!wire_has_fillet) {
+                replacement_wires.push_back(w);
+                continue;
+            }
+
+            std::vector<Vec2> cur{w.pts[0]};
+            for (std::size_t k = 1; k + 1 < m; ++k) {
+                if (!fillets[k].active) {
+                    cur.push_back(w.pts[k]);
+                } else {
+                    if (norm(fillets[k].t1 - cur.back()) > 1e-6) cur.push_back(fillets[k].t1);
+                    if (cur.size() >= 2) replacement_wires.push_back({w.layer, w.width, std::move(cur)});
+                    replacement_arcs.push_back({w.layer, w.width, fillets[k].t1, fillets[k].mid, fillets[k].t2});
+                    ++net_arcs_added;
+                    cur = {fillets[k].t2};
+                }
+            }
+            if (norm(w.pts.back() - cur.back()) > 1e-6) cur.push_back(w.pts.back());
+            if (cur.size() >= 2) replacement_wires.push_back({w.layer, w.width, std::move(cur)});
+        }
+
+        if (net_arcs_added == 0) {
+            nr = saved_net;
+            continue;
+        }
+
+        nr.wires = std::move(replacement_wires);
+        nr.arcs = std::move(replacement_arcs);
+        reindex_net(ni);
+
+        // Connectivity gate on both exact arcs and SES-chorded copper.
+        RouteResult before_one;
+        before_one.nets.resize(result.nets.size());
+        before_one.nets[ni] = saved_net;
+        bool conn_ok = route_tidy_connectivity_preserved(b, before_one, result, net);
+        if (conn_ok) {
+            RouteResult chorded_one;
+            chorded_one.nets.resize(result.nets.size());
+            chorded_one.nets[ni].vias = nr.vias;
+            for (const auto& w : nr.wires) {
+                RoutedWire qw;
+                qw.layer = w.layer;
+                qw.width = quantize_um_scalar(w.width, upu);
+                qw.pts.reserve(w.pts.size());
+                for (const Vec2& p : w.pts) qw.pts.push_back(taut_quantize(p, upu));
+                chorded_one.nets[ni].wires.push_back(std::move(qw));
+            }
+            for (const auto& a : nr.arcs) {
+                KiCadArc ka;
+                ka.start_um = a.start;
+                ka.mid_um = a.mid;
+                ka.end_um = a.end;
+                ka.width_um = a.width;
+                const auto chords = ka.chords(false);
+                if (!chords.empty()) {
+                    RoutedWire cw;
+                    cw.layer = a.layer;
+                    cw.width = quantize_um_scalar(a.width, upu);
+                    cw.pts.reserve(chords.size() + 1);
+                    cw.pts.push_back(taut_quantize(chords.front().start_um, upu));
+                    for (const auto& c : chords) cw.pts.push_back(taut_quantize(c.end_um, upu));
+                    chorded_one.nets[ni].wires.push_back(std::move(cw));
+                }
+            }
+            conn_ok = route_tidy_connectivity_preserved(b, before_one, chorded_one, net);
+        }
+        if (!conn_ok) {
+            nr = saved_net;
+            reindex_net(ni);
+            ++stats.nets_rejected_connectivity;
+            continue;
+        }
+
+        if (verifier_override) {
+            if (!verifier_override(board, result, router_opt).empty()) {
+                nr = saved_net;
+                reindex_net(ni);
+                ++stats.nets_rejected_verifier;
+                continue;
+            }
+        }
+
+        filleted_backups.emplace_back(ni, saved_net);
+    }
+
+    // Whole-board exact verifier gate (rolls back any violating net byte for byte).
+    if (!verifier_override && !filleted_backups.empty()) {
+        for (;;) {
+            const std::vector<Violation> viols = verify_routes(b, result, router_opt);
+            if (viols.empty()) break;
+            std::set<std::size_t> bad_nets;
+            for (const Violation& v : viols) {
+                if (v.net_a >= 0 && static_cast<std::size_t>(v.net_a) < n_nets)
+                    bad_nets.insert(static_cast<std::size_t>(v.net_a));
+                if (v.net_b >= 0 && static_cast<std::size_t>(v.net_b) < n_nets)
+                    bad_nets.insert(static_cast<std::size_t>(v.net_b));
+            }
+            bool reverted_any = false;
+            for (auto it = filleted_backups.begin(); it != filleted_backups.end();) {
+                if (bad_nets.count(it->first) != 0) {
+                    result.nets[it->first] = std::move(it->second);
+                    ++stats.nets_rejected_verifier;
+                    it = filleted_backups.erase(it);
+                    reverted_any = true;
+                } else {
+                    ++it;
+                }
+            }
+            if (!reverted_any) {
+                for (auto& [ni, saved_net] : filleted_backups) {
+                    result.nets[ni] = std::move(saved_net);
+                    ++stats.nets_rejected_verifier;
+                }
+                filleted_backups.clear();
+                break;
+            }
+        }
+    }
+
+    // Whole-board Specctra SES clearance-preservation gate (Item 244): roll back any net whose
+    // chorded arcs or coordinate rounding would break clearance on SES export.
+    while (!filleted_backups.empty()) {
+        std::vector<SesArc> all_ses_arcs;
+        for (std::size_t ni = 0; ni < n_nets; ++ni) {
+            for (const auto& a : result.nets[ni].arcs) {
+                all_ses_arcs.push_back({static_cast<int>(ni), a.layer, a.width, a.start, a.mid, a.end});
+            }
+        }
+        const SesClearanceCheckResult ses_chk = check_ses_clearance_preservation(b, result, &all_ses_arcs);
+        if (ses_chk.ok) break;
+        bool reverted_any = false;
+        for (auto it = filleted_backups.begin(); it != filleted_backups.end();) {
+            const std::string needle = "'" + b.nets[it->first].name + "'";
+            if (ses_chk.reason.find(needle) != std::string::npos) {
+                result.nets[it->first] = std::move(it->second);
+                ++stats.nets_rejected_ses;
+                it = filleted_backups.erase(it);
+                reverted_any = true;
+            } else {
+                ++it;
+            }
+        }
+        if (!reverted_any) {
+            for (auto& [ni, saved_net] : filleted_backups) {
+                result.nets[ni] = std::move(saved_net);
+                ++stats.nets_rejected_ses;
+            }
+            filleted_backups.clear();
+        }
+    }
+
+    // Tally final surviving arcs, chord counts, and Item 315 error bound.
+    stats.nets_filleted = static_cast<int>(filleted_backups.size());
+    stats.arcs_created = 0;
+    stats.ses_chords_total = 0;
+    stats.max_chord_error_um = 0.0;
+    for (const auto& [ni, _] : filleted_backups) {
+        for (const auto& a : result.nets[ni].arcs) {
+            ++stats.arcs_created;
+            KiCadArc ka;
+            ka.start_um = a.start;
+            ka.mid_um = a.mid;
+            ka.end_um = a.end;
+            ka.width_um = a.width;
+            double rad = 0.0, sw = 0.0;
+            if (compute_arc_radius_sweep(ka, rad, sw)) {
+                const int n_chords = arc_chord_count(rad, sw, kArcChordErrorUm, 2);
+                const double err = arc_chord_error(rad, sw, n_chords);
+                stats.ses_chords_total += n_chords;
+                stats.max_chord_error_um = std::max(stats.max_chord_error_um, err);
+            }
+        }
+    }
+    stats.corners_filleted = stats.arcs_created;
+    measure_length_vias(stats.length_after_um, stats.vias_after);
+    return stats;
+}
+
+std::string arc_fillets_report_json(const ArcFilletStats& s) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(3);
+    const double delta_um = s.length_after_um - s.length_before_um;
+    o << "{\"nets_considered\": " << s.nets_considered
+      << ", \"nets_skipped_protected\": " << s.nets_skipped_protected
+      << ", \"nets_filleted\": " << s.nets_filleted
+      << ", \"nets_rejected_verifier\": " << s.nets_rejected_verifier
+      << ", \"nets_rejected_connectivity\": " << s.nets_rejected_connectivity
+      << ", \"nets_rejected_ses\": " << s.nets_rejected_ses
+      << ", \"corners_considered\": " << s.corners_considered
+      << ", \"corners_filleted\": " << s.corners_filleted
+      << ", \"corners_rejected\": " << s.corners_rejected
+      << ", \"arcs_created\": " << s.arcs_created
+      << ", \"ses_chords_total\": " << s.ses_chords_total
+      << ", \"max_chord_error_um\": " << s.max_chord_error_um
+      << ", \"length_before_um\": " << s.length_before_um
+      << ", \"length_after_um\": " << s.length_after_um
+      << ", \"length_delta_um\": " << delta_um
       << ", \"vias_before\": " << s.vias_before
       << ", \"vias_after\": " << s.vias_after << "}";
     return o.str();

@@ -509,6 +509,8 @@ Options:
                          with a protected-intent guard (default off)
   --taut-corridor        shorten single-ended routes with a taut path in a rule-aware corridor
                          and check clearance and connectivity (plan item 242, default off)
+  --arc-fillets          replace eligible corners with checked tangent arcs after routing; write
+                         native arcs to --pcb-out and chords to --output .ses (default off)
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
@@ -3120,6 +3122,19 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
                 edits.add_segments.push_back(std::move(seg));
             }
         }
+        for (const RoutedArc& a : nr.arcs) {
+            if (a.layer < 0 || static_cast<std::size_t>(a.layer) >= board.layers.size()) continue;
+            const std::string layer_name =
+                canonical_layer(a.layer, board.layers[static_cast<std::size_t>(a.layer)].name);
+            KiCadArc arc;
+            arc.start_um = {a.start.x, -a.start.y};
+            arc.mid_um = {a.mid.x, -a.mid.y};
+            arc.end_um = {a.end.x, -a.end.y};
+            arc.width_um = a.width;
+            arc.layer = layer_name;
+            arc.net_name = net_name;
+            edits.add_arcs.push_back(std::move(arc));
+        }
         for (const RoutedVia& v : nr.vias) {
             if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
             const ViaPadstack& ps = board.vias[static_cast<std::size_t>(v.padstack)];
@@ -3252,6 +3267,9 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
         }
     }
     if (mutable_res) mutable_res->power_planes.thermal_pad_overrides = std::move(matched_thermal_overrides);
+    if (!edits.add_arcs.empty() && board.default_clearance > 0.0) {
+        edits.enforce_min_clearance_um = board.default_clearance;
+    }
     return edits;
 }
 
@@ -4790,6 +4808,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--taut-corridor") {
             opt.taut_corridor = true;
+            continue;
+        }
+        if (a == "--arc-fillets") {
+            opt.arc_fillets = true;
             continue;
         }
         if (a == "--via-renegotiate") {
@@ -9113,6 +9135,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"route_tidy\": " << res.route_tidy_report_json;
         if (!res.taut_corridor_report_json.empty())
             r << ",\n  \"taut_corridor\": " << res.taut_corridor_report_json;
+        if (!res.arc_fillets_report_json.empty())
+            r << ",\n  \"arc_fillets\": " << res.arc_fillets_report_json;
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
         if (opt.conflict_repair) {

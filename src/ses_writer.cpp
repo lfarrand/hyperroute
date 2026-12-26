@@ -492,6 +492,15 @@ SesClearanceCheckResult check_ses_clearance_preservation(const Board& b, const R
             add_via(net, v.padstack, v.pos, sp);
         }
     }
+    std::vector<SesArc> embedded_arcs;
+    if (!arcs) {
+        for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
+            for (const RoutedArc& a : r.nets[ni].arcs) {
+                embedded_arcs.push_back({static_cast<int>(ni), a.layer, a.width, a.start, a.mid, a.end});
+            }
+        }
+        if (!embedded_arcs.empty()) arcs = &embedded_arcs;
+    }
     if (arcs) {
         for (const SesArc& sa : *arcs) {
             if (sa.net < 0 || sa.layer < 0 || sa.layer >= nl || !(sa.width > 0.0)) continue;
@@ -667,6 +676,18 @@ void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std
 
 void write_ses(std::ostream& os, const Board& b, const RouteResult& r, const std::string& session_name,
                const std::string& base_design, const std::vector<SwapMove>& was_is_moves) {
+    if (was_is_moves.empty()) {
+        std::vector<SesArc> arcs;
+        for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
+            for (const RoutedArc& a : r.nets[ni].arcs) {
+                arcs.push_back({static_cast<int>(ni), a.layer, a.width, a.start, a.mid, a.end});
+            }
+        }
+        if (!arcs.empty()) {
+            write_ses_with_arcs(os, b, r, arcs, session_name, base_design);
+            return;
+        }
+    }
     // An empty session carries no copper. Check before the first byte of any other session.
     if (!r.nets.empty() || !b.fixed_wires.empty() || !b.fixed_vias.empty() || !r.fixed_wire_kept_parts.empty()) {
         require_routing_input(b);

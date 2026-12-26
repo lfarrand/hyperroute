@@ -879,6 +879,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Protect a named KiCad rule area from foreign copper and generated pours (repeatable)."));
     add(SpecBuilder("taut_corridor", "--taut-corridor", "Taut-Corridor Shortening", C::RoutingSearch, "Post-Route Cleanup", T::BoolFlag)
             .desc("Opt-in post-route route shortening in a rule-aware corridor (off by default)."));
+    add(SpecBuilder("arc_fillets", "--arc-fillets", "Checked Arc Fillets", C::RoutingSearch, "Post-Route Cleanup", T::BoolFlag)
+            .desc("Replace eligible routed corners with checked tangent arcs; native arcs go to --pcb-out and chords go to --output .ses (off by default)."));
     add(SpecBuilder("floorplan_out", "--floorplan-out", "Export Inferred Floorplan", C::PlacementFloorplan, "Floorplan & Preview", T::FilePath)
             .out_path()
             .filter("JSON (*.json)")

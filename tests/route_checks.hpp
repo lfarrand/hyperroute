@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/via_spans.hpp"
 
@@ -26,7 +27,9 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
     struct Item {
         kr::LayerSpan span;  // {-1, -1}: every layer
         kr::Shape shape;
-        int pad;  // pad index into b.nets[ni].pads, or -1
+        kr::KiCadArc arc;
+        int pad = -1;  // pad index into b.nets[ni].pads, or -1
+        bool is_arc = false;
     };
     auto layer_span = [](int layer) {
         return layer < 0 ? kr::LayerSpan{-1, -1} : kr::LayerSpan{layer, layer};
@@ -35,13 +38,21 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
     const kr::Net& net = b.nets[ni];
     for (std::size_t k = 0; k < net.pads.size(); ++k)
         for (const auto& cs : b.pads[net.pads[k]].copper)
-            items.push_back({layer_span(cs.layer), cs.shape, static_cast<int>(k)});
+            items.push_back({layer_span(cs.layer), cs.shape, {}, static_cast<int>(k), false});
     for (const auto& w : r.nets[ni].wires)
         for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
-            items.push_back({layer_span(w.layer), kr::Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), -1});
+            items.push_back({layer_span(w.layer), kr::Shape::capsule(w.pts[k], w.pts[k + 1], w.width / 2), {}, -1, false});
+    for (const auto& a : r.nets[ni].arcs) {
+        kr::KiCadArc ka;
+        ka.start_um = a.start;
+        ka.mid_um = a.mid;
+        ka.end_um = a.end;
+        ka.width_um = a.width;
+        items.push_back({layer_span(a.layer), {}, ka, -1, true});
+    }
     for (const auto& v : r.nets[ni].vias) {
         const kr::ViaPadstack& vp = b.vias[v.padstack];
-        items.push_back({kr::effective_via_span(b, vp), kr::Shape::circle(v.pos, vp.diameter / 2), -1});
+        items.push_back({kr::effective_via_span(b, vp), kr::Shape::circle(v.pos, vp.diameter / 2), {}, -1, false});
     }
     if (existing) {
         auto wire = [&](const kr::FixedWire& w) {
@@ -49,7 +60,7 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
             for (std::size_t k = 0; k == 0 || k + 1 < w.pts.size(); ++k) {
                 if (w.pts.empty()) break;
                 const kr::Vec2 c = w.pts.size() > 1 ? w.pts[k + 1] : w.pts[k];
-                items.push_back({layer_span(w.layer), kr::Shape::capsule(w.pts[k], c, w.width / 2), -1});
+                items.push_back({layer_span(w.layer), kr::Shape::capsule(w.pts[k], c, w.width / 2), {}, -1, false});
             }
         };
         for (std::size_t i = 0; i < b.fixed_wires.size(); ++i)
@@ -61,7 +72,7 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
                 const bool has_override = v.layer_from >= 0 || v.layer_to >= 0 || v.kind != kr::ViaKind::Through;
                 const kr::LayerSpan vspan =
                     has_override ? kr::resolve_via_span(b, v) : kr::effective_via_span(b, b.vias[v.padstack]);
-                items.push_back({vspan, kr::Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), -1});
+                items.push_back({vspan, kr::Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), {}, -1, false});
             }
         }
     }
@@ -80,7 +91,18 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
         for (std::size_t j = i + 1; j < items.size(); ++j) {
             const auto &a = items[i], &c = items[j];
             if (!kr::spans_overlap(a.span, c.span)) continue;
-            if (kr::shapes_connect(a.shape, c.shape)) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
+            bool connected = false;
+            if (a.is_arc && c.is_arc) {
+                connected = std::max(0.0, a.arc.arc_distance_um(c.arc) -
+                                              0.5 * (a.arc.width_um + c.arc.width_um)) <= 1e-6;
+            } else if (a.is_arc) {
+                connected = std::max(0.0, a.arc.distance_to_shape_um(c.shape) - a.arc.width_um * 0.5) <= 1e-6;
+            } else if (c.is_arc) {
+                connected = std::max(0.0, c.arc.distance_to_shape_um(a.shape) - c.arc.width_um * 0.5) <= 1e-6;
+            } else {
+                connected = kr::shapes_connect(a.shape, c.shape);
+            }
+            if (connected) up[find(static_cast<int>(i))] = find(static_cast<int>(j));
         }
     int root = -1;
     for (std::size_t i = 0; i < items.size(); ++i) {

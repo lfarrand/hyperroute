@@ -8,6 +8,7 @@
 #include <set>
 #include <sstream>
 
+#include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/via_spans.hpp"
 #include "existing.hpp"
@@ -221,6 +222,295 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         items.push_back(std::move(it));
     }
     return items;
+}
+
+bool has_any_routed_arcs(const RouteResult& r) {
+    for (const auto& nr : r.nets)
+        if (!nr.arcs.empty()) return true;
+    return false;
+}
+
+void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOptions& opt,
+                        const detail::PolicyContext* pol, std::vector<Violation>& out) {
+    if (!has_any_routed_arcs(r)) return;
+    constexpr double kTol = 1e-3;
+    const int nl = static_cast<int>(b.layers.size());
+    const LayerSpan all_layers{0, std::max(0, nl - 1)};
+    const bool pol_on = pol && pol->active;
+    const double rm = detail::routed_margin(b, opt);
+
+    struct ArcEntry {
+        int net = -1;
+        int layer = 0;
+        KiCadArc arc;
+        std::vector<KiCadSegment> enclosed;
+        Box bbox{};
+    };
+    std::vector<ArcEntry> arcs;
+    for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
+        const Net& bn = b.nets[ni];
+        for (const RoutedArc& ra : r.nets[ni].arcs) {
+            if (pol_on && !pol->is_layer_allowed(static_cast<int>(ni), ra.layer)) {
+                out.push_back({describe(b, "arc on forbidden layer", static_cast<int>(ni), -1),
+                               static_cast<int>(ni), -1, ra.start});
+            }
+            if (pol_on && pol->is_neckdown_forbidden(static_cast<int>(ni))) {
+                const double base_w = bn.width > 0.0 ? bn.width : b.default_width;
+                const double req_w = pol->layer_width(static_cast<int>(ni), ra.layer, base_w);
+                if (ra.width + kTol < req_w) {
+                    std::ostringstream ss;
+                    ss << "neckdown forbidden on class: arc width " << ra.width << " um < " << req_w << " um";
+                    out.push_back({describe(b, ss.str(), static_cast<int>(ni), -1), static_cast<int>(ni), -1, ra.start});
+                }
+            } else if (r.used_fab_floor_escalation && opt.escalation.mode == EscalationMode::StrictSizes) {
+                const double base_w = bn.width > 0.0 ? bn.width : b.default_width;
+                const double strict_min = bn.min_width > 0.0 ? bn.min_width : std::min(base_w, b.default_width);
+                if (strict_min > 0.0 && ra.width + kTol < strict_min) {
+                    std::ostringstream ss;
+                    ss << "arc width " << ra.width << " um < strict size floor " << strict_min << " um";
+                    out.push_back({describe(b, ss.str(), static_cast<int>(ni), -1), static_cast<int>(ni), -1, ra.start});
+                }
+            }
+            ArcEntry ae;
+            ae.net = static_cast<int>(ni);
+            ae.layer = ra.layer;
+            ae.arc.start_um = ra.start;
+            ae.arc.mid_um = ra.mid;
+            ae.arc.end_um = ra.end;
+            ae.arc.width_um = ra.width;
+            ae.enclosed = ae.arc.chords(true);
+            for (const auto& c : ae.enclosed) {
+                ae.bbox.add(Shape::capsule(c.start_um, c.end_um, c.width_um * 0.5).bbox());
+            }
+            arcs.push_back(std::move(ae));
+        }
+    }
+    if (arcs.empty()) return;
+
+    const std::vector<SpanStaticItem> statics = build_span_static_items(b, opt);
+    SpatialIndex sidx;
+    {
+        std::vector<Box> sboxes;
+        sboxes.reserve(statics.size());
+        for (const auto& s : statics) sboxes.push_back(s.shape.bbox());
+        sidx.build(sboxes, 2000);
+    }
+    double max_c = opt.edge_clearance_um;
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        max_c = std::max(max_c, detail::net_clearance(b, static_cast<int>(i), opt));
+    for (const auto& s : statics) max_c = std::max({max_c, s.clearance, s.mask_via_clearance});
+    max_c = std::max(max_c, b.default_clearance);
+    double max_drill = 0.0;
+    for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
+    max_c = std::max(max_c, opt.hole_clearance_um + max_drill * 0.5);
+    if (pol_on) {
+        max_c = std::max(max_c, std::max(pol->global_max_hard_ka, pol->global_max_dru_clearance) +
+                                    opt.clearance_margin_um);
+    }
+
+    const auto windows = opt.edge_pad_windows ? detail::edge_pad_outline_windows(b, opt.edge_clearance_um)
+                                              : std::vector<detail::EdgePadOutlineWindow>{};
+
+    // 1. Arcs vs Static items (outline, DRU, edges, keepouts, pads, fixed copper, holes).
+    for (const ArcEntry& ae : arcs) {
+        const double hw = ae.arc.width_um * 0.5;
+        const double c = detail::net_clearance(b, ae.net, opt);
+        const LayerSpan asp{ae.layer, ae.layer};
+        if (!b.boundaries.empty()) {
+            auto pt_ok = [&](Vec2 p) -> bool {
+                if (b.inside_outline(p)) return true;
+                if (!windows.empty()) {
+                    return detail::shape_outline_ok_with_windows(b, windows, ae.net, ae.layer, false,
+                                                                 Shape::circle(p, hw));
+                }
+                return false;
+            };
+            if (!pt_ok(ae.arc.start_um) || !pt_ok(ae.arc.mid_um) || !pt_ok(ae.arc.end_um)) {
+                out.push_back({describe(b, "arc outside board outline", ae.net, -1), ae.net, -1, ae.arc.mid_um});
+            }
+        }
+        if (pol_on && pol->dru_active) {
+            std::string dru_reason;
+            for (const auto& ec : ae.enclosed) {
+                if (!pol->check_dru_segment(ae.net, ae.layer, ec.start_um, ec.end_um, ec.width_um,
+                                            opt.clearance_margin_um, &dru_reason)) {
+                    out.push_back({describe(b, dru_reason, ae.net, -1), ae.net, -1, ae.arc.mid_um});
+                    break;
+                }
+            }
+        }
+        sidx.query(ae.bbox.inflated(max_c + 1.0), [&](int si) {
+            const SpanStaticItem& s = statics[static_cast<std::size_t>(si)];
+            if (!spans_overlap(asp, s.span)) return;
+            double need = 0.0;
+            switch (s.kind) {
+                case StaticItem::Kind::ViaKeepout:
+                    return;
+                case StaticItem::Kind::Edge:
+                    if (s.outer_edge && !windows.empty()) {
+                        bool all_exempt = true;
+                        for (const auto& ec : ae.enclosed) {
+                            const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                            if (!detail::edge_window_exempts(windows, ae.net, ae.layer, false, ecs, s.shape.a,
+                                                             s.shape.b, opt.edge_clearance_um)) {
+                                all_exempt = false;
+                                break;
+                            }
+                        }
+                        if (all_exempt) return;
+                    }
+                    need = opt.edge_clearance_um;
+                    break;
+                case StaticItem::Kind::Keepout:
+                case StaticItem::Kind::WireKeepout:
+                    need = s.rule_area ? s.clearance : c;
+                    break;
+                case StaticItem::Kind::MaskKeepout:
+                    if (s.net == ae.net && s.net >= 0) return;
+                    need = s.clearance;
+                    break;
+                case StaticItem::Kind::Pad:
+                case StaticItem::Kind::FixedCopper:
+                    if (s.net == ae.net && s.net >= 0) return;
+                    need = std::max(c, s.clearance);
+                    if (pol_on) {
+                        for (const auto& ec : ae.enclosed) {
+                            const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                            need = std::max(need, pol->effective_pair_clearance_span(ae.net, s.net, ae.layer, ae.layer,
+                                                                                     ecs, s.shape, need,
+                                                                                     opt.clearance_margin_um));
+                        }
+                    }
+                    if (s.drill > 0.0) {
+                        const double eff_hc =
+                            pol_on ? pol->dru_hole_clearance(s.net, ae.layer, s.shape.a,
+                                                             std::max(opt.hole_clearance_um, s.pad_floor),
+                                                             opt.clearance_margin_um)
+                                   : std::max(opt.hole_clearance_um, s.pad_floor);
+                        if (ae.arc.distance_um(s.shape.a) - hw < s.drill * 0.5 + eff_hc - kTol) {
+                            out.push_back({describe(b, "arc too close to hole", ae.net, s.net), ae.net, s.net,
+                                           ae.arc.mid_um});
+                            return;
+                        }
+                    }
+                    break;
+            }
+            const double d = std::max(0.0, ae.arc.distance_to_shape_um(s.shape) - hw);
+            if (too_close(d, need, kTol)) {
+                std::ostringstream ss;
+                ss << "arc clearance " << d << " um < " << need << " um";
+                out.push_back({describe(b, ss.str(), ae.net, s.net), ae.net, s.net, ae.arc.mid_um});
+            }
+        });
+    }
+
+    // 2. Arcs vs Routed wires and vias.
+    struct WireViaItem {
+        int net = -1;
+        LayerSpan copper_span;
+        LayerSpan drill_span;
+        bool via = false;
+        double drill = 0.0;
+        Shape shape;
+    };
+    std::vector<WireViaItem> ritems;
+    for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {
+        const NetRoute& nr = r.nets[ni];
+        for (const auto& w : nr.wires) {
+            const LayerSpan wsp{w.layer, w.layer};
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
+                ritems.push_back(
+                    {static_cast<int>(ni), wsp, wsp, false, 0.0, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)});
+            }
+        }
+        for (const auto& v : nr.vias) {
+            if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= b.vias.size()) continue;
+            const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
+            const LayerSpan eff = effective_via_span(vp, nl);
+            const LayerSpan raw = resolve_via_span(vp, nl);
+            ritems.push_back({static_cast<int>(ni), eff.valid(nl) ? eff : all_layers, raw.valid(nl) ? raw : all_layers,
+                              true, vp.drill, Shape::circle(v.pos, vp.diameter * 0.5)});
+        }
+    }
+    if (!ritems.empty()) {
+        SpatialIndex ridx;
+        std::vector<Box> rboxes;
+        rboxes.reserve(ritems.size());
+        for (const auto& ri : ritems) rboxes.push_back(ri.shape.bbox());
+        ridx.build(rboxes, 2000);
+        for (const ArcEntry& ae : arcs) {
+            const double hw = ae.arc.width_um * 0.5;
+            const double ca = detail::routed_clearance(b, ae.net, opt);
+            const LayerSpan asp{ae.layer, ae.layer};
+            ridx.query(ae.bbox.inflated(max_c + 1.0), [&](int ri) {
+                const WireViaItem& o = ritems[static_cast<std::size_t>(ri)];
+                if (o.net == ae.net) return;
+                const bool copper_hit = spans_overlap(asp, o.copper_span);
+                const bool drill_hit = o.via && o.drill > 0.0 && spans_overlap(asp, o.drill_span);
+                if (!copper_hit && !drill_hit) return;
+                if (drill_hit) {
+                    const double hc = pol_on ? pol->dru_hole_clearance(o.net, ae.layer, o.shape.a,
+                                                                       opt.hole_clearance_um, rm)
+                                             : opt.hole_clearance_um;
+                    if (ae.arc.distance_um(o.shape.a) - hw < o.drill * 0.5 + hc - kTol) {
+                        out.push_back(
+                            {describe(b, "via hole too close to arc", ae.net, o.net), ae.net, o.net, ae.arc.mid_um});
+                        return;
+                    }
+                }
+                if (!copper_hit) return;
+                double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
+                if (pol_on) {
+                    for (const auto& ec : ae.enclosed) {
+                        const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                        need = std::max(need, pol->effective_pair_clearance_span(ae.net, o.net, ae.layer, ae.layer, ecs,
+                                                                                 o.shape, need, rm));
+                    }
+                }
+                const double d = std::max(0.0, ae.arc.distance_to_shape_um(o.shape) - hw);
+                if (too_close(d, need, kTol)) {
+                    std::ostringstream ss;
+                    ss << "arc clearance " << d << " um < " << need << " um";
+                    out.push_back({describe(b, ss.str(), ae.net, o.net), ae.net, o.net, ae.arc.mid_um});
+                }
+            });
+        }
+    }
+
+    // 3. Arcs vs Arcs.
+    if (arcs.size() >= 2) {
+        SpatialIndex aidx;
+        std::vector<Box> aboxes;
+        aboxes.reserve(arcs.size());
+        for (const auto& ae : arcs) aboxes.push_back(ae.bbox);
+        aidx.build(aboxes, 2000);
+        for (std::size_t i = 0; i < arcs.size(); ++i) {
+            const ArcEntry& a = arcs[i];
+            const double ca = detail::routed_clearance(b, a.net, opt);
+            aidx.query(a.bbox.inflated(max_c + 1.0), [&](int j) {
+                if (j <= static_cast<int>(i)) return;
+                const ArcEntry& o = arcs[static_cast<std::size_t>(j)];
+                if (a.net == o.net || a.layer != o.layer) return;
+                double need = std::max(ca, detail::routed_clearance(b, o.net, opt));
+                if (pol_on) {
+                    for (const auto& ec : a.enclosed) {
+                        const Shape ecs = Shape::capsule(ec.start_um, ec.end_um, ec.width_um * 0.5);
+                        for (const auto& oc : o.enclosed) {
+                            const Shape ocs = Shape::capsule(oc.start_um, oc.end_um, oc.width_um * 0.5);
+                            need = std::max(need, pol->effective_pair_clearance_span(a.net, o.net, a.layer, a.layer,
+                                                                                     ecs, ocs, need, rm));
+                        }
+                    }
+                }
+                const double d = std::max(0.0, a.arc.arc_distance_um(o.arc) - 0.5 * (a.arc.width_um + o.arc.width_um));
+                if (too_close(d, need, kTol)) {
+                    std::ostringstream ss;
+                    ss << "arc-to-arc clearance " << d << " um < " << need << " um";
+                    out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.arc.mid_um});
+                }
+            });
+        }
+    }
 }
 
 std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResult& r, const RouterOptions& opt,
@@ -569,6 +859,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
         out.push_back({iss.message, iss.net, -1, iss.where});
     }
 
+    verify_routed_arcs(b, r, opt, pol, out);
     detail::check_mask_claims(b, r, opt, out);
     if (pol_on && pol->kelvin_active) detail::audit_kelvin_routes(b, r, *pol, &out);
     if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
@@ -821,7 +1112,14 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
             items.push_back({int(ni), -1, true, Shape::circle(v.pos, d / 2), dr});
         }
     }
-    if (items.empty()) return out;
+    if (items.empty() && !has_any_routed_arcs(r)) return out;
+    if (items.empty()) {
+        verify_routed_arcs(b, r, opt, pol_on ? &pol : nullptr, out);
+        detail::check_mask_claims(b, r, opt, out);
+        if (pol_on && pol.kelvin_active) detail::audit_kelvin_routes(b, r, pol, &out);
+        if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
+        return out;
+    }
 
     const detail::StaticChecker statics(b, opt, pol_on ? &pol : nullptr);
     for (const auto& it : items) statics.check(it.net, it.layer, it.via, it.shape, it.drill, out);
@@ -894,6 +1192,7 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
             }
         });
     }
+    verify_routed_arcs(b, r, opt, pol_on ? &pol : nullptr, out);
     detail::check_mask_claims(b, r, opt, out);
     if (pol_on && pol.kelvin_active) detail::audit_kelvin_routes(b, r, pol, &out);
     if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
@@ -993,6 +1292,20 @@ std::vector<detail::MaskClaim> detail::contested_mask_claims(const Board& b, con
             const NetRoute& nr = r.nets[ni];
             Vec2 at;
             bool hit = std::any_of(nr.wires.begin(), nr.wires.end(), [&](const auto& w) { return wire_contact(w, at); });
+            for (std::size_t k = 0; !hit && k < nr.arcs.size(); ++k) {
+                const RoutedArc& a = nr.arcs[k];
+                if (ko.layer >= 0 && a.layer != ko.layer) continue;
+                KiCadArc ka;
+                ka.start_um = a.start;
+                ka.mid_um = a.mid;
+                ka.end_um = a.end;
+                ka.width_um = a.width;
+                const double d = std::max(0.0, ka.distance_to_shape_um(ko.shape) - a.width * 0.5);
+                if (too_close(d, reach, kTol)) {
+                    hit = true;
+                    at = a.mid;
+                }
+            }
             for (std::size_t k = 0; !hit && k < nr.vias.size(); ++k) {
                 const int ps = nr.vias[k].padstack;
                 const LayerSpan vspan = (ps >= 0 && static_cast<std::size_t>(ps) < b.vias.size())

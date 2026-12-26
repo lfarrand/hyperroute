@@ -980,6 +980,32 @@ RouteResult GridRouter::run(long long test_budget) {
         phase("widen kept");
         widen_kept_pass(res);
     }
+    if (opt_.arc_fillets && !out_of_time() && !live_stop_requested()) {
+        phase("arc fillets");
+        progress("arc fillets");
+        RouterOptions fillet_opt = raw_opt_;
+        fillet_opt.escalation.mode = verify_opt.escalation.mode;
+        ProtectedIntent fillet_intent;
+        if (!net_guide_.empty()) {
+            for (std::size_t ni = 0; ni < b_.nets.size() && ni < net_guide_.size(); ++ni) {
+                if (net_guide_[ni] != nullptr) fillet_intent.locked_nets.insert(static_cast<int>(ni));
+            }
+        }
+        // The masks refer to the input board. plan_existing already applied them to b_.
+        auto removed_wires = std::exchange(res.fixed_wire_removed, {});
+        auto removed_vias = std::exchange(res.fixed_via_removed, {});
+        auto kept_parts = std::exchange(res.fixed_wire_kept_parts, {});
+        const ArcFilletStats fillet_stats = apply_arc_fillets(b_, res, fillet_opt, fillet_intent);
+        res.fixed_wire_removed = std::move(removed_wires);
+        res.fixed_via_removed = std::move(removed_vias);
+        res.fixed_wire_kept_parts = std::move(kept_parts);
+        res.arc_fillets_report_json = arc_fillets_report_json(fillet_stats);
+        if (fillet_stats.arcs_created > 0) {
+            note(res, "arc-fillets replaced " + std::to_string(fillet_stats.corners_filleted) +
+                          " corners with " + std::to_string(fillet_stats.arcs_created) +
+                          " arcs on " + std::to_string(fillet_stats.nets_filleted) + " nets");
+        }
+    }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
     if (!opt_.sense_taps.empty()) {

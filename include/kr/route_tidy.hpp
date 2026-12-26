@@ -188,4 +188,35 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
 
 std::string taut_corridor_report_json(const TautCorridorStats& stats);
 
+// Plan item 243: opt-in checked tangent arc fillets on eligible routed corners.
+struct ArcFilletStats {
+    int nets_considered = 0;
+    int nets_skipped_protected = 0;
+    int nets_filleted = 0;
+    int nets_rejected_verifier = 0;
+    int nets_rejected_connectivity = 0;
+    int nets_rejected_ses = 0;
+    int corners_considered = 0;
+    int corners_filleted = 0;
+    int corners_rejected = 0;
+    int arcs_created = 0;
+    int ses_chords_total = 0;
+    double max_chord_error_um = 0.0;
+    double length_before_um = 0.0;
+    double length_after_um = 0.0;
+    int vias_before = 0;
+    int vias_after = 0;
+};
+
+using ArcFilletVerifierFn = TautVerifierFn;
+
+ArcFilletStats apply_arc_fillets(const Board& board,
+                                 RouteResult& result,
+                                 const RouterOptions& router_opt,
+                                 const ProtectedIntent& user_intent = {},
+                                 const KiCadPcb* pcb = nullptr,
+                                 const ArcFilletVerifierFn& verifier_override = {});
+
+std::string arc_fillets_report_json(const ArcFilletStats& stats);
+
 }  // namespace kr

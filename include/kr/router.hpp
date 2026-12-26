@@ -237,6 +237,7 @@ struct RouterOptions {
     int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool taut_corridor = false;       // plan item 242: opt-in rule-aware taut-path corridor shortening
+    bool arc_fillets = false;         // plan item 243: opt-in checked tangent arc fillets on corners
     bool route_tidy = false;          // plan item 139: opt-in transactional post-route tidy passes behind ImprovementGate
     // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
@@ -485,6 +486,14 @@ struct RoutedWire {
     std::vector<Vec2> pts;
 };
 
+struct RoutedArc {
+    int layer = 0;
+    double width = 0;
+    Vec2 start;
+    Vec2 mid;
+    Vec2 end;
+};
+
 struct RoutedVia {
     int padstack = -1;
     Vec2 pos;
@@ -529,6 +538,7 @@ struct NetRoute {
     std::vector<uint8_t> fanout_pads;  // per Board::nets[ni].pads: 1 iff plan_fanout() marked this pad for a fanout tap          // skipped net routed as pad-to-plane fanout stubs
     std::vector<std::string> issues;  // why the net is incomplete, one line per reason (pads listed)
     std::vector<UnroutedExplain> explain;  // per unrouted pad, with RouterOptions::explain_unrouted
+    std::vector<RoutedArc> arcs;  // plan item 243: checked tangent arc fillets (empty by default)
     bool complete() const { return connections_routed == connections; }
 };
 
@@ -1188,6 +1198,8 @@ struct RouteResult {
     std::string route_tidy_report_json;
     // Plan item 242: optional rule-aware taut-path corridor shortening JSON report.
     std::string taut_corridor_report_json;
+    // Plan item 243: optional checked arc-fillet JSON report.
+    std::string arc_fillets_report_json;
     // Plan item 115: wide power-net fallback retry telemetry.
     struct PowerWidthFallbackEntry {
         std::string net_name;

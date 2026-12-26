@@ -2981,7 +2981,7 @@ item's work can be done on a cloud machine.
 | 240 | Measure how many open connections a free-angle path can close | CI, PC | tools/gridless_window_replay.py, unrouted_explain, bench sweeps | 227, 239 | done 2026-12-25 |
 | 241 | Try free-angle repair for one open connection in a bounded window | VM, PC, Lee | router_repair, exact_copper, verify | 240 | done 2026-12-25 |
 | 242 | Shorten complete routes with a taut path in a rule-aware corridor | VM, PC | smooth, router_cleanup, verify | 139, 239 | done 2026-12-25 |
-| 243 | Offer arc fillets as a checked output option | CI, VM | smooth, kicad_pcb, tests | 242, 315 | open |
+| 243 | Offer arc fillets as a checked output option | CI, VM | smooth, kicad_pcb, tests | 242, 315 | done 2026-12-25 |
 | 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | done 2026-12-25 |
 | 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | done 2026-12-25 |
 | 246 | Record the insulation requirement for each pair of voltage domains | CI | insulation, board_audit, audit_report, cli, tests |  | done 2026-12-23 |
@@ -3412,14 +3412,13 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 317 -->
     - **317** Add Linux aarch64 to the golden-session matrix (in progress).
 
-22. **Wave 22.** Phase AF, free-angle studies.
+22. **Wave 22.** Phase AF, free-angle studies. No open items.
     <!-- 238 -->
     <!-- 239 -->
     <!-- 240 -->
     <!-- 241 -->
     <!-- 242 -->
     <!-- 243 -->
-    - **243** Offer arc fillets as a checked output option (follows 242, 315).
     <!-- 244 -->
     <!-- 245 -->
 
@@ -3822,7 +3821,6 @@ flowchart LR
     %% 241
     %% 242
     %% 243
-    i243["243 Offer arc fillets as a checked output option"]
     %% 244
     %% 245
     %% 319
@@ -15666,7 +15664,15 @@ The change is to quality only. It cannot close a connection.
 
 ### 243. Offer arc fillets as a checked output option
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result (2026-12-25).** Opt-in `--arc-fillets` (`RouterOptions::arc_fillets`, off by default) runs `apply_arc_fillets()` in `src/smooth.cpp` after exact verification and replaces eligible corners by `1 nm` tangent circular arcs only when exact arc clearance (foreign copper, pads, holes, keepouts, board edges, DRU rules and routed neighbors), quantized `.ses` chord clearance (`arc_chord_count` / `arc_chord_error`, `<= 0.5 um` sagitta from item 315), corner-triangle homotopy, self-intersection, same-net contact preservation, physical connectivity (`route_tidy_connectivity_preserved`), whole-board exact verification (`verify_routed_arcs()` in `src/verify.cpp`) and Item 244 `check_ses_clearance_preservation()` all pass.
+Length-matched nets, differential pairs, bus-guided nets and protected copper stay unchanged, and any rejected net restores its copper byte for byte.
+The CLI writes native KiCad `(arc ...)` tracks to `--pcb-out` (checked by the spatial-bucketed `check_kicad_edit_clearance_preservation()` in `src/kicad_pcb.cpp`), writes bounded chords to `.ses` via `write_ses()`, and records telemetry in `--report` (`arc_fillets`) and `src/gui_options.cpp`.
+[USER_GUIDE.md](USER_GUIDE.md#replace-corners-with-arc-fillets) and `README.md` document `--arc-fillets`, the `0.5 um` chord bound, KiCad push-and-shove router limits on arc tracks, and `.ses` arc-to-chord conversion.
+`tests/python/test_arc_fillets.py` (registered in `tests/CMakeLists.txt` and `.github/workflows/ci.yml`'s `kicad-roundtrip` job) verifies default-off identity, `1t == 4t` byte-identical `.ses` and `.kicad_pcb` output, `0` new KiCad 10.0.9 DRC violations, `0` opens and exact net lengths matching KiCad 10.0.9 `pcbnew`.
+Across all 29 public benchmark boards with live KiCad 10.0.9 ([sweep record](../bench/sweeps/2026-12-25_item243-arc-fillets/README.md), PC in use, zero wall-clock speed claims), `--arc-fillets` created `11,919` arcs (`131,635` `.ses` chords, max chord error `0.500 um`) and `10,841` native `(arc ...)` tracks, kept `6,841` of `7,635` routed connections and `124` protected nets unchanged, produced **0 new KiCad 10.0.9 DRC violations on every board (`29 / 29`)** on both `.ses` and native `--pcb-out` paths, and stayed byte-identical across `1` vs `4` threads on `pic_programmer` and `splitflap_driver`.
+Default routing and `[golden]` hashes did not change.
 
 **Why.** KiCad has native arc tracks. The report states that the KiCad push-and-shove router cannot move an arc and that a Specctra session can lose the arc shape.
 
