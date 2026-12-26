@@ -36,6 +36,31 @@ The generator computes:
 
 A JSON specification file uses `schema_version: 1`. Set `"preset"` to start from a built-in package and override fields, or set `"family"` with explicit millimetre dimensions (`body_x_mm`, `body_y_mm`, `lead_span_x_mm`, `lead_length_mm`, `lead_width_mm`, `pitch_mm`, `pin_count`, `ep_width_mm`, `ep_length_mm`, `target_paste_ratio`, `ball_diameter_mm`, `lead_diameter_mm`, `lead_spacing_mm`, `polarity`).
 
+### Generate a STEP model and a GLB mesh
+
+Use `--package-3d` with any of the footprint presets or a JSON specification.
+For a custom part, specify the total height above the board in `body_height_mm`.
+
+```bash
+hyperroute --gen-footprint QFN-24 --package-3d --output case.kicad_mod
+hyperroute --live-board case.glb
+```
+
+The first command writes `case.kicad_mod`, `case.step` and `case.glb` in the same directory.
+The footprint refers to `${KIPRJMOD}/case.step`.
+Keep the STEP file in the directory of the KiCad board.
+You can move the footprint to a footprint library.
+
+The second command opens the GLB file directly in the local WebGL2 viewer.
+This command accepts the package files from HyperRoute and needs no KiCad installation.
+Use **Stop** or press Ctrl+C to close the server.
+
+The model uses nominal dimensions. The center of the package at the board surface is the origin.
+The leads stop at Z = 0. The model omits the tails below the board.
+The model uses flat faces for curved surfaces and square bends for the leads.
+The height of the header insulator is 30% of the total height.
+The dot identifies the first pad. On a part without polarity, it shows the pad order only.
+
 ## Check the drill depth and inside corners
 
 Run the [fabrication audit](FABRICATION_AUDIT.md) on the original board.

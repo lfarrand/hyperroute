@@ -79,6 +79,7 @@ add_library(kr_core STATIC
   src/placer.cpp
   src/semantic_silkscreen.cpp
   src/footprint_gen.cpp
+  src/package_3d.cpp
   src/antipad_sliver_audit.cpp
   src/parallel_runs.cpp
   src/tool_access_audit.cpp

@@ -21,6 +21,7 @@ struct SceneSource {
     std::set<std::string> without_model;
     std::string diagnostic;
     std::map<std::string, std::string> hidden;
+    bool package = false;
 };
 
 void remove_scene_folder(const std::filesystem::path& dir, std::ostream& log);

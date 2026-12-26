@@ -642,7 +642,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--astar-weight N` | 1 | Tuning flag: weight on the A* heuristic (0.5 to 10). Above 1 searches faster and finds longer paths. The sweep found no better setting. |
 | `--progress` | | JSON progress lines on stderr after each negotiation pass and at each phase change: `{"progress": phase, "pass": N, "nets_in_conflict": N, "seconds": S}`. |
 | `--live` | off | Start an embedded local browser live viewer bound strictly to `127.0.0.1` on an OS-assigned ephemeral port by default (also accepts `--live=PORT` or `--live-port N`). Serves a zero-dependency HTML5 Canvas UI with pan/zoom, layer toggles, net highlight, pass progress charts, rolling logs, and an interactive Stop button (`POST /api/stop`). Produces byte-identical `.ses` output unless Stop is pressed. |
-| `--live-board FILE` | off | Open a KiCad board in the local viewer without a route. The 3D scene uses the installed KiCad 10 CLI and WebGL2. |
+| `--live-board FILE` | off | Open a KiCad board or a HyperRoute package GLB in the local WebGL2 viewer. Only board scenes need the KiCad 10 CLI. |
 | `--live-hold` | off | Keep `--live` open until Stop or Ctrl+C. Supply `--pcb-in` and `--pcb-out` to see the finished board in 3D. |
 | `--live-port N` | 0 (ephemeral) | Loopback TCP port (`0..65535`) for the live viewer on `127.0.0.1` (implies `--live`); `0` (default) lets the OS assign an ephemeral port so simultaneous runs never collide. |
 | `--cancel-file PATH` | | Stop early once PATH exists, keeping what has been routed (exit code 2). The KiCad plugin uses it for its Cancel button. |
@@ -762,6 +762,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--sch-out PATH` | | Output directory for `--sch-create` or multi-sheet operations, or output `.kicad_sch` file for single-sheet `--sch-edit`. |
 | `--sch-sync DIR` | | Synchronize `--sch-in` and `--pcb-in`: `forward` updates netlists, footprint references, values and pad nets in `--pcb-out` while preserving existing placement and copper; `backward` updates schematic symbols and renamed net labels in `--sch-out` (or in place). Reports every added, removed or modified net and footprint as JSON. |
 | `--gen-footprint SPEC` | | Generate an IPC-7351 KiCad 10 `.kicad_mod` footprint from a JSON specification file or built-in preset name (`0201`–`2512`, `SOT-23`, `SOT-223`, `SOIC-8`, `TSSOP-16`, `LQFP-32`, `QFN-24`, `DFN-8`, `BGA-64`, `THT-Radial-5mm`, `THT-Axial-10mm`, `PinHeader-1x4`, `PinHeader-2x5`). Write the footprint to `--output` and optional JSON metrics to `--report` or standard output. |
+| `--package-3d` | off | Use with `--gen-footprint` to write a STEP model and a GLB mesh beside the footprint. Put the STEP file in the KiCad project directory. |
 | `--ipc-density LEVEL` | `nominal` | Set the IPC-7351 density level (`least`, `nominal`, or `most`) for `--gen-footprint`. |
 | `--extract-pex FILE` | | Extract post-layout parasitic R, L and C networks from `--pcb-in` or `--input` (`.kicad_pcb`) to a deterministic SPICE `.subckt` file (plan item 403). Writes the JSON manifest to `--report FILE` or stdout. |
 | `--pex-fmax-mhz N` | `1000` | With `--extract-pex`: set the maximum frequency in MHz for `<= lambda / 20` mesh partitioning and skin-effect resistance. |

@@ -694,6 +694,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .filter("Footprint Spec JSON (*.json);;All Files (*)")
             .hint("spec.json or QFN-24")
             .desc("Generate a KiCad 10 .kicad_mod footprint from a JSON spec file or built-in preset name."));
+    add(SpecBuilder("package_3d", "--package-3d", "Generate STEP and GLB", C::FabAssembly, "Footprint Generation", T::BoolFlag)
+            .desc("Write STEP and GLB files beside the footprint. Use with --gen-footprint."));
     add(SpecBuilder("ipc_density", "--ipc-density", "IPC-7351 Density Level", C::FabAssembly, "Footprint Generation", T::EnumChoice)
             .choices({"", "least", "nominal", "most"}, "")
             .desc("Override IPC-7351 density level (least, nominal, or most) for --gen-footprint."));
@@ -766,9 +768,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("live_port", "--live-port", "Live Viewer Loopback Port", C::LiveReports, "Interactive 2D & 3D Viewer", T::Int)
             .def_int(0, 0.0, 65535.0)
             .desc("Loopback port on 127.0.0.1 for the live viewer (0 = ephemeral OS port; implies --live)."));
-    add(SpecBuilder("live_board", "--live-board", "View Native PCB Without Routing", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
-            .filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
-            .desc("Open a .kicad_pcb directly in the local 2D/3D browser viewer (standalone with --live-port)."));
+    add(SpecBuilder("live_board", "--live-board", "View Board or Package", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
+            .filter("Board or package (*.kicad_pcb *.glb)").hint("board.kicad_pcb or package.glb")
+            .desc("Open a KiCad board or a package GLB in the local viewer."));
     add(SpecBuilder("live_hold", "--live-hold", "Hold Viewer Open After Route", C::LiveReports, "Interactive 2D & 3D Viewer", T::BoolFlag)
             .desc("Keep the --live browser server open after routing finishes until Stop or Ctrl+C."));
 
@@ -1613,8 +1615,11 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (facts_mode && state.modified_count() > 1) {
         add_err("board_facts", "Use --board-facts alone without other options");
     }
-    if (live_board_mode && lower_ext(state.value("live_board").str_val) != ".kicad_pcb") {
-        add_err("live_board", "--live-board requires a .kicad_pcb file");
+    if (state.value("package_3d").bool_val && !gen_footprint_mode)
+        add_err("package_3d", "--package-3d requires --gen-footprint");
+    if (live_board_mode && lower_ext(state.value("live_board").str_val) != ".kicad_pcb" &&
+        lower_ext(state.value("live_board").str_val) != ".glb") {
+        add_err("live_board", "--live-board requires a .kicad_pcb or .glb file");
     }
 
     const bool audit_implied = state.value("audit_board").bool_val ||

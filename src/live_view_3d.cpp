@@ -20,6 +20,15 @@ const char* live_view_3d_js() {
         s.reserve(44000);
 
         s += R"HR_3D(
+// A single package has no board. Use its own bounds for the camera.
+function packageFrame(lo,hi,bounds,top) {
+  for (let k=0;k<3;k++) {
+    if (!Number.isFinite(bounds[k]) || !(top[k]>bounds[k])) throw Error('Invalid package dimensions.');
+    lo[k]=bounds[k];
+    hi[k]=top[k];
+  }
+}
+
 window.__createHR3D = function(cfg) {
   const canvas = cfg.canvas;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });

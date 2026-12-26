@@ -39,6 +39,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/footprint_gen.hpp"
+#include "kr/package_3d.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
@@ -116,7 +117,7 @@ Usage:
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
   hyperroute --inspect-gerber PATH [--report out.json]
-  hyperroute --gen-footprint SPEC [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
+  hyperroute --gen-footprint SPEC [--package-3d] [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
   hyperroute --inspect-gerber PATH --inspect-gerber-html FILE.html [--gerber-audit FILE.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
@@ -420,7 +421,7 @@ Options:
                          "nets_in_conflict": N, "seconds": S}
   --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
                          default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
-  --live-board FILE      open a KiCad board in the local viewer without routing. Stop or Ctrl+C closes the server.
+  --live-board FILE      open a KiCad board or a package GLB in the local viewer. Stop or Ctrl+C closes the server.
   --live-hold            keep --live open after routing. Use --pcb-in and --pcb-out for the finished 3D scene.
   --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
@@ -602,6 +603,7 @@ Options:
   --gen-footprint SPEC   Generate an IPC-7351 KiCad 10 .kicad_mod footprint from a JSON spec file
                          or built-in preset name (plan item 401). Write the footprint to --output
                          and optional JSON metrics to --report or stdout.
+  --package-3d           Write STEP and GLB files beside the footprint. Use with --gen-footprint.
   --ipc-density LEVEL    Select the IPC-7351 density level for --gen-footprint: least, nominal or
                          most (default: nominal or the spec file value).
   --inspect-gerber-html FILE.html  Write a local view of a plot folder, release package or ZIP.
@@ -3302,6 +3304,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::size_t viewer_args = 0;
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
     std::string gen_footprint_spec;
+    bool package_3d = false;
     std::optional<IpcDensity> ipc_density_override;
     std::string gerber_html, gerber_audit;
     std::string inspect_channel_spec, channel_conflict;
@@ -5042,6 +5045,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             inspect_gerber_path = args[++i];
             continue;
         }
+        if (a == "--package-3d") {
+            package_3d = true;
+            continue;
+        }
         if (a == "--gen-footprint") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --gen-footprint needs a JSON spec file or preset name\n";
@@ -5403,10 +5410,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
     }
+    if (package_3d && gen_footprint_spec.empty()) {
+        err << "error: --package-3d requires --gen-footprint\n";
+        return kExitUsage;
+    }
     if (!live_board.empty()) {
         const fs::path path(std::u8string(live_board.begin(), live_board.end()));
-        if (viewer_args != args.size() || lower_extension(path) != ".kicad_pcb") {
-            err << "error: Use --live-board FILE.kicad_pcb with an optional --live-port N only.\n";
+        if (viewer_args != args.size() || (lower_extension(path) != ".kicad_pcb" && lower_extension(path) != ".glb")) {
+            err << "error: Use --live-board FILE.kicad_pcb or FILE.glb with an optional --live-port N only.\n";
             return kExitUsage;
         }
         return detail::view_board(path, opt.live_port, err);
@@ -6027,8 +6038,30 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
 
         GeneratedFootprint generated;
+        Package3D package;
+        fs::path step_path, glb_path;
         try {
-            generated = generate_footprint(fp_spec);
+            std::string model;
+            if (package_3d) {
+                step_path = fs::path(output).replace_extension(".step");
+                glb_path = fs::path(output).replace_extension(".glb");
+                const auto name = step_path.filename().string();
+                if (lower_extension(output) != ".kicad_mod" || name.find_first_of("$%\\\r\n\t") != std::string::npos) {
+                    err << "error: --package-3d needs a .kicad_mod output with a literal file name\n";
+                    return kExitUsage;
+                }
+                for (const auto& dst : {step_path, glb_path}) {
+                    if ((is_spec_file && same_file(dst, gen_footprint_spec)) ||
+                        (!report.empty() && same_file(dst, report)) || same_file(dst, output) ||
+                        same_file(step_path, glb_path)) {
+                        err << "error: the package files must have separate paths\n";
+                        return kExitUsage;
+                    }
+                }
+                model = "${KIPRJMOD}/" + name;
+            }
+            generated = generate_footprint(fp_spec, model);
+            if (package_3d) package = generate_package_3d(generated);
         } catch (const std::exception& e) {
             err << "error: " << e.what() << "\n";
             return kExitUsage;
@@ -6068,6 +6101,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return true;
         };
 
+        if (package_3d && (!write_atomic_text(step_path.string(), package.step) ||
+                           !write_atomic_text(glb_path.string(), package.glb))) {
+            return kExitError;
+        }
         if (!write_atomic_text(output, generated.kicad_mod)) {
             return kExitError;
         }

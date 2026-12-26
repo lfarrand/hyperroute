@@ -10,13 +10,17 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 157.
 
-- In progress: 32.
+- In progress: 33.
 
-- Open: 125.
+- Open: 124.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026.** Item 402 is in progress. All 31 footprint presets have STEP and GLB output with `--package-3d`.
+The viewer opens the GLB file directly. KiCad 10.0.9 exported the test board with all 16 models.
+The frame rate check needs an exclusive slot on the PC.
 
 **26 December 2026 (Merge Train 18).** Landed 12 reviewed changes atop `b99eefc9`: completed items **228** (opt-in `--core-grow` UNSAT-core window growth), **243** (checked opt-in `--arc-fillets` native arcs and bounded-error SES chords), **251** (conductive hardware and package bodies in insulation air/surface checks), **278** (KiCad IPC guide-path command and corridor preview), **302** (floorplan part rules in analytical placement and legalization), **410** (hardware-to-firmware interface diff and review-record schematic parity), **411** (local browser Gerber and Excellon visual inspector with audit overlay), **412** (stable semantic review anchors and stale-decision detection), and **414** (user-supplied fabrication limit files, `unchecked_limits`, and saved-vs-refilled zone DRC); plus three research and plan phases: **Phase BE** (native C++ PCB and schematic workspace, Wave 46, items 415–444), **Phase BF** (`spikonado/sprocket` design checks and assembly aids, Wave 47, items 445–466), and **Phase BG** (schematic-driven placement and layout checks, Wave 48, items 467–470).
 
@@ -1950,7 +1954,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 400 -->
     <!-- 401 -->
     <!-- 402 -->
-    - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
+    - **402** Generate parametric STEP and GLB 3D component packages (in progress; follows 378, 401).
     <!-- 403 -->
     <!-- 404 -->
     - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).

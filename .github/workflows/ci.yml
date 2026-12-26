@@ -471,6 +471,7 @@ jobs:
           run_bg test_via_protection 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_via_protection.py || rc=1'
           run_bg test_reverse_path_evidence 'python3 tests/python/test_reverse_path_evidence.py HistoricalPaths.test_native_bottom_via_land_can_change_a_clearance_verdict || rc=1'
           run_bg test_paired_bench 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_paired_bench.py || rc=1'
+          run_bg test_package_3d 'python3 tests/python/test_package_3d.py || rc=1'
           run_bg test_footprint_gen 'python3 tests/python/test_footprint_gen.py || rc=1'
           run_bg test_dev_dashboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1'
           run_bg test_plan_graph 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plan_graph.py || rc=1'
