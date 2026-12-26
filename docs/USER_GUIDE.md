@@ -2943,6 +2943,15 @@ The solver subtracts the base rise from the new rise. A negative value means tha
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
   and how many connections it added (`gained`). In a plan, these counters include each route stage that the plan keeps.
   A repeated repair counts again. A failure to find a route applies only to the candidates in that group.
+- **UNSAT core window growth.** The optional `--core-grow` pass doubles the window of each bounded
+  UNSAT core until a satisfiable route exists, the window limit is reached, or the bare board has no
+  path. The default is off. A satisfiable assignment commits only when the exact clearance verifier
+  reports zero violations and every moved net stays physically connected. The `core_grow` section of
+  `--report` lists each window result (`sat`, `limit`, or `bare_board_no_path`), the smallest
+  satisfiable window, the moved nets, solver conflicts, and A* expansions. On the 29-board KiCad
+  `10.0.9` benchmark (`PC in use`), `--core-grow` recovered `+38` clean connections (`+1` demos,
+  `+37` KRT) with `0` losses and `0` new DRC violations (`1,173` solver conflicts, `468,201,175` A*
+  expansions). It stays opt-in while exclusive-PC benchmark records await an exclusive PC slot.
 - **Pad access.** Use `--c10-pad-recovery` to try the open connections again after cleanup. The default is off.
   The router tries short off-grid tracks on one layer. Then it tries a legal via near the pad and a path on a different layer.
   It keeps all previous copper. If one pad on the net stays open or the clearance check fails, it removes all new copper for that net.

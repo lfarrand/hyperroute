@@ -2966,7 +2966,7 @@ item's work can be done on a cloud machine.
 | 225 | Select the default options for v0.3 from one combined check | VM, PC, Lee | router options, bench records, docs | 135, 218 | open |
 | 226 | Release v0.3 | CI, PC, Lee | release workflow, plugin, docs | 20, 92, 137, 218, 225 | open |
 | 227 | Replay the designer's copper for each open connection | CI, PC | tools/compare_routes.py, tools/gap_report.py, verify |  | done 2026-12-22 |
-| 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | open |
+| 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | done 2026-12-25 |
 | 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | done 2026-12-25 |
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | open |
 | 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | done 2026-12-22 |
@@ -3346,7 +3346,6 @@ than a wave has items, take them in the order the wave lists them.
 18. **Wave 18.** Phase AE, open boards.
     <!-- 227 -->
     <!-- 228 -->
-    - **228** Grow the window of each UNSAT core until a route exists (follows 82).
     <!-- 229 -->
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
@@ -3798,7 +3797,6 @@ flowchart LR
   subgraph open_boards ["Lane: open boards"]
     %% 227
     %% 228
-    i228["228 Grow the window of each UNSAT core until a route exists"]
     %% 229
     %% 230
     i230["230 Connect power and ground pads in a BGA field before signal routing"]
@@ -4176,7 +4174,6 @@ flowchart LR
   %% 226 follows 225
   i225 --> i226
   %% 228 follows 82
-  i82 --> i228
   %% 229 follows 227
   %% 230 follows 17
   i17 --> i230
@@ -15300,7 +15297,16 @@ The counts decide items 229, 230 and 238 to 245.
 
 ### 228. Grow the window of each UNSAT core until a route exists
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Completed (25 December 2026).** Added opt-in `--core-grow` (`RouterOptions::core_grow`, default off; `GridRouter::core_grow_pass` in `src/router_repair.cpp` with `window_rip_conns` boundary splitting, clipped `reconnect_multi_tree`, and partial-target certified commits via `certify_and_apply_core_grow_solution` in `src/conflict_sat.cpp`).
+For each bounded-window minimal UNSAT core, the router doubles the window deterministically (`2 mm` to `64 mm`) until the model is satisfiable (`sat`), the window or solver limit is reached (`limit`), or the bare board has no path (`bare_board_no_path`).
+Every solution commits only when `verify_routes()` reports zero violations, every moved blocker stays physically copper-connected, and the target net preserves all prior pad connections while strictly gaining a verified connection.
+All work is counted strictly in CDCL solver conflicts and A* expansions.
+
+- **Tests (`tests/test_core_grow.cpp`):** A synthetic fixture with no solution in a `2 mm` window and a valid solution in a `4 mm` window passes under `--core-grow` (`initial_window_um = 2000`, `sat_window_um = 4000`, `doublings = 1`, `verify_routes()` clean, `copper_connected()` true for all nets, `1t == 4t`, default off byte-identical), together with window-limit, bare-board proof, partial-target commit/rollback, CLI JSON, GUI catalog, and routing-plan aggregation tests.
+- **29-board KiCad `10.0.9` sweep (`PC in use`, zero wall-clock speed claims; [record](../bench/sweeps/2026-12-25_item228-unsat-core-grow/README.md)):** `--core-grow` recovered **`+38` clean connections** (`+1` on 8 demos: `2,805 -> 2,806/2,835`; `+37` on 21 KRT boards: `3,924 -> 3,961/4,688`) with **`0` losses** on any board and **`0` new KiCad `10.0.9` DRC violations** (`754` entries: `323` initial UNSAT cores [`12` `sat` / `11` committed, `311` `limit`], `123` step-0 `sat` [`26` committed, `97` rolled back], `47` step-0 `limit`, `261` `bare_board_no_path`; `1,173` solver conflicts, `468,201,175` A* expansions).
+- **Kill-criterion verdict:** Pass (`+38` clean recoveries `>= 10`, `0` losses, `0` new DRC violations; `11` recoveries from doubled initial UNSAT cores alone). `--core-grow` remains opt-in (default off so default routes stay byte-identical); full exclusive-PC benchmark records await an exclusive PC slot.
 
 **Why.** 460 open connections have a minimal UNSAT core in a bounded window. The core shows that the window has no solution.
 It does not show that a larger window has none.

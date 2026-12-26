@@ -268,4 +268,16 @@ ConflictCertificationResult certify_and_apply_conflict_solution(
     RouteResult& result,
     bool allow_partial_commit = true);
 
+// Certified exact commit adapter for plan item 228 (--core-grow).
+// Commits `solution` into `result` only when `verify_routes()` reports zero violations,
+// every non-target zone net stays fully copper-connected, and `target_net_id` keeps every
+// previously connected pad pair while strictly increasing its physical connected pad count.
+ConflictCertificationResult certify_and_apply_core_grow_solution(
+    const Board& board,
+    const RouterOptions& router_opt,
+    const ConflictZone& zone,
+    const ConflictSatResult& solution,
+    int target_net_id,
+    RouteResult& result);
+
 }  // namespace kr
