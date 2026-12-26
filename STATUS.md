@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 470.
 
-- Done: 314.
+- Done: 315.
 
-- Not done: 156.
+- Not done: 155.
 
 - In progress: 33.
 
-- Open: 123.
+- Open: 122.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026.** Item 253 is `done 2026-12-26`.
+For a pair that fails only creepage, `--insulation-domains` now checks isolation slots.
+The JSON and HTML reports give the geometry, the gain, the margins and the checks that the designer must do.
+The audit changes no board file or verdict.
 
 **26 December 2026.** Item 404 adds a native linear SPICE solver and an optional ngspice solver.
 Use `--spice` for DC, AC, transient and noise analysis with or without PEX.
@@ -1755,7 +1760,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 251 -->
     <!-- 252 -->
     <!-- 253 -->
-    - **253** Propose isolation slots and check each one (follows 247).
     <!-- 254 -->
     <!-- 255 -->
     - **255** Admit public power boards to the corpus with a full record.

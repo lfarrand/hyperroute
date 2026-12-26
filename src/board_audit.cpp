@@ -6446,7 +6446,11 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.copper_density = audit_copper_density(pcb, options.density_profile, options.density_fills_stale);
     report.zone_fill_check = check_zone_fills(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
-    if (!options.insulation.empty()) report.insulation = audit_insulation(pcb, options.insulation);
+    if (!options.insulation.empty()) {
+        const auto limits = isolation_slot_limits(options.min_inside_radius_um, report.fab_profile.profile,
+                                                  rules, report.zone_fill_check.ok);
+        report.insulation = audit_insulation(pcb, options.insulation, limits);
+    }
     if (!options.copper_overlap.empty()) report.copper_overlap = audit_copper_overlap(pcb, options.copper_overlap);
     if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
     report.protection_checks = audit_protection_checks(pcb, options.protection_checks);
@@ -6740,6 +6744,34 @@ std::string format_insulation_json(const InsulationReport& report) {
         path_list(row.surface_path);
         o << ",\"surface_uncovered\":";
         list(row.surface_uncovered);
+        if (row.isolation_slots) {
+            const auto& slots = *row.isolation_slots;
+            auto mm = [](double um) { return net_bound_number(um / 1000); };
+            o << ",\"isolation_slots\":{\"cutter_width_mm\":" << mm(slots.limits.cutter_width_um)
+              << ",\"min_copper_gap_mm\":" << mm(slots.limits.copper_gap_um)
+              << ",\"min_web_mm\":" << mm(slots.limits.web_um) << ",\"proposals\":[";
+            for (const auto& slot : slots.proposals) {
+                if (&slot != &slots.proposals.front()) o << ",";
+                o << "{\"shape\":\"capsule\",\"start_mm\":[" << mm(slot.start_um.x) << "," << mm(slot.start_um.y)
+                  << "],\"end_mm\":[" << mm(slot.end_um.x) << "," << mm(slot.end_um.y)
+                  << "],\"width_mm\":" << mm(slot.width_um)
+                  << ",\"creepage_before_mm\":" << net_bound_number(slot.creepage_before_mm)
+                  << ",\"creepage_after_mm\":" << net_bound_number(slot.creepage_after_mm)
+                  << ",\"gain_mm\":" << net_bound_number(slot.gain_mm)
+                  << ",\"creepage_margin_mm\":" << net_bound_number(slot.creepage_margin_mm)
+                  << ",\"air_mm\":" << net_bound_number(slot.air_mm)
+                  << ",\"air_margin_mm\":" << net_bound_number(slot.air_margin_mm)
+                  << ",\"copper_gap_mm\":" << mm(slot.copper_gap_um)
+                  << ",\"edge_gap_mm\":" << mm(slot.edge_gap_um)
+                  << ",\"hole_gap_mm\":" << (slot.hole_gap_um ? mm(*slot.hole_gap_um) : "null")
+                  << ",\"not_checked\":";
+                list(slot.not_checked);
+                o << "}";
+            }
+            o << "],\"rejections\":";
+            list(slots.rejections);
+            o << "}";
+        }
         o << "}";
     }
     o << "\n  ],\"passed\":" << report.count(InsulationResult::Pass)

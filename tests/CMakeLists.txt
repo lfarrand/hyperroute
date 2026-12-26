@@ -69,6 +69,7 @@ add_executable(kr_tests
   test_copper_density.cpp
   test_net_bounds.cpp
   test_insulation.cpp
+  test_isolation_slots.cpp
   test_copper_overlap.cpp
   test_insulation_construction.cpp
   test_router.cpp

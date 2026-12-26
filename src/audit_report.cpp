@@ -3046,6 +3046,26 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
                 }
             }
             o << "</tbody></table>\n";
+            if (row.isolation_slots) {
+                o << "<h4>Isolation slots</h4><p>Each slot is a separate alternative. "
+                     "The board did not change. All distances are in mm.</p>\n";
+                for (const auto& slot : row.isolation_slots->proposals) {
+                    auto mm = [](double um) { return net_bound_number(um / 1000); };
+                    o << "<p>Round end centers (" << mm(slot.start_um.x) << ", " << mm(slot.start_um.y)
+                      << ") and (" << mm(slot.end_um.x) << ", " << mm(slot.end_um.y)
+                      << "). Width " << mm(slot.width_um) << ". Creepage changes from "
+                      << net_bound_number(slot.creepage_before_mm) << " to " << net_bound_number(slot.creepage_after_mm)
+                      << " (gain " << net_bound_number(slot.gain_mm) << ", margin " << net_bound_number(slot.creepage_margin_mm)
+                      << "). Air distance " << net_bound_number(slot.air_mm) << " (margin "
+                      << net_bound_number(slot.air_margin_mm) << "). Gaps to copper " << mm(slot.copper_gap_um)
+                      << ", edge " << mm(slot.edge_gap_um) << ", hole "
+                      << (slot.hole_gap_um ? mm(*slot.hole_gap_um) : "N/A") << ".</p><p>Checks still necessary</p><ul>";
+                    for (const auto& name : slot.not_checked) o << "<li>" << html_escape(name) << "</li>";
+                    o << "</ul>\n";
+                }
+                for (const auto& reason : row.isolation_slots->rejections)
+                    o << "<p>Slot rejected. " << html_escape(reason) << "</p>\n";
+            }
             if (!row.construction.empty()) {
                 o << "<table><thead><tr><th>Construction</th><th>Value</th></tr></thead><tbody>\n";
                 for (const auto& field : construction_fields(row.construction))

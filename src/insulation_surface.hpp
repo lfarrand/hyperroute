@@ -35,6 +35,14 @@ struct SurfaceCopper {
     }
 };
 
+// One potential per domain, other net or object without a net.
+struct CopperGroup {
+    std::string name;
+    std::vector<SurfaceCopper> items;
+    Box box;
+    std::vector<std::string> unmeasured;
+};
+
 struct SurfaceGap {
     double um = 0.0;  // +inf when none
     const SurfaceCopper* a = nullptr;
@@ -90,6 +98,8 @@ struct BoardSurfaceModel {
 };
 
 BoardSurfaceModel build_board_surface_model(const KiCadPcb& pcb);
+inline constexpr double kArcSampleSagittaUm = 0.05;
+Shape opening_to_shape(const BoardSurfaceModel::Opening& op);
 
 struct SurfacePathResult {
     bool covered = false;
@@ -109,5 +119,10 @@ SurfacePathResult shortest_surface_path(const BoardSurfaceModel& model,
                                         const std::vector<SurfaceCopper>& group_a,
                                         const std::vector<SurfaceCopper>& group_b,
                                         std::optional<double> min_slot_width_um);
+
+void propose_isolation_slots(InsulationPairResult& row, const IsolationSlotLimits& limits,
+                             const KiCadPcb& pcb, const BoardSurfaceModel& model,
+                             const std::vector<CopperGroup>& groups, std::size_t a, std::size_t b,
+                             std::optional<double> min_slot_um, double indirect_um, double inner_um);
 
 }  // namespace kr::detail

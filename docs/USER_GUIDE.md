@@ -4906,6 +4906,32 @@ For example, `HV` and `LV` are 10 mm apart, and a third domain has copper from 2
 The lower limit for `HV / LV` is then 4 mm. If the requirement is 8 mm, the result is unknown, and the reason names the third domain.
 Ordinary solder mask and unqualified coatings also get no credit.
 
+#### Isolation slots
+
+If only creepage fails, the audit checks up to six alternatives for that pair.
+It needs a known `min_slot_width_mm` and measured air and surface distances.
+The slot crosses the line between the ends of the shortest surface path at a right angle.
+The centers are at the midpoint, one third and two thirds of the line.
+At each position, the distance between the round ends' centers is one or two times the required creepage.
+
+The slot width is the larger of `min_slot_width_mm` and twice `--min-inside-radius-mm`.
+The second value is the assumed cutter diameter (default 0.5 mm) for an unplated slot.
+The audit uses the larger applicable copper clearance from the fabrication profile and the project rules.
+The minimum material between the slot and an edge or hole is at least the cutter radius.
+The profile and project limits for hole separation can increase this value.
+
+In the audit JSON, `insulation.pairs[].isolation_slots.proposals` gives each alternative in mm.
+`start_mm` and `end_mm` give the centers of the round ends in KiCad board coordinates.
+Each proposal gives the original and new creepage, the gain, the air distance, the margins and the gaps.
+A null `hole_gap_mm` means that the board has no other hole or cutout.
+`rejections` gives the reasons for rejection. The audit changes no board file or verdict.
+
+Check the cutter diameter with the manufacturer.
+Review each alternative separately.
+Check the items in `not_checked`, including board strength, flex fatigue and heat transfer.
+After a board change, refill all zones in KiCad.
+Do the audit again for all pairs.
+
 #### Construction record and coating credit
 
 Record the board construction at the top level of the JSON file or inside a pair record:

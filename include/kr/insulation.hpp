@@ -13,6 +13,7 @@
 
 #include "kr/geometry.hpp"
 #include "kr/insulation_construction.hpp"
+#include "kr/isolation_slots.hpp"
 
 namespace kr {
 
@@ -133,6 +134,7 @@ struct InsulationPairResult {
     std::optional<double> inner_lower_bound_mm;                    // Plan-view lower bound across inner copper.
     std::vector<std::string> bound_through;                        // The other domains, nets and objects on that path.
     std::vector<InsulationCheck> checks;
+    std::optional<IsolationSlotReport> isolation_slots;
     InsulationResult result = InsulationResult::Unknown;  // The worst result of the checks.
 };
 
@@ -164,6 +166,7 @@ struct InsulationReport {
 
 // Check every pair of declared domains. A pair without a record is unknown.
 InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec);
+InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec, const IsolationSlotLimits& limits);
 std::string format_insulation_json(const InsulationReport& report);
 
 }  // namespace kr
