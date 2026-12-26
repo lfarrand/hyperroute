@@ -4276,6 +4276,68 @@ same record. The record has no date, no duration and no local path.
 your comments in the `reviewer` block of the JSON file, or on a printed page. The tool does not
 replace a JSON file in which a person completed one of these fields. It can replace the HTML page.
 
+#### Review individual targets across revisions
+
+1. Write a record with a catalog of targets for revision A.
+
+   ```bash
+   python3 tools/review_record.py A/demo.run.json --router build/hyperroute --review-anchors
+   ```
+
+2. Create a separate file `notes.json`. Use the [sidecar schema](../tools/review_record.schema.json) at `#/$defs/review_notes`.
+   Copy the complete `review_anchors.revision` object from `A/demo.review.json` into `revision` in place of `{}` below.
+   For a component, pad or net, copy one item from `review_anchors.objects` into `anchor`.
+   For a point, use the document name from `review_anchors.document` and board coordinates in millimeters.
+
+   ```json
+   {
+     "schema": "hyperroute-review-notes",
+     "schema_version": 1,
+     "revision": {},
+     "notes": [{
+       "anchor": {"kind": "point", "view": "pcb", "document": "demo.routed.kicad_pcb",
+                  "x_mm": 12, "y_mm": 9.5, "layer": "F.Cu"},
+       "note": "Check the gap at the connector.",
+       "disposition": "Open"
+     }]
+   }
+   ```
+
+   Give each anchor a note, a human disposition or both. The layer is optional.
+   The revision contains the SHA-256 values for the routed board, each schematic sheet, the project and the custom rules.
+   It also identifies the active rules and the review coverage. A missing project or rules file gives `null`.
+
+3. Compare the notes with revision B. Keep the two records in separate folders.
+
+   ```bash
+   python3 tools/review_record.py B/demo.run.json --router build/hyperroute \
+       --review-notes notes.json --baseline-review A/demo.review.json
+   ```
+
+Without `--baseline-review`, the notes must match the current revision. Otherwise, they must match the specified baseline.
+The tool stops with `revision_changed` if the revision on the notes is incorrect.
+For an explicit comparison, `revision_changed` and `changed_inputs` show the differences between revisions.
+The tool only reads the sidecar. It never transfers a decision to the approval fields for the board.
+
+The JSON record keeps the original notes in `review_anchors.history`. The `results` array has the same order.
+The HTML page shows each state, prior decision and reason. Review each target with `stale: true` again.
+
+| State | Meaning |
+|---|---|
+| `current` | The target, its connections, the rules and the review coverage agree. |
+| `moved` | The position or orientation changed. |
+| `changed_underneath` | A change invalidated the decision. For example, `renamed` identifies a change to the reference. |
+| `orphaned` | The target is missing or a net split. There is no new target. |
+| `ambiguous` | More than one target matches. The note is orphaned and has no new target. |
+
+The tool first checks the UUID in the same document and schematic instance.
+If the UUID is absent or different, the reference, local geometry and pin connections must identify one target.
+A net must keep its name and a common pin if it had pins.
+A board change invalidates a point because the point has no object identity.
+A change to the wires on a sheet can invalidate all symbol decisions on that sheet.
+
+#### Review record fields
+
 The [schema](../tools/review_record.schema.json) gives the type of each field. The fields are:
 
 | Field | Meaning |
@@ -4283,6 +4345,7 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `schema`, `schema_version` | The name and version of the record format. |
 | `board` | The name of the board, from the file name. |
 | `versions.hyperroute` | The version of HyperRoute that made the audit. |
+| `review_anchors` | Optional catalog, revision, original notes and results for each target. |
 | `versions.router_sha256` | The SHA-256 of the router program. Two builds of one version have different values. |
 | `versions.kicad` | The version of KiCad that made the DRC reports. |
 | `files.source_board` | The board that you gave to `kicad_roundtrip.py`. |

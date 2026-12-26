@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 311.
+- Done: 312.
 
-- Not done: 103.
+- Not done: 102.
 
 - In progress: 32.
 
-- Open: 71.
+- Open: 70.
 
 - Blocked: 0.
 
@@ -1967,7 +1967,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 411 -->
     - **411** Local browser Gerber and Excellon visual inspector with audit overlay.
     <!-- 412 -->
-    - **412** Stable semantic review anchors and stale-decision detection across revisions (follows 277, 398).
     <!-- 413 -->
     <!-- 414 -->
 
