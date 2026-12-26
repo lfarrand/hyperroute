@@ -2,10 +2,10 @@
 
 **Lee, 2026-11-23:** investigate <https://t.eremex.com/> in depth, cross-check its features
 against HyperRoute, record the gaps, and record whatever can be learned about how it works.
-This page is that record. **Nothing on it is built, and TopoR was not run:** every statement
-about TopoR is a reading of its vendor's pages, its manual, its developers' articles or a
-user's report, and says which. HyperRoute's column is from [ARCHITECTURE.md](ARCHITECTURE.md),
-the README's option table and [USER_GUIDE.md](USER_GUIDE.md) at `main` = `94b14aa`.
+The [audit of 26 December 2026](#the-gaps-numbered) gives the current status of all 15 gaps.
+The original comparison below describes HyperRoute at `94b14aa`.
+It uses [ARCHITECTURE.md](ARCHITECTURE.md), the README and [USER_GUIDE.md](USER_GUIDE.md).
+The TopoR data come from the sources below. We did not run TopoR.
 
 TopoR (Topological Router) is a commercial PCB router by Eremex (Moscow; the developers are in
 Saint Petersburg). It is the "TopoR, Allegro/Specctra, Altium" row of
@@ -342,50 +342,51 @@ section 5). KRT list holds pairs and length matching.
 
 ## The gaps, numbered
 
-In the order a board's designer would feel them. None became a plan item because of this page;
-Step K3 (2026-12-13) mapped each gap against [KRT_PARITY.md](KRT_PARITY.md) and
-[PLAN.md](PLAN.md) (items 55–60 and 65–72) and put the remaining distinct gaps to Lee as
-[decision 41](PLAN.md#3-decisions-for-lee).
+### Audit of 26 December 2026
 
-1. **Any-angle and arc geometry.** Left out on purpose (plan section 5). A session can carry
-   any-angle segments; whether KiCad's session import takes arcs was not checked, and TopoR's
-   own manual advises turning arcs off for Specctra. **Distinct candidate for Lee (decision 41).**
-2. **Differential pairs.** Covered by [KRT_PARITY.md](KRT_PARITY.md) and plan items **56–60**
-   (plus pair-to-group matching in item **69**).
-3. **Delay and length matching, serpentines.** Octilinear delay/length matching and 45° meanders
-   are covered by plan items **58–60** (pairs) and **69** (single-ended and groups). Arbitrary-angle
-   trapezium serpentines stay tied to gap 1 (**decision 41**).
-4. **Blind, buried and in-pad vias.** Covered by plan item **66** ([KRT_PARITY.md](KRT_PARITY.md)).
-5. **A ball-array escape.** Covered by plan items **15**, **55** and **70**
-   ([KRT_PARITY.md](KRT_PARITY.md)).
-6. **Pours created by the router.** Covered by plan items **17** and **68**
-   ([KRT_PARITY.md](KRT_PARITY.md)).
-7. **A choice of results by via price.** Plan section 5, kept for later (Pareto / convex-hull
-   multi-variant output). **Distinct candidate for Lee (decision 41).**
-8. **Nominal clearance: spreading wires where there is room.** Plan item **16** slides parallel
-   segments apart and measures close-run length; a board-wide dual minimum/nominal clearance and
-   width model is broader. **Partial candidate for Lee (decision 41).**
-9. **Flexible fixing: keep a net's topology, let its copper move.** Plan items **14** and **53**
-   try local rip-up and shove; true topology-preserving elastic geometry is tied to a topological
-   representation. **Distinct candidate for Lee (decision 41).**
-10. **Pin swapping.** PCB interchangeable pin/target swapping with a native ECO report is covered
-    by plan item **70** (using item **65**'s native writer). Gate swapping and automatic KiCad
-    schematic back-annotation remain outside KRT parity (**decision 41**).
-11. **Layers allowed per net.** Covered by plan item **67** (per-net layer restrictions beside
-    per-layer cost multipliers and `.kicad_dru` layer rules).
-12. **A complete draft that shows its violations.** Against the standing rule that every route
-    emitted is legal (`--explain-unrouted` and item **62** are the legal equivalent); listed
-    because it is TopoR's first selling point. **Distinct candidate for Lee (decision 41: confirm
-    permanent decline, or ask for an opt-in diagnostic mode).**
-13. **Single-layer boards with jumpers.** Not in KRT parity. **Distinct candidate for Lee
-    (decision 41).**
-14. **Teardrops; a neck-down in a channel; widths per layer; rules per region.** Covered by plan
-    items **67** (per-layer widths, rule-area rules, tapered channel neck-down) and **71**
-    (teardrops).
-15. **Placement, and moving parts on a routed board.** Placement is covered by plan items **42–49**
-    and **61** (decision K2 and decision 40), and incremental re-routing of moved parts is items
-    **6–7**. Automatic elastic part-nudging on a routed board with wires following remains outside
-    KRT parity (**partial candidate for Lee, decision 41**).
+Lee settled [decision 41](PLAN.md#3-decisions-for-lee) on 26 December 2026.
+The audit compares the code at `b99eefc9` with items 1 to 414 and the proposed phases BE to BH.
+The numbers in the table refer to the [plan](PLAN.md#4-the-items).
+All 15 gaps have an item. No TopoR run forms part of this audit.
+
+| Gap | Function | Code and earlier work | Remaining work |
+|---|---|---|---|
+| 1 | Any-angle tracks and arcs | Items 239 and 244 check geometry and output. Item 242 shortens routes with straight segments. Item 240 closed 241 and 245 without code. | Item 243 adds corner fillets. Item 496 selects tangents and arcs together around obstacles. |
+| 2 | Differential pairs | Items 56 to 60 implement coupled routes, paired vias, delay and skew control. Item 368 limits narrow legs. | Item 408 covers delay across series parts. |
+| 3 | Delay, length and serpentines | Items 58 to 60 and 69 cover pairs, groups and 45-degree meanders. | Item 497 fits serpentines in a trapezoid at any angle. |
+| 4 | Blind, buried and in-pad vias | Item 66 checks via spans, drill pairs and permission for a via in a pad. | No separate item. |
+| 5 | Ball grid array escape | Items 15, 55 and 70 cover the escape planner, lanes and dense arrays. | Item 84 covers complete array boards. |
+| 6 | Copper pours | Item 68 adds native zones, thermal reliefs and plane connections. | Item 17 remains in progress. Item 237 covers isolated copper islands. |
+| 7 | Choice of route by via price | Item 78 selects one portfolio result. | Item 280 lists the Pareto set. Item 498 gives the price intervals and ties on the lower convex hull. |
+| 8 | Minimum and nominal clearance and width | Item 16 separates parallel tracks. Item 99 scales clearance by stage. Item 67 resolves rule limits. | Item 499 applies both values across the board and reports each shortfall. |
+| 9 | Flexible fixing | Items 6 and 139 protect existing copper. Item 233 removed the trial shove. | Item 500 permits motion under a topology lock. KiCad locks stay rigid. |
+| 10 | Pin and gate swaps | Items 65 and 70 cover board edits and the change report. Items 256 and 259 verify swaps of complete gates. Item 400 edits schematics. | Item 260 covers manual back-annotation. Item 501 applies the verified record to the schematic automatically. |
+| 11 | Permitted layers for each net | Item 67 restricts layers by net or class. | No separate item. |
+| 12 | Complete draft with marked violations | Items 62 and 63 explain open connections and show a route preview. | Item 279 shows one proposal. Item 502 checks all proposals together in a preview without Apply or export. |
+| 13 | Automatic jumpers on a single-sided board | Items 67 and 68 cover layer restrictions and plane connections. A track on a second layer requires copper on that side. | Item 503 inserts physical jumpers and checks the circuit with the parts installed. |
+| 14 | Teardrops, narrow channels, layer widths and regional rules | Items 67 and 68 cover layer and area rules and width reduction. Item 71 adds teardrops. | Item 499 checks the return to nominal width after a narrow channel. |
+| 15 | Placement and motion after routing | Items 42 to 49 and 61 cover placement. Items 6 and 7 cover incremental routing. | Item 504 selects a small automatic move and adjusts the attached tracks. |
+
+**Scope of the geometry work.** [Item 240](../bench/sweeps/2026-12-25_item240-free-angle-open/README.md)
+examined 794 open connections on 29 boards. No connection required a free angle in either case.
+Items 496 and 497 change the geometry of connected nets only.
+[The corridor pass](../src/smooth.cpp) and [the length tuner](../src/length_match.cpp) supply the reference results.
+
+**Scope of the route options.** The [portfolio](../src/router_portfolio.cpp) selects one result.
+The [clearance report](../src/clearance_metrics.cpp) measures margins.
+The [route guard](../src/route_tidy.cpp) protects locked tracks.
+Items 498 to 500 use these functions.
+
+**Scope of the design changes.** The [swap contract](../src/swap_contract.cpp) keeps the terminals of a gate together.
+The [change record](../src/swap_change_record.cpp) gives the forward and inverse changes.
+The [schematic editor](../src/schematic_writer.cpp) can change a net name.
+Item 501 handles a pin change with the same net names.
+Items 257, 258, 261 and 262 retain the separate work on assignment and escape.
+
+**Scope of the desktop work.** Phase BE covers manual trace moves and general synchronization.
+Phase BF checks the design and assembly. Phase BG shows errors on actual copper.
+Phase BH lets the user move a part with its tracks.
+Item 504 selects the move automatically. Item 502 shows conflicts between proposed paths.
 
 ## What HyperRoute has that TopoR's pages do not claim
 
@@ -415,7 +416,7 @@ identical output across thread counts, speed on Lee's PC.
    *Why it might fail:* on a grid a segment cannot change layer without a legal via site at each
    end, which the topological model assumes away; and TopoR breaks ties at random, where we need
    a fixed order.
-3. **Keep the convex hull over length and vias (plan section 5; decision 4).** Where a phase
+3. **Keep the convex hull over length and vias (items 280 and 498).** Where a phase
    already yields more than one legal board (the escape planner on and off; clean-up before
    and after), report both with the via price at which each wins, in place of one default.
    *Cost:* almost none where the variants exist. *Why it might fail:* it gives the user a
@@ -443,13 +444,14 @@ and a budget in expansions would be the price of trying any of them.
 
 ## Could TopoR be benchmarked?
 
-Perhaps, by Lee's decision. It reads a KiCad DSN and writes a session, so `tools/bench.py`
-could score it like any other router, on Windows only. It would need: a registered download
-of the Lite version (limits not confirmed; a limit of 125 nets would exclude the larger
-demos), a person to stop the run and pick a variant (no command line was found), and Lee's
-word to install it on the PC, as for every other router there.
+[Item 505](PLAN.md#4-the-items) covers the separate TopoR Lite comparison on the Windows PC.
+The operator must confirm the license and the actual version limits before a run.
+The manual gives no command line for this task.
+The operator records the stop rule and the selected variant.
+KiCad 10.0.9 checks the returned session against the original board.
+The report must give a result or an exclusion reason for each of the 29 boards.
 
-## What was checked, and what was not
+## Checks of 23 November 2026
 
 - Checked: each row's HyperRoute column against `ARCHITECTURE.md`'s "Known limitations", the
   README's option table and `src/dsn_reader.cpp` (rotation, `use_via`, no `use_layer`).
