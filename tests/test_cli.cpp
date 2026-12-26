@@ -558,8 +558,6 @@ TEST_CASE("cli: recovery options enable independent reports", "[cli][clear_path]
         CHECK(read_file(session) == baseline);
     }
 }
->>>>>>> b8a4dae8 (Item 218. Update the optional recovery passes and BGA guides for item 94)
-}
 
 TEST_CASE("cli: only --conflict-repair adds the joint repair report", "[cli][conflict_repair]") {
     TempDir d;
