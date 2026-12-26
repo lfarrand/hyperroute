@@ -11,13 +11,13 @@ const std::string& live_scene_js() {
         std::string js;
         js.reserve(88000);
         js += R"SCENE(// Board coordinates are in millimeters. +Z is the front, and +Y points up in top view.
-function createScene(canvas, bytes) {
+function createScene(canvas, bytes, optics) {
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:false});
   if (!gl) throw Error('This view needs WebGL2.');
   gl.disable(gl.DITHER);
   // Studio controls. Colors are linear RGB. Dimensions are in millimeters.
   const look={
-    tinRoughness:.24, tinReflection:.28, padReflection:.46, contact:.40,
+    tinRoughness:.30, tinReflection:.24, padReflection:.32, contact:.32,
     key:[-.42,.41], lightWidth:.96, aperture:1, grid:0,
     masks:{Green:[.012,.145,.058], Purple:[.058,.010,.165], Black:[.011,.011,.010],
            Blue:[.010,.058,.27], Red:[.38,.016,.016], White:[.82,.83,.82], Yellow:[.65,.40,.010]}
@@ -97,6 +97,7 @@ function createScene(canvas, bytes) {
   const header = new DataView(bytes);
   const size = header.getUint32(12,true);
   const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,size)));
+  const singlePackage=doc.extras?.package===true;
   function array(id) {
     const a=doc.accessors[id], b=doc.bufferViews[a.bufferView];
     const start=28+size+(b.byteOffset||0)+(a.byteOffset||0);
@@ -135,9 +136,9 @@ function createScene(canvas, bytes) {
     for (const child of node.children||[]) collect(child,pos,axes,ref||node.name,level+1);
   }
   for (const id of doc.scenes[doc.scene].nodes)
-    collect(id,[0,0,0],[[1,0,0],[0,0,1],[0,-1,0]],'');
+    collect(id,[0,0,0],[[1,0,0],[0,0,1],[0,-1,0]],singlePackage?'Package':'');
   solids.sort((a,b)=>a.layer-b.layer);
-  if (!solids.length || solids[0].layer!==1) throw Error('KiCad did not export a board body.');
+  if (!singlePackage && (!solids.length || solids[0].layer!==1)) throw Error('KiCad did not export a board body.');
   check(Number.isSafeInteger(nv)&&Number.isSafeInteger(ni)&&nv>0&&ni>0&&nv<=8000000&&ni<=24000000);
   const vertices=new Float32Array(nv*stride), indices=new Uint32Array(ni);
   const lo=[Infinity,Infinity,Infinity], hi=lo.map(x=>-x);
@@ -161,10 +162,19 @@ function createScene(canvas, bytes) {
     }
     for (const p of mesh.primitives) {
       const positions=array(p.attributes.POSITION), normals=array(p.attributes.NORMAL);
-      const color=doc.materials[p.material].pbrMetallicRoughness.baseColorFactor;
-      const neutralMetal=color[0]>.38 && color[0]<.96 && color[2]>.28 && Math.abs(color[0]-color[2])<.22 && Math.abs(color[1]-color[2])<.18;
+      // glTF specifies white if the primitive has no material or base color.
+      const materialInfo=p.material===undefined ? {} : doc.materials[p.material];
+      check(materialInfo);
+      const color=materialInfo.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1];
+      // Some connector models use a warm tint for the stamped metal leads.
+      const neutralMetal=color[0]>.38 && color[0]<.96 && color[2]>.22 &&
+        Math.abs(color[0]-color[2])<.22 && Math.abs(color[1]-color[2])<.18;
       const goldMetal=color[0]>.62 && color[1]>.42 && color[2]<.35 && (color[0]-color[2])>.32 && (color[1]-color[2])>.16;
-      const material=layer>0 ? layer : (neutralMetal||goldMetal) ? 7 : 0;
+      const ceramic=/^C\d/i.test(ref)&&color[0]>color[1]*1.22&&color[1]>color[2]*1.35&&color[2]<.25
+        && color[0]<.8 && color[1]<.5;
+      const material=singlePackage ? ((materialInfo.pbrMetallicRoughness?.metallicFactor??0)>.5 ? 7 : 0)
+        : layer>0 ? layer : !ceramic&&(neutralMetal||goldMetal) ? 7 : 0;
+      const pigment=ceramic ? [.49,.255,.088] : color;
       check(positions.length===normals.length);
       const triangles=array(p.indices);
       check(triangles.length%3===0);
@@ -182,7 +192,7 @@ function createScene(canvas, bytes) {
           check(Number.isFinite(v));
           vertices[iv+k]=v;
           vertices[iv+k+3]=normals[j]*x[k]+normals[j+1]*y[k]+normals[j+2]*z[k];
-          vertices[iv+k+6]=color[k];
+          vertices[iv+k+6]=pigment[k];
           if (layer===1) { lo[k]=Math.min(lo[k],v); hi[k]=Math.max(hi[k],v); }
           bounds[k]=Math.min(bounds[k],v);
           top[k]=Math.max(top[k],v);
@@ -205,8 +215,9 @@ function createScene(canvas, bytes) {
       else viaChunks.push(chunk);
     }
   }
+  if (singlePackage) packageFrame(lo,hi,bounds,top);
   const center=scale(add(lo,hi),.5), extent=add(hi,lo,-1);
-  const span=Math.max(extent[0],extent[1]);
+  const span=singlePackage ? Math.max(...extent) : Math.max(extent[0],extent[1]);
   const asmExtent=add(top,bounds,-1);
   const asmSpan=Math.max(span,asmExtent[0],asmExtent[1],asmExtent[2]);
   low-=center[2]; high-=center[2];
@@ -572,12 +583,14 @@ function createScene(canvas, bytes) {
 layout(location=0) in vec3 point;
 layout(location=2) in vec4 data;
 uniform float span,outerZ;
+uniform vec2 inkShift;
 out vec4 face;
 void main(){
   vec2 side=point.z>0.?vec2(1,0):vec2(0,1);
-  bool isOuter=abs(point.z)>=outerZ || data.w==5.;
+  bool isOuter=abs(point.z)>=outerZ || data.w>=5.;
   face=data.w==5.?vec4(0.,0.,side):vec4(side,0.,0.);
-  gl_Position=vec4(point.xy*2./span,(isOuter&&data.w>=2.&&data.w<=5.)?0.:2.,1.);
+  if(data.w==6.) face*=.25;
+  gl_Position=vec4(point.xy*2./span+inkShift,(isOuter&&data.w>=2.)?0.:2.,1.);
 }`,`#version 300 es
 precision highp float;
 in vec4 face;
@@ -589,9 +602,25 @@ void main(){color=face;}`);
   relief.bind();
   gl.enable(gl.BLEND);
   gl.blendEquation(gl.MAX);
-  draw(boardEnd);
+  draw(ranges.silk.start);
+  // Sample each stroke four times. Red stores front ink and green stores back ink.
+  // The mesh still defines the outline, even for strokes narrower than one texel.
+  const inkSize=ranges.silk.count?4096:1;
+  const inkMap=target(inkSize,inkSize,gl.RG8,false);
+  if (ranges.silk.count) {
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE,gl.ONE);
+    for (const x of [-.5,.5]) for (const y of [-.5,.5]) {
+      vec2u('inkShift',x/inkSize,y/inkSize);
+      drawRange(ranges.silk.start,ranges.silk.count);
+    }
+  }
   gl.disable(gl.BLEND);
 
+  const contacts=makeContactMap({gl,span,boardThick,parts:sortedParts,partBounds,program,target,use,scalar,
+                                 drawRange,boardEnd,ni});
+  // The fly-through uses alpha blending after the contact map uses MAX.
+  gl.blendEquation(gl.FUNC_ADD);
   const shadow=target(2048,2048,null,true);
   gl.bindTexture(gl.TEXTURE_2D,shadow.z);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
@@ -631,6 +660,8 @@ void main(){
 precision highp float;
 uniform highp sampler2DShadow depthMap;
 uniform sampler2D relief;
+uniform sampler2D inkMap;
+uniform float inkAlpha;
 uniform mat3 light;
 uniform vec3 eye,key,mask,layerTint;
 uniform vec2 shear;
@@ -661,26 +692,22 @@ float copper(vec2 uv) {
   vec2 c=texture(relief,uv).rg;
   return P.z>0.?c.x:c.y;
 }
-float box(vec3 r,vec3 axis,vec2 size,float blur){
-  vec3 upRef=abs(axis.z)>.95?vec3(1,0,0):vec3(0,0,1);
-  vec3 t=normalize(cross(axis,upRef));
-  vec2 p=abs(vec2(dot(r,t),dot(r,cross(axis,t))))-size;
-  return (1.-smoothstep(-blur,blur,max(p.x,p.y)))*step(0.,dot(axis,r));
+float ink(vec2 uv){
+  vec2 c=texture(inkMap,uv).rg;
+  return P.z>0.?c.r:c.g;
 }
-vec3 studio(vec3 r,float blur){
-  // Neutral daylight 5500K-6000K studio softbox rig matching photography tent reflections.
-  r.z*=side;
-  r=normalize(r+vec3(P.xy/span*.42,0));
-  float dome=smoothstep(-.18,.90,r.z);
-  vec3 sky=mix(vec3(.048,.048,.047),vec3(.30,.30,.295),dome)+vec3(.028,.028,.028)*abs(r.x);
-  float a=box(r,normalize(vec3(-.56,.38,.74)),vec2(.32,.66),blur+.08);
-  float b=box(r,normalize(vec3(.64,.52,.48)),vec2(.56,.18),blur+.07);
-  float c=box(r,normalize(vec3(.0,-.86,.38)),vec2(.74,.22),blur+.10);
-  float d=box(r,normalize(vec3(.82,-.22,.56)),vec2(.14,.58),blur+.06);
-  float topBox=box(r,normalize(vec3(-.12,.10,.98)),vec2(.52,.52),blur+.16);
-  return sky+a*vec3(2.15,2.14,2.11)+b*vec3(1.65,1.66,1.68)+c*vec3(1.22,1.22,1.21)+
-         d*vec3(1.42,1.43,1.45)+topBox*vec3(.78,.78,.77);
+// KiCad puts the ink surface 0.025 mm above the mask.
+const float inkHeight=.025;
+vec2 inkGradient(vec2 uv,vec2 d){
+  return vec2(ink(uv-d)-ink(uv+d),ink(uv-d.yx)-ink(uv+d.yx));
 }
+vec2 inkSlope(vec2 uv){
+  // Use two radii to round the shoulder where the stroke meets its flat top.
+  float radius=max(inkHeight,span/float(textureSize(inkMap,0).x));
+  vec2 d=vec2(radius/span,0.);
+  return (.46*inkGradient(uv,.55*d)+.32*inkGradient(uv,1.22*d))*(inkHeight/radius);
+}
+${studioSurface}
 void main(){
   int kind=int(paint.w)%8;
   float edgeGlow=0.;
@@ -700,42 +727,62 @@ void main(){
   float smudge=fbm(P*.38)-.5;
   float bias=span*.00045;
   vec3 q=light*(P+bias*n)*.5+.5;
-  float lit=bareCopper>.5 ? 1. : texture(depthMap,vec3(q.xy,q.z-.00013));
+  float lit=bareCopper>.5 ? 1. : visibility(vec3(q.xy,q.z-.00013));
+  float contact=1.;
+  float pixel=max(length(dFdx(P)),length(dFdy(P)));
   if(kind==5){
     vec2 uv=P.xy/span+.5;
+    if(inkAlpha>0.){
+      vec2 towardLight=key.xy*(inkHeight/(span*abs(key.z)));
+      contact-=inkAlpha*(.27*ink(uv)+.50*ink(uv+towardLight));
+    }
     float cu=copper(uv);
     vec2 dx=vec2(max(.020/span,1./4096.),0.);
     vec2 slope=vec2(copper(uv-dx)-copper(uv+dx),copper(uv-dx.yx)-copper(uv+dx.yx));
-    n=normalize(n+vec3(.56*slope,0));
+    n=normalize(n+vec3(slope*clamp(.0175/(dx.x*span),.18,.74),0));
     float darkMask=step(max(max(mask.r,mask.g),mask.b),.04);
-    vec3 copperLift=mix(mask*vec3(.38,.22,.14),vec3(.016,.016,.015),darkMask);
-    base=mask*(.36+.64*cu)+cu*copperLift;
-    rough=clamp(mix(.24,.36,darkMask)+smudge*.07,.16,.52);
-    coat=mix(.022,.016,darkMask);
+    vec3 substrate=mask*mix(.32,.52,darkMask);
+    vec3 covered=mix(mask*vec3(1.22,.96,.81),vec3(.018,.018,.017),darkMask);
+    float transmission=exp(-.19/max(.16,dot(n,V)));
+    base=mix(substrate,covered,cu*transmission);
+    rough=clamp(mix(.34,.48,darkMask)+smudge*.13+grain*.065-.055*cu,.19,.60);
+    coat=mix(.015,.009,darkMask);
   }else if(kind==6){
-    base=vec3(.94,.94,.91);
-    rough=.40;
-    coat=.010;
+    // Keep the grain fixed to the board. Fade it when a pixel covers several grains.
+    float detail=1.-smoothstep(.007,.035,pixel);
+    vec3 p=P*72.;
+    vec2 grainSlope=vec2(vnoise(p),vnoise(p+12.7))-.5;
+    float grainHeight=detail*(vnoise(p-5.1)-.5);
+    vec2 slope=inkSlope(P.xy/span+.5);
+    n=normalize(n+vec3(slope+.38*detail*grainSlope,0.));
+    base=vec3(.86,.85,.79)*(1.+.13*grainHeight);
+    rough=.55+.18*grainHeight-.13*length(slope);
+    coat=.012;
   }else if(kind==1){
     if (flyGlass>.5) {
       base=vec3(.011,.013,.017);
       rough=.24;
       coat=.045;
     } else {
-      // Woven fiberglass FR-4 edge grain: fine olive-brown-tan speckled laminate strata.
-      float ply=.80+.15*sin(20.*P.z)+.07*sin(54.*P.z+1.1);
-      float weave=.92+.08*sin(42.*(P.x+P.y));
-      float fiber=hash(floor(P*96.))-.5;
-      base=vec3(.44,.25,.068)*ply*weave*(1.+.22*fiber);
-      rough=.48;
-      coat=.014;
+      float ply=.84+.09*sin(20.*P.z)+.055*sin(54.*P.z+1.1);
+      float weave=sin(32.*(P.x+P.y))*sin(42.*P.z);
+      base=vec3(.39,.19,.057)*ply*(1.+.11*weave+.22*grain);
+      rough=.58;
+      coat=.009;
     }
   }else if(kind==4||kind==2||kind==3){
-    float brush=.95+.05*sin(P.x*160.+P.y*28.+grain*2.2);
-    vec3 cuCol=(kind==4?vec3(.96,.77,.39):vec3(.94,.52,.25))*brush;
-    base=(bareCopper>.5)?(vec3(.86,.42,.18)*layerTint*brush):cuCol;
-    rough=clamp((bareCopper>.5)?.22:(kind==4?.21+smudge*.11:.24+smudge*.10),.11,.42);
-    metal=(bareCopper>.5)?.91:.88;
+    float scratches=vnoise(vec3(P.x*1.6,P.y*145.,P.z*3.))-.5;
+    float brush=.96+.14*scratches+.05*grain;
+    vec3 finish=kind==4?vec3(.98,.64,.205):vec3(.94,.47,.215);
+    base=(bareCopper>.5?vec3(.86,.42,.18)*layerTint:finish)*brush;
+    rough=clamp(.27+smudge*.10+scratches*.13,.15,.44);
+    metal=.94;
+    coat=0.;
+    if(kind==4&&populated>0.&&bareCopper<.5&&abs(n.z)>.8){
+      float solder=fillet(n);
+      base=mix(base,vec3(.69,.73,.76),solder);
+      rough=mix(rough,.23+.08*speck,solder);
+    }
   }else if(kind==7){
     // Brushed/cloudy micro-roughness on metal cans, heatsink tabs, shields, and connectors.
     float isGold=step(.30,base.r-base.b)*step(.40,base.g);
@@ -743,34 +790,28 @@ void main(){
     float brush=.96+.04*sin((P.x+P.y)*140.+P.z*90.+grain*1.8);
     base=mix(vec3(.87,.87,.86),vec3(.96,.77,.37),isGold)*brush;
     rough=clamp(mix(${look.tinRoughness},.20,isGold)+smudge*.22+microBrush*.10,.09,.48);
-    metal=mix(.89,.91,isGold);
+    metal=mix(.93,.95,isGold);
+    coat=0.;
   }else{
-    if(base.x>base.y*1.65&&base.x<.35) base*=vec3(1.95,1.46,1.);
-    if(max(max(base.x,base.y),base.z)<.05) base=vec3(.0055,.0055,.0058)+base*.22;
-    rough=clamp(.48+smudge*.09,.30,.64);
-    coat=.016;
+    float black=1.-smoothstep(.025,.09,max(max(base.r,base.g),base.b));
+    vec2 ink=texture(contacts,P.xy/span+.5).rg;
+    float mark=(P.z>0.?ink.r:ink.g)*smoothstep(.86,.98,abs(n.z));
+    base=mix(base,vec3(.009,.010,.012)+base*.25+vec3(.12*mark),black);
+    rough=clamp(.52+smudge*.10+grain*.08+.08*black,.32,.75);
+    coat=.004;
   }
-  float incidence=max(0.,dot(n,key));
-  float fresnel=pow(1.-clamp(dot(n,V),0.,1.),5.);
-  float hemi=.5+.5*n.z*side;
-  vec3 fill=mix(vec3(.06,.06,.06),vec3(.19,.19,.188),hemi);
-  vec3 sun=vec3(1.00,.995,.985)*incidence*lit;
-  float rimAmt=pow(1.-clamp(dot(n,V),0.,1.),2.8)*(.45+.55*max(0.,n.z*side));
-  vec3 rimLight=vec3(.13,.13,.13)*rimAmt*(1.-.5*metal);
-  float bump=kind==1?.11:kind==5?.016:kind==7?.028:.038;
-  float cone=min(.42,.34*length(fwidth(n)));
-  vec3 room=studio(reflect(-V,normalize(n+bump*vec3(grain,speck,grain*speck))),rough+cone);
-  room=mix(room,vec3(.26,.26,.255),smoothstep(.10,.44,cone));
-  vec3 spec=mix(vec3(coat+.20*fresnel),mix(base,vec3(1.),fresnel),metal);
-  vec3 result=(1.-metal)*base*(fill+sun)+spec*room*(.24+.76*lit)+rimLight*base;
-  if(kind==1 && flyGlass<.5) result=(result+.14*base)*mix(1.,.34,abs(n.z));
-  if(kind==2 && bareCopper<.5){
+  float bump=kind==1?.10:kind==5?.022:kind==7?.033:.03;
+  if(kind!=6)n=normalize(n+bump*vec3(grain,speck,grain*speck));
+  float cone=min(.4,.26*length(fwidth(n)));
+  vec3 result=contact*illuminate(n,V,base,min(1.,rough+cone),metal,coat,lit);
+  if(kind==1 && flyGlass<.5) result*=mix(1.,.34,abs(n.z));
+  if(kind==2 && bareCopper<.5 && abs(n.z)>.5){
     vec2 coating=texture(relief,P.xy/span+.5).ba;
     float covered=P.z>0.?coating.x:coating.y;
     result=mix(result,.22*mask,smoothstep(.04,.25,covered));
   }
   if (edgeGlow>.01) result+=vec3(.95,.50,.18)*edgeGlow*.45;
-  if (flyGlass<.5) result*=1.+grain*(kind==5?.07:.13)+speck*(kind==1?.16:.03);
+  if (flyGlass<.5 && kind!=6) result*=1.+grain*(kind==5?.07:.13)+speck*(kind==1?.16:.03);
   float id=floor(paint.w/8.);
   if (selectedPart>.5 && abs(id-selectedPart)<.5) {
     float selRim=pow(1.-clamp(dot(n,V),0.,1.),1.8);
@@ -896,7 +937,7 @@ void main(){
 precision highp float;
 uniform highp sampler2D picture,prior,normals;
 uniform highp sampler2D depth;
-uniform float clip,phase,preview,isOrtho,orthoDepth,multiMode;
+uniform float clip,phase,preview,focusDistance,isOrtho,orthoDepth,multiMode;
 uniform vec2 zoom,shift,shear;
 vec2 paneUv(vec2 p,out vec2 lo,out vec2 hi){
   if (multiMode<.5) { lo=vec2(0.); hi=vec2(1.); return p; }
@@ -930,6 +971,7 @@ vec3 finish(vec2 p,vec4 pixel){
   float t=6.2831853*fract((seed.x+seed.y)*seed.z+phase);
   vec2 dir=vec2(cos(t),sin(t));
   float sum=0.;
+  float bevel=0.;
   vec2 paneScale=multiMode>.5?vec2(.5):vec2(1.);
   for(int i=0;i<12;i++){
     float u=(float(i)+.5)/12.;
@@ -939,13 +981,20 @@ vec3 finish(vec2 p,vec4 pixel){
     vec2 tap=clamp(p+stepUv,lo+.001,hi-.001);
     vec3 d=point(tap)-center;
     float r=length(d);
-    sum+=max(0.,(dot(d,normal)-.012)/max(.01,r)-.04)*(1.-smoothstep(.35,2.8,r));
+    // A nearby face with a different normal catches a narrow highlight on a convex edge.
+    if(i<3 && r<.22 && dot(d,normal)<-.004){
+      vec3 other=texture(normals,tap).xyz;
+      float turn=clamp(1.-dot(normal,other),0.,1.);
+      bevel+=turn*max(0.,dot(other,normalize(vec3(-.45,.7,.55))))*(1.-smoothstep(.04,.22,r));
+    }
+    float horizon=max(0.,(dot(d,normal)-.009)/max(.01,r)-.045);
+    sum+=horizon*(1.-smoothstep(.25,3.6,r))*(1.+.5*(1.-smoothstep(.04,.32,r)));
     dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
   }
-  vec3 rgb=pixel.rgb;
+  vec3 rgb=pixel.rgb+vec3(.96,.98,1.)*(.11*bevel);
   vec3 viewDir=isOrtho>.5 ? normalize(vec3(-shear,-1.)) : normalize(center);
   vec3 ray=reflect(viewDir,normal);
-  ray.xy+=dir*(pixel.a>.35?.14:.32);
+  ray.xy+=dir*(pixel.a>.20?.14:.32);
   if(pixel.a>.05 && ray.z<.93){
     for(int i=1;i<=16;i++){
       float stepLength=.014*pow(float(i)+fract(phase*13.)-.5,2.);
@@ -965,7 +1014,7 @@ vec3 finish(vec2 p,vec4 pixel){
     }
   }
   if(preview>0. && isOrtho<.5){
-    float radius=min(.014,preview*abs(1./center.z+1./(clip/.03)));
+    float radius=min(.014,preview*abs(1./center.z+1./focusDistance));
     if(radius>.00035){
       for(int i=0;i<8;i++){
         rgb+=texture(picture,p+dir*zoom*radius*sqrt((float(i)+.5)/8.)).rgb;
@@ -974,7 +1023,7 @@ vec3 finish(vec2 p,vec4 pixel){
       rgb/=9.;
     }
   }
-  return rgb*max(.06,1.-sum*${look.contact});
+  return rgb*max(.06,exp(-sum*${look.contact}*1.55));
 }
 uniform float weight;
 in vec2 uv;
@@ -988,15 +1037,11 @@ void main(){
         js += R"SCENE(  const film=program(quad,`#version 300 es
 precision highp float;
 uniform highp sampler2D image,motionImage;
-uniform float samples,curve,aspect,multiMode;
+uniform float exposure,curve,aspect,multiMode;
 uniform vec2 res;
 in vec2 uv;
 out vec4 color;
-vec3 aces(vec3 x){
-  x*=1.16;
-  const float a=2.51, b=.03, c=2.43, d=.59, e=.14;
-  return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.,1.);
-}
+${studioFilm}
 vec2 sampleUv(vec2 p){
   if (curve<=.01) return p;
   vec2 q=(p*2.-1.)*vec2(aspect,1.);
@@ -1011,10 +1056,14 @@ vec2 sampleUv(vec2 p){
 void main(){
   vec2 suv=sampleUv(uv);
   vec3 x=texture(image,suv).rgb;
-  if(samples<64.)x=mix(texture(motionImage,suv).rgb,x,smoothstep(4.,64.,samples));
+  if(exposure<1.)x=mix(texture(motionImage,suv).rgb,x,exposure);
   x*=1.-.18*dot(uv-.5,uv-.5);
-  x=aces(max(x,vec3(0.)));
-  x=pow(x,vec3(1./2.2));
+  if(multiMode<.5){
+    vec3 glow=bloom(image,suv);
+    if(exposure<1.)glow=mix(bloom(motionImage,suv),glow,exposure);
+    x+=glow;
+  }
+  x=aces(x);
   if (multiMode>.5) {
     vec2 px=abs(uv-.5)*res;
     if (min(px.x,px.y)<1.0) x=mix(x,vec3(.30,.37,.48),.75);
@@ -1164,7 +1213,10 @@ void main(){
     vector('key',key);
     vector('mask',cam.mask);
     texture('relief',1,relief.rgb);
-    draw(boardEnd);
+    // The ink and its contact shadow finish the fade after the mask is opaque.
+    draw(ranges.silk.start);
+    setBlendAlpha(fly.silkAlpha);
+    drawRange(ranges.silk.start,ranges.silk.count);
     for (let pi=0;pi<ranges.parts.length;++pi) {
       const ps=fly.partStates[pi];
       if (!ps.visible) continue;
@@ -1183,7 +1235,7 @@ void main(){
   }
 )SCENE";
 
-        js += R"SCENE(  function render(i,cursor,opposite=false) {
+        js += R"SCENE(  function render(i,cursor,opposite=false,video=false) {
     const w=canvas.width,h=canvas.height;
     if (width!==w||height!==h) {
       if (shot) for(const f of [shot,prior,next,motion]) f.dispose();
@@ -1214,17 +1266,21 @@ void main(){
     if (flyState) drawFlyLight(flyState);
     else { vector('partOffset',[0,0,0]); draw(); }
 
-    const jx=i?i*.414213562%1-.5:0, jy=i?i*.732050808%1-.5:0;
-    const dofBlur=(isOrtho||cam.curve>.01||isMulti)?0:cam.blur;
+    // The four samples of a video frame cover the four quarters of a pixel.
+    const jx=video ? ((i-1)%2-.5)*.5 : i ? i*.414213562%1-.5 : 0;
+    const jy=video ? (Math.floor((i-1)/2)-.5)*.5 : i ? i*.732050808%1-.5 : 0;
+    const perspective=!isOrtho&&cam.curve<.01&&cam.proj!=='bottom';
+    const dofBlur=perspective?Math.min(cam.distance*.075,cam.blur*optics.diameter):0;
+    const focusDistance=cam.distance*(dofBlur?optics.focus:1);
     const sample=(i*37)%97;
-    const angle=sample*2.39996323,r=Math.min(cam.distance*.075,dofBlur)*Math.sqrt(sample/96)*.5;
+    const angle=sample*2.39996323,r=dofBlur*Math.sqrt(sample/96)*.5;
     const dx=Math.cos(angle)*r,dy=Math.sin(angle)*r;
     const lens=add(add(eye,right,dx),up,dy);
     const aspect=w/Math.max(1,h);
     const zx=isOrtho ? 1/(cam.orthoHalf*aspect) : h/(cam.fov*w);
     const zy=isOrtho ? 1/cam.orthoHalf : 1/cam.fov;
-    const shX=isOrtho ? 2*jx/w : (dx*zx/cam.distance+2*jx/w+cam.lensShift[0]);
-    const shY=isOrtho ? 2*jy/h : (dy*zy/cam.distance+2*jy/h+cam.lensShift[1]);
+    const shX=isOrtho ? 2*jx/w : (dx*zx/focusDistance+2*jx/w+cam.lensShift[0]);
+    const shY=isOrtho ? 2*jy/h : (dy*zy/focusDistance+2*jy/h+cam.lensShift[1]);
 
     function camera(p,fEye,fAxes,fZoomX,fZoomY,fShX,fShY,fShear) {
       use(p);
@@ -1241,6 +1297,12 @@ void main(){
       scalar('stageMode',(flyState && flyState.maskAlpha<.98) ? 2 : cam.stage);
       gl.uniformMatrix3fv(loc('light'),false,light);
       texture('depthMap',0,shadow.z);
+      if(p===surface){
+        texture('contacts',2,contacts.rgb);
+        texture('inkMap',3,inkMap.rgb);
+        scalar('inkAlpha',ranges.silk.count?(flyState?.silkAlpha??1):0);
+        scalar('populated',flyState?smooth(.75,.86,flyState.u):Number(cam.parts));
+      }
     }
     const penumbra=shadows[side>0?0:1];
     if (!i && !cursor && (penumbra.parts!==cam.parts || flyState)) {
@@ -1328,6 +1390,7 @@ void main(){
       const d=new Float32Array(4);
       gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,d);
       if (!isOrtho && !isMulti && d[0]>0) {
+        optics.resetFocus();
         cam.target=add(eye,back,-d[0]);
         cam.distance=d[0];
       }
@@ -1349,16 +1412,17 @@ void main(){
     vec2u('zoom',zx,zy);
     scalar('clip',cam.distance*.03);
     scalar('phase',i*.618033989%1);
-    scalar('preview',(i===0&&!isOrtho)?dofBlur*.25:0);
+    scalar('focusDistance',focusDistance);
+    scalar('preview',i===0?dofBlur*.25:0);
     texture('prior',1,prior.rgb);
     gl.drawArrays(gl.TRIANGLES,0,3);
     if (output===next) [prior,next]=[next,prior];
-    if (opposite) return;
+    if (opposite || (video&&i<4)) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     use(film);
     texture('image',0,output.rgb);
     texture('motionImage',1,motion.rgb);
-    scalar('samples',i);
+    scalar('exposure',video?1:smooth(4,64,i));
     scalar('curve',cam.curve);
     scalar('aspect',aspect);
     scalar('multiMode',isMulti?1:0);
@@ -1387,6 +1451,7 @@ void main(){
     const info=setSelectedPart(refName);
     if (!info.bounds) return info;
     const b=info.bounds;
+    optics.resetFocus();
     cam.target=[b.cx, b.cy, b.cz];
     if (cam.mode==='multiview') { cam.proj='3-point'; cam.mode='persp'; cam.shear=[0,0]; cam.lensShift=[0,0]; cam.curve=0; cam.lift=0; }
     if (b.side<0 && cam.pitch>=0) cam.pitch=-Math.max(.55, Math.abs(cam.pitch)||.7);
@@ -1533,7 +1598,7 @@ function openSceneViewer(token) {
           <option>Blue</option><option>Red</option><option>White</option><option>Yellow</option></select></label>
         <label>Stage <select id="scene-stage"><option value="0">Studio Gray</option>
           <option value="1">Lightbox White</option><option value="2">Studio Dark</option></select></label>
-        <label>Blur <input type="range" min="0" max="3" step=".05" value="1"></label>
+        <span id="scene-lens"></span>
         <button id="scene-parts" aria-pressed="true">Parts</button>
         <button id="scene-grid" aria-pressed="false" title="Show or hide cutting mat grid">Grid</button>
         <select id="scene-size" aria-label="PNG size">
@@ -1600,6 +1665,7 @@ function openSceneViewer(token) {
   function updateProjUi() {
     if (!scene) return;
     const active=scene.cam.proj;
+    optics.setPerspective(scene.cam.mode==='persp'&&active!=='bottom');
     for (const btn of projButtons) {
       const id=btn.dataset.proj||btn.dataset.view;
       btn.setAttribute('aria-pressed',String(id===active));
@@ -1700,6 +1766,7 @@ function openSceneViewer(token) {
     if (scene && rec.savedCam) restoreCam(rec.savedCam);
     if (discard) rec.discard=true;
     if (rec.timer) { clearTimeout(rec.timer); rec.timer=0; }
+    rec.recorder.onerror=null;
     if (rec.recorder && rec.recorder.state!=='inactive') {
       rec.recorder.stop();
     } else if (rec.stream) {
@@ -1748,37 +1815,20 @@ function openSceneViewer(token) {
       videoBtn.textContent='Stop Video';
     }
     save.disabled=true;
-    recorder.start(200);
-    function stepVideo() {
-      if (recording!==rec || !panel.open) return;
-      const idx=Math.min(rec.frame, rec.total-1);
+    recordStudioFrames(rec,()=>{
+      const idx=rec.frame;
       const t=rec.total>1 ? idx/(rec.total-1) : 1;
       if (isFly) {
         const st=scene.setFlythrough(t);
-        scene.render(0);
         badge.textContent=st.label;
         status.value='Fly '+(idx+1)+'/'+rec.total;
-      } else if (rec.savedCam.mode==='multiview') {
-        scene.render(Math.min(idx, 24));
-        status.value='Video '+(idx+1)+'/'+rec.total;
       } else {
-        scene.cam.yaw=rec.savedCam.yaw + (idx/rec.total)*Math.PI*2;
-        scene.render(0);
+        if(rec.savedCam.mode!=='multiview')scene.cam.yaw=rec.savedCam.yaw + (idx/rec.total)*Math.PI*2;
         status.value='Video '+(idx+1)+'/'+rec.total;
       }
-      if (rec.vTrack && typeof rec.vTrack.requestFrame==='function') rec.vTrack.requestFrame();
-      rec.frame++;
-      if (rec.frame>=rec.total) {
-        if (!chunks.length && rec.frame<rec.total+40) {
-          rec.timer=setTimeout(stepVideo, 40);
-          return;
-        }
-        rec.timer=setTimeout(()=>stopVideo(false), 200);
-        return;
-      }
-      rec.timer=setTimeout(stepVideo, 33);
-    }
-    stepVideo();
+      // Start a new exposure for each pose. Present only the last sample to the recorder.
+      for(let sample=1;sample<=4;sample++)scene.render(sample,null,false,true);
+    },stopVideo,message=>{status.value=message;});
   }
   videoBtn.onclick=()=>startVideo('turntable');
   flyVideoBtn.onclick=()=>startVideo('flythrough');
@@ -2064,7 +2114,7 @@ function openSceneViewer(token) {
     };
   select.onchange=()=>{ scene.cam.mask=scene.masks[select.value]; change(); };
   stageSel.onchange=()=>{ scene.cam.stage=Number(stageSel.value); change(); };
-  panel.querySelector('input').oninput=e=>{ scene.cam.blur=Number(e.target.value); change(); };
+  const optics=studioLens(panel.querySelector('#scene-lens'),change);
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.onpointerdown=e=>{
     if (!scene||drag||recording||flyPlay) return;
@@ -2173,7 +2223,7 @@ function openSceneViewer(token) {
       button.disabled=false;
       button.click();
       loadedOnce=true;
-      scene=createScene(canvas,bytes);
+      scene=createScene(canvas,bytes,optics);
       panel.__scene=scene;
       const mask=scene.info.mask||'';
       if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(mask)) {

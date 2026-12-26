@@ -1170,6 +1170,24 @@ def diff_moved_parts(baseline_pcb_text, candidate_pcb_text, *, tol_mm=1e-3, tol_
     return moved
 
 
+def critical_pin_distances_mm(board, rules):
+    """Measure the same pad pairs on each placement, also when the rules are off."""
+    pads = defaultdict(list)
+    for fp in board.footprints:
+        for pad in fp.pads:
+            if pad.layers and pad.pad_type != "np_thru_hole":
+                pads[fp.ref, pad.pad_number, pad.net].append((pad.board_x_mm, pad.board_y_mm))
+    distances = []
+    for row in rules:
+        net = rt.plain_net_name(row["net"])
+        source = pads[row["ref"], row["part_pin"], net]
+        target = pads[row["target"], row["pin"], net]
+        if not source or not target:
+            raise PlacementEvalError(f"Missing pad for the pin rule of {row['ref']} on {row['net']}")
+        distances.append(min(math.dist(a, b) for a in source for b in target))
+    return distances
+
+
 def compute_domain_separation(board, block_membership):
     """Measure spatial separation of functional blocks (`{ref: block_name}`)."""
     if not block_membership:

@@ -348,7 +348,7 @@ void emit(std::string& out, const JsonValue& value) {
     static const std::set<std::string> fields{"nodes", "meshes", "mesh", "materials", "material", "primitives",
         "translation", "rotation", "children", "attributes", "POSITION", "NORMAL", "indices", "bufferViews",
         "bufferView", "buffers", "buffer", "byteLength", "byteOffset", "byteStride", "accessors", "componentType",
-        "count", "type", "pbrMetallicRoughness", "baseColorFactor", "scene", "scenes", "name"};
+        "count", "type", "pbrMetallicRoughness", "baseColorFactor", "metallicFactor", "roughnessFactor", "scene", "scenes", "name"};
     if (value.kind == Kind::Number) {
         char buf[64];
         const auto result = std::to_chars(buf, buf + sizeof(buf), value.num_val);
@@ -547,6 +547,14 @@ std::string filter_scene(std::string glb, const SceneSource& source, int exit_co
     root.erase("name");
     for (const auto* key : {"nodes", "meshes", "accessors", "bufferViews", "materials", "scenes", "buffers"})
         require(!root[key].arr_val.empty());
+    if (source.package) {
+        require(root["asset"].obj_val["generator"].str_val == "HyperRoute package" &&
+                root["nodes"].arr_val.size() == 1 && root["meshes"].arr_val.size() == 1 &&
+                root["meshes"].arr_val.front().obj_val["primitives"].arr_val.size() == 3 &&
+                root["buffers"].arr_val.size() == 1 &&
+                root["buffers"].arr_val.front().obj_val["byteLength"].int_val ==
+                    static_cast<long long>(glb.size() - length - 28));
+    }
     auto missing = source.references;
     for (auto& node : root["nodes"].arr_val) {
         auto& obj = node.obj_val;
@@ -570,13 +578,15 @@ std::string filter_scene(std::string glb, const SceneSource& source, int exit_co
         body |= suffix == "PCB";
         require(!mesh.obj_val["primitives"].arr_val.empty());
     }
-    require(body);
+    require(body || source.package);
     for (const auto* key : {"accessors", "bufferViews", "materials", "scenes", "buffers"})
         for (auto& element : root[key].arr_val) element.obj_val.erase("name");
     std::string header;
     emit(header, doc);
     header.pop_back();
-    header += R"(,"asset":{"version":"2.0"},"extras":{"mask":")";
+    header += R"(,"asset":{"version":"2.0"},"extras":{)";
+    if (source.package) header += R"("package":true,)";
+    header += R"("mask":")";
     header += source.mask;
     if (!source.diagnostic.empty()) header += R"(","message":")" + source.diagnostic;
     header += R"(","exitCode":)" + std::to_string(exit_code) + R"(,"missing":[)";
@@ -653,6 +663,23 @@ void hold_viewer(LiveViewServer& server, const std::string& board, const fs::pat
 int view_board(const fs::path& path, int port, std::ostream& log) {
     try {
         ScopedSignalStop guard;
+        auto ext = path.extension().string();
+        for (auto& c : ext) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+        if (ext == ".glb") {
+            SceneSource source;
+            source.package = true;
+            auto bytes = filter_scene(read_limited(path, max_scene), source, 0, log);
+            LiveViewServer server;
+            std::string error;
+            Board package;
+            package.name = "Package";
+            if (!server.start(package, port, &error)) throw std::runtime_error(error);
+            server.publish_scene(std::move(bytes));
+            log << "Live viewer: " << server.url() << std::endl;
+            open_browser(server.url(), log);
+            while (!server.stop_requested() && !stop_requested()) std::this_thread::sleep_for(50ms);
+            return kExitOk;
+        }
         auto text = read_limited(path, max_board);
         auto pcb = read_kicad_pcb(text);
         auto board = build_verifier_board_from_kicad_pcb(pcb, extract_placement_board(pcb), nullptr);

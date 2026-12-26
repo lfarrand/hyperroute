@@ -9,6 +9,7 @@ option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
 option(KR_BUILD_GUI "Build the native C++ desktop GUI (hyperroute-gui)" OFF)
 option(KR_NATIVE_GPU "Build the experimental native GPU router and vendor modules (plan item 19)" OFF)
 option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 84)" OFF)
+option(KR_ENABLE_GPU_MIS_HIP "Build optional HIP GPU MIS and fixed-point scoring backend for RX 9070 XT (item 83)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
@@ -79,6 +80,7 @@ add_library(kr_core STATIC
   src/placer.cpp
   src/semantic_silkscreen.cpp
   src/footprint_gen.cpp
+  src/package_3d.cpp
   src/antipad_sliver_audit.cpp
   src/parallel_runs.cpp
   src/tool_access_audit.cpp
@@ -108,6 +110,7 @@ add_library(kr_core STATIC
   src/insulation_construction.cpp
   src/insulation.cpp
   src/insulation_surface.cpp
+  src/isolation_slots.cpp
   src/copper_overlap.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
@@ -143,6 +146,7 @@ add_library(kr_core STATIC
   src/router_cleanup.cpp
   src/router_incremental.cpp
   src/router_portfolio.cpp
+  src/variant_portfolio.cpp
   src/gpu_mis.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
@@ -152,6 +156,7 @@ add_library(kr_core STATIC
   src/native_checkpoint.cpp
   src/pin_audit.cpp
   src/pex_extract.cpp
+  src/spice_sim.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp
@@ -298,6 +303,27 @@ if(KR_COVERAGE AND NOT MSVC)
     target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
     target_link_options(kr_core PUBLIC --coverage)
   endif()
+endif()
+
+if(KR_ENABLE_GPU_MIS_HIP)
+  find_path(KR_GPU_MIS_ROCM include/hip/hip_runtime.h HINTS ENV HIP_PATH ENV ROCM_PATH /opt/rocm REQUIRED)
+  find_program(KR_GPU_MIS_CLANG NAMES amdclang++ clang++ HINTS
+    "${KR_GPU_MIS_ROCM}/lib/llvm/bin" "${KR_GPU_MIS_ROCM}/llvm/bin" "${KR_GPU_MIS_ROCM}/bin"
+    NO_DEFAULT_PATH REQUIRED)
+  find_library(KR_GPU_MIS_HIP_LIB NAMES amdhip64 HINTS "${KR_GPU_MIS_ROCM}/lib" NO_DEFAULT_PATH REQUIRED)
+  set(kr_gpu_mis_hip_obj "${CMAKE_CURRENT_BINARY_DIR}/gpu_mis_hip-$<CONFIG>${CMAKE_CXX_OUTPUT_EXTENSION}")
+  add_custom_command(OUTPUT "${kr_gpu_mis_hip_obj}"
+    COMMAND "${KR_GPU_MIS_CLANG}" -x hip "--rocm-path=${KR_GPU_MIS_ROCM}" --offload-arch=gfx1201 -std=c++20
+            -O2 -ffp-contract=off "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src"
+            "$<$<BOOL:${MSVC}>:-fms-runtime-lib=dll$<$<CONFIG:Debug>:_dbg>>"
+            -MD -MF "${kr_gpu_mis_hip_obj}.d" -c "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu_mis_hip.hip"
+            -o "${kr_gpu_mis_hip_obj}"
+    DEPENDS src/gpu_mis_hip.hip src/gpu_mis_hip.hpp include/kr/gpu_mis.hpp include/kr/router.hpp
+    DEPFILE "${kr_gpu_mis_hip_obj}.d" COMMAND_EXPAND_LISTS VERBATIM)
+  set_source_files_properties("${kr_gpu_mis_hip_obj}" PROPERTIES EXTERNAL_OBJECT TRUE)
+  target_sources(kr_core PRIVATE "${kr_gpu_mis_hip_obj}")
+  target_compile_definitions(kr_core PRIVATE KR_ENABLE_GPU_MIS_HIP=1)
+  target_link_libraries(kr_core PRIVATE "${KR_GPU_MIS_HIP_LIB}")
 endif()
 
 option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)

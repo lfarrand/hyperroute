@@ -250,7 +250,7 @@ TEST_CASE("item385: net class below each of the four board minimums gives one cl
     d.write("b.kicad_pro", pro_below);
     const auto with_pro = run_cli_385({"--input", dsn_path, "--output", d.at("out.ses"), "--threads", "1"});
     REQUIRE(with_pro.code == kExitOk);
-    CHECK(d.read("out.ses") == base_ses);  // Value in use does not change without Lee's decision.
+    CHECK(d.read("out.ses") == base_ses);
     CHECK_THAT(with_pro.err, ContainsSubstring("min_track_width"));
     CHECK_THAT(with_pro.err, ContainsSubstring("min_clearance"));
     CHECK_THAT(with_pro.err, ContainsSubstring("min_via_diameter"));
@@ -263,6 +263,90 @@ TEST_CASE("item385: net class below each of the four board minimums gives one cl
     REQUIRE(with_floor.code == kExitOk);
     CHECK_THAT(with_floor.err, ContainsSubstring("clearance of 0.12 mm"));
     CHECK_THAT(with_floor.err, ContainsSubstring("router uses 0.2 mm"));
+
+    // The second pad on the back forces a via.
+    s.comps.back().side = "back";
+    d.write("b.dsn", krtest::make_dsn(s));
+    const auto before = run_cli_385({"--input", dsn_path, "--output", d.at("out.ses")});
+    REQUIRE(before.code == kExitOk);
+    CHECK_THAT(d.read("out.ses"), ContainsSubstring("Via[0-1]_500:250_um"));
+    std::string session;
+    for (const auto* threads : {"1", "4"}) {
+        const auto clamped = run_cli_385({"--input", dsn_path, "--output", d.at("out.ses"), "--threads", threads,
+                                          "--report", d.at("report.json"), "--clamp-net-class-min"});
+        INFO(clamped.err);
+        REQUIRE(clamped.code == kExitOk);
+        const auto report = d.read("report.json");
+        for (const auto* change : {"track width from 0.15 mm to 0.2 mm", "clearance from 0.12 mm to 0.2 mm",
+                                   "via diameter from 0.5 mm to 0.6 mm", "via drill from 0.25 mm to 0.3 mm"}) {
+            const std::string note = std::string("net class 'Default': clamped ") + change;
+            CHECK_THAT(clamped.err, ContainsSubstring(note));
+            CHECK_THAT(report, ContainsSubstring(note));
+            CHECK(report.find(note) == report.rfind(note));
+        }
+        CHECK(clamped.err.find("warning: net class") == std::string::npos);
+        const auto routed_ses = d.read("out.ses");
+        CHECK_THAT(routed_ses, ContainsSubstring("Via[0-1]_600:300_um"));
+        CHECK_THAT(routed_ses, ContainsSubstring("path F.Cu 2000 ") || ContainsSubstring("path B.Cu 2000 "));
+        if (session.empty()) session = routed_ses;
+        CHECK(routed_ses == session);
+    }
+    CHECK(d.read("b.kicad_pro") == pro_below);
+
+    d.write("b.kicad_pro", "{");
+    const auto broken = run_cli_385({"--input", dsn_path, "--output", d.at("out.ses"), "--clamp-net-class-min"});
+    CHECK(broken.code == kExitError);
+    CHECK_THAT(broken.err, ContainsSubstring("error: --clamp-net-class-min"));
+}
+
+TEST_CASE("item385: the clamp preserves fixed copper and stricter rules", "[item385][rule_coverage]") {
+    Board board = read_dsn(krtest::make_dsn(simple_two_pad_board()));
+    auto rules = parse_kicad_project_rules(R"({
+      "board": {"design_settings": {"rules": {
+        "min_track_width": 0.2, "min_clearance": 0.25, "min_through_hole_diameter": 0.6
+      }}},
+      "net_settings": {"classes": [
+        {"name": "Default", "via_drill": 0.3}, {"name": "HV", "via_diameter": 0.9}
+      ]}
+    })");
+    auto& net = board.nets.at(0);
+    net.min_width = 240;
+    net.width = net.clearance = 0;
+    board.fixed_vias.push_back({0, net.via, {4000, 5000}});
+    REQUIRE_FALSE(clamp_net_class_minimums(board, rules).empty());
+    CHECK(net.width == 250);
+    CHECK(net.min_width == 240);
+    CHECK(net.clearance == 250);
+    CHECK(board.default_clearance == 250);
+    CHECK(rules.net_classes.at(0).via_drill_um == 600);
+    CHECK(board.vias.at(net.via).diameter == 900);
+    CHECK(board.vias.at(net.via).drill == 600);
+    CHECK(board.vias.at(board.fixed_vias.front().padstack).drill == 300);
+    CHECK(clamp_net_class_minimums(board, rules).empty());
+    RouterOptions opt;
+    const auto result = route_board(board, opt);
+    CHECK(verify_routes(board, result, opt).empty());
+    CHECK(krtest::copper_connected(board, result, 0, true));
+}
+
+TEST_CASE("item385: only positive limits apply to each class", "[item385][rule_coverage]") {
+    Board board = read_dsn(krtest::make_dsn(simple_two_pad_board()));
+    KiCadDesignRules rules;
+    rules.board_rules.min_clearance_um = 0;
+    rules.board_rules.min_track_width_um = -1;
+    CHECK(clamp_net_class_minimums(board, rules).empty());
+    Net other = board.nets.at(0);
+    other.class_name = "Power";
+    other.width = 400;
+    board.nets.push_back(other);
+    rules.board_rules.min_via_drill_um = 500;
+    rules.board_rules.min_via_annular_width_um = 100;
+    const auto changes = clamp_net_class_minimums(board, rules);
+    CHECK(changes.size() == 4);
+    CHECK(board.nets[0].via == board.nets[1].via);
+    CHECK(board.vias.at(board.nets[0].via).name == "Via[0-1]_700:500_um");
+    CHECK(board.nets[1].width == 400);
+    CHECK(board.nets[1].clearance == 200);
 }
 
 // ---------------------------------------------------------------------------

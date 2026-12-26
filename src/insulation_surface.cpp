@@ -24,7 +24,6 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kTwoPi = 2.0 * kPi;
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kFreeTol = 1e-4;  // 0.1 nm boundary tolerance for free-space predicates.
-constexpr double kArcSampleSagittaUm = 0.05;
 
 double norm_angle(double a) {
     a = std::fmod(a, kTwoPi);
@@ -508,11 +507,15 @@ void compute_polygon_cutout_widths(const std::vector<Vec2>& poly, double& out_mi
     }
 }
 
+}  // namespace
+
 Shape opening_to_shape(const BoardSurfaceModel::Opening& op) {
     if (op.kind == BoardSurfaceModel::Opening::Kind::Circle) return Shape::circle(op.a, op.r);
     if (op.kind == BoardSurfaceModel::Opening::Kind::Capsule) return Shape::capsule(op.a, op.b, op.r);
     return Shape::polygon(op.poly);
 }
+
+namespace {
 
 bool openings_overlap(const BoardSurfaceModel::Opening& a, const BoardSurfaceModel::Opening& b) {
     if (a.bbox.x1 < b.bbox.x0 - kZeroGap || b.bbox.x1 < a.bbox.x0 - kZeroGap ||

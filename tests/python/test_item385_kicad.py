@@ -36,7 +36,7 @@ def _kicad_cli():
     return shutil.which("kicad-cli")
 
 
-def _pcb_with_tracks(tracks, *, zones=""):
+def _pcb_with_tracks(tracks, *, zones="", second_layer="F.Cu"):
     seg_lines = [
         f'  (segment (start {x0:.6f} {y0:.6f}) (end {x1:.6f} {y1:.6f}) (width {w:.6f}) (layer "{layer}") (net 1))'
         for x0, y0, x1, y1, w, layer in tracks
@@ -60,10 +60,10 @@ def _pcb_with_tracks(tracks, *, zones=""):
     (property "Value" "V" (at 0 2 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
     (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 1 "SIG"))
   )
-  (footprint "Test:P" (layer "F.Cu") (at 30 10)
+  (footprint "Test:P" (layer "{second_layer}") (at 30 10)
     (property "Reference" "U2" (at 0 -2 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
     (property "Value" "V" (at 0 2 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
-    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "F.Cu") (net 1 "SIG"))
+    (pad "1" smd rect (at 0 0) (size 1.0 1.0) (layers "{second_layer}") (net 1 "SIG"))
   )
 {chr(10).join(seg_lines)}
 {zones}
@@ -181,6 +181,51 @@ class Item385KiCadTests(unittest.TestCase):
                     f"HyperRoute connections_existing disagreed with KiCad on {name}: {report}",
                 )
                 self.assertEqual(report["connections_routed"], 1)
+
+    def test_clamp_net_class_min(self):
+        self._require_router()
+        self._require_kicad()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pcb = root / "small.kicad_pcb"
+            pcb.write_text(_pcb_with_tracks([], second_layer="B.Cu"), encoding="utf-8")
+            project = {
+                "board": {"design_settings": {"rules": {
+                    "min_track_width": 0.25, "min_clearance": 0.2,
+                    "min_via_diameter": 0.7, "min_through_hole_diameter": 0.35,
+                }}},
+                "net_settings": {"classes": [{
+                    "name": "Default", "track_width": 0.15, "clearance": 0.12,
+                    "via_diameter": 0.5, "via_drill": 0.25,
+                }]},
+            }
+            pcb.with_suffix(".kicad_pro").write_text(json.dumps(project), encoding="utf-8")
+            reader = rt.BoardReader(True)
+            dsn = pcb.with_suffix(".dsn")
+            rt.export_for_routing(str(pcb), str(dsn), keep_pours=False, reader=reader)
+            for mode, flags in (("default", []), ("clamp", ["--clamp-net-class-min"]),
+                                ("native", ["--clamp-net-class-min", "--pcb-in", str(pcb)])):
+                if mode == "native":
+                    # Only the board has a project file at this point.
+                    dsn = dsn.rename(root / "export.dsn")
+                ses = root / f"{mode}.ses"
+                routed = root / f"{mode}.kicad_pcb"
+                proc = subprocess.run(
+                    [self.router, "--input", str(dsn), "--output", str(ses), "--threads", "1", *flags],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                rt.import_ses(str(pcb), str(ses), str(routed), reader=reader)
+                unconnected, drc = _drc_unconnected(self.kicad, routed, root / f"{mode}.drc.json")
+                self.assertEqual(unconnected, 0, drc)
+                errors = [v["type"] for v in drc["violations"] if v["severity"] == "error"]
+                if mode == "default":
+                    self.assertIn("track_width", errors, drc)
+                    self.assertIn("via_diameter", errors, drc)
+                    self.assertIn("drill_out_of_range", errors, drc)
+                else:
+                    self.assertIn("Via[0-1]_700:350_um", ses.read_text(encoding="utf-8"))
+                    self.assertEqual(errors, [], drc)
 
     def test_reduced_plane_window_routes_cleanly_in_kicad(self):
         self._require_router()

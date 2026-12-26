@@ -1,25 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Step GPU1 (plan item 83, Phase 1): CPU-authoritative / GPU-advisory bulk
-// conflict-graph Maximum Independent Set (MIS) corridor/track assignment and
-// deterministic fixed-point candidate scoring.
-//
-// Architectural contract (strictly obeying closed plan item 19's ban on
-// fine-grid GPU maze search):
-//  * Pure int64_t fixed-point candidate scoring with overflow-safe saturated
-//    arithmetic (zero floating-point reduction drift across platforms).
-//  * Bounded WDDM TDR dispatch chunking (hard-clamped <= 2,000 ms per chunk)
-//    in canonical (net_id, cand_id) order.
-//  * Untrusted GPU advisory scores and proposed independent sets are sanitized
-//    by the CPU: non-finite floats, invalid indices, and colliding pairs are
-//    rejected deterministically, ties break canonically on (net_id, cand_id),
-//    and Blelloch-style parallel-friendly MIS rounds run deterministically
-//    across any thread count (1t == 16t bit-identical).
-//  * CPU-authoritative exact-clearance commit gate verifies every selected
-//    candidate against continuous geometry (`verify_routes()`) and rolls back
-//    any illegal candidate so GPU advisory bugs can never introduce a KiCad
-//    DRC violation.
+// Item 83. The CPU computes fixed-point scores for the conflict graph.
+// An optional HIP kernel proposes an independent set. The CPU checks the
+// scores and priorities before it uses a proposal for negotiation.
+// The CPU verifier checks the final copper.
 
 #include <compare>
 #include <cstdint>
@@ -138,6 +123,37 @@ struct MisOptions {
     // strictly bit-identical for any value (1t == 16t).
     int threads = 1;
     bool use_chunked_dispatch = true;
+    // For live routes, accept a proposal only if it preserves the CPU order.
+    bool require_cpu_priority = false;
+};
+
+// Compare device properties before you compare ordinals.
+struct AdapterSelectorOptions {
+    std::string preferred_arch = "gfx1201";
+    int min_compute_units = 8;
+    std::uint64_t min_vram_bytes = 1ULL << 30;  // 1 GiB minimum dedicated VRAM
+    bool require_discrete = true;
+};
+
+// Check if the build includes the HIP kernels.
+bool gpu_mis_hip_compiled();
+
+// A CPU build returns an empty list.
+std::vector<GpuAdapterInfo> probe_gpu_mis_adapters();
+
+// Select the best available adapter or use the CPU.
+GpuAdapterSelection select_gpu_mis_adapter(const std::vector<GpuAdapterInfo>& adapters,
+                                           const AdapterSelectorOptions& opt = {});
+
+// The result includes the cause of a dispatch failure.
+struct GpuBackendDispatchResult {
+    GpuAdapterSelection device;
+    bool hip_compiled = false;
+    bool hip_dispatched = false;
+    int hip_chunks_dispatched = 0;
+    bool tdr_guard_satisfied = true;
+    std::string fallback_reason;
+    GpuAdvisory advisory;
 };
 
 // Deterministic telemetry report for bulk MIS selection and exact commit.
@@ -163,6 +179,9 @@ struct GpuMisReport {
     int clearance_rejected_count = 0;
     int final_violations = 0;
     std::uint64_t selection_hash = 0;
+    bool hip_dispatched = false;
+    int hip_chunks_dispatched = 0;
+    GpuAdapterSelection selected_device;
 
     std::string to_json() const;
 };
@@ -193,6 +212,24 @@ bool verify_mis_maximal(const MisConflictGraph& graph, const std::vector<int>& s
 MisResult select_conflict_mis(const MisConflictGraph& graph,
                               const std::vector<std::int64_t>& cpu_baseline_scores,
                               const GpuAdvisory& advisory = {}, const MisOptions& opt = {});
+
+// Use the CPU if HIP has no compatible device or a dispatch fails.
+GpuBackendDispatchResult dispatch_gpu_mis_advisory(
+    const MisConflictGraph& graph,
+    const std::vector<CandidateMetrics>& metrics,
+    const FixedPointWeights& weights = {},
+    const MisOptions& opt = {},
+    const AdapterSelectorOptions& adapter_opt = {},
+    const std::vector<GpuAdapterInfo>* injected_adapters = nullptr);
+
+// Check the device results against the CPU priorities.
+MisResult select_conflict_mis_with_backend(
+    const MisConflictGraph& graph,
+    const std::vector<CandidateMetrics>& metrics,
+    const FixedPointWeights& weights = {},
+    const MisOptions& opt = {},
+    const AdapterSelectorOptions& adapter_opt = {},
+    const std::vector<GpuAdapterInfo>* injected_adapters = nullptr);
 
 // Candidate route payload for exact continuous clearance commit gating.
 struct MisCandidateRoute {

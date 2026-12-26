@@ -251,6 +251,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("min_clearance_um", "--min-clearance-um", "Board Minimum Clearance", C::RoutingSearch, "Grid & Clearances", T::Double)
             .unit("um").def_dbl(0.0, 0.0, kMaxLengthUm)
             .desc("Board-wide minimum copper clearance floor in micrometres."));
+    add(SpecBuilder("clamp_net_class_min", "--clamp-net-class-min", "Apply Board Minimums", C::RoutingSearch, "Grid & Clearances", T::BoolFlag)
+            .desc("Increase low net class values to the board minimums for clearance, track width, via diameter and via drill."));
     add(SpecBuilder("hole_clearance_um", "--hole-clearance-um", "Hole to Copper Clearance", C::RoutingSearch, "Grid & Clearances", T::Double)
             .adv().unit("um").def_dbl(250.0, 0.0, kMaxLengthUm)
             .desc("Minimum clearance from via/pad drills to foreign copper in micrometres."));
@@ -527,6 +529,21 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("place_rounds", "--place-rounds", "Closed-Loop Correction Rounds", C::PlacementFloorplan, "Placement Engine", T::Int)
             .def_int(4, 1.0, 20.0)
             .desc("Maximum closed-loop place-route-verify correction rounds (1..20)."));
+    add(SpecBuilder("place_crystals", "--place-crystals", "Crystals", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each crystal and its load capacitors near the oscillator pins."));
+    add(SpecBuilder("place_protection", "--place-protection", "Protection Parts", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each protection part near the connector pin."));
+    add(SpecBuilder("place_series", "--place-series", "Series Termination", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each series termination resistor near the driver pin."));
+    add(SpecBuilder("place_parallel", "--place-parallel", "Parallel Termination", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each parallel termination resistor near the receiver pin."));
+    add(SpecBuilder("place_feedback", "--place-feedback", "Feedback Dividers", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"off", "on"}, "off")
+            .desc("Place each feedback divider near the feedback pin."));
     add(SpecBuilder("place_decoupling", "--place-decoupling", "Attach Decoupling Capacitors", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
             .choices({"off", "on"}, "off")
             .desc("Place each decoupling capacitor next to one supply pin of its IC."));
@@ -573,9 +590,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("audit_json", "--audit-json", "Unified Audit JSON Output", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("audit.json")
             .desc("Write deterministic versioned unified audit JSON (implies --audit-board)."));
-    add(SpecBuilder("report_html", "--report-html", "HTML Audit / DC Report", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+    add(SpecBuilder("report_html", "--report-html", "HTML Audit / DC / SPICE Report", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
             .out_path().filter("HTML Report (*.html)").hint("audit.html")
-            .desc("Write self-contained HTML audit report or DC current/temperature maps."));
+            .desc("Write an offline audit report, DC maps or SPICE waveforms."));
     add(SpecBuilder("finding_page", "--finding-page", "Finding Evidence SVG Pages", C::AuditsSignoff, "Board Audit & Reports", T::RepeatableList)
             .adv().hint("1=finding1.svg")
             .desc("Write one zoomed SVG evidence page for audit finding N=FILE.svg (repeatable)."));
@@ -694,6 +711,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .filter("Footprint Spec JSON (*.json);;All Files (*)")
             .hint("spec.json or QFN-24")
             .desc("Generate a KiCad 10 .kicad_mod footprint from a JSON spec file or built-in preset name."));
+    add(SpecBuilder("package_3d", "--package-3d", "Generate STEP and GLB", C::FabAssembly, "Footprint Generation", T::BoolFlag)
+            .desc("Write STEP and GLB files beside the footprint. Use with --gen-footprint."));
     add(SpecBuilder("ipc_density", "--ipc-density", "IPC-7351 Density Level", C::FabAssembly, "Footprint Generation", T::EnumChoice)
             .choices({"", "least", "nominal", "most"}, "")
             .desc("Override IPC-7351 density level (least, nominal, or most) for --gen-footprint."));
@@ -766,9 +785,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("live_port", "--live-port", "Live Viewer Loopback Port", C::LiveReports, "Interactive 2D & 3D Viewer", T::Int)
             .def_int(0, 0.0, 65535.0)
             .desc("Loopback port on 127.0.0.1 for the live viewer (0 = ephemeral OS port; implies --live)."));
-    add(SpecBuilder("live_board", "--live-board", "View Native PCB Without Routing", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
-            .filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
-            .desc("Open a .kicad_pcb directly in the local 2D/3D browser viewer (standalone with --live-port)."));
+    add(SpecBuilder("live_board", "--live-board", "View Board or Package", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
+            .filter("Board or package (*.kicad_pcb *.glb)").hint("board.kicad_pcb or package.glb")
+            .desc("Open a KiCad board or a package GLB in the local viewer."));
     add(SpecBuilder("live_hold", "--live-hold", "Hold Viewer Open After Route", C::LiveReports, "Interactive 2D & 3D Viewer", T::BoolFlag)
             .desc("Keep the --live browser server open after routing finishes until Stop or Ctrl+C."));
 
@@ -789,6 +808,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("portfolio", "--portfolio", "Deterministic Parallel Portfolio", C::AdvancedPerf, "Parallelism & Memory", T::Int)
             .def_int(1, 1.0, 16.0)
             .desc("Run N independent deterministic routing strategies concurrently and keep the best (1..16)."));
+    add(SpecBuilder("variant_portfolio", "--variant-portfolio", "Verified Route Variants", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Compare five variants with the normal route. Keep its pad connections and reject routes with violations."));
     add(SpecBuilder("speculate", "--speculate", "Speculative Lookahead Replicas", C::AdvancedPerf, "Parallelism & Memory", T::Int)
             .adv().def_int(1, 0.0, 256.0)
             .desc("Run N-1 upcoming second-chance/repair attempts on router replicas (1 = off, 0 = auto up to 8)."));
@@ -801,6 +823,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("parallel_endgame", "--parallel-endgame", "Parallel Endgame Waves", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
             .adv()
             .desc("Opt-in deterministic parallel waves (up to 32 nets) for endgame and second chance."));
+    add(SpecBuilder("gpu_mis", "--gpu-mis", "GPU Conflict Graph MIS", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Use MIS for wide batches of at least 2,048 candidates. The CPU checks the GPU advice."));
     add(SpecBuilder("first_pass_at_once", "--first-pass-at-once", "First Pass All At Once", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
             .adv()
             .desc("Route every net of pass 1 in one parallel run instead of sequential batches."));
@@ -983,6 +1008,14 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // Post-Layout Parasitic Extraction (plan item 403)
     // -----------------------------------------------------------------------
+    add(SpecBuilder("spice", "--spice", "SPICE Deck", C::AuditsSignoff, "SPICE", T::FilePath)
+            .filter("SPICE (*.cir;*.spice)").desc("Run one analysis with the probes and limits in this file."));
+    add(SpecBuilder("spice_schematic", "--spice-schematic", "SPICE Schematic", C::AuditsSignoff, "SPICE", T::FilePath)
+            .filter("KiCad (*.kicad_sch)").desc("Read the circuit from the root schematic."));
+    add(SpecBuilder("spice_pex", "--spice-pex", "SPICE PEX", C::AuditsSignoff, "SPICE", T::FilePath)
+            .filter("PEX (*.spice;*.cir)").desc("Connect the extracted ports to the schematic pins."));
+    add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
+            .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
             .out_path()
             .filter("SPICE Subcircuit (*.spice;*.cir)")
@@ -1542,6 +1575,16 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (!state.value("fab_profile").str_val.empty() && !state.value("fab_limits_file").str_val.empty()) {
         add_err("fab_limits_file", "--fab-limits-file cannot be combined with --fab-profile");
     }
+    if (state.value("variant_portfolio").bool_val) {
+        if (state.value("portfolio").int_val > 1)
+            add_err("variant_portfolio", "Do not combine --variant-portfolio with --portfolio > 1");
+        for (const char* id : {"pass_rollback", "prune_unroutable", "parallel_astar", "global_route",
+                               "bus_lane_orders", "autoroute", "plan", "resume", "save_plan", "replay_wave"}) {
+            const auto& value = state.value(id);
+            if (value.bool_val || !value.str_val.empty())
+                add_err("variant_portfolio", "--variant-portfolio conflicts with " + gui_find_option(id)->flag);
+        }
+    }
     if (state.value("bus_lane_orders").bool_val && state.value("portfolio").int_val > 1) {
         add_err("bus_lane_orders", "Do not combine --bus-lane-orders with --portfolio > 1");
     }
@@ -1613,8 +1656,11 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (facts_mode && state.modified_count() > 1) {
         add_err("board_facts", "Use --board-facts alone without other options");
     }
-    if (live_board_mode && lower_ext(state.value("live_board").str_val) != ".kicad_pcb") {
-        add_err("live_board", "--live-board requires a .kicad_pcb file");
+    if (state.value("package_3d").bool_val && !gen_footprint_mode)
+        add_err("package_3d", "--package-3d requires --gen-footprint");
+    if (live_board_mode && lower_ext(state.value("live_board").str_val) != ".kicad_pcb" &&
+        lower_ext(state.value("live_board").str_val) != ".glb") {
+        add_err("live_board", "--live-board requires a .kicad_pcb or .glb file");
     }
 
     const bool audit_implied = state.value("audit_board").bool_val ||
@@ -1633,6 +1679,10 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                !state.value("emc_json").str_val.empty() ||
                                !state.value("emc_html").str_val.empty();
     const bool dc_mode = !state.value("dc_cases").str_val.empty();
+    const bool spice_mode = !state.value("spice").str_val.empty();
+    if (!spice_mode && (state.is_modified("spice_engine") || state.is_modified("spice_schematic") ||
+                        state.is_modified("spice_pex")))
+        add_err("spice", "Select a deck for --spice.");
     const bool pex_mode = !state.value("extract_pex").str_val.empty();
     const bool sch_mode = !state.value("sch_create").str_val.empty() ||
                           !state.value("sch_edit").str_val.empty() ||
@@ -1665,7 +1715,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !live_board_mode &&
-        !gerber_mode && !gen_footprint_mode && !sch_mode && !match_mode && !save_plan_only) {
+        !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {

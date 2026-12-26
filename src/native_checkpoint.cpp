@@ -1227,6 +1227,7 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"bus_corridors\": " << (opt.bus_corridors ? "true" : "false");
     os << ", \"bus_lane_orders\": " << (opt.bus_lane_orders ? "true" : "false");
     os << ", \"c10_pad_recovery\": " << (opt.c10_pad_recovery ? "true" : "false");
+    os << ", \"clamp_net_class_min\": " << (ctx.clamp_net_class_min ? "true" : "false");
     os << ", \"cleanup\": " << (opt.cleanup ? "true" : "false");
     os << ", \"clearance_margin_um\": " << json_double(opt.clearance_margin_um);
     os << ", \"conflict_repair\": " << (opt.conflict_repair ? "true" : "false");
@@ -1253,6 +1254,9 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"fab_profile\": " << json_escape(ctx.fab_profile);
     os << ", \"first_pass_at_once\": " << (opt.first_pass_at_once ? "true" : "false");
     os << ", \"global_route\": " << (opt.global_route ? "true" : "false");
+    if (opt.gpu_mis_advisory) {
+        os << ", \"gpu_mis_advisory\": true, \"gpu_mis_min_candidates\": " << opt.gpu_mis_min_candidates;
+    }
     os << ", \"grid_um\": " << json_double(opt.grid_um);
     os << ", \"guide_layers\": ";
     write_string_array(os, sorted_copy(ctx.guide_layers));

@@ -17,7 +17,7 @@ import zlib
 
 COLOURS = {"route_unrouted": (46, 160, 67), "route_selected_nets": (33, 118, 208),
            "reroute_selected_parts": (224, 122, 20), "explain_unrouted": (130, 120, 190),
-           "route_guided_net": (20, 168, 178)}
+           "route_guided_net": (20, 168, 178), "routing_settings": (17, 146, 155)}
 SIZES = (24, 48)
 PADS = ((5, 18), (19, 6))                       # on a 24 x 24 canvas
 TRACK = ((5, 18), (5, 12), (11, 6), (19, 6))

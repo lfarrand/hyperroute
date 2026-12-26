@@ -1029,7 +1029,9 @@ class ReleaseZips(unittest.TestCase):
                               % (module, module), problems)
             self.assertIn("hyperroute_ipc/kicad_roundtrip.py imports kicad_noswig, and the zip holds no "
                           "hyperroute_ipc/kicad_noswig.py", problems)
-            self.assertEqual(len(problems), 6, problems)
+            self.assertIn("hyperroute_ipc/hr_kicad.py imports kicad_noswig, and the zip holds no "
+                          "hyperroute_ipc/kicad_noswig.py", problems)
+            self.assertEqual(len(problems), 7, problems)
             self.assertEqual(failure, "the IPC plugin does not import from the zip: ModuleNotFoundError: No module "
                                       "named 'connectivity_diff'")
             # A successful import can still hide a missing module in a function.

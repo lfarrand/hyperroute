@@ -4,19 +4,72 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 470.
+- Items in the plan: 505.
 
-- Done: 314.
+- Done: 316.
 
-- Not done: 156.
+- Not done: 189.
 
-- In progress: 32.
+- In progress: 33.
 
-- Open: 124.
+- Open: 156.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026 (Merge Train 19).** Landed 13 reviewed changes atop `7684f177`: completed items **253** (propose and verify isolation slots for surface-only creepage failures), **336** (opt-in critical-part pin placement for crystals, protection parts, terminations, and feedback dividers), **385** follow-up (`--clamp-net-class-min` and Decision 50 reopening item 207 and part 2 of item 211), **404** (deterministic linear SPICE DC/AC/transient/noise engine with optional `ngspice`), and **3D viewer photorealism + raised silkscreen ink**; advanced partial (`in progress`) items **402** (parametric STEP and GLB 3D packages), **83** (PR #388 Phase 2 GPU MIS prototype), **92** (PR #387 IPC plugin 8-tab orchestration and native zone commits), **135** (PR #384 opt-in verified variant portfolio), **137** (PR #393 KiCad 10 PCM packages, optional signing/notarization, CycloneDX SBOM, and SLSA provenance), and **171** (PR #336 IPC preview/cancel/undo replay); and added **Phase BH** (Kelvin review, Wave 49, items 471–495) and **Phase BI** (Decision 41 settled and remaining TopoR work, Wave 50, items 496–505), plus Lee's settled Phase BE defaults (`418`, `430–434`, `431`).
+
+**26 December 2026.** Lee settled [decision 41](docs/PLAN.md#3-decisions-for-lee).
+The [TopoR audit](docs/TOPOR_COMPARISON.md#the-gaps-numbered) accounts for all 15 gaps.
+Phase BI adds items 496 to 505. The draft stays in the preview.
+The audit includes no run of TopoR Lite.
+
+**25 December 2026 (Merge Train 17).** Landed 18 reviewed changes atop `6d53097a`: completed items **233** (bounded shove Kill-gate removal), **240 / 241 / 245** (free-angle open-connection study and Kill-gate closure), **248** (KiCad 10.0.9 surface-creepage comparison), **301** (region agreement `98.5%` on verification set), **320** (reloaded-board IPC copper provenance), **343** (supply-rail PDN impedance, Kill-gate relative comparison), **348** (KiCad placement rule areas as block regions), **371** (SWIG-free DSN pad corners within `0.0071 um`), **385** (four router-vs-KiCad connectivity/rule/plane faults fixed), **400** (programmatic KiCad 10 schematic authoring and sync), **401** (parametric IPC-7351 footprint generator), **403** (post-layout R/L/C parasitic extraction to SPICE), **406** (unified EMC pre-compliance risk analysis), **413** (interactive dimmed-overlay diff and local BOM/3D cross-probing), and nine KiCad 10 DRU routing, pairwise HV reach, pour-keepout, and plan-runner handover fixes. Advanced partial (`in progress`) items **316** (reproducible release binaries/zips, awaiting macOS runner dry run), **323** (manual `route-pictures.yml` workflow, awaiting post-merge `workflow_dispatch` check), and **409** (read-only local MCP server and claim verification, awaiting coding-agent A/B benchmark).
+
+**26 December 2026.** Item 92 stays in progress. [PR #387](https://github.com/lfarrand/hyperroute/pull/387) adds the **Routing settings** action and a separate worker for DSN export.
+The plugin checks the proposed copper on private copies. The visible Windows editor check in item 7 remains open.
+
+**26 December 2026.** Item 171 stays in progress. The [preview tests](tests/python/test_route_preview.py) check the board and the undo history after each action.
+KiCad 10.0.9 under Xvfb accepted one Apply. One Undo removed that change and the next Undo restored the previous edit.
+The [visible editor check](docs/PLAN.md#171-replay-preview-cancellation-and-undo-sequences) still needs the native zone commit from item 92.
+
+**26 December 2026.** Item 218 includes the Phase 2 prototype from [PR #388](https://github.com/lfarrand/hyperroute/pull/388).
+Item 83 stays `in progress`. Both `--gpu-mis` and `KR_ENABLE_GPU_MIS_HIP` are off by default.
+The CPU checks the GPU proposals. The speed comparison needs exclusive use of the PC.
+
+**26 December 2026.** Item 135 stays in progress. The new `--variant-portfolio` option is off by default.
+It compares five variants with the normal route and reports each rejection.
+The 29-board comparison, the time measurements on the PC and the final evaluation on 17 held-out boards remain open.
+
+**26 December 2026 (item 137).** [PR #393](https://github.com/lfarrand/hyperroute/pull/393) adds [KiCad 10 PCM packages and release checks](docs/USER_GUIDE.md#check-a-release-archive).
+The workflow compares both unsigned builds before it signs the router. Item 137 stays in progress.
+The release dry run, items 7 and 20, and the choice of certificates remain open.
+
+**26 December 2026.** Item 336 adds five optional classes of pin rules.
+The placer reports the pin distances, the source of each limit, and the reason for each omitted termination rule.
+The [three ColdFire tests](bench/sweeps/2026-12-26_item336-pin-placement/README.md) gave shorter median distances and 4, 4 and 16 more routed connections.
+RoyalBlue, StickHub and video failed placement checks in both cases. The placer released the pin rules and gave the same files as the controls.
+The options are off by default. Placement areas now keep the electrical domain from the circuit.
+The item 301 verification score is 65 of 66 parts (98.5%).
+
+**26 December 2026.** Lee reopened item 207 and part 2 of item 211 after the results of item 372 (decision 50).
+The default search stays the same. Items 214 and 215 stay closed.
+For item 385, `--clamp-net-class-min` now applies the board minimums to new copper.
+Without this option, the router only gives a warning.
+
+**26 December 2026.** Item 253 is `done 2026-12-26`.
+For a pair that fails only creepage, `--insulation-domains` now checks isolation slots.
+The JSON and HTML reports give the geometry, the gain, the margins and the checks that the designer must do.
+The audit changes no board file or verdict.
+
+**26 December 2026.** Item 404 adds a native linear SPICE solver and an optional ngspice solver.
+Use `--spice` for DC, AC, transient and noise analysis with or without PEX.
+The JSON and offline HTML reports include probe limits and convergence data.
+
+**26 December 2026.** Item 402 is in progress. All 31 footprint presets have STEP and GLB output with `--package-3d`.
+The viewer opens the GLB file directly. KiCad 10.0.9 exported the test board with all 16 models.
+The frame rate check needs an exclusive slot on the PC.
 
 **26 December 2026.** The [item 296 repeat after Train 18](bench/sweeps/2026-12-26_item296-train18/README.md)
 used router `7684f177`. Mac records 0007 to 0012 passed the spread check after a full KRT repeat.
@@ -52,7 +105,7 @@ On the three primary real route pairs (`default` vs `--route-tidy` on `watchy`, 
 Replacing float backward distances with exact 32-bit integer units (`FineBackwardHeuristic::build_units`) and removing `kMaxBoundCells` cuts `straight` work at 4 threads from 10,328.5M to 6,050.7M cells (-41.4%, 1.210x `main` forward cells, 1.020x `main` total including coarse and heuristic cells; 5,092.9M at 1 thread and 8,742.9M at 16 threads).
 On `lpddr4-test-board` (8 passes, 4 threads), cells drop from 235.1M to 199.6M (0.728x `main`, 1,326 vs 1,327 routed). On `polarfire-som`, cells drop from 3,438.2M to 2,281.6M (1.158x `main` forward, 0.928x `main` total, 1,575 vs 1,567 routed).
 All 29 benchmark boards and both large boards are byte-identical to `straight` on `8df7a18c` with 0 new KiCad 10.0.9 DRC violations, and all 29 boards match at 1, 4 and 16 threads and with the reversed heap ([record](bench/sweeps/2026-12-25_item372-search-contract-bound/README.md), PC in use, no speed claims).
-Default routing (`--search-contract off`) is byte-identical on all 29 boards. Condition 4 of decision 50 is still not met at 4 or 16 threads, so item 207 stays closed until Lee decides.
+Default routing (`--search-contract off`) is byte-identical on all 29 boards. The runs with 4 and 16 threads did not meet condition 4 of decision 50.
 
 **25 December 2026.** Item 366 is `done 2026-12-25`. `match_board_lengths`, `--length-group`, JSON
 length groups and the pipeline plan `length_match` stage now accept `driver`, optional `receivers`,
@@ -1638,6 +1691,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 207 -->
+    - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
@@ -1759,7 +1813,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 251 -->
     <!-- 252 -->
     <!-- 253 -->
-    - **253** Propose isolation slots and check each one (follows 247).
     <!-- 254 -->
     <!-- 255 -->
     - **255** Admit public power boards to the corpus with a full record.
@@ -1882,7 +1935,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 333 -->
     - **333** Check the gap between package types against a named assembler profile (follows 263, 332).
     <!-- 336 -->
-    - **336** Place crystals, protection parts and termination resistors at the pins that they serve (follows 328).
     <!-- 339 -->
     - **339** Add a cost for long parallel runs to the search (follows 338).
     <!-- 343 -->
@@ -1962,10 +2014,9 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 400 -->
     <!-- 401 -->
     <!-- 402 -->
-    - **402** Generate parametric STEP and GLB 3D component packages (follows 378, 401).
+    - **402** Generate parametric STEP and GLB 3D component packages (in progress; follows 378, 401).
     <!-- 403 -->
     <!-- 404 -->
-    - **404** Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets (follows 400, 403).
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (follows 206, 210, 404).
     <!-- 406 -->
@@ -2100,6 +2151,80 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **469** Insert a via and continue the active trace (follows 423).
     <!-- 470 -->
     - **470** Show each clearance error and short on the actual copper (follows 277, 310, 382, 423, 437, 440).
+
+49. **Wave 49.** Phase BH, local design and verification tools from the Kelvin review.
+    <!-- 471 -->
+    - **471** Keep selected nets from a route preview (follows 275, 276, 415, 425).
+    <!-- 472 -->
+    - **472** Convert a route request into a local preview (follows 286, 387, 409, 430, 441, 471).
+    <!-- 473 -->
+    - **473** Route a group of traces with one gesture (follows 245, 423, 469, 470).
+    <!-- 474 -->
+    - **474** Move a pair or a part with its connected traces (follows 415, 436, 467).
+    <!-- 475 -->
+    - **475** Preview impedance rules for each signal layer (follows 312, 341, 423, 429).
+    <!-- 476 -->
+    - **476** Inspect noise at the receiver on a selected trace (follows 338, 403, 404, 421, 429).
+    <!-- 477 -->
+    - **477** Locate the copper that causes a load voltage loss (follows 118, 306, 325, 415, 417, 429).
+    <!-- 478 -->
+    - **478** Save probe and parameter sweeps with the schematic (follows 400, 404, 419, 421).
+    <!-- 479 -->
+    - **479** Add optional network and distortion analyses to SPICE (follows 404).
+    <!-- 480 -->
+    - **480** Use local IBIS models at the pins of extracted nets (follows 400, 403, 404).
+    <!-- 481 -->
+    - **481** Check circuit claims against a specific data sheet page (follows 286, 388, 409, 412, 432, 437).
+    <!-- 482 -->
+    - **482** Keep several board layouts for one schematic (follows 400, 415, 422).
+    <!-- 483 -->
+    - **483** Merge independent edits to a board or schematic (follows 321, 400, 413, 415, 438, 449).
+    <!-- 484 -->
+    - **484** Arrange schematic symbols without a net change (follows 310, 400, 420, 450).
+    <!-- 485 -->
+    - **485** Import a local part archive into a project library (follows 286, 400, 401, 443, 449, 455).
+    <!-- 486 -->
+    - **486** Compare converted boards with original fabrication files (follows 272, 411, 446).
+    <!-- 487 -->
+    - **487** Build a panel with tabs or score lines (follows 268, 272, 334, 373).
+    <!-- 488 -->
+    - **488** Export one checked fabrication package per assembly variant (follows 270, 414, 421).
+    <!-- 489 -->
+    - **489** Track manual assembly by board copy and part (follows 413).
+    <!-- 490 -->
+    - **490** Open a local assembly scene in Blender (follows 286, 378, 413, 417, 455).
+    <!-- 491 -->
+    - **491** Withhold route files when a required connection stays open (follows 222, 387).
+    <!-- 492 -->
+    - **492** Read EAGLE XML boards through the common input contract.
+    <!-- 493 -->
+    - **493** Read EasyEDA Standard boards without an online service (follows 286).
+    <!-- 494 -->
+    - **494** Locate a board pad in the actual Gerber layers (follows 411, 416, 421, 446, 451).
+    <!-- 495 -->
+    - **495** Compare Kelvin with the other routers under the same checks (follows 238, 286).
+
+50. **Wave 50.** Phase BI, remaining TopoR gaps and the Lite comparison.
+    <!-- 496 -->
+    - **496** Route a complete net with straight tangents and arcs (follows 239, 242, 243, 244, 315).
+    <!-- 497 -->
+    - **497** Fit a serpentine in a trapezoid at any angle (follows 239, 244).
+    <!-- 498 -->
+    - **498** Calculate the via price range for each route variant (follows 280).
+    <!-- 499 -->
+    - **499** Use minimum and nominal values for clearance and width (follows 139).
+    <!-- 500 -->
+    - **500** Move selected tracks with a topology lock (follows 139, 239, 242).
+    <!-- 501 -->
+    - **501** Apply a verified pin or gate swap to the schematic (follows 256, 259, 260, 310, 400).
+    <!-- 502 -->
+    - **502** Show a complete draft with all conflicts in the preview (follows 279).
+    <!-- 503 -->
+    - **503** Insert jumpers on a board with one copper layer (follows 310, 400).
+    <!-- 504 -->
+    - **504** Move a part automatically with its attached tracks after routing (follows 500).
+    <!-- 505 -->
+    - **505** Compare TopoR Lite on the PC with KiCad as the referee (follows 238).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -2261,26 +2386,8 @@ Longer-term open design questions (none blocks Wave 1–4):
 - Decision 15: real widths and clearances for the stand-in. Whether the ordinary rule corpus's
   high-voltage nets move to nets with the copper gap (it moves the gate's baselines).
 - The "Claude VM" deploy key: remove it when it is no longer needed.
-- On the PC: the folder `D:\hr-sweep` (keep or delete; its `boards` folder holds the DSN files
-  of all 8 demos, which a session without KiCad measures on), and the clone at
-  `D:\github\hyperroute`: looked at on 2026-11-21 at 17:45 UTC, on `main` at `170c3ee`, level
-  with the remote, nothing modified, no untracked or ignored Markdown file, one worktree, no
-  lock file under `.git`. Nothing there needs him.
 - FCRoute's paper (IEEE TCAD 42(3), 2023) is behind a paywall he has no access to; the
   literature page holds what its abstract and a later paper say.
-- TopoR (2026-11-23, [docs/TOPOR_COMPARISON.md](docs/TOPOR_COMPARISON.md); plan [decision 41](docs/PLAN.md#3-decisions-for-lee)):
-  Step K3 cross-checked TopoR's 15 numbered gaps against items 55–60 and 65–72: **8 are covered**
-  (gaps 2, 3 octilinear, 4, 5, 6, 10 PCB pin swap, 11, 14), **2 are partially covered** with a
-  scope question (gap 8: board-wide dual min/nominal clearances beyond item 16's parallel-spacing
-  pass; gap 15: elastic post-route part nudging beyond placement items 42–49/61 and incremental
-  re-route 6–7), and **5 remain distinct candidates for Lee to promote or decline** — gap 1
-  (any-angle and arc geometry, plus arbitrary-angle serpentines from gap 3), gap 7 (Pareto /
-  convex-hull multi-variant results by via price), gap 9 (flexible fixing), gap 12 (complete
-  illegal draft with violations marked, against the zero-new-DRC standing gate), and gap 13
-  (single-layer boards with automatic jumpers), plus gate swapping / schematic back-annotation from
-  gap 10. None becomes a plan item until Lee names it. Also still open: whether TopoR is to be run
-  on the PC for the comparison (it reads a KiCad DSN, but needs a registered download of its Lite
-  version, whose limits are not confirmed, and a person to stop the run and pick a result).
 
 ## Findings to keep
 

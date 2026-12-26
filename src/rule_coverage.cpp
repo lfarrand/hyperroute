@@ -4,10 +4,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iomanip>
 #include <locale>
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -15,6 +17,7 @@
 #include "kr/board.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/kicad_rule_support.hpp"
+#include "name_hint.hpp"
 
 namespace kr {
 
@@ -809,6 +812,76 @@ std::vector<NetClassMinimumConflict> find_net_class_below_minimum(const KiCadDes
     Board empty_board;
     RouterOptions default_opt;
     return find_net_class_below_minimum(empty_board, rules, default_opt);
+}
+
+std::vector<std::string> clamp_net_class_minimums(Board& board, KiCadDesignRules& rules) {
+    const auto& limits = rules.board_rules;
+    const double width = limits.min_track_width_um.value_or(0);
+    const double clearance = limits.min_clearance_um.value_or(0);
+    const double diameter = limits.min_via_diameter_um.value_or(0);
+    const double drill = limits.min_via_drill_um.value_or(0);
+    if (width <= 0 && clearance <= 0 && diameter <= 0 && drill <= 0) return {};
+    std::set<std::string> notes;
+    auto raise = [&](const std::string& cls, const char* field, double& value, double floor) {
+        if (floor <= 0 || value >= floor) return;
+        if (!valid_length_um(floor)) throw std::invalid_argument(std::string(field) + " exceeds the size limit");
+        notes.insert("net class '" + detail::single_line(normalize_class_label(cls)) + "': clamped " +
+                     field + " from " + format_mm_value(value) + " mm to " + format_mm_value(floor) + " mm");
+        value = floor;
+    };
+    auto raise_via = [&](const std::string& cls, double& dia, double& hole) {
+        const double old_hole = hole;
+        raise(cls, "via drill", hole, drill);
+        double required = diameter;
+        if (hole > old_hole) {
+            // Keep copper around the larger hole, even if the project gives no ring width.
+            const double ring = limits.min_via_annular_width_um.value_or(0);
+            if (ring > 0) required = std::max(required, hole + 2 * ring);
+            if (std::max(dia, required) <= hole) {
+                if (dia <= old_hole) throw std::invalid_argument("The via drill leaves no copper ring.");
+                required = hole + (dia - old_hole);
+            }
+        }
+        raise(cls, "via diameter", dia, required);
+    };
+
+    // Native stages use the project classes. The DSN can give different values.
+    for (auto& nc : rules.net_classes) {
+        if (nc.track_width_um) raise(nc.name, "track width", *nc.track_width_um, width);
+        if (nc.clearance_um) raise(nc.name, "clearance", *nc.clearance_um, clearance);
+        if (nc.via_diameter_um && nc.via_drill_um) {
+            raise_via(nc.name, *nc.via_diameter_um, *nc.via_drill_um);
+        } else {
+            if (nc.via_diameter_um) raise(nc.name, "via diameter", *nc.via_diameter_um, diameter);
+            if (nc.via_drill_um) raise(nc.name, "via drill", *nc.via_drill_um, drill);
+        }
+    }
+    for (auto& net : board.nets) {
+        if (width > 0 && net.width <= 0) net.width = board.default_width;
+        if (clearance > 0 && net.clearance <= 0) net.clearance = board.default_clearance;
+        raise(net.class_name, "track width", net.width, width);
+        raise(net.class_name, "clearance", net.clearance, clearance);
+        net.min_width = std::max(net.min_width, width);
+        if (net.via < 0 || (diameter <= 0 && drill <= 0)) continue;
+        // Fixed vias can share this padstack. Give only new vias the new dimensions.
+        ViaPadstack via = board.vias.at(net.via);
+        raise_via(net.class_name, via.diameter, via.drill);
+        if (via.diameter == board.vias[net.via].diameter && via.drill == board.vias[net.via].drill) continue;
+        std::ostringstream name;
+        name.imbue(std::locale::classic());
+        name << "Via[" << via.top << "-" << via.bot << "]_" << std::setprecision(15)
+             << via.diameter << ":" << via.drill << "_um";
+        via.name = name.str();
+        const auto it = std::find_if(board.vias.begin(), board.vias.end(),
+                                     [&](const auto& v) { return v.name == via.name; });
+        if (it != board.vias.end() && (it->diameter != via.diameter || it->drill != via.drill))
+            throw std::invalid_argument("The dimensions of padstack " + via.name + " do not agree with its name.");
+        net.via = static_cast<int>(it - board.vias.begin());
+        if (it == board.vias.end()) board.vias.push_back(std::move(via));
+    }
+    board.default_width = std::max(board.default_width, width);
+    board.default_clearance = std::max(board.default_clearance, clearance);
+    return {notes.begin(), notes.end()};
 }
 
 DsnCustomRuleReport analyze_dsn_custom_rules(std::string_view dru_text, const Board& board,

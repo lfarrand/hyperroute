@@ -39,6 +39,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/footprint_gen.hpp"
+#include "kr/package_3d.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
@@ -53,12 +54,14 @@
 #include "scene_export.hpp"
 #include "kr/part_data.hpp"
 #include "kr/pex_extract.hpp"
+#include "kr/spice_sim.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/router.hpp"
+#include "kr/variant_portfolio.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
@@ -116,7 +119,7 @@ Usage:
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
   hyperroute --inspect-gerber PATH [--report out.json]
-  hyperroute --gen-footprint SPEC [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
+  hyperroute --gen-footprint SPEC [--package-3d] [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
   hyperroute --inspect-gerber PATH --inspect-gerber-html FILE.html [--gerber-audit FILE.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
@@ -148,6 +151,8 @@ Usage:
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
+  hyperroute --spice test.cir [--spice-schematic root.kicad_sch] [--spice-pex board.spice]
+             [--spice-engine native|ngspice] [--report out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --extract-pex out.spice [--pex-fmax-mhz N]
              [--pex-nets LIST]... [--pex-reduce-r-ohm N] [--pex-reduce-tau-ps N]
              [--pex-no-coupling] [--report manifest.json]
@@ -165,6 +170,7 @@ Options:
   --grid-um N            routing grid pitch in micrometres (default: automatic)
   --edge-clearance-um N  copper to board-edge clearance (default 500)
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
+  --clamp-net-class-min  raise low net class values to the board minimums (default off)
   --hole-clearance-um N  via drill to other-net copper (default 250)
   --hole-to-hole-um N    via drill to drill (default 250)
   --hole-to-hole-other-net-um N
@@ -255,7 +261,7 @@ Options:
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
                          layers from JSON roles and pair limits (implies --audit-board)
-  --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
+  --report-html FILE     write HTML for --spice, --dc-cases or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
@@ -385,6 +391,9 @@ Options:
                          one committed before it waits for a later wave (default off; the same
                          routes at any --threads count; the report's "rnd_endgame" says what was
                          done)
+  --gpu-mis              use MIS for wide batches of at least 2,048 candidates (default off).
+                         The CPU checks the advice from an optional gfx1201 GPU.
+                         The "gpu_mis" report gives the device and wave counts.
   --large-pages          ask the system for large pages for the grid's arrays (default off). Windows:
                          the account needs the "Lock pages in memory" right. Linux: transparent huge
                          pages, as advice. The same routes either way; the report's "large_pages"
@@ -399,6 +408,9 @@ Options:
                          cores (attempt 0 is always the unmodified baseline) and keep the single
                          best legal result (fewest verifier violations, most routed, fewest vias,
                          shortest track, lowest attempt index); identical for any --threads
+  --variant-portfolio    run the normal route first, then compare five variants (off by default).
+                         Keep only verified routes that preserve the original pad connections.
+                         All attempts share one time limit. Only the first writes checkpoints.
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -420,7 +432,7 @@ Options:
                          "nets_in_conflict": N, "seconds": S}
   --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
                          default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
-  --live-board FILE      open a KiCad board in the local viewer without routing. Stop or Ctrl+C closes the server.
+  --live-board FILE      open a KiCad board or a package GLB in the local viewer. Stop or Ctrl+C closes the server.
   --live-hold            keep --live open after routing. Use --pcb-in and --pcb-out for the finished 3D scene.
   --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
@@ -489,6 +501,11 @@ Options:
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
                          copper or placement rule of the .kicad_dru file is not applied in full
   --place-weights MODE   net weights for --place: inferred (default) or uniform
+  --place-crystals V     Place each crystal and its load capacitors near the oscillator pins. Use on or off (default).
+  --place-protection V   Place each protection part near the connector pin. Use on or off (default).
+  --place-series V       Place each series termination resistor near the driver pin. Use on or off (default).
+  --place-parallel V     Place each parallel termination resistor near the receiver pin. Use on or off (default).
+  --place-feedback V     Place each feedback divider near the feedback pin. Use on or off (default).
   --place-decoupling V   place each decoupling capacitor at one supply pin: off (default) or on
   --layout-templates FILE  with --place or --floorplan, find the ICs of a layout template file on the board and
                          place their supporting parts as the datasheet suggests. The report gives the source,
@@ -602,6 +619,7 @@ Options:
   --gen-footprint SPEC   Generate an IPC-7351 KiCad 10 .kicad_mod footprint from a JSON spec file
                          or built-in preset name (plan item 401). Write the footprint to --output
                          and optional JSON metrics to --report or stdout.
+  --package-3d           Write STEP and GLB files beside the footprint. Use with --gen-footprint.
   --ipc-density LEVEL    Select the IPC-7351 density level for --gen-footprint: least, nominal or
                          most (default: nominal or the spec file value).
   --inspect-gerber-html FILE.html  Write a local view of a plot folder, release package or ZIP.
@@ -644,6 +662,10 @@ Options:
   --pex-reduce-tau-ps N  With --extract-pex: opt-in passive RC reduction that collapses internal
                          RC nodes with time constant below N ps while conserving total C (0 = off).
   --pex-no-coupling      With --extract-pex: omit mutual inductance (K) and coupling capacitance (CC).
+)" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
+  --spice-engine NAME    Select native (default) or ngspice.
+  --spice-schematic FILE Read the circuit from a KiCad schematic.
+  --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -2436,6 +2458,42 @@ std::string rnd_endgame_json(const RouterOptions& opt, const RouteResult& res) {
     return o.str();
 }
 
+std::string gpu_mis_json(const GpuMisNegotiateStats& g) {
+    const auto& dev = g.selected_device;
+    std::ostringstream o;
+    o << "{\"enabled\": " << (g.enabled ? "true" : "false")
+      << ", \"hip_compiled\": " << (g.hip_compiled ? "true" : "false")
+      << ", \"hip_dispatched\": " << (g.hip_dispatched ? "true" : "false")
+      << ", \"hip_chunks_dispatched\": " << g.hip_chunks_dispatched
+      << ", \"min_candidates_threshold\": " << g.min_candidates_threshold
+      << ", \"waves_evaluated\": " << g.waves_evaluated
+      << ", \"waves_below_threshold\": " << g.waves_below_threshold
+      << ", \"candidates_evaluated\": " << g.candidates_evaluated
+      << ", \"edges_evaluated\": " << g.edges_evaluated
+      << ", \"chunks_planned\": " << g.chunks_planned
+      << ", \"max_chunk_candidates_observed\": " << g.max_chunk_candidates_observed
+      << ", \"max_chunk_edges_observed\": " << g.max_chunk_edges_observed
+      << ", \"max_chunk_estimated_ms\": " << g.max_chunk_estimated_ms
+      << ", \"tdr_guard_satisfied\": " << (g.tdr_guard_satisfied ? "true" : "false")
+      << ", \"selected_candidates\": " << g.selected_candidates
+      << ", \"kept_previous_routes\": " << g.kept_previous_routes
+      << ", \"sanitized_non_finite_scores\": " << g.sanitized_non_finite_scores
+      << ", \"advisory_conflicts_rejected\": " << g.advisory_conflicts_rejected
+      << ", \"advisory_invalid_indices_rejected\": " << g.advisory_invalid_indices_rejected
+      << ", \"advisory_fallbacks\": " << g.advisory_fallbacks
+      << ", \"selected_device\": {\"gpu_selected\": " << (dev.gpu_selected ? "true" : "false")
+      << ", \"cpu_fallback\": " << (dev.cpu_fallback ? "true" : "false")
+      << ", \"ordinal\": " << dev.ordinal
+      << ", \"name\": " << json_str(dev.name)
+      << ", \"arch\": " << json_str(dev.arch)
+      << ", \"compute_units\": " << dev.compute_units
+      << ", \"vram_bytes\": " << dev.vram_bytes
+      << ", \"integrated\": " << (dev.integrated ? "true" : "false")
+      << ", \"selection_reason\": " << json_str(dev.selection_reason)
+      << ", \"adapters_probed\": " << dev.adapters_probed << "}}";
+    return o.str();
+}
+
 std::string work_json(const WorkProfile& w) {
     std::ostringstream o;
     o << "{\"stamps\": " << w.stamps << ", \"stamp_seconds\": " << w.stamp_seconds
@@ -3302,6 +3360,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::size_t viewer_args = 0;
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
     std::string gen_footprint_spec;
+    bool package_3d = false;
     std::optional<IpcDensity> ipc_density_override;
     std::string gerber_html, gerber_audit;
     std::string inspect_channel_spec, channel_conflict;
@@ -3351,6 +3410,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool stop_on_ignored_rule = false;
     bool place_weights_inferred = true;
     bool place_weights_set = false;
+    std::set<std::string> pin_classes;
+    bool place_pins_set = false;
     bool place_decoupling = false;
     bool place_decoupling_set = false;
     bool place_designators = true;
@@ -3362,6 +3423,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     int place_rounds = 4;
     bool place_rounds_set = false;
     bool autoroute = false;
+    bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
     bool time_matching = false;
     bool audit_board_flag = false;
@@ -3402,6 +3464,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool temp_rise_set = false;
     bool edge_clearance_set = false;
     bool min_clearance_set = false;
+    bool clamp_net_class_min = false;
     bool hole_clearance_set = false;
     bool hole_to_hole_set = false;
     bool clearance_margin_set = false;
@@ -3409,6 +3472,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool fab_tier_set = false;
     bool policy_flag_set = false;
     std::string dc_cases_file;
+    std::map<std::string, std::string> spice;
     std::string extract_pex_file;
     PexOptions pex_opt;
     bool pex_flag_set = false;
@@ -3459,6 +3523,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--floorplan-out" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" && a != "--rule-areas" &&
+            a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
+            a != "--place-parallel" && a != "--place-feedback" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
             a != "--place-gap-um" && a != "--place-grid-um" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
@@ -3488,6 +3554,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             query_via = a == "--query-via-sites";
             query_spec = args[++i];
+            continue;
+        }
+        if (a == "--spice" || a == "--spice-engine" || a == "--spice-schematic" || a == "--spice-pex") {
+            if (i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-') || spice.contains(a)) {
+                err << "error: Specify " << a << " once with a value.\n";
+                return kExitUsage;
+            }
+            spice.emplace(a, args[++i]);
             continue;
         }
         if (a == "--dc-cases") {
@@ -3932,6 +4006,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.edge_clearance_um = v;
             edge_clearance_set = true;
+            continue;
+        }
+        if (a == "--clamp-net-class-min") {
+            clamp_net_class_min = true;
             continue;
         }
         if (a == "--min-clearance-um") {
@@ -4783,6 +4861,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             (gap ? place_gap_um : place_grid_um) = v;
             continue;
         }
+        if (a == "--place-crystals" || a == "--place-protection" || a == "--place-series" ||
+            a == "--place-parallel" || a == "--place-feedback") {
+            const std::string value = i + 1 < args.size() ? to_lower_ascii(args[++i]) : std::string();
+            if (value != "on" && value != "off") {
+                err << "error: " << a << " must be on or off\n";
+                return kExitUsage;
+            }
+            const std::string kind(a.substr(8));
+            if (value == "on") pin_classes.insert(kind);
+            else pin_classes.erase(kind);
+            place_pins_set = true;
+            continue;
+        }
         if (a == "--place-decoupling") {
             const std::string value = i + 1 < args.size() ? to_lower_ascii(args[++i]) : std::string();
             if (value != "on" && value != "off") {
@@ -4965,6 +5056,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.parallel_endgame = true;
             continue;
         }
+        if (a == "--gpu-mis") {
+            opt.gpu_mis_advisory = true;
+            continue;
+        }
         if (a == "--large-pages") {
             opt.large_pages = true;
             continue;
@@ -4972,6 +5067,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--speculate") {
             if (!need(v, 0, 256)) return kExitUsage;
             opt.speculate = static_cast<int>(v);
+            continue;
+        }
+        if (a == "--variant-portfolio") {
+            variant_portfolio = true;
             continue;
         }
         if (a == "--portfolio") {
@@ -5040,6 +5139,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_gerber_path = args[++i];
+            continue;
+        }
+        if (a == "--package-3d") {
+            package_3d = true;
             continue;
         }
         if (a == "--gen-footprint") {
@@ -5403,10 +5506,62 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
     }
+    if (package_3d && gen_footprint_spec.empty()) {
+        err << "error: --package-3d requires --gen-footprint\n";
+        return kExitUsage;
+    }
+    if (!spice.empty()) {
+        std::set<std::string> allowed{"--spice", "--spice-engine", "--spice-schematic", "--spice-pex",
+                                      "--threads", "--report", "--report-html"};
+        for (std::size_t i = 0; i < args.size(); i += 2) {
+            if (!allowed.erase(args[i]) || i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-')) {
+                err << "error: Invalid or repeated option for --spice: " << args[i] << '\n';
+                return kExitUsage;
+            }
+        }
+        if (!spice.contains("--spice")) {
+            err << "error: Specify --spice FILE.\n";
+            return kExitUsage;
+        }
+        try {
+            SpiceOptions settings;
+            if (spice.contains("--spice-engine")) settings.engine = spice.at("--spice-engine");
+            std::vector<fs::path> paths{spice.at("--spice")};
+            ExtractedSchematicNetlist schematic;
+            if (spice.contains("--spice-schematic")) {
+                const auto& root = spice.at("--spice-schematic");
+                schematic = extract_schematic_netlist_file(root);
+                settings.schematic = &schematic;
+                for (const auto& sheet : schematic.loaded_sheets) {
+                    paths.push_back(fs::path(root).parent_path()/sheet);
+                    settings.sheet_hashes.push_back(input_sha256(read_file(paths.back().string())));
+                }
+            }
+            if (spice.contains("--spice-pex")) {
+                paths.emplace_back(spice.at("--spice-pex"));
+                settings.pex = read_file(paths.back().string());
+                if (settings.pex.empty()) throw std::runtime_error("Empty PEX file");
+            }
+            if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+            paths.emplace_back(report);
+            if (!check_no_path_alias(report_html_path, "--report-html", paths, err)) return kExitUsage;
+            paths.emplace_back(report_html_path);
+            const auto result = simulate_spice(read_file(spice.at("--spice")), settings);
+            if (!report_html_path.empty() &&
+                !write_atomic_bytes(report_html_path, result.html, paths, "SPICE waveforms", err)) return kExitError;
+            if (report.empty()) out << result.json;
+            else if (!write_atomic_bytes(report, result.json, paths, "SPICE report", err)) return kExitError;
+            if (result.passed) return 0;
+            err << "error: SPICE probe assertion failed.\n";
+        } catch (const std::exception& e) {
+            err << "error: --spice: " << e.what() << '\n';
+        }
+        return kExitSimulationFailed;
+    }
     if (!live_board.empty()) {
         const fs::path path(std::u8string(live_board.begin(), live_board.end()));
-        if (viewer_args != args.size() || lower_extension(path) != ".kicad_pcb") {
-            err << "error: Use --live-board FILE.kicad_pcb with an optional --live-port N only.\n";
+        if (viewer_args != args.size() || (lower_extension(path) != ".kicad_pcb" && lower_extension(path) != ".glb")) {
+            err << "error: Use --live-board FILE.kicad_pcb or FILE.glb with an optional --live-port N only.\n";
             return kExitUsage;
         }
         return detail::view_board(path, opt.live_port, err);
@@ -5470,6 +5625,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (!floorplan_svg.empty() && lower_extension(floorplan_svg) != ".svg") {
             err << "error: --floorplan-svg needs a .svg file\n";
+            return kExitUsage;
+        }
+    }
+    if (variant_portfolio) {
+        const char* conflict = nullptr;
+        if (opt.portfolio > 1) conflict = "--portfolio";
+        else if (opt.pass_rollback) conflict = "--pass-rollback";
+        else if (opt.prune_unroutable) conflict = "--prune-unroutable";
+        else if (opt.parallel_astar) conflict = "--parallel-astar";
+        else if (opt.global_route) conflict = "--global-route";
+        else if (opt.bus_lane_orders) conflict = "--bus-lane-orders";
+        else if (!plan_file.empty()) conflict = "--plan";
+        else if (autoroute) conflict = "--autoroute";
+        else if (!resume_file.empty()) conflict = "--resume";
+        else if (!save_plan_file.empty()) conflict = "--save-plan";
+        else if (!replay_wave_file.empty()) conflict = "--replay-wave";
+        if (conflict) {
+            err << "error: --variant-portfolio conflicts with " << conflict << "\n";
             return kExitUsage;
         }
     }
@@ -6027,8 +6200,30 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
 
         GeneratedFootprint generated;
+        Package3D package;
+        fs::path step_path, glb_path;
         try {
-            generated = generate_footprint(fp_spec);
+            std::string model;
+            if (package_3d) {
+                step_path = fs::path(output).replace_extension(".step");
+                glb_path = fs::path(output).replace_extension(".glb");
+                const auto name = step_path.filename().string();
+                if (lower_extension(output) != ".kicad_mod" || name.find_first_of("$%\\\r\n\t") != std::string::npos) {
+                    err << "error: --package-3d needs a .kicad_mod output with a literal file name\n";
+                    return kExitUsage;
+                }
+                for (const auto& dst : {step_path, glb_path}) {
+                    if ((is_spec_file && same_file(dst, gen_footprint_spec)) ||
+                        (!report.empty() && same_file(dst, report)) || same_file(dst, output) ||
+                        same_file(step_path, glb_path)) {
+                        err << "error: the package files must have separate paths\n";
+                        return kExitUsage;
+                    }
+                }
+                model = "${KIPRJMOD}/" + name;
+            }
+            generated = generate_footprint(fp_spec, model);
+            if (package_3d) package = generate_package_3d(generated);
         } catch (const std::exception& e) {
             err << "error: " << e.what() << "\n";
             return kExitUsage;
@@ -6068,6 +6263,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return true;
         };
 
+        if (package_3d && (!write_atomic_text(step_path.string(), package.step) ||
+                           !write_atomic_text(glb_path.string(), package.glb))) {
+            return kExitError;
+        }
         if (!write_atomic_text(output, generated.kicad_mod)) {
             return kExitError;
         }
@@ -6908,6 +7107,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     const bool place_active = reuse || place_mode != PlacementMode::Off;
+    if (place_pins_set && (!place_active || reuse)) {
+        err << "error: Pin placement options require --place missing|all or --floorplan without --reuse-layout.\n";
+        return kExitUsage;
+    }
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
          place_decoupling_set || place_designators_set || place_gap_um || place_grid_um || (rule_areas_set && !preview_only))) {
@@ -7141,6 +7344,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
         lopt.region_infer_options = region_options;
+        lopt.pin_classes = pin_classes;
         lopt.place_decoupling = place_decoupling;
         lopt.place_designators = place_designators;
         lopt.placer_options.seed = place_seed;
@@ -8346,6 +8550,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             << " pads\n";
     }
 
+    std::vector<std::string> dsn_rule_notes;
+    KiCadDesignRules native_design_rules;
+    if (clamp_net_class_min) {
+        const auto& rules_path = pcb_in_doc ? pcb_in : input;
+        try {
+            native_design_rules = load_kicad_design_rules(rules_path);
+            dsn_rule_notes = clamp_net_class_minimums(board, native_design_rules);
+        } catch (const std::exception& e) {
+            err << "error: --clamp-net-class-min: " << e.what() << "\n";
+            return fail("preflight.rules", rules_path, e.what());
+        }
+    }
+
     LiveViewServer live_server;
     struct LiveFlushGuard {
         LiveViewServer* s = nullptr;
@@ -8366,9 +8583,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
 
     std::unique_ptr<DruRuleEngine> compiled_dru;
-    std::vector<std::string> dsn_rule_notes;
     if (pcb_in_doc) {
-        warn_net_class_below_minimums(board, pcb_in, opt, /*project_optional=*/false, err);
+        if (!clamp_net_class_min)
+            warn_net_class_below_minimums(board, pcb_in, opt, /*project_optional=*/false, err);
         RuleJob rule_job;
         rule_job.stages = {RuleStage::Routing};
         if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
@@ -8379,9 +8596,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }))
             rule_job.features.push_back(RuleFeature::DiffPairStage);
         if (const auto code = stop_for_custom_rules(*pcb_in_doc, rule_job)) return *code;
-        KiCadDesignRules native_design_rules;
         try {
-            native_design_rules = load_kicad_design_rules(pcb_in);
+            if (!clamp_net_class_min) native_design_rules = load_kicad_design_rules(pcb_in);
         } catch (const std::exception& e) {
             err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
             return fail("preflight.rules", pcb_in, e.what());
@@ -8442,7 +8658,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     } else {
         // DSN path without --pcb-in: check companion .kicad_pro minimums and report any
         // companion .kicad_dru custom rules that did not reach the router (plan item 385).
-        warn_net_class_below_minimums(board, input, opt, /*project_optional=*/true, err);
+        if (!clamp_net_class_min)
+            warn_net_class_below_minimums(board, input, opt, /*project_optional=*/true, err);
         const std::string dsn_dru = load_companion_dru_text(input);
         if (!dsn_dru.empty()) {
             const DsnCustomRuleReport dsn_rep = analyze_dsn_custom_rules(dsn_dru, board, opt, floors);
@@ -8560,6 +8777,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (use_plan_runner) {
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
+            if (pcb_in_doc) runner_opt.guide_board = &*pcb_in_doc;
             runner_opt.use_route_via_reduction = parsed_plan.has_value();
             if (fab_profile) runner_opt.fab_profile = fab_profile->id;
             std::optional<NativePlanInputs> native_inputs;
@@ -8574,7 +8792,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             if (native_plan) {
                 print_outline_warnings(*pcb_in_doc, err);
-                auto rules = load_kicad_design_rules(pcb_in);
+                auto rules = std::move(native_design_rules);
                 UnifiedAuditOptions audit;
                 apply_cli_rule_floors_to_audit(true, rules, audit);
                 native_inputs.emplace(
@@ -8621,6 +8839,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 opt_ctx.pour_layer_cost = pour_layer_cost;
                 opt_ctx.normalize_existing = normalize;
                 opt_ctx.stop_on_ignored_rule = stop_on_ignored_rule;
+                opt_ctx.clamp_net_class_min = clamp_net_class_min;
                 opt_ctx.add_teardrops = add_teardrops;
                 opt_ctx.repair_hygiene = repair_hygiene;
                 if (fab_profile) opt_ctx.fab_profile = fab_profile->id;
@@ -8691,8 +8910,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("output.write", save_plan_file, "Cannot write the plan.");
         }
     }
-    for (const std::string& note : dsn_rule_notes) res.notes.push_back(note);
-    if (stop_requested()) res.notes.push_back("interrupted by signal; flushed best routed session");
+    const auto append_route_notes = [&] {
+        for (const std::string& note : dsn_rule_notes) res.notes.push_back(note);
+        if (stop_requested()) res.notes.push_back("interrupted by signal; flushed best routed session");
+    };
+    if (!variant_portfolio) append_route_notes();
     if (ckpt) {
         const int final_viols = static_cast<int>(verify_routes(board, res, opt).size());
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
@@ -8732,6 +8954,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (auto best = ckpt->best_result()) {
                 restore_checkpoint(std::move(*best), ckpt->best_stage());
             }
+        }
+    }
+    // Compare each variant with the same session that a normal run writes after checkpoint recovery.
+    std::optional<VariantPortfolioReport> variant_portfolio_report;
+    if (variant_portfolio) {
+        try {
+            auto run = select_route_variants(board, route_opt, std::move(res));
+            res = std::move(run.result);
+            variant_portfolio_report = std::move(run.report);
+            append_route_notes();
+        } catch (const std::exception& e) {
+            err << "error: routing failed: " << e.what() << "\n";
+            return fail("operation.failed", input, e.what());
         }
     }
     // A plan already has these counts. The report, the audit and the exit code use them.
@@ -9189,6 +9424,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (variant_portfolio_report)
+            r << ",\n  \"variant_portfolio\": " << variant_portfolio_report_json(*variant_portfolio_report);
         if (res.bus_lane_orders.enabled)
             r << ",\n  \"bus_lane_orders\": " << bus_lane_orders_json(res.bus_lane_orders);
         if (res.power_planes.enabled)
@@ -9217,6 +9454,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"arc_fillets\": " << res.arc_fillets_report_json;
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
+        if (opt.gpu_mis_advisory)
+            r << ",\n  \"gpu_mis\": " << gpu_mis_json(res.gpu_mis);
         if (opt.conflict_repair) {
             const auto& s = res.conflict_repair;
             r << ",\n  \"conflict_repair\": {\"probes\": " << s.probes << ", \"zones\": " << s.zones

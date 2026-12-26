@@ -57,6 +57,7 @@ add_executable(kr_tests
   test_board_audit.cpp
   test_semantic_silkscreen.cpp
   test_footprint_gen.cpp
+  test_package_3d.cpp
   test_fab_board_limits.cpp
   test_fab_profile_audit.cpp
   test_reference_transition.cpp
@@ -68,6 +69,7 @@ add_executable(kr_tests
   test_copper_density.cpp
   test_net_bounds.cpp
   test_insulation.cpp
+  test_isolation_slots.cpp
   test_copper_overlap.cpp
   test_insulation_construction.cpp
   test_router.cpp
@@ -109,6 +111,7 @@ add_executable(kr_tests
   test_parallel_astar.cpp
   test_search_contract.cpp
   test_portfolio.cpp
+  test_variant_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
   test_power_stage_pours.cpp
@@ -177,6 +180,7 @@ add_executable(kr_tests
   test_outline_shapes.cpp
   test_time_limit.cpp
   test_pex_extract.cpp
+  test_spice_sim.cpp
   test_gui_model.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
@@ -489,6 +493,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_creepage_kicad_compare PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 316: deterministic release packaging, comparator, and workflow contract checks.
   add_test(NAME python_reproducible_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reproducible_release.py)
+  add_test(NAME python_pcm_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pcm_release.py)
   set_tests_properties(python_reproducible_release PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Anti-drift check: 100% of CLI options in src/cli.cpp appear in src/gui_options.cpp.
   add_test(NAME python_gui_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gui_options.py)
@@ -496,6 +501,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_item385_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item385_kicad.py)
   set_tests_properties(python_item385_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 401: parametric IPC-7351 footprint generation verified against KiCad 10.0.9 DRC and Item 197.
+  add_test(NAME python_package_3d COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_package_3d.py)
+  set_tests_properties(python_package_3d PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_footprint_gen COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_footprint_gen.py)
   set_tests_properties(python_footprint_gen PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 409: read-only local MCP server, bounded design queries and claim verification.

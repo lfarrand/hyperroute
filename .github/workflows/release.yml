@@ -2,14 +2,14 @@ name: release
 # Push a tag like v0.2.0 to build every platform twice and publish a GitHub release with:
 #   hyperroute-<tag>-<os>.zip               the command-line router
 #   hyperroute-kicad-plugin-<tag>-<os>.zip  both KiCad plugins (SWIG and IPC) with the router inside
+#   hyperroute-kicad-pcm-<tag>-<os>.zip     the KiCad 10 IPC plugin and router
 #
 # Each platform builds twice on independent runners with different source and build paths
 # (plan item 316). The verify job compares both sets bit for bit before signing or publishing.
 #
-# A dry run builds, compares, and checks the same six zips and publishes nothing: start it by
-# hand (Actions > release > Run workflow), and a pull request that edits this file or the tools
-# it calls runs it. Only a pushed tag reaches the publish job. The zips of a dry run are named
-# for "v" plus the version in CMakeLists.txt and are kept as workflow artefacts.
+# A dry run checks all nine ZIP files. Only a tag push starts the publish job.
+# Pull requests always use unsigned files. A manual run on main can use certificates.
+# A dry run uses "v" plus the version in CMakeLists.txt for each file name.
 on:
   push:
     tags: ["v*"]
@@ -21,6 +21,11 @@ on:
       - tools/check_reproducible.py
       - tools/check_version.py
       - tools/package_release.py
+      - tools/build_pcm_package.py
+      - tools/pcm-v1.schema.json
+      - tools/build_release_attestation.py
+      - tests/python/test_pcm_release.py
+      - kicad_plugin/**
 
 permissions:
   contents: read
@@ -148,10 +153,19 @@ jobs:
         # The IPC plugin is unpacked too and every module is imported from the zip alone.
         shell: bash
         run: python "${{ matrix.src_dir }}/tools/check_release_zip.py" --run dist/*.zip
+      - name: Check the PCM package and write the unsigned records
+        shell: bash
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.meta.outputs.epoch }}
+        run: |
+          SRC="${{ matrix.src_dir }}"
+          python "$SRC/tests/python/test_pcm_release.py"
+          python "$SRC/tools/build_pcm_package.py" "${{ matrix.name }}" --binary "${{ matrix.build_dir }}/${{ matrix.exe }}"
+          python "$SRC/tools/build_release_attestation.py" --platform "${{ matrix.name }}" --build "${{ matrix.build_dir }}" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.attempt }}-${{ matrix.name }}
-          path: dist/*.zip
+          path: dist/
 
   verify:
     # Check both independent build sets and fail before signing or publishing if any zip differs.
@@ -171,11 +185,11 @@ jobs:
           merge-multiple: true
       - name: Check both archive sets
         run: |
-          ls -l dist-a dist-b
-          python3 tools/check_release_zip.py dist-a/*.zip
-          python3 tools/check_release_zip.py dist-b/*.zip
-          [ "$(ls dist-a/*.zip | wc -l)" -eq 6 ] || { echo "FAIL: expected 6 zips in dist-a"; exit 1; }
-          [ "$(ls dist-b/*.zip | wc -l)" -eq 6 ] || { echo "FAIL: expected 6 zips in dist-b"; exit 1; }
+          for dir in dist-a dist-b; do
+            python3 tools/check_release_zip.py "$dir"/hyperroute-v*.zip "$dir"/hyperroute-kicad-plugin-*.zip
+            python3 tools/build_release_attestation.py --out "$dir" --verify --commit "$GITHUB_SHA"
+            [ "$(ls "$dir"/*.zip | wc -l)" -eq 9 ] || { echo "FAIL: expected 9 ZIP files in $dir"; exit 1; }
+          done
       - name: Verify bit-identical reproducibility across independent builds
         run: python3 tools/check_reproducible.py dist-a dist-b --json reproducibility-report.json
       - uses: actions/upload-artifact@v7
@@ -185,20 +199,164 @@ jobs:
           path: reproducibility-report.json
           if-no-files-found: ignore
 
-  publish:
-    # Only for a pushed tag: a dry run stops after verify.
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+  package:
     needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            exe: hyperroute
+          - os: windows-latest
+            name: windows-x86_64
+            exe: hyperroute.exe
+          - os: macos-latest
+            name: macos-arm64
+            exe: hyperroute
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: build-a-${{ matrix.name }}
+          path: dist
+      - name: Check the signature configuration on a tag push or a manual run on main
+        id: identity
+        if: >-
+          (github.event_name == 'push' && github.ref_type == 'tag') ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        shell: bash
+        env:
+          WINDOWS_READY: ${{ secrets.WINDOWS_SIGN_CERT_PFX != '' && secrets.WINDOWS_SIGN_CERT_PASSWORD != '' }}
+          MACOS_READY: ${{ secrets.MACOS_SIGN_CERT_P12 != '' && secrets.MACOS_SIGN_CERT_PASSWORD != '' && secrets.MACOS_NOTARY_APPLE_ID != '' && secrets.MACOS_NOTARY_TEAM_ID != '' && secrets.MACOS_NOTARY_PASSWORD != '' }}
+        run: |
+          echo "windows=$WINDOWS_READY" >> "$GITHUB_OUTPUT"
+          echo "macos=$MACOS_READY" >> "$GITHUB_OUTPUT"
+      - name: Extract the verified router for the signature
+        if: >-
+          (runner.os == 'Windows' && steps.identity.outputs.windows == 'true') ||
+          (runner.os == 'macOS' && steps.identity.outputs.macos == 'true')
+        shell: bash
+        run: |
+          python -m zipfile -e dist/hyperroute-v*.zip router
+          chmod +x "router/${{ matrix.exe }}"
+      - name: Sign the Windows router and check Authenticode
+        id: windows
+        if: runner.os == 'Windows' && steps.identity.outputs.windows == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_CERT_PFX: ${{ secrets.WINDOWS_SIGN_CERT_PFX }}
+          WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pfx = Join-Path $env:RUNNER_TEMP 'router.pfx'
+          $bin = 'router/${{ matrix.exe }}'
+          $sdk = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $tool = Get-ChildItem "$sdk\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_SIGN_CERT_PFX))
+            & $tool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_SIGN_CERT_PASSWORD $bin
+            if ($LASTEXITCODE -ne 0) { throw 'Authenticode failed.' }
+            & $tool.FullName verify /pa /all $bin
+            if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed.' }
+          } finally {
+            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx }
+          }
+          'signature=signed' >> $env:GITHUB_OUTPUT
+      - name: Sign the macOS router and request notarization
+        id: macos
+        if: runner.os == 'macOS' && steps.identity.outputs.macos == 'true'
+        shell: bash
+        env:
+          MACOS_SIGN_CERT_P12: ${{ secrets.MACOS_SIGN_CERT_P12 }}
+          MACOS_SIGN_CERT_PASSWORD: ${{ secrets.MACOS_SIGN_CERT_PASSWORD }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          bin="router/${{ matrix.exe }}"
+          cert="$RUNNER_TEMP/router.p12"
+          chain="$RUNNER_TEMP/router.keychain-db"
+          pass=$(openssl rand -hex 32)
+          security create-keychain -p "$pass" "$chain"
+          trap 'rm -f "$cert"; security delete-keychain "$chain"' EXIT
+          security unlock-keychain -p "$pass" "$chain"
+          printf '%s' "$MACOS_SIGN_CERT_P12" | base64 -D > "$cert"
+          security import "$cert" -k "$chain" -P "$MACOS_SIGN_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$chain"
+          identity=$(security find-identity -v -p codesigning "$chain" | awk '/Developer ID Application:/ {print $2}')
+          [[ "$identity" =~ ^[0-9A-Fa-f]{40}$ ]]
+          codesign --keychain "$chain" --sign "$identity" --options runtime --timestamp --force "$bin"
+          codesign --verify --strict "$bin"
+          ditto -c -k --keepParent "$bin" "$RUNNER_TEMP/router.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/router.zip" --wait --output-format json \
+            --apple-id "$MACOS_NOTARY_APPLE_ID" --team-id "$MACOS_NOTARY_TEAM_ID" \
+            --password "$MACOS_NOTARY_PASSWORD" > "$RUNNER_TEMP/notary.json"
+          python - "$RUNNER_TEMP/notary.json" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as stream:
+              result = json.load(stream)
+          if result["status"] != "Accepted":
+              sys.exit(f"Apple submission {result['id']}: {result['status']}")
+          PYTHON
+          echo "signature=signed and notarized" >> "$GITHUB_OUTPUT"
+      - name: Update the archives and records after the signature
+        if: steps.windows.outputs.signature || steps.macos.outputs.signature
+        shell: bash
+        env:
+          SIGNATURE: ${{ steps.windows.outputs.signature || steps.macos.outputs.signature }}
+        run: |
+          python tools/build_release_attestation.py --platform "${{ matrix.name }}" --commit "$GITHUB_SHA" \
+            --signed-binary "router/${{ matrix.exe }}" --signature "$SIGNATURE"
+      - name: Check the final archives on the target platform
+        shell: bash
+        run: |
+          python tools/check_release_zip.py --run dist/hyperroute-v*.zip dist/hyperroute-kicad-plugin-*.zip
+          python tools/build_pcm_package.py "${{ matrix.name }}" --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.name }}
+          path: dist/
+
+  records:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Check all nine archives and write the signature status for each platform
+        run: |
+          set -o pipefail
+          python3 tools/build_release_attestation.py --verify --commit "$GITHUB_SHA" | tee notes.md >> "$GITHUB_STEP_SUMMARY"
+          [ "$(ls dist/*.zip | wc -l)" -eq 9 ] || { echo "FAIL: expected 9 ZIP files"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: |
+            dist/
+            notes.md
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: records
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: build-a-*
-          path: dist
-          merge-multiple: true
+          name: release-files
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.json --notes-file notes.md --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

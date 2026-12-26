@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Export the DSN or prepare route-preview copies with refilled zones and DRC.
-
-Set KR_NO_SWIG=1 to export a supported board without pcbnew. Preview needs pcbnew.
-
-KiCad 10's IPC API cannot export files, and the plugin's own interpreter (a virtual environment
-KiCad makes for it) usually cannot import `pcbnew`. So the plugin runs this file with an
-interpreter that can (see hr_core.python_candidates):
+"""Export the editor copy or prepare preview copies for KiCad DRC.
 
   python hr_bridge.py export BOARD.kicad_pcb OUT.dsn
   python hr_bridge.py preview BOARD.kicad_pcb CHANGES.json OUT_DIR --out-json OUT.json [--kicad-cli PATH]
 
-`export` prints one JSON line: {"pour_nets": [...]}. `preview` writes the comparison artifacts
-JSON to OUT.json and prints {"ok": true, "out_json": "..."}. Exit status 3 means this interpreter
-has no `pcbnew`: the caller tries the next one. BOARD is a copy the plugin saved; it is not changed.
+The round-trip tools select native board I/O when pcbnew is absent or KR_NO_SWIG=1.
 """
 import json
 import os
@@ -50,7 +42,7 @@ def _parse_preview_args(argv):
     return board_path, changes_path, outdir, out_json, kicad_cli
 
 
-def main(argv, importer=__import__):
+def main(argv):
     if not argv or argv[0] not in ("export", "preview"):
         print(__doc__, file=sys.stderr)
         return 64
@@ -71,20 +63,16 @@ def main(argv, importer=__import__):
     if tools not in sys.path:
         sys.path.insert(0, tools)
     import kicad_roundtrip as rt
-    if rt.no_swig_requested():
-        if cmd == "preview":
-            print("Route preview requires pcbnew to refill the comparison copies.", file=sys.stderr)
-            return 1
-    else:
-        try:
-            importer("pcbnew")
-        except ImportError as e:
-            print("no pcbnew in %s: %s" % (sys.executable, e), file=sys.stderr)
-            return NO_PCBNEW
     if cmd == "export":
+        if rt.no_swig_requested() is False:
+            try:
+                rt._pcbnew()
+            except ImportError as e:
+                print("no pcbnew in %s: %s" % (sys.executable, e), file=sys.stderr)
+                return NO_PCBNEW
         try:
             pour_nets = rt.export_for_routing(argv[1], argv[2], keep_pours=True)
-        except (SystemExit, ValueError) as e:
+        except (OSError, ValueError, RuntimeError, SystemExit) as e:
             print("export failed: %s" % e, file=sys.stderr)
             return 1
         print(json.dumps({"pour_nets": pour_nets}))

@@ -36,6 +36,31 @@ The generator computes:
 
 A JSON specification file uses `schema_version: 1`. Set `"preset"` to start from a built-in package and override fields, or set `"family"` with explicit millimetre dimensions (`body_x_mm`, `body_y_mm`, `lead_span_x_mm`, `lead_length_mm`, `lead_width_mm`, `pitch_mm`, `pin_count`, `ep_width_mm`, `ep_length_mm`, `target_paste_ratio`, `ball_diameter_mm`, `lead_diameter_mm`, `lead_spacing_mm`, `polarity`).
 
+### Generate a STEP model and a GLB mesh
+
+Use `--package-3d` with any of the footprint presets or a JSON specification.
+For a custom part, specify the total height above the board in `body_height_mm`.
+
+```bash
+hyperroute --gen-footprint QFN-24 --package-3d --output case.kicad_mod
+hyperroute --live-board case.glb
+```
+
+The first command writes `case.kicad_mod`, `case.step` and `case.glb` in the same directory.
+The footprint refers to `${KIPRJMOD}/case.step`.
+Keep the STEP file in the directory of the KiCad board.
+You can move the footprint to a footprint library.
+
+The second command opens the GLB file directly in the local WebGL2 viewer.
+This command accepts the package files from HyperRoute and needs no KiCad installation.
+Use **Stop** or press Ctrl+C to close the server.
+
+The model uses nominal dimensions. The center of the package at the board surface is the origin.
+The leads stop at Z = 0. The model omits the tails below the board.
+The model uses flat faces for curved surfaces and square bends for the leads.
+The height of the header insulator is 30% of the total height.
+The dot identifies the first pad. On a part without polarity, it shows the pad order only.
+
 ## Check the drill depth and inside corners
 
 Run the [fabrication audit](FABRICATION_AUDIT.md) on the original board.
@@ -129,6 +154,7 @@ The CLI alone cannot give a native KiCad verdict for a tier.
 GitHub releases page.
 - `hyperroute-<version>-<os>.zip` holds the command-line router.
 - `hyperroute-kicad-plugin-<version>-<os>.zip` holds both KiCad plugins, each with the router inside.
+- `hyperroute-kicad-pcm-<version>-<os>.zip` contains the IPC plugin and the router for KiCad 10.
 
 **From source** (CMake 3.20+ and a C++20 compiler):
 
@@ -140,9 +166,43 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+### Check a release archive
+
+Each ZIP has a CycloneDX 1.5 software bill of materials (`.sbom.json`) and an in-toto statement
+(`.provenance.json`). The statement uses SLSA build provenance v1. The records have no digital
+signature. The digest alone cannot identify the publisher.
+
+1. Get the ZIP, both records and `<os>.manifest.json` from the same trusted release.
+2. Read the `signature` field in the manifest. It applies to the router executable only.
+   - `unsigned` means that the workflow supplies no publisher signature.
+   - For `signed`, check the publisher on the **Digital Signatures** tab of the Windows executable.
+   - For `signed and notarized`, run `codesign --verify --strict hyperroute` in the folder of the extracted macOS router.
+     Then run `spctl --assess --type execute hyperroute`.
+3. Calculate the SHA-256 digest of the ZIP. Replace `FILE` with its path.
+   - On Windows, use `Get-FileHash -Algorithm SHA256 FILE`
+   - On Linux, use `sha256sum FILE`
+   - On macOS, use `shasum -a 256 FILE`
+4. Compare the digest with the manifest entry, `metadata.component.hashes[0].content` in the SBOM and `subject[0].digest.sha256` in the statement.
+5. Compare `predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit` with the release commit.
+6. If a check fails, stop. Do not install the package.
+
+### Install the IPC package with KiCad 10
+
+The release workflow makes a local package. It does not submit a package to the KiCad catalog.
+
+1. Select the PCM ZIP for `windows-x86_64`, `linux-x86_64` or `macos-arm64`.
+2. Check the archive as specified above.
+3. Open **Plugin and Content Manager** in the KiCad project manager.
+4. Select **Install from File**.
+5. Select the intact PCM ZIP.
+6. Apply the changes.
+   Do not install a second copy of the IPC plugin.
+7. Continue at step 3 of the IPC procedure below to enable the API.
+
 ### Reproducible release builds
 
-To reproduce a release binary and its zip archives from the same Git commit and toolchain:
+Use the same Git commit and toolchain for both builds. Save each `dist` folder as `dist-a` or `dist-b` before the comparison.
+Compare the unsigned archives. A publisher signature changes the executable and the ZIP files.
 
 ```bash
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
@@ -152,6 +212,7 @@ ZERO_AR_DATE=1 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 ZERO_AR_DATE=1 cmake --build build --target hyperroute --parallel
 python3 tools/package_release.py --binary build/hyperroute --tag "v$(python3 tools/check_version.py)" \
   --platform linux-x86_64 --out-dir dist --source-date-epoch "$SOURCE_DATE_EPOCH"
+python3 tools/build_pcm_package.py linux-x86_64 --binary build/hyperroute --source-date-epoch "$SOURCE_DATE_EPOCH"
 python3 tools/check_reproducible.py dist-a dist-b
 ```
 
@@ -242,7 +303,7 @@ Install:
    installs `kicad-python` (and, on Windows and macOS, wxPython) into it from the internet.
    Two buttons then appear at the right end of the top toolbar: green for **Route unrouted**,
    orange for **Re-route selected parts**. **Preferences > PCB Editor > Plugins** lists all
-   five actions with a **Show Button** box each (tick it for the other three), and offers
+   available actions with a **Show Button** box for each action. It also offers
    **Recreate Plugin Environment** on a right click if the environment went wrong. KiCad 10
    starts these actions from their buttons only: they are not in **Tools > External Plugins**.
 
@@ -255,18 +316,35 @@ The actions:
 | **Route guided net** | Routes one selected net along selected graphic lines, arcs, or polylines on a `User.*` layer. Shows the corridor before routing starts, reports any corridor departure and its cause, and keeps the guide line on its `User.*` layer. | `--only-nets`, `--pcb-in`, `--guide-layer`, `--guide-mode` |
 | **Re-route selected parts** | After you move parts: select them, and it removes the tracks left pointing at where their pads were and routes their nets again. | `--only-parts`, `--drop-dangling` |
 | **Explain unrouted** | Changes nothing. Tries the route and lists, pad by pad, what would stay unrouted, which nets are in the way, and where. Choosing a row selects that pad in the editor. | `--explain-unrouted` |
+| **Routing settings** | Edit the eight tabs, compare two routes or inspect the selected pair. | `--autoroute`, `--plan` |
+
+Select **Show Button** for **Routing settings**. Open the dialog from the toolbar.
+
+- Select **Run Autoroute** to use the automatic sequence.
+- Select **Run Plan** to use the file in **Log/Plan**. With no file, the plugin uses the current tabs.
+- Use **Compare Default and Autoroute** to compare the two modes on one copy with the same scope.
+- Select both nets of a differential pair. Use **Inspect Selected Pair** to see the proposed correction.
+- Drag the preview to pan. Use **Zoom +** or **Zoom -** to change the scale.
+- Select **Apply** to commit the selected proposal. Select **Discard** to keep the board unchanged.
+
+The route tab stores placement options for the separate `--place` command. The copper preview does not move parts.
+**Focus in KiCad** selects a pad. The editor can pan and zoom only if the IPC host supports these commands.
 
 What to expect:
 - **Your file is not saved.** The plugin asks KiCad for a copy of the board as it stands in the
   editor, unsaved changes included, and routes the copy.
-- **One undo step.** The new tracks and vias, and the removal of dangling ones, arrive as one
-  commit: one **Undo** takes all of it back.
+- **One undo step.** The plugin puts track, via and supported zone changes in one IPC commit.
+  One **Undo** reverses this commit. A part move before the action is a separate edit.
 - **Do not edit the board while it routes.** The progress window does not stop you, but the
   plugin compares the board before routing and before adding the result (footprints, tracks,
   vias, zone outlines, graphics; a pour's fill is not compared). If anything changed, the
   result is not added and the board stays as you left it: run the action again.
-- **Cancel keeps what is routed.** The progress window shows the phase and, during negotiation,
-  the pass and the number of nets still in conflict.
+- **Cancel during routing** stops the router. You can review the partial route.
+  **Cancel during preview preparation** closes the request. **Discard** closes an open preview.
+  Neither action changes the board.
+- **Apply** checks the board, the rules, the input files and the proposed copper again.
+  If a check fails, start a new preview. Each preview uses a separate work folder.
+  If KiCad cannot confirm a rollback, check the board and the undo history before you continue.
 - **Pours are not refilled.** Nets with a copper pour are left to the pour, as with the older
   plugin, but a refill through KiCad's API is an undo step of its own, so it is left to you:
   press **B**.
@@ -276,8 +354,7 @@ What to expect:
 - All of the result or none of it. If a track or via the router added cannot be made on the
   board (its net or layer is not there, or the session does not give a via's size), nothing is
   added or removed, and the message names what could not be made.
-- The progress window does not repaint, and Cancel is not read, while the board is being
-  exported (the first step).
+- During DSN export, **Cancel** stops the export before routing starts. The board stays unchanged.
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
 
@@ -316,44 +393,24 @@ folder.
 
 #### How the board reaches the router on KiCad 10
 
-KiCad's IPC API cannot export files in KiCad 9 and 10. KiCad's developer documentation ("For
-Add-on Developers", read 2026-11-19) says plotting and exporting arrive with KiCad 11, as does
-running without the editor, and that until then a plugin can call `kicad-cli`; `kicad-cli` in
-KiCad 10 has no Specctra export. The plan named three ways round this, in order. What was
-found:
+The plugin saves a private copy of the open board and the project rules.
+A worker starts `hr_bridge.py` to export the DSN. The bridge uses `pcbnew` if available.
+If Python cannot import `pcbnew`, the native reader exports the board.
+Set `KR_NO_SWIG=1` to select the native reader. Set `HYPERROUTE_KICAD_PYTHON` to select the interpreter.
 
-1. **KiCad's `pcbnew` Python module exports the board: chosen.** Whether the plugin's own
-   interpreter can import it depends on how its virtual environment was made. In the
-   environment KiCad 10.0.8 builds on Linux it can: KiCad makes it with
-   `--system-site-packages`, so it sees what the interpreter it was made from sees (tried:
-   `import pcbnew` works there). In a plain virtual environment it cannot (tried: `No module
-   named 'pcbnew'`), and the interpreter the environment was made from can. The plugin
-   depends on neither case: the export is one small script, `hr_bridge.py`, run as a process
-   of its own with the first interpreter that has the module, looked for in this order:
-   `HYPERROUTE_KICAD_PYTHON`; the interpreter the environment was made from; the plugin's
-   own; the Python beside KiCad's programs; the usual install places.
-   The route preview also needs `pcbnew` to refill the comparison copies.
-   **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
-   bundled Python there, which is the one that has `pcbnew`, so the second or third candidate
-   should be right. If none works, the plugin says which interpreters it tried: set
-   `HYPERROUTE_KICAD_PYTHON` to KiCad's `python.exe` (in KiCad's `bin` folder).
-2. **Building the DSN from the objects the API returns: not built.** It would mean writing
-   KiCad's Specctra exporter again from pads, outlines, zones and rules, and proving it equal
-   to KiCad's on every board. Not needed while 1 works. One thing learned for whoever does it:
-   `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own classes (it
-   fails on an item type it does not know, `ReferencePoint`); the plugin reads them as raw
-   messages.
-3. **File export without SWIG.** Set `KR_NO_SWIG=1` for the IPC bridge to export a supported board without a `pcbnew` probe.
-   This option does not enable the route preview or the older action plugin.
-   The exporter uses separate DSN names for repeated component references.
-   For example, the second `TP4` becomes `TP4@1` if that name is available.
-   For a footprint with pads and no reference, the exporter gives the footprint a free
-   name such as `REF@1`. The warning gives the footprint number and the DSN name.
-   The board keeps its original references.
+For a preview, `kicad-cli` refills the zones and checks both copies with the same rules.
+A new DRC error prevents **Apply**. The plugin also checks for board edits and rule changes before **Apply**.
+If the IPC host cannot commit zones, the plugin refuses the zone change.
 
-   If the reader reports an open edge, check the position in the message.
-   KiCad 10.0.9 joins ends up to 0.01 mm apart. A larger gap in the outer edge can
-   make the DSN use a rectangle around the board. Repair the outline before you route it.
+The exporter uses separate DSN names for repeated component references.
+For example, the second `TP4` becomes `TP4@1` if that name is available.
+For a footprint with pads and no reference, the exporter gives the footprint a free
+name such as `REF@1`. The message gives the footprint number and the DSN name.
+The board keeps its original references.
+
+If the reader reports an open edge, check the position in the message.
+KiCad 10.0.9 joins ends up to 0.01 mm apart. A larger gap in the outer edge can
+make the DSN use a rectangle around the board. Repair the outline before you route it.
 
 The [KiCad 11 comparison](../bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) used a separate installation.
 The candidate saves version `20261031`. The readers refuse that version.
@@ -505,7 +562,10 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
   - **Axonometric (Orthographic):** **Isometric**, **Dimetric**, and **Trimetric**.
   - **Oblique (Parallel shear):** **Cabinet** (0.5 depth at 45°), **Cavalier** (1.0 depth at 45°), and **Military** (45° true-scale plan with vertical axis).
   - **Perspective (Central):** **1-point**, **2-point** (level horizon with parallel vertical edges), **3-point**, and **Curvilinear** (fisheye lens warp), plus **Bottom** for the back side.
-- Click a surface to set the focus. Click a part to see its reference. Set **Blur** to zero for a sharp view at all distances.
+- Click a surface to set the camera target. Click a part to see its reference.
+- For a 1-point, 2-point, or 3-point view, select **Depth of field** to use the lens controls.
+  **Focus** sets the focus distance as a percentage of the target distance. **Aperture** sets the lens diameter in millimeters.
+  A larger aperture gives less depth of field. The initial setting keeps all distances sharp.
 - Use **Parts** to hide or show the parts. Use **Grid** to show or hide the cutting-mat grid on the studio floor. **Mask** starts with the front mask color if the file specifies a supported color. Use **Stage** to select **Studio Gray** (default), **Lightbox White**, or **Studio Dark**.
 - Press **H** to hide or show the controls. Use **Layers / X-ray** for the layer switches, net selection and X-ray view.
 - Select a size and click **Save PNG**. The viewer keeps the proportions and waits for 96 samples before it writes the picture.
@@ -513,8 +573,12 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
 - Click **Save Video** to record an offline 360° turntable video (`HyperRoute.webm` or `.mp4`) with the local browser `MediaRecorder` API and no network access. Click **Stop Video** to finish early.
 - Click **Fly-through** to play a bottom-up assembly sequence that shows the bare substrate, each copper layer with traces and vias from the bottom layer upward, solder mask and silkscreen, and the components descending onto their pads.
 - Click **Fly-through Video** to record and download the full offline fly-through sequence (`HyperRoute-flythrough.webm` or `.mp4`) with no network access.
+  The viewer combines four samples for each video frame.
 - Click **BOM & Details** in the 3D scene (or open the **BOM** tab in the 2D sidebar) to view read-only **Board Details** (exact outline dimensions, copper layer count, board thickness, footprint count) and the grouped BOM (`ICs`, `Passives`, `Connectors`, `Other`; columns `Ref`, `Qty`, `Value`, `Footprint`, `MPN`, `DNP`). Identical parts collapse into expandable reference groups. Click a group or an individual reference to highlight and focus that component in both the 2D and 3D views.
 - Click **2D Layout** in the 3D scene for a smooth camera transition from the 3D view to the top-down orthographic 2D layout view. Click **3D Scene** in the 2D header to return smoothly to the 3D scene.
+
+The viewer estimates the solder profile from the position of each metal lead. The text on an IC shows the board reference.
+Use the board data and the part model for dimensions.
 
 Use trusted boards and model files. Add the absolute path of the KiCad program folder to `PATH`.
 The viewer gives KiCad a private copy of the board. It keeps embedded models and maps old library names to KiCad 10 STEP files.
@@ -1273,6 +1337,47 @@ The placer can keep more space than the rule needs:
 
 The placer does not keep a gap for a courtyard on the side opposite to its footprint. The final check reports such a
 gap, and the exit code is 3.
+
+### Place parts near the pins that they serve
+
+Use one or more of these options with `--place missing` or `--place all`.
+Each option is off by default.
+
+| Option | Part and target |
+|---|---|
+| `--place-crystals on` | The crystal needs two oscillator pins on one IC. Each load capacitor of 100 pF or less also uses the ground pads of that IC. |
+| `--place-protection on` | The protection part uses the contacts on one connector for each signal. |
+| `--place-series on` | A resistor between two signal nets uses the output pin of the driver. |
+| `--place-parallel on` | A resistor from a signal to a rail uses the input pin of the receiver. |
+| `--place-feedback on` | Both resistors of the divider from the supply to ground use the feedback pin (`FB`). |
+
+The termination rules assume a resistance of 10 to 150 ohms.
+The circuit must have one clear driver and one clear receiver.
+If the pin types and functions do not show the direction, the placer omits the rule.
+See `decoupling.skipped` in the JSON report from `--place-report`.
+
+To specify a rule, add `pin_rules` to the floorplan file.
+Use the target pad number for `pin`.
+The two parts must share a net at this pin.
+The example replaces the inferred rules for R1 and removes the rule for D1.
+
+```json
+{
+  "schema_version": 1,
+  "pin_rules": [
+    {"ref": "R1", "target": "U1", "pin": "4", "limit_mm": 3.5},
+    {"ref": "D1", "remove": true}
+  ]
+}
+```
+
+Explicit rules also work when the options are off. To specify both pins of a crystal, give one rule for each pin.
+A datasheet layout has priority over these rules. The placer does not move a fixed part.
+The `decoupling.critical_parts` array gives each pad pair, the distance between the pad centers, and the limit in millimeters.
+Without `limit_mm`, the report identifies the 5 mm limit as an assumption.
+The limit is a placement preference. If the placement fails a hard constraint, the placer tries again without the pin rules.
+If this places at least as many parts, the placer uses that result and sets `decoupling.released` to `true`.
+Check the routed connections and the KiCad DRC results before you accept the placement.
 
 ### Place decoupling capacitors at the supply pins
 
@@ -2905,8 +3010,18 @@ KiCad 10.0.9 also accepts each property of a board item in a condition, for exam
 HyperRoute stops on a comparison with KiCad’s check layer `L`. For a track on the front, use `(layer F.Cu)`.
 Use `A.Reference` for the footprint reference. KiCad 10 rejects `A.Footprint`.
 
-The pair router obeys the smallest hole of the project (`min_through_hole_diameter`). The main router uses the via of the DSN and does not change its drill.
-If that drill is smaller than the minimum, the job gives a warning with the net class, the drill and the minimum. Correct the net class in KiCad.
+The pair router uses the minimum hole size of the project (`min_through_hole_diameter`).
+By default, the main router gives a warning if a net class value is below a board minimum.
+The warning gives the class, the two values and the value that the router uses.
+
+Use `--clamp-net-class-min` to apply the positive board minimums to new copper.
+The router reads the `.kicad_pro` file next to the board for `--pcb-in`. Otherwise, it uses the project next to the DSN.
+It increases low values for clearance, track width, via diameter and via drill.
+If a larger drill needs more copper for the ring, the router also increases the via diameter.
+The log and the `notes` list in `--report` give the old and new values in millimeters.
+The option does not change the project file or the size of copper already on the board.
+
+Use the same option when you resume a plan with `--resume`.
 
 A pad without a net is an obstacle on each layer where KiCad gives it copper. A plated hole has copper on each layer.
 Two rare types are not obstacles on the inner layers: an unplated hole with a copper ring that has `*In.Cu` or no layer list, and an SMD pad of the type `custom` with `*In.Cu` (item 374).
@@ -4874,6 +4989,32 @@ For example, `HV` and `LV` are 10 mm apart, and a third domain has copper from 2
 The lower limit for `HV / LV` is then 4 mm. If the requirement is 8 mm, the result is unknown, and the reason names the third domain.
 Ordinary solder mask and unqualified coatings also get no credit.
 
+#### Isolation slots
+
+If only creepage fails, the audit checks up to six alternatives for that pair.
+It needs a known `min_slot_width_mm` and measured air and surface distances.
+The slot crosses the line between the ends of the shortest surface path at a right angle.
+The centers are at the midpoint, one third and two thirds of the line.
+At each position, the distance between the round ends' centers is one or two times the required creepage.
+
+The slot width is the larger of `min_slot_width_mm` and twice `--min-inside-radius-mm`.
+The second value is the assumed cutter diameter (default 0.5 mm) for an unplated slot.
+The audit uses the larger applicable copper clearance from the fabrication profile and the project rules.
+The minimum material between the slot and an edge or hole is at least the cutter radius.
+The profile and project limits for hole separation can increase this value.
+
+In the audit JSON, `insulation.pairs[].isolation_slots.proposals` gives each alternative in mm.
+`start_mm` and `end_mm` give the centers of the round ends in KiCad board coordinates.
+Each proposal gives the original and new creepage, the gain, the air distance, the margins and the gaps.
+A null `hole_gap_mm` means that the board has no other hole or cutout.
+`rejections` gives the reasons for rejection. The audit changes no board file or verdict.
+
+Check the cutter diameter with the manufacturer.
+Review each alternative separately.
+Check the items in `not_checked`, including board strength, flex fatigue and heat transfer.
+After a board change, refill all zones in KiCad.
+Do the audit again for all pairs.
+
 #### Construction record and coating credit
 
 Record the board construction at the top level of the JSON file or inside a pair record:
@@ -5373,6 +5514,82 @@ hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb \
 ```
 
 Both sync directions write a `schema_version = 1` JSON report listing `added_nets`, `removed_nets`, `renamed_nets`, `modified_nets`, `added_footprints`, `removed_footprints`, `modified_footprints`, `preserved_footprints`, `preserved_copper_items`, and `copper_nets_updated`.
+
+## SPICE simulation
+
+Use one analysis per deck. Put one card on each line. Start a comment with `*`.
+Save this example as `filter.cir`.
+
+```text
+* RC filter
+Vin in 0 DC 1 AC 1
+R1 in out 1k
+C1 out 0 100n
+.ac dec 100 1 1meg
+.probe out
+.assert bandwidth out 1584 1600
+.end
+```
+
+```sh
+hyperroute --spice filter.cir --report filter.json --report-html filter.html
+hyperroute --spice bench.cir --spice-schematic root.kicad_sch --spice-pex board.spice --report board.json
+```
+
+The first command solves the filter. The second command adds the sources and probes in `bench.cir` to the schematic.
+Omit `--spice-pex` for the ideal schematic. Use the same schematic revision as the board.
+
+The solver connects each extracted port to its `RefDes.Pin`. Use these names for probes on an extracted net.
+For example, use `.probe r2.1 r4.1` for two far ends.
+The solver rejects unknown ports and partial net matches. Without a schematic, connect deck elements directly to the port names.
+
+Use the reference prefix for the model. The schematic supplies the value and the pins in pin number order.
+The solver skips DNP parts. A connector with prefix `J` supplies terminals only.
+
+Use distinct names after conversion to lowercase. Use `0` or `GND` for ground.
+Use SI values or a suffix from `t g meg k m u n p f`. The suffix `m` means milli.
+
+| Card | Function |
+| --- | --- |
+| `R1 p n R`, `L1 p n L`, `C1 p n C` | Use a positive resistance, inductance or capacitance. |
+| `K1 L1 L2 k` | Couple two previous inductors. The first terminal of each coil has the dot. |
+| `E1 p n cp cn gain`, `G1 p n cp cn gm` | Multiply the control voltage by the gain or transconductance. The output is voltage or current, respectively. |
+| `V1 p n DC 0 AC 1 WHITE 3n` | Give the bias, AC amplitude and independent white noise in V per square root Hz. Each field is optional. |
+| `I1 p n PULSE(0 1 1n 1n 1n 5n 10n)` | Set the initial and high levels, delay, rise time, fall time, pulse width and period. Both source types accept pulses. Current flows from p to n. |
+| `.op`, `.dc V1 0 5 .1` | Solve the bias point or sweep an independent source. Use a signed step. |
+| `.ac dec 100 1 1meg` | Use points per decade. Use `lin` for a total point count. Frequencies are in Hz. |
+| `.tran 1p 1n` | Specify the step and stop time in seconds. Start at the bias point. |
+| `.noise v(out) V1 lin 101 10 10k` | Specify the only probe here. Use a source with a nonzero AC amplitude. Include resistor noise at 27 °C and explicit source noise. |
+
+Use `.probe node ...` for each other analysis. Use `.assert metric node min max` for inclusive limits.
+Use a unit AC input for gain. Use the open loop return ratio for phase margin.
+
+- `dc_voltage` gives the last voltage in volts.
+- `gain` and `phase_deg` give the first magnitude and phase.
+  `bandwidth` gives the first downward half-power frequency relative to that magnitude.
+  `phase_margin` adds 180 degrees to the unwrapped phase where the gain first decreases to unity.
+- `final_voltage` gives the last sample. `overshoot` and `undershoot` measure the excess beyond the two end levels.
+  `crosstalk_peak` gives the largest absolute change from the initial voltage.
+  `settling_time` gives the first time after the last excursion outside 2% of the full step about the final sample.
+  Select a stop time after the response becomes stable.
+- `spot_noise` gives the first spectral amplitude. `rms_noise` gives the square root of the trapezoidal integral of the power density.
+
+The JSON report gives an axis and pairs of real and imaginary values. The HTML report contains offline SVG plots.
+Both reports give the limits, results, solver options, input hashes and convergence data.
+Exit code 4 indicates a failed limit, missing model, unavailable metric or solver error.
+A failed limit retains the reports. A solver error sends the diagnostic to standard error.
+
+The native solver uses dense matrices with at most 1024 unknowns and 100000 requested points.
+It uses backward Euler with a fixed step and a shorter last step if necessary.
+Use a step smaller than the shortest input transition and circuit time constant.
+The solver runs in a fixed order for all thread counts.
+
+Use `--spice-engine ngspice` for an independent calculation with ngspice on PATH.
+Both engines accept the same linear models. They exclude nonlinear devices, external libraries and control commands.
+The external solver uses first-order Gear with adaptive steps. It uses KLU except for noise.
+For noise it uses SPARSE because ngspice 42 rejects KLU for this analysis.
+
+Set `KR_TEST_NGSPICE=1` to include the external comparison in the `[spice_sim]` tests.
 
 ## Post-layout parasitic extraction (PEX) to SPICE subcircuits
 

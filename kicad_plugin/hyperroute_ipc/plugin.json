@@ -38,6 +38,16 @@
       "icons-dark": ["reroute_selected_parts_24.png", "reroute_selected_parts_48.png"]
     },
     {
+      "identifier": "routing-settings",
+      "name": "HyperRoute: Routing settings",
+      "description": "Edit the plan, compare routes or inspect a differential pair",
+      "show-button": false,
+      "scopes": ["pcb"],
+      "entrypoint": "routing_settings.py",
+      "icons-light": ["routing_settings_24.png", "routing_settings_48.png"],
+      "icons-dark": ["routing_settings_24.png", "routing_settings_48.png"]
+    },
+    {
       "identifier": "explain-unrouted",
       "name": "HyperRoute: Explain unrouted",
       "description": "List what cannot be routed and which nets are in the way; choosing a row selects the pad",

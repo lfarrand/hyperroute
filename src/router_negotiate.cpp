@@ -3,6 +3,9 @@
 // Negotiated congestion: stamping, conflicts and the batched routing passes.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/gpu_mis.hpp"
+
+#include <set>
 
 namespace kr::grid_router {
 
@@ -2123,6 +2126,200 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
     }
 }
 
+void GridRouter::apply_wide_batch_gpu_mis(const std::vector<int>& wave,
+                                          std::vector<NetState>& new_states) {
+    struct WaveCandidate {
+        int wave_idx = 0;
+        int net_id = -1;
+        int cand_id = 0;  // 0 = new Jacobi candidate, 1 = prior stamped route
+        const NetState* state = nullptr;
+    };
+
+    std::vector<WaveCandidate> cands;
+    cands.reserve(wave.size() * 2);
+    for (std::size_t k = 0; k < wave.size(); ++k) {
+        const int net_id = wave[k];
+        cands.push_back({static_cast<int>(k), net_id, 0, &new_states[k]});
+        if (pass_index_ > 0 && !states_[net_id].conns.empty() && states_[net_id] != new_states[k]) {
+            cands.push_back({static_cast<int>(k), net_id, 1, &states_[net_id]});
+        }
+    }
+
+    if (static_cast<int>(cands.size()) < gpu_mis_stats_.min_candidates_threshold) {
+        ++gpu_mis_stats_.waves_below_threshold;
+        return;
+    }
+
+    const std::int64_t ortho_nm =
+        std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(g_ * 1000.0)));
+    const std::int64_t diag_nm =
+        std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(g_ * 1414.2135623730951)));
+
+    MisConflictGraph graph;
+    graph.enforce_one_per_net = true;
+    graph.keys.reserve(cands.size());
+
+    std::vector<CandidateMetrics> metrics;
+    metrics.reserve(cands.size());
+
+    std::vector<std::pair<int, int>> cell_touches;
+    for (std::size_t ci = 0; ci < cands.size(); ++ci) {
+        const WaveCandidate& wc = cands[ci];
+        const NetState& st = *wc.state;
+        const CandidateKey key{wc.net_id, wc.cand_id};
+        graph.keys.push_back(key);
+
+        CandidateMetrics cm;
+        cm.key = key;
+        std::int64_t len_nm = 0;
+        std::int64_t vias = 0;
+        std::int64_t bends = 0;
+        std::int64_t cong_fp = 0;
+        std::int64_t hist_fp = 0;
+
+        for (const Conn& conn : st.conns) {
+            int prev_dx = 0;
+            int prev_dy = 0;
+            bool has_dir = false;
+            for (std::size_t idx = 0; idx < conn.nodes.size(); ++idx) {
+                const int node_id = conn.nodes[idx];
+                cell_touches.emplace_back(node_id, static_cast<int>(ci));
+                const std::size_t uid = static_cast<std::size_t>(node_id);
+                if (uid < count_.size()) {
+                    cong_fp += static_cast<std::int64_t>(count_[uid]);
+                }
+                if (uid < hist_.size()) {
+                    hist_fp += static_cast<std::int64_t>(std::llround(static_cast<double>(hist_[uid]) * 100.0));
+                }
+                if (idx == 0) continue;
+                const int prev_node = conn.nodes[idx - 1];
+                const int l0 = node_l(prev_node);
+                const int l1 = node_l(node_id);
+                if (l0 != l1) {
+                    ++vias;
+                    has_dir = false;
+                    continue;
+                }
+                const int dx = node_x(node_id) - node_x(prev_node);
+                const int dy = node_y(node_id) - node_y(prev_node);
+                if (dx != 0 || dy != 0) {
+                    len_nm += (dx != 0 && dy != 0) ? diag_nm : ortho_nm;
+                    const int sdx = (dx > 0) ? 1 : (dx < 0 ? -1 : 0);
+                    const int sdy = (dy > 0) ? 1 : (dy < 0 ? -1 : 0);
+                    if (has_dir && (sdx != prev_dx || sdy != prev_dy)) {
+                        ++bends;
+                    }
+                    prev_dx = sdx;
+                    prev_dy = sdy;
+                    has_dir = true;
+                }
+            }
+        }
+
+        constexpr std::int64_t kI32Max = std::numeric_limits<std::int32_t>::max();
+        cm.wire_length_nm = len_nm;
+        cm.via_count = static_cast<std::int32_t>(std::min(vias, kI32Max));
+        cm.bend_count = static_cast<std::int32_t>(std::min(bends, kI32Max));
+        cm.congestion_cost_fp = static_cast<std::int32_t>(std::min(cong_fp, kI32Max));
+        cm.history_cost_fp = static_cast<std::int32_t>(std::min(hist_fp, kI32Max));
+        const std::int64_t routed_bonus =
+            static_cast<std::int64_t>(st.routed) * 1000LL +
+            ((st.connections > 0 && st.routed >= st.connections) ? 500LL : 0LL);
+        cm.priority_bonus_fp = static_cast<std::int32_t>(std::min(routed_bonus, kI32Max));
+        metrics.push_back(cm);
+    }
+
+    // Each pair of routes that use the same grid node has a conflict.
+    std::sort(cell_touches.begin(), cell_touches.end());
+    cell_touches.erase(std::unique(cell_touches.begin(), cell_touches.end()), cell_touches.end());
+
+    // Keep each pair once, even if the routes share many nodes.
+    std::set<std::pair<int, int>> conflicts;
+    std::size_t grp_start = 0;
+    while (grp_start < cell_touches.size()) {
+        const int cell_id = cell_touches[grp_start].first;
+        std::size_t grp_end = grp_start + 1;
+        while (grp_end < cell_touches.size() && cell_touches[grp_end].first == cell_id) {
+            ++grp_end;
+        }
+        for (std::size_t a = grp_start; a < grp_end; ++a) {
+            const int ca = cell_touches[a].second;
+            const int net_a = cands[static_cast<std::size_t>(ca)].net_id;
+            for (std::size_t b = a + 1; b < grp_end; ++b) {
+                const int cb = cell_touches[b].second;
+                if (net_a != cands[static_cast<std::size_t>(cb)].net_id) {
+                    conflicts.emplace(ca, cb);
+                }
+            }
+        }
+        grp_start = grp_end;
+    }
+
+    graph.edges.assign(conflicts.begin(), conflicts.end());
+    for (const auto& [eu, ev] : graph.edges) {
+        if (metrics[static_cast<std::size_t>(eu)].conflict_degree < std::numeric_limits<std::int32_t>::max()) {
+            ++metrics[static_cast<std::size_t>(eu)].conflict_degree;
+        }
+        if (metrics[static_cast<std::size_t>(ev)].conflict_degree < std::numeric_limits<std::int32_t>::max()) {
+            ++metrics[static_cast<std::size_t>(ev)].conflict_degree;
+        }
+    }
+
+    const FixedPointWeights weights;
+    const std::vector<std::int64_t> cpu_baseline = score_candidates_fixed_point(metrics, weights);
+
+    MisOptions mis_opt;
+    mis_opt.threads = std::max(1, opt_.threads);
+    mis_opt.require_cpu_priority = true;
+
+    GpuBackendDispatchResult dispatch = dispatch_gpu_mis_advisory(
+        graph, metrics, weights, mis_opt, AdapterSelectorOptions{}, opt_.gpu_mis_adapters_override);
+    gpu_mis_stats_.selected_device = dispatch.device;
+    gpu_mis_stats_.hip_dispatched |= dispatch.hip_dispatched;
+    gpu_mis_stats_.hip_chunks_dispatched += dispatch.hip_chunks_dispatched;
+    if (opt_.gpu_mis_advisory_hook) {
+        opt_.gpu_mis_advisory_hook(graph, dispatch.advisory);
+    }
+
+    const MisResult mis = select_conflict_mis(graph, cpu_baseline, dispatch.advisory, mis_opt);
+
+    std::vector<int> chosen_cand(wave.size(), -1);
+    for (int sel_idx : mis.selected_indices) {
+        const WaveCandidate& wc = cands[static_cast<std::size_t>(sel_idx)];
+        chosen_cand[static_cast<std::size_t>(wc.wave_idx)] = wc.cand_id;
+    }
+
+    for (std::size_t k = 0; k < wave.size(); ++k) {
+        const int net_id = wave[k];
+        const int picked = chosen_cand[k];
+        const NetState& prior = states_[net_id];
+        if (picked != 0 && !prior.conns.empty() && prior.routed >= new_states[k].routed) {
+            new_states[k] = prior;
+            ++gpu_mis_stats_.kept_previous_routes;
+        }
+    }
+
+    ++gpu_mis_stats_.waves_evaluated;
+    gpu_mis_stats_.candidates_evaluated += mis.report.candidate_count;
+    gpu_mis_stats_.edges_evaluated += mis.report.edge_count;
+    gpu_mis_stats_.chunks_planned += mis.report.chunk_count;
+    gpu_mis_stats_.max_chunk_candidates_observed =
+        std::max(gpu_mis_stats_.max_chunk_candidates_observed, mis.report.max_chunk_candidates_observed);
+    gpu_mis_stats_.max_chunk_edges_observed =
+        std::max(gpu_mis_stats_.max_chunk_edges_observed, mis.report.max_chunk_edges_observed);
+    gpu_mis_stats_.max_chunk_estimated_ms =
+        std::max(gpu_mis_stats_.max_chunk_estimated_ms, mis.report.max_chunk_estimated_ms);
+    gpu_mis_stats_.tdr_guard_satisfied =
+        gpu_mis_stats_.tdr_guard_satisfied && dispatch.tdr_guard_satisfied && mis.report.tdr_guard_satisfied;
+    gpu_mis_stats_.selected_candidates += mis.report.selected_count;
+    gpu_mis_stats_.sanitized_non_finite_scores += mis.report.sanitized_non_finite_scores;
+    gpu_mis_stats_.advisory_conflicts_rejected += mis.report.advisory_conflicts_rejected;
+    gpu_mis_stats_.advisory_invalid_indices_rejected += mis.report.advisory_invalid_indices_rejected;
+    if (mis.report.advisory_fallback_used || dispatch.device.cpu_fallback) {
+        ++gpu_mis_stats_.advisory_fallbacks;
+    }
+}
+
 void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
     if (opt_.wide_batch && !hard_) {
         constexpr int kWideBatchWaves = 4;
@@ -2267,6 +2464,9 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 for (std::size_t k = 0; k < W.size(); ++k) {
                     new_states[k] = std::move(states_[W[k]]);
                     states_[W[k]] = std::move(old_states[k]);
+                }
+                if (opt_.gpu_mis_advisory) {
+                    apply_wide_batch_gpu_mis(W, new_states);
                 }
                 for (int n : W) stamp_net(n, -1);
                 for (std::size_t k = 0; k < W.size(); ++k) {
@@ -3049,6 +3249,12 @@ bool GridRouter::probe_clean_fallback_for_test(RouteResult& res, const std::vect
 }
 
 void GridRouter::negotiate(RouteResult& res, long long test_budget) {
+    if (opt_.gpu_mis_advisory) {
+        gpu_mis_stats_ = {};
+        gpu_mis_stats_.enabled = true;
+        gpu_mis_stats_.hip_compiled = gpu_mis_hip_compiled();
+        gpu_mis_stats_.min_candidates_threshold = std::max(1, opt_.gpu_mis_min_candidates);
+    }
     Ctx& cx = ctx_[0];
     // Negotiation gets 70% of the remaining job time budget; the endgame needs the rest to
     // reroute conflicting nets instead of just deleting them (plan item 360: the job clock
@@ -3598,6 +3804,13 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     if (corridors > 0)
         note(res, "coarse-grid corridors: " + std::to_string(corridor_hits) + " of " + std::to_string(corridors) +
                       " searches found a path inside their corridor");
+    if (opt_.gpu_mis_advisory) {
+        if (gpu_mis_stats_.waves_evaluated == 0) {
+            gpu_mis_stats_.selected_device =
+                dispatch_gpu_mis_advisory({}, {}, {}, {}, {}, opt_.gpu_mis_adapters_override).device;
+        }
+        res.gpu_mis = gpu_mis_stats_;
+    }
     if (t.resolved > 0)
         note(res, std::to_string(t.resolved) + " conflicting nets were rerouted without sharing after negotiation" +
                       (t.partial ? " (" + std::to_string(t.partial) + " kept their clean connections)" : std::string()) +
