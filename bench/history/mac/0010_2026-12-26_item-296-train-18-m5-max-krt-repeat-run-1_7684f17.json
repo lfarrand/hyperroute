@@ -6,7 +6,7 @@
  "machine": "MacBook Pro Mac17,6, Apple M5 Max (6 Super and 12 Performance cores), 128 GiB, macOS 27.3 (26C62)",
  "kicad": "10.0.9",
  "settings": "18 threads, 3600 s process cap, pours stripped, ordinary pages. 18 workers except for 1 (qfn_diffpair_escape, qfn_underpad_coupling), 2 (qfn_interior_pads), 4 (cap_chain, qfn_csi_underpad_diff), 14 (lvds_converter_dualclk), 17 (esp_prog).",
- "notes": "Exclusive use. AC power in automatic mode. KiCad CLI and pcbnew 10.0.9. One warm-up pass before three runs. Router 7684f177 with timing tools from 2bfca5b9. All boards over 5 s passed the spread check. The PC check at this commit is pending. See the item 296 Train 18 sweep.",
+ "notes": "Exclusive use. AC power in automatic mode. KiCad CLI and pcbnew 10.0.9. One warm-up pass before three runs. Router 7684f177 with timing tools from 2bfca5b9. All boards over 5 s passed the spread check. The full session hashes, net results and expansion counts match krt-boards/0032 at the same commit. See the item 296 Train 18 sweep.",
  "versions": {},
  "routers": {
   "hyperroute": [

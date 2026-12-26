@@ -19,5 +19,5 @@ includes both KRT blocks, full session hashes and the Metal comparison.
 Records 0007 to 0009 cover the demos at `7684f177`. Records 0010 to 0012 cover the full KRT repeat.
 The [second sweep](../../sweeps/2026-12-26_item296-train18/README.md) includes the first KRT block.
 All eight KRT boards over 5 s exceeded 3% in that block. All eight passed on the repeat.
-All Mac sessions matched across runs and backends. The earlier PC sessions differ on 19 boards.
-The PC check at the same commit is pending.
+All 324 measured Mac sessions matched the full session hashes in `pc/0038` and `krt-boards/0032`
+at the same commit. The expansion counts and net results matched on all 29 boards.

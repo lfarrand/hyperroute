@@ -508,6 +508,9 @@ count differs. Use `--allow-legacy` only for count-only checks on records filed 
 
 The non-required workflow `.github/workflows/repeat-record.yml` runs this check with KiCad 10.0.9
 for the newest `pc` and `krt-boards` records.
+For strict replay, use the same KiCad package as the record. The DSN hash excludes the output
+directory but includes the full `host_version`. The [item 296 comparison](../bench/sweeps/2026-12-26_item296-train18/README.md#pc-comparison)
+shows why the Ubuntu and Mac DSN hashes differ even when the sessions match.
 
 **Clearance checks (item 108).** The round trip compares the final verifier findings with new
 KiCad clearance errors. It removes baseline errors by type and item ID, one occurrence at a time.
@@ -706,7 +709,7 @@ follow-up gates on Lee's PC:
   clean connections** across 11 incomplete boards (`StickHub 226/226`, `coldfire 534/534`,
   `interf_u 199/200`, `video 1,439/1,458` `-37` vias, `+23` KRT, `0` new DRC, `1t == 8t == 16t`
   identical, `4.0×` over `>= +10` kill bar); default `--portfolio 1` stays bit-identical.
-- **Latest default-settings PC records `pc/0021` and `krt-boards/0014` (2026-12-15, PR `#198` Step K2 Cause #2):**
+- **Default-settings PC records `pc/0021` and `krt-boards/0014` (2026-12-15, PR `#198` Step K2 Cause #2):**
   exclusive-slot ordinary-page records under Step M2 for `plan_no_terminal_pad_access()` + wide-class
   neck-down propagation ([pc/0021](../bench/history/pc/0021_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-windows_0cb3814.json),
   [krt-boards/0014](../bench/history/krt-boards/0014_2026-12-15_pr-198-step-k2-cause-2-no-terminal-pad-access-on-krt-boards_0cb3814.json),
@@ -836,7 +839,8 @@ and all three interleaved CPU and Metal rounds.
 The [Train 18 sweep](../bench/sweeps/2026-12-26_item296-train18/README.md) used router `7684f177` on the same day.
 Mac records 0007 to 0012 cover the demos and a full KRT repeat. The largest spread above 5 s was 2.94%.
 All 29 boards had zero new DRC violations. Metal was faster on `video`, slower on 18 boards and
-not resolved on ten boards. The current PC check is pending. The earlier PC hashes differ on 19 boards.
+not resolved on ten boards. Each of the 324 Mac sessions matched the full session hash in
+`pc/0038` or `krt-boards/0032` at the same commit. The PC was in use. Use its results for functional checks only.
 
 ## Item 134, variant matrix and sealed evaluation
 

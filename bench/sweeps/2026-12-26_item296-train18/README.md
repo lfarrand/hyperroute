@@ -8,7 +8,7 @@ Keep the results for the two builds separate.
   Each board had zero new DRC violations. All passes gave the same results for each net.
 - Both demos over 5 s passed the spread check. The first KRT block failed on all eight boards over 5 s.
   All eight KRT boards over 5 s passed the 3% limit on the repeat. The largest spread on these boards was 2.94%.
-- All 324 measured sessions matched the first Mac CPU session for the same board, including the headers.
+- All 324 measured Mac sessions matched the PC session for the same board, including the headers.
   All expansion counts and router connection counts matched.
 - Metal was faster on `video` and slower on 18 boards. The ranges overlapped on ten boards.
   These results apply to the item 210 cell price calculation on this Mac.
@@ -31,6 +31,29 @@ The [host data](environment.json) give the power and thermal checks, clock drift
 
 ## PC comparison
 
+StudyPC ran the same router source at `7684f177` on an AMD Ryzen 9 9950X3D2 under WSL2 Ubuntu 24.04.
+GCC 13.3.0 built the Release binary. The PC used 16 threads and ordinary pages.
+The PC was in use. No comparison uses PC times.
+
+The first PC export used the SWIG-free reader because the source copy lacked the KiCad plugin adapter.
+We excluded that run. The complete source copy used `KR_NO_SWIG=0`. The benchmark loaded
+`pcbnew` 10.0.9. We checked the exporter in all 29 DSN headers and the commands in both records.
+
+The [demo record](../../history/pc/0038_2026-12-26_item-296-repeatable-pc-results-for-kicad-demos_7684f17.json)
+and [KRT record](../../history/krt-boards/0032_2026-12-26_item-296-repeatable-pc-results-for-krt-boards_7684f17.json)
+contain 71 input hashes, 29 full session hashes and the results for each net.
+All 87 initial CPU sessions, 63 KRT repeat sessions and 174 interleaved sessions matched the PC files byte for byte.
+The expansion and router connection counts matched for each session. All 87 Mac history rows also
+matched the PC net results, KiCad counts, tracks and vias. KiCad found zero new DRC violations.
+
+The source files matched. The DSN hashes retain each platform's `host_version`.
+Ubuntu wrote `10.0.9-10.0.9~ubuntu24.04.1` and macOS wrote `10.0.9`.
+For diagnosis, we removed the directory prefix and used the same version string on both sides.
+All 29 DSN hashes then matched. The records retain the original hashes for replay.
+The session comparison used each complete file without any changes.
+
+## Comparison with the earlier build
+
 The counts and expansions match `pc/0037` and `krt-boards/0031`. These records lack full session hashes.
 The [item 229 PC results](../2026-12-25_item229-bare-board-obstacles/results.json) supply the earlier hashes.
 Ten sessions still match. The other 19 differ from those files and from the earlier Mac files.
@@ -43,8 +66,8 @@ Commit `182fe4b2` changed how the router moves tracks near vias on the same net.
 Only `pic_programmer` had a different DSN after exclusion of the file name line.
 Its DSN has two new `HR_PAD_V1` entries.
 
-The PC run at `7684f177` is pending. The field `pc_session_sha256` is null until a matching PC record is available.
-The field `item229_session_sha256` gives the earlier hash. No comparison uses PC times.
+The field `pc_session_sha256` gives the full PC hash for `7684f177`.
+The field `item229_session_sha256` gives the earlier hash.
 
 ## CPU calibration
 

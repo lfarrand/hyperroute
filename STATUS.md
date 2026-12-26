@@ -18,6 +18,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**26 December 2026.** The [item 296 PC check](bench/sweeps/2026-12-26_item296-train18/README.md#pc-comparison)
+at `7684f177` is complete. All 324 measured Mac sessions matched the PC files on all 29 boards.
+Records `pc/0038` and `krt-boards/0032` include the commands, input hashes, full session hashes and
+net results for replay. KiCad found zero new DRC violations. The PC was in use. Its times do not measure speed.
+
 **26 December 2026 (Merge Train 19).** Landed 13 reviewed changes atop `7684f177`: completed items **253** (propose and verify isolation slots for surface-only creepage failures), **336** (opt-in critical-part pin placement for crystals, protection parts, terminations, and feedback dividers), **385** follow-up (`--clamp-net-class-min` and Decision 50 reopening item 207 and part 2 of item 211), **404** (deterministic linear SPICE DC/AC/transient/noise engine with optional `ngspice`), and **3D viewer photorealism + raised silkscreen ink**; advanced partial (`in progress`) items **402** (parametric STEP and GLB 3D packages), **83** (PR #388 Phase 2 GPU MIS prototype), **92** (PR #387 IPC plugin 8-tab orchestration and native zone commits), **135** (PR #384 opt-in verified variant portfolio), **137** (PR #393 KiCad 10 PCM packages, optional signing/notarization, CycloneDX SBOM, and SLSA provenance), and **171** (PR #336 IPC preview/cancel/undo replay); and added **Phase BH** (Kelvin review, Wave 49, items 471–495) and **Phase BI** (Decision 41 settled and remaining TopoR work, Wave 50, items 496–505), plus Lee's settled Phase BE defaults (`418`, `430–434`, `431`).
 
 **26 December 2026.** Lee settled [decision 41](docs/PLAN.md#3-decisions-for-lee).
@@ -75,7 +80,7 @@ The frame rate check needs an exclusive slot on the PC.
 used router `7684f177`. Mac records 0007 to 0012 passed the spread check after a full KRT repeat.
 The largest spread above 5 s was 2.94%. All 324 measured Mac sessions matched the Mac CPU reference
 for each board. KiCad found zero new DRC violations. Metal was faster on `video` and slower on 18 boards.
-Ten results were not resolved. The current PC check is pending. Nineteen sessions differ from the earlier build.
+Ten results were not resolved. Nineteen sessions differ from the earlier build.
 
 **26 December 2026.** Item 296 is `done 2026-12-26`. The first six [Mac records](bench/history/mac/README.md)
 use router `3d8fec02` on the M5 Max. All 29 sessions matched the PC files.
@@ -2233,7 +2238,7 @@ Beside the waves: item 7, in a session of its own.
 <!-- plan_graph: end order -->
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete.
-KiCad counts 2,805 of 2,835 connections in `pc/0037`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0038`. Five of the eight demos are complete.
 
 ## What is open, and what each waits for
 
