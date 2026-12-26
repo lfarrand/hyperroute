@@ -188,6 +188,7 @@ add_library(kr_core STATIC
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp
+  src/gui_document.cpp
   src/gui_options.cpp
   src/gui_theme.cpp
 )

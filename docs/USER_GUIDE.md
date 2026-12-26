@@ -242,6 +242,21 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
+### Edit a local board
+
+1. Expand **Local board**. Enter the path to a `.kicad_pcb` file or use **Browse**.
+2. Select **Open**. Enter a board property name and a value.
+3. Select **Preview**. Check the property name and value.
+4. Select **Accept** to change the document or **Cancel** to discard the preview.
+5. Use **Undo** or **Redo** to change the current revision.
+6. Select **Save board** to write the accepted revision. To make a copy, enter a new board path and select **Save As**.
+
+Save As copies the adjacent `.kicad_pro` and `.kicad_dru` files if they exist.
+Use a new name for all three files. Save As stops if a file already exists.
+The document refuses a save if another program changes a source file.
+**Discard edits and reload** replaces all unsaved edits with the files on disk.
+The router uses the paths in the option panel. Save the board before you run the router.
+
 ### Automated screenshots and options
 
 `hyperroute-gui` accepts `--theme dark|light|system`, `--router PATH`, `--width N`, `--height N`, `--exit-after-frames N`, and deterministic PNG capture flags (`--screenshot-dark`, `--screenshot-light`, `--screenshot-search`, `--screenshot-run`, and `--demo-board PATH`).

@@ -3153,7 +3153,7 @@ item's work can be done on a cloud machine.
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_anchors.py, tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | done 2026-12-26 |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
 | 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | done 2026-12-25 |
-| 415 | Keep one local design and one undo history | CI, PC | gui_app, kicad_pcb, tests | 65, 186 | open |
+| 415 | Keep one local design and one undo history | CI, PC | gui_app, kicad_pcb, tests | 65, 186 | done 2026-12-26 |
 | 416 | Add the split PCB workspace and the layer panel | CI, PC | gui_app, gui_theme, tests | 415 | open |
 | 417 | Build and render the 3D scene on a dedicated thread | CI, PC | gui_main, gui_app, scene_export, tests | 378, 413, 416 | open |
 | 418 | Search the open board as the user types | CI, PC | gui_app, kicad_pcb, finding_order, tests | 109, 382, 416 | open |
@@ -3750,7 +3750,6 @@ than a wave has items, take them in the order the wave lists them.
 
 46. **Wave 46.** Phase BE, the native C++ design workspace.
     <!-- 415 -->
-    - **415** Keep one local design and one undo history.
     <!-- 416 -->
     - **416** Add the split PCB workspace and the layer panel (follows 415).
     <!-- 417 -->
@@ -4337,7 +4336,6 @@ flowchart LR
   %% Lane: desktop views
   subgraph desktop_views ["Lane: desktop views"]
     %% 415
-    i415["415 Keep one local design and one undo history"]
     %% 416
     i416["416 Add the split PCB workspace and the layer panel"]
     %% 417
@@ -4861,7 +4859,6 @@ flowchart LR
   %% 414 follows 329
   %% 414 follows 373
   %% 416 follows 415
-  i415 --> i416
   %% 417 follows 378
   %% 417 follows 413
   %% 417 follows 416
@@ -4871,7 +4868,6 @@ flowchart LR
   i416 --> i418
   %% 419 follows 400
   %% 419 follows 415
-  i415 --> i419
   %% 420 follows 419
   i419 --> i420
   %% 421 follows 413
@@ -4921,7 +4917,6 @@ flowchart LR
   %% 430 follows 286
   i286 --> i430
   %% 430 follows 415
-  i415 --> i430
   %% 431 follows 430
   i430 --> i431
   %% 432 follows 388
@@ -5012,14 +5007,12 @@ flowchart LR
   %% 448 follows 414
   %% 449 follows 400
   %% 449 follows 415
-  i415 --> i449
   %% 450 follows 337
   %% 450 follows 400
   %% 450 follows 419
   i419 --> i450
   %% 451 follows 400
   %% 451 follows 415
-  i415 --> i451
   %% 452 follows 416
   i416 --> i452
   %% 452 follows 439
@@ -20859,7 +20852,11 @@ Reject new design rule violations. Preserve default route bytes.
 
 ### 415. Keep one local design and one undo history
 
-**Status:** open
+**Status:** done 2026-12-26
+
+The desktop keeps the board and its project and rules files in one history.
+Each worker receives a read-only copy. Undo and Redo advance the revision number.
+The first desktop command edits a board property. Save As requires a new name.
 
 **Why.** The desktop option panel has no editable board. Separate copies can lose edits.
 

@@ -639,7 +639,7 @@ void GuiApp::render_sidebar(float width, float height) {
         }
 
         if (mod_cnt > 0) {
-            char badge[16];
+            char badge[32];
             std::snprintf(badge, sizeof(badge), "%zu", mod_cnt);
             const float bw = 20.0f + (mod_cnt >= 10 ? 6.0f : 0.0f);
             draw_pill_badge(rdl, ImVec2(row_pos.x + row_w - bw - 6.0f, row_pos.y + 6.0f), badge,
@@ -738,11 +738,95 @@ void GuiApp::render_sidebar(float width, float height) {
     ImGui::PopStyleColor();
 }
 
+void GuiApp::render_document() {
+    if (!ImGui::CollapsingHeader("Local board")) return;
+    const auto run = [this](auto action) {
+        try {
+            action();
+            document_error_.clear();
+        } catch (const std::exception& error) {
+            document_error_ = error.what();
+        }
+    };
+    const bool loaded = !document_.path().empty();
+    const bool staged = document_.preview() != nullptr;
+    const auto input_path = [this] {
+        return fs::path(std::u8string(board_path_input_.begin(), board_path_input_.end()));
+    };
+    ImGui::SetNextItemWidth(-275.0f);
+    ImGui::InputTextWithHint("##BoardFile", "Board path (.kicad_pcb)", &board_path_input_);
+    ImGui::SameLine();
+    if (ImGui::Button("Browse")) {
+        std::string picked;
+        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select a board", "Board (*.kicad_pcb)",
+                                 board_path_input_, picked)) board_path_input_ = picked;
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(staged || document_.dirty() || board_path_input_.empty());
+    if (ImGui::Button("Open")) run([&] {
+        document_.open(input_path());
+        property_name_.clear();
+        property_value_.clear();
+    });
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(staged || !loaded || board_path_input_.empty());
+    if (ImGui::Button("Save As")) run([&] { document_.save_as(input_path()); });
+    ImGui::EndDisabled();
+
+    if (!document_.path().empty()) {
+        const auto path = document_.path().u8string();
+        ImGui::TextWrapped("%s  |  Revision %llu  |  %s  |  %s", reinterpret_cast<const char*>(path.c_str()),
+                           static_cast<unsigned long long>(document_.revision()),
+                           document_.dirty() ? "Unsaved" : "Saved", staged ? "Preview" : "No preview");
+        ImGui::BeginDisabled(staged || !document_.can_undo());
+        if (ImGui::Button("Undo")) run([&] { document_.undo(); });
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(staged || !document_.can_redo());
+        if (ImGui::Button("Redo")) run([&] { document_.redo(); });
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(staged);
+        if (ImGui::Button("Save board")) run([&] { document_.save(); });
+        ImGui::SameLine();
+        if (ImGui::Button(document_.dirty() ? "Discard edits and reload" : "Reload")) {
+            run([&] { document_.open(document_.path()); });
+        }
+        ImGui::EndDisabled();
+
+        if (staged) {
+            ImGui::TextWrapped("Set board property %s to \"%s\".", property_name_.c_str(), property_value_.c_str());
+            if (ImGui::Button("Accept")) run([&] { document_.accept(); });
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel")) run([&] { document_.cancel(); });
+        } else {
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.30f);
+            ImGui::InputTextWithHint("##PropertyName", "Board property", &property_name_);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(-115.0f);
+            ImGui::InputTextWithHint("##PropertyValue", "Value", &property_value_);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(property_name_.empty());
+            if (ImGui::Button("Preview")) run([&] {
+                GuiCommand command;
+                command.base_revision = document_.revision();
+                command.edits.upsert_properties.push_back({property_name_, property_value_});
+                document_.stage(command);
+            });
+            ImGui::EndDisabled();
+        }
+    }
+    if (!document_error_.empty()) ImGui::TextWrapped("%s", document_error_.c_str());
+    ImGui::Separator();
+}
+
 void GuiApp::render_workspace(float width, float height) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.canvas_bg));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f, 14.0f));
     ImGui::BeginChild("##Workspace", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding);
     const float card_w = ImGui::GetContentRegionAvail().x - 6.0f;
+    render_document();
 
     const auto& catalog = gui_option_catalog();
     const bool searching = !search_query_.empty();
