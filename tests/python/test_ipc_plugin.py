@@ -453,35 +453,45 @@ class Bridge(unittest.TestCase):
             self.assertEqual(hr_bridge.main([]), 64)
             self.assertEqual(hr_bridge.main(["import", "a", "b"]), 64)
 
-    def test_no_pcbnew_is_its_own_exit_status(self):
-        def importer(name):
-            raise ImportError("No module named 'pcbnew'")
-        err = io.StringIO()
-        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "0"}), redirect_stderr(err):
-            self.assertEqual(hr_bridge.main(["export", "a", "b"], importer), hr_bridge.NO_PCBNEW)
+    def test_explicit_legacy_export_requires_pcbnew(self):
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "0"}), mock.patch.dict(sys.modules, {"pcbnew": None}), \
+                redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(hr_bridge.main(["export", "a", "b"]), hr_bridge.NO_PCBNEW)
         self.assertIn("no pcbnew in", err.getvalue())
+
+    def test_export_without_pcbnew(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(sys.modules, {"pcbnew": None}):
+            path = os.path.join(d, "board.kicad_pcb")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) '
+                        '(gr_rect (start 0 0) (end 20 20) (layer "Edge.Cuts")))')
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hr_bridge.main(["export", path, path + ".dsn"]), 0)
+            self.assertEqual(json.loads(out.getvalue()), {"pour_nets": []})
+            with open(path + ".dsn", encoding="utf-8") as f:
+                self.assertIn("(boundary", f.read())
 
     def test_explicit_swig_free_export_skips_the_legacy_interpreter_probe(self):
         out = io.StringIO()
         with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}), mock.patch.dict(sys.modules, {"pcbnew": None}), \
                 mock.patch.object(rt, "export_for_routing", return_value=["GND"]) as export, redirect_stdout(out):
-            self.assertEqual(hr_bridge.main(["export", "board.kicad_pcb", "board.dsn"], self.fail), 0)
+            self.assertEqual(hr_bridge.main(["export", "board.kicad_pcb", "board.dsn"]), 0)
         export.assert_called_once_with("board.kicad_pcb", "board.dsn", keep_pours=True)
         self.assertEqual(json.loads(out.getvalue()), {"pour_nets": ["GND"]})
 
     def test_swig_free_preview_and_unsupported_export_report_the_cause(self):
         err = io.StringIO()
         with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}), redirect_stderr(err):
-            self.assertEqual(hr_bridge.main(["preview", "board", "changes", "dir"], self.fail), 1)
-            self.assertIn("preview requires pcbnew", err.getvalue())
+            self.assertEqual(hr_bridge.main(["preview", "board", "changes", "dir"]), 1)
+            self.assertIn("preview failed:", err.getvalue())
             with mock.patch.object(rt, "export_for_routing", side_effect=ValueError("unsupported board version")):
-                self.assertEqual(hr_bridge.main(["export", "board", "dsn"], self.fail), 1)
+                self.assertEqual(hr_bridge.main(["export", "board", "dsn"]), 1)
             self.assertIn("export failed: unsupported board version", err.getvalue())
 
     def test_export_prints_the_pour_nets(self):
         out = io.StringIO()
         with mock.patch.object(rt, "export_for_routing", return_value=["GND"]) as export, redirect_stdout(out):
-            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"], lambda name: None), 0)
+            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"]), 0)
         export.assert_called_once_with("b.kicad_pcb", "b.dsn", keep_pours=True)
         self.assertEqual(json.loads(out.getvalue()), {"pour_nets": ["GND"]})
 
@@ -489,7 +499,7 @@ class Bridge(unittest.TestCase):
         err = io.StringIO()
         with mock.patch.object(rt, "export_for_routing", side_effect=SystemExit("ExportSpecctraDSN failed")), \
                 redirect_stderr(err):
-            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"], lambda name: None), 1)
+            self.assertEqual(hr_bridge.main(["export", "b.kicad_pcb", "b.dsn"]), 1)
         self.assertIn("export failed: ExportSpecctraDSN failed", err.getvalue())
 
     def test_tools_path(self):
@@ -500,7 +510,7 @@ class Bridge(unittest.TestCase):
             self.assertEqual(hr_bridge.tools_path(d), os.path.abspath(d))
             err = io.StringIO()
             with mock.patch.object(hr_bridge, "tools_path", return_value=None), redirect_stderr(err):
-                self.assertEqual(hr_bridge.main(["export", "a", "b"], lambda name: None), 1)
+                self.assertEqual(hr_bridge.main(["export", "a", "b"]), 1)
             self.assertIn("kicad_roundtrip.py was not found", err.getvalue())
 
 
@@ -753,7 +763,8 @@ class Flow(unittest.TestCase):
             return json.load(f)
 
     def test_action_exports_with_hidden_runner_by_default(self):
-        with mock.patch.object(hr_core.rt, "run_hidden", side_effect=self.export) as export:
+        with mock.patch.object(hr_core, "_run_cancellable_export",
+                               side_effect=lambda cmd, event, **kw: self.export(cmd)) as export:
             code = hr_core.run("route_unrouted", FakeLive(), FakeUi(), {}, self.work, poll_s=0)
         self.assertEqual(code, 0)
         export.assert_called_once()
@@ -936,6 +947,11 @@ class Main(unittest.TestCase):
             code = hr_core.main(action, env=kw.pop("env", {}), make_ui=lambda env: ui, **kw)
         return code, ui
 
+    def test_settings_action_opens_the_dialog(self):
+        with mock.patch.object(hr_core, "run_with_settings_tabs", return_value=2) as tabs:
+            self.assertEqual(self.main("routing_settings")[0], 2)
+        tabs.assert_called_once()
+
     def test_unknown_action(self):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(hr_core.main("route_everything", env={}), 64)
@@ -1023,6 +1039,14 @@ class EntryPoints(unittest.TestCase):
         # wxPython has no wheel for Linux on PyPI: asking for it there would make KiCad build it
         self.assertTrue(all("linux" in line for line in lines if line.startswith("wxPython")))
 
+    def test_routing_settings_entry_opens_the_settings_action(self):
+        import runpy
+        with mock.patch.object(hr_core, "main", return_value=2) as main, mock.patch.object(sys, "path", sys.path[:]):
+            with self.assertRaises(SystemExit) as result:
+                runpy.run_path(os.path.join(PLUGIN, "routing_settings.py"), run_name="__main__")
+        self.assertEqual(result.exception.code, 2)
+        main.assert_called_once_with("routing_settings")
+
     def test_an_entry_script_runs_the_action(self):
         # Without KiCad the action ends at "could not reach the board": exit status 1.
         env = dict(os.environ, HYPERROUTE_UI="none", KICAD_API_SOCKET="ipc://" + os.path.join(PLUGIN, "no-such-socket"))
@@ -1067,10 +1091,10 @@ class Icons(unittest.TestCase):
             pi.read_pixels(b"GIF89a")
         with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as out:
             self.assertEqual(pi.main([d]), 0)
-            self.assertEqual(len(os.listdir(d)), 10)
+            self.assertEqual(len(os.listdir(d)), len(pi.COLOURS) * len(pi.SIZES))
             with open(os.path.join(d, "route_unrouted_48.png"), "rb") as f:
                 self.assertEqual(pi.read_pixels(f.read())[0], 48)
-        self.assertIn("wrote 10 icons", out.getvalue())
+        self.assertIn("wrote %d icons" % (len(pi.COLOURS) * len(pi.SIZES)), out.getvalue())
 
 
 class FakeWx:

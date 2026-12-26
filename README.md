@@ -151,7 +151,7 @@ Copy these six files into the `hyperroute_ipc` folder.
 
 Enable **Preferences > Plugins > Enable KiCad API** and restart KiCad.
 The first launch installs Python dependencies. In the PCB editor, use
-**Preferences > PCB Editor > Plugins > Show Button** to expose all four actions.
+**Preferences > PCB Editor > Plugins > Show Button** to show the available actions.
 
 | Action | Example |
 |---|---|
@@ -159,7 +159,10 @@ The first launch installs Python dependencies. In the PCB editor, use
 | Route selected nets | Select a pad, track, via or zone to restrict routing to its net. |
 | Re-route selected parts | Move J1, select it and replace the dangling connections. |
 | Explain unrouted | Choose a row to select the pad and inspect its blockers without adding copper. |
+| Routing settings | Edit a plan, compare two routes or inspect a differential pair. |
 
+The IPC plugin can export a DSN without `pcbnew`. Set `KR_NO_SWIG=1` to select the native reader.
+The preview uses `kicad-cli` to refill and check both copies.
 The interactive preview compares proposed copper and DRC findings. New DRC errors
 and changes to the board, rules or input files block **Apply**.
 Start a new preview after a change. Choose **Discard** to leave the board alone. Applied changes

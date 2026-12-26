@@ -12,6 +12,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1346,6 +1347,47 @@ class DeclarativeRoutingPlanTest(unittest.TestCase):
             with self.assertRaises(pt.ValidationError):
                 pt.routing_plan_to_settings(bad)
 
+    def test_v1_optional_route_clearance_and_thread_limit(self):
+        plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+        opts = next(st["options"] for st in plan["stages"] if st["id"] == "route")
+        self.assertNotIn("clearance_scale", opts)
+        self.assertEqual(pt.routing_plan_to_settings(plan).route.clearance_scale, 1.0)
+        opts.update(clearance_scale=1.25, threads=256, bus_corridors=True, guide_layers=["User.1"])
+        settings = pt.routing_plan_to_settings(plan)
+        self.assertEqual(pt.settings_to_routing_plan(settings), plan)
+        self.assertIn("route.clearance_scale (requires --plan)", pt.unsupported_cli_features(settings))
+        for key, bad in (("threads", 257), ("clearance_scale", 0.99), ("clearance_scale", None)):
+            with self.subTest(key=key, value=bad), self.assertRaises(pt.ValidationError):
+                old = opts[key]
+                opts[key] = bad
+                try:
+                    pt.routing_plan_to_settings(plan)
+                finally:
+                    opts[key] = old
+
+    @unittest.skipUnless(os.environ.get("KR_ROUTER"), "Set KR_ROUTER to the real router")
+    def test_cpp_accepts_version_one_plugin_stages(self):
+        plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+        route = next(st["options"] for st in plan["stages"] if st["id"] == "route")
+        options = dict(bus_corridors=True, guide_layers=["User.1"], guide_mode="hard",
+                       place_mode="missing", place_rounds=7, floorplan="layout.json", clearance_scale=1.25)
+        with tempfile.TemporaryDirectory() as root:
+            src = os.path.join(root, "plugin.json")
+            dst = os.path.join(root, "pipeline.json")
+            for key in options:
+                route.pop(key, None)
+            for extra in ({}, options):
+                route.update(extra)
+                pt.save_routing_plan(plan, src)
+                done = subprocess.run([os.environ["KR_ROUTER"], "--plan", src, "--save-plan", dst],
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                with open(dst, encoding="utf-8") as f:
+                    pipeline = json.load(f)
+                self.assertEqual(pipeline["schema_version"], 1)
+                params = next(st["params"] for st in pipeline["stages"] if st["id"] == "route")
+                for key in options:
+                    self.assertEqual(params.get(key), extra.get(key), key)
 
     def test_plan_roundtrip_canonical_bytes_and_1t_vs_nt_replay(self):
         s = _cli_supported_settings()
@@ -1977,6 +2019,245 @@ class ControllerLogUiAndPackagingTest(unittest.TestCase):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
             ci_text = f.read()
         self.assertIn("tests/python/test_plugin_tabs.py", ci_text)
+
+
+class FakeInteractiveTabsWx(FakeNotebookWx):
+    """Fake wx supporting real interactive CheckBox, Choice, TextCtrl editors in WxUi.settings_tabs."""
+
+    OK, ICON_ERROR, ICON_INFORMATION = 1, 4, 2
+    ID_ANY = -1
+
+    def __init__(self, click_label="Run Autoroute (--autoroute)", edits=None, display_size=(1920, 1080), dpi=1.5):
+        super().__init__(click_label=click_label)
+        self.edits = dict(edits or {})
+        self.display_size = display_size
+        self.dpi = dpi
+        self.messages = []
+        self.controls = []
+        wx = self
+
+        class CheckBox:
+            def __init__(self, parent, label=""):
+                self.label = label
+                self._val = False
+                wx.controls.append(("checkbox", label, self))
+
+            def SetValue(self, val):
+                self._val = bool(val)
+
+            def GetValue(self):
+                for key, override in wx.edits.items():
+                    if key in self.label:
+                        return bool(override)
+                return self._val
+
+        class Choice:
+            def __init__(self, parent, choices=()):
+                self.choices = list(choices)
+                self._sel = 0
+                wx.controls.append(("choice", tuple(self.choices), self))
+
+            def SetSelection(self, idx):
+                self._sel = int(idx)
+
+            def GetSelection(self):
+                for key, override in wx.edits.items():
+                    if override in self.choices and key in ("choice:" + ",".join(self.choices), "choice:" + str(override)):
+                        return self.choices.index(override)
+                return self._sel
+
+        class TextCtrl:
+            def __init__(self, parent, value=""):
+                self._val = str(value)
+                self._idx = len(wx.controls)
+                wx.controls.append(("text", value, self))
+
+            def GetValue(self):
+                if ("text_idx", self._idx) in wx.edits:
+                    return str(wx.edits[("text_idx", self._idx)])
+                if ("text_val", self._val) in wx.edits:
+                    return str(wx.edits[("text_val", self._val)])
+                return self._val
+
+        self.CheckBox = CheckBox
+        self.Choice = Choice
+        self.TextCtrl = TextCtrl
+
+    def GetDisplaySize(self):
+        return self.display_size
+
+    def GetDPIScaleFactor(self):
+        return self.dpi
+
+    def MessageBox(self, text, title, style):
+        self.messages.append((text, title, style))
+
+
+class Item92LockstepAndNativeZoneGuardTest(unittest.TestCase):
+    def test_lockstep_bus_corridors_guide_layers_and_place_settings_roundtrip(self):
+        s = pt.PluginTabSettings()
+        s.route.bus_corridors = True
+        s.route.guide_layers = ["User.Drawings", "User.1"]
+        s.route.guide_mode = "hard"
+        s.route.place_mode = "missing"
+        s.route.place_rounds = 7
+        s.route.floorplan = "floorplan.json"
+        s.validate()
+
+        plan = pt.settings_to_routing_plan(s)
+        rt_settings = pt.routing_plan_to_settings(plan)
+        self.assertTrue(rt_settings.route.bus_corridors)
+        self.assertEqual(rt_settings.route.guide_layers, ["User.Drawings", "User.1"])
+        self.assertEqual(rt_settings.route.guide_mode, "hard")
+        self.assertEqual(rt_settings.route.place_mode, "missing")
+        self.assertEqual(rt_settings.route.place_rounds, 7)
+        self.assertEqual(rt_settings.route.floorplan, "floorplan.json")
+
+        # Backward compatibility: legacy schema_version=1 plan omitting the new keys still imports cleanly.
+        legacy = copy.deepcopy(plan)
+        for st in legacy["stages"]:
+            if st["id"] == "route":
+                for k in ("bus_corridors", "guide_layers", "guide_mode", "place_mode", "place_rounds", "floorplan"):
+                    st["options"].pop(k, None)
+        legacy_s = pt.routing_plan_to_settings(legacy)
+        self.assertFalse(legacy_s.route.bus_corridors)
+        self.assertEqual(legacy_s.route.guide_layers, [])
+        self.assertEqual(legacy_s.route.guide_mode, "soft")
+        self.assertEqual(legacy_s.route.place_mode, "off")
+        self.assertEqual(legacy_s.route.place_rounds, 4)
+        self.assertEqual(legacy_s.route.floorplan, "")
+
+        # CLI synthesis emits --bus-corridors, --guide-layer, --guide-mode from RouteTabSettings.
+        argv = pt.build_cli_args(s, "in.dsn", "out.ses", pcb_in="board.kicad_pcb")
+        self.assertIn("--bus-corridors", argv)
+        self.assertIn("--guide-layer", argv)
+        self.assertIn("User.Drawings", argv)
+        self.assertIn("User.1", argv)
+        self.assertIn("--guide-mode", argv)
+        self.assertIn("hard", argv)
+        self.assertTrue(_emitted_flags(argv) <= _cli_cpp_options())
+
+        # Standalone placement CLI helper reads settings.route placement fields.
+        place_argv = pt.build_place_cli_args_from_settings(s, "board.kicad_pcb", pcb_out="placed.kicad_pcb")
+        self.assertEqual(place_argv[:4], ["--pcb-in", "board.kicad_pcb", "--place", "missing"])
+        self.assertIn("--floorplan", place_argv)
+        self.assertIn("--place-rounds", place_argv)
+        self.assertIn("7", place_argv)
+        self.assertTrue(_emitted_flags(place_argv) <= _cli_cpp_options())
+
+        ctrl = pt.PluginTabsController(s, board_path="/tmp/demo.kicad_pcb")
+        self.assertIn("--place", ctrl.place_cli_args(pcb_out="/tmp/placed.kicad_pcb"))
+
+        # Validation rejects invalid User.* layer, place_rounds out of range, and floorplan with place_mode='off'.
+        bad = pt.PluginTabSettings()
+        bad.route.guide_layers = ["F.Cu"]
+        with self.assertRaisesRegex(pt.ValidationError, "User"):
+            bad.validate()
+        bad = pt.PluginTabSettings()
+        bad.route.floorplan = "fp.json"
+        with self.assertRaisesRegex(pt.ValidationError, "floorplan"):
+            bad.validate()
+        with self.assertRaisesRegex(pt.ValidationError, "PluginTabSettings"):
+            pt.build_place_cli_args_from_settings({}, "b.kicad_pcb")
+
+    def test_native_zone_apply_guard_lifted_when_host_supports_zone_commit(self):
+        class ZoneCapableLive(MockLiveBoard):
+            def __init__(self, board_path, *, zone_support=True):
+                super().__init__(board_path)
+                self._zone_support = zone_support
+
+            def supports_native_zone_commit(self):
+                return self._zone_support
+
+        with tempfile.TemporaryDirectory() as d:
+            proj = os.path.join(d, "proj")
+            os.makedirs(proj)
+            board = os.path.join(proj, "demo.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+
+            s_planes = pt.apply_preset(pt.PluginTabSettings(), "power_plane")
+            s_planes.route.place_mode = "missing"
+            live_ok = ZoneCapableLive(board, zone_support=True)
+            req = pt.build_preview_request(s_planes, board, workdir=os.path.join(d, "w_ok"), live=live_ok)
+            self.assertTrue(req["native_zone_commit_supported"])
+            self.assertFalse(req["native_zone_changes_unsupported_by_live_apply"])
+            self.assertIsNotNone(req["place_cli_args"])
+            self.assertIn("--place", req["place_cli_args"])
+
+            before_snap = {"board": "demo", "pads": [], "copper_items": []}
+            after_snap = {"board": "demo", "pads": [], "copper_items": []}
+            changes = {
+                "add": [
+                    {"kind": "zone", "net": "GND", "layers": ["In1.Cu"], "outline": [[0, 0], [1000000, 0], [1000000, 1000000]]},
+                ],
+                "remove": [],
+                "skipped": [],
+            }
+            prev = rp.build_route_preview(
+                "demo", "route_unrouted", before_snap, after_snap,
+                before_drc={"violations": []}, after_drc={"violations": []},
+                reviewed_changes=changes, board_revision=req["initial_state"]["board_revision"],
+                zones_refilled=True,
+            )
+            ctrl = pt.create_preview_controller(req, prev, live=live_ok, reviewed_changes=changes)
+            self.assertTrue(ctrl.check_apply_readiness()["can_apply"])
+            res = ctrl.apply()
+            self.assertTrue(res["applied"])
+            self.assertEqual(len(live_ok.commits), 1)
+            self.assertEqual(len(live_ok.copper), 1)
+            live_ok.undo()
+            self.assertEqual(live_ok.copper, [])
+
+            # Older host without zone commit support still blocks Apply cleanly.
+            live_old = ZoneCapableLive(board, zone_support=False)
+            req_old = pt.build_preview_request(s_planes, board, workdir=os.path.join(d, "w_old"), live=live_old)
+            self.assertFalse(req_old["native_zone_commit_supported"])
+            self.assertTrue(req_old["native_zone_changes_unsupported_by_live_apply"])
+            ctrl_old = pt.create_preview_controller(req_old, prev, live=live_old, reviewed_changes=changes)
+            self.assertFalse(ctrl_old.check_apply_readiness()["can_apply"])
+            self.assertFalse(ctrl_old.apply()["applied"])
+            self.assertEqual(live_old.commits, [])
+
+    def test_interactive_wx_settings_tabs_commit_edits_and_drive_autoroute_or_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            board = os.path.join(d, "b.kicad_pcb")
+            open(board, "w", encoding="utf-8").close()
+            ctrl = pt.PluginTabsController(board_path=board)
+
+            wx_auto = FakeInteractiveTabsWx(
+                click_label="Run Autoroute (--autoroute)",
+                edits={
+                    "Parallel bus corridors": True,
+                    "choice:hard": "hard",
+                    "choice:missing": "missing",
+                },
+            )
+            act = pt.open_tabs_dialog(ctrl, wx=wx_auto)
+            self.assertEqual(act, "autoroute")
+            self.assertTrue(ctrl.settings.route.bus_corridors)
+            self.assertEqual(ctrl.settings.route.guide_mode, "hard")
+            self.assertEqual(ctrl.settings.route.place_mode, "missing")
+
+            wx_plan = FakeInteractiveTabsWx(click_label="Run Plan (--plan)")
+            self.assertEqual(pt.open_tabs_dialog(ctrl, wx=wx_plan), "plan")
+
+            # Invalid integer input reports an error and keeps action cancelled.
+            wx_bad = FakeInteractiveTabsWx(
+                click_label="Preview Route",
+                edits={("text_val", "40"): "not-an-int"},
+            )
+            self.assertEqual(pt.open_tabs_dialog(ctrl, wx=wx_bad), "cancelled")
+            self.assertTrue(any("Invalid setting value" in m[0] for m in wx_bad.messages))
+
+            # Cover editor value formatting/parsing helpers directly.
+            self.assertEqual(hr_ui.WxUi._format_editor_value("list", ["A", "B"]), "A, B")
+            self.assertEqual(hr_ui.WxUi._format_editor_value("map", {"B.Cu": 2.0, "F.Cu": 1.0}), "B.Cu=2.0, F.Cu=1.0")
+            self.assertEqual(
+                hr_ui.WxUi._parse_editor_value(pt.FieldSpec("x", "X", "map"), "F.Cu=1.5, route=true"),
+                {"F.Cu": 1.5, "route": True},
+            )
+            with self.assertRaises(ValueError):
+                hr_ui.WxUi._parse_editor_value(pt.FieldSpec("x", "X", "map"), "bad_entry")
 
 
 if __name__ == "__main__":

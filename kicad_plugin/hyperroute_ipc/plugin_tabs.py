@@ -69,6 +69,27 @@ QFN_ESCAPE_MODES = ("off", "auto", "straight", "fan45", "under_pad")
 VIA_SPANS = ("through", "blind", "buried", "micro", "custom")
 REPLAY_SHELLS = ("posix", "cmd", "powershell")
 PREVIEW_ACTIONS = ("route_unrouted", "route_selected_nets", "reroute_selected_parts")
+GUIDE_MODES = ("soft", "hard")
+PLACE_MODES = ("off", "missing", "all")
+USER_GUIDE_LAYERS = frozenset({
+    "Dwgs.User",
+    "User.Drawings",
+    "Cmts.User",
+    "User.Comments",
+    "Eco1.User",
+    "User.Eco1",
+    "Eco2.User",
+    "User.Eco2",
+    "User.1",
+    "User.2",
+    "User.3",
+    "User.4",
+    "User.5",
+    "User.6",
+    "User.7",
+    "User.8",
+    "User.9",
+})
 # Shell metacharacters that cmd.exe interprets even inside list2cmdline output (see tools/hidden.py).
 _CMD_UNSAFE_CHARS = frozenset('"%!^&|<>()\r\n')
 
@@ -250,6 +271,17 @@ def _check_str_list(value, path):
     return out
 
 
+def _check_user_guide_layers(value, path):
+    layers = _check_str_list(value, path)
+    for idx, layer in enumerate(layers):
+        if layer not in USER_GUIDE_LAYERS:
+            raise ValidationError(
+                "%s[%d]" % (path, idx),
+                "must be a KiCad User.* layer (e.g. User.Drawings, User.1), got %r" % (layer,),
+            )
+    return layers
+
+
 def _check_layer_costs(value, path):
     _check_dict(value, path)
     out = {}
@@ -354,9 +386,16 @@ class RouteTabSettings:
     wide_batch: bool = False
     parallel_astar: bool = False
     global_route: bool = False
+    bus_corridors: bool = False
+    guide_layers: list = field(default_factory=list)
+    guide_mode: str = "soft"
+    place_mode: str = "off"
+    place_rounds: int = 4
+    floorplan: str = ""
     portfolio: int = 1
     threads: int = 0
     max_iterations: int = 40
+    clearance_scale: float = 1.0  # Optional route-stage parameter in a version 1 plan.
     # Default 0 = unlimited wall-clock budget for deterministic replay across machines/threads.
     time_limit_s: int = 0
     live: bool = False
@@ -376,8 +415,17 @@ class RouteTabSettings:
         _check_bool(self.wide_batch, "route.wide_batch")
         _check_bool(self.parallel_astar, "route.parallel_astar")
         _check_bool(self.global_route, "route.global_route")
+        _check_bool(self.bus_corridors, "route.bus_corridors")
+        self.guide_layers = _check_user_guide_layers(self.guide_layers, "route.guide_layers")
+        _check_choice(self.guide_mode, "route.guide_mode", GUIDE_MODES)
+        _check_choice(self.place_mode, "route.place_mode", PLACE_MODES)
+        _check_int(self.place_rounds, "route.place_rounds", minimum=1, maximum=20)
+        _check_str(self.floorplan, "route.floorplan")
+        if self.floorplan.strip() and self.place_mode == "off":
+            raise ValidationError("route.floorplan", "cannot combine floorplan with place_mode='off'")
         _check_int(self.portfolio, "route.portfolio", minimum=1, maximum=16)
-        _check_int(self.threads, "route.threads", minimum=0, maximum=1024)
+        _check_int(self.threads, "route.threads", minimum=0, maximum=256)
+        self.clearance_scale = _check_float(self.clearance_scale, "route.clearance_scale", minimum=1.0)
         _check_int(self.max_iterations, "route.max_iterations", minimum=1, maximum=10000)
         _check_int(self.time_limit_s, "route.time_limit_s", minimum=0)
         _check_bool(self.live, "route.live")
@@ -725,9 +773,16 @@ TAB_SPECIFICATIONS = (
             FieldSpec("wide_batch", "Wide-batch Jacobi routing (--wide-batch)", "bool"),
             FieldSpec("parallel_astar", "Parallel A* (--parallel-astar)", "bool"),
             FieldSpec("global_route", "Coarse global router (--global-route)", "bool"),
+            FieldSpec("bus_corridors", "Parallel bus corridors (--bus-corridors)", "bool"),
+            FieldSpec("guide_layers", "User.* guide layers (--guide-layer)", "list"),
+            FieldSpec("guide_mode", "Guide corridor mode (--guide-mode)", "choice", GUIDE_MODES),
+            FieldSpec("place_mode", "Closed-loop placement mode (--place)", "choice", PLACE_MODES),
+            FieldSpec("place_rounds", "Placement correction rounds (--place-rounds)", "int"),
+            FieldSpec("floorplan", "Floorplan JSON path (--floorplan)", "str"),
             FieldSpec("portfolio", "Deterministic portfolio size (--portfolio)", "int"),
             FieldSpec("threads", "Worker threads (0 = auto, --threads)", "int"),
             FieldSpec("max_iterations", "Max negotiation iterations (--max-iterations)", "int"),
+            FieldSpec("clearance_scale", "Clearance factor for the route stage (--plan)", "float"),
             FieldSpec("time_limit_s", "Optional wall-clock limit (0 = unlimited)", "int", unit="s"),
             FieldSpec("live", "Enable live browser viewer (--live)", "bool"),
             FieldSpec("live_port", "Live viewer port (0 = auto, --live-port)", "int"),
@@ -1104,6 +1159,8 @@ def unsupported_cli_features(settings):
     settings.validate()
     unsupported = []
 
+    if settings.route.clearance_scale != 1.0 and not settings.log_plan.plan_path:
+        unsupported.append("route.clearance_scale (requires --plan)")
     if _has_noncanonical_active_stage_order(settings):
         unsupported.append("log_plan.stage_order")
 
@@ -1278,12 +1335,21 @@ def build_cli_args(
         raise ValidationError("pcb_out", "--add-teardrops and --repair-hygiene require both pcb_in and pcb_out")
     if needs_audit and not pcb_in:
         raise ValidationError("pcb_in", "board audit and HTML/JSON audit reports require pcb_in")
-    if guide_layers:
-        guide_layers = _check_str_list(list(guide_layers), "guide_layers")
+    eff_bus_corridors = bool(bus_corridors or (route_active and settings.route.bus_corridors))
+    eff_guide_layers = (
+        list(guide_layers)
+        if guide_layers is not None
+        else (list(settings.route.guide_layers) if route_active else [])
+    )
+    if eff_guide_layers:
+        eff_guide_layers = _check_user_guide_layers(eff_guide_layers, "guide_layers")
         if not pcb_in:
             raise ValidationError("pcb_in", "--guide-layer requires pcb_in")
-    if guide_mode is not None:
-        _check_choice(guide_mode, "guide_mode", ("soft", "hard"))
+    eff_guide_mode = guide_mode
+    if eff_guide_mode is not None:
+        _check_choice(eff_guide_mode, "guide_mode", GUIDE_MODES)
+    elif route_active and settings.route.guide_mode != "soft":
+        eff_guide_mode = settings.route.guide_mode
     if net_layers:
         net_layers = _check_str_list(list(net_layers), "net_layers")
     for out_path_val, out_field in (
@@ -1377,12 +1443,12 @@ def build_cli_args(
             args += ["--initial-session", route.initial_session]
         if via_renegotiate:
             args.append("--via-renegotiate")
-        if bus_corridors:
+        if eff_bus_corridors:
             args.append("--bus-corridors")
-        for gl in (guide_layers or ()):
+        for gl in eff_guide_layers:
             args += ["--guide-layer", gl]
-        if guide_mode is not None:
-            args += ["--guide-mode", guide_mode]
+        if eff_guide_mode is not None:
+            args += ["--guide-mode", eff_guide_mode]
         if not route.incremental:
             args.append("--no-incremental")
         if route.drop_dangling or route.incremental_scope == "selected_parts":
@@ -1532,6 +1598,33 @@ def build_place_cli_args(
     return args
 
 
+def build_place_cli_args_from_settings(
+    settings,
+    pcb_in,
+    *,
+    pcb_out=None,
+    place_report=None,
+    threads_override=None,
+):
+    """Build standalone placement CLI args from PluginTabSettings.route placement fields."""
+    if not isinstance(settings, PluginTabSettings):
+        raise ValidationError("settings", "must be a PluginTabSettings instance")
+    settings.validate()
+    eff_threads = settings.route.threads if threads_override is None else threads_override
+    if eff_threads is not None:
+        _check_int(eff_threads, "threads_override", minimum=0, maximum=1024)
+    return build_place_cli_args(
+        pcb_in,
+        mode=settings.route.place_mode,
+        pcb_out=pcb_out,
+        floorplan=settings.route.floorplan or None,
+        place_rounds=settings.route.place_rounds,
+        place_report=place_report,
+        threads=eff_threads if eff_threads else None,
+        auto_planes=bool(effective_stage_enabled(settings, "planes") and settings.planes.auto_planes),
+    )
+
+
 def build_match_lengths_cli_args(
     pcb_in,
     *,
@@ -1640,8 +1733,11 @@ def settings_to_routing_plan(settings, *, normalize_threads=False):
     for stage_id in settings.log_plan.stage_order:
         tab_key = _STAGE_TO_TAB[stage_id]
         opts = dict(data[tab_key])
-        if stage_id == "route" and normalize_threads:
-            opts["threads"] = 0
+        if stage_id == "route":
+            if opts["clearance_scale"] == 1.0:
+                del opts["clearance_scale"]
+            if normalize_threads:
+                opts["threads"] = 0
         stages.append({
             "id": stage_id,
             "enabled": effective_stage_enabled(settings, stage_id),
@@ -2027,13 +2123,19 @@ def build_preview_request(
     plan = selected if selected is not None else settings_to_routing_plan(effective)
     planes_active = effective_stage_enabled(effective, "planes")
     matching_active = effective_stage_enabled(effective, "matching_audit")
+    stages = [stage for stage in plan["stages"] if stage.get("enabled", True)]
     needs_native_out = bool(
-        (planes_active and (effective.planes.auto_planes or effective.planes.planes))
+        any(stage.get("stage") in ("diff_pairs", "length_match")
+            or stage.get("params", {}).get("teardrops") for stage in stages)
+        or (planes_active and (effective.planes.auto_planes or effective.planes.planes))
         or (matching_active and effective.matching_audit.add_teardrops)
     )
     needs_native_in = bool(
         needs_native_out
+        or (effective_stage_enabled(effective, "route") and bool(effective.route.guide_layers))
+        or (effective_stage_enabled(effective, "route") and effective.route.place_mode != "off")
         or plan.get("pin_constraints")
+        or any(stage.get("options", stage.get("params", {})).get("guide_layers") for stage in stages)
         or (
             matching_active
             and (
@@ -2045,6 +2147,11 @@ def build_preview_request(
         )
     )
     staging_pcb_out = os.path.join(stage_dir, board_name + ".routed.kicad_pcb") if needs_native_out else None
+    staging_placed_out = (
+        os.path.join(stage_dir, board_name + ".placed.kicad_pcb")
+        if (effective_stage_enabled(effective, "route") and effective.route.place_mode != "off")
+        else None
+    )
 
     # Guard EVERY writable destination — including staging_copy's .kicad_pro/.kicad_dru
     # sidecars and RoutePreviewController.recheck_live_state() targets — against aliasing
@@ -2061,6 +2168,7 @@ def build_preview_request(
         (staging_dsn, "dsn_path"),
         (staging_ses, "ses_path"),
         (staging_pcb_out, "pcb_out"),
+        (staging_placed_out, "placed_pcb_out"),
         (effective.log_plan.report_path, "log_plan.report_path"),
         (effective.log_plan.save_plan_path, "log_plan.save_plan_path"),
         (effective.route.checkpoint, "route.checkpoint"),
@@ -2080,6 +2188,16 @@ def build_preview_request(
         allow_unsupported=allow_unsupported,
         _preview_plan=selected,
     )
+    place_cli_args = (
+        build_place_cli_args_from_settings(
+            effective,
+            staging_copy,
+            pcb_out=staging_placed_out,
+            threads_override=threads_override,
+        )
+        if staging_placed_out is not None
+        else None
+    )
     digest = _document_sha256(plan)
 
     import kicad_roundtrip as rt
@@ -2097,6 +2215,8 @@ def build_preview_request(
             if os.path.lexists(sidecar):
                 os.remove(sidecar)
         live.save_copy(staging_copy)
+
+        # Save the editor state before we copy any missing files from disk.
 
         def inputs():
             current = settings if current_settings is None else current_settings()
@@ -2118,6 +2238,11 @@ def build_preview_request(
         project_rule_args = rt.project_rules(abs_board, rule_notes)
 
     cli_args = rt.merge_board_options(base_cli_args + project_rule_args)
+    host_supports_zones = bool(
+        live is not None
+        and callable(getattr(live, "supports_native_zone_commit", None))
+        and live.supports_native_zone_commit()
+    )
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -2131,7 +2256,10 @@ def build_preview_request(
         "ses_path": staging_ses,
         "pcb_in": staging_copy if needs_native_in else None,
         "pcb_out": staging_pcb_out,
-        "native_zone_changes_unsupported_by_live_apply": needs_native_out,
+        "placed_pcb_out": staging_placed_out,
+        "place_cli_args": place_cli_args,
+        "native_zone_commit_supported": host_supports_zones,
+        "native_zone_changes_unsupported_by_live_apply": bool(needs_native_out and not host_supports_zones),
         "cli_args": cli_args,
         "project_rule_args": project_rule_args,
         "rule_notes": rule_notes,
@@ -2188,9 +2316,18 @@ def create_preview_controller(preview_request, preview, *, live, reviewed_change
             "comparison copies were not refilled with current project rules; refilled copies are required to Apply"
         )
 
-    if preview_request.get("native_zone_changes_unsupported_by_live_apply") or preview_request.get("pcb_out"):
+    needs_native_zones = bool(
+        preview_request.get("native_zone_changes_unsupported_by_live_apply")
+        or preview_request.get("pcb_out")
+    )
+    host_supports_zones = bool(
+        live is not None
+        and callable(getattr(live, "supports_native_zone_commit", None))
+        and live.supports_native_zone_commit()
+    )
+    if needs_native_zones and not host_supports_zones:
         errors.append(
-            "preview includes native generated zones (pcb_out) that LiveBoard.plan() cannot commit in one undo step yet"
+            "preview includes native generated zones (pcb_out) that this KiCad IPC host cannot commit in one undo step"
         )
 
     if errors != list(ver.get("errors") or ()):
@@ -2317,6 +2454,16 @@ class PluginTabsController:
             selector_dir=selector_dir,
             allow_unsupported=allow_unsupported,
             _preview_plan=selected,
+        )
+
+    def place_cli_args(self, pcb_in=None, *, pcb_out=None, place_report=None, threads_override=None):
+        target = pcb_in if pcb_in is not None else self.board_path
+        return build_place_cli_args_from_settings(
+            self.settings,
+            target,
+            pcb_out=pcb_out,
+            place_report=place_report,
+            threads_override=threads_override,
         )
 
     def build_preview_request(self, board_path=None, **kwargs):

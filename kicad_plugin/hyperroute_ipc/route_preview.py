@@ -75,11 +75,6 @@ def _near(a, b):
     return _close(a[0], b[0]) and _close(a[1], b[1])
 
 
-def _pcbnew():
-    import pcbnew  # noqa: lazy import so offline preview/tests need no KiCad
-    return pcbnew
-
-
 # ---------------------------------------------------------------------------
 # Live board & project rules fingerprinting (stale-preview detection)
 # ---------------------------------------------------------------------------
@@ -1235,6 +1230,64 @@ class RoutePreviewController:
         self._stale_reasons = []
         self._changes_digest = preview.get("changes_digest")
         self.last_block_reasons = []
+        self.viewport_zoom = 1.0
+        self.viewport_pan_mm = [0.0, 0.0]
+
+    def set_viewport(self, *, zoom=None, pan_mm=None):
+        """Update preview canvas zoom factor (clamped to [0.25, 16.0]) and pan offset (mm)."""
+        if zoom is not None:
+            z = float(zoom)
+            self.viewport_zoom = max(0.25, min(16.0, z))
+        if pan_mm is not None:
+            self.viewport_pan_mm = [float(pan_mm[0]), float(pan_mm[1])]
+        return {"zoom": self.viewport_zoom, "pan_mm": list(self.viewport_pan_mm)}
+
+    def reset_viewport(self):
+        self.viewport_zoom = 1.0
+        self.viewport_pan_mm = [0.0, 0.0]
+        return {"zoom": self.viewport_zoom, "pan_mm": list(self.viewport_pan_mm)}
+
+    def focus_selected_in_kicad(self):
+        """Focus the active pad group or DRC finding in the live KiCad editor when supported."""
+        if self.highlighted_pads:
+            pad = self.highlighted_pads[0]
+            target = None
+            if pad.get("x_mm") is not None and pad.get("y_mm") is not None:
+                x_mm, y_mm = float(pad["x_mm"]), float(pad["y_mm"])
+                target = {
+                    "layer": (pad.get("layers") or [None])[0],
+                    "center_mm": {"x_mm": x_mm, "y_mm": y_mm},
+                    "zoom_bbox_mm": {
+                        "x_min_mm": x_mm - 3.0,
+                        "y_min_mm": y_mm - 3.0,
+                        "x_max_mm": x_mm + 3.0,
+                        "y_max_mm": y_mm + 3.0,
+                    },
+                }
+            if callable(getattr(self.live, "focus_finding", None)):
+                return bool(self.live.focus_finding(pad, viewport_target=target))
+            if callable(getattr(self.live, "select_pad_by_uuid", None)) and pad.get("pad_uuid"):
+                return bool(self.live.select_pad_by_uuid(pad["pad_uuid"]))
+            if callable(getattr(self.live, "select_pad", None)) and pad.get("label"):
+                return bool(self.live.select_pad(pad["label"]))
+            return False
+        if self.highlighted_drc and self.highlighted_drc.get("location_mm"):
+            loc = self.highlighted_drc["location_mm"]
+            x_mm, y_mm = float(loc["x_mm"]), float(loc["y_mm"])
+            target = {
+                "layer": self.highlighted_drc.get("layer"),
+                "center_mm": {"x_mm": x_mm, "y_mm": y_mm},
+                "zoom_bbox_mm": {
+                    "x_min_mm": x_mm - 3.0,
+                    "y_min_mm": y_mm - 3.0,
+                    "x_max_mm": x_mm + 3.0,
+                    "y_max_mm": y_mm + 3.0,
+                },
+            }
+            if callable(getattr(self.live, "pan_and_zoom", None)):
+                res = self.live.pan_and_zoom(target)
+                return bool(res.get("supported"))
+        return False
 
     def select_pad_group(self, index):
         """Select row `index` in changed_pad_groups; highlights its exact affected pads."""
@@ -1326,12 +1379,17 @@ class RoutePreviewController:
         return dict(finding)
 
     def canvas_scene(self):
-        return compute_canvas_scene(
+        scene = compute_canvas_scene(
             self.preview,
             selected_net=self.selected_net,
             highlighted_pads=self.highlighted_pads,
             highlighted_drc=self.highlighted_drc,
         )
+        scene["viewport"] = {
+            "zoom": self.viewport_zoom,
+            "pan_mm": list(self.viewport_pan_mm),
+        }
+        return scene
 
     def render_svg(self, width=800, height=600):
         return render_overlay_svg(
@@ -1389,19 +1447,6 @@ class RoutePreviewController:
         ver_errors = list(ver["errors"])
         if not self.reviewed_changes.get("add") and not self.reviewed_changes.get("remove"):
             ver_errors.append("no copper changes to apply")
-        if any(item["kind"] == "zone" for key in ("add", "remove")
-               for item in self.reviewed_changes.get(key, ())):
-            supports = getattr(self.live, "supports_native_zone_commit", None)
-            if not callable(supports) or not supports():
-                ver_errors.append("this host cannot commit native zones in one undo step")
-            if not self.preview["comparison_copies"]["zones_refilled"]:
-                ver_errors.append("the comparison copies need a zone refill")
-        if not ver["ok"] and not ver_errors:
-            ver_errors.append("verification did not pass")
-        if "generation" in self.initial_state and self.preview["board_revision"] != self.initial_state["board_revision"]:
-            ver_errors.append("result belongs to another request")
-        if self._changes_digest != _digest(self.reviewed_changes):
-            ver_errors.append("copper differs from the reviewed changes")
         for err in ver_errors:
             reasons.append("verification failed: %s" % err)
 
@@ -1510,7 +1555,9 @@ class RoutePreviewController:
                 board_revision_before=self.initial_state.get("board_revision", ""),
                 board_fingerprint_before=self.initial_state.get("board_fingerprint", ""),
                 commit_message=commit_msg,
-                expected_added_count=created,
+                expected_added_count=created - sum(
+                    item["kind"] == "zone" for item in self.reviewed_changes.get("add", ())
+                ),
                 removed_items=self.reviewed_changes.get("remove") or (),
                 id_source=rec_info.get("id_source", "kicad_ipc_create_items"),
                 ids_complete=rec_info.get("ids_complete"),
@@ -1675,7 +1722,7 @@ def drc_table_rows(findings):
 # KiCad pcbnew + kicad-cli comparison copy builder (lazy pcbnew)
 # ---------------------------------------------------------------------------
 
-def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None):
+def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None, save=False):
     """Run kicad-cli DRC on `board_path` (with --refill-zones when refill=True) and return JSON."""
     if os.path.exists(report_path):
         os.remove(report_path)
@@ -1683,6 +1730,8 @@ def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None):
            "--output", report_path]
     if refill:
         cmd.append("--refill-zones")
+        if save:
+            cmd.append("--save-board")
     proc = rt.run_hidden(cmd + [board_path], check=False, capture_output=True, text=True)
     if proc.returncode != 0 or not os.path.exists(report_path):
         raise RuntimeError("kicad-cli drc failed (%d): %s" % (proc.returncode, (proc.stderr or "").strip()[-500:]))
@@ -1851,6 +1900,101 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes, *, created_out=None):
     return len(planned_adds), len(to_delete), []
 
 
+def _native_changes(board, changes):
+    """Apply the reviewed delta to a private copy. Keep all other UUIDs and copper intact."""
+    ns = rt._noswig()
+    mm, quote = ns._nm_to_mm, ns._quote_kicad_str
+    layers = {name.casefold(): layer for name, layer in board["dsn_to_canonical"].items()}
+    nets = set(board["nets_by_name"])
+    for group in ("pads", "tracks", "vias", "zones"):
+        nets.update(it["net"] for it in board[group])
+
+    def layer(name):
+        if name.casefold() not in layers:
+            raise ValueError("Unknown copper layer %s" % name)
+        return layers[name.casefold()]
+
+    def xy(pt):
+        return mm(pt[0]) + " " + mm(pt[1])
+
+    def zone_layers(item):
+        return [layer(name) for name in (item.get("layers") or [item["layer"]])]
+
+    def matching(item):
+        if item["kind"] == "track":
+            a, b = item["start"], item["end"]
+            for t in board["tracks"]:
+                if t["kind"] != "segment" or t["layer"] != layer(item["layer"]):
+                    continue
+                if item.get("width") is not None and not _close(t["width_nm"], item["width"]):
+                    continue
+                s, e = t["start_nm"], t["end_nm"]
+                if (_near(s, a) and _near(e, b)) or (_near(s, b) and _near(e, a)):
+                    yield t, (t["width_nm"], frozenset((s, e)))
+        elif item["kind"] == "via":
+            for v in board["vias"]:
+                if not _near(v["pos_nm"], item["pos"]):
+                    continue
+                if item.get("diameter") is not None and not _close(v["size_nm"], item["diameter"]):
+                    continue
+                if item.get("drill") is not None and not _close(v["drill_nm"], item["drill"]):
+                    continue
+                yield v, (v["size_nm"], v["drill_nm"], tuple(v["layers"]))
+        elif item["kind"] == "zone":
+            for z in board["zones"]:
+                if z["is_rule_area"] or set(z["layers"]) != set(zone_layers(item)):
+                    continue
+                if list(map(tuple, item["outline"])) == z["outline"]:
+                    yield z, z["node"].start  # Coincident pours can have different rules.
+
+    edits = []
+    taken = set()
+    for item in changes.get("remove", ()):
+        found = [(obj["node"], key) for obj, key in matching(item)
+                 if obj["node"] not in taken and _norm_net(obj["net"]) == _norm_net(item["net"])]
+        if len({key for _, key in found}) != 1:
+            raise ValueError("Missing or ambiguous %s on %s" % (item["kind"], item["net"]))
+        node = found[0][0]
+        taken.add(node)
+        edits.append((node.start, node.end, ""))
+
+    additions = []
+    for item in changes.get("add", ()):
+        name = ns._resolve_board_net_name(board, item["net"])
+        if not name or name not in nets:
+            raise ValueError("Unknown net %s" % name)
+        net = ns._net_expr_for_board(board, name)
+        if item["kind"] == "track":
+            expr = (f'segment (start {xy(item["start"])}) (end {xy(item["end"])}) '
+                    f'(width {mm(item["width"])}) (layer {quote(layer(item["layer"]))})')
+        elif item["kind"] == "via":
+            if item.get("diameter") is None or item.get("drill") is None:
+                raise ValueError("Missing via size on %s" % name)
+            stack = board["copper_canonical"]
+            expr = (f'via (at {xy(item["pos"])}) (size {mm(item["diameter"])}) (drill {mm(item["drill"])}) '
+                    f'(layers {quote(stack[0])} {quote(stack[-1])})')
+        elif item["kind"] == "zone":
+            if len(item["outline"]) < 3:
+                raise ValueError("Incomplete zone outline on %s" % name)
+            names = zone_layers(item)
+            clause = "layer" if len(names) == 1 else "layers"
+            pts = " ".join("(xy %s)" % xy(p) for p in item["outline"])
+            modes = {"thermal": "", "solid": "yes", "none": "no", "thru_hole_only": "thru_hole_only"}
+            mode = modes[item.get("pad_connection", "thermal")]
+            clearance = "" if item.get("clearance") is None else "(clearance %s)" % mm(item["clearance"])
+            thickness = "" if item.get("min_thickness") is None else "(min_thickness %s)" % mm(item["min_thickness"])
+            zone_name = "(name %s)" % quote(item["name"]) if item.get("name") else ""
+            expr = (f'zone {zone_name} ({clause} {" ".join(map(quote, names))}) (priority {int(item.get("priority", 0))}) '
+                    f'(connect_pads {mode} {clearance}) {thickness} (fill yes) (polygon (pts {pts}))')
+        else:
+            raise ValueError("Unknown copper type %s" % item["kind"])
+        uid = ns._deterministic_uuid("preview/%d/%s/%s" % (len(additions), net, expr))
+        additions.append(f'({expr} {net} (uuid "{uid}"))')
+    end = board["root"].end - 1
+    edits.append((end, end, "\n".join(additions)))
+    return ns._apply_span_edits(board["text"], edits)
+
+
 def prepare_kicad_preview_artifacts(
     before_src_path,
     outdir,
@@ -1863,7 +2007,7 @@ def prepare_kicad_preview_artifacts(
 ):
     """Build two KiCad comparison copies, refill zones on both under identical project rules,
     extract snapshots, and run KiCad DRC on both copies. Never modifies `before_src_path`."""
-    pcbnew = _pcbnew()
+    ns = rt._noswig()
     os.makedirs(outdir, exist_ok=True)
     stem = os.path.splitext(os.path.basename(before_src_path))[0]
     before_copy = os.path.join(outdir, stem + ".before.kicad_pcb")
@@ -1876,52 +2020,36 @@ def prepare_kicad_preview_artifacts(
 
     ver_errors = []
 
-    # 1. Refill zones on before_copy and save so both pcbnew and kicad-cli judge refilled copper.
-    b_board = pcbnew.LoadBoard(before_copy)
-    zones_b = list(b_board.Zones())
-    pour_count = sum(1 for z in zones_b if not z.GetIsRuleArea())
-    if refill_zones and zones_b:
-        pcbnew.ZONE_FILLER(b_board).Fill(b_board.Zones())
-    if not pcbnew.SaveBoard(before_copy, b_board):
-        raise RuntimeError("SaveBoard failed for before comparison copy")
-
-    # 2. Build after_copy under the exact same project rules and apply the proposal.
+    with open(before_copy, encoding="utf-8") as f:
+        board = ns.parse_board(f.read(), before_copy)
+    zones_b = board["zones"]
+    pour_count = sum(not z["is_rule_area"] for z in zones_b)
     if after_src_path is not None:
         shutil.copyfile(after_src_path, after_copy)
-        rt.copy_project_rules(before_src_path, after_copy)
-        a_board = pcbnew.LoadBoard(after_copy)
     elif changes is not None:
-        shutil.copyfile(before_src_path, after_copy)
-        rt.copy_project_rules(before_src_path, after_copy)
-        a_board = pcbnew.LoadBoard(after_copy)
-        _, _, apply_errs = apply_changes_to_pcbnew_board(pcbnew, a_board, changes)
-        ver_errors.extend(apply_errs)
+        try:
+            proposed = _native_changes(board, changes)
+        except ValueError as e:
+            ver_errors.append(str(e))
+            proposed = board["text"]  # Keep the error visible and block Apply.
+        with open(after_copy, "w", encoding="utf-8") as f:
+            f.write(proposed)
     elif ses_path is not None:
-        rt.import_ses(before_src_path, ses_path, after_copy)
-        rt.copy_project_rules(before_src_path, after_copy)
-        a_board = pcbnew.LoadBoard(after_copy)
+        ns.import_ses(before_src_path, ses_path, after_copy, same_file_fn=rt.same_file,
+                      copy_rules_fn=rt.copy_project_rules)
     else:
         raise ValueError("one of changes, ses_path, or after_src_path is required")
+    rt.copy_project_rules(before_src_path, after_copy)
+    with open(after_copy, encoding="utf-8") as f:
+        zones_a = ns.parse_board(f.read(), after_copy)["zones"]
 
-    zones_a = list(a_board.Zones())
-    if refill_zones and zones_a:
-        pcbnew.ZONE_FILLER(a_board).Fill(a_board.Zones())
-    if not pcbnew.SaveBoard(after_copy, a_board):
-        raise RuntimeError("SaveBoard failed for after comparison copy")
+    # Save fills only on the two private copies. Score exactly the copper that KiCad checked.
+    def check(path, report):
+        drc = _run_kicad_drc(path, report, refill=refill_zones, kicad_cli=kicad_cli, save=True)
+        return drc, cs.extract_kicad_board_snapshot(path, kicad_cli=kicad_cli, checked_drc=drc)
 
-    # 3. Extract connectivity & copper snapshots and run KiCad DRC on BOTH copies.
-    before_snapshot = cs.extract_kicad_board_snapshot(before_copy, refill=refill_zones)
-    after_snapshot = cs.extract_kicad_board_snapshot(after_copy, refill=refill_zones)
-
-    before_drc = after_drc = None
-    try:
-        before_drc = _run_kicad_drc(before_copy, before_drc_path, refill=refill_zones, kicad_cli=kicad_cli)
-    except Exception as e:
-        ver_errors.append("before-board DRC failed: %s" % e)
-    try:
-        after_drc = _run_kicad_drc(after_copy, after_drc_path, refill=refill_zones, kicad_cli=kicad_cli)
-    except Exception as e:
-        ver_errors.append("after-board DRC failed: %s" % e)
+    before_drc, before_snapshot = check(before_copy, before_drc_path)
+    after_drc, after_snapshot = check(after_copy, after_drc_path)
 
     return {
         "before_board_path": before_copy,
@@ -1948,7 +2076,7 @@ def prepare_preview_via_bridge(
     runner=None,
     bridge=None,
 ):
-    """Run `hr_bridge.py preview` in the interpreter that has `pcbnew` and return artifacts dict."""
+    """Run `hr_bridge.py preview` in the export interpreter and return artifacts dict."""
     runner = rt.run_hidden if runner is None else runner
     bridge = os.path.join(HERE, "hr_bridge.py") if bridge is None else bridge
     os.makedirs(outdir, exist_ok=True)
@@ -2219,7 +2347,7 @@ def read_provenance_snapshot_from_file(board_path):
 
 def read_provenance_snapshot_from_pcbnew(board, *, board_name=""):
     """Read board identity and copper provenance records from an in-memory pcbnew.BOARD (read-only)."""
-    pcbnew = _pcbnew()
+    pcbnew = rt._pcbnew()
     cu_layers = list(board.GetEnabledLayers().CuStack())
     cu_order = [_pcbnew_std_layer_name(pcbnew, board, l) for l in cu_layers]
 
@@ -2776,3 +2904,415 @@ def format_reload_provenance_report(report):
                 bucket_name.upper(), e["kind"], e["id"] or "<no-id>", e["net"], e["reason"]
             ))
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Multi-Candidate Route-Preview Comparison (Plan item 92)
+# ---------------------------------------------------------------------------
+
+CANDIDATE_COLUMNS = ("Candidate", "New DRC", "Opens", "Vias", "Length (mm)", "Ready")
+
+
+class MultiCandidatePreviewController:
+    """Compare multiple route candidates side-by-side before applying one in a single undo step."""
+
+    def __init__(self, candidates):
+        if not candidates:
+            raise ValueError("MultiCandidatePreviewController requires at least one candidate")
+        self.candidates = []
+        for idx, entry in enumerate(candidates):
+            if isinstance(entry, dict):
+                label = str(entry.get("label") or ("Candidate %d" % (idx + 1)))
+                ctrl = entry["controller"]
+            else:
+                label = "Candidate %d" % (idx + 1)
+                ctrl = entry
+            self.candidates.append({"label": label, "controller": ctrl})
+        self.active_index = 0
+        self.status = "open"
+        self.apply_result = None
+
+    @property
+    def active_label(self):
+        return self.candidates[self.active_index]["label"]
+
+    @property
+    def active_controller(self):
+        return self.candidates[self.active_index]["controller"]
+
+    @property
+    def preview(self):
+        return self.active_controller.preview
+
+    @property
+    def action(self):
+        return self.active_controller.action
+
+    @property
+    def action_label(self):
+        return "%s [%s]" % (self.active_controller.action_label, self.active_label)
+
+    @property
+    def candidate_labels(self):
+        return [c["label"] for c in self.candidates]
+
+    def _candidate_metrics(self, entry):
+        prev = entry["controller"].preview
+        cu = prev["copper"]["totals"]
+        conn = prev["connectivity"]
+        drc = prev["drc"]["counts"]
+        ready = entry["controller"].check_apply_readiness(recheck_live=False)["can_apply"]
+        return {
+            "label": entry["label"],
+            "new_drc": int(drc["new"]),
+            "opens_after": int(conn["opens_after"]),
+            "vias_after": int(cu["after_vias"]),
+            "track_mm_after": float(cu["after_track_mm"]),
+            "can_apply_static": bool(ready),
+        }
+
+    def ranked_candidates(self):
+        """Return candidate indices sorted deterministically: fewest new DRC, opens, vias, length."""
+        scored = []
+        for idx, entry in enumerate(self.candidates):
+            m = self._candidate_metrics(entry)
+            key = (m["new_drc"], m["opens_after"], m["vias_after"], round(m["track_mm_after"], 3), m["label"], idx)
+            scored.append((key, idx, m))
+        scored.sort(key=lambda item: item[0])
+        return [{"index": idx, **m} for _, idx, m in scored]
+
+    def comparison_rows(self):
+        rows = []
+        for idx, entry in enumerate(self.candidates):
+            m = self._candidate_metrics(entry)
+            marker = "* " if idx == self.active_index else ""
+            rows.append((
+                marker + m["label"],
+                str(m["new_drc"]),
+                str(m["opens_after"]),
+                str(m["vias_after"]),
+                "%.2f" % m["track_mm_after"],
+                "yes" if m["can_apply_static"] else "blocked",
+            ))
+        return rows
+
+    def select_candidate(self, index_or_label):
+        if isinstance(index_or_label, str):
+            matches = [i for i, c in enumerate(self.candidates) if c["label"] == index_or_label]
+            if not matches:
+                raise KeyError("unknown candidate %r" % (index_or_label,))
+            idx = matches[0]
+        else:
+            idx = int(index_or_label)
+            if idx < 0 or idx >= len(self.candidates):
+                raise IndexError("candidate index %d out of range" % idx)
+        self.active_index = idx
+        base = self._candidate_metrics(self.candidates[0])
+        cur = self._candidate_metrics(self.candidates[idx])
+        return {
+            "index": idx,
+            "label": cur["label"],
+            "metrics": cur,
+            "delta_vs_first": {
+                "new_drc": cur["new_drc"] - base["new_drc"],
+                "opens_after": cur["opens_after"] - base["opens_after"],
+                "vias_after": cur["vias_after"] - base["vias_after"],
+                "track_mm_after": round(cur["track_mm_after"] - base["track_mm_after"], 3),
+            },
+        }
+
+    def select_net(self, net_name):
+        return self.active_controller.select_net(net_name)
+
+    def select_pad_group(self, index):
+        return self.active_controller.select_pad_group(index)
+
+    def select_drc_finding(self, kind, index):
+        return self.active_controller.select_drc_finding(kind, index)
+
+    def canvas_scene(self):
+        return self.active_controller.canvas_scene()
+
+    def render_svg(self, width=800, height=600):
+        return self.active_controller.render_svg(width=width, height=height)
+
+    def set_viewport(self, *, zoom=None, pan_mm=None):
+        return self.active_controller.set_viewport(zoom=zoom, pan_mm=pan_mm)
+
+    def reset_viewport(self):
+        return self.active_controller.reset_viewport()
+
+    def focus_selected_in_kicad(self):
+        return self.active_controller.focus_selected_in_kicad()
+
+    def check_apply_readiness(self, *, recheck_live=True):
+        return self.active_controller.check_apply_readiness(recheck_live=recheck_live)
+
+    def format_summary(self, *, recheck_live=False):
+        ranked = self.ranked_candidates()
+        header = (
+            "Candidate %d/%d: %s (best ranked: %s)"
+            % (self.active_index + 1, len(self.candidates), self.active_label, ranked[0]["label"])
+        )
+        return header + "\n" + self.active_controller.format_summary(recheck_live=recheck_live)
+
+    def apply(self):
+        res = self.active_controller.apply()
+        if res.get("applied"):
+            self.status = "applied"
+            self.apply_result = dict(res, candidate=self.active_label)
+            for idx, entry in enumerate(self.candidates):
+                if idx != self.active_index:
+                    entry["controller"].discard()
+            return dict(self.apply_result)
+        return res
+
+    def discard(self):
+        for entry in self.candidates:
+            entry["controller"].discard()
+        self.status = "discarded"
+        return {"discarded": True, "status": self.status}
+
+
+# ---------------------------------------------------------------------------
+# Item 58 Differential-Pair Inspector + Item 60 Skew Tuner Preview (Item 92)
+# ---------------------------------------------------------------------------
+
+PAIR_FINDING_COLUMNS = ("Check", "Status", "Where (mm)", "Detail")
+TUNE_CANDIDATE_COLUMNS = ("Candidate", "Legal", "Selected", "Residual Skew (ps)", "Area (mm^2)", "Notes")
+
+
+def infer_pair_name_from_nets(nets):
+    """Infer a declared differential pair base name from selected net names, or None."""
+    cleaned = sorted({str(n).strip() for n in (nets or ()) if str(n).strip()})
+    if not cleaned:
+        return None
+    suffix_pairs = (
+        ("_P", "_N"),
+        ("_DP", "_DM"),
+        ("+", "-"),
+        ("_POS", "_NEG"),
+        ("P", "N"),
+    )
+    for pos_s, neg_s in suffix_pairs:
+        pos_bases = {n[:-len(pos_s)] for n in cleaned if n.endswith(pos_s) and len(n) > len(pos_s)}
+        neg_bases = {n[:-len(neg_s)] for n in cleaned if n.endswith(neg_s) and len(n) > len(neg_s)}
+        shared = sorted(pos_bases & neg_bases)
+        if shared:
+            return shared[0]
+    if len(cleaned) == 1:
+        for suf in ("_P", "_N", "_DP", "_DM", "+", "-", "_POS", "_NEG"):
+            if cleaned[0].endswith(suf) and len(cleaned[0]) > len(suf):
+                return cleaned[0][:-len(suf)]
+    return None
+
+
+class DiffPairTunePreviewController:
+    """Headless preview controller combining Item 58 pair inspection and Item 60 skew tuning
+    before Apply, Discard, and single-step Undo."""
+
+    def __init__(
+        self,
+        pair_name,
+        inspect_report,
+        tune_report,
+        reviewed_changes,
+        *,
+        live,
+        initial_state,
+        original_path=None,
+        workdir=None,
+        new_drc_findings=(),
+    ):
+        self.pair_name = str(pair_name)
+        self.inspect_report = copy.deepcopy(inspect_report or {})
+        self.tune_report = copy.deepcopy(tune_report or {})
+        self.reviewed_changes = copy.deepcopy(reviewed_changes or {"add": [], "remove": [], "skipped": []})
+        self.live = live
+        self.initial_state = copy.deepcopy(initial_state)
+        self.original_path = original_path
+        self.workdir = workdir
+        self.new_drc_findings = list(new_drc_findings or ())
+        self.status = "open"
+        self.selected_finding_index = None
+        self.selected_finding = None
+        self.apply_result = None
+        self.last_block_reasons = []
+        self._findings = self._collect_findings()
+
+    def _collect_findings(self):
+        findings = []
+        insp = self.inspect_report
+        checks = insp.get("checks") or {}
+        if isinstance(checks, dict):
+            for name in sorted(checks):
+                ck = checks[name] or {}
+                findings.append({
+                    "check": str(name),
+                    "status": str(ck.get("status", "unknown")),
+                    "location_mm": ck.get("location_mm"),
+                    "layer": ck.get("layer"),
+                    "detail": str(ck.get("summary") or ck.get("unavailable_reason") or ""),
+                })
+        peak = insp.get("peak_mismatch") or insp.get("peak_local_mismatch")
+        if isinstance(peak, dict) and (peak.get("x_mm") is not None or peak.get("location_mm")):
+            loc = peak.get("location_mm") or {"x_mm": peak.get("x_mm", 0.0), "y_mm": peak.get("y_mm", 0.0)}
+            findings.append({
+                "check": "peak_local_mismatch",
+                "status": "info",
+                "location_mm": loc,
+                "layer": peak.get("layer"),
+                "detail": "signed mismatch %.3f mm (%.2f ps)" % (
+                    float(peak.get("mismatch_mm", 0.0)),
+                    float(peak.get("mismatch_ps", 0.0)),
+                ),
+            })
+        for run in (insp.get("geometry", {}).get("uncoupled_runs") or insp.get("uncoupled_runs") or ()):
+            loc = run.get("location_mm") or (
+                {"x_mm": run["x_mm"], "y_mm": run["y_mm"]} if "x_mm" in run and "y_mm" in run else None
+            )
+            findings.append({
+                "check": "uncoupled_run",
+                "status": "warn",
+                "location_mm": loc,
+                "layer": run.get("layer"),
+                "detail": "leg %s uncoupled %.3f mm" % (run.get("leg", "?"), float(run.get("length_mm", 0.0))),
+            })
+        return findings
+
+    def finding_rows(self):
+        rows = []
+        for f in self._findings:
+            loc = f.get("location_mm")
+            where = "(%.3f, %.3f)" % (float(loc["x_mm"]), float(loc["y_mm"])) if isinstance(loc, dict) else "-"
+            rows.append((f["check"], f["status"], where, f["detail"]))
+        return rows
+
+    def select_finding(self, index):
+        if index < 0 or index >= len(self._findings):
+            raise IndexError("pair finding index %d out of range" % index)
+        self.selected_finding_index = index
+        f = dict(self._findings[index])
+        self.selected_finding = f
+        loc = f.get("location_mm")
+        if isinstance(loc, dict) and self.live is not None and callable(getattr(self.live, "pan_and_zoom", None)):
+            x_mm, y_mm = float(loc["x_mm"]), float(loc["y_mm"])
+            self.live.pan_and_zoom({
+                "layer": f.get("layer"),
+                "center_mm": {"x_mm": x_mm, "y_mm": y_mm},
+                "zoom_bbox_mm": {
+                    "x_min_mm": x_mm - 3.0,
+                    "y_min_mm": y_mm - 3.0,
+                    "x_max_mm": x_mm + 3.0,
+                    "y_max_mm": y_mm + 3.0,
+                },
+            })
+        return f
+
+    def candidate_rows(self):
+        selected = str(self.tune_report.get("selected_kind") or self.tune_report.get("selected_candidate") or self.tune_report.get("selected") or "")
+        rows = []
+        for cand in (self.tune_report.get("candidates") or ()):
+            kind = str(cand.get("kind") or cand.get("name") or "unknown")
+            legal = "yes" if cand.get("legal", cand.get("ok", True)) else "no"
+            is_sel = "yes" if (cand.get("selected") or (selected and kind == selected)) else "no"
+            skew_ps = cand.get("metrics", {}).get("end_to_end_delay_skew_ps",
+                                                  cand.get("residual_skew_ps", cand.get("after_skew_ps")))
+            skew_str = ("%.2f" % float(skew_ps)) if skew_ps is not None else "-"
+            area = cand.get("geometry", {}).get("excursion_area_mm2",
+                                                cand.get("excursion_area_mm2", cand.get("area_mm2")))
+            area_str = ("%.3f" % float(area)) if area is not None else "0.000"
+            note = str(cand.get("note") or cand.get("reason") or "")
+            rows.append((kind, legal, is_sel, skew_str, area_str, note))
+        return rows
+
+    def format_summary(self):
+        insp = self.inspect_report
+        tune = self.tune_report
+        skew_mm = insp.get("geometry", {}).get("end_to_end_length_mismatch_mm",
+                                               insp.get("signed_mismatch_mm", insp.get("skew_mm")))
+        delay = insp.get("delay", {})
+        skew_ps = delay.get("end_to_end_delay_skew_ps", insp.get("delay_skew_ps", insp.get("skew_ps")))
+        cal = delay.get("calibration_status", insp.get("delay_calibration_status", "estimated"))
+        selected = tune.get("selected_kind") or tune.get("selected_candidate") or tune.get("selected") or "NoChange"
+        added = len(self.reviewed_changes.get("add") or ())
+        removed = len(self.reviewed_changes.get("remove") or ())
+        lines = [
+            "Differential Pair Inspector & Skew Tuner Preview: %s" % self.pair_name,
+            "Inspector (Item 58): signed skew = %s mm / %s ps (%s) | findings = %d"
+            % (
+                ("%.3f" % float(skew_mm)) if skew_mm is not None else "n/a",
+                ("%.2f" % float(skew_ps)) if skew_ps is not None else "n/a",
+                cal,
+                len(self._findings),
+            ),
+            "Tuner (Item 60): selected = %s | copper diff = +%d / -%d segments | new DRC = %d"
+            % (selected, added, removed, len(self.new_drc_findings)),
+        ]
+        return "\n".join(lines)
+
+    def check_apply_readiness(self, *, recheck_live=True):
+        reasons = []
+        stale = False
+        if self.status != "open":
+            reasons.append("pair tuning preview is already %s" % self.status)
+        if not self.tune_report.get("ok", True):
+            reasons.append("skew tuner failed: %s" % (self.tune_report.get("error") or "no legal candidate"))
+        if self.new_drc_findings:
+            reasons.append("tuning introduces %d new DRC violation(s)" % len(self.new_drc_findings))
+        if recheck_live and self.live is not None and self.initial_state is not None:
+            is_fresh, stale_reasons, _ = _recheck_live_state(
+                self.live, self.initial_state, self.original_path, self.workdir
+            )
+            if not is_fresh:
+                stale = True
+                for sr in stale_reasons:
+                    reasons.append("stale preview: %s" % sr)
+        return {"can_apply": len(reasons) == 0, "reasons": reasons, "stale": stale}
+
+    def apply(self):
+        readiness = self.check_apply_readiness(recheck_live=True)
+        if not readiness["can_apply"]:
+            self.last_block_reasons = list(readiness["reasons"])
+            return {
+                "applied": False,
+                "stale": readiness["stale"],
+                "reasons": list(readiness["reasons"]),
+                "message": "Cannot apply pair tuning:\n  - " + "\n  - ".join(readiness["reasons"]),
+            }
+        commit_msg = "HyperRoute: Tune differential pair %s" % self.pair_name
+        add_list = list(self.reviewed_changes.get("add") or ())
+        rem_list = list(self.reviewed_changes.get("remove") or ())
+        if not add_list and not rem_list:
+            self.status = "applied"
+            self.apply_result = {"applied": True, "created": 0, "removed": 0, "notes": [], "commit_message": commit_msg}
+            return dict(self.apply_result)
+        try:
+            create, remove, notes = self.live.plan(copy.deepcopy(self.reviewed_changes))
+            created, removed = self.live.apply(create, remove, commit_msg)
+        except Exception as e:
+            rollback_error = getattr(e, "rollback_error", None)
+            if rollback_error is not None:
+                self.status = "rollback uncertain"
+                msg = ("KiCad could not apply the pair adjustment and did not confirm rollback. "
+                       "Check the board before you continue.\n%s\nRollback error: %s" % (e, rollback_error))
+            else:
+                msg = "KiCad could not apply the pair adjustment. The board is unchanged.\n%s: %s" % (type(e).__name__, e)
+            self.last_block_reasons = [msg]
+            return {"applied": False, "stale": False, "reasons": [msg], "message": msg,
+                    "rollback_error": rollback_error}
+        self.status = "applied"
+        self.last_block_reasons = []
+        self.apply_result = {
+            "applied": True,
+            "created": created,
+            "removed": removed,
+            "notes": list(notes),
+            "commit_message": commit_msg,
+        }
+        return dict(self.apply_result)
+
+    def discard(self):
+        if self.status == "open":
+            self.status = "discarded"
+        return {"discarded": True, "status": self.status}

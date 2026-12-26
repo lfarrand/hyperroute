@@ -39,6 +39,7 @@ import tempfile
 import types
 import unittest
 from unittest import mock
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -1196,6 +1197,37 @@ class DrcSeparationAndApplyGateTest(unittest.TestCase):
         self.assertEqual(res["created"], 1)
         self.assertEqual(len(live.commits), 1)
 
+    def test_pair_tune_allows_retry_after_clean_rollback(self):
+        live = StatefulMockLive(fail_apply=RuntimeError("write failed"))
+        ctrl = rp.DiffPairTunePreviewController(
+            "USB", {}, {}, {"add": [make_track("D+", "F.Cu", 1, 1, 2, 1)]},
+            live=live, initial_state=rp.capture_board_state(live),
+        )
+        result = ctrl.apply()
+        self.assertFalse(result["applied"])
+        self.assertIn("unchanged", result["message"])
+        live.fail_apply = None
+        self.assertTrue(ctrl.apply()["applied"])
+
+    def test_pair_tune_blocks_retry_if_rollback_fails(self):
+        error = RuntimeError("write failed")
+        error.rollback_error = RuntimeError("drop failed")
+        live = StatefulMockLive(fail_apply=error)
+        changes = {"add": [make_track("D+", "F.Cu", 1, 1, 2, 1)]}
+        ctrl = rp.DiffPairTunePreviewController(
+            "USB", {}, {}, changes, live=live, initial_state=rp.capture_board_state(live),
+        )
+        result = ctrl.apply()
+        self.assertFalse(result["applied"])
+        self.assertIn("rollback", result["message"])
+        self.assertIn("write failed", result["message"])
+        self.assertIn("drop failed", result["message"])
+        self.assertNotIn("unchanged", result["message"])
+        self.assertNotEqual(ctrl.status, "open")
+        live.fail_apply = None
+        self.assertFalse(ctrl.apply()["applied"])
+        self.assertEqual(live.commits, [])
+
     def test_verification_failure_plan_failure_and_rollback_errors_block_apply(self):
         # 1. Pad identity drift fails verification
         preview, changes = self._build_drc_preview(include_new_drc=False, pad_drift=True)
@@ -1323,6 +1355,25 @@ class DiscardStaleAndSingleUndoTest(unittest.TestCase):
         again = ctrl.apply()
         self.assertFalse(again["applied"])
         self.assertIn("already discarded", again["message"])
+
+    def test_zone_apply_checks_capability_refill_and_new_project_rules(self):
+        live = StatefulMockLive(self.board_path)
+        ctrl, _ = self._make_controller(live)
+        ctrl.reviewed_changes["add"].append({"kind": "zone", "net": "GND", "layers": ["F.Cu"]})
+        ctrl.preview["comparison_copies"]["zones_refilled"] = False
+        summary = ctrl.format_summary()
+        self.assertIn("Native zone add: GND on F.Cu", summary)
+        self.assertIn("cannot commit native zones", summary)
+        self.assertIn("need a zone refill", summary)
+        live.supports_native_zone_commit = lambda: True
+        ctrl.preview["comparison_copies"]["zones_refilled"] = True
+        self.assertTrue(ctrl.check_apply_readiness(recheck_live=False)["can_apply"])
+        ctrl.initial_state = rp.capture_board_state(live, original_path=self.board_path)
+        live.editor_pro_rules = self.pro_data
+        result = ctrl.apply()
+        self.assertTrue(result["stale"])
+        self.assertIn("board setup rules", result["message"])
+        self.assertFalse(live.commits)
 
     def test_editing_board_or_any_rules_after_preview_invalidates_apply(self):
         # 1. Live board edited
@@ -1843,9 +1894,6 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
             self.assertEqual(hr_bridge.main(["preview", "only_two"]), 64)
             self.assertEqual(hr_bridge.main(["preview", "b", "c", "o", "--bogus"]), 64)
             self.assertEqual(hr_bridge.main(["preview", "b", "c", "o", "--out-json"]), 64)
-            self.assertEqual(hr_bridge.main(["preview", "b", "c", "o"], lambda n: (_ for _ in ()).throw(ImportError(n))),
-                             hr_bridge.NO_PCBNEW)
-
         # Successful mocked hr_bridge preview
         out_dir = os.path.join(self.d, "b_prev")
         os.makedirs(out_dir)
@@ -1858,7 +1906,7 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
         with mock.patch.object(rp, "prepare_kicad_preview_artifacts", return_value=fake_art) as prep, \
                 contextlib.redirect_stdout(buf):
             rc = hr_bridge.main(["preview", "b.kicad_pcb", changes_p, out_dir, "--out-json", out_json,
-                                 "--kicad-cli", "/usr/bin/kicad-cli"], importer=lambda n: None)
+                                 "--kicad-cli", "/usr/bin/kicad-cli"])
         self.assertEqual(rc, 0)
         prep.assert_called_once()
         self.assertEqual(json.loads(buf.getvalue())["ok"], True)
@@ -1869,7 +1917,7 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
         err_buf = io.StringIO()
         with mock.patch.object(rp, "prepare_kicad_preview_artifacts", side_effect=RuntimeError("boom")), \
                 contextlib.redirect_stderr(err_buf):
-            rc_err = hr_bridge.main(["preview", "b.kicad_pcb", changes_p, out_dir], importer=lambda n: None)
+            rc_err = hr_bridge.main(["preview", "b.kicad_pcb", changes_p, out_dir])
         self.assertEqual(rc_err, 1)
         self.assertIn("preview failed: boom", err_buf.getvalue())
 
@@ -2075,6 +2123,323 @@ class PcbnewLiveBoardAdapter:
             with open(snap_path, "wb") as f:
                 f.write(snap_bytes)
             self.board = pcbnew.LoadBoard(snap_path)
+
+
+class NativePluginTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.work = self.root / "work"
+        self.work.mkdir()
+        self.env = {"HYPERROUTE": os.environ.get("KR_ROUTER", ""),
+                    "HYPERROUTE_PREVIEW": "0", "HYPERROUTE_ARGS": "--threads 1 --time-limit-s 0"}
+        self.enterContext(mock.patch.dict(sys.modules, {"pcbnew": None}))
+        self.enterContext(mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}))
+
+    @unittest.skipUnless(os.environ.get("KR_ROUTER") and KICAD_CLI, "Real router and KiCad CLI required")
+    def test_tab_actions_use_the_real_router_and_check_the_private_board(self):
+        board = self.root / "demo.kicad_pcb"
+        body = "\n".join([_kicad_pad_fp("J1", 5, 5, 1, "SIG", "001"),
+                          _kicad_pad_fp("J2", 20, 5, 1, "SIG", "002")])
+        source = _kicad_board_shell(["", "SIG"], body)
+        board.write_text(source, encoding="utf-8")
+        _write_project_pro(str(board))
+        live = StatefulMockLive(str(board))
+        live.save_copy = lambda path: shutil.copyfile(board, path)
+        ui = hr_ui.LogUi(out=io.StringIO())
+        reviewed = []
+
+        def review(ctrl):
+            self.assertEqual(ctrl.preview["drc"]["new"], [])
+            self.assertTrue(ctrl.reviewed_changes["add"])
+            ready = ctrl.check_apply_readiness()
+            self.assertTrue(ready["can_apply"], ready)
+            reviewed.append(ctrl.action)
+            ctrl.discard()
+
+        ui.preview = review
+        for choice in ("autoroute", "plan"):
+            with self.subTest(choice=choice):
+                ui.settings_tabs = lambda ctrl: choice
+                code = hr_core.run_with_settings_tabs(live, ui, self.env, str(self.work))
+                self.assertEqual(code, 2)
+                self.assertTrue((self.work / "demo.plan.report.json").is_file())
+                (self.work / "demo.plan.report.json").unlink()
+                self.assertEqual(board.read_text(encoding="utf-8"), source)
+                self.assertFalse(live.commits)
+        self.assertEqual(reviewed, ["route_unrouted", "route_unrouted"])
+
+    @unittest.skipUnless(HAVE_KIPY, "kicad-python required")
+    def test_inline_zone_commit_with_real_ipc_types(self):
+        from kipy.board_types import Net, ZoneConnectionStyle
+        from kipy.proto.board import board_types_pb2 as bt
+
+        source = '(kicad_pcb (version 20260206))'
+        zone = ('(zone (net "GND") (layer "F.Cu") (priority 3) (connect_pads yes (clearance 0.2)) '
+                '(min_thickness 0.25) (polygon (pts (xy 1 1) (xy 4 1) (xy 1 4))))')
+        changes = hr_kicad.diff_native_zones(source, source[:-1] + zone + ")")
+        net = Net()
+        net.name = "GND"
+        board = mock.Mock()
+        board.get_nets.return_value = [net]
+        board.get_enabled_layers.return_value = [bt.BL_F_Cu]
+        # The pic_programmer demo uses a custom name in the DSN.
+        board.get_layer_name.return_value = "top_layer"
+        board.get_zones.return_value = []
+        live = hr_kicad.LiveBoard(types.SimpleNamespace(get_board=lambda: board))
+        self.assertEqual(live.layers_by_name(), {"top_layer": bt.BL_F_Cu, "F.Cu": bt.BL_F_Cu})
+        create, remove, notes = live.plan(changes)
+        self.assertEqual(notes, [])
+        self.assertEqual(len(create), 1)
+        new = create[0]
+        self.assertEqual(new.connection.zone_connection, ZoneConnectionStyle.ZCS_FULL)
+        self.assertEqual(new.clearance, 200000)
+        self.assertEqual(new.priority, 3)
+        self.assertEqual(live._existing_zone_points(new), list(map(tuple, changes["add"][0]["outline"])))
+        board.create_items.return_value = [new]
+        self.assertEqual(live.apply(create, remove, "Add zone"), (1, 0))
+        board.begin_commit.assert_called_once_with()
+        board.create_items.assert_called_once_with([new])
+        board.push_commit.assert_called_once_with(board.begin_commit.return_value, "Add zone")
+        board.get_zones.return_value = [new]
+        self.assertEqual(live.plan({"remove": changes["add"]})[1], [new])
+        board.create_items.return_value = []
+        with self.assertRaisesRegex(RuntimeError, "Partial write"):
+            live.apply(create, remove, "Add zone")
+        board.drop_commit.assert_called_once_with(board.begin_commit.return_value)
+        self.assertEqual(board.push_commit.call_count, 1)
+
+        # The two thermal connection modes must stay distinct in the preview and the editor.
+        pth = zone.replace("connect_pads yes", "connect_pads thru_hole_only")
+        thermal = zone.replace("connect_pads yes", "connect_pads")
+        pair = hr_kicad.extract_native_zones("(kicad_pcb " + thermal + pth + ")")
+        self.assertEqual([z["pad_connection"] for z in pair], ["thermal", "thru_hole_only"])
+        preview = rp._native_changes(rt._noswig().parse_board(_kicad_board_shell(["", "GND"], "")), {"add": pair})
+        self.assertEqual([z["pad_connection"] for z in hr_kicad.extract_native_zones(preview)],
+                         ["thermal", "thru_hole_only"])
+        zones = live.plan({"add": pair})[0]
+        self.assertEqual(zones[1].connection.zone_connection, ZoneConnectionStyle.ZCS_PTH_THERMAL)
+        board.get_zones.return_value = zones
+        self.assertIs(live.plan({"remove": [pair[1]]})[1][0], zones[1])
+
+    @unittest.skipUnless(os.environ.get("KR_ROUTER") and HAVE_KIPY and KICAD_CLI, "Router, KiCad CLI and kicad-python required")
+    def test_fb_t2q_human_selected_part_one_undo(self):
+        """Stage the move on a copy. The mock editor commits the move and copper together."""
+        from kipy.board_types import Net, Track, Via, Zone
+        from kipy.proto.board import board_types_pb2 as bt
+
+        ns = rt._noswig()
+        src = Path(ROOT) / "bench" / "corpus" / "krt" / "fb_t2q_human.kicad_pcb"
+        original = self.root / src.name
+        shutil.copyfile(src, original)
+        rt.copy_project_rules(str(src), str(original))
+        before = original.read_bytes()
+        staged = self.root / "moved.kicad_pcb"
+        ns.move_part(str(original), str(staged), "R6", -1.5, 1.5, copy_rules_fn=rt.copy_project_rules)
+        moved = staged.read_bytes()
+        self.assertNotEqual(before, moved)
+        data = ns.parse_board(before.decode("utf-8"))
+        layers = {bt.BL_F_Cu: "F.Cu", bt.BL_B_Cu: "B.Cu"}
+        nets = []
+        for name in data["net_order"]:
+            net = Net()
+            net.name = name
+            nets.append(net)
+
+        class Editor:
+            def __init__(self):
+                self.document = before
+                self.items = []
+                self.undo_stack = []
+                self.events = []
+
+            def get_nets(self): return nets
+            def get_enabled_layers(self): return list(layers)
+            def get_layer_name(self, lid): return layers[lid]
+            def get_tracks(self): return [it for it in self.items if isinstance(it, Track)]
+            def get_vias(self): return [it for it in self.items if isinstance(it, Via)]
+            def get_zones(self): return [it for it in self.items if isinstance(it, Zone)]
+
+            def begin_commit(self):
+                self.events.append("begin")
+                snapshot = (self.document, list(self.items))
+                self.document = moved
+                return snapshot
+
+            def remove_items(self, items):
+                self.events.append("remove")
+                for it in items:
+                    self.items.remove(it)
+
+            def create_items(self, items):
+                self.events.append("create")
+                self.items.extend(items)
+
+            def push_commit(self, commit, message):
+                self.events.append(message)
+                self.undo_stack.append(commit)
+
+            def drop_commit(self, commit):
+                self.document, self.items = commit
+
+            def undo(self):
+                self.document, self.items = self.undo_stack.pop()
+
+            def state(self):
+                return self.document, [it.proto.SerializeToString(deterministic=True) for it in self.items]
+
+        editor = Editor()
+        live = hr_kicad.LiveBoard(types.SimpleNamespace(get_board=lambda: editor))
+        # Populate the editor with the real corpus geometry and distinct IPC item IDs.
+        tracks = hr_kicad.extract_native_segments(before.decode("utf-8"))
+        vias = [dict(kind="via", net=v["net"], pos=v["pos_nm"], diameter=v["size_nm"], drill=v["drill_nm"])
+                for v in data["vias"]]
+        zones = hr_kicad.extract_native_zones(before.decode("utf-8"))
+        editor.items, _, _ = live.plan({"add": tracks + vias + zones})
+        for idx, item in enumerate(editor.items):
+            item.id.value = str(idx)
+        # IPC Track excludes arcs. They remain in the native document.
+        self.assertEqual(len(editor.get_tracks()), sum(t["kind"] == "segment" for t in data["tracks"]))
+        self.assertEqual(len(editor.get_zones()), len(data["zones"]))
+        initial = editor.state()
+        live.board_identity = lambda: rp.read_provenance_snapshot_from_file(str(original))["board_identity"]
+        live.path = lambda: str(original)
+        live.selection = lambda: (set(), {"R6"})
+        live.fingerprint = lambda: hashlib.sha256(moved).hexdigest()
+        live.save_copy = lambda path: shutil.copyfile(staged, path)
+        def approve(controller):
+            self.assertEqual(controller.preview["drc"]["new"], [])
+            self.assertIn("<svg", controller.render_svg())
+            result = controller.apply()
+            self.assertTrue(result["applied"], result)
+
+        self.env["HYPERROUTE_PREVIEW"] = "1"
+        ui = hr_ui.LogUi(out=io.StringIO())
+        ui.preview = approve
+        with mock.patch.object(live, "plan", wraps=live.plan) as plan:
+            code = hr_core.run("reroute_selected_parts", live, ui, self.env, str(self.work))
+        self.assertIn(code, (0, 2))  # The cut-down public board has open GND connections.
+        self.assertEqual((self.work / "parts.txt").read_text().strip(), "R6")
+        report = json.loads((self.work / src.with_suffix(".route.json").name).read_text(encoding="utf-8"))
+        self.assertTrue(any("dangling" in n for n in report["notes"]))
+        self.assertGreater(report["connections_routed"], 0)
+        delta = plan.call_args.args[0]
+        self.assertFalse(delta["skipped"])
+        self.assertGreater(delta["kept"], 0)
+        for key in ("add", "remove"):
+            self.assertTrue(any(it["kind"] == "track" and it["net"].endswith("/SZQ") for it in delta[key]))
+        self.assertEqual(editor.events, ["begin", "remove", "create", "HyperRoute: Re-route selected parts"])
+        self.assertNotEqual(editor.state()[1], initial[1])
+        self.assertEqual(len(editor.items), len(initial[1]) + len(delta["add"]) - len(delta["remove"]))
+        self.assertEqual(editor.document, moved)
+        editor.undo()
+        self.assertEqual(editor.state(), initial)
+        self.assertEqual(editor.undo_stack, [])
+        self.assertEqual(original.read_bytes(), before)
+        self.assertEqual(src.read_bytes(), before)
+
+    def test_native_delta_preserves_other_copper_and_rejects_uncertain_removal(self):
+        ns = rt._noswig()
+        text = _kicad_board_shell(["", "SIG"], _kicad_segment(5, 5, 10, 5, 1, "0001"))
+        board = ns.parse_board(text)
+        add = [make_track("SIG", "F.Cu", 10, 5, 20, 5), make_via("SIG", 20, 5)]
+        updated = rp._native_changes(board, {"add": add})
+        self.assertIn(_kicad_segment(5, 5, 10, 5, 1, "0001"), updated)
+        parsed = ns.parse_board(updated)
+        self.assertEqual(len(parsed["tracks"]), 2)
+        self.assertEqual(len(parsed["vias"]), 1)
+        restored = rp._native_changes(parsed, {"remove": add})
+        self.assertEqual(hr_kicad.extract_native_segments(restored), hr_kicad.extract_native_segments(text))
+        self.assertFalse(ns.parse_board(restored)["vias"])
+        for bad in (dict(add[0], net="other"), dict(add[0], layer="In3.Cu"), dict(add[1], drill=None)):
+            with self.assertRaises(ValueError):
+                rp._native_changes(board, {"add": [bad]})
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            rp._native_changes(board, {"remove": [add[0]]})
+        twin = dict(add[0], width=add[0]["width"] + 1)
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            rp._native_changes(ns.parse_board(rp._native_changes(parsed, {"add": [twin]})), {"remove": [add[0]]})
+
+    @unittest.skipUnless(KICAD_CLI, "KiCad CLI required")
+    def test_bridge_export_preview_render_and_native_zone(self):
+        board = self.root / "preview.kicad_pcb"
+        body = "\n".join([_kicad_pad_fp("J1", 5, 5, 1, "SIG", "001"),
+                          _kicad_pad_fp("J2", 20, 5, 1, "SIG", "002"),
+                          _kicad_pad_fp("J3", 10, 20, 2, "GND", "003")])
+        original = _kicad_board_shell(["", "SIG", "GND"], body)
+        board.write_text(original, encoding="utf-8")
+        _write_project_pro(str(board))
+        dsn = self.root / "preview.dsn"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hr_bridge.main(["export", str(board), str(dsn)]), 0)
+        self.assertIn("SIG", dsn.read_text(encoding="utf-8"))
+        zone = _kicad_zone(2, "GND", [(5, 15), (25, 15), (25, 25), (5, 25)], "0003")
+        native = original.rstrip()[:-1] + zone + ")"
+        changes = hr_kicad.diff_native_zones(original, native)
+        self.assertEqual(len(changes["add"]), 1)
+        changes["add"].append(make_track("SIG", "F.Cu", 5, 5, 20, 5))
+        change_path = self.root / "changes.json"
+        change_path.write_text(json.dumps(changes), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hr_bridge.main(["preview", str(board), str(change_path), str(self.work),
+                                             "--kicad-cli", KICAD_CLI]), 0)
+        art = json.loads((self.work / "artifacts.json").read_text(encoding="utf-8"))
+        self.assertEqual(art["verification_errors"], [])
+        self.assertEqual((art["zone_count_before"], art["zone_count_after"]), (0, 1))
+        for key in ("before_snapshot", "after_snapshot"):
+            self.assertEqual(art[key]["unconnected_source"], "kicad-cli")
+        self.assertIn("filled_polygon", Path(art["after_board_path"]).read_text(encoding="utf-8"))
+        preview = rp.build_route_preview("preview", "route_unrouted", art["before_snapshot"], art["after_snapshot"],
+                                         before_drc=art["before_drc"], after_drc=art["after_drc"],
+                                         reviewed_changes=changes)
+        self.assertEqual(preview["drc"]["new"], [])
+        self.assertIn("<svg", rp.render_overlay_svg(preview))
+        self.assertEqual(board.read_text(encoding="utf-8"), original)
+
+    @unittest.skipUnless(os.environ.get("KR_ROUTER") and KICAD_CLI, "Real router and KiCad CLI required")
+    def test_native_pair_inspection_and_skew_preview(self):
+        # Synthetic asymmetric launch on the positive leg, followed by a coupled run.
+        parts = []
+        for i, (net, y) in enumerate([("DP_P", 14), ("DP_N", 14.5)], 1):
+            for j, x in enumerate((8, 40)):
+                ref = 2 * i + j
+                parts.append(_kicad_pad_fp("J%d" % ref, x, y, i, net, "%03d" % ref, size=0.3))
+            pts = [(8, y), (12, y), (40, y)]
+            if i == 1:
+                pts[1:1] = [(9, 13.5), (10, 13.5), (10.5, y)]
+            for j, (start, end) in enumerate(zip(pts, pts[1:])):
+                parts.append(_kicad_segment(*start, *end, i, "%04d" % (10 * i + j), width=0.3))
+        pair = self.root / "pair.kicad_pcb"
+        pair.write_text(_kicad_board_shell(["", "DP_P", "DP_N"], "\n".join(parts)), encoding="utf-8")
+        _write_project_pro(str(pair), 0.15, 0.15)
+        live = StatefulMockLive(str(pair))
+        live._selection = ({"DP_P", "DP_N"}, set())
+        def save(path):
+            shutil.copyfile(pair, path)
+            rt.copy_project_rules(str(pair), path)
+
+        live.save_copy = save
+        ui = hr_ui.LogUi(out=io.StringIO())
+        def review(ctrl):
+            self.assertFalse(ctrl.check_apply_readiness()["stale"])
+            self.assertEqual(ctrl.new_drc_findings, [])
+            ctrl.discard()
+
+        ui.pair_tuner_preview = review
+        ctrl = hr_core.inspect_and_tune_selected_pair(live, ui, self.env, str(self.work))
+        self.assertEqual(ctrl.status, "discarded")
+        self.assertEqual(live.commits, [])
+        self.assertEqual(ctrl.pair_name, "DP")
+        self.assertTrue(ctrl.tune_report["modified"])
+        self.assertIn("0.325 mm", ctrl.format_summary())
+        self.assertIn("selected = " + ctrl.tune_report["selected_kind"], ctrl.format_summary())
+        selected = [row for row in ctrl.candidate_rows() if row[2] == "yes"]
+        self.assertEqual(len(selected), 1)
+        self.assertGreater(float(selected[0][4]), 0)
+        self.assertTrue(ctrl.reviewed_changes["add"])
+        self.assertTrue(ctrl.reviewed_changes["remove"])
+        self.assertTrue(any(row[0] == "uncoupled_run" for row in ctrl.finding_rows()))
 
 
 @unittest.skipUnless(HAVE_KICAD or REQUIRE_LIVE, "KiCad pcbnew and kicad-cli are required")

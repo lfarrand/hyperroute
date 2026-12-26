@@ -8777,6 +8777,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (use_plan_runner) {
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
+            if (pcb_in_doc) runner_opt.guide_board = &*pcb_in_doc;
             runner_opt.use_route_via_reduction = parsed_plan.has_value();
             if (fab_profile) runner_opt.fab_profile = fab_profile->id;
             std::optional<NativePlanInputs> native_inputs;

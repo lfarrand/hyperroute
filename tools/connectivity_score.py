@@ -1379,10 +1379,10 @@ def format_markdown_table(summary):
 # KiCad board extraction and replay
 # ---------------------------------------------------------------------------
 
-def extract_kicad_board_snapshot(board_path, refill=False):
+def extract_kicad_board_snapshot(board_path, refill=False, *, kicad_cli=None, checked_drc=None):
     """Read the physical pads and copper from the copy that KiCad checks."""
     ns = rt._noswig()
-    counts = ns.read_for_scoring(board_path, refill)
+    counts = ns.read_for_scoring(board_path, refill, kicad_cli=kicad_cli, checked_drc=checked_drc)
     board = counts["board"]
     names = board["canonical_to_dsn"]
     off = {id(p): entry["why"] for p, entry in counts["off"]}
