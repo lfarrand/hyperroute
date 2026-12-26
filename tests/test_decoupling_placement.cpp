@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "kr/cli.hpp"
 #include "kr/decoupling_placement.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_rules.hpp"
@@ -1093,4 +1094,286 @@ TEST_CASE("The loop uses the rule and reports it for each round", "[decoupling_p
     const auto off = run_place_route_verify_loop(pcb, options);
     REQUIRE_FALSE(off.rounds.empty());
     CHECK_FALSE(off.rounds.front().decoupling.has_value());
+}
+
+TEST_CASE("A crystal and both load capacitors use the oscillator pins", "[item336][placer]") {
+    auto crystal = ic("A1", kOffBoard, 5, {"LEFT", "RIGHT"});
+    crystal.value = "8MHz";
+    crystal.footprint = "Crystal:HC49";
+    auto parts = std::vector<Part>{ic("U1", 25, 20, {"LEFT", "RIGHT", "GND", "+3V3"}), crystal,
+                                   cap("C1", "12pF", "LEFT"), cap("C2", "15pF", "RIGHT"),
+                                   cap("C3", "100nF", "RIGHT")};
+    const auto fixture = [&] {
+        auto pcb = read_kicad_pcb(pcb_text(parts));
+        for (auto& fp : pcb.footprints) {
+            if (fp.reference != "U1") continue;
+            fp.pads[0].pin_function = "XTAL";
+            fp.pads[1].pin_function = "CLKIN/EXTAL";
+        }
+        return pcb;
+    };
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    const auto board = fixture();
+    const auto off = run_place_only(board, options);
+    REQUIRE(off.ok);
+    CHECK_FALSE(off.placer.report.decoupling);
+    options.pin_classes = {"crystals"};
+    const auto on = run_place_only(board, options);
+    INFO(on.error);
+    REQUIRE(on.ok);
+    REQUIRE(on.kicad_legality.legal);
+    REQUIRE(on.placer.report.decoupling);
+    const auto& report = *on.placer.report.decoupling;
+    REQUIRE(report.critical_parts.size() == 4);
+    CHECK(report.critical_parts[0].rule.cap_ref == "A1");
+    CHECK(report.critical_parts[1].rule.cap_ref == "A1");
+    for (std::size_t i = 0; i < 4; ++i) {
+        const auto& row = report.critical_parts[i];
+        CHECK(row.rule.ic_ref == "U1");
+        CHECK(row.rule.pin == (i % 2 == 0 ? "1" : "2"));
+        CHECK(row.rule.limit_source == "assumption");
+        CHECK(row.ground_distance_um.has_value() == (i >= 2));
+        CHECK(row.met);
+    }
+    options.threads = 4;
+    const auto repeat = run_place_only(board, options);
+    CHECK(repeat.placed_pcb_text == on.placed_pcb_text);
+    CHECK(repeat.placer.report.to_json() == on.placer.report.to_json());
+    std::reverse(parts.begin(), parts.end());
+    options.enable_region_inference = false;
+    const auto reversed = run_place_only(fixture(), options);
+    REQUIRE(reversed.ok);
+    REQUIRE(reversed.placer.report.decoupling);
+    std::reverse(parts.begin(), parts.end());
+    const auto uniform = run_place_only(fixture(), options);
+    REQUIRE(uniform.placer.report.decoupling);
+    CHECK(reversed.placer.report.decoupling->to_json() == uniform.placer.report.decoupling->to_json());
+
+    auto ib = build_infer_board_from_kicad_pcb(board);
+    const auto extra_shape = ib.parts[0].pins[1];
+    ib.parts[0].pins.push_back(extra_shape);
+    DecouplingPlan duplicate;
+    add_critical_pin_rules(duplicate, ib, options.pin_classes, {});
+    CHECK(duplicate.rules.size() == 4);
+    ib.parts[0].pins.pop_back();
+    ib.parts[0].pins[1].pin_function.clear();
+    DecouplingPlan none;
+    add_critical_pin_rules(none, ib, options.pin_classes, {});
+    CHECK(none.rules.empty());
+    CHECK_THAT(skip_reason(none.skipped, "A1"), ContainsSubstring("oscillator"));
+}
+
+TEST_CASE("An incomplete placement can release the pin rules", "[item336][placer]") {
+    std::vector<Part> parts = {ic("U1", 5, 5, kTwoSupplyPins)};
+    for (int i = 1; i <= 14; ++i) parts.push_back(cap("C" + std::to_string(i), "100n", "+3V3"));
+    const auto board = read_kicad_pcb(pcb_text(parts, 11.5, 10));
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    const auto control = run_place_only(board, options);
+    REQUIRE_FALSE(control.placer.report.unplaced_parts.empty());
+    options.floorplan.pin_rules.push_back({"C1", "U1", "1"});
+    const auto trial = run_place_only(board, options);
+    REQUIRE_FALSE(trial.ok);
+    REQUIRE(trial.placer.report.decoupling);
+    CHECK(trial.placer.report.decoupling->released);
+    CHECK(trial.placer.report.decoupling->critical_parts.size() == 1);
+    CHECK(trial.placer.report.unplaced_parts == control.placer.report.unplaced_parts);
+    CHECK(trial.placed_pcb_text == control.placed_pcb_text);
+}
+
+TEST_CASE("A hard violation can release a pin rule even when all parts have positions", "[item336][placer]") {
+    const auto board = read_kicad_pcb(pcb_text({ic("U1", 20, 20, kTwoSupplyPins),
+                                                cap("R1", "10k", "+3V3", 40),
+                                                cap("R2", "10k", "+3V3", 40),
+                                                cap("C1", "100n", "+3V3")}));
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    const auto control = run_place_only(board, options);
+    REQUIRE_FALSE(control.placer.report.legality.ok);
+    REQUIRE(control.placer.report.unplaced_parts.empty());
+    options.floorplan.pin_rules.push_back({"C1", "U1", "1", 0.1});
+    const auto trial = run_place_only(board, options);
+    REQUIRE_FALSE(trial.ok);
+    REQUIRE(trial.placer.report.decoupling);
+    CHECK(trial.placer.report.decoupling->released);
+    REQUIRE(trial.placer.report.decoupling->critical_parts.size() == 1);
+    CHECK_THAT(trial.placer.report.decoupling->critical_parts.front().reason, ContainsSubstring("hard constraint"));
+    CHECK(trial.placed_pcb_text == control.placed_pcb_text);
+}
+
+TEST_CASE("A protection part can use a connector on the other side", "[item336][placer]") {
+    auto jack = ic("J1", 20, 20, {"USB_D", "GND"});
+    jack.footprint = "Connector:USB_C";
+    auto text = pcb_text({jack, cap("D1", "TVS", "USB_D"), cap("D2", "LED", "USB_D")});
+    const auto start = text.find("(footprint");
+    const auto end = text.find("(footprint", start + 1);
+    for (auto pos = start; pos < end; ++pos) {
+        if (text.compare(pos, 4, "F.Cu") == 0 || text.compare(pos, 7, "F.CrtYd") == 0) text[pos] = 'B';
+    }
+    const auto pcb = read_kicad_pcb(text);
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    options.pin_classes = {"protection"};
+    const auto res = run_place_only(pcb, options);
+    INFO(res.error);
+    REQUIRE(res.ok);
+    REQUIRE(res.placer.report.decoupling);
+    const auto& rows = res.placer.report.decoupling->critical_parts;
+    REQUIRE(rows.size() == 1);
+    CHECK(rows.front().rule.cap_ref == "D1");
+    CHECK(rows.front().rule.ic_ref == "J1");
+    CHECK(rows.front().rule.pin == "1");
+    CHECK(rows.front().met);
+}
+
+TEST_CASE("Termination needs one driver and one receiver", "[item336][region_infer]") {
+    for (const bool parallel : {false, true}) {
+        const std::string kind = parallel ? "parallel" : "series";
+        const std::string sink = parallel ? "TX" : "RX";
+        auto resistor = ic("X7", kOffBoard, 5, {"TX", parallel ? "GND" : "RX"});
+        resistor.value = "49R9";
+        resistor.footprint = "Resistor_SMD:R_0402";
+        auto ib = build_infer_board_from_kicad_pcb(read_kicad_pcb(pcb_text({
+            ic("U1", 10, 10, {"TX", "GND"}), ic("U2", 30, 10, {"GND", sink}), resistor})));
+        ib.parts[0].pins[0].pin_type = "output";
+        ib.parts[1].pins[1].pin_type = "input";
+        DecouplingPlan plan;
+        add_critical_pin_rules(plan, ib, {kind}, {});
+        REQUIRE(plan.rules.size() == 1);
+        CHECK(plan.rules.front().ic_ref == (parallel ? "U2" : "U1"));
+        CHECK(plan.rules.front().pin == (parallel ? "2" : "1"));
+        CHECK(plan.rules.front().part_pin == "1");
+        for (int i : {0, 1}) {
+            auto uncertain = ib;
+            const auto idx = static_cast<std::size_t>(i);
+            uncertain.parts[idx].pins[idx].pin_type = "bidirectional";
+            DecouplingPlan none;
+            add_critical_pin_rules(none, uncertain, {kind}, {});
+            CHECK(none.rules.empty());
+            CHECK_THAT(skip_reason(none.skipped, "X7"), ContainsSubstring("driver or receiver"));
+        }
+        ib.parts[0].pins[0].pin_type.clear();
+        ib.parts[0].pins[0].pin_function = "DOUT";
+        ib.parts[1].pins[1].pin_type.clear();
+        ib.parts[1].pins[1].pin_function = "DIN";
+        std::reverse(ib.parts.begin(), ib.parts.end());
+        for (auto& part : ib.parts) std::reverse(part.pins.begin(), part.pins.end());
+        DecouplingPlan reversed;
+        add_critical_pin_rules(reversed, ib, {kind}, {});
+        CHECK(pins(reversed) == pins(plan));
+    }
+}
+
+TEST_CASE("Both arms of a divider use FB and a fixed part stays fixed", "[item336][placer]") {
+    auto top = ic("R1", 50, 20, {"VOUT", "SENSE"});
+    top.value = "20k";
+    auto pcb = read_kicad_pcb(pcb_text({ic("U1", 20, 20, {"SENSE", "GND", "+5V", "VOUT"}),
+                                       top, cap("R2", "10k", "SENSE")}));
+    pcb.footprints[0].pads[0].pin_function = "FB";
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    options.pin_classes = {"feedback"};
+    const auto result = run_place_only(pcb, options);
+    REQUIRE(result.ok);
+    REQUIRE(result.placer.report.decoupling);
+    const auto& rows = result.placer.report.decoupling->critical_parts;
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].rule.cap_ref == "R1");
+    CHECK(rows[0].rule.part_pin == "2");
+    CHECK(rows[0].rule.pin == "1");
+    CHECK_FALSE(rows[0].met);
+    CHECK_THAT(rows[0].reason, ContainsSubstring("fixed"));
+    CHECK(rows[1].met);
+    for (const auto& part : result.placer.board.parts) {
+        if (part.ref == "R1") CHECK(part.pos_um.x == 50000.0);
+    }
+    const auto json = R"({"schema_version":1,"pin_rules":[{"ref":"R1","remove":true},)"
+                      R"({"ref":"R2","target":"U1","pin":"1","limit_mm":3.25}]})";
+    REQUIRE(parse_floorplan_json(json, options.floorplan));
+    const auto saved = format_floorplan_json(options.floorplan);
+    REQUIRE(parse_floorplan_json(saved, options.floorplan));
+    CHECK(format_floorplan_json(options.floorplan) == saved);
+    const auto manual = run_place_only(pcb, options);
+    REQUIRE(manual.placer.report.decoupling);
+    const auto& report = *manual.placer.report.decoupling;
+    REQUIRE(report.critical_parts.size() == 1);
+    CHECK(report.critical_parts.front().rule.limit_um == 3250.0);
+    CHECK(report.critical_parts.front().rule.limit_source == "floorplan");
+    CHECK_THAT(skip_reason(report.skipped, "R1"), ContainsSubstring("removes"));
+    const auto& checks = manual.placer.report.floorplan_rules.rules;
+    REQUIRE(checks.size() == 1);
+    CHECK_FALSE(checks.front().hard);
+    CHECK(checks.front().limit == 3.25);
+    CHECK(checks.front().measured.has_value());
+    options.floorplan.pin_rules.back().pin = "99";
+    const auto missing = run_place_only(pcb, options);
+    REQUIRE(missing.placer.report.floorplan_rules.rules.size() == 1);
+    CHECK(missing.placer.report.floorplan_rules.rules.front().state == FloorplanRuleState::NotChecked);
+    for (const auto* invalid : {"{}", "[1]", "[{}]", R"([{"ref":"X","remove":false}])",
+                                R"([{"ref":"R1","target":"R1","pin":"1"}])",
+                                R"([{"ref":"R1","target":"U1","pin":"1","limit_mm":0}])",
+                                R"([{"ref":"R1","remove":true},{"ref":"R1","remove":true}])"}) {
+        CHECK_FALSE(parse_floorplan_json(std::string(R"({"schema_version":1,"pin_rules":)") + invalid + "}",
+                                         options.floorplan));
+    }
+}
+
+TEST_CASE("Pin options require a placement and an explicit value", "[item336][placer]") {
+    std::ostringstream out, err;
+    for (const auto* flag : {"--place-crystals", "--place-protection", "--place-series",
+                             "--place-parallel", "--place-feedback"}) {
+        CHECK(run_cli({flag, "yes"}, out, err) == kExitUsage);
+        CHECK_THAT(err.str(), ContainsSubstring(std::string(flag) + " must be on or off"));
+        CHECK(run_cli({flag, "on"}, out, err) == kExitUsage);
+    }
+    const auto file = std::filesystem::path(KR_SOURCE_DIR) / "tests/fixtures/protection_switch/usb_c.kicad_pcb";
+    const std::vector<std::string> args{"--pcb-in", file.string(), "--place", "missing", "--place-only",
+                                        "--place-crystals", "on", "--place-crystals", "off",
+                                        "--place-protection", "on", "--place-series", "on",
+                                        "--place-parallel", "on", "--place-feedback", "on"};
+    CHECK(run_cli(args, out, err) == kExitOk);
+}
+
+TEST_CASE("Manual pin rules require a unique part and a shared net", "[item336][region_infer]") {
+    auto ib = build_infer_board_from_kicad_pcb(read_kicad_pcb(pcb_text({
+        ic("U1", 15, 20, {"SIG", "DATA", "GND", "+5V"}), cap("D1", "TVS", "SIG")})));
+    DecouplingPlan plan;
+    add_critical_pin_rules(plan, ib, {}, {{"D1", "U1", "2"}, {"X", "U1", "1"}});
+    CHECK(plan.rules.empty());
+    CHECK_THAT(skip_reason(plan.skipped, "D1"), ContainsSubstring("common net"));
+    CHECK_THAT(skip_reason(plan.skipped, "X"), ContainsSubstring("unique"));
+    auto original = ib.parts.back();
+    auto second = original.pins.front();
+    second.pad_number = "3";
+    ib.parts.back().pins.push_back(second);
+    DecouplingPlan ambiguous;
+    add_critical_pin_rules(ambiguous, ib, {}, {{"D1", "U1", "1"}});
+    CHECK(ambiguous.rules.empty());
+    CHECK_THAT(skip_reason(ambiguous.skipped, "D1"), ContainsSubstring("More than one pad"));
+    ib.parts[0].footprint_lib_id = "Connector:JST";
+    ib.parts.back() = original;
+    ib.parts.push_back(original);
+    DecouplingPlan repeated;
+    add_critical_pin_rules(repeated, ib, {"protection"}, {});
+    CHECK(repeated.rules.empty());
+    CHECK_THAT(skip_reason(repeated.skipped, "D1"), ContainsSubstring("ambiguous"));
+}
+
+TEST_CASE("A placement area keeps the electrical evidence of an amplifier", "[item336][region_infer]") {
+    auto amp = ic("IC1", 15, 20, {"OUT", "IN", "GND", "+5V"});
+    amp.value = "TL072CD";
+    amp.sheet = "/Stage/";
+    auto text = pcb_text({amp});
+    text.insert(text.rfind(')'), R"(
+        (zone (net 0) (net_name "") (layer "F.Cu") (name "Stage")
+          (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+          (placement (enabled yes) (sheetname "/Stage/"))
+          (polygon (pts (xy 1 1) (xy 35 1) (xy 35 35) (xy 1 35))))
+    )");
+    const auto preview = preview_floorplan(read_kicad_pcb(text), {});
+    const auto* region = preview.regions.find_region_of_part("IC1");
+    REQUIRE(region);
+    CHECK(region->source == RegionSource::Floorplan);
+    CHECK(region->kind == RegionKind::AnalogRf);
 }

@@ -163,6 +163,14 @@ struct InferBoard {
     InferFloorplanHint floorplan;
 };
 
+struct DecouplingPlan;
+struct FloorplanPinRule;
+
+// Add pin distances to the item 328 plan. Do not change the region assignments.
+void add_critical_pin_rules(DecouplingPlan& plan, const InferBoard& board,
+                            const std::set<std::string>& classes,
+                            const std::vector<FloorplanPinRule>& overrides);
+
 // Direct read-only adapter from a parsed native KiCadPcb (extracts footprints,
 // pads, nets, differential pairs, native (group ...) memberships, and schematic
 // sheet_path / sheet_name metadata without mutating `pcb`).

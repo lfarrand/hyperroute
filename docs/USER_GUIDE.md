@@ -1306,6 +1306,47 @@ The placer can keep more space than the rule needs:
 The placer does not keep a gap for a courtyard on the side opposite to its footprint. The final check reports such a
 gap, and the exit code is 3.
 
+### Place parts near the pins that they serve
+
+Use one or more of these options with `--place missing` or `--place all`.
+Each option is off by default.
+
+| Option | Part and target |
+|---|---|
+| `--place-crystals on` | The crystal needs two oscillator pins on one IC. Each load capacitor of 100 pF or less also uses the ground pads of that IC. |
+| `--place-protection on` | The protection part uses the contacts on one connector for each signal. |
+| `--place-series on` | A resistor between two signal nets uses the output pin of the driver. |
+| `--place-parallel on` | A resistor from a signal to a rail uses the input pin of the receiver. |
+| `--place-feedback on` | Both resistors of the divider from the supply to ground use the feedback pin (`FB`). |
+
+The termination rules assume a resistance of 10 to 150 ohms.
+The circuit must have one clear driver and one clear receiver.
+If the pin types and functions do not show the direction, the placer omits the rule.
+See `decoupling.skipped` in the JSON report from `--place-report`.
+
+To specify a rule, add `pin_rules` to the floorplan file.
+Use the target pad number for `pin`.
+The two parts must share a net at this pin.
+The example replaces the inferred rules for R1 and removes the rule for D1.
+
+```json
+{
+  "schema_version": 1,
+  "pin_rules": [
+    {"ref": "R1", "target": "U1", "pin": "4", "limit_mm": 3.5},
+    {"ref": "D1", "remove": true}
+  ]
+}
+```
+
+Explicit rules also work when the options are off. To specify both pins of a crystal, give one rule for each pin.
+A datasheet layout has priority over these rules. The placer does not move a fixed part.
+The `decoupling.critical_parts` array gives each pad pair, the distance between the pad centers, and the limit in millimeters.
+Without `limit_mm`, the report identifies the 5 mm limit as an assumption.
+The limit is a placement preference. If the placement fails a hard constraint, the placer tries again without the pin rules.
+If this places at least as many parts, the placer uses that result and sets `decoupling.released` to `true`.
+Check the routed connections and the KiCad DRC results before you accept the placement.
+
 ### Place decoupling capacitors at the supply pins
 
 ```bash

@@ -3074,7 +3074,7 @@ item's work can be done on a cloud machine.
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
 | 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | done 2026-12-25 |
 | 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | in progress |
-| 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | open |
+| 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | done 2026-12-26 |
 | 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | done 2026-12-25 |
 | 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | parallel_runs, board_audit, audit_report, routing_plan, tests | 71, 142 | done 2026-12-25 |
 | 339 | Add a cost for long parallel runs to the search | CI, PC | router_search, router_negotiate, routing_plan, tests | 338 | open |
@@ -3612,7 +3612,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 333 -->
     - **333** Check the gap between package types against a named assembler profile (follows 263, 332).
     <!-- 336 -->
-    - **336** Place crystals, protection parts and termination resistors at the pins that they serve (follows 328).
     <!-- 339 -->
     - **339** Add a cost for long parallel runs to the search (follows 338).
     <!-- 343 -->
@@ -4126,7 +4125,6 @@ flowchart LR
     %% 335
     i335["335 Give the inferred distances between regions a source and an option (in progress)"]
     %% 336
-    i336["336 Place crystals, protection parts and termination resistors at the pins that they serve"]
     %% 337
     %% 343
     %% 345
@@ -4881,7 +4879,6 @@ flowchart LR
   %% 463 follows 286
   i286 --> i463
   %% 464 follows 336
-  i336 --> i464
   %% 464 follows 347
   %% 465 follows 355
   %% 465 follows 451
@@ -18429,7 +18426,17 @@ The documents recommend separation, but none gives a general distance. The four 
 
 ### 336. Place crystals, protection parts and termination resistors at the pins that they serve
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**26 December 2026.** The placer uses the item 328 cost for crystals, load capacitors, protection parts, termination resistors and feedback dividers.
+The five options are off by default. A floorplan can specify or remove a rule for a part.
+The placer reports an unclear driver or receiver and omits the rule. The 5 mm limit is an assumption.
+On [ColdFire](../bench/sweeps/2026-12-26_item336-pin-placement/README.md), the median distance decreased for all three seeds.
+The router made 4, 4 and 16 more connections with no new KiCad DRC violations.
+RoyalBlue, StickHub and video failed hard placement checks with and without the rules.
+The placer tried again without the pin rules. All nine final board files matched the controls.
+The pin check found no incorrect assignment on the 29 boards with region labels.
+Only the synthetic tests gave termination and feedback rules.
 
 **Why.** Item 328 corrects the decoupling capacitors only. The same defect exists for other parts whose position a data sheet fixes.
 `src/region_infer.cpp` has no rule for a crystal, a surge protection part, a termination resistor or a feedback divider.
