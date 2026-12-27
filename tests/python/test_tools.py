@@ -3745,7 +3745,14 @@ class OtherRouters(unittest.TestCase):
             "recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime "
             "only recognizes class file versions up to 65.0\n"
         )
-        self.assertIsNone(orr.diagnose_java_error("plain error"))
+        self.assertIs(orr.diagnose_java_error, kr.diagnose_java_error)
+        self.assertIsNone(kr.diagnose_java_error(None))
+        self.assertIsNone(kr.diagnose_java_error("plain error"))
+        self.assertIsNone(kr.diagnose_java_error("class file version 65.0 up to 65.0"))
+        self.assertEqual(
+            kr.diagnose_java_error(stderr),
+            "The jar requires Java 25. The selected runtime is Java 21.",
+        )
         with tempfile.TemporaryDirectory() as d:
             jar25 = os.path.join(d, "freerouting-2.6.0.jar")
             self._write_java25_jar(jar25)
@@ -3763,7 +3770,8 @@ class OtherRouters(unittest.TestCase):
                         (out / "b.route.json").write_text(json.dumps(report), encoding="utf-8")
                     return code, "", stderr
 
-                with mock.patch.object(kr, "prepare", return_value=(pcb, dsn)), \
+                with mock.patch.dict(sys.modules, {"other_routers": None}), \
+                        mock.patch.object(kr, "prepare", return_value=(pcb, dsn)), \
                         mock.patch.object(kr, "run_tree", side_effect=launch), \
                         mock.patch.object(kr, "drc", return_value={"violations": 0, "signatures": []}):
                     return kr.run(pcb, str(out), router, [])

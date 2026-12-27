@@ -2876,6 +2876,16 @@ def _infer_external_backend(kind, cmd):
     return "cpu"
 
 
+def diagnose_java_error(stderr):
+    """Give the Java versions for a jar that the user supplied directly."""
+    match = re.search(r"class file version (\d+)\.\d+.*?up to (\d+)\.\d+", stderr or "", re.DOTALL)
+    if match:
+        required, installed = (int(value) - 44 for value in match.groups())
+        if required > installed > 0:
+            return f"The jar requires Java {required}. The selected runtime is Java {installed}."
+    return None
+
+
 def _infer_external_shims(cmd):
     """Detect known wrapper shims from an external router command."""
     shims = []
@@ -3239,8 +3249,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         else:
             result["error"] = f"router exited with {code}"
             if code > 0 and "-jar" in cmd:
-                import other_routers
-                java_error = other_routers.diagnose_java_error(err)
+                java_error = diagnose_java_error(err)
                 if java_error:
                     result["error"] += f": {java_error}"
         if tier:

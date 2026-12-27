@@ -41,6 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
     _pcbnew,
+    diagnose_java_error,
     file_sha256,
     quote_arg,
     run_hidden,
@@ -306,16 +307,6 @@ def java_version_error(java, jar_path):
         return f"{name} requires Java {required}. Cannot get the version of {java!r}."
     if installed < required:
         return f"{name} requires Java {required}. The selected runtime is Java {installed} ({java})."
-    return None
-
-
-def diagnose_java_error(stderr):
-    """Give the Java versions for a jar that the user supplied directly."""
-    match = re.search(r"class file version (\d+)\.\d+.*?up to (\d+)\.\d+", stderr or "", re.DOTALL)
-    if match:
-        required, installed = (int(value) - 44 for value in match.groups())
-        if required > installed > 0:
-            return f"The jar requires Java {required}. The selected runtime is Java {installed}."
     return None
 
 
