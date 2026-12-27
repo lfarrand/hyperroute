@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 505.
+- Items in the plan: 516.
 
 - Done: 322.
 
-- Not done: 183.
+- Not done: 194.
 
 - In progress: 33.
 
-- Open: 150.
+- Open: 161.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**27 December 2026.** Parallel CLI `ultra` deep research ([REPORT.md](docs/research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/REPORT.md), run `trun_a9856c0370424028b6d36a109605ad82`) and [primary-source checks](docs/research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md) on Near Field Notes Note 91 (`circuit-vs-field-sim`), companion notes (`gate-ringing`, `ground-cut`), `PCBUnit`, `Heaviside` and open-source 3D field solvers add **Phase BJ** (Wave 51, items **506 to 516**) covering a solver-neutral 3D EM cutout/stackup/port contract, mesh/passivity convergence gates, file-isolated `Palace`/`openEMS`/`PyPEEC` backends, passive multiport field-to-SPICE macromodels, coupled switching-stress sweeps with assumption sensitivity bands, deterministic simulation-regime triage, a part-by-physics verification matrix with safe bench plans, high-speed pad reference-plane cutout audits, and open-hardware EM/switching validation fixtures.
 
 **26 December 2026 (Merge Train 20).** Seven items are complete.
 Item 293 sets the expansion limit for each bus lane order from a [six-board sweep](bench/sweeps/2026-12-26_item293-lane-order/README.md).
@@ -2217,6 +2219,30 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **504** Move a part automatically with its attached tracks after routing (follows 500).
     <!-- 505 -->
     - **505** Compare TopoR Lite on the PC with KiCad as the referee (follows 238).
+
+51. **Wave 51.** Phase BJ, 3D EM cutouts, field-to-SPICE coupling and uncertainty-aware verification.
+    <!-- 506 -->
+    - **506** Define a versioned 3D EM cutout, stackup and port contract (follows 326, 403).
+    <!-- 507 -->
+    - **507** Check mesh quality, passivity and refinement convergence on 3D EM runs (follows 506).
+    <!-- 508 -->
+    - **508** Connect local 3D FEM field solving through AWS Palace (follows 286, 506, 507).
+    <!-- 509 -->
+    - **509** Connect local 3D FDTD field solving through openEMS (follows 286, 506, 507).
+    <!-- 510 -->
+    - **510** Extract 3D quasi-static R/L and AC current density with PyPEEC (follows 286, 307, 506, 507).
+    <!-- 511 -->
+    - **511** Convert multiport field responses into passive SPICE macromodels (follows 403, 404, 506, 507).
+    <!-- 512 -->
+    - **512** Run coupled switching-stress sweeps with assumption sensitivity bands (follows 404, 478, 511).
+    <!-- 513 -->
+    - **513** Classify simulation regime and estimate sweep compute budget (follows 403, 404, 506).
+    <!-- 514 -->
+    - **514** Build a part-by-physics verification matrix with error bands and safe bench plans (follows 277, 286, 404, 481).
+    <!-- 515 -->
+    - **515** Audit and size reference-plane cutouts under high-speed pads (follows 312, 326, 341, 506).
+    <!-- 516 -->
+    - **516** Add open-hardware EM and switching-loop validation fixtures (follows 507, 508, 509, 510, 511, 512).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
