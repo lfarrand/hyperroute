@@ -70,14 +70,6 @@ def _find_kicad_cli():
     return None
 
 
-def _have_pcbnew():
-    try:
-        import pcbnew  # noqa: F401
-        return True
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def parse_tutorial_table(text):
     """Return list of dicts parsed from the example summary table in `docs/TUTORIAL.md`."""
     rows = []
@@ -418,7 +410,6 @@ class TutorialRouting(unittest.TestCase):
             if REQUIRE_LIVE:
                 self.fail("kicad-cli is required when KR_REQUIRE_LIVE=1")
             self.skipTest("kicad-cli not installed")
-        use_swig = _have_pcbnew()
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             for row in self.rows:
@@ -441,7 +432,7 @@ class TutorialRouting(unittest.TestCase):
                     before_drc = kr.drc(str(base_copy), str(work_dir / f"{stem}.before.drc.json"))
 
                     routed_copy = work_dir / f"{stem}.routed.kicad_pcb"
-                    kr.import_ses(str(base_copy), str(ses), str(routed_copy), reader=None if use_swig else "noswig")
+                    kr.import_ses(str(base_copy), str(ses), str(routed_copy))
                     after_drc = kr.drc(str(routed_copy), str(work_dir / f"{stem}.after.drc.json"))
 
                     new_viols = kr.new_violations(after_drc, before_drc)
@@ -454,7 +445,7 @@ class TutorialRouting(unittest.TestCase):
 
                     # 2. End-to-end kicad_roundtrip.run on the .kicad_pcb project.
                     rt_dir = tmp_path / f"roundtrip_{stem}"
-                    summary = kr.run(str(pcb), str(rt_dir), router, ["--explain-unrouted"] if row["opens"] > 0 else [], reader=None if use_swig else "noswig")
+                    summary = kr.run(str(pcb), str(rt_dir), router, ["--explain-unrouted"] if row["opens"] > 0 else [])
                     self.assertEqual(
                         summary["new_violations"],
                         [],
