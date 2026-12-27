@@ -1,0 +1,222 @@
+(version 1)
+
+##### Top/bottom layer #####
+
+(rule "Outer diff Z100"
+# calculated as 95Ohm @ 50 Ohm SE
+	(layer outer)
+	(condition "A.NetClass == '*100Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.14mm))
+	(constraint track_width (opt 0.082mm))
+)
+
+(rule "Outer diff Z90"
+# calculated as 90Ohm @ 50 Ohm SE
+	(layer outer)
+	(condition "A.NetClass == '*90Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.1mm))
+	(constraint track_width (opt 0.082mm))
+)
+
+(rule "Outer diff Z85"
+# calculated as 85Ohm @ 45 Ohm SE
+	(layer outer)
+	(condition "A.NetClass == '*85Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.14mm))
+	(constraint track_width (opt 0.1mm))
+)
+
+(rule "Outer se Z50" 
+	(layer outer)
+	(condition "(A.NetClass == '50Ohm-se*')")
+	(constraint track_width (opt 0.12mm))
+)
+
+(rule "Outer se Z45" 
+	(layer outer)
+	(condition "(A.NetClass == '45Ohm-se*')")
+	(constraint track_width (opt 0.14mm))
+)
+
+(rule "Clearance se Z45 under U2"
+	(layer outer)
+	(condition "A.insideCourtyard('U2') && A.NetClass == '45Ohm-se'")
+	(constraint clearance (min 0.082mm))
+)
+
+(rule "Clearance se Z45 under U7"
+	(layer outer)
+	(condition "A.insideCourtyard('U7') && A.NetClass == '45Ohm-se'")
+	(constraint clearance (min 0.082mm))
+)
+
+
+##### In2/In7 #####
+
+## 100Ohm diff
+(rule "In2 diff Z100"
+	(layer In2.Cu)
+	(condition "A.NetClass == '*100Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.1mm))
+	(constraint track_width (opt 0.082mm))
+)
+(rule "In7 diff Z100"
+	(layer In7.Cu)
+	(condition "A.NetClass == '*100Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.1mm))
+	(constraint track_width (opt 0.082mm))
+)
+
+## 90Ohm diff
+(rule "In2 diff Z90"
+	(layer In2.Cu)
+	(condition "A.NetClass == '*90Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.1mm))
+	(constraint track_width (opt 0.082mm))
+)
+(rule "In7 diff Z90"
+	(layer In7.Cu)
+	(condition "A.NetClass == '*90Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.1mm))
+	(constraint track_width (opt 0.082mm))
+)
+
+## 85Ohm diff
+(rule "In2 diff Z85"
+# calculated as 85Ohm @ 45 Ohm SE
+	(layer In2.Cu)
+	(condition "A.NetClass == '*85Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.14mm))
+	(constraint track_width (opt 0.082mm))
+)
+(rule "In7 diff Z85"
+# calculated as 85Ohm @ 45 Ohm SE
+	(layer In7.Cu)
+	(condition "A.NetClass == '*85Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.14mm))
+	(constraint track_width (opt 0.082mm))
+)
+
+## 50Ohm se
+(rule "In2 se Z50"
+# calculated as 45Ohm
+	(layer In2.Cu)
+	(condition "A.NetClass == '*50Ohm-se*'")
+	(constraint track_width (opt 0.082mm))
+)
+(rule "In7 se Z50"
+# calculated as 45Ohm
+	(layer In7.Cu)
+	(condition "A.NetClass == '*50Ohm-se*'")
+	(constraint track_width (opt 0.082mm))
+)
+
+## 45Ohm se
+(rule "In2 se Z45"
+# calculated as 45Ohm
+	(layer In2.Cu)
+	(condition "A.NetClass == '*45Ohm-se*'")
+	(constraint track_width (opt 0.082mm))
+)
+(rule "In7 se Z45"
+# calculated as 45Ohm
+	(layer In7.Cu)
+	(condition "A.NetClass == '*45Ohm-se*'")
+	(constraint track_width (opt 0.082mm))
+)
+
+
+##### In4/In5 #####
+
+## 100Ohm diff
+(rule "In4 diff Z100"
+	(layer In4.Cu)
+	(condition "A.NetClass == '*100Ohm-diff*' && A.inDiffPair('*')")
+)
+(rule "In5 diff Z100"
+	(layer In5.Cu)
+	(condition "A.NetClass == '*100Ohm-diff*' && A.inDiffPair('*')")
+)
+
+## 90Ohm diff
+(rule "In4 diff Z90"
+	(layer In4.Cu)
+	(condition "A.NetClass == '*90Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.12mm))
+	(constraint track_width (opt 0.13mm))
+)
+(rule "In5 diff Z90"
+	(layer In5.Cu)
+	(condition "A.NetClass == '*90Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.12mm))
+	(constraint track_width (opt 0.13mm))
+)
+
+## 85Ohm diff
+(rule "In4 diff Z85"
+	(layer In4.Cu)
+	(condition "A.NetClass == '*85Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.12mm))
+	(constraint track_width (opt 0.18mm))
+)
+(rule "In5 diff Z85"
+	(layer In5.Cu)
+	(condition "A.NetClass == '*85Ohm-diff*' && A.inDiffPair('*')")
+	(constraint diff_pair_gap (opt 0.12mm))
+	(constraint track_width (opt 0.18mm))
+)
+
+## 50Ohm se
+(rule "In4 se Z50"
+	(layer In4.Cu)
+	(condition "A.NetClass == '*50Ohm-se*'")
+)
+(rule "In5 se Z50"
+	(layer In5.Cu)
+	(condition "A.NetClass == '*50Ohm-se*'")
+)
+
+## 45Ohm se
+(rule "In4 se Z45"
+	(layer In4.Cu)
+	(condition "A.NetClass == '*45Ohm-se*'")
+	(constraint track_width (opt 0.21mm))
+)
+(rule "In5 se Z45"
+	(layer In5.Cu)
+	(condition "A.NetClass == '*45Ohm-se*'")
+	(constraint track_width (opt 0.21mm))
+)
+
+## Disallow micro vias on In3-In6 layers
+(rule "Restrict micro vias"
+   (layer "In3.Cu")
+   (constraint disallow micro_via)
+)
+(rule "Restrict micro vias"
+   (layer "In4.Cu")
+   (constraint disallow micro_via)
+)
+(rule "Restrict micro vias"
+   (layer "In5.Cu")
+   (constraint disallow micro_via)
+)
+(rule "Restrict micro vias"
+   (layer "In6.Cu")
+   (constraint disallow micro_via)
+)
+
+## Disallow burried vias on outer and In1-In2 / In7-In8 layers
+(rule "Restrict burried vias"
+   (layer outer)
+   (constraint disallow buried_via)
+)
+(rule "Restrict burried vias"
+   (layer "In1.Cu")
+   (constraint disallow buried_via)
+)
+(rule "Restrict burried vias"
+   (layer "In8.Cu")
+   (constraint disallow buried_via)
+)
+

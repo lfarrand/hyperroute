@@ -1,0 +1,1783 @@
+{
+ "schema": 1,
+ "synthetic": false,
+ "source": "19 complex public KiCad boards upgraded to KiCad 10.0.9 across NICs/switches, video/PCIe/GPU carriers, DDR3/DDR5/LPDDR5 memory, FPGA instrumentation, CERN/LBNL/ESA aerospace, and laptop/SBC mainboards. See sources.json for upstream commits, licences and checksums",
+ "boards": [
+  {
+   "board": "obc-adcs-board",
+   "file": "acubesat-obc/obc-adcs-board.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "CANs",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.2,
+     "patterns": 4
+    },
+    {
+     "name": "MEM_DATA",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 8
+    },
+    {
+     "name": "MRAM",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 24
+    },
+    {
+     "name": "Magnetometer",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 6
+    },
+    {
+     "name": "NAND_Flash",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 9
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.3,
+     "clearance_mm": 0.2,
+     "patterns": 8
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.3,
+   "pours": {
+    "zones": 18,
+    "nets": [
+     "/ADCS module/Over-voltage Protection/MOSFET_S",
+     "/ADCS_VDD",
+     "/EPS_5V_PANELS",
+     "/OBC module/3V3_PROT",
+     "/OBC module/Overvoltage-RP protection/MOSFET_S",
+     "AC_GND_1",
+     "AC_GND_2",
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "artix-dc-scm",
+   "file": "artix-dc-scm/artix-dc-scm.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "Ethernet",
+     "track_width_mm": 0.11,
+     "clearance_mm": 0.1,
+     "patterns": 8
+    },
+    {
+     "name": "PCIe",
+     "track_width_mm": 0.11,
+     "clearance_mm": 0.1,
+     "patterns": 34
+    },
+    {
+     "name": "PCIe_inner",
+     "track_width_mm": 0.11,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "USB",
+     "track_width_mm": 0.16,
+     "clearance_mm": 0.15,
+     "patterns": 4
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.16,
+   "pours": {
+    "zones": 51,
+    "nets": [
+     "/DDR3/DDR3_VTT",
+     "/Power supply/VCC12V",
+     "GND",
+     "Net-(C101-Pad2)",
+     "Net-(C72-Pad2)",
+     "Net-(C79-Pad2)",
+     "Net-(C80-Pad2)",
+     "Net-(C81-Pad2)",
+     "Net-(C82-Pad2)",
+     "Net-(D3-C)",
+     "Net-(U10-SW)",
+     "Net-(U11-SW)",
+     "Net-(U12-SW)",
+     "Net-(U13-SW)",
+     "Net-(U16-SW)",
+     "P12V_AUX",
+     "VCC1V0",
+     "VCC1V2",
+     "VCC1V35",
+     "VCC1V8",
+     "VCC3V3",
+     "VCC5V0"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "Marble",
+   "file": "berkeleylab-marble/Marble.kicad_pcb",
+   "layers": 12,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.102,
+     "clearance_mm": 0.102,
+     "patterns": 0
+    },
+    {
+     "name": "DDR",
+     "track_width_mm": 0.135,
+     "clearance_mm": 0.102,
+     "patterns": 0
+    },
+    {
+     "name": "FMC",
+     "track_width_mm": 0.11,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    },
+    {
+     "name": "POWER",
+     "track_width_mm": 0.381,
+     "clearance_mm": 0.102,
+     "patterns": 0
+    },
+    {
+     "name": "SE50",
+     "track_width_mm": 0.254,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    },
+    {
+     "name": "SE55DE100",
+     "track_width_mm": 0.13,
+     "clearance_mm": 0.117,
+     "patterns": 0
+    },
+    {
+     "name": "SE60DE100",
+     "track_width_mm": 0.254,
+     "clearance_mm": 0.102,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.127,
+   "widest_track_mm": 0.381,
+   "pours": {
+    "zones": 110,
+    "nets": [
+     "+12V",
+     "+12V_FMC1",
+     "+12V_FMC2",
+     "+1V0",
+     "+1V5",
+     "+1V8",
+     "+2V5",
+     "+3.3P",
+     "+3V3",
+     "+3V3_CLEAN",
+     "+3V3_USB",
+     "/Power/+12VS",
+     "/Power/FMC1_P",
+     "/Power/FMC2_P",
+     "/Power/Power_SW/1V5_DCDC",
+     "/Power/Power_SW/LTM4673/1V0",
+     "/Power/Power_SW/LTM4673/1V8",
+     "/Power/Power_SW/LTM4673/2V5",
+     "/Power/Power_SW/LTM4673/3V3",
+     "/SDRAM/VREF_DDR3",
+     "GND",
+     "MGTAVCC",
+     "MGTAVTT",
+     "Net-(C128-Pad1)",
+     "Net-(C129-Pad1)",
+     "Net-(C143-Pad1)",
+     "Net-(C153-Pad2)",
+     "Net-(C350-Pad1)",
+     "Net-(C383-Pad1)",
+     "Net-(C42-Pad2)",
+     "VCCAUX",
+     "VCCAUXIO2V0",
+     "VCCBRAM",
+     "VTT_DDR3"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "EDA-03613-V3-1",
+   "file": "cern-fmc-nanofip/EDA-03613-V3-1.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 248
+    },
+    {
+     "name": "PairDiff",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.4,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.4,
+   "widest_track_mm": 0.25,
+   "pours": {
+    "zones": 10,
+    "nets": [
+     "GND",
+     "P12V",
+     "P1V5",
+     "P3V3",
+     "P5V",
+     "VBUS"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "ddr5-testbed",
+   "file": "ddr5-testbed/ddr5-testbed.kicad_pcb",
+   "layers": 6,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.12,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.1,
+   "widest_track_mm": 0.12,
+   "pours": {
+    "zones": 9,
+    "nets": [
+     "1V1_SYS",
+     "1V8_SYS",
+     "GND",
+     "VDD",
+     "VDDQ"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "ducktop2-center",
+   "file": "ducktop2-center/ducktop2-center.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "DIFF_100",
+     "track_width_mm": 0.1521,
+     "clearance_mm": 0.15,
+     "patterns": 8
+    },
+    {
+     "name": "DIFF_85",
+     "track_width_mm": 0.183,
+     "clearance_mm": 0.15,
+     "patterns": 44
+    },
+    {
+     "name": "DIFF_90",
+     "track_width_mm": 0.1796,
+     "clearance_mm": 0.15,
+     "patterns": 52
+    },
+    {
+     "name": "POWER_HI",
+     "track_width_mm": 1.0,
+     "clearance_mm": 0.15,
+     "patterns": 20
+    },
+    {
+     "name": "POWER_MID",
+     "track_width_mm": 0.6,
+     "clearance_mm": 0.15,
+     "patterns": 14
+    }
+   ],
+   "rule_floors": [
+    "--class-width-um",
+    "DIFF_100=152.10000000000002",
+    "--class-width-um",
+    "DIFF_85=183.0",
+    "--class-width-um",
+    "DIFF_90=179.60000000000002"
+   ],
+   "rule_notes": [
+    "rule 'TPS25751 audited intra-footprint clearance': clearance for condition \"((A.Reference == 'U41') && (B.Reference == 'U41')) || ((A.Reference == 'U42') && (B.Reference == 'U42'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'Audited intra-footprint power-pad clearance': clearance for condition \"((A.Reference == 'A1') && (B.Reference == 'A1')) || ((A.Reference == 'J11') && (B.Reference == 'J11')) || ((A.Reference == 'J21') && (B.Reference == 'J21')) || ((A.Reference == 'U2') && (B.Reference == 'U2')) || ((A.Reference == 'U4') && (B.Reference == 'U4')) || ((A.Reference == 'U6') && (B.Reference == 'U6')) || ((A.Reference == 'U7') && (B.Reference == 'U7')) || ((A.Reference == 'U11') && (B.Reference == 'U11')) || ((A.Reference == 'U12') && (B.Reference == 'U12')) || ((A.Reference == 'U14') && (B.Reference == 'U14')) || ((A.Reference == 'U15') && (B.Reference == 'U15')) || ((A.Reference == 'U54') && (B.Reference == 'U54')) || ((A.Reference == 'U55') && (B.Reference == 'U55')) || ((A.Reference == 'U400') && (B.Reference == 'U400')) || ((A.Reference == 'U720') && (B.Reference == 'U720')) || ((A.Reference == 'U721') && (B.Reference == 'U721')) || ((A.Reference == 'U750') && (B.Reference == 'U750')) || ((A.Reference == 'U772') && (B.Reference == 'U772')) || ((A.Reference == 'U773') && (B.Reference == 'U773')) || ((A.Reference == 'U1700') && (B.Reference == 'U1700')) || ((A.Reference == 'U1701') && (B.Reference == 'U1701')) || ((A.Reference == 'U1703') && (B.Reference == 'U1703')) || ((A.Reference == 'U1742') && (B.Reference == 'U1742')) || ((A.Reference == 'U1762') && (B.Reference == 'U1762')) || ((A.Reference == 'U1782') && (B.Reference == 'U1782')) || ((A.Reference == 'U2000') && (B.Reference == 'U2000')) || ((A.Reference == 'U2003') && (B.Reference == 'U2003')) || ((A.Reference == 'U2005') && (B.Reference == 'U2005')) || ((A.Reference == 'U2010') && (B.Reference == 'U2010')) || ((A.Reference == 'U2013') && (B.Reference == 'U2013')) || ((A.Reference == 'U2015') && (B.Reference == 'U2015')) || ((A.Reference == 'U2300') && (B.Reference == 'U2300'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'IM68A130 reference acoustic-port clearance': hole_clearance for condition \"A.memberOfFootprint('MK430') && B.memberOfFootprint('MK430')\" is not applied; KiCad's DRC still checks it",
+    "rule 'IM68A130 reference acoustic-port clearance': physical_hole_clearance is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Mu standoff locating hole inside solder land': hole_clearance has no minimum; not applied",
+    "rule 'Mu standoff locating hole inside solder land': physical_hole_clearance is not applied by the router; KiCad's DRC still checks it",
+    "rule 'NextPCB PTH component pad to track >= 0.23 mm': clearance for condition \"((A.Type == 'track' && B.Type == 'pad' && B.Pad_Type == 'thru_hole') || (A.Type == 'pad' && A.Pad_Type == 'thru_hole' && B.Type == 'track'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'NextPCB NPTH pad to track >= 0.2 mm': clearance for condition \"((A.Type == 'track' && B.Type == 'pad' && B.Pad_Type == 'np_thru_hole') || (A.Type == 'pad' && A.Pad_Type == 'np_thru_hole' && B.Type == 'track'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'NextPCB via to track >= 0.18 mm': clearance for condition \"((A.Type == 'track' && B.Type == 'via') || (A.Type == 'via' && B.Type == 'track'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'NextPCB via to via (different nets) >= 0.2 mm': clearance for condition \"(A.Type == 'via' && B.Type == 'via')\" is not applied; KiCad's DRC still checks it",
+    "rule 'NextPCB TH pad to TH pad (different nets) >= 0.4 mm': clearance for condition \"((A.Type == 'pad' && A.Pad_Type == 'thru_hole' && B.Type == 'pad' && B.Pad_Type == 'thru_hole'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'Pack sense shunt pad spacing U11/RS10 (0.47 mm actual >= fab TH min)': clearance for condition \"((A.Reference == 'U11' && B.Reference == 'RS10') || (A.Reference == 'RS10' && B.Reference == 'U11'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'Charger input bypass pair C712/C708 (0.2 mm actual)': clearance for condition \"((A.Reference == 'C712' && B.Reference == 'C708') || (A.Reference == 'C708' && B.Reference == 'C712'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'VSYS bypass pair C709/C720 (0.295 mm actual)': clearance for condition \"((A.Reference == 'C709' && B.Reference == 'C720') || (A.Reference == 'C720' && B.Reference == 'C709'))\" is not applied; KiCad's DRC still checks it",
+    "rule 'center DIFF_85 on outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'center DIFF_85 on In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'center DIFF_90 on outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'center DIFF_90 on In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'center DIFF_100 on outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'center DIFF_100 on In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'center controlled-impedance signal layers': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'center solid ground layers': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx3 source paired jog': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx2 source paired jog': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx2 skew tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx3 skew tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx1 skew tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx0 a1 land to via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx1 a1 land to via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx2 a1 land to via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx3 a1 land to via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx0 skew tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx0 j10 lands': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx1 j10 lands': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx2 j10 lands': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx3 j10 lands': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx0 output via to j10': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx1 output via to j10': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx2 output via to j10': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx3 cap input flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx0 inner launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx1 inner launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx2 inner launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx3 inner launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx3 output via to j10': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx0 cap to output via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx1 cap to output via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx2 cap to output via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme clock b output via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx0 inner receiver': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx1 inner receiver': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx2 inner receiver': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme rx3 inner receiver': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme clock b source via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme clock skew tuning 1': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme clock skew tuning 2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx0 f source via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx1 f source via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx2 f source via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx3 f source via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme tx3 cap to output via': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'nvme clock f output via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX first transition approach corner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'radio connector pad neck': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX actual A1 pad pitch escape': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'GBE_HOST_RX A1 pad lands': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'GBE_REFCLK A1 pad lands': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 actual A1 pad pitch escape': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 actual A1 pad pitch escape': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 actual A1 pad pitch escape': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX1 actual A1 pad pitch escape': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS1 right bounded length tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS4 right bounded length tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1_SSTX bounded length tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX paired transition 1 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1 bounded length tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1_SSRX bounded length tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX paired transition 1 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 2 B.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX paired transition 2 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX paired transition 3 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 1 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 2 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 3 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 4 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX paired transition 2 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX paired transition 3 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 paired transition 2 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 1 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 paired transition 1 B.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 paired transition 1 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 paired transition 1 B.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 paired transition 1 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 paired transition 2 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 paired transition 3 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX1 paired transition 1 B.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX1 paired transition 1 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 paired transition 3 F.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 3 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 paired transition 2 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 paired transition 4 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 paired transition 2 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 paired transition 3 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 paired transition 3 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'GBE_HOST_RX A1 via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'GBE_REFCLK A1 via flare': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'EC host preserved A1 launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'USB1 preserved A1 launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'USB2 RX preserved A1 launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'USB2 preserved A1 launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'GBE_HOST_RX FPC103 lands to staggered vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'GBE_HOST_TX FPC103 lands to staggered vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS1 FPC103 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS1 right B via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS4 FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS4 FPC103 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS4 right B via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1_SSRX FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC2_SSTX FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'USB1 RX A1 F launch': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'TCP2_TX1 FPC103 lands to staggered vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC2 FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC2_SSRX FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'TCP2_TX0 FPC103 lands to staggered vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'GBE_REFCLK FPC103 lands to staggered vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'TCP2_TXRX1 FPC103 lands to staggered vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS1 FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1 FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_RX FPC103 inner escape and local matching': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_TX FPC103 inner escape and local matching': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'TCP2_TXRX0 FPC103 lands to staggered vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS4 left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1_SSRX left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1_SSTX FPC102 pads and vias': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC2 left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC2_SSTX left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'USB1 RX A1 In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'radio lower via fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC2_SSRX left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_REFCLK FPC103 inner escape and local matching': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_REFCLK paired transition 1 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/GBE_HOST_RX paired transition 1 In2.Cu': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/HUB_DS1 left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1 left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DFU connector front fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/USBC1_SSTX left In2 via bank': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'EC host U60 pad fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX0 FPC103 inner escape and local matching': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TX1 FPC103 inner escape and local matching': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX0 FPC103 inner escape and local matching': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DFU ESD front pad bridges': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '/TCP2_TXRX1 FPC103 inner escape and local matching': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'EC ISO R200 R201 fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'EC host U61 pad fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'EC ISO U61 pad fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DFU local bottom crossover': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'EC DFU U61.7 to R204.1 north stub': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'EC DFU U61.3 to R203.1 south stub': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'usbc1 sstx raw skew tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'usbc2 ssrx skew tuning': diff_pair_gap is not applied by the router; KiCad's DRC still checks it"
+   ],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 1.0,
+   "pours": {
+    "zones": 89,
+    "nets": [
+     "/AUX_DC_RAW",
+     "/EC_AON_IN",
+     "/FG_VSS",
+     "/MU_12V",
+     "/Maker MCU/MAKER_3V3_CORE",
+     "/Mu Carrier/MU12_PRE_SENSE",
+     "/Mu Carrier/MU12_SW1",
+     "/Mu Carrier/MU12_SW2",
+     "/Mu Carrier/PCIE_3V3_IN",
+     "/Mu Carrier/SYS5_PRE_SENSE",
+     "/PACK_POS_FUSED",
+     "/PCIE_3V3",
+     "/PD2_VBUS_GATED",
+     "/Power & Battery/AON_FET_COMMON",
+     "/Power & Battery/AON_LIMIT_SENSE",
+     "/Power & Battery/AON_PROTECTED",
+     "/Power & Battery/AON_PROTECT_SENSE",
+     "/Power & Battery/AON_RAW",
+     "/Power & Battery/AUX_DC_FUSED",
+     "/Power & Battery/AUX_DC_PROTECTED",
+     "/Power & Battery/CHG_INPUT",
+     "/Power & Battery/CHG_SRN",
+     "/Power & Battery/SEL_STAGE2",
+     "/Power & Battery/ST2_AUX_FET_COMMON",
+     "/Power & Battery/ST2_MAIN_FET_COMMON",
+     "/Power & Battery/ST2_USB_FET_COMMON",
+     "/Power & Battery/SW1",
+     "/Power & Battery/SW2",
+     "/Power & Battery/USB_MAIN_FET_COMMON",
+     "/Power & Battery/VBUS_COMBINED",
+     "/SYS_3V3",
+     "/SYS_5V",
+     "/USB_PD_SELECTED",
+     "/VSYS",
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "haasoscope_pro_adc_fpga_board",
+   "file": "haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_pcb",
+   "layers": 10,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.0889,
+     "patterns": 0
+    },
+    {
+     "name": "critical",
+     "track_width_mm": 0.12,
+     "clearance_mm": 0.0889,
+     "patterns": 22
+    },
+    {
+     "name": "diffpair",
+     "track_width_mm": 0.0889,
+     "clearance_mm": 0.0889,
+     "patterns": 128
+    },
+    {
+     "name": "gnd",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.0889,
+     "patterns": 0
+    },
+    {
+     "name": "loosediffpair",
+     "track_width_mm": 0.1016,
+     "clearance_mm": 0.0889,
+     "patterns": 20
+    },
+    {
+     "name": "looserdiffpair",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.0889,
+     "patterns": 8
+    },
+    {
+     "name": "power",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.0889,
+     "patterns": 24
+    }
+   ],
+   "rule_floors": [
+    "--class-clearance-um",
+    "critical=150.0",
+    "--class-clearance-um",
+    "loosediffpair=127.0",
+    "--class-clearance-um",
+    "looserdiffpair=304.8"
+   ],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.3048,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 22,
+    "nets": [
+     "2V5+",
+     "2V5-1",
+     "2V5-2",
+     "3V3",
+     "5V",
+     "GND",
+     "VA11",
+     "VA19",
+     "VCCINT",
+     "VCCIO2V5",
+     "VCCIO3V3",
+     "VD11",
+     "VLVDS"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "linecard",
+   "file": "latentred-linecard/linecard.kicad_pcb",
+   "layers": 6,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.13,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.1,
+   "widest_track_mm": 0.13,
+   "pours": {
+    "zones": 28,
+    "nets": [
+     "/1V0",
+     "/1V0_2",
+     "/2V5",
+     "/3V3",
+     "/GND",
+     "/PHY 0 Power/A1V0_VSC",
+     "/PHY 0 Power/A1V0_VSC_SERDES1",
+     "/PHY 0 Power/A1V0_VSC_SERDES2",
+     "/PHY 0 Power/A2V5_VSC",
+     "/PHY 1 Power/A1V0_VSC",
+     "/PHY 1 Power/A1V0_VSC_SERDES1",
+     "/PHY 1 Power/A1V0_VSC_SERDES2",
+     "/PHY 1 Power/A2V5_VSC",
+     "/Power Supply/12V0",
+     "/Power Supply/1V0_2_RAW",
+     "/Power Supply/1V0_RAW",
+     "/Power Supply/2V5_RAW",
+     "/Power Supply/3V3_RAW"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "switch-engine",
+   "file": "latentred-switch-engine/switch-engine.kicad_pcb",
+   "layers": 10,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.123,
+     "clearance_mm": 0.075,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule 'ViaToPlaneClearance': hole_clearance for condition \"A.Type == 'Zone'\" is not applied; KiCad's DRC still checks it"
+   ],
+   "largest_clearance_mm": 0.075,
+   "widest_track_mm": 0.123,
+   "pours": {
+    "zones": 37,
+    "nets": [
+     "/1V8",
+     "/2V5",
+     "/3V3",
+     "/FPGA support/GTY_VCC",
+     "/FPGA support/GTY_VCCAUX",
+     "/FPGA support/VCCINT",
+     "/GND",
+     "/GTY_VTT",
+     "/MCU/3V3_SB",
+     "/MCU/MCU_VDDA",
+     "/MCU/VCORE",
+     "/MCU/VSMPS",
+     "/Power Supply/12V0",
+     "/RGMII PHY/A1V2",
+     "/RGMII PHY/A1V2_PLL",
+     "/RGMII PHY/A3V3",
+     "/RGMII PHY/D1V2",
+     "Net-(F1-Pad2)",
+     "Net-(J1-SENSE_B)"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "lpddr5-testbed",
+   "file": "lpddr5-testbed/lpddr5-testbed.kicad_pcb",
+   "layers": 6,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.09,
+   "widest_track_mm": 0.15,
+   "pours": {
+    "zones": 32,
+    "nets": [
+     "+0V5",
+     "+0V9",
+     "+1V05",
+     "+1V1",
+     "+5V",
+     "/Power supply/VOUT",
+     "/Power supply/VOUT1",
+     "/Power supply/VOUT2",
+     "/Power supply/VOUT3",
+     "/Power supply/VOUT4",
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "oculink-to-10gbe-adapter",
+   "file": "oculink-10gbe-adapter/oculink-to-10gbe-adapter.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff_10GbE",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff_CLK",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "GND",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 1
+    },
+    {
+     "name": "PWR",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.15,
+     "patterns": 1
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.15,
+   "pours": {
+    "zones": 110,
+    "nets": [
+     "+1V0",
+     "+1V88",
+     "+1V88_CT",
+     "+3V3",
+     "/2xRJ45/P0_CT",
+     "/2xRJ45/P1_CT",
+     "/Fan controller/+5V",
+     "/Fan controller/V_{FAN}",
+     "/Power/+12V_IN",
+     "/Power/+1V0_OUT",
+     "/Power/+1V88_OUT",
+     "/Power/+3V3_OUT",
+     "/Power/+5V_USB",
+     "/Power/+DVDD_OUT",
+     "/Power/+VCCD_OUT",
+     "/Power/1V0_SW",
+     "/Power/1V88_SW",
+     "/Power/3V3_SW",
+     "/Power/DVDD_SW",
+     "/Power/VCCD_SW",
+     "AVDDH",
+     "DVDD",
+     "GND",
+     "Net-(C37-Pad2)",
+     "Net-(U9H-SVR_IND)",
+     "P0_AVDDL",
+     "P1_AVDDL",
+     "PLL_VDD",
+     "VCC",
+     "VCCA",
+     "VCCD",
+     "XFI_PVDD",
+     "XFI_VDD",
+     "XGB_AVDDH"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "iMX8MPLUS-SOM-EVB_Rev_B",
+   "file": "olimex-imx8mp-som-evb/iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 429
+    },
+    {
+     "name": "Zdiff=100Ohm",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    },
+    {
+     "name": "Zdiff=90Ohm",
+     "track_width_mm": 0.1778,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.1524,
+   "widest_track_mm": 0.1778,
+   "pours": {
+    "zones": 623,
+    "nets": [
+     "/1.25_EXT",
+     "/1.25_EXT1",
+     "/CAN1H",
+     "/CAN1L",
+     "/CAN2H",
+     "/CAN2L",
+     "/EARC_N_HPD",
+     "/EARC_P_UTIL",
+     "/ECSPI2_MISO",
+     "/ENET_MDC",
+     "/ENET_MDIO",
+     "/ENET_RD0",
+     "/ENET_RD1",
+     "/ENET_RD2",
+     "/ENET_RD3",
+     "/ENET_RXC",
+     "/ENET_RX_CTL",
+     "/ENET_TD0",
+     "/ENET_TD1",
+     "/ENET_TD2",
+     "/ENET_TD3",
+     "/ENET_TXC",
+     "/ENET_TX_CTL",
+     "/HDMI_CEC",
+     "/HDMI_DDC_SCL",
+     "/HDMI_DDC_SDA",
+     "/HDMI_HPD",
+     "/I2C1_SCL_3V3",
+     "/I2C2_SCL_3V3",
+     "/I2C2_SDA_3V3",
+     "/I2C3_SCL",
+     "/I2C3_SDA",
+     "/I2C4_SCL\\\\PCIe_nCLKREQ",
+     "/I2C4_SDA\\\\PCIe_nWAKE",
+     "/JTAG_TCK",
+     "/JTAG_TMS",
+     "/MDI1[0]+",
+     "/MDI1[0]-",
+     "/MDI1[1]+",
+     "/MDI1[1]-",
+     "/MDI1[2]+",
+     "/MDI1[2]-",
+     "/MDI1[3]+",
+     "/MDI1[3]-",
+     "/MDI[0]+",
+     "/MDI[0]-",
+     "/MDI[1]+",
+     "/MDI[1]-",
+     "/MDI[2]+",
+     "/MDI[2]-",
+     "/MDI[3]+",
+     "/MDI[3]-",
+     "/PCIE_CLK_N",
+     "/PCIE_CLK_P",
+     "/PCIE_X1_REFCLK100M_N",
+     "/PCIe_nCLKREQ_3V3",
+     "/PCIe_nRST_3V3",
+     "/PCIe_nWAKE_3V3",
+     "/PHY1_AD0",
+     "/PHY1_LED1",
+     "/PHY1_LED2",
+     "/PHYAD0",
+     "/PHYAD1",
+     "/PHY_LED1",
+     "/PHY_LED2",
+     "/QSPIA_DATA0",
+     "/QSPIA_DATA1",
+     "/QSPIA_DATA2",
+     "/QSPIA_DATA3",
+     "/QSPIA_DQS\\\\eMMC_RSTn",
+     "/QSPIA_SCLK",
+     "/QSPIA_nSS0",
+     "/REF_CLK_32K_3V3",
+     "/SAI1_RXD4\\\\ENET1_RD0",
+     "/SAI1_RXD5\\\\ENET1_RD1",
+     "/SAI1_RXD6\\\\ENET1_RD2",
+     "/SAI1_RXD7\\\\ENET1_RD3",
+     "/SAI1_TXD0\\\\ENET1_TD0",
+     "/SAI1_TXD1\\\\ENET1_TD1",
+     "/SAI1_TXD2\\\\ENET1_TD2",
+     "/SAI1_TXD3\\\\ENET1_TD3",
+     "/SAI1_TXD4\\\\ENET1_TX_CTL",
+     "/SAI1_TXD5\\\\ENET1_TXC",
+     "/SAI1_TXD6",
+     "/SAI2_MCLK\\\\CAN2_STBY",
+     "/SAI2_RXC\\\\ENET_nRST",
+     "/SAI2_RXD",
+     "/SAI2_RXFS\\\\ENET_nINT",
+     "/SAI2_TXC",
+     "/SAI2_TXD",
+     "/SAI2_TXFS",
+     "/SAI3_MCLK",
+     "/SAI3_RXC",
+     "/SAI3_RXD",
+     "/SAI3_RXFS",
+     "/SAI3_TXC",
+     "/SAI3_TXD",
+     "/SAI3_TXFS",
+     "/SAI5_MCLK\\\\CAN2_RX",
+     "/SAI5_RXD3\\\\CAN2_TX",
+     "/SD1_CLK",
+     "/SD1_CMD",
+     "/SD1_DATA0",
+     "/SD1_DATA1",
+     "/SD1_DATA2",
+     "/SD1_DATA3",
+     "/SD1_DATA4\\\\PCIe_nDIS",
+     "/SD1_DATA5\\\\PCIe_nRST",
+     "/SD1_DATA6",
+     "/SD1_DATA7",
+     "/SD1_RESET_B",
+     "/SD1_STROBE",
+     "/SD2_CLK",
+     "/SD2_CMD",
+     "/SD2_DATA0",
+     "/SD2_DATA1",
+     "/SD2_DATA2",
+     "/SD2_DATA3",
+     "/SD2_nCD",
+     "/SD3_CMD",
+     "/SD3_DATA0",
+     "/SD3_DATA1",
+     "/SD3_DATA2",
+     "/SD3_DATA3",
+     "/SD3_DATA4",
+     "/SD3_DATA5",
+     "/SD3_DATA6",
+     "/SD3_DATA7",
+     "/SH_Gigabit-ETH",
+     "/SH_Gigabit-ETH1",
+     "/SPDIF_EXT_CLK\\\\CAN1_STBY",
+     "/SPDIF_RX\\\\CAN1_RX",
+     "/SPDIF_TX\\\\CAN1_TX",
+     "/UART1_CTS",
+     "/UART1_RTS",
+     "/UART1_RXD",
+     "/UART2_RXD",
+     "/UART2_TXD",
+     "/UART3_CTS",
+     "/UART3_RTS",
+     "/UART3_RXD",
+     "/UART3_TXD",
+     "/UART4_RXD",
+     "/UART4_TXD",
+     "/USB1_RX_N",
+     "/USB1_RX_P",
+     "/VDD33_1",
+     "GND",
+     "HPOUT1L",
+     "HPOUT1R",
+     "MICIN1",
+     "Net-(C1-Pad2)",
+     "Net-(C14-Pad2)",
+     "Net-(C15-Pad2)",
+     "Net-(C18-Pad1)",
+     "Net-(C2-Pad2)",
+     "Net-(C21-Pad1)",
+     "Net-(C36-Pad1)",
+     "Net-(C6-Pad1)",
+     "Net-(Flash_Con1-Pad11)",
+     "Net-(LAN1-Pad11)",
+     "Net-(LAN1-Pad13)",
+     "Net-(LAN2-Pad11)",
+     "Net-(LAN2-Pad13)",
+     "Net-(RM1-Pad1.2)",
+     "Net-(RM1-Pad2.2)",
+     "Net-(RM1-Pad3.2)",
+     "Net-(RM4-Pad1.2)",
+     "Net-(RM4-Pad2.2)",
+     "Net-(RM4-Pad3.2)",
+     "Net-(RM4-Pad4.2)",
+     "ONOFF",
+     "PMIC_32K_OUT",
+     "SYS_nRST",
+     "VDD_1V8",
+     "VDD_3V3"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "bmc-reference-osm",
+   "file": "osm-l-bmc-som/bmc-reference-osm.kicad_pcb",
+   "layers": 10,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.082,
+     "clearance_mm": 0.082,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 0
+    },
+    {
+     "name": "45Ohm-se",
+     "track_width_mm": 0.14,
+     "clearance_mm": 0.082,
+     "patterns": 0
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.082,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff",
+     "track_width_mm": 1.0,
+     "clearance_mm": 0.082,
+     "patterns": 0
+    },
+    {
+     "name": "90Ohm-diff",
+     "track_width_mm": 1.0,
+     "clearance_mm": 0.082,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [
+    "--class-clearance-um",
+    "45Ohm-se=82.0"
+   ],
+   "rule_notes": [
+    "rule 'Outer diff Z100': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Outer diff Z100': track_width has no minimum; not applied",
+    "rule 'Outer diff Z90': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Outer diff Z90': track_width has no minimum; not applied",
+    "rule 'Outer diff Z85': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Outer diff Z85': track_width has no minimum; not applied",
+    "rule 'Outer se Z50': track_width has no minimum; not applied",
+    "rule 'Outer se Z45': track_width has no minimum; not applied",
+    "rule 'In2 diff Z100': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In2 diff Z100': track_width has no minimum; not applied",
+    "rule 'In7 diff Z100': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In7 diff Z100': track_width has no minimum; not applied",
+    "rule 'In2 diff Z90': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In2 diff Z90': track_width has no minimum; not applied",
+    "rule 'In7 diff Z90': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In7 diff Z90': track_width has no minimum; not applied",
+    "rule 'In2 diff Z85': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In2 diff Z85': track_width has no minimum; not applied",
+    "rule 'In7 diff Z85': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In7 diff Z85': track_width has no minimum; not applied",
+    "rule 'In2 se Z50': track_width has no minimum; not applied",
+    "rule 'In7 se Z50': track_width has no minimum; not applied",
+    "rule 'In2 se Z45': track_width has no minimum; not applied",
+    "rule 'In7 se Z45': track_width has no minimum; not applied",
+    "rule 'In4 diff Z90': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In4 diff Z90': track_width has no minimum; not applied",
+    "rule 'In5 diff Z90': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In5 diff Z90': track_width has no minimum; not applied",
+    "rule 'In4 diff Z85': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In4 diff Z85': track_width has no minimum; not applied",
+    "rule 'In5 diff Z85': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'In5 diff Z85': track_width has no minimum; not applied",
+    "rule 'In4 se Z45': track_width has no minimum; not applied",
+    "rule 'In5 se Z45': track_width has no minimum; not applied",
+    "rule 'Restrict micro vias': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Restrict micro vias': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Restrict micro vias': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Restrict micro vias': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Restrict burried vias': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Restrict burried vias': disallow is not applied by the router; KiCad's DRC still checks it",
+    "rule 'Restrict burried vias': disallow is not applied by the router; KiCad's DRC still checks it"
+   ],
+   "largest_clearance_mm": 0.082,
+   "widest_track_mm": 1.0,
+   "pours": {
+    "zones": 78,
+    "nets": [
+     "+0V8",
+     "+1V0",
+     "+1V1",
+     "+1V8",
+     "+3V3",
+     "+5V_OSM",
+     "/FPGA supply/1V0",
+     "/FPGA supply/VCCAUX",
+     "/FPGA supply/VCCAUXA",
+     "/FPGA supply/VCCECLK",
+     "/Power supply/LX",
+     "/Power supply/SW1FB",
+     "/Power supply/SW1LX",
+     "/Power supply/SW2FB",
+     "/Power supply/SW2LX",
+     "/Power supply/SW3FB",
+     "/Power supply/SW3LX",
+     "/Power supply/SW4FB",
+     "/Power supply/SW4LX",
+     "/Power supply/SW5FB",
+     "/Power supply/SW5LX",
+     "CPU_NVCC_BBSM",
+     "CPU_VDDQ_DDR",
+     "GND",
+     "Net-(U2A-NVCC_CCM_DAP)",
+     "Net-(U2A-VDD_ETH_0P8)",
+     "VDD_SOC"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "satnogs-comms",
+   "file": "satnogs-comms/satnogs-comms.kicad_pcb",
+   "layers": 6,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "LVDS-Inner",
+     "track_width_mm": 0.132,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "RF-50-Outer",
+     "track_width_mm": 0.18,
+     "clearance_mm": 0.16,
+     "patterns": 0
+    },
+    {
+     "name": "RF-50diff-Outer",
+     "track_width_mm": 0.18,
+     "clearance_mm": 0.16,
+     "patterns": 0
+    },
+    {
+     "name": "RGMII",
+     "track_width_mm": 0.18,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "eMMC",
+     "track_width_mm": 0.18,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.16,
+   "widest_track_mm": 0.25,
+   "pours": {
+    "zones": 124,
+    "nets": [
+     "/MCU/3V3_EMMC",
+     "/MCU/JTCK-SWCLK",
+     "/MCU/MCU_NRST",
+     "/MCU/NJRST",
+     "/Main PSU/3V3_D_EF_OUT",
+     "/Main PSU/3V3_D_FILT",
+     "/Main PSU/5V_FILT",
+     "/Main PSU/5V_FPGA_EF_OUT",
+     "/Main PSU/5V_RF_EF_OUT",
+     "/Main PSU/5V_SW",
+     "/RF/mixer/MIX1_OP",
+     "/RF/mixer/MIX2_IP",
+     "/RF/mixer/MIX2_OP",
+     "/RF/mixer/MIX_BP_OP",
+     "/RF/sband-frontend/TX24",
+     "/VBAT_0",
+     "/VBAT_1",
+     "/VBAT_2",
+     "/Vin_I_SENSE_p",
+     "1V8_FPGA",
+     "2V5_FPGA",
+     "3V3_D",
+     "3V3_FPGA",
+     "3V3_RF",
+     "3V3_RF_S",
+     "3V3_RF_U",
+     "5V_FPGA",
+     "5V_RF",
+     "5V_RF_S",
+     "5V_RF_U",
+     "GND",
+     "GNDPWR",
+     "Net-(ANT-S901-In)",
+     "Net-(ANT-U1001-In)",
+     "Net-(C541-Pad2)",
+     "Net-(FL101-B)",
+     "Net-(FL901-IN)",
+     "Net-(FL901-OUT)",
+     "Net-(JP601-B)",
+     "Net-(JP601-C)",
+     "Net-(T803-UnB)",
+     "Net-(T804-UnB)",
+     "Net-(U1006-RF1)",
+     "Net-(U1006-RF2)",
+     "Net-(U1007-IN)",
+     "Net-(U1008-IN)",
+     "Net-(U1011-RFIN)",
+     "Net-(U906-IN)",
+     "Net-(U906-OUT)",
+     "Net-(U908-RF1)",
+     "Net-(U908-RF2)",
+     "Net-(U909-IN)",
+     "Net-(U910-IN)",
+     "Net-(U912-RFC)",
+     "Net-(U914-RFOUT)",
+     "VIN"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "sdi-mipi-video-converter",
+   "file": "sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff_CSI",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.1,
+     "patterns": 30
+    },
+    {
+     "name": "100Ohm-diff_SDO",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.1,
+     "patterns": 2
+    },
+    {
+     "name": "140Ohm-diff_SDI",
+     "track_width_mm": 0.3,
+     "clearance_mm": 0.1,
+     "patterns": 7
+    },
+    {
+     "name": "50Ohm-se_DDR3",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.1,
+     "patterns": 42
+    },
+    {
+     "name": "50Ohm-se_SDI_D",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.1,
+     "patterns": 21
+    },
+    {
+     "name": "75Ohm-se_SDI",
+     "track_width_mm": 0.45,
+     "clearance_mm": 0.1,
+     "patterns": 4
+    },
+    {
+     "name": "90Ohm-diff_DDR3",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.1,
+     "patterns": 6
+    }
+   ],
+   "rule_floors": [
+    "--class-width-um",
+    "100Ohm-diff_CSI=150.0",
+    "--class-width-um",
+    "100Ohm-diff_SDO=150.0",
+    "--class-width-um",
+    "140Ohm-diff_SDI=400.0",
+    "--class-width-um",
+    "50Ohm-se_DDR3=150.0",
+    "--class-width-um",
+    "50Ohm-se_SDI_D=150.0",
+    "--class-width-um",
+    "75Ohm-se_SDI=450.0",
+    "--class-width-um",
+    "90Ohm-diff_DDR3=150.0"
+   ],
+   "rule_notes": [
+    "rule 'default_inner': track_width has no minimum; not applied",
+    "rule 'default_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'ddr3_inner': clearance has no minimum; not applied",
+    "rule 'ddr3_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'ddr3_inner': diff_pair_uncoupled is not applied by the router; KiCad's DRC still checks it",
+    "rule 'ddr3_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'ddr3_outer': clearance has no minimum; not applied",
+    "rule 'ddr3_outer': diff_pair_uncoupled is not applied by the router; KiCad's DRC still checks it",
+    "rule 'CSI_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'CSI_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'SDI_D_length': skew is not applied by the router; KiCad's DRC still checks it",
+    "rule 'SDI_diff': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'SDO': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'SDO': diff_pair_uncoupled is not applied by the router; KiCad's DRC still checks it"
+   ],
+   "largest_clearance_mm": 0.1,
+   "widest_track_mm": 0.45,
+   "pours": {
+    "zones": 73,
+    "nets": [
+     "+1V2",
+     "+1V5",
+     "+1V8",
+     "+3V3",
+     "+5V",
+     "/FPGA Power/VCC_ADPHY",
+     "/FPGA Power/VCC_AUX",
+     "/FPGA Power/VCC_AUXA",
+     "/FPGA Power/VCC_DPHY",
+     "/FPGA Power/VCC_PLLDPHY",
+     "/Peripherals/FFC1_3V3",
+     "/Peripherals/FFC1_5V",
+     "/Power Supply/1V0_OUT",
+     "/Power Supply/1V0_SW",
+     "/Power Supply/1V5_OUT",
+     "/Power Supply/1V5_SW",
+     "/Power Supply/3V3_OUT",
+     "/Power Supply/3V3_SW",
+     "/Power Supply/5V_1V0_IN",
+     "/Power Supply/5V_1V5_IN",
+     "/Power Supply/5V_3V3_IN",
+     "/Power Supply/5V_I",
+     "/Power Supply/FFC2_5V_1",
+     "1V0_Clean",
+     "1V0_Power",
+     "FFC2_5V",
+     "GND",
+     "Net-(U5-BST)",
+     "Net-(U5-FB)",
+     "Net-(U6-BST)",
+     "Net-(U6-FB)",
+     "Net-(U7-BST)",
+     "Net-(U7-FB)",
+     "USB_POWER_IN",
+     "Vtt"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "sodimm-ddr5-tester",
+   "file": "sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_pcb",
+   "layers": 12,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 34
+    },
+    {
+     "name": "12V",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.2,
+     "patterns": 4
+    },
+    {
+     "name": "40Ohm-se_DQ",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 72
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 84
+    },
+    {
+     "name": "80Ohm-diff_DQS",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 20
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 28
+    },
+    {
+     "name": "90Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 2
+    },
+    {
+     "name": "Supply",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 42
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer_FPGA': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer_FPGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_outer_FPGA': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '90OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_outer': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 69,
+    "nets": [
+     "+12V",
+     "+1V0",
+     "+1V0_MGTAVCC",
+     "+1V1",
+     "+1V2",
+     "+1V2_MGTAVTT",
+     "+1V8",
+     "+3V3",
+     "+3V3_AON",
+     "+5V",
+     "/Debug FTDI/FTDI_3V3",
+     "/FPGA banks HP/VREF",
+     "/Supply/12V_PCIE_fused",
+     "/Supply/12V_aux",
+     "/Supply/12V_aux_fused",
+     "/Supply/1V0_REG",
+     "/Supply/1V0_SW",
+     "/Supply/1V1_local",
+     "/Supply/1V2_local",
+     "/Supply/1V7",
+     "/Supply/1V7_local",
+     "/Supply/1V8_local",
+     "/Supply/3V3_local",
+     "/Supply/5V_local",
+     "/Supply/MGTAVCC_local",
+     "/Supply/MGTAVTT_OUT",
+     "/Supply/spare",
+     "/Supply/spare_local",
+     "GND",
+     "VDC"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "thunderbolt-to-10gbe-adapter",
+   "file": "thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff_10GbE",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_USB4",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "90Ohm-diff_USB2",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '85Ohm-diff_outer': track_width has no minimum; not applied",
+    "rule '85Ohm-diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85Ohm-diff_inner': track_width has no minimum; not applied",
+    "rule '85Ohm-diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100Ohm-diff_outer': track_width has no minimum; not applied",
+    "rule '100Ohm-diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100Ohm-diff_inner': track_width has no minimum; not applied",
+    "rule '100Ohm-diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90Ohm-diff_outer': track_width has no minimum; not applied",
+    "rule '90Ohm-diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90Ohm-diff_inner': track_width has no minimum; not applied",
+    "rule '90Ohm-diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it"
+   ],
+   "largest_clearance_mm": 0.1,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 113,
+    "nets": [
+     "+1V0",
+     "+1V88",
+     "+3V3",
+     "+3V3_TB",
+     "+5V",
+     "+5V_USB",
+     "/Power input/5V_JACK",
+     "/Power input/5V_OUT",
+     "/Power input/5V_SW",
+     "/TB Controller - Power/VCC_0P9",
+     "/USB-C connector/VBUS",
+     "/X710 DCDC converters/+1V0_OUT",
+     "/X710 DCDC converters/+1V88_OUT",
+     "/X710 DCDC converters/+3V3_OUT",
+     "/X710 DCDC converters/+DVDD_OUT",
+     "/X710 DCDC converters/+VCCD_OUT",
+     "/X710 DCDC converters/1V0_SW",
+     "/X710 DCDC converters/1V88_SW",
+     "/X710 DCDC converters/3V3_SW",
+     "/X710 DCDC converters/DVDD_SW",
+     "/X710 DCDC converters/VCCD_SW",
+     "AVDDH",
+     "DVDD",
+     "GND",
+     "Net-(C52-Pad2)",
+     "Net-(D4-A)",
+     "Net-(L2-Pad1)",
+     "Net-(U14H-SVR_IND)",
+     "Net-(U2-SW)",
+     "Net-(U2-VIN)",
+     "Net-(U4A-VCC0P9_LVR_SENSE)",
+     "P0_AVDDL",
+     "P1_AVDDL",
+     "PLL_VDD",
+     "VBUS",
+     "VCCA",
+     "VCCD",
+     "XFI_PVDD",
+     "XFI_VDD",
+     "XGB_AVDDH"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "thunderbolt-gpu-adapter",
+   "file": "thunderbolt-gpu-adapter/thunderbolt-gpu-adapter.kicad_pcb",
+   "layers": 6,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_PCIE3",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 3
+    },
+    {
+     "name": "85Ohm-diff_USB4",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 2
+    },
+    {
+     "name": "90Ohm-diff_USB2",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 1
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.1,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 80,
+    "nets": [
+     "/Thunderbolt Controller - Power/VCC_0P9",
+     "12V0_DCDC",
+     "12V0_MOLEX",
+     "12V0_PCIE",
+     "12V0_SYS",
+     "3V3_FAN_CTRL",
+     "3V3_PCIE",
+     "3V3_SYS",
+     "5V0_USB",
+     "GND",
+     "Net-(C10-Pad2)",
+     "Net-(C128-Pad2)",
+     "Net-(C26-Pad2)",
+     "Net-(C28-Pad2)",
+     "Net-(C32-Pad2)",
+     "Net-(C53-Pad2)",
+     "Net-(C54-Pad2)",
+     "Net-(D2-A)",
+     "Net-(L3-Pad1)",
+     "Net-(Q3-S)",
+     "Net-(Q4-S)",
+     "Net-(U2-SW)",
+     "Net-(U2-VIN)",
+     "Net-(U4A-VCC0P9_LVR_SENSE)",
+     "VBUS"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "DFTBoard",
+   "file": "zynq-dft-board/DFTBoard.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.102,
+     "clearance_mm": 0.102,
+     "patterns": 205
+    },
+    {
+     "name": "DDR_Differential",
+     "track_width_mm": 0.102,
+     "clearance_mm": 0.102,
+     "patterns": 10
+    },
+    {
+     "name": "DDR_Single",
+     "track_width_mm": 0.102,
+     "clearance_mm": 0.102,
+     "patterns": 61
+    },
+    {
+     "name": "HDMI",
+     "track_width_mm": 0.102,
+     "clearance_mm": 0.102,
+     "patterns": 0
+    },
+    {
+     "name": "Line Level",
+     "track_width_mm": 0.3,
+     "clearance_mm": 0.102,
+     "patterns": 6
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.3,
+     "clearance_mm": 0.102,
+     "patterns": 16
+    },
+    {
+     "name": "USB SIG",
+     "track_width_mm": 0.28,
+     "clearance_mm": 0.102,
+     "patterns": 4
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.102,
+   "widest_track_mm": 0.3,
+   "pours": {
+    "zones": 22,
+    "nets": [
+     "+1V0",
+     "+1V35",
+     "+1V8",
+     "+3V3",
+     "+5V",
+     "/Power/1V8TOLX",
+     "/Power/3V3TOLX",
+     "/Power/VCCAUX",
+     "DDR3_VTT",
+     "GND",
+     "GNDA",
+     "USBH_VBUS"
+    ]
+   },
+   "keep_pours": false
+  }
+ ]
+}

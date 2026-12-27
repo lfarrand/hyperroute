@@ -1,0 +1,51 @@
+(version 1)
+
+# 85 Ohm
+
+(rule "85Ohm-diff_outer"
+	(layer outer)
+	(condition "A.NetClass == '85Ohm*'")
+	(constraint track_width (opt 0.19mm))
+	(constraint diff_pair_gap (opt 0.16mm))
+)
+
+(rule "85Ohm-diff_inner"
+	(layer inner)
+	(condition "A.NetClass == '85Ohm*'")
+	(constraint track_width (opt 0.21mm))
+	(constraint diff_pair_gap (opt 0.14mm))
+)
+
+# 100 Ohm
+
+(rule "100Ohm-diff_outer"
+	(layer outer)
+	(condition "A.NetClass == '100Ohm*'")
+	(constraint track_width (opt 0.15mm))
+	(constraint diff_pair_gap (opt 0.20mm))
+)
+
+(rule "100Ohm-diff_inner"
+	(layer inner)
+	(condition "A.NetClass == '100Ohm*'")
+	(constraint track_width (opt 0.14mm))
+	(constraint diff_pair_gap (opt 0.21mm))
+)
+
+# 90 Ohm
+
+# Calculated as 87 Ohm int, 95 Ohm ext
+
+(rule "90Ohm-diff_outer"
+	(layer outer)
+	(condition "A.NetClass == '90Ohm*'")
+	(constraint track_width (opt 0.16mm))
+	(constraint diff_pair_gap (opt 0.14mm))
+)
+
+(rule "90Ohm-diff_inner"
+	(layer inner)
+	(condition "A.NetClass == '90Ohm*'")
+	(constraint track_width (opt 0.16mm))
+	(constraint diff_pair_gap (opt 0.14mm))
+)

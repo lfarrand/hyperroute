@@ -3,5 +3,7 @@
 *.zip binary
 # Other people's boards, kept byte for byte: bench/corpus/krt/PROVENANCE.json holds their sha256.
 bench/corpus/** -text
+# Large complex corpus KiCad boards are stored in Git LFS (keeps -text byte-for-byte preservation).
+bench/corpus/complex/**/*.kicad_pcb filter=lfs diff=lfs merge=lfs -text
 # Fuzz inputs that once broke something, kept byte for byte (some hold NUL bytes).
 fuzz/regressions/** -text
