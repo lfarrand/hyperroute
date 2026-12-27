@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,7 +15,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 import corpus  # noqa: E402
 
 COMPLEX = ROOT / "bench/corpus/complex"
-LFS_HEADER = b"version https://git-lfs.github.com/spec/v1\n"
+LFS_HEADER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
+LFS_MAX_BYTES = 512
+LFS_POINTER_RE = re.compile(
+    rb"version https://git-lfs\.github\.com/spec/v1\n"
+    rb"oid sha256:([0-9a-f]{64})\n"
+    rb"size (0|[1-9][0-9]*)\n"
+)
 
 
 def _sha256(path: Path) -> str:
@@ -25,16 +32,51 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def canonical_lfs_pointer(sha256_hex: str, size_bytes: int) -> bytes:
+    """Return the exact canonical Git LFS v1 pointer bytes for a SHA-256 digest and byte size."""
+    return (
+        f"version https://git-lfs.github.com/spec/v1\n"
+        f"oid sha256:{sha256_hex}\n"
+        f"size {size_bytes}\n"
+    ).encode("ascii")
+
+
 def parse_lfs_pointer(data: bytes):
-    """Return (sha256_hex, size_bytes) if `data` is a Git LFS v1 pointer, else None."""
-    if not data.startswith(LFS_HEADER) or len(data) > 512:
+    """Return (sha256_hex, size_bytes) if `data` is a canonical Git LFS v1 pointer, else None.
+
+    Raises ValueError if `data` begins with the Git LFS v1 header but is oversized (> 512 bytes)
+    or differs in any byte from the canonical 3-line pointer format.
+    """
+    if not data.startswith(LFS_HEADER_PREFIX):
         return None
-    text = data.decode("ascii")
-    oid = re.search(r"(?m)^oid sha256:([0-9a-f]{64})$", text)
-    size = re.search(r"(?m)^size (\d+)$", text)
-    if not oid or not size:
+    if len(data) > LFS_MAX_BYTES:
+        raise ValueError(f"Git LFS pointer exceeds {LFS_MAX_BYTES} bytes")
+    match = LFS_POINTER_RE.fullmatch(data)
+    if not match:
         raise ValueError("malformed Git LFS pointer")
-    return oid.group(1), int(size.group(1))
+    return match.group(1).decode("ascii"), int(match.group(2))
+
+
+def verify_board_file(item: Path, expected_sha256: str, expected_size: int) -> str:
+    """Verify a `.kicad_pcb` file whether materialised on disk or an un-fetched Git LFS pointer."""
+    with item.open("rb") as stream:
+        head_bytes = stream.read(LFS_MAX_BYTES + 1)
+    ptr = parse_lfs_pointer(head_bytes)
+    if ptr is not None:
+        expected_ptr = canonical_lfs_pointer(expected_sha256, expected_size)
+        if head_bytes != expected_ptr:
+            raise ValueError(
+                f"LFS pointer mismatch for {item}: got {ptr[0]} ({ptr[1]} B), "
+                f"expected {expected_sha256} ({expected_size} B)"
+            )
+        return "lfs-pointer"
+    if _sha256(item) != expected_sha256:
+        raise ValueError(f"sha256 mismatch for {item}")
+    if item.stat().st_size != expected_size:
+        raise ValueError(f"size mismatch for {item}")
+    if "(version 20260206)" not in head_bytes[:LFS_MAX_BYTES].decode("utf-8", errors="replace"):
+        raise ValueError(f"missing KiCad 10 header in {item}")
+    return "materialised"
 
 
 class ComplexCorpusTest(unittest.TestCase):
@@ -94,7 +136,7 @@ class ComplexCorpusTest(unittest.TestCase):
                     self.assertGreaterEqual((vd - vdr) / 2.0 + 1e-9, min_ann,
                                             f"{rel} class {cls.get('name')} annular ring")
 
-            # Verify every recorded file matches SHA-256 (and size for LFS pointer or materialized .kicad_pcb)
+            # Verify every recorded file matches SHA-256 (and exact canonical pointer or size for .kicad_pcb)
             self.assertIn(pcb.name, row["sha256"])
             self.assertIn(pro_path.name, row["sha256"])
             sizes = row.get("size_bytes", {})
@@ -102,16 +144,7 @@ class ComplexCorpusTest(unittest.TestCase):
                 item = folder_dir / name
                 self.assertTrue(item.is_file(), f"missing {item}")
                 if name.endswith(".kicad_pcb"):
-                    head_bytes = item.read_bytes()[:512]
-                    ptr = parse_lfs_pointer(head_bytes)
-                    if ptr is not None:
-                        ptr_sha, ptr_size = ptr
-                        self.assertEqual(ptr_sha, digest, f"LFS pointer sha256 mismatch for {item}")
-                        self.assertEqual(ptr_size, sizes[name], f"LFS pointer size mismatch for {item}")
-                    else:
-                        self.assertEqual(_sha256(item), digest, f"sha256 mismatch for {item}")
-                        self.assertEqual(item.stat().st_size, sizes[name], f"size mismatch for {item}")
-                        self.assertIn("(version 20260206)", head_bytes.decode("utf-8", errors="replace"), rel)
+                    verify_board_file(item, digest, sizes[name])
                 else:
                     self.assertEqual(_sha256(item), digest, f"sha256 mismatch for {item}")
                 expected_files.add((folder / name).as_posix())
@@ -151,15 +184,65 @@ class ComplexCorpusTest(unittest.TestCase):
         self.assertGreater(lines.index(lfs_rule), lines.index(["bench/corpus/**", "-text"]))
 
     def test_lfs_pointer_parser(self):
-        sample = (
-            b"version https://git-lfs.github.com/spec/v1\n"
-            b"oid sha256:" + b"a" * 64 + b"\n"
-            b"size 123456\n"
-        )
-        self.assertEqual(parse_lfs_pointer(sample), ("a" * 64, 123456))
+        digest = "a" * 64
+        sample = canonical_lfs_pointer(digest, 123456)
+        self.assertEqual(parse_lfs_pointer(sample), (digest, 123456))
+        self.assertEqual(parse_lfs_pointer(canonical_lfs_pointer(digest, 0)), (digest, 0))
         self.assertIsNone(parse_lfs_pointer(b"(kicad_pcb (version 20260206))\n"))
-        with self.assertRaises(ValueError):
-            parse_lfs_pointer(b"version https://git-lfs.github.com/spec/v1\noid sha256:bad\n")
+
+        bad_cases = [
+            ("bad_oid", b"version https://git-lfs.github.com/spec/v1\noid sha256:bad\nsize 1\n"),
+            ("extra_junk_line", sample + b"junk\n"),
+            ("extra_blank_line", sample + b"\n"),
+            ("duplicate_size", sample + b"size 42\n"),
+            ("duplicate_oid", sample + b"oid sha256:" + b"b" * 64 + b"\n"),
+            ("oversized_600x", sample + b"x" * 600 + b"\n"),
+            ("oversized_513b", sample + b"x" * (513 - len(sample))),
+            ("crlf", sample.replace(b"\n", b"\r\n")),
+            ("missing_trailing_newline", sample[:-1]),
+            ("leading_zero_size", b"version https://git-lfs.github.com/spec/v1\noid sha256:" + b"a" * 64 + b"\nsize 042\n"),
+            ("swapped_order", b"version https://git-lfs.github.com/spec/v1\nsize 123456\noid sha256:" + b"a" * 64 + b"\n"),
+        ]
+        for label, payload in bad_cases:
+            with self.subTest(case=label):
+                with self.assertRaises(ValueError):
+                    parse_lfs_pointer(payload)
+
+    def test_verify_board_file_rejects_corrupt_lfs_pointers_and_bad_boards(self):
+        digest = "a" * 64
+        size = 123456
+        valid_ptr = canonical_lfs_pointer(digest, size)
+        board_bytes = b"(kicad_pcb (version 20260206))\n"
+        board_sha = hashlib.sha256(board_bytes).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pcb = Path(tmp) / "board.kicad_pcb"
+
+            # Valid canonical pointer
+            pcb.write_bytes(valid_ptr)
+            self.assertEqual(verify_board_file(pcb, digest, size), "lfs-pointer")
+
+            # Corrupt pointers must fail even when > 512 bytes (513-byte read boundary)
+            corrupt_pointers = [
+                ("extra_junk_line", valid_ptr + b"junk\n"),
+                ("duplicate_size", valid_ptr + b"size 42\n"),
+                ("oversized_600x", valid_ptr + b"x" * 600 + b"\n"),
+                ("wrong_oid", canonical_lfs_pointer("b" * 64, size)),
+                ("wrong_size", canonical_lfs_pointer(digest, size + 1)),
+            ]
+            for label, payload in corrupt_pointers:
+                with self.subTest(case=label):
+                    pcb.write_bytes(payload)
+                    with self.assertRaises(ValueError):
+                        verify_board_file(pcb, digest, size)
+
+            # Valid materialised board
+            pcb.write_bytes(board_bytes)
+            self.assertEqual(verify_board_file(pcb, board_sha, len(board_bytes)), "materialised")
+
+            # Wrong SHA-256 on materialised board
+            with self.assertRaises(ValueError):
+                verify_board_file(pcb, digest, len(board_bytes))
 
 
 if __name__ == "__main__":
