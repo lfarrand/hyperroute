@@ -9,6 +9,19 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 94 on 21 December 2026
+
+The [29-board check](../bench/sweeps/2026-12-21_item94-qualification/README.md) used `83354300`.
+KiCad 10.0.9 found no new DRC violations. Each option gave identical sessions with 1, 4 and 16 threads.
+The PC was in use. These results apply to the earlier commit only.
+
+| Option | Demo connections | KRT connections | Change |
+|---|---:|---:|---:|
+| Default | 2,805 | 3,940 | 0 |
+| `--post-smooth-recovery` | 2,807 | 3,955 | +17 |
+| `--gnd-conegotiate` | 2,805 | 3,940 | 0 |
+| `--escape-lanes` | 2,793 | 3,948 | −4 |
+
 ## Item 238, Topola and GridLess on public boards (25 December 2026)
 
 The [29-board public check](../bench/sweeps/2026-12-25_item238-topola-gridless/README.md) ran Topola
@@ -952,6 +965,10 @@ LPDDR4 stopped in pass 5. An earlier run with the same search code stopped in pa
 The time limit can change the sessions, so a clean run alone does not show that a cause is corrected.
 The [region copies](../tests/fixtures/large_board_regions/README.md) show that: KiCad reports each recorded clearance and mask error on them,
 and the corrected export and router give no new error there.
+
+[Item 293](../bench/sweeps/2026-12-26_item293-lane-order/README.md) measured only the bus nets on these six boards.
+The default order routed 2,712 of 3,009 bus connections. The previous limit and the new limit for `--bus-lane-orders` gave 2,718.
+KiCad found no new DRC violations in the selected sessions. The PC was in use. These counts give no measure of speed.
 
 ## A corpus of your own boards
 

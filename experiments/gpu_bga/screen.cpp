@@ -11,6 +11,7 @@
 #include "kr/bus_router.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "route_checks.hpp"
+#include "connections.hpp"
 #include "scores.hpp"
 
 namespace {
@@ -58,7 +59,7 @@ void check_scores() {
 }
 
 // Use the same pads and rules for both KiCad checks. The native writer adds the CPU copper.
-void export_pair(const std::filesystem::path& dir, const Board& b, const RouteResult& route) {
+void export_board(const std::filesystem::path& dir, const Board& b, const RouteResult& route) {
     std::ostringstream pcb;
     pcb << "(kicad_pcb (version 20260206) (generator \"gpu2\")\n(layers\n";
     for (std::size_t i = 0; i < b.layers.size(); ++i) {
@@ -97,7 +98,8 @@ void export_pair(const std::filesystem::path& dir, const Board& b, const RouteRe
         file.close();
     };
     for (bool routed : {false, true}) {
-        const auto stem = "synthetic-" + std::to_string(b.layers.size()) + (routed ? "-after" : "-before");
+        const auto stem = "synthetic-" + std::to_string(b.layers.size()) +
+                          (b.nets.size() == 5000 ? "-carrier" : "") + (routed ? "-after" : "-before");
         write(dir / (stem + ".kicad_pcb"), routed ? after : pcb.str());
         write(dir / (stem + ".kicad_pro"), R"({
   "board": {"design_settings": {"rules": {
@@ -134,7 +136,7 @@ SyntheticCarrierBoard facing_pairs(int layers) {
     return carrier;
 }
 
-// Check each path from its pad to a point on its exit layer. Do not join the two stubs.
+// Check each path before the CPU connects the exits.
 void check_exits(const Board& b, const BgaEscapeResult& escape, const RouteResult& route) {
     Board probe;
     probe.layers = b.layers;
@@ -152,31 +154,20 @@ void check_exits(const Board& b, const BgaEscapeResult& escape, const RouteResul
     }
 }
 
-// Only the symmetric fixture permits a straight connection between the two exits.
-void join_pairs(const Board& b, const BgaEscapeResult& escape, RouteResult& route) {
-    std::vector<const BgaEscapeCandidate*> first(b.nets.size());
-    for (const auto& c : escape.chosen) {
-        auto& peer = first.at(c.net_index);
-        if (!peer) {
-            peer = &c;
-            continue;
-        }
-        require(peer->escape_layer == c.escape_layer && peer->exit_point.y == c.exit_point.y,
-                "The two exits do not align on net " + std::to_string(c.net_index));
-        route.nets[c.net_index].wires.push_back({c.escape_layer, c.track_width_um, {peer->exit_point, c.exit_point}});
-    }
-    for (int i = 0; i < static_cast<int>(b.nets.size()); ++i)
-        require(krtest::copper_connected(b, route, i), "Open net " + std::to_string(i));
-}
+enum class Fixture { Pairs, EscapeOnly, Carrier };
 
-void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem::path& dir) {
+void run(const SyntheticCarrierBoard& carrier, Fixture fixture, const std::filesystem::path& dir) {
+    const bool pairs = fixture == Fixture::Pairs;
+    const bool connect = fixture != Fixture::EscapeOnly;
+    const auto lanes = fixture == Fixture::Carrier ? gpu2::carrier_lanes(carrier) : std::vector<BgaArraySpec>{};
+    const auto& groups = fixture == Fixture::Carrier ? lanes : carrier.bgas;
     const auto& b = carrier.board;
     const auto& problem = carrier.layer_problem;
     RouterOptions rules;
     rules.edge_clearance_um = 500;
     rules.hole_clearance_um = 250;
     rules.hole_to_hole_um = 250;
-    std::cout << "synthetic=" << (pairs ? "pairs" : "escape-only") << " layers=" << b.layers.size()
+    std::cout << "synthetic=" << (pairs ? "pairs" : connect ? "carrier" : "escape-only") << " layers=" << b.layers.size()
               << " bgas=" << carrier.bgas.size() << " nets=" << b.nets.size() << std::endl;
     require(b.nets.size() == (pairs ? 300 : 5000), "Incorrect net count.");
 
@@ -184,7 +175,7 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
     for (bool hip : {false, true}) {
         for (int threads : {1, 16}) {
             gpu2::Dispatches escapes, layers;
-            BgaEscapeOptions eo;
+            auto eo = fixture == Fixture::Carrier ? gpu2::lane_options() : BgaEscapeOptions{};
             LayerAssignOptions lo;
             eo.threads = lo.threads = threads;
             if (hip) {
@@ -196,7 +187,7 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
                 };
             }
             RouteResult route;
-            const auto e = solve_bga_escapes_cpu_authoritative(b, carrier.bgas, rules, eo, route);
+            const auto e = solve_bga_escapes_cpu_authoritative(b, groups, rules, eo, route);
             const auto a = solve_layer_assignment_cpu_authoritative(problem, lo);
             require(e.ok, e.error);
             require(a.ok, a.error);
@@ -213,7 +204,11 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
                         "Incomplete HIP dispatch.");
             }
             check_exits(b, e, route);
-            if (pairs) join_pairs(b, e, route);
+            if (connect) {
+                gpu2::join_exits(b, e, route);
+                for (int i = 0; i < static_cast<int>(b.nets.size()); ++i)
+                    require(krtest::copper_connected(b, route, i), "Open net " + std::to_string(i));
+            }
             require(verify_routes(b, route, rules).empty(), "The CPU found a clearance violation.");
             const auto hash = hash_route_result_sha256(route);
             if (geometry.empty()) {
@@ -221,9 +216,10 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
                 assignment = a.result_sha256;
             }
             require(geometry == hash && assignment == a.result_sha256, "The CPU results differ.");
-            if (pairs && hip && threads == 16) export_pair(dir, b, route);
+            if (connect && hip && threads == 16) export_board(dir, b, route);
             std::cout << "mode=" << (hip ? "HIP" : "CPU") << " threads=" << threads
                       << " escaped=" << e.escaped_balls << " candidates=" << e.candidates_generated
+                      << " connected=" << (connect ? b.nets.size() : 0)
                       << " assigned=" << a.assigned_layer.size() << " hip_escape_chunks=" << escapes.chunks
                       << " hip_layer_rows=" << layers.rows << " hip_layer_chunks=" << layers.chunks
                       << " incorrect_scores=" << e.advisory_anomalies_rejected + a.advisory_anomalies_rejected
@@ -236,19 +232,26 @@ void run(const SyntheticCarrierBoard& carrier, bool pairs, const std::filesystem
 
 int main(int argc, char** argv) try {
     require(argc == 2, "Usage: kr_gpu2_screen OUTPUT_DIRECTORY | --scores");
-    gpu2::select_device();
+    kr::BgaMacroReport report;
+    gpu2::select_device(report);
+    const auto& device = *report.selected_device;
+    std::cout << "device=" << device.ordinal << " name=" << device.name << " arch=" << device.arch
+              << " adapters_probed=" << report.adapters_probed
+              << " chunk_cap=" << kr::kGpu2MaxCandidatesPerChunk << '\n';
     if (std::string_view(argv[1]) == "--scores") {
         check_scores();
         return 0;
     }
     std::filesystem::create_directories(argv[1]);
-    for (int layers : {8, 16}) run(facing_pairs(layers), true, argv[1]);
+    for (int layers : {8, 16}) run(facing_pairs(layers), Fixture::Pairs, argv[1]);
     kr::CarrierGeneratorConfig cfg;
     cfg.bga_grid_x = cfg.bga_grid_y = 10;
     cfg.bga_rows = cfg.bga_cols = 10;
     cfg.pitch_nm = 800000;
     cfg.copper_layers = 16;
-    run(kr::make_synthetic_multibga_carrier(cfg), false, argv[1]);
+    const auto carrier = kr::make_synthetic_multibga_carrier(cfg);
+    run(carrier, Fixture::EscapeOnly, argv[1]);
+    run(carrier, Fixture::Carrier, argv[1]);
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

@@ -261,11 +261,12 @@ Options:
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
                          layers from JSON roles and pair limits (implies --audit-board)
-  --report-html FILE     write HTML for --spice, --dc-cases or an audit (otherwise implies --audit-board)
+  --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
-  --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
+  --dc-cases FILE        simulate loads and check optional current limits on --pcb-in (JSON to --report or stdout)
                          (exit 0 on success or 4 for a bad input or failed simulation)
+  --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
@@ -377,20 +378,18 @@ Options:
                          index), straight (no bend, then index) or off (default). Limits on
                          expansions become limits on cost.
                          --parallel-astar and --astar-weight then do nothing
-  --rnd-decompose        plan item 81: opt-in fixed-tree Region-Based Net Decomposition. A board
-                         of 500 or more routable nets with 16 or more connections across a region
-                         seam is cut into up to 16 fixed regions (a smaller board is left whole);
-                         with --global-route the corridors of a net that crosses a seam pass
-                         through exact-clearance portals on it, and the endgame and the second
-                         chance run in waves as with --parallel-endgame, a wave taking one net
-                         from each region first (default off; the same routes at any --threads
-                         count; the report's "rnd_endgame" says what was done)
-  --parallel-endgame     plan item 81: opt-in deterministic parallel endgame and second chance:
-                         their nets are tried in waves of up to 32, each net on its own sparse
-                         overlay, and committed in a fixed order; a net whose result clashes with
-                         one committed before it waits for a later wave (default off; the same
-                         routes at any --threads count; the report's "rnd_endgame" says what was
-                         done)
+  --rnd-decompose        use Region-Based Net Decomposition for up to 16 fixed regions.
+                         A split needs at least 500 routable nets and 16 connections across
+                         a region boundary. On all boards, the endgame and second chance
+                         use --parallel-endgame waves. Each wave tries one net per region first.
+                         For open connections, workers route fragments to portals. The router
+                         checks each join. Global corridors stay unchanged. The "rnd_endgame"
+                         report gives the region, portal and wave counts. Default off.
+  --parallel-endgame     try up to 32 nets per wave in the endgame and second chance.
+                         The router commits results in a fixed order. It checks the budget
+                         before each reverse clearance retry round. The "rnd_endgame" report
+                         gives the wave counts. The thread count does not change the routes.
+                         Default off.
   --gpu-mis              use MIS for wide batches of at least 2,048 candidates (default off).
                          The CPU checks the advice from an optional gfx1201 GPU.
                          The "gpu_mis" report gives the device and wave counts.
@@ -449,11 +448,14 @@ Options:
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
+  --post-smooth-recovery try to connect open pads after pull-tight (default off)
+  --gnd-conegotiate      move bottom-layer GND copper to connect open pads (default off)
   --core-grow            double the window of each bounded UNSAT core until a verified route exists,
                          the window limit is reached, or the bare board has no path (default off)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
+  --gpu-escape-macros    guide the escape planner with CPU-checked BGA and layer scores (default off)
   --escape-planner       give every pin of a fine-pitch part a reserved stub and via before
                          routing (kept only where used; default on; --no-escape-planner turns it off)
   --escape-lanes         plan directional escape lanes and ordered bus fan-outs for regular
@@ -2852,25 +2854,28 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }
 
 int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
-                 const std::string& part_data_path, const std::string& report, const std::string& html,
+                 bool order, const std::string& plan, const std::string& part_data_path,
+                 const std::string& report, const std::string& html,
                  std::ostream& out, std::ostream& err) {
     // This standalone mode must never start a route or change a board.
+    const char* mode = order ? "--supply-order" : "--dc-cases";
     std::set<std::string> allowed{
-        "--pcb-in", "--dc-cases", "--threads", "--report", "--report-html", "--part-data"};
+        "--pcb-in", mode, "--threads", "--report", "--report-html", order ? "--plan" : "--part-data"};
     for (std::size_t i = 0; i < args.size(); i += 2) {
         if (!allowed.erase(args[i]) || i + 1 == args.size() || args[i + 1].empty() ||
             args[i + 1].starts_with('-')) {
-            err << "error: invalid or repeated option for --dc-cases: " << args[i] << '\n';
+            err << "error: invalid or repeated option for " << mode << ": " << args[i] << '\n';
             return kExitUsage;
         }
     }
     if (lower_extension(pcb) != ".kicad_pcb") {
-        err << "error: --dc-cases needs --pcb-in FILE.kicad_pcb\n";
+        err << "error: " << mode << " needs --pcb-in FILE.kicad_pcb\n";
         return kExitUsage;
     }
     std::vector<fs::path> paths{pcb, cases, fs::path(pcb).replace_extension(".kicad_pro"),
                                 fs::path(pcb).replace_extension(".kicad_dru")};
     if (!part_data_path.empty()) paths.emplace_back(part_data_path);
+    if (!plan.empty()) paths.emplace_back(plan);
 #ifdef _WIN32
     if (report.ends_with('.') || report.ends_with(' ') || html.ends_with('.') || html.ends_with(' ')) {
         err << "error: report paths must not end with a period or space on Windows\n";
@@ -2887,7 +2892,6 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     paths.emplace_back(html);
     try {
         const auto parsed_pcb = read_kicad_pcb_file(pcb);
-        const auto board = ThermalDcBoard::from_kicad_pcb(parsed_pcb);
         std::map<std::string, double> part_vmin;
         if (!part_data_path.empty()) {
             PartDataCache cache;
@@ -2897,21 +2901,34 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
             }
             part_vmin = resolve_part_vmin_map(parsed_pcb, cache);
         }
-        const auto result = simulate_dc_cases(
-            board, read_file(cases), !html.empty(),
-            part_data_path.empty() ? nullptr : &part_vmin, &parsed_pcb);
+        std::vector<ProtectionCheckSpec> protection;
+        if (!plan.empty()) {
+            auto parsed = parse_routing_plan_json(read_file(plan));
+            if (!parsed.ok) throw std::invalid_argument(parsed.errors.front().format());
+            protection = std::move(parsed.plan.protection_checks);
+            if (protection.empty()) throw std::invalid_argument("The plan has no protection checks.");
+        }
+        const auto result = order
+            ? check_supply_order(parsed_pcb, read_file(cases), !html.empty(), protection)
+            : simulate_dc_cases(ThermalDcBoard::from_kicad_pcb(parsed_pcb), read_file(cases), !html.empty(),
+                                part_data_path.empty() ? nullptr : &part_vmin, &parsed_pcb);
         for (const auto& warning : result.warnings) {
-            err << "warning: --dc-cases: " << warning << '\n';
+            err << "warning: " << mode << ": " << warning << '\n';
         }
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
+    } catch (const UnsupportedSupplyMemory& e) {
+        const char* code = "supply.unsupported_memory";
+        err << "error: " << mode << ": " << code << ": " << e.what() << '\n';
+        InputReport{cases, {}, {}}.fail(report, err, code, cases, e.what());
+        return kExitSimulationFailed;
     } catch (const UnknownDcField& e) {
-        err << "error: --dc-cases: " << e.what() << '\n';
+        err << "error: " << mode << ": " << e.what() << '\n';
         InputReport{cases, {}, {}}.fail(report, err, "input.invalid", cases, e.what());
         return kExitSimulationFailed;
     } catch (const std::exception& e) {
-        err << "error: --dc-cases: " << e.what() << '\n';
+        err << "error: " << mode << ": " << e.what() << '\n';
         return kExitSimulationFailed;
     }
     return kExitOk;
@@ -3473,6 +3490,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool policy_flag_set = false;
     std::string dc_cases_file;
     std::map<std::string, std::string> spice;
+    bool supply_order = false;
     std::string extract_pex_file;
     PexOptions pex_opt;
     bool pex_flag_set = false;
@@ -3564,11 +3582,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             spice.emplace(a, args[++i]);
             continue;
         }
-        if (a == "--dc-cases") {
+        if (a == "--dc-cases" || a == "--supply-order") {
             if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
-                err << "error: --dc-cases needs a path\n";
+                err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
+            supply_order = a == "--supply-order";
             dc_cases_file = args[++i];
             continue;
         }
@@ -4619,12 +4638,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.conflict_repair = true;
             continue;
         }
+        if (a == "--post-smooth-recovery") {
+            opt.post_smooth_recovery = true;
+            continue;
+        }
+        if (a == "--gnd-conegotiate") {
+            opt.gnd_conegotiate = true;
+            continue;
+        }
         if (a == "--core-grow") {
             opt.core_grow = true;
             continue;
         }
         if (a == "--explain-unrouted") {
             opt.explain_unrouted = true;
+            continue;
+        }
+        if (a == "--gpu-escape-macros") {
+            opt.gpu_escape_macros = true;
             continue;
         }
         if (a == "--escape-planner") {
@@ -5735,7 +5766,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     if (!dc_cases_file.empty())
-        return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
+        return run_dc_cases(args, pcb_in, dc_cases_file, supply_order, plan_file, native.cache,
+                            report, report_html_path, out, err);
     if (pex_flag_set && extract_pex_file.empty()) {
         err << "error: --pex-* options require --extract-pex <file.spice>\n";
         return kExitUsage;
@@ -9444,6 +9476,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (kicad_rules) r << ",\n  \"kicad_rules\": " << kicad_rules->to_json();
         if (res.widen_kept.enabled)
             r << ",\n  \"widen_kept\": " << format_widen_kept_json(res.widen_kept);
+        if (res.gpu_escape_macros.enabled) {
+            const auto& m = res.gpu_escape_macros;
+            r << ",\n  \"gpu_escape_macros\": {\"adapters_probed\": " << m.adapters_probed
+              << ", \"selected_device\": ";
+            if (m.selected_device) {
+                const auto& dev = *m.selected_device;
+                r << "{\"ordinal\": " << dev.ordinal << ", \"name\": " << json_str(dev.name)
+                  << ", \"arch\": " << json_str(dev.arch) << ", \"compute_units\": " << dev.compute_units
+                  << ", \"vram_bytes\": " << dev.vram_bytes << ", \"pci_bus\": " << dev.pci_bus
+                  << ", \"pci_device\": " << dev.pci_device << "}";
+            } else {
+                r << "null";
+            }
+            r << ", \"fallback\": " << json_str(m.fallback) << ", \"error\": " << json_str(m.error)
+              << ", \"arrays\": " << m.arrays << ", \"escapes\": " << m.escapes
+              << ", \"assigned_nets\": " << m.assigned_nets << ", \"escape_chunks\": " << m.escape_chunks
+              << ", \"layer_chunks\": " << m.layer_chunks << ", \"rejected_scores\": " << m.rejected_scores << "}";
+        }
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         if (!res.route_tidy_report_json.empty())
@@ -9463,6 +9513,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"decisions\": " << s.decisions << ", \"expansions\": " << s.expansions
               << ", \"rejected\": " << s.rejected << ", \"commits\": " << s.commits
               << ", \"gained\": " << s.gained << "}";
+        }
+        if (opt.post_smooth_recovery) {
+            const auto& s = res.clear_path_recovery;
+            r << ",\n  \"clear_path_recovery\": {\"nets_checked\": " << s.nets_checked
+              << ", \"attempts\": " << s.attempts << ", \"direct_hits\": " << s.direct_hits
+              << ", \"search_hits\": " << s.search_hits << ", \"vias_added\": " << s.vias_added
+              << ", \"connections_gained\": " << s.connections_gained
+              << ", \"gate_accepted\": " << s.gate_accepted << ", \"gate_rejected\": " << s.gate_rejected
+              << ", \"expansions\": " << s.expansions << "}";
+        }
+        if (opt.gnd_conegotiate) {
+            const auto& s = res.gnd_conegotiate;
+            r << ",\n  \"gnd_conegotiate\": {\"nets_checked\": " << s.nets_checked
+              << ", \"gnd_segments_tested\": " << s.gnd_segments_tested
+              << ", \"signal_routes_found\": " << s.signal_routes_found
+              << ", \"gnd_reroutes_found\": " << s.gnd_reroutes_found
+              << ", \"vias_added\": " << s.vias_added
+              << ", \"connections_gained\": " << s.connections_gained
+              << ", \"gate_accepted\": " << s.gate_accepted << ", \"gate_rejected\": " << s.gate_rejected
+              << ", \"expansions\": " << s.expansions << "}";
         }
         if (opt.core_grow) {
             const auto& cg = res.core_grow;

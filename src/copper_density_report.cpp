@@ -61,10 +61,26 @@ std::string format_density_json(const CopperDensity& r, DensityEscape quote) {
     });
     o << "},\"board_mm2\":[";
     for (std::size_t i = 0; i < r.board_mm2.size(); ++i) o << (i ? "," : "") << r.board_mm2[i];
+    o << "],\"rings\":[";
+    for (const auto& ring : r.rings) {
+        if (&ring != &r.rings.front()) o << ',';
+        o << "{\"layer\":" << quote(ring.layer) << ",\"kind\":" << quote(ring.kind)
+          << ",\"uuid\":" << quote(ring.uuid) << ",\"net\":" << quote(ring.net)
+          << ",\"x_um\":" << ring.x_um << ",\"y_um\":" << ring.y_um
+          << ",\"drill_width_um\":" << ring.drill_width_um << ",\"drill_height_um\":" << ring.drill_height_um
+          << ",\"barrel\":";
+        if (ring.barrel) o << *ring.barrel;
+        else o << "null";
+        o << ",\"excluded_mm2\":";
+        if (ring.excluded_mm2) o << *ring.excluded_mm2;
+        else o << "null";
+        o << ",\"status\":" << quote(ring.status) << ",\"cause\":" << quote(ring.cause) << '}';
+    }
     o << "],\"layers\":[";
     for (const auto& layer : r.layers) {
         if (&layer != &r.layers.front()) o << ',';
-        o << "{\"layer\":" << quote(layer.name) << ",\"fraction\":" << layer.fraction << ",\"cells\":[";
+        o << "{\"layer\":" << quote(layer.name) << ",\"fraction\":" << layer.fraction
+          << ",\"all_rings_fraction\":" << layer.all_rings_fraction << ",\"cells\":[";
         for (std::size_t i = 0; i < layer.cells.size(); ++i) {
             if (i) o << ',';
             const auto& c = layer.cells[i];
@@ -115,6 +131,14 @@ std::string render_density_html(const CopperDensity& r, DensityEscape escape) {
     };
     pairs("Opposite copper layers (fraction)", r.pairs);
     pairs("Opposite dielectric gaps (&micro;m)", r.dielectrics);
+    for (const auto& ring : r.rings) {
+        if (ring.status != "remove" && ring.status != "unknown") continue;
+        o << "<p>" << escape(ring.layer) << " " << ring.kind << " (" << ring.x_um << ", "
+          << ring.y_um << " &micro;m), " << escape(ring.net) << " &mdash; " << ring.status
+          << " (" << escape(ring.cause) << ")";
+        if (ring.excluded_mm2) o << ", excluded area " << *ring.excluded_mm2 << " mm&sup2;";
+        o << "</p>\n";
+    }
     if (!r.layers.empty())
         o << "<p>Each cell is " << r.pitch_um / 1000 << " mm square. The top left corner is at ("
           << r.x_um / 1000 << ", " << r.y_um / 1000 << ") mm. Darker cells have more copper. "
@@ -123,7 +147,8 @@ std::string render_density_html(const CopperDensity& r, DensityEscape escape) {
     o << std::fixed << std::setprecision(2);
     for (const auto& layer : r.layers) {
         o << "<h3>Density map: " << escape(layer.name) << " (" << layer.fraction * 100
-          << "%)</h3><div style=\"overflow:auto\"><table style=\"width:auto\"><tbody>\n";
+          << "%)</h3><p>With all rings, " << layer.all_rings_fraction * 100
+          << "%.</p><div style=\"overflow:auto\"><table style=\"width:auto\"><tbody>\n";
         for (int y = 0; y < r.rows; ++y) {
             o << "<tr>";
             for (int x = 0; x < r.columns; ++x) {

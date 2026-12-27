@@ -1,0 +1,13 @@
+All tests passed (10486 assertions in 8 test cases)
+CPU 1 a036243cc49ef3a38f64cd58471e80011ee174c6f1ade8f792e39cc98d306de6
+CPU 16 a036243cc49ef3a38f64cd58471e80011ee174c6f1ade8f792e39cc98d306de6
+no_swig False
+{"synthetic": true, "kicad": "10.0.9", "layers": 16, "nets": 5000, "opens_before": 5000, "opens_after": 0, "errors_before": 0, "errors_after": 0, "new_errors": 0, "types": {}}
+no_swig True
+{"synthetic": true, "kicad": "10.0.9", "layers": 16, "nets": 5000, "opens_before": 5000, "opens_after": 0, "errors_before": 0, "errors_after": 0, "new_errors": 0, "types": {}}
+8 layers 1 threads 4909b3796cba4d2deddabb045ed8971d518b7e4a24c19fcbcba04e12741544d2
+8 layers 16 threads 4909b3796cba4d2deddabb045ed8971d518b7e4a24c19fcbcba04e12741544d2
+16 layers 1 threads 651e2a80df33bbe5dd37437acc91122e28225f8c4a9e7315f4b6ec1a68410ab8
+16 layers 16 threads 651e2a80df33bbe5dd37437acc91122e28225f8c4a9e7315f4b6ec1a68410ab8
+{"synthetic": true, "kicad": "10.0.9", "layers": 8, "nets": 300, "opens_before": 300, "opens_after": 0, "errors_before": 0, "errors_after": 0, "new_errors": 0, "types": {}}
+{"synthetic": true, "kicad": "10.0.9", "layers": 16, "nets": 300, "opens_before": 300, "opens_after": 0, "errors_before": 0, "errors_after": 0, "new_errors": 0, "types": {}}

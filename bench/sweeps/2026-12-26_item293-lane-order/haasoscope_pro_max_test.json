@@ -1,0 +1,209 @@
+{
+  "default_pass_work": [
+    124772618,
+    33033504,
+    24687247,
+    26839621,
+    26545752,
+    27815081,
+    27835471,
+    31145408,
+    41533714,
+    43669510,
+    58785029,
+    78762231,
+    101298094,
+    124158491,
+    129319017,
+    146838450,
+    150583212,
+    143322275
+  ],
+  "runs": [
+    {
+      "board": "haasoscope_pro_max_test",
+      "limit": "new",
+      "routed": 351,
+      "new_drc": 0,
+      "sha256": "8353019788c773d7d53ac5a8cd6c14cbd5a575e378dc0c4a5c33338b0a1255b0",
+      "report": {
+        "enabled": true,
+        "clusters": 10,
+        "winner_index": 2,
+        "winner_label": "reversed",
+        "budget_per_order": 1340944725,
+        "attempts": [
+          {
+            "index": 0,
+            "label": "default",
+            "routed": 336,
+            "connections": 544,
+            "violations": 0,
+            "vias": 173,
+            "track_mm": 2984.894,
+            "expansions": 2043978323,
+            "budget_stopped": false
+          },
+          {
+            "index": 1,
+            "label": "middle-out",
+            "routed": 336,
+            "connections": 544,
+            "violations": 0,
+            "vias": 181,
+            "track_mm": 2888.095,
+            "expansions": 1497260570,
+            "budget_stopped": false
+          },
+          {
+            "index": 2,
+            "label": "reversed",
+            "routed": 351,
+            "connections": 544,
+            "violations": 0,
+            "vias": 205,
+            "track_mm": 3324.452,
+            "expansions": 2141157650,
+            "budget_stopped": true
+          },
+          {
+            "index": 3,
+            "label": "outside-in",
+            "routed": 338,
+            "connections": 544,
+            "violations": 0,
+            "vias": 184,
+            "track_mm": 2983.294,
+            "expansions": 1103360420,
+            "budget_stopped": false
+          },
+          {
+            "index": 4,
+            "label": "pad-row-position",
+            "routed": 342,
+            "connections": 544,
+            "violations": 0,
+            "vias": 192,
+            "track_mm": 2820.566,
+            "expansions": 1921362584,
+            "budget_stopped": false
+          }
+        ]
+      },
+      "selected_pass_work": [
+        31365108,
+        25821654,
+        24831290,
+        25388887,
+        28282683,
+        26453136,
+        28183502,
+        30425954,
+        38375594,
+        51707325,
+        61150862,
+        74767630,
+        100453947,
+        115679265,
+        145010051,
+        148384735,
+        139355413,
+        151822884,
+        161857985
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "limit": "old",
+      "routed": 345,
+      "new_drc": 0,
+      "sha256": "97de1dd686b6e9ff13fe4e73e41344daebb98fb484fc68e543e2221a36146ac4",
+      "report": {
+        "enabled": true,
+        "clusters": 10,
+        "winner_index": 2,
+        "winner_label": "reversed",
+        "budget_per_order": 2043978323,
+        "attempts": [
+          {
+            "index": 0,
+            "label": "default",
+            "routed": 336,
+            "connections": 544,
+            "violations": 0,
+            "vias": 173,
+            "track_mm": 2984.894,
+            "expansions": 2043978323,
+            "budget_stopped": false
+          },
+          {
+            "index": 1,
+            "label": "middle-out",
+            "routed": 336,
+            "connections": 544,
+            "violations": 0,
+            "vias": 181,
+            "track_mm": 2888.095,
+            "expansions": 1497260570,
+            "budget_stopped": false
+          },
+          {
+            "index": 2,
+            "label": "reversed",
+            "routed": 345,
+            "connections": 544,
+            "violations": 0,
+            "vias": 196,
+            "track_mm": 3049.24,
+            "expansions": 2363434135,
+            "budget_stopped": false
+          },
+          {
+            "index": 3,
+            "label": "outside-in",
+            "routed": 338,
+            "connections": 544,
+            "violations": 0,
+            "vias": 184,
+            "track_mm": 2983.294,
+            "expansions": 1103360420,
+            "budget_stopped": false
+          },
+          {
+            "index": 4,
+            "label": "pad-row-position",
+            "routed": 342,
+            "connections": 544,
+            "violations": 0,
+            "vias": 192,
+            "track_mm": 2820.566,
+            "expansions": 1921362584,
+            "budget_stopped": false
+          }
+        ]
+      },
+      "selected_pass_work": [
+        31365108,
+        25821654,
+        24831290,
+        25388887,
+        28282683,
+        26453136,
+        28183502,
+        30425954,
+        38375594,
+        51707325,
+        61150862,
+        74767630,
+        100453947,
+        115679265,
+        145010051,
+        148384735,
+        139355413,
+        151822884,
+        161857985,
+        166456790
+      ]
+    }
+  ]
+}

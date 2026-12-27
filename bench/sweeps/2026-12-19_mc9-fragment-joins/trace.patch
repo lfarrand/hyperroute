@@ -1,0 +1,62 @@
+diff --git a/src/router_endgame.cpp b/src/router_endgame.cpp
+index 3aabffd..ac968d1 100644
+--- a/src/router_endgame.cpp
++++ b/src/router_endgame.cpp
+@@ -5,2 +5,4 @@
+ #include "router_internal.hpp"
++#include <cstdio>
++#include <sstream>
+
+@@ -8,2 +10,29 @@ namespace kr::grid_router {
+
++namespace {
++void trace_copper(const char* event, int pass, int round, int net, const NetState& st,
++                  const std::vector<int>* barred = nullptr) {
++    std::ostringstream row;
++    row << "MC9 " << event << ' ' << pass << ' ' << round << ' ' << net << ' ' << st.routed;
++    if (barred)
++        for (int n : *barred) row << " b" << n;
++    for (const auto& c : st.conns) {
++        row << " |";
++        for (std::size_t j = 0; j < c.nodes.size(); ++j) {
++            row << ' ' << c.nodes[j];
++            if (j < c.narrow.size() && c.narrow[j]) row << 'n';
++            if (j < c.via_padstacks.size() && c.via_padstacks[j] >= 0) row << 'v' << c.via_padstacks[j];
++        }
++    }
++    row << " :";
++    for (int n : st.junctions) row << ' ' << n;
++    std::fprintf(stderr, "%s\n", row.str().c_str());
++}
++
++struct RecordDecision {
++    int pass, round, net;
++    const NetState& state;
++    ~RecordDecision() { trace_copper("COMMIT", pass, round, net, state); }
++};
++}  // namespace
++
+ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, EndgameTally& t) {
+@@ -30,2 +59,3 @@ void GridRouter::settle_conflicts(Ctx& cx, const std::vector<int>& order, Endgam
+         if (worst < 0) break;
++        RecordDecision decision{-1, 0, worst, states_[worst]};
+         ++t.resolved;
+@@ -220,2 +250,4 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
+                     const int n = wave[k].net;
++                    trace_copper("TRY", pass, 0, n, cand_states[k], nullptr);
++                    RecordDecision decision{pass, 0, n, states_[n]};
+                     if (cand_states[k].routed <= states_[n].routed) continue;
+@@ -331,2 +363,4 @@ void GridRouter::second_chance(Ctx& cx, const std::vector<int>& order, int first
+                         NetState& st = states_[n];
++                        trace_copper("TRY", pass, fr_round, n, f_cand[j], &fjobs[j].barred);
++                        RecordDecision decision{pass, fr_round, n, states_[n]};
+                         if (f_cand[j].routed <= st.routed) continue;
+@@ -1368,2 +1402,3 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
+             if (!introduced_conflicts(n, net_conflicts_)) {
++                trace_copper("COMMIT", -1, 0, n, states_[n]);
+                 ++t.resolved;
+@@ -1744,2 +1779,4 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order,
+                 NetState& st = states_[static_cast<std::size_t>(n)];
++                trace_copper("TRY", pass, round, n, results[k].candidate, &batch[k].barred);
++                RecordDecision decision{pass, round, n, states_[n]};
+                 if (results[k].candidate.routed <= st.routed) continue;

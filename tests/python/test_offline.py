@@ -64,6 +64,22 @@ class OfflineTraceTests(unittest.TestCase):
                 with self.assertRaises(offline.NetworkUse):
                     offline.check_trace([line], loopback_ports=offline.KICAD_LOOPBACK_PORTS)
 
+    def test_only_route_preview_can_use_the_editor_loopback_port(self):
+        with mock.patch.object(offline, "checked") as checked:
+            offline.check_plugin_suites()
+        calls = {Path(c.args[0][1]).stem: c.kwargs for c in checked.call_args_list}
+        preview = calls["test_route_preview"]
+        self.assertIn("test_plugin", calls)
+        line = 'bind(4, {sa_family=AF_INET, sin_port=htons(4242), sin_addr=inet_addr("127.0.0.1")}, 16) = 0'
+        offline.check_trace([line], **preview)
+        for other in (line.replace("4242", "4243"), line.replace("127.0.0.1", "127.0.0.2")):
+            with self.assertRaises(offline.NetworkUse):
+                offline.check_trace([other], **preview)
+        for suite, options in calls.items():
+            if suite != "test_route_preview":
+                with self.subTest(suite=suite), self.assertRaises(offline.NetworkUse):
+                    offline.check_trace([line], **options)
+
     def test_sendmmsg_checks_every_destination(self):
         line = (
             '500 sendmmsg(7, [{msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(9000), '

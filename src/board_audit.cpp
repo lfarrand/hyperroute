@@ -6443,8 +6443,9 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         pcb, options.fab_profile ? *options.fab_profile
                                  : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
     report.zone_signature = compute_board_zone_signature(pcb);
-    report.copper_density = audit_copper_density(pcb, options.density_profile, options.density_fills_stale);
     report.zone_fill_check = check_zone_fills(pcb);
+    report.copper_density = audit_copper_density(pcb, options.density_profile, options.density_fills_stale,
+                                                &report.zone_fill_check);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (!options.insulation.empty()) {
         const auto limits = isolation_slot_limits(options.min_inside_radius_um, report.fab_profile.profile,

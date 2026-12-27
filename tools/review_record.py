@@ -24,7 +24,7 @@ Usage:
   python3 tools/review_record.py OUT/BOARD.run.json --audit-json AUDIT.json
 
 The schema of the JSON file is `tools/review_record.schema.json`. `docs/USER_GUIDE.md` explains
-each field. It needs no `pcbnew`.
+each field. Only the comparison of copper after two refills needs `pcbnew`.
 """
 import argparse
 from collections import Counter
@@ -259,6 +259,68 @@ def drc_difference(before, after):
     }
 
 
+def _refill_drc(data):
+    """Compare the DRC items by type, text and position. Discard UUIDs and record order."""
+    rows = []
+    for field in ("violations", "unconnected_items"):
+        for item in data[field]:
+            rows.append(_order(dict(_violation(item), category=field, excluded=item.get("excluded", False))))
+    return Counter(rows)
+
+
+def _drc_location(row):
+    """Keep the original KiCad text if an item has no net or layer."""
+    items = row["items"]
+    item = items[0] if items else {}
+    text = item.get("description", "")
+    net = re.search(r"\[([^]]+)\]", text)
+    layer = re.search(r"\bon ((?:F|B|In\d+)\.Cu)\b", text)
+    detail = " / ".join(i["description"] for i in items)
+    return dict(kind="DRC", layer=layer[1] if layer else None, net=net[1] if net else None,
+                x_nm=round(item["x_mm"] * 1e6) if item.get("x_mm") is not None else None,
+                y_nm=round(item["y_mm"] * 1e6) if item.get("y_mm") is not None else None,
+                object=f'{row["type"]} ({row["severity"]}) {row["description"]} {detail}'.strip())
+
+
+def _refill_comparison(first_pcb, first_report, stage, run_one):
+    result = {"status": "incomplete", "reason": "", "pass_1": None, "pass_2": None, "first_difference": None}
+    number = 1
+
+    def snapshot(pcb, data):
+        if os.stat(pcb).st_mtime_ns == 0 or not os.path.getsize(pcb):
+            raise ValueError("KiCad did not save the board")
+        if (data.get("kicad_version") != "10.0.9" or data.get("coordinate_units") != "mm"
+                or not all(isinstance(data.get(k), list) for k in ("violations", "unconnected_items"))):
+            raise ValueError("invalid KiCad 10.0.9 DRC report")
+        geometry = kr.zone_fill_snapshot(pcb)
+        drc = _refill_drc(data)
+        result[f"pass_{number}"] = {
+            "copper_unions": len(geometry["copper"]),
+            "teardrops": sum(p.OutlineCount() for p in geometry["teardrop outline"].values()),
+            "pad_groups": len(geometry["pad group"]), "pad_contacts": len(geometry["pad contact"]),
+            "violations": len(data["violations"]), "unconnected": len(data["unconnected_items"]),
+        }
+        return geometry, drc
+
+    try:
+        first, drc1 = snapshot(first_pcb, first_report)
+        number = 2
+        second_pcb, second_report = stage("second", first_pcb)
+        proc = run_one(second_pcb, second_report, True)
+        if proc.returncode:
+            detail = (proc.stderr or proc.stdout or "").strip()[-300:]
+            raise ValueError(f"kicad-cli failed (exit {proc.returncode}): {detail}")
+        data = _read_json(second_report, "second refill DRC report")
+        second, drc2 = snapshot(second_pcb, data)
+        change = kr.first_fill_difference(first, second)
+        if not change and drc1 != drc2:
+            change = _drc_location(json.loads(min((drc1 - drc2) or (drc2 - drc1))))
+        result.update(status="changed" if change else "stable", first_difference=change)
+    except (OSError, ValueError, RuntimeError, ReviewRecordError, KeyError, TypeError, AttributeError) as exc:
+        result["reason"] = vr._sanitize_text(f"pass {number}: {exc}")
+    return result
+
+
 def compare_zone_fill_drc(board_path, board, *, project_path=None, custom_rules_path=None,
                           severities=("error",), kicad_cli="kicad-cli"):
     """Compare KiCad DRC on saved zone fills against DRC after KiCad refills zones (plan item 414).
@@ -279,6 +341,7 @@ def compare_zone_fill_drc(board_path, board, *, project_path=None, custom_rules_
         "unchanged": 0,
         "saved_unconnected": None,
         "refilled_unconnected": None,
+        "stability": None,
     }
     if not board.zones:
         out["status"] = "no_zones"
@@ -288,11 +351,11 @@ def compare_zone_fill_drc(board_path, board, *, project_path=None, custom_rules_
 
     sev_flag = "--severity-all" if "warning" in severities else "--severity-error"
     with tempfile.TemporaryDirectory(prefix="hr_zone_drc_") as tmp:
-        def stage(sub):
+        def stage(sub, source=board_path):
             sub_dir = os.path.join(tmp, sub)
             os.makedirs(sub_dir, exist_ok=True)
             dst_pcb = os.path.join(sub_dir, "board.kicad_pcb")
-            shutil.copyfile(board_path, dst_pcb)
+            shutil.copyfile(source, dst_pcb)
             if project_path and os.path.isfile(project_path):
                 shutil.copyfile(project_path, os.path.join(sub_dir, "board.kicad_pro"))
             if custom_rules_path and os.path.isfile(custom_rules_path):
@@ -306,7 +369,9 @@ def compare_zone_fill_drc(board_path, board, *, project_path=None, custom_rules_
             cmd = [kicad_cli, "pcb", "drc", "--format", "json", "--units", "mm", sev_flag,
                    "--output", report_path]
             if refill:
-                cmd.append("--refill-zones")
+                # An unchanged time stamp also detects a silent failure to export an identical board.
+                os.utime(pcb, (0, 0))
+                cmd.extend(["--refill-zones", "--save-board"])
             cmd.append(pcb)
             return kr.run_hidden(cmd, capture_output=True, text=True)
 
@@ -324,8 +389,13 @@ def compare_zone_fill_drc(board_path, board, *, project_path=None, custom_rules_
                 out["reason"] = f"kicad-cli {label} DRC failed (exit {proc.returncode}): {detail}"
                 return out
 
-        saved_data = _read_json(saved_json, "saved-fill DRC report")
-        refilled_data = _read_json(refilled_json, "refilled-zone DRC report")
+        try:
+            saved_data = _read_json(saved_json, "saved-fill DRC report")
+            refilled_data = _read_json(refilled_json, "refilled-zone DRC report")
+            out["stability"] = _refill_comparison(refilled_pcb, refilled_data, stage, run_one)
+        except ReviewRecordError as exc:
+            out["reason"] = vr._sanitize_text(str(exc))
+            return out
 
     for data in (saved_data, refilled_data):
         data.setdefault("violations", [])
@@ -567,6 +637,11 @@ def not_shown(audit, drc, kicad_checks_opens, erc, rule_changes=None, zone_fill_
                         + zone_fill_drc["reason"] + ".")
         elif zone_fill_drc["stale_fill_detected"]:
             rows.append("Saved zone fills disagree with refilled-zone DRC. Refill zones in KiCad before release.")
+        stability = zone_fill_drc.get("stability")
+        if stability and stability["status"] == "incomplete":
+            rows.append("The second refill check is incomplete. " + stability["reason"])
+        elif stability and stability["status"] == "changed":
+            rows.append("The second refill changed the copper, the connections or the DRC results.")
     return rows
 
 
@@ -3412,6 +3487,19 @@ def _zone_fill_drc_html(zfd):
     parts.append(_capped(("Type", "Description", "Items"), _violation_rows(zfd["saved_only"])))
     parts.append("<h3>Violations introduced only after refill</h3>")
     parts.append(_capped(("Type", "Description", "Items"), _violation_rows(zfd["refilled_only"])))
+    check = zfd.get("stability")
+    if check:
+        parts.append("<h3>Second zone refill</h3>")
+        parts.append(_table(("Pass", "Copper unions", "Teardrops", "Pad groups", "Pad contacts",
+                             "DRC violations", "Open connections"),
+                            [(i, p["copper_unions"], p["teardrops"], p["pad_groups"], p["pad_contacts"],
+                              p["violations"], p["unconnected"])
+                             for i, p in enumerate((check["pass_1"], check["pass_2"]), 1) if p]))
+        parts.append(f'<p>Result: {vr._esc(check["status"])}. {vr._esc(check["reason"])}</p>')
+        d = check["first_difference"]
+        if d:
+            parts.append(_table(("First difference", "Layer", "Net", "X (nm)", "Y (nm)", "Object"),
+                                [(d["kind"], d["layer"], d["net"], d["x_nm"], d["y_nm"], d["object"])]))
     return "\n".join(parts)
 
 
@@ -3573,7 +3661,7 @@ def main(argv=None):
     parser.add_argument("--rule-approvals",
                         help="optional human-authored JSON file of approvals tied to exact rule changes and hashes")
     parser.add_argument("--compare-zone-fill-drc", action="store_true",
-                        help="compare KiCad DRC on saved zone fills versus refilled zones on temporary copies")
+                        help="compare saved fills with KiCad DRC and check the copper after two refills on copies")
     parser.add_argument("--review-anchors", action="store_true", help="include the catalog of review targets")
     parser.add_argument("--review-notes", help="read a sidecar file with human review notes")
     parser.add_argument("--baseline-review", help="compare the notes with this earlier review record")
@@ -3609,6 +3697,8 @@ def main(argv=None):
     if record["zone_fill_drc"] is not None:
         summary["zone_fill_drc_status"] = record["zone_fill_drc"]["status"]
         summary["stale_fill_detected"] = record["zone_fill_drc"]["stale_fill_detected"]
+        if record["zone_fill_drc"]["stability"]:
+            summary["zone_fill_stability"] = record["zone_fill_drc"]["stability"]["status"]
     print(json.dumps(summary))
     return 0
 

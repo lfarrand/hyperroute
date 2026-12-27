@@ -9,6 +9,7 @@
 
 #include "gui_runner.hpp"
 #include "imgui.h"
+#include "kr/gui_document.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -52,6 +53,7 @@ private:
     void save_prefs_if_enabled();
     void render_header_bar(float width);
     void render_sidebar(float width, float height);
+    void render_document();
     void render_workspace(float width, float height);
     void render_execution_dock(float width, float height);
     void render_option_row(const GuiOptionSpec& spec, bool has_error, const std::string& error_text);
@@ -62,6 +64,11 @@ private:
 
     GuiFonts fonts_{};
     GuiOptionState state_;
+    GuiDocument document_;
+    std::string board_path_input_;
+    std::string property_name_;
+    std::string property_value_;
+    std::string document_error_;
     GuiUserPrefs prefs_;
     std::string prefs_path_;
     bool persist_prefs_ = true;

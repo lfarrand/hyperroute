@@ -7,6 +7,7 @@ import copy
 import io
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import stat
@@ -1984,6 +1985,183 @@ class ZoneFillDrcTests(Run):
         self.assertEqual(zfd_b["refilled_only"], [])
         for f_name in tracked_b:
             self.assertEqual(kr.file_sha256(os.path.join(folder_b, f_name)), before_hashes_b[f_name], f_name)
+
+
+class SecondRefillTests(Run):
+    """Item 448. The second refill must use the saved result of the first refill."""
+
+    def setUp(self):
+        super().setUp()
+        board = _zoned_board(
+            '  (zone (net 1) (net_name "GND") (layer "F.Cu") (hatch edge 0.5)\n'
+            '    (connect_pads (clearance 0.3)) (min_thickness 0.25)\n'
+            '    (fill yes (thermal_gap 0.4) (thermal_bridge_width 0.4))\n'
+            '    (polygon (pts (xy 2 2) (xy 28 2) (xy 28 28) (xy 2 28))))\n'
+        ).replace('(net 2 "SIG")))', '(net 2 "SIG") (teardrops (enabled yes))))')
+        self.put("demo.routed.kicad_pcb", board)
+        self.put("demo.routed.kicad_dru", "(version 1)\n")
+        self.finish()
+
+    def compare(self):
+        def hashes():
+            return {p.name: kr.file_sha256(p) for p in Path(self.dir).iterdir()}
+
+        before = hashes()
+        record = self.record(compare_zone_fill_drc_flag=True)
+        self.assertEqual(hashes(), before)
+        self.assertEqual(schema_errors(json.loads(rr.record_json(record)), SCHEMA), [])
+        self.assertEqual(record["zone_fill_drc"]["status"], "complete", record["zone_fill_drc"])
+        check = record["zone_fill_drc"]["stability"]
+        page = rr.record_html(record)
+        self.assertIn("Second zone refill", page)
+        self.assertIn(check["status"], page)
+        return check, page
+
+    def test_second_export_failure(self):
+        for failure in ("exit", "no save", "no report", "bad report", "empty report", "DRC change"):
+            with self.subTest(failure=failure):
+                passes = []
+
+                def run(cmd, **kwargs):
+                    report = Path(cmd[cmd.index("--output") + 1])
+                    pcb = Path(cmd[-1])
+                    data = drc_report([], ["GND"])
+                    if "--refill-zones" in cmd:
+                        self.assertIn("--save-board", cmd)
+                        passes.append(pcb)
+                        if len(passes) == 1:
+                            pcb.write_text("first export")
+                        else:
+                            self.assertEqual(pcb.read_text(), "first export")
+                            if failure == "exit":
+                                return mock.Mock(returncode=1, stderr="cannot refill <zone>")
+                            if failure != "no save":
+                                pcb.write_text("second export")
+                            if failure == "no report":
+                                return mock.Mock(returncode=0)
+                            if failure == "bad report":
+                                report.write_text("{")
+                                return mock.Mock(returncode=0)
+                            if failure == "empty report":
+                                data = {}
+                            if failure == "DRC change":
+                                data = drc_report([], ["SIG"])
+                    report.write_text(json.dumps(data))
+                    return mock.Mock(returncode=0)
+
+                empty = {"copper": {}, "zone": {}, "teardrop": {}, "teardrop outline": {},
+                         "pad group": [], "pad contact": []}
+                with mock.patch.object(kr, "run_hidden", side_effect=run), \
+                        mock.patch.object(kr, "zone_fill_snapshot", return_value=empty):
+                    check, page = self.compare()
+                self.assertEqual(len(passes), 2)
+                self.assertIsNotNone(check["pass_1"])
+                if failure == "DRC change":
+                    self.assertEqual(check["status"], "changed")
+                    self.assertEqual(check["first_difference"]["kind"], "DRC")
+                    self.assertEqual(check["first_difference"]["net"], "GND")
+                    self.assertEqual(check["first_difference"]["layer"], "F.Cu")
+                    self.assertEqual(check["first_difference"]["x_nm"], 1000000)
+                    self.assertIn("Pad 3 [GND]", page)
+                else:
+                    self.assertEqual(check["status"], "incomplete")
+                    self.assertIn("pass 2", check["reason"])
+                    self.assertIsNone(check["pass_2"])
+                    self.assertIsNone(check["first_difference"])
+                    if failure == "exit":
+                        self.assertIn("cannot refill &lt;zone&gt;", page)
+
+    def test_drc_order_and_identifiers(self):
+        a, b = violation("short", "1"), violation("gap", "2")
+        before = rr._refill_drc(drc_report([a, b], ["SIG", "GND"]))
+        a["items"][0]["uuid"] = "new"
+        self.assertEqual(before, rr._refill_drc(drc_report([b, a], ["GND", "SIG"])))
+        self.assertNotEqual(before, rr._refill_drc(drc_report([b, a, a], ["GND", "SIG"])))
+
+    def test_live_thermal_teardrops_and_changes(self):
+        if not shutil.which("kicad-cli") or kr.use_no_swig():
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("The refill check needs kicad-cli and the KiCad Python module.")
+            self.skipTest("needs KiCad 10.0.9")
+        real_run = kr.run_hidden
+        exports = []
+
+        def run(cmd, **kwargs):
+            pcb = Path(cmd[-1])
+            if "--refill-zones" in cmd:
+                self.assertIn("--save-board", cmd)
+                if exports:
+                    self.assertEqual(pcb.read_bytes(), exports[0])
+                for ext in (".kicad_pro", ".kicad_dru"):
+                    self.assertEqual(pcb.with_suffix(ext).read_bytes(), Path(self.path("demo.routed" + ext)).read_bytes())
+            proc = real_run(cmd, **kwargs)
+            if "--refill-zones" in cmd:
+                exports.append(pcb.read_bytes())
+            return proc
+
+        with mock.patch.object(kr, "run_hidden", side_effect=run):
+            check, page = self.compare()
+        self.assertEqual(len(exports), 2)
+        self.assertEqual(check["status"], "stable", check)
+        self.assertIsNone(check["first_difference"])
+        self.assertEqual(check["pass_1"], check["pass_2"])
+        self.assertEqual(check["pass_1"]["teardrops"], 2)
+        self.assertEqual(check["pass_1"]["pad_contacts"], 4)
+        self.assertEqual(check["pass_1"]["pad_groups"], 2)
+        self.assertIn("<td>2</td>", page)
+
+        def snapshot(text):
+            path = self.path("edited.kicad_pcb")
+            self.put("edited.kicad_pcb", text)
+            return kr.zone_fill_snapshot(path)
+
+        text = exports[1].decode()
+        original = snapshot(text)
+        shuffled = re.sub(r'\(uuid "[^"]+"\)', "", text)
+        start, end = shuffled.index("\n\t(zone"), shuffled.rindex("\n\t(zone")
+        stop = shuffled.index("\n\t)", end) + 3
+        shuffled = shuffled[:start] + shuffled[end:stop] + shuffled[start:end] + shuffled[stop:]
+        self.assertIsNone(kr.first_fill_difference(original, snapshot(shuffled)))
+
+        # Change the net of one pad. All fill polygons retain their exact coordinates.
+        start = text.index('(footprint "t:P1"')
+        moved = snapshot(text[:start] + text[start:].replace('(net "GND")', '(net "SIG")', 1))
+        self.assertEqual(kr.first_fill_difference(original, moved),
+                         dict(kind="pad contact", net="GND", layer="F.Cu", x_nm=5000000, y_nm=15000000,
+                              object="J1 pad 1"))
+        split = dict(original, **{"pad group": [(p,) for group in original["pad group"] for p in group]})
+        self.assertEqual(kr.first_fill_difference(original, split)["kind"], "pad group")
+
+        for net, kind in (("SIG", "teardrop"), ("GND", "zone")):
+            start = text.index(f'(net "{net}")', text.index("\n\t(zone"))
+            start = text.index("(filled_polygon", start)
+            stop = text.index("\n\t\t)", start)
+            changed = snapshot(text[:start] + text[stop + 4:])
+            diff = kr.first_fill_difference(original, changed)
+            self.assertEqual((diff["kind"], diff["layer"], diff["net"]), (kind, "F.Cu", net))
+            self.assertTrue(2000000 <= diff["x_nm"] <= 28000000)
+            self.assertTrue(2000000 <= diff["y_nm"] <= 28000000)
+
+        # A track on a different layer can change without a change in pad groups.
+        extra = '(segment (start 5 5) (end 6 5) (width 0.3) (layer "B.Cu") (net "SIG"))'
+        added = snapshot(text.rstrip()[:-1] + extra + ")")
+        diff = kr.first_fill_difference(original, added)
+        self.assertEqual((diff["kind"], diff["layer"], diff["net"]), ("copper", "B.Cu", "SIG"))
+
+        def rectangle(net, low, high):
+            points = f"(pts (xy {low} 5) (xy {high} 5) (xy {high} 6) (xy {low} 6))"
+            return (f'(zone (net "{net}") (layer "B.Cu") (hatch edge 0.5) (min_thickness 0.25)'
+                    f' (fill yes) (polygon {points}) (filled_polygon (layer "B.Cu") {points}))')
+
+        base = text.rstrip()[:-1]
+        whole = snapshot(base + rectangle("GND", 5, 7) + ")")
+        halves = snapshot(base + rectangle("GND", 6, 7) + rectangle("GND", 5, 6) + ")")
+        self.assertIsNone(kr.first_fill_difference(whole, halves))
+        reassigned = snapshot(base + rectangle("SIG", 5, 7) + ")")
+        diff = kr.first_fill_difference(whole, reassigned)
+        self.assertEqual((diff["kind"], diff["layer"], diff["net"]), ("zone", "B.Cu", "GND"))
+        self.assertIn(diff["x_nm"], (5000000, 7000000))
+        self.assertIn(diff["y_nm"], (5000000, 6000000))
 
 
 if __name__ == "__main__":

@@ -33,6 +33,28 @@
 
 namespace kr {
 
+struct BgaCandidateBatch;
+struct LayerAssignBatch;
+
+struct BgaAdapter {
+    int ordinal = -1;
+    std::string name, arch;
+    bool integrated = false;
+    int compute_units = 0;
+    std::uint64_t vram_bytes = 0;
+    int pci_bus = 0, pci_device = 0;
+};
+
+struct BgaMacroReport {
+    bool enabled = false;
+    int adapters_probed = 0;
+    std::optional<BgaAdapter> selected_device;
+    std::string fallback, error;
+    std::size_t arrays = 0, escapes = 0, assigned_nets = 0;
+    std::size_t escape_chunks = 0, layer_chunks = 0;
+    int rejected_scores = 0;
+};
+
 struct InitialSessionStats;
 struct MisConflictGraph;
 struct GpuAdvisory;
@@ -271,11 +293,18 @@ struct RouterOptions {
     // Plan item 228: grow the window of each bounded UNSAT core until a route exists,
     // the window limit is reached, or the bare board has no path. Off by default.
     bool core_grow = false;
+    // Item 94. Both recovery passes are optional.
+    bool post_smooth_recovery = false;
+    bool gnd_conegotiate = false;
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
     // --no-escape-planner turns it off.
     bool escape_planner = true;
+    bool gpu_escape_macros = false;
+    // Optional providers for untrusted score batches. The CPU checks every row.
+    std::function<void(const BgaCandidateBatch&, std::vector<std::int64_t>&)> bga_escape_scorer;
+    std::function<void(const LayerAssignBatch&, std::vector<std::int64_t>&)> bga_layer_scorer;
     // Step R6 (plan item 55, opt-in): directional escape lanes and ordered bus fan-outs for
     // regular 2D BGA pin arrays and multi-row connector/bus headers. Default OFF so default
     // routing and --escape-planner stay 100% bit-identical.
@@ -482,7 +511,7 @@ struct RouterOptions {
     // Plan item 209: record one wave of wide-batch negotiation (kr/wave_replay.hpp). Changes no route.
     WaveCapture* wave_capture = nullptr;
     // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
-    // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
+    // checked portals for open connections and disjoint regional endgame waves.
     // Off by default so default routing stays 100% byte-identical.
     bool rnd_decompose = false;
     // Plan item 81 (Step MC9): opt-in deterministic parallel wave execution for endgame
@@ -1207,6 +1236,32 @@ struct RouteStageHash {
     unsigned long long airlines = 0;
 };
 
+struct ClearPathRecoveryStats {
+    int nets_checked = 0;
+    int attempts = 0;
+    int direct_hits = 0;
+    int search_hits = 0;
+    int vias_added = 0;
+    int connections_gained = 0;
+    int gate_accepted = 0;
+    int gate_rejected = 0;
+    long long expansions = 0;
+    bool operator==(const ClearPathRecoveryStats&) const = default;
+};
+
+struct GndConegotiateStats {
+    int nets_checked = 0;
+    int gnd_segments_tested = 0;
+    int signal_routes_found = 0;
+    int gnd_reroutes_found = 0;
+    int vias_added = 0;
+    int connections_gained = 0;
+    int gate_accepted = 0;
+    int gate_rejected = 0;
+    long long expansions = 0;
+    bool operator==(const GndConegotiateStats&) const = default;
+};
+
 struct RouteResult {
     std::vector<RouteStageHash> stage_hashes;
     std::vector<NetRoute> nets;   // parallel to Board::nets
@@ -1279,7 +1334,10 @@ struct RouteResult {
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
     CoreGrowStats core_grow;
+    ClearPathRecoveryStats clear_path_recovery;
+    GndConegotiateStats gnd_conegotiate;
     EscapeLaneReport escape_lanes;
+    BgaMacroReport gpu_escape_macros;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
     int partial_vias_placed = 0;

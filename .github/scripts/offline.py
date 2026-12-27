@@ -66,6 +66,13 @@ def negative_control():
         raise RuntimeError("The connection check missed the local fixture")
 
 
+def check_plugin_suites():
+    for suite in ("plugin", "ipc_plugin", "plugin_tabs", "route_preview", "pad_explain", "graphic_keepouts"):
+        # Only the route preview test starts the editor for an undo replay.
+        ports = (4242,) if suite == "route_preview" else ()
+        checked([sys.executable, f"tests/python/test_{suite}.py"], loopback_ports=ports)
+
+
 def main(build, host):
     if os.readlink("/proc/self/ns/net") == host or socket.if_nameindex() != [(1, "lo")]:
         raise RuntimeError("The tests need a private network namespace with loopback only")
@@ -76,8 +83,7 @@ def main(build, host):
     checked([tests, "[golden]"])
     checked([tests, "[live_view]"], viewer=True)
     checked([sys.executable, "tests/python/test_live_scene.py"], viewer=True)
-    for suite in ("plugin", "ipc_plugin", "plugin_tabs", "route_preview", "pad_explain", "graphic_keepouts"):
-        checked([sys.executable, f"tests/python/test_{suite}.py"])
+    check_plugin_suites()
     with tempfile.TemporaryDirectory() as folder:
         checked([sys.executable, "tools/ipc_headless_check.py", "--router", router,
                  "--out", folder, "--json", Path(folder) / "result.json", "--max-seconds", "10",

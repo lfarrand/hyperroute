@@ -181,6 +181,7 @@ add_executable(kr_tests
   test_time_limit.cpp
   test_pex_extract.cpp
   test_spice_sim.cpp
+  test_gui_document.cpp
   test_gui_model.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
@@ -225,6 +226,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_gap_report PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   add_test(NAME python_demo_access COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_access.py)
   add_test(NAME python_tiled_video COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_video.py)
+  add_test(NAME python_gpu_bga_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gpu_bga_check.py)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
   add_test(NAME python_native_gpu_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_gpu_bench.py)
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
@@ -464,6 +466,8 @@ if(Python3_Interpreter_FOUND)
   # Plan item 310: a second netlist checker (KLayout on Gerber and drill files). The cases that need
   # klayout skip without it and run in `.github/workflows/netlist-gate.yml`.
   add_test(NAME python_netlist_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_netlist_check.py)
+  add_test(NAME python_cable_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cable_check.py)
+  set_tests_properties(python_cable_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.
   add_test(NAME python_bus_lane_orders_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bus_lane_orders_sweep.py)
   # Plan item 270: release package manifest and lost-intent refusal.

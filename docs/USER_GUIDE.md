@@ -242,6 +242,21 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
+### Edit a local board
+
+1. Expand **Local board**. Enter the path to a `.kicad_pcb` file or use **Browse**.
+2. Select **Open**. Enter a board property name and a value.
+3. Select **Preview**. Check the property name and value.
+4. Select **Accept** to change the document or **Cancel** to discard the preview.
+5. Use **Undo** or **Redo** to change the current revision.
+6. Select **Save board** to write the accepted revision. To make a copy, enter a new board path and select **Save As**.
+
+Save As copies the adjacent `.kicad_pro` and `.kicad_dru` files if they exist.
+Use a new name for all three files. Save As stops if a file already exists.
+The document refuses a save if another program changes a source file.
+**Discard edits and reload** replaces all unsaved edits with the files on disk.
+The router uses the paths in the option panel. Save the board before you run the router.
+
 ### Automated screenshots and options
 
 `hyperroute-gui` accepts `--theme dark|light|system`, `--router PATH`, `--width N`, `--height N`, `--exit-after-frames N`, and deterministic PNG capture flags (`--screenshot-dark`, `--screenshot-light`, `--screenshot-search`, `--screenshot-run`, and `--demo-board PATH`).
@@ -3125,6 +3140,18 @@ The solver subtracts the base rise from the new rise. A negative value means tha
   aside (`--repair-rounds`, 3 by default, 0 = off); a repair is kept only if the board then
   routes more connections and stays conflict-free. It has a work budget, so on big boards
   it stops early (a note says so) rather than doubling the routing time.
+- **Clear paths.** Use `--post-smooth-recovery` to try open connections after pull-tight.
+  The router tries a direct path first. It can also use a local gap or a via.
+  Check `clear_path_recovery` in the `--report` file for new connections and search counts.
+
+- **GND tracks.** Use `--gnd-conegotiate` to move a GND track that blocks a signal on the bottom layer.
+  The router must connect the signal and keep all previous pad connections.
+  Check `gnd_conegotiate` in the report for the number of trials and new connections.
+  Both recovery options are off by default. You can use them independently or together.
+
+- **BGA guides.** Use `--escape-lanes` to try directional exits. The default is off.
+  A guide shows a preferred path for the first pass. The router can move the via if two paths conflict.
+  Check `escape_lanes.regions` for `mixed_escape_rollback`. This code means that the router discarded the lane plan for that stage.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
@@ -3248,6 +3275,52 @@ and their signed errors in still air. A positive error means that the simulation
 The model gave a junction temperature 17.72 K below the measurement on the SO-8 1s0p board.
 In the [still-air tests](../bench/sweeps/2026-12-25_item303-still-air/README.md), six of 18 errors exceeded 10% of the measured rise above ambient.
 This comparison does not certify the temperature of a part on your board.
+
+### Check the load against a current limit
+
+Add these fields to the `Transmit` case to check each device that supplies the full load.
+
+```json
+{
+  "ambient_c": 60,
+  "duration_s": 30,
+  "current_limits": [
+    {"ref": "U3", "kind": "regulator", "qualification": "min_guaranteed",
+     "limit_a": 0.3, "min_temp_c": -40, "max_temp_c": 85, "continuous": true},
+    {"ref": "F1", "kind": "fuse_hold", "qualification": "min_guaranteed",
+     "limit_a": 0.5, "min_temp_c": 60, "max_temp_c": 70,
+     "derating_permille": 750, "max_duration_s": 30}
+  ]
+}
+```
+
+Use the device reference and the guaranteed minimum from the data sheet.
+The case specifies which devices supply the load. HyperRoute does not trace the supply path or divide demand between sources.
+The check does not use the maximum current in the part cache or a current estimate from the router.
+
+The check adds the magnitudes of all negative terminal currents. This sum includes the sense currents.
+Positive currents and the reference current do not decrease demand.
+Use whole microamperes for loads and limits. Give the values in amperes. The total demand and each limit must be below 1 MA.
+
+For mutually exclusive loads, add the same `"exclusive_group": "mode"` to each applicable entry in `terminals`.
+The check and the DC solver use the largest load in each group and zero current for the other members.
+The first load in the group has priority for equal currents. The other groups and all ungrouped loads operate at the same time.
+Use separate cases if the alternatives have different power losses or return currents.
+
+- Set `ambient_c` in the case or at the top level. The case value has priority.
+  Give the inclusive temperature range for the guarantee in `min_temp_c` and `max_temp_c`.
+- For a fuse, give the hold factor for that range in thousandths. Use 1000 for full hold current.
+  The permitted integer range is 0 to 1000. The default for a regulator is 1000.
+- For a continuous guarantee, set `continuous` to `true`. For a time limit, give the case duration and the maximum guaranteed duration in seconds.
+  HyperRoute does not calculate a fuse trip time.
+
+The example has a demand of 0.35 A. The regulator margin is −0.05 A.
+The fuse holds 0.5 × 0.750 = 0.375 A. Its margin is +0.025 A.
+
+Each JSON row gives `demand_a`, the applicable `limit_a` and `margin_a` (limit minus demand).
+Zero margin gives `pass`. A negative margin gives `fail`.
+Missing guarantees, typical values, incomplete conditions and conditions outside the specified range give `unknown` with a reason and null limit and margin.
+The check does not change the simulation exit code or route widths.
 
 ### Forced-air cooling limits
 
@@ -3404,6 +3477,135 @@ The field also starts the other checks of that section. `passed` is `false` unle
 A missing pad, an incorrect drive path or a repeated input pin in one state stops the case with exit code 4.
 The conditions are assumptions, not measurements. The check compares nets. It does not check that the copper is continuous.
 It does not predict damage.
+
+## Check the order of supply connections
+
+Use this command to check the interval between events. The command does not change the board.
+
+```text
+hyperroute --pcb-in board.kicad_pcb --supply-order order.json --report order-out.json --report-html order.html
+```
+
+In this example, the supply at U1 pin 1 is off. The cable can apply 3.3 V to pin 3.
+The latch keeps the drive active after cable removal. The first connection causes an excess voltage.
+
+```json
+{
+  "schema_version": 1,
+  "sources": {"local": false, "cable": false},
+  "latches": {"hold": false},
+  "state_limit": 4096,
+  "events": [
+    {"name": "plug", "connect": "cable", "requires": {"local": false}, "set": {"hold": true}},
+    {"name": "unplug", "remove": "cable"}
+  ],
+  "profiles": [
+    {"name": "cold", "when": {"hold": false}, "pin_voltage_states": {"startup": [{
+      "input": {"ref":"U1", "pin":"3", "min_uv":0, "max_uv":0},
+      "supply": {"ref":"U1", "pin":"1", "min_uv":0, "max_uv":0},
+      "reference": {"ref":"U1", "pin":"2"},
+      "drive": {"path":"direct_strap", "source":{"ref":"J1","pin":"3"}, "state":"inactive"},
+      "maximum": {"uv":6000000, "source":"Table 5"},
+      "above_supply": {"uv":300000, "source":"Table 5"}
+    }]}},
+    {"name": "live", "when": {"hold": true}, "pin_voltage_states": {"startup": [{
+      "input": {"ref":"U1", "pin":"3", "min_uv":3300000, "max_uv":3300000},
+      "supply": {"ref":"U1", "pin":"1", "min_uv":0, "max_uv":0},
+      "reference": {"ref":"U1", "pin":"2"},
+      "drive": {"path":"direct_strap", "source":{"ref":"J1","pin":"3"}, "state":"active"},
+      "maximum": {"uv":6000000, "source":"Table 5"},
+      "above_supply": {"uv":300000, "source":"Table 5"}
+    }]}}
+  ]
+}
+```
+
+1. Give the initial Boolean values in `sources` and optional `latches`. Use up to 64 different names in total.
+   A true source value means that the source is connected.
+2. Give each event a unique name and one action. Use `connect` for a disconnected source or `remove` for a connected source.
+   The program permits only the specified events. You can use an event again when its conditions apply.
+3. Use `requires` for source and latch conditions before the event. All conditions must agree with the state.
+   Use `set` to change latch values at the same time as the connection. Other latches keep their values.
+   The program rejects other memory effects, such as hysteresis.
+4. Give each profile a unique name. Use `when` for the source and latch values that select the profile.
+   An absent name has no effect on the selection. Exactly one profile must apply to each reachable state.
+5. Specify `pin_voltage_states` in each profile as above. Include the bounds for disconnected sources.
+   The program does not calculate voltages from the connection names.
+6. For [protection checks](#paths-around-a-series-protection-switch), add `--plan plan.json`.
+   Give each profile a `protection_state` that names a state in each protection check.
+   The command uses only the protection checks from the plan.
+
+The search starts at state 0. The `sequence` for each state gives a shortest path.
+The order of events in the file decides ties. The `transitions` object gives the destination ID for each permitted event.
+The field `first_bad_state` gives the first ID with a failed or unassessed check. If all checked states pass, the value is `null`.
+
+The optional `state_limit` is an integer from 1 to 65536. The default is 4096, inclusive of the initial state.
+If successors remain, `truncated` is true and both `complete` and `passed` are false.
+`unexplored_states` counts distinct known successors without a check. Their IDs start at `checked_states`.
+More states can exist beyond these successors.
+
+Without `--report`, the command writes JSON to stdout. The command writes warnings to stderr.
+Exit code 0 means that the command produced a report. Check `passed` for the result. Invalid model data gives exit code 4.
+
+## Check a cable between assemblies
+
+Save the boards and their projects with KiCad 10.0.9. Give each board instance and module a different name.
+Use the connector reference for the selected assembly and the pad number for each pin.
+Use an empty variant name for the base assembly.
+
+This example uses two instances of one board. The second instance uses variant A.
+The module has one input. The rule prohibits a connection between the supply and ground.
+
+```json
+{
+  "boards": {
+    "left": {"pcb": "unit.kicad_pcb", "variant": "", "connectors": {
+      "J1": {"1": {"role": "supply", "rail": "VCC"}, "2": {"role": "ground"}}}},
+    "right": {"pcb": "unit.kicad_pcb", "variant": "A", "connectors": {
+      "J1": {"1": {"role": "passive", "max_v": 3.6}, "2": {"role": "ground"}}}}
+  },
+  "modules": {"meter": {"IN": {"role": "input", "min_v": 0, "max_v": 5}}},
+  "rails": {"VCC": 3.3},
+  "wires": {
+    "red": {"from": "left.J1.1", "to": "right.J1.1"},
+    "black": {"from": "left.J1.2", "to": "right.J1.2"},
+    "probe": {"from": "right.J1.1", "to": "meter.IN"}
+  },
+  "forbidden": {"isolation": {"from": "left.J1.1", "to": "right.J1.2"}}
+}
+```
+
+Save the manifest as `harness.json`. Give board paths relative to the manifest.
+Use unique keys in each object. Do not use a period in an identity.
+
+Give each wire and each optional rule two terminal names.
+Use explicit wires for connections inside a module. Use an empty `wires` object for separate assemblies.
+
+```sh
+python3 tools/cable_check.py harness.json --router build/hyperroute > cable.json
+```
+
+The check uses only the pins in the manifest. It reads the fit decision and the pad nets from the saved assembly.
+The same net name connects pads only in one board instance. A pad without a net has no local connection.
+The check does not verify physical copper continuity.
+
+- Use `supply` with a rail name. Give the rail voltage in volts or use `null` for an unknown voltage.
+  Different supply rails conflict, even at the same voltage. Each supply conflicts with `ground` (0 V).
+
+- Use `min_v` and `max_v` for permitted voltages. The check compares each available limit with supply, ground and output voltages.
+
+- For an `output`, give the maximum low voltage in `low_v` and the minimum high voltage in `high_v`.
+  For an `input`, give the maximum permitted low voltage and the minimum permitted high voltage in the same fields.
+
+- Use `passive` for a pin without a driver or logic thresholds. An omitted role gives `unknown`.
+  Examine `terminals` for each `not_checked` list. A pass applies only to the available data.
+
+Exit code 0 indicates no known conflict. Exit code 1 indicates a fault.
+Exit code 2 indicates invalid data or a failed assembly check.
+
+Each `absent_pin` identifies a missing, ambiguous or unfitted pin or a missing endpoint.
+For a `forbidden_join`, `supply_conflict`, `voltage_limit` or `logic_level` fault, follow the `path` from the first terminal to the last.
+Each step gives both terminals and the wire or local net. The check selects a shortest path in terminal name order.
 
 ## Check an assembly variant
 
@@ -3857,6 +4059,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `solder_mask_hazard` | Solder can join two nets, because the solder mask between them is too narrow or absent. |
 | `fragile_sliver_connection`, `below_min_track_width` | The copper is too narrow, so production can break the connection. |
 | `below_min_pth_annular_ring`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring, the plating or the slot geometry of the hole can be bad, so the connection can open later. |
+| `supply.unsupported_memory` | An unsupported memory effect can change the result after an event. |
 | `pin_voltage.possible_excess` | A part of the permitted input range is above the limit of the pin. |
 | `passive_rating.voltage_margin`, `passive_rating.power_margin`, `passive_rating.current_margin` | A passive part operates within its absolute limit, but above the stated margin. |
 | `MisplacedPin1Marker`, `MissingPin1Marker`, `HiddenPin1Marker`, `PolarityLabelMismatch` | A person can fit the part or the plug in the wrong direction. |
@@ -3939,6 +4142,7 @@ or `status` field is an explanation and has no row.
 | [`SenseTapViolation`](troubleshooting/open-connection.md) | The sense pin has no permitted connection to the load. | The first junction on the load copper, the distance to the permitted pad and the tap radius. | Connect the sense trace directly to a permitted pad. Keep it clear of the other load pads. |
 | [`QuietZoneViolation`](troubleshooting/more-drc-errors.md) | Sense copper is too close to switch copper. | The edge clearance on the specified layers and the minimum clearance. | Move the sense trace or via outside the quiet zone. |
 | [`pin_voltage.definite_excess`](troubleshooting/more-drc-errors.md) | All of the declared input range is above the limit. | Lowest input against the limit at the highest local supply, in microvolts. | Change the drive path or the power sequence, or add protection to the input. |
+| [`supply.unsupported_memory`](troubleshooting/rule-not-supported.md) | The model specifies an unsupported memory effect. | The event, latch or model field. | Use Boolean latches only if they fully describe the effect. |
 | [`pin_voltage.possible_excess`](troubleshooting/more-drc-errors.md) | Part of the declared input range is above the limit. | Highest input against the limit at the lowest local supply, in microvolts. | Get tighter bounds for this state or reduce the input voltage. |
 | [`pin_voltage.unassessed`](troubleshooting/rule-not-supported.md) | The check lacks data for a verdict. | Fields of the check. The message gives each reason. | Supply the data in the reasons and repeat the check. |
 | [`pin_voltage.drive_path_incomplete`](troubleshooting/open-connection.md) | The path, its source or the pull-up resistor is missing. | The `drive` fields. | Specify the complete path to the input. |
@@ -4390,11 +4594,16 @@ custom rule sets `rule_changes.status` to `incomplete` with `all_clear` set to `
 the board alone does not approve any specific rule change. The tool never grants approval or
 rewrites a rule.
 
-To compare KiCad DRC on saved zone fills against DRC after KiCad refills zones (plan item 414), pass
-`--compare-zone-fill-drc`. When copper zones exist on the routed board, the tool copies the board and
-its companion `.kicad_pro` and `.kicad_dru` files into a temporary directory, runs DRC without refill
-and with `--refill-zones`, and reports `stale_fill_detected`, `saved_only`, and `refilled_only`.
-The tool never modifies the input board or project files.
+Use `--compare-zone-fill-drc` to check the saved fill and two refills (items 414 and 448).
+The tool copies the board, project and custom rules to a temporary directory.
+The source files do not change. KiCad compares the saved fill with the first refill for
+`stale_fill_detected`, `saved_only` and `refilled_only`.
+
+The second check needs the KiCad 10.0.9 Python module (`pcbnew`).
+KiCad opens a copy of the first result and refills the zones once more with the same rules.
+The review compares the copper on each layer and net, teardrops, pad contacts, pad groups and DRC results.
+A stable result means that the two refills agree. Both can have the same DRC errors.
+If the check is incomplete, read the reason before you approve the board.
 
 The tool writes `out/my_board.review.json` and `out/my_board.review.html`. Use `--json` and `--html`
 to select other names. The tool runs the board audit (`--audit-board`) on the routed board. For an audit
@@ -4516,6 +4725,9 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `zone_fill_drc` | Saved-fill versus refilled-zone KiCad DRC comparison (plan item 414), or null when `--compare-zone-fill-drc` was not set. |
 | `zone_fill_drc.status`, `zone_fill_drc.stale_fill_detected` | `complete`, `no_zones`, or `not run`. `stale_fill_detected` is true when saved-fill DRC and refilled-zone DRC disagree. |
 | `zone_fill_drc.saved_only`, `zone_fill_drc.refilled_only` | Violations present only in the saved fill and violations introduced only after KiCad refills zones. |
+| `zone_fill_drc.stability` | The second check gives `stable`, `changed` or `incomplete`. The field is null if the first DRC comparison did not run. |
+| `stability.pass_1`, `stability.pass_2` | Each pass gives the counts for copper unions, teardrops, pad groups, pad contacts, violations and open connections. A null value means that the pass did not finish. |
+| `stability.first_difference` | The first change gives the layer, net, object and coordinates in nanometers. For a DRC change, the tool uses the location data that KiCad supplies. |
 | `result.router_exit`, `result.timed_out` | The exit code of the router, and if the time limit stopped it. |
 | `result.router_connections`, `result.router_connected` | The counts in the router report. Null if there is no report. |
 | `result.kicad_connections`, `result.kicad_connected`, `result.kicad_open` | The counts of KiCad's connectivity, without pads off the board. |
@@ -4767,6 +4979,24 @@ The audit estimates area with horizontal strips up to 5 µm high. It uses chords
 It counts tracks, pads, via lands and saved zone fills once where they overlap.
 Drills remove copper from the affected layers. They do not change the board area.
 Check values near a limit against the fabrication files.
+
+Read `copper_density.rings` for each plated pad and via on each copper layer.
+The record gives the position, net, UUID, drill dimensions, barrel state, ring status and cause.
+A ring can have status `keep`, `remove`, `outside_span` or `unknown`.
+A blind via has no barrel outside its span. A removed ring leaves the drill and plated barrel in its span.
+The audit does not add barrel wall area to the planar copper area.
+
+Compare `fraction` with `all_rings_fraction` on each layer. The second value includes all rings in the drill spans.
+Both values exclude the same holes. The audit counts copper only once where shapes overlap.
+
+The value `excluded_mm2` estimates the copper loss for one removed ring inside the board edges.
+The audit excludes holes and copper that remains under the ring. A null value means that no area comparison applies.
+Do not add these areas to calculate the change in density.
+
+For an optional ring, a track or arc must reach the barrel. A zone must touch the land after refill.
+If the saved zone flags disagree with the contact, the audit reports `unknown` and gives no density.
+The same limit applies to a missing fill, a stale fill, an unknown span or an unsupported padstack.
+The audit does not change the board or the obstacles in the router.
 
 If a copper zone lacks a saved fill on any of its layers, the report gives no density.
 This also applies to an empty zone with no saved fill polygons.

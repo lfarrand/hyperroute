@@ -1,0 +1,290 @@
+{
+  "source": "2026-12-17_mc9-wave-losses/split-v91.json and the saved v91 route reports and SES files",
+  "router": "62696d29",
+  "kicad": "10.0.9",
+  "scope": "Synthetic boards only. These are previous runs. No new board run or timing comparison.",
+  "pairs": [
+    {
+      "board": "video-8x",
+      "arms": {
+        "default16": {
+          "session": "a9f69d50f38cfdf6b9648a4686680afad0b4ea19444114a5ac6a3cb0f2ad9992",
+          "dsn": "9c76ebcc84268dc8bdaa5a8d4a1a82a83996bf5df1fde13cf8af99e390cadc9d",
+          "threads": 16,
+          "workers": 8,
+          "routed": 11197,
+          "net_blocks": 2763,
+          "notes": [
+            "rip-up repair stopped at its work budget",
+            "clean-up rerouted 532 nets, removing 353 vias",
+            "121 incomplete nets gained connections from a whole-board detour after the endgame",
+            "1227 conflicting nets were rerouted without sharing after negotiation (545 kept their clean connections)"
+          ],
+          "phases": [
+            {
+              "phase": "endgame",
+              "searches": 6259,
+              "batched_nets": 0,
+              "expansions": 1324899110
+            },
+            {
+              "phase": "second chance",
+              "searches": 7665,
+              "batched_nets": 1116,
+              "expansions": 1139952969
+            },
+            {
+              "phase": "cleanup second chance",
+              "searches": 1251,
+              "batched_nets": 0,
+              "expansions": 101159437
+            }
+          ]
+        },
+        "pe16": {
+          "session": "87a198f523138ac74b8f307b63eb8aece340f7353f82de3f025c95fd0aa0b5ec",
+          "dsn": "9c76ebcc84268dc8bdaa5a8d4a1a82a83996bf5df1fde13cf8af99e390cadc9d",
+          "threads": 16,
+          "workers": 8,
+          "routed": 11194,
+          "net_blocks": 2764,
+          "notes": [
+            "rip-up repair stopped at its work budget",
+            "clean-up rerouted 531 nets, removing 356 vias",
+            "121 incomplete nets gained connections from a whole-board detour after the endgame",
+            "1227 conflicting nets were rerouted without sharing after negotiation (545 kept their clean connections)"
+          ],
+          "phases": [
+            {
+              "phase": "endgame",
+              "searches": 19007,
+              "batched_nets": 2818,
+              "expansions": 2831315942
+            },
+            {
+              "phase": "second chance",
+              "searches": 7499,
+              "batched_nets": 1065,
+              "expansions": 1147407198
+            },
+            {
+              "phase": "cleanup second chance",
+              "searches": 1190,
+              "batched_nets": 0,
+              "expansions": 102731881
+            }
+          ]
+        }
+      },
+      "changed_final_net_blocks": 339,
+      "changed_by_tile": {
+        "T01": 33,
+        "T02": 3,
+        "T03": 76,
+        "T04": 23,
+        "T05": 107,
+        "T06": 53,
+        "T08": 44
+      },
+      "connection_changes": {
+        "leading_equal_phases": 23,
+        "KiCad_gains": 10,
+        "KiCad_losses": 13,
+        "nets_gained": 10,
+        "nets_lost": 12,
+        "different_deltas": 0
+      }
+    },
+    {
+      "board": "video-8x",
+      "arms": {
+        "default16": {
+          "session": "a9f69d50f38cfdf6b9648a4686680afad0b4ea19444114a5ac6a3cb0f2ad9992",
+          "dsn": "9c76ebcc84268dc8bdaa5a8d4a1a82a83996bf5df1fde13cf8af99e390cadc9d",
+          "threads": 16,
+          "workers": 8,
+          "routed": 11197,
+          "net_blocks": 2763,
+          "notes": [
+            "rip-up repair stopped at its work budget",
+            "clean-up rerouted 532 nets, removing 353 vias",
+            "121 incomplete nets gained connections from a whole-board detour after the endgame",
+            "1227 conflicting nets were rerouted without sharing after negotiation (545 kept their clean connections)"
+          ],
+          "phases": [
+            {
+              "phase": "endgame",
+              "searches": 6259,
+              "batched_nets": 0,
+              "expansions": 1324899110
+            },
+            {
+              "phase": "second chance",
+              "searches": 7665,
+              "batched_nets": 1116,
+              "expansions": 1139952969
+            },
+            {
+              "phase": "cleanup second chance",
+              "searches": 1251,
+              "batched_nets": 0,
+              "expansions": 101159437
+            }
+          ]
+        },
+        "rnd16": {
+          "session": "87a198f523138ac74b8f307b63eb8aece340f7353f82de3f025c95fd0aa0b5ec",
+          "dsn": "9c76ebcc84268dc8bdaa5a8d4a1a82a83996bf5df1fde13cf8af99e390cadc9d",
+          "threads": 16,
+          "workers": 8,
+          "routed": 11194,
+          "net_blocks": 2764,
+          "notes": [
+            "rip-up repair stopped at its work budget",
+            "clean-up rerouted 531 nets, removing 356 vias",
+            "121 incomplete nets gained connections from a whole-board detour after the endgame",
+            "1227 conflicting nets were rerouted without sharing after negotiation (545 kept their clean connections)"
+          ],
+          "phases": [
+            {
+              "phase": "endgame",
+              "searches": 18409,
+              "batched_nets": 2629,
+              "expansions": 2353947642
+            },
+            {
+              "phase": "second chance",
+              "searches": 7499,
+              "batched_nets": 1065,
+              "expansions": 1147407198
+            },
+            {
+              "phase": "cleanup second chance",
+              "searches": 1190,
+              "batched_nets": 0,
+              "expansions": 102731881
+            }
+          ]
+        }
+      },
+      "changed_final_net_blocks": 339,
+      "changed_by_tile": {
+        "T01": 33,
+        "T02": 3,
+        "T03": 76,
+        "T04": 23,
+        "T05": 107,
+        "T06": 53,
+        "T08": 44
+      },
+      "connection_changes": {
+        "leading_equal_phases": 23,
+        "KiCad_gains": 10,
+        "KiCad_losses": 13,
+        "nets_gained": 10,
+        "nets_lost": 12,
+        "different_deltas": 0
+      }
+    },
+    {
+      "board": "video-4x",
+      "arms": {
+        "gr16": {
+          "session": "6d7422d3b85e3b5a4085089d805eb37af580669fec060d4775ed35ccfd57311b",
+          "dsn": "a37837d87229dc27d0280edc080079187e0cc5cfd522ae05f5e21570b94ffc31",
+          "threads": 16,
+          "workers": 9,
+          "routed": 5520,
+          "net_blocks": 1346,
+          "notes": [
+            "rip-up repair stopped at its work budget",
+            "clean-up rerouted 459 nets, removing 284 vias",
+            "33 incomplete nets gained connections from a whole-board detour after the endgame",
+            "877 conflicting nets were rerouted without sharing after negotiation (375 kept their clean connections)"
+          ],
+          "phases": [
+            {
+              "phase": "global route",
+              "searches": 0,
+              "batched_nets": 0,
+              "expansions": 25117257
+            },
+            {
+              "phase": "endgame",
+              "searches": 4636,
+              "batched_nets": 0,
+              "expansions": 571712523
+            },
+            {
+              "phase": "second chance",
+              "searches": 4432,
+              "batched_nets": 645,
+              "expansions": 662912556
+            },
+            {
+              "phase": "cleanup second chance",
+              "searches": 360,
+              "batched_nets": 0,
+              "expansions": 29404636
+            }
+          ]
+        },
+        "portal16": {
+          "session": "59aa1a31bd20c9db6b7dc325b4fa7e010acc967aa48fd9540ce37a1dc8a2070d",
+          "dsn": "a37837d87229dc27d0280edc080079187e0cc5cfd522ae05f5e21570b94ffc31",
+          "threads": 16,
+          "workers": 9,
+          "routed": 5513,
+          "net_blocks": 1356,
+          "notes": [
+            "rip-up repair stopped at its work budget",
+            "clean-up rerouted 471 nets, removing 335 vias",
+            "33 incomplete nets gained connections from a whole-board detour after the endgame",
+            "883 conflicting nets were rerouted without sharing after negotiation (383 kept their clean connections)"
+          ],
+          "phases": [
+            {
+              "phase": "global route",
+              "searches": 0,
+              "batched_nets": 0,
+              "expansions": 20101549
+            },
+            {
+              "phase": "endgame",
+              "searches": 13143,
+              "batched_nets": 1910,
+              "expansions": 1472984629
+            },
+            {
+              "phase": "second chance",
+              "searches": 4403,
+              "batched_nets": 675,
+              "expansions": 589466266
+            },
+            {
+              "phase": "cleanup second chance",
+              "searches": 429,
+              "batched_nets": 0,
+              "expansions": 29561903
+            }
+          ]
+        }
+      },
+      "changed_final_net_blocks": 1282,
+      "changed_by_tile": {
+        "T01": 319,
+        "T02": 320,
+        "T03": 323,
+        "T04": 320
+      },
+      "connection_changes": {
+        "leading_equal_phases": 3,
+        "KiCad_gains": 182,
+        "KiCad_losses": 189,
+        "nets_gained": 157,
+        "nets_lost": 165,
+        "different_deltas": 0
+      }
+    }
+  ]
+}

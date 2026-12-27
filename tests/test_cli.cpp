@@ -465,7 +465,7 @@ TEST_CASE("cli: each option consumes its arguments and leaves the next option fo
              {"--fab-profile", "jlcpcb_2l_standard", "--fab-tier", "standard", "--layer-cost", "F.Cu:2",
               "--net-layers", "GND:F.Cu,B.Cu", "--keep-away", "GND:VCC:1", "--no-neckdown-classes", "Power"},
              {"--live", "--live=0", "--live-port", "1234", "--checkpoint", "--watchdog-s", "60"},
-             {"--layer-direction-cost", "2", "--repair-bar-locked", "--escape-lanes", "--no-escape-lanes",
+             {"--layer-direction-cost", "2", "--repair-bar-locked", "--gpu-escape-macros", "--escape-lanes", "--no-escape-lanes",
               "--via-renegotiate", "--prune-unroutable", "--pass-rollback", "--rnd-decompose",
               "--parallel-endgame", "--portfolio", "2"},
              {"--inspect-gerber", "top.gbr", "--cross-format-report", "-", "--input-supplement", "extra.json",
@@ -492,7 +492,8 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--detour-vias", "-1"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "nan"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "-1"}).code == kExitUsage);
-    const auto unknown = cli({"--threads", "4", "--route-tidy", "--fab-tier", "hdi", "--bogus"});
+    const auto unknown = cli({"--threads", "4", "--route-tidy", "--via-cost", "8", "--obstacle-zones",
+                              "--post-smooth-recovery", "--gnd-conegotiate", "--fab-tier", "hdi", "--bogus"});
     CHECK(unknown.code == kExitUsage);
     CHECK_THAT(unknown.err, StartsWith("error: unknown option '--bogus'"));
     const auto mixed = cli({"--stall-iterations", "2", "--layer-direction-cost", "1", "--autoroute",
@@ -516,6 +517,46 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK_THAT(cli({"--input", "a.dsn", "--output", "b.kicad_pcb"}).err, ContainsSubstring("must end in .ses"));
     CHECK_THAT(cli({"--input", "missing.dsn", "--output", "B.SES"}).err, ContainsSubstring("cannot open"));  // case-insensitive
     CHECK_THAT(cli({"--input", "a.kicad_pcb", "--output", "b.ses"}).err, ContainsSubstring("not the .kicad_pcb"));
+}
+
+TEST_CASE("cli: BGA macro advice requires the escape planner", "[cli][gpu_macro]") {
+    TempDir d;
+    const auto input = d.file("board.dsn", good_dsn());
+    const auto session = d.at("board.ses");
+    const auto report = d.at("board.json");
+    std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto base = read_file(session);
+    CHECK(read_file(report).find("gpu_escape_macros") == std::string::npos);
+    args.insert(args.end(), {"--no-escape-planner", "--gpu-escape-macros"});
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK(read_file(report).find("gpu_escape_macros") == std::string::npos);
+    args.push_back("--escape-planner");
+    REQUIRE(cli(args).code == kExitOk);
+    CHECK_THAT(read_file(report), ContainsSubstring(
+        "\"gpu_escape_macros\": {\"adapters_probed\": 0, \"selected_device\": null"));
+    CHECK(read_file(session) == base);
+}
+
+TEST_CASE("cli: recovery options enable independent reports", "[cli][clear_path]") {
+    TempDir d;
+    const auto input = d.file("board.dsn", good_dsn());
+    const auto session = d.at("board.ses");
+    const auto report = d.at("board.json");
+    const std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+    REQUIRE(cli(args).code == kExitOk);
+    const auto baseline = read_file(session);
+    CHECK(read_file(report).find("\"clear_path_recovery\"") == std::string::npos);
+    CHECK(read_file(report).find("\"gnd_conegotiate\"") == std::string::npos);
+    for (const bool direct : {true, false}) {
+        auto trial = args;
+        trial.push_back(direct ? "--post-smooth-recovery" : "--gnd-conegotiate");
+        REQUIRE(cli(trial).code == kExitOk);
+        const auto text = read_file(report);
+        CHECK((text.find("\"clear_path_recovery\"") != std::string::npos) == direct);
+        CHECK((text.find("\"gnd_conegotiate\"") != std::string::npos) == !direct);
+        CHECK(read_file(session) == baseline);
+    }
 }
 
 TEST_CASE("cli: only --conflict-repair adds the joint repair report", "[cli][conflict_repair]") {
@@ -669,6 +710,113 @@ TEST_CASE("cli: named DC simulations give identical JSON and HTML across thread 
     CHECK_THAT(fail.err, ContainsSubstring("U2-4"));
     CHECK_THAT(fail.err, ContainsSubstring("U1-3"));
     CHECK(read_file(prior) == "previous");
+}
+
+TEST_CASE("DC cases compare the full load with each guaranteed limit", "[dc_cases][dc-cases][cli][item462]") {
+    TempDir d;
+    auto board = native_board;
+    board.insert(board.find(" (segment"), R"pcb(
+ (footprint "Test:Load" (layer "F.Cu") (at 15 5)
+  (property "Reference" "U3" (at 0 -2) (layer "F.SilkS"))
+  (pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu") (net "DP_P"))
+  (pad "2" smd rect (at 5 0) (size 0.6 0.6) (layers "F.Cu") (net "DP_P")))
+)pcb");
+    const auto pcb = d.file("load.kicad_pcb", board);
+    const auto cases = d.file("cases.json", R"({"schema_version":1,"ambient_c":60,"cases":[
+      {"name":"both","net":"DP_P","reference":{"ref":"U1","pin":"1"},"duration_s":30,
+       "terminals":[{"ref":"U2","pin":"1","current_a":-0.1},{"ref":"U3","pin":"1","current_a":-0.2},
+                    {"ref":"U3","pin":"2","current_a":0.05}],
+       "current_limits":[
+        {"ref":"U1","kind":"regulator","qualification":"min_guaranteed","limit_a":0.25,
+         "min_temp_c":0,"max_temp_c":60,"continuous":true},
+        {"ref":"F1","kind":"fuse_hold","qualification":"min_guaranteed","limit_a":0.5,
+         "min_temp_c":60,"max_temp_c":70,"max_duration_s":30,"derating_permille":750},
+        {"ref":"U4","kind":"regulator","qualification":"min_guaranteed","limit_a":0.3,
+         "min_temp_c":0,"max_temp_c":60,"continuous":true}]},
+      {"name":"either","net":"DP_P","reference":{"ref":"U1","pin":"1"},
+       "terminals":[{"ref":"U2","pin":"1","current_a":-0.1,"exclusive_group":"mode"},
+                    {"ref":"U3","pin":"1","current_a":-0.2,"exclusive_group":"mode"},
+                    {"ref":"U3","pin":"2","current_a":-0.01}],
+       "current_limits":[{"ref":"U1","kind":"regulator","qualification":"min_guaranteed","limit_a":0.25,
+                          "min_temp_c":0,"max_temp_c":60,"continuous":true}]}]})");
+    auto run = [&](const std::string& threads) {
+        return cli({"--pcb-in", pcb, "--dc-cases", cases, "--threads", threads,
+                    "--report-html", d.at(threads + ".html")});
+    };
+    const auto one = run("1");
+    const auto four = run("4");
+    const auto results = query_json(one).obj_val.at("cases").arr_val;
+    REQUIRE(four.code == kExitOk);
+    CHECK(one.out == four.out);
+    const auto html = read_file(d.at("1.html"));
+    CHECK(html == read_file(d.at("4.html")));
+    CHECK_THAT(html, ContainsSubstring("margin -0.05 A"));
+    CHECK(read_file(pcb) == board);
+    const auto& both = results.at(0).obj_val.at("current_limits").arr_val;
+    REQUIRE(both.size() == 3);
+    const auto& regulator = both.at(0).obj_val;
+    CHECK(regulator.at("status").str_val == "fail");
+    CHECK(regulator.at("demand_a").num_val == 0.3);
+    CHECK(regulator.at("limit_a").num_val == 0.25);
+    CHECK(regulator.at("margin_a").num_val == -0.05);
+    const auto& fuse = both.at(1).obj_val;
+    CHECK(fuse.at("ref").str_val == "F1");
+    CHECK(fuse.at("ambient_c").num_val == 60);
+    CHECK(fuse.at("duration_s").num_val == 30);
+    CHECK(fuse.at("status").str_val == "pass");
+    CHECK(fuse.at("limit_a").num_val == 0.375);
+    CHECK(fuse.at("margin_a").num_val == 0.075);
+    CHECK(both.at(2).obj_val.at("status").str_val == "pass");
+    CHECK(both.at(2).obj_val.at("margin_a").num_val == 0);
+    const auto& either = results.at(1).obj_val;
+    const auto& check = either.at("current_limits").arr_val.at(0).obj_val;
+    CHECK(check.at("demand_a").num_val == 0.21);
+    CHECK(check.at("margin_a").num_val == 0.04);
+    CHECK(either.at("terminals").arr_val.at(0).obj_val.at("current_a").num_val == 0);
+}
+
+TEST_CASE("DC cases give no margin without a valid guarantee", "[dc_cases][dc-cases][cli][item462]") {
+    TempDir d;
+    const auto pcb = d.file("bank.kicad_pcb", native_board);
+    auto run = [&](const std::string& condition, const std::string& rating) {
+        const auto cases = d.file("cases.json", R"({"schema_version":1,"cases":[{"name":"load","net":"DP_P",
+          "reference":{"ref":"U1","pin":"1"},"terminals":[{"ref":"U2","pin":"1","current_a":-0.1}],)"
+          + condition + R"("current_limits":[{"ref":"U1",)" + rating + "}]}]}");
+        return cli({"--pcb-in", pcb, "--dc-cases", cases, "--report-html", d.at("load.html")});
+    };
+    const std::string ambient = R"("ambient_c":25,)";
+    const std::string pulse = ambient + R"("duration_s":31,)";
+    const std::string regulator = R"("kind":"regulator","continuous":true,)";
+    const std::string guaranteed = R"("qualification":"min_guaranteed",)";
+    const std::string range = R"("min_temp_c":0,"max_temp_c":60)";
+    const std::string rated = R"("limit_a":0.2,)" + range;
+    const std::string fuse = R"("kind":"fuse_hold","max_duration_s":30,)" + guaranteed + rated;
+    auto unknown = [&](const std::string& condition, const std::string& rating) {
+        CAPTURE(condition, rating);
+        const auto result = query_json(run(condition, rating));
+        const auto& row = result.obj_val.at("cases").arr_val.at(0).obj_val.at("current_limits").arr_val.at(0).obj_val;
+        CHECK(row.at("status").str_val == "unknown");
+        CHECK_FALSE(row.at("reason").str_val.empty());
+        CHECK(row.at("limit_a").kind == detail::JsonValue::Kind::Null);
+        CHECK(row.at("margin_a").kind == detail::JsonValue::Kind::Null);
+        CHECK_THAT(read_file(d.at("load.html")), ContainsSubstring("unknown"));
+    };
+    unknown(ambient, regulator + R"("qualification":"typical_only",)" + rated);
+    unknown(ambient, regulator + R"("qualification":"exact_max",)" + rated);
+    unknown(ambient, regulator + rated);
+    unknown(ambient, regulator + guaranteed + range);
+    unknown(ambient, regulator + guaranteed + R"("limit_a":null,)" + range);
+    unknown(ambient, regulator + guaranteed + R"("derating_permille":null,)" + rated);
+    unknown(ambient, regulator + guaranteed + R"("limit_a":0.2,"max_temp_c":60)");
+    unknown("", regulator + guaranteed + rated);
+    unknown(R"("ambient_c":61,)", regulator + guaranteed + rated);
+    unknown(ambient, fuse + R"(,"derating_permille":900)");
+    unknown(pulse, fuse + R"(,"derating_permille":900)");
+    unknown(ambient + R"("duration_s":20,)", fuse);
+    unknown(pulse, R"("kind":"fuse_hold","continuous":true,"derating_permille":1000,"qualification":"nominal",)" + rated);
+    CHECK(run(ambient, fuse + R"(,"derating_permille":1001)").code == kExitSimulationFailed);
+    CHECK(run(ambient, fuse + R"(,"continuous":true)").code == kExitSimulationFailed);
+    CHECK(run(ambient, regulator + guaranteed + R"("limit_a":0.0000001,)" + range).code == kExitSimulationFailed);
 }
 
 TEST_CASE("cli: native commands reject ambiguous paths before writing", "[cli][item91]") {

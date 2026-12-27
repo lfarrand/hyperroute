@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <compare>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,6 +11,7 @@
 namespace kr {
 
 struct KiCadPcb;
+struct ZoneFillCheckReport;
 
 // Item 269. Each limit is inclusive. An absent limit has no default.
 struct DensityProfile {
@@ -25,7 +27,18 @@ struct DensityCell {
 struct DensityLayer {
     std::string name;
     double fraction = 0;
+    double all_rings_fraction = 0;
     std::vector<DensityCell> cells;
+};
+
+struct DensityRing {
+    std::string layer, kind, uuid, net;
+    double x_um = 0, y_um = 0;
+    double drill_width_um = 0, drill_height_um = 0;
+    std::optional<bool> barrel;
+    std::optional<double> excluded_mm2;
+    std::string status = "unknown", cause;
+    auto operator<=>(const DensityRing&) const = default;
 };
 
 struct DensityPair {
@@ -44,12 +57,13 @@ struct CopperDensity {
     // Row-major, in KiCad coordinates. Ignore cells with zero board area.
     std::vector<double> board_mm2;
     std::vector<DensityLayer> layers;
+    std::vector<DensityRing> rings;
     std::vector<DensityPair> pairs, dielectrics;
 };
 
 DensityProfile parse_density_profile(std::string_view text);
 CopperDensity audit_copper_density(const KiCadPcb& pcb, const DensityProfile& profile = {},
-                                   bool fills_stale = false);
+                                   bool fills_stale = false, const ZoneFillCheckReport* checked = nullptr);
 std::string density_summary(const CopperDensity& report);
 using DensityEscape = std::string (*)(std::string_view);
 std::string format_density_json(const CopperDensity& report, DensityEscape quote);
