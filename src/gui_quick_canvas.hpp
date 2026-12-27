@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "gui_runner.hpp"
+#include "imgui.h"
+#include "kr/gui_quick_view.hpp"
+#include "kr/gui_theme.hpp"
+
+namespace kr {
+
+struct GuiFonts;
+
+enum class GuiQuickSplitMode {
+    Split2D3D = 0,
+    Only2D = 1,
+    Only3D = 2,
+};
+
+struct GuiQuickViewState {
+    GuiQuickBoardScene scene;
+    GuiLayerFilter filter;
+    GuiCamera2D cam2d;
+    GuiCamera3D cam3d;
+    GuiQuickSplitMode split_mode = GuiQuickSplitMode::Split2D3D;
+    std::string load_error;
+    bool needs_fit = true;
+};
+
+struct GuiQuickCallbacks {
+    std::function<void()> on_pick_board;
+    std::function<void(const std::string&)> on_open_board_path;
+    std::function<void()> on_switch_all_options;
+    std::function<void()> on_route_board;
+    std::function<void()> on_stop_run;
+    std::function<void()> on_open_webgl_3d;
+    std::function<void(ImDrawList*, ImVec2, float)> draw_brand_icon;
+};
+
+void gui_render_quick_start_body(
+    GuiQuickViewState& qstate,
+    const GuiThemeTokens& tokens,
+    const GuiFonts& fonts,
+    float ui_scale,
+    float width,
+    float height,
+    const std::vector<std::string>& recent_inputs,
+    const GuiRunSnapshot& run_snap,
+    const GuiQuickCallbacks& cb);
+
+}  // namespace kr

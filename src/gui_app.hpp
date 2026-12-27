@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "imgui.h"
 #include "kr/gui_document.hpp"
@@ -14,6 +15,11 @@
 #include "kr/gui_theme.hpp"
 
 namespace kr {
+
+enum class GuiAppMode {
+    QuickStart = 0,
+    AllOptions = 1,
+};
 
 struct GuiFonts {
     ImFont* regular = nullptr;
@@ -47,6 +53,9 @@ public:
     // Programmatic helpers for automated self-test and screenshot capture.
     GuiOptionState& state() { return state_; }
     GuiProcessRunner& runner() { return runner_; }
+    GuiAppMode app_mode() const { return app_mode_; }
+    void set_app_mode(GuiAppMode mode) { app_mode_ = mode; }
+    bool open_quick_board(const std::string& path);
     void set_category(GuiCategory cat) { active_category_ = cat; }
     void set_search_query(const std::string& q) { search_query_ = q; }
     void set_show_advanced(bool adv) { show_advanced_ = adv; }
@@ -60,6 +69,7 @@ public:
 private:
     void save_prefs_if_enabled();
     float compute_header_height(float width, float sidebar_w, bool& two_row) const;
+    void render_quick_header_bar(float width, float header_h);
     void render_header_bar(float width, float header_h, float sidebar_w, bool two_row);
     void render_sidebar(float width, float height);
     void render_document();
@@ -72,6 +82,8 @@ private:
     bool draw_toggle_switch(const char* id, bool* value) const;
 
     GuiFonts fonts_{};
+    GuiAppMode app_mode_ = GuiAppMode::QuickStart;
+    GuiQuickViewState quick_view_;
     GuiOptionState state_;
     GuiDocument document_;
     std::string board_path_input_;

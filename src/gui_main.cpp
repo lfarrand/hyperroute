@@ -58,6 +58,7 @@ struct GuiLaunchArgs {
     std::string screenshot_light;
     std::string screenshot_search;
     std::string screenshot_run;
+    std::string screenshot_quickstart;
     std::string demo_board;
     std::string router_binary;
     bool print_help = false;
@@ -65,7 +66,7 @@ struct GuiLaunchArgs {
 
     bool automated_mode() const {
         return exit_after_frames > 0 || !screenshot_dark.empty() || !screenshot_light.empty() ||
-               !screenshot_search.empty() || !screenshot_run.empty();
+               !screenshot_search.empty() || !screenshot_run.empty() || !screenshot_quickstart.empty();
     }
 };
 
@@ -94,7 +95,8 @@ void print_gui_usage() {
         << "  --screenshot-light PATH     Render Light theme view to PNG\n"
         << "  --screenshot-search PATH    Render Search & Filter view to PNG\n"
         << "  --screenshot-run PATH       Run a board check and render Live Output view to PNG\n"
-        << "  --demo-board PATH           Board file (.kicad_pcb or .dsn) for --screenshot-run\n"
+        << "  --screenshot-quickstart PATH  Render Quick Start view (loads --demo-board if set)\n"
+        << "  --demo-board PATH           Board file (.kicad_pcb or .dsn) for screenshot capture\n"
         << "  --exit-after-frames N       Exit after rendering N frames\n"
         << "  --version                   Print version and exit\n"
         << "  -h, --help                  Print this help text\n";
@@ -155,6 +157,8 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
             if (!need_val(out.screenshot_search)) return false;
         } else if (a == "--screenshot-run") {
             if (!need_val(out.screenshot_run)) return false;
+        } else if (a == "--screenshot-quickstart") {
+            if (!need_val(out.screenshot_quickstart)) return false;
         } else if (a == "--demo-board") {
             if (!need_val(out.demo_board)) return false;
         } else {
@@ -251,7 +255,7 @@ kr::GuiFonts load_system_fonts(float scale) {
 }
 
 struct CaptureTask {
-    enum class Stage { Dark, Light, Search, Run };
+    enum class Stage { Dark, Light, Search, Run, QuickStart };
     Stage stage = Stage::Dark;
     std::string output_path;
     int warmup_frames = 4;
@@ -266,6 +270,7 @@ std::vector<CaptureTask> build_capture_queue(const GuiLaunchArgs& args) {
     if (!args.screenshot_light.empty()) q.push_back({CaptureTask::Stage::Light, args.screenshot_light, 4, false, false, 0});
     if (!args.screenshot_search.empty()) q.push_back({CaptureTask::Stage::Search, args.screenshot_search, 4, false, false, 0});
     if (!args.screenshot_run.empty()) q.push_back({CaptureTask::Stage::Run, args.screenshot_run, 4, false, false, 0});
+    if (!args.screenshot_quickstart.empty()) q.push_back({CaptureTask::Stage::QuickStart, args.screenshot_quickstart, 4, false, false, 0});
     return q;
 }
 
@@ -274,6 +279,17 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
     task.initialized = true;
     auto& st = app.state();
 
+    if (task.stage == CaptureTask::Stage::QuickStart) {
+        app.set_app_mode(kr::GuiAppMode::QuickStart);
+        if (args.has_theme_override) app.set_theme_mode(args.theme_override);
+        else app.set_theme_mode(kr::GuiThemeMode::Dark);
+        if (!args.demo_board.empty()) {
+            app.open_quick_board(args.demo_board);
+        }
+        return;
+    }
+
+    app.set_app_mode(kr::GuiAppMode::AllOptions);
     if (task.stage == CaptureTask::Stage::Dark) {
         app.set_theme_mode(kr::GuiThemeMode::Dark);
         st.reset_all();
