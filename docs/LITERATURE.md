@@ -1585,6 +1585,17 @@ branch, `kaushikray2/TraceMaker` `tm-phase4-cpu`, not its code]**
   ladder of parallel tracks has to shift together. For item 16, and only if HyperRoute's clean-up
   meets the same ladders.
 
+## FTLC and the time to build HyperRoute (27 December 2026)
+
+Rysana's Faster Than Light Compiler 0.4.28 builds C and C++ sources together.
+[Source and benchmark checks](research/ftlc-2026-12-27/NOTES.md) found evidence of
+faster clean builds on other projects. The evidence gives no estimate for routing.
+FTLC cannot link our normal Windows libraries. It omits `_WIN32` and accepts
+`-ffp-contract=off` without setting a contraction mode. Keep the current compilers.
+Limit any trial to an isolated CPU test on x86-64 Linux. Check the time from an edit
+to a passed test separately from route time. Item 32 covers earlier build experiments.
+FTLC supplies no new PCB algorithm.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
