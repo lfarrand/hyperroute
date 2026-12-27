@@ -1433,7 +1433,9 @@
       "FPGA Power"
     ]
   ],
-  "text_variables": {},
+  "text_variables": {
+    "MODIFICATION_NOTICE": "MODIFIED 2026-12-27 by Lee Farrand <lee@leefarrand.com> (HyperRoute): converted sdi-mipi-video-converter.kicad_pro from KiCad 9 (20241229) to KiCad 10.0.9 (format 20260206) and raised via_drill from 0.10 mm to 0.20 mm across all 8 net classes in sdi-mipi-video-converter.kicad_pro to satisfy min_through_hole_diameter (0.20 mm) and min_via_annular_width (0.125 mm); upstream notices retained; Apache-2.0 (see LICENSE and MODIFICATIONS.md)."
+  },
   "tuning_profiles": {
     "meta": {
       "version": 0

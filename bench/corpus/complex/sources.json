@@ -14,8 +14,9 @@
     "sha256": {
       "LICENSE": "91963d18bbc54403cc983950976a72e99752c18b0e163451e14f0cdd0be095ed",
       "switch-engine.kicad_dru": "2b8153b2f5ea81f0716228faf8a725869a4bb1c95d5b867f1a50d5f7d7c12083",
-      "switch-engine.kicad_pcb": "26e1b07de14ec57f77319f2e1662bf2ada486162e80e78c434ad9e5def18cbb5",
-      "switch-engine.kicad_pro": "31e06651bba3f6f43adc7dc49fa38f6754bfde4d51e79e47044fb17bc7f8c203"
+      "switch-engine.kicad_pcb": "02de935787294c3d9a62393d71cccf68ce941814d9272a016568c9e97cd5d598",
+      "switch-engine.kicad_pro": "6d0dff21b71ed11ab28adde4e04e76f40d63e8d0c22e03d28fdd3160debc0d33",
+      "MODIFICATIONS.md": "503197efd54cf010dab19733936b19e137d66ad25069484ba807b30f7ee13909"
     },
     "upstream_sha256": {
       "switch-engine.kicad_pcb": "a2e72f51ce3943cc35fe30405b8a4939862c660fc64092007bf657b8cdf985e2",
@@ -50,7 +51,7 @@
     "rule_notes_count": 1,
     "via_issues": [],
     "size_bytes": {
-      "switch-engine.kicad_pcb": 12080214
+      "switch-engine.kicad_pcb": 12080489
     }
   },
   "latentred-linecard/linecard.kicad_pcb": {
@@ -66,8 +67,9 @@
     },
     "sha256": {
       "LICENSE": "91963d18bbc54403cc983950976a72e99752c18b0e163451e14f0cdd0be095ed",
-      "linecard.kicad_pcb": "1b85d2647dc8e4e8c9c22e487903ee718b24b72da248902e6284216b29e15b19",
-      "linecard.kicad_pro": "5b04488c351c17a3a1560f49ae61897b53d619347e1e55468644f90633556445"
+      "linecard.kicad_pcb": "0a7b8007fa434c699d05c39c0f81dddf91179269a8043b052777d4b9ad44a6c0",
+      "linecard.kicad_pro": "c1c38beb040bcd1d6774b5c687243604fe04edf4428e7ca9ea9014caaf40b608",
+      "MODIFICATIONS.md": "a21645547807b81a38bc40638c4714c251c6f1f892027b08c31afd4cb7ab104c"
     },
     "upstream_sha256": {
       "linecard.kicad_pcb": "f4e706ed05a5f2fae51562154d21be8e3ca5432d1b97443be8727007b5dbfc7b",
@@ -101,7 +103,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "linecard.kicad_pcb": 11472234
+      "linecard.kicad_pcb": 11472504
     }
   },
   "thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_pcb": {
@@ -119,8 +121,9 @@
     "sha256": {
       "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
       "thunderbolt-to-10gbe-adapter.kicad_dru": "323bd2fbbfb5060c902324ca8425a3c0cc457e03ae3f129674a9b1ddd85a2da1",
-      "thunderbolt-to-10gbe-adapter.kicad_pcb": "64ee4330ee23d08267d28fb048518bece7423deb75c296226f2850221295eceb",
-      "thunderbolt-to-10gbe-adapter.kicad_pro": "39280db2a6042e4ab821aeeb56b7c64d02984710c330817e598c6799bd018bc0"
+      "thunderbolt-to-10gbe-adapter.kicad_pcb": "cfd17acf1dd46f160c1111da9893ea0cd19c16c41645b566fab1b3f703397eb2",
+      "thunderbolt-to-10gbe-adapter.kicad_pro": "6ed05b582d9bb5335b534ea29c182344c56252052ef152588140d9dc429f96ac",
+      "MODIFICATIONS.md": "a83d0a4250fa1c5877b0606db32ae0559a6abfa924262ed15e30436700c0a057"
     },
     "upstream_sha256": {
       "thunderbolt-to-10gbe-adapter.kicad_pcb": "1baed02714ded936f980ab4c61a20942d580d23d967ac60f282f6ba31bcbaaef",
@@ -157,7 +160,7 @@
     "rule_notes_count": 12,
     "via_issues": [],
     "size_bytes": {
-      "thunderbolt-to-10gbe-adapter.kicad_pcb": 54440566
+      "thunderbolt-to-10gbe-adapter.kicad_pcb": 54440835
     },
     "via_drill_fix": "Raised via_drill from 0.10 mm to 0.15 mm across all 5 net classes in thunderbolt-to-10gbe-adapter.kicad_pro to satisfy min_through_hole_diameter (0.15 mm) and min_via_annular_width (0.075 mm)."
   },
@@ -174,8 +177,9 @@
     },
     "sha256": {
       "LICENSE": "1df9731a1ae6a1cdbbb7c412772abf2c97ae9cef6917d4bc34547d6f0fb1547c",
-      "oculink-to-10gbe-adapter.kicad_pcb": "12ddb53808deb14eae7b5f1208c85b4f0a261d4fb82d259031334857cf11a375",
-      "oculink-to-10gbe-adapter.kicad_pro": "4115f7765a734822be7b58700c06d1a7ed5332750da4966c7182c638fc85f609"
+      "oculink-to-10gbe-adapter.kicad_pcb": "13253b20bd5b06f45344dfab24a9de56c0b15ba40e23b99492050ba4f3a0580f",
+      "oculink-to-10gbe-adapter.kicad_pro": "96412e53fd63e61f942647b7f94ad0569adc3d7e6790a9c5aafcb035840d5095",
+      "MODIFICATIONS.md": "e7035e6d20e845e8a5f6945f4b1307fe199cd4e74050b372f89960ace6b1f745"
     },
     "upstream_sha256": {
       "oculink-to-10gbe-adapter.kicad_pcb": "cb9b97d82e9e0762310ea7e739c54e7359f34361ea94f5a6713e537366e6ca0a",
@@ -211,7 +215,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "oculink-to-10gbe-adapter.kicad_pcb": 39854104
+      "oculink-to-10gbe-adapter.kicad_pcb": 39854369
     }
   },
   "sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_pcb": {
@@ -229,8 +233,9 @@
     "sha256": {
       "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
       "sodimm-ddr5-tester.kicad_dru": "c552d5fb67e706fb6015f2da7d7fdc2e7a7453747f879d5a5c56a7ff7e512b00",
-      "sodimm-ddr5-tester.kicad_pcb": "58c31888a9f4aaf8a4c126d698acbcc83850a11b6e3065c75460ab843f5df8c5",
-      "sodimm-ddr5-tester.kicad_pro": "267ca91ee240fbd971141d3c566439b85a7b6609e7d1fdb28c7e4a8a7f19f648"
+      "sodimm-ddr5-tester.kicad_pcb": "408175a040c89ffe6bfe0d1c850a990af3fd85876ddb40eb0c2da6de6c5234f5",
+      "sodimm-ddr5-tester.kicad_pro": "6e34fce515aab0781701eb93f8c7c99f1ffa5761abf37169185c0f7d73a4f33e",
+      "MODIFICATIONS.md": "f93b23461f2e5af6c117752ca0db8ac17f5a758579458d91e088d73571e22855"
     },
     "upstream_sha256": {
       "sodimm-ddr5-tester.kicad_pcb": "6808d7b01dd8b5896b0a920ff73b11bf673f59eeb4d709babf0770d8aa2a1904",
@@ -267,7 +272,7 @@
     "rule_notes_count": 29,
     "via_issues": [],
     "size_bytes": {
-      "sodimm-ddr5-tester.kicad_pcb": 65175921
+      "sodimm-ddr5-tester.kicad_pcb": 65176180
     }
   },
   "ddr5-testbed/ddr5-testbed.kicad_pcb": {
@@ -282,9 +287,10 @@
       "LICENSE": "LICENSE"
     },
     "sha256": {
-      "ddr5-testbed.kicad_pcb": "e1b13983b460a6fa2ce8f4cb11e41976f191778e35b526c3b19f2f3280cda26d",
-      "ddr5-testbed.kicad_pro": "ba89bde47621619e5a5e61a37cb130058a5f0aae06f3751916d40f46cc9adbe8",
-      "LICENSE": "edc4bbe8d90715be4c22e31802f09f3ff6c1e0ba1c695e0a9b2e263f485ec7af"
+      "ddr5-testbed.kicad_pcb": "cf729318cc6d2b5044b4bacf6d3f253784a5eacc5785925031decd6e8af8ab27",
+      "ddr5-testbed.kicad_pro": "8e0ce5da256fe3d63af2e8a54c2bc5279e7b9f48cb6afd93278d2d312745d005",
+      "LICENSE": "edc4bbe8d90715be4c22e31802f09f3ff6c1e0ba1c695e0a9b2e263f485ec7af",
+      "MODIFICATIONS.md": "da03a222b8142c6ec6adde8429b7a1043b4140c47d3ac4ad890f21710c5396b4"
     },
     "upstream_sha256": {
       "ddr5-testbed.kicad_pcb": "8cfcf156d523abab998d94b9595d539aaae31baa403f0925d38024add8a64610",
@@ -318,7 +324,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "ddr5-testbed.kicad_pcb": 5026938
+      "ddr5-testbed.kicad_pcb": 5027191
     }
   },
   "lpddr5-testbed/lpddr5-testbed.kicad_pcb": {
@@ -334,8 +340,9 @@
     },
     "sha256": {
       "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
-      "lpddr5-testbed.kicad_pcb": "faa56b17e7a976ef68ca12d9a327f374b9983ee436ff08966ffeac5157663978",
-      "lpddr5-testbed.kicad_pro": "cac4cf6b39421db38b55da5f51e656818bf13e1b6b6a956b6677d47a98dc8932"
+      "lpddr5-testbed.kicad_pcb": "f67b519f2fd2752af6fcdb5c09a821ce20d2e712bd50c3b1c4c786495cd01896",
+      "lpddr5-testbed.kicad_pro": "bdefedba1898ec0b3002276adf3bb781421efe623d3ffa78676c44d6546d8b44",
+      "MODIFICATIONS.md": "70b1d62039785b6b8b2a689b6d6e275eabe1fe5523cf7ac808c3dfdf3607528d"
     },
     "upstream_sha256": {
       "lpddr5-testbed.kicad_pcb": "0599e2f4bd58646c383337e14e19ac4b8eecf3604baff3d492a6391f260c89e2",
@@ -371,7 +378,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "lpddr5-testbed.kicad_pcb": 11144619
+      "lpddr5-testbed.kicad_pcb": 11144874
     }
   },
   "haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_pcb": {
@@ -388,9 +395,10 @@
     },
     "sha256": {
       "haasoscope_pro_adc_fpga_board.kicad_dru": "36bca54506f57cda4c49ed6a5d37f13ab93c396ef8cb85288f6f21a45199a5ad",
-      "haasoscope_pro_adc_fpga_board.kicad_pcb": "0af8790c9601f704ee5cb8aba6aec144e5d6b3184962c7360f8a21d9100dd39c",
-      "haasoscope_pro_adc_fpga_board.kicad_pro": "f620530b40eba34feb004ca25d0e2ffc674b6bcf8e093180b2cb219a52cde13d",
-      "LICENSE": "9827e31cfee10e27365605e0cd6fd7d0720f1191618700ecff7dcdffbe479b4e"
+      "haasoscope_pro_adc_fpga_board.kicad_pcb": "57f8cb2a5601dabe4b9654667ec9841637fa0a4e0939be75f6e56b113ecd0829",
+      "haasoscope_pro_adc_fpga_board.kicad_pro": "52c6ada7bb4bbc8cceca035af7d2555e2398ef4e19cbba912e3fce587c431a91",
+      "LICENSE": "9827e31cfee10e27365605e0cd6fd7d0720f1191618700ecff7dcdffbe479b4e",
+      "MODIFICATIONS.md": "e1d26af0f12048d6e2a36b25adcf024487242d6ec6b91673b2259ef8ecd24e81"
     },
     "upstream_sha256": {
       "haasoscope_pro_adc_fpga_board.kicad_pcb": "4c39148f3f3ec17b596ac9f31921ca384a54cf521185a8a84739c198dfb386f2",
@@ -425,7 +433,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "haasoscope_pro_adc_fpga_board.kicad_pcb": 16367007
+      "haasoscope_pro_adc_fpga_board.kicad_pcb": 16367289
     }
   },
   "sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_pcb": {
@@ -443,8 +451,9 @@
     "sha256": {
       "LICENSE": "a811694afc28d400996148898d4f17099d2a21bc902c522f210df5ed6a0e335c",
       "sdi-mipi-video-converter.kicad_dru": "606b3b576266d40dc47d2e73b52a8137d49a00f5c5725d37d9c31de3f099e057",
-      "sdi-mipi-video-converter.kicad_pcb": "c783e695e7cbfbf0b12efdb8f29baaf86fc334fb8cca3c042e77dc85dec349cb",
-      "sdi-mipi-video-converter.kicad_pro": "b583e845d80cb9028bf276eaba178a3d1461edb67d91e7d339285b8523981484"
+      "sdi-mipi-video-converter.kicad_pcb": "1717481e6834e09ae3088eee0aca590894c8f3a3d19cb985ba4158b1393c435b",
+      "sdi-mipi-video-converter.kicad_pro": "c75b546bba6652d1a806fc7037cb9aded9e9b9864291b7bf2c150760720f5550",
+      "MODIFICATIONS.md": "5f1d22bc47d1433441e3e3a133175a07ae73f39330a4e2313cb0ae97e6352fc8"
     },
     "upstream_sha256": {
       "sdi-mipi-video-converter.kicad_pcb": "cd01fdc9ecd4e91e3519e5053be797c5cb0d1485a55ecff66248cf3c94cadf8e",
@@ -482,7 +491,7 @@
     "rule_notes_count": 14,
     "via_issues": [],
     "size_bytes": {
-      "sdi-mipi-video-converter.kicad_pcb": 26191704
+      "sdi-mipi-video-converter.kicad_pcb": 26191969
     },
     "via_drill_fix": "Raised via_drill from 0.10 mm to 0.20 mm across all 8 net classes in sdi-mipi-video-converter.kicad_pro to satisfy min_through_hole_diameter (0.20 mm) and min_via_annular_width (0.125 mm)."
   },
@@ -499,8 +508,9 @@
     },
     "sha256": {
       "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
-      "thunderbolt-gpu-adapter.kicad_pcb": "e1ceb80b01270a6078c68fd2f27acf2f10b527516439fad9b866edbfdd2b305c",
-      "thunderbolt-gpu-adapter.kicad_pro": "2a30abbb8654cb768a797a6827fd67d7d82395fd7b9cba0f738f0cd05ef22967"
+      "thunderbolt-gpu-adapter.kicad_pcb": "5fb4cfe994f5d5f944b2dc2a0b6058111c2ed4e4f4424db4303171e1efda79ff",
+      "thunderbolt-gpu-adapter.kicad_pro": "83244dfa668df1b2a6f06d4b73e270c20c79e9093f7ad9cd598ca56321c2f990",
+      "MODIFICATIONS.md": "ccc5c5191e4259c8086fdaac100ab85f67ef4fc76533cb1ddf86d99901ef608b"
     },
     "upstream_sha256": {
       "thunderbolt-gpu-adapter.kicad_pcb": "6e68f924f75bd96cc34cba0a8a12546604465e5055f3226573a0c659e788d00c",
@@ -539,7 +549,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "thunderbolt-gpu-adapter.kicad_pcb": 25386256
+      "thunderbolt-gpu-adapter.kicad_pcb": 25384349
     }
   },
   "artix-dc-scm/artix-dc-scm.kicad_pcb": {
@@ -554,9 +564,10 @@
       "LICENSE": "LICENSE"
     },
     "sha256": {
-      "artix-dc-scm.kicad_pcb": "59fe3412ce67a930d8b14f94e774096c012b944a7d8a0351e624774ec6f54668",
-      "artix-dc-scm.kicad_pro": "44e715ccdea0c4f8ce58ff8f328a445acebf49d9cc3ac0a418b5249b2248a49d",
-      "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      "artix-dc-scm.kicad_pcb": "dbe43adeead3700b30daf2c8e18cd95e28f00c479ca23ebd884d40bd7f6dfcc6",
+      "artix-dc-scm.kicad_pro": "236913be18072b83b7b6fcb8dbc2fb7d6e90e9d0d5c419086e0e1b1a2e3f9552",
+      "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "MODIFICATIONS.md": "6ef41002b8190532be781cbf6438e8b233836b1d62ad373c7c3fb0d0ee968d00"
     },
     "upstream_sha256": {
       "artix-dc-scm.kicad_pcb": "9c7ad947959a9b51814baeadee1b6113ca8c6211550489c26422b2dd4649f965",
@@ -590,7 +601,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "artix-dc-scm.kicad_pcb": 47890940
+      "artix-dc-scm.kicad_pcb": 47891193
     }
   },
   "osm-l-bmc-som/bmc-reference-osm.kicad_pcb": {
@@ -607,9 +618,10 @@
     },
     "sha256": {
       "bmc-reference-osm.kicad_dru": "9363cedc60848010a738efbe20442aafdcf5c046de8d955525ea14df1d3ac1ce",
-      "bmc-reference-osm.kicad_pcb": "2bcb3fc6afd95820a980fae90c81c285dbbfede4002a4cc3c0e023a800ca9cbb",
-      "bmc-reference-osm.kicad_pro": "c86ea1f4b9a0f5405ab42b2a725d5b179cd55ccb61f504b10bc6de5d7d3d7e47",
-      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+      "bmc-reference-osm.kicad_pcb": "6d52c0e8fb263779b17f4ec65e67c13ae70513a984efc1bf672b86fc26eea550",
+      "bmc-reference-osm.kicad_pro": "c1f5a18f2c71e4787e8cdb2d4a5e034c79f2b50b35624770b5b86741eeecb5f9",
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "MODIFICATIONS.md": "4d68e032a2d3c8ad904a600305cade28cf7e4a6ae8b31f31d267b3d817c10586"
     },
     "upstream_sha256": {
       "bmc-reference-osm.kicad_pcb": "bdbece08d61f9b8e6eab6daff48add8313549d097b110a235e1c86d5965b04bd",
@@ -644,7 +656,7 @@
     "rule_notes_count": 41,
     "via_issues": [],
     "size_bytes": {
-      "bmc-reference-osm.kicad_pcb": 36857435
+      "bmc-reference-osm.kicad_pcb": 36857693
     }
   },
   "acubesat-obc/obc-adcs-board.kicad_pcb": {
@@ -660,8 +672,9 @@
     },
     "sha256": {
       "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
-      "obc-adcs-board.kicad_pcb": "ede1e25441d7cfb6ffbe28b2b243b4a876bb3f5f6cb283ab8118f836d14c051f",
-      "obc-adcs-board.kicad_pro": "23c8fa8fce4ae7f292ffe07669a6b87e27f5938df4f286e9cd27fd4d06f7c617"
+      "obc-adcs-board.kicad_pcb": "593d7ec7bccf9bd2d7fc80214d274bbb43159c3fcb585399cb9388e6a4e91330",
+      "obc-adcs-board.kicad_pro": "e8b91d7a81721fa2cac76b18f73b2943c50c99061a7e5f35904f96cd4a0ef9b8",
+      "MODIFICATIONS.md": "77b65c16873035947c995f1c612697bc4b588d5a0500be69ad06bd0bf5329832"
     },
     "upstream_sha256": {
       "obc-adcs-board.kicad_pcb": "b8aa1702e335da2414b512b800fa8443d88fb2923f34c6adfae343cb5eabbf1b",
@@ -698,7 +711,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "obc-adcs-board.kicad_pcb": 8036035
+      "obc-adcs-board.kicad_pcb": 8036313
     }
   },
   "ducktop2-center/ducktop2-center.kicad_pcb": {
@@ -767,9 +780,10 @@
       "LICENSE": "LICENSE"
     },
     "sha256": {
-      "DFTBoard.kicad_pcb": "4360b89a5daee28b5c3da504069e43efab0761178639b33455ceba403079354f",
-      "DFTBoard.kicad_pro": "b75241a78cd326024518dd4ec4345928b74c6ebedd8345c551583f4787ffb7f1",
-      "LICENSE": "099208fb16fcc2befc8d44ada8072d39b44c635417f9bf464dc6df7d70264b9d"
+      "DFTBoard.kicad_pcb": "2a9eedc9b1658e4d5e8a464229c25c1a50c5bd4fb6812bb54cddd14257f32bf0",
+      "DFTBoard.kicad_pro": "beb384245020fc6d50cb8913c6d3f3f5a54fb8b6106f944ad85bf5b375b50d9c",
+      "LICENSE": "099208fb16fcc2befc8d44ada8072d39b44c635417f9bf464dc6df7d70264b9d",
+      "MODIFICATIONS.md": "7751d778bd2d55fbfb3137e0e33300611339fa72046e89b3605364ef818873b7"
     },
     "upstream_sha256": {
       "DFTBoard.kicad_pcb": "47de818404869c9907b4abd017d671519739c747d1cd0543d7c4bc5f8279d892",
@@ -807,7 +821,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "DFTBoard.kicad_pcb": 9014775
+      "DFTBoard.kicad_pcb": 9015208
     }
   },
   "berkeleylab-marble/Marble.kicad_pcb": {
@@ -821,8 +835,9 @@
       "Marble.kicad_pro": "design/Marble.kicad_pro"
     },
     "sha256": {
-      "Marble.kicad_pcb": "d6c97fe4f1fb52577496132c9290ad7ef45fe91cb9e0fec7f98083961897193e",
-      "Marble.kicad_pro": "25a717c92cbc7e76fc208c4d0ab6dae7c37a9794c460163fe24d99609f517b67"
+      "Marble.kicad_pcb": "966412c0bb27056f672665dcf9b95fb39783ada1c002879ffb8ac552d030b050",
+      "Marble.kicad_pro": "7c1ca7630ea45f80520a5b593a1fbde82b4a54e5f52354bbb6c0a0ed96492aa1",
+      "MODIFICATIONS.md": "08b9d9e796c7120b4dab547efca6a5e6172742005bf83711c6639aed9993e1b2"
     },
     "upstream_sha256": {
       "Marble.kicad_pcb": "482850dbaaef9157e2e98af765a3c0d4d9c9f800daae224a54bf10e0621f52b0",
@@ -859,7 +874,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "Marble.kicad_pcb": 51344559
+      "Marble.kicad_pcb": 51344834
     }
   },
   "cern-fmc-nanofip/EDA-03613-V3-1.kicad_pcb": {
@@ -873,8 +888,9 @@
       "EDA-03613-V3-1.pro": "EDA-03613-V3-1.pro"
     },
     "sha256": {
-      "EDA-03613-V3-1.kicad_pcb": "8bcc48ca2756b29f306f7ae9ca387e6a1dff3ef85ab06747e74ebf0e8c54333b",
-      "EDA-03613-V3-1.kicad_pro": "8e481be828a298c30b005fb2fbb512da60c1ff4e5c4f45b743b2794bdc5479e3"
+      "EDA-03613-V3-1.kicad_pcb": "62c1fe720a077d5dca4110945fb2621124510255dfb7bb43e8be41dac33787b1",
+      "EDA-03613-V3-1.kicad_pro": "16a59fb9a38e2fa5db246cc550ca7c7edea27752bdcc182a01667a23c43e7d82",
+      "MODIFICATIONS.md": "e0bd5486c400555cb930e733dbbe9518e212aab73e7d8e926f5b914a8f3300d3"
     },
     "upstream_sha256": {
       "EDA-03613-V3-1.kicad_pcb": "127c3a0058adc60d1126036d9532a41a3cca32aee6f8d10bb50aa421d8e166bf",
@@ -910,7 +926,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "EDA-03613-V3-1.kicad_pcb": 6059151
+      "EDA-03613-V3-1.kicad_pcb": 6059605
     }
   },
   "satnogs-comms/satnogs-comms.kicad_pcb": {
@@ -979,9 +995,10 @@
       "LICENSE": "LICENSE"
     },
     "sha256": {
-      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": "f331987aa5842bca2dfce8df2fcb36b9fb537f15699d943799034d8ef31c16db",
-      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pro": "7384ad597864c00b304a33ebbf3c2f3a1917a9dc34b1d667da4e2f87c1cf9bc0",
-      "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": "9607165fbc7abdb3cb566f715ee8c5c1c2af2ac2874213a0a8124a49fa7f6e07",
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pro": "654e0b171f76cd2cace94da22c294f3996d76eade2c6d1fda92aa6bff5654b09",
+      "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "MODIFICATIONS.md": "5d30780b35468d9db3f99e81a139e11edc45e477d0d691c3f393812c4be48cb7"
     },
     "upstream_sha256": {
       "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": "b8fcba0c00f6d7c344721b3836c01be5d61d5d726cb9b03a53fe1bc341360265",
@@ -1017,7 +1034,7 @@
     "rule_notes_count": 0,
     "via_issues": [],
     "size_bytes": {
-      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": 8599920
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": 8600381
     }
   }
 }

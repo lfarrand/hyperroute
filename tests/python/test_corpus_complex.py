@@ -140,14 +140,84 @@ class ComplexCorpusTest(unittest.TestCase):
             self.assertIn(pcb.name, row["sha256"])
             self.assertIn(pro_path.name, row["sha256"])
             sizes = row.get("size_bytes", {})
+            board_mode = None
             for name, digest in row["sha256"].items():
                 item = folder_dir / name
                 self.assertTrue(item.is_file(), f"missing {item}")
                 if name.endswith(".kicad_pcb"):
-                    verify_board_file(item, digest, sizes[name])
+                    board_mode = verify_board_file(item, digest, sizes[name])
                 else:
                     self.assertEqual(_sha256(item), digest, f"sha256 mismatch for {item}")
                 expected_files.add((folder / name).as_posix())
+
+            # Verify prominent dated modification notices on every modified board and untouched upstream boards
+            is_modified = any(
+                row["upstream_sha256"].get(k) != v
+                for k, v in row["sha256"].items()
+                if k != "MODIFICATIONS.md"
+            )
+            mod_path = folder_dir / "MODIFICATIONS.md"
+            text_vars = pro.get("text_variables", {})
+            if is_modified:
+                self.assertIsNotNone(row["converted_by"], rel)
+                self.assertIn("MODIFICATIONS.md", row["sha256"], rel)
+                self.assertTrue(mod_path.is_file(), rel)
+                mod_text = mod_path.read_text(encoding="utf-8")
+                for required in (
+                    "2026-12-27",
+                    "Lee Farrand",
+                    "KiCad 10.0.9",
+                    row["commit"],
+                    pcb.name,
+                    pro_path.name,
+                    row["sha256"][pcb.name],
+                    row["sha256"][pro_path.name],
+                ):
+                    self.assertIn(required, mod_text, f"{rel} MODIFICATIONS.md missing {required!r}")
+
+                # Licence-specific notice clauses
+                lic = row["licence"]
+                if lic == "Apache-2.0":
+                    self.assertIn("section 4(b)", mod_text, rel)
+                elif lic == "CERN-OHL-1.2":
+                    self.assertIn("3.4(a)-(c)", mod_text, rel)
+                    self.assertIn("Documentation Location", mod_text, rel)
+                elif lic == "CERN-OHL-P-2.0":
+                    self.assertIn("3.3(a)-(b)", mod_text, rel)
+                elif lic == "CERN-OHL-W-2.0":
+                    self.assertIn("3.3(a)-(b)", mod_text, rel)
+                    self.assertIn("Licensed under CERN OHL v.1.2", mod_text, rel)
+                elif lic == "GPL-3.0":
+                    self.assertIn("5(a)", mod_text, rel)
+                    self.assertIn("NO WARRANTY", mod_text, rel)
+
+                # In-file notice in .kicad_pro
+                pro_notice = text_vars.get("MODIFICATION_NOTICE", "")
+                for required in ("MODIFIED 2026-12-27", "Lee Farrand", "KiCad 10.0.9", "MODIFICATIONS.md"):
+                    self.assertIn(required, pro_notice, f"{rel} .kicad_pro notice missing {required!r}")
+                if row.get("via_drill_fix"):
+                    self.assertIn("via_drill", pro_notice, rel)
+                    self.assertIn("via_drill", mod_text, rel)
+
+                # In-file notice and preserved upstream title-block notices in materialised .kicad_pcb
+                if board_mode == "materialised":
+                    with pcb.open("rb") as stream:
+                        pcb_head = stream.read(4096).decode("utf-8", errors="replace")
+                    for required in ("MODIFIED 2026-12-27", "Lee Farrand", "KiCad 10.0.9", "MODIFICATIONS.md"):
+                        self.assertIn(required, pcb_head, f"{rel} .kicad_pcb header missing {required!r}")
+                    if folder.name == "cern-fmc-nanofip":
+                        self.assertIn("Licensed under CERN OHL v.1.2", pcb_head)
+                        self.assertIn("European Organization for Nuclear Research", pcb_head)
+                    elif folder.name == "berkeleylab-marble":
+                        self.assertIn("Michał Gąska & Larry Doolittle", pcb_head)
+                    elif folder.name == "olimex-imx8mp-som-evb":
+                        self.assertIn("(c)2023", pcb_head)
+                        self.assertIn("GPL-3.0", pcb_head)
+            else:
+                self.assertIsNone(row["converted_by"], rel)
+                self.assertEqual(row["sha256"], row["upstream_sha256"], rel)
+                self.assertFalse(mod_path.exists(), rel)
+                self.assertNotIn("MODIFICATION_NOTICE", text_vars, rel)
 
             # Verify README references every board's commit, licence, and screening numbers
             self.assertIn(row["commit"], readme)

@@ -37,30 +37,37 @@ project limit (`100 µm` class `via_drill` vs. `200 µm` on `sdi-mipi-video-conv
 on `thunderbolt-10gbe-adapter`). Both `.kicad_pro` files were updated so every net class's
 `via_drill` matches its board minimum (`Via[0-7]_450:200_um` and `Via[0-7]_450:150_um`),
 verified with a live KiCad 10.0.9 DRC control (0 `drill_out_of_range` errors).
-Both `upstream_sha256` (original bytes) and `sha256` (on-disk bytes) are recorded in
-[sources.json](sources.json).
 
-| Board | Category | Source revision | Orig. KiCad | Attribution | Licence |
-|---|---|---|---|---|---|
-| [acubesat-obc](https://gitlab.com/acubesat/obc/obc-pcb/-/tree/4bf4822e7011d3749c77bccfa8234e9658ec4999) | ESA Fly Your Satellite! OBC | `4bf4822e70` | `20211014` | SpaceDot / AcubeSAT team | [CERN-OHL-P-2.0](acubesat-obc/LICENSE) |
-| [artix-dc-scm](https://github.com/antmicro/artix-dc-scm/tree/b9856f78179fce0739a4955dd4ed5f912619efe6) | Data-center FPGA BMC | `b9856f7817` | `20241229` | Copyright (c) 2020-2025 Antmicro | [Apache-2.0](artix-dc-scm/LICENSE) |
-| [berkeleylab-marble](https://github.com/BerkeleyLab/Marble/tree/a426777d92c0f22a546d4740b419a3937e0c1f90) | DOE accelerator dual-FMC FPGA carrier | `a426777d92` | `20211014` | Lawrence Berkeley National Laboratory (LBNL) | CERN-OHL-1.2 |
-| [cern-fmc-nanofip](https://gitlab.cern.ch/be-cem-edl/diot/worldfip/fmc-nanofip/fmc-nanofip-pcb/-/tree/5c03a99ff220f327fa1ff1bde8f1d9907a37f63d) | CERN DIOT WorldFIP FMC (custom layer names) | `5c03a99ff2` | `20171130` | CERN (BE-CEM-EDL / OHWR) | CERN-OHL-W-2.0 |
-| [ddr5-testbed](https://github.com/antmicro/ddr5-testbed/tree/5db9286b45b5ad9b44f2d82230609038476f95b9) | DDR5 memory testbed (xp0.dev/pcb) | `5db9286b45` | `20241229` | Copyright (c) 2022-2025 Antmicro | [Apache-2.0](ddr5-testbed/LICENSE) |
-| [ducktop2-center](https://github.com/EwoudVV/ducktop2/tree/fe064df8ce8e7a908d68a94ddd9343584e4a73c7) | 16-inch x86 laptop mainboard | `fe064df8ce` | `20260206` | Copyright (c) 2026 Ewoud Van Vooren | [MIT](ducktop2-center/LICENSE) |
-| [haasoscope-pro](https://github.com/drandyhaas/HaasoscopePro/tree/7932cb1acdad7f706d55f05e5d71010db31d6646) | High-speed ADC + FPGA oscilloscope | `7932cb1acd` | `20241229` | Copyright (c) 2024 Andy Haas | [MIT](haasoscope-pro/LICENSE) |
-| [latentred-linecard](https://github.com/azonenberg/latentred/tree/c1cb6a079957fdbc0d2a1e5df4a0028df8988178) | Network switch | `c1cb6a0799` | `20241229` | Copyright (c) 2024 Andrew Zonenberg | [BSD-3-Clause](latentred-linecard/LICENSE) |
-| [latentred-switch-engine](https://github.com/azonenberg/latentred/tree/c1cb6a079957fdbc0d2a1e5df4a0028df8988178) | Network switch | `c1cb6a0799` | `20241229` | Copyright (c) 2024 Andrew Zonenberg | [BSD-3-Clause](latentred-switch-engine/LICENSE) |
-| [lpddr5-testbed](https://github.com/antmicro/lpddr5-testbed/tree/cea331b8c5e3f1c47fce71aa02077f7295c96107) | LPDDR5 WFBGA testbed | `cea331b8c5` | `20241229` | Copyright (c) 2023-2025 Antmicro | [Apache-2.0](lpddr5-testbed/LICENSE) |
-| [oculink-10gbe-adapter](https://github.com/antmicro/oculink-10gbe-adapter/tree/abfbcdadc1af2e11104028f391b94d634748a3f2) | Network card (10GbE NIC) | `abfbcdadc1` | `20241229` | Copyright (c) 2025-2026 Antmicro | [Apache-2.0](oculink-10gbe-adapter/LICENSE) |
-| [olimex-imx8mp-som-evb](https://github.com/OLIMEX/iMX8MP-SOM-EVB/tree/54724b6c9ba75aaab09046f3e3a27aca5d20024d) | i.MX 8M Plus baseboard (xp0.dev/pcb) | `54724b6c9b` | `20171130` | Copyright (c) OLIMEX Ltd | [GPL-3.0](olimex-imx8mp-som-evb/LICENSE) |
-| [osm-l-bmc-som](https://github.com/antmicro/osm-l-bmc-som/tree/241e7d299ee2facb4149a8df5f21f0102b09e6a9) | Data-center FPGA/BMC SoM | `241e7d299e` | `20241229` | Copyright (c) 2023-2025 Antmicro | [Apache-2.0](osm-l-bmc-som/LICENSE) |
-| [satnogs-comms](https://gitlab.com/librespacefoundation/satnogs-comms/satnogs-comms-hardware/-/tree/ec0102485de8f360bc64aeebd0847159a49d6a58) | ESA-supported CubeSat RF transceiver | `ec0102485d` | `20260206` | Libre Space Foundation | [CERN-OHL-1.2](satnogs-comms/LICENSE) |
-| [sdi-mipi-video-converter](https://github.com/antmicro/sdi-mipi-video-converter-hw/tree/5e181748d4a3a20ef88889025bc3085ef7652e36) | Video / FPGA converter | `5e181748d4` | `20241229` | Copyright (c) 2022-2025 Antmicro | [Apache-2.0](sdi-mipi-video-converter/LICENSE) |
-| [sodimm-ddr5-tester](https://github.com/antmicro/sodimm-ddr5-tester/tree/05b265a75b87d63862323082bfdcb62949d22647) | DDR5 memory tester | `05b265a75b` | `20241229` | Copyright (c) 2023-2025 Antmicro | [Apache-2.0](sodimm-ddr5-tester/LICENSE) |
-| [thunderbolt-10gbe-adapter](https://github.com/antmicro/thunderbolt-10gbe-adapter/tree/0097d4ea868c25498fb966b2110dd78354d77d2c) | Network card (10GbE NIC) | `0097d4ea86` | `20241229` | Copyright (c) 2026 Antmicro | [Apache-2.0](thunderbolt-10gbe-adapter/LICENSE) |
-| [thunderbolt-gpu-adapter](https://github.com/antmicro/thunderbolt-gpu-adapter/tree/38c0fec2c90b4de71055595fcaaffbbabae7975a) | PCIe x16 GPU carrier | `38c0fec2c9` | `20240108` | Copyright (c) 2023-2024 Antmicro | [Apache-2.0](thunderbolt-gpu-adapter/LICENSE) |
-| [zynq-dft-board](https://github.com/juliancoy/zynqPCB/tree/5cb7c703f831d22c567289728a168692498f59f9) | Zynq-7000 + DDR3 (custom layer names) | `5cb7c703f8` | `20171130` | Copyright (c) 2021 Julian Loiacono | [MIT](zynq-dft-board/LICENSE) |
+Every modified design (all 17 converted boards) carries prominent dated modification notices
+(`2026-12-27`, maintainer `Lee Farrand <lee@leefarrand.com>`) in three places so notices travel
+with each design and each modified file (satisfying Apache 2.0 §4(b), CERN OHL 1.2 §3.4(b),
+CERN OHL-P/W 2.0 §3.3(b), and GPLv3 §5(a)-(b)): a per-board `MODIFICATIONS.md`, a native KiCad
+`title_block` comment in each modified `.kicad_pcb`, and `text_variables.MODIFICATION_NOTICE` in
+each modified `.kicad_pro`. All upstream copyright, attribution, title-block, and licence notices
+are retained verbatim. Both `upstream_sha256` (original bytes) and `sha256` (on-disk bytes) are
+recorded in [sources.json](sources.json).
+
+| Board | Category | Source revision | Orig. KiCad | Attribution | Licence | Modifications |
+|---|---|---|---|---|---|---|
+| [acubesat-obc](https://gitlab.com/acubesat/obc/obc-pcb/-/tree/4bf4822e7011d3749c77bccfa8234e9658ec4999) | ESA Fly Your Satellite! OBC | `4bf4822e70` | `20211014` | SpaceDot / AcubeSAT team | [CERN-OHL-P-2.0](acubesat-obc/LICENSE) | [MODIFICATIONS.md](acubesat-obc/MODIFICATIONS.md) |
+| [artix-dc-scm](https://github.com/antmicro/artix-dc-scm/tree/b9856f78179fce0739a4955dd4ed5f912619efe6) | Data-center FPGA BMC | `b9856f7817` | `20241229` | Copyright (c) 2020-2025 Antmicro | [Apache-2.0](artix-dc-scm/LICENSE) | [MODIFICATIONS.md](artix-dc-scm/MODIFICATIONS.md) |
+| [berkeleylab-marble](https://github.com/BerkeleyLab/Marble/tree/a426777d92c0f22a546d4740b419a3937e0c1f90) | DOE accelerator dual-FMC FPGA carrier | `a426777d92` | `20211014` | Lawrence Berkeley National Laboratory (LBNL) | CERN-OHL-1.2 | [MODIFICATIONS.md](berkeleylab-marble/MODIFICATIONS.md) |
+| [cern-fmc-nanofip](https://gitlab.cern.ch/be-cem-edl/diot/worldfip/fmc-nanofip/fmc-nanofip-pcb/-/tree/5c03a99ff220f327fa1ff1bde8f1d9907a37f63d) | CERN DIOT WorldFIP FMC (custom layer names) | `5c03a99ff2` | `20171130` | CERN (BE-CEM-EDL / OHWR) | CERN-OHL-W-2.0 | [MODIFICATIONS.md](cern-fmc-nanofip/MODIFICATIONS.md) |
+| [ddr5-testbed](https://github.com/antmicro/ddr5-testbed/tree/5db9286b45b5ad9b44f2d82230609038476f95b9) | DDR5 memory testbed (xp0.dev/pcb) | `5db9286b45` | `20241229` | Copyright (c) 2022-2025 Antmicro | [Apache-2.0](ddr5-testbed/LICENSE) | [MODIFICATIONS.md](ddr5-testbed/MODIFICATIONS.md) |
+| [ducktop2-center](https://github.com/EwoudVV/ducktop2/tree/fe064df8ce8e7a908d68a94ddd9343584e4a73c7) | 16-inch x86 laptop mainboard | `fe064df8ce` | `20260206` | Copyright (c) 2026 Ewoud Van Vooren | [MIT](ducktop2-center/LICENSE) | unmodified |
+| [haasoscope-pro](https://github.com/drandyhaas/HaasoscopePro/tree/7932cb1acdad7f706d55f05e5d71010db31d6646) | High-speed ADC + FPGA oscilloscope | `7932cb1acd` | `20241229` | Copyright (c) 2024 Andy Haas | [MIT](haasoscope-pro/LICENSE) | [MODIFICATIONS.md](haasoscope-pro/MODIFICATIONS.md) |
+| [latentred-linecard](https://github.com/azonenberg/latentred/tree/c1cb6a079957fdbc0d2a1e5df4a0028df8988178) | Network switch | `c1cb6a0799` | `20241229` | Copyright (c) 2024 Andrew Zonenberg | [BSD-3-Clause](latentred-linecard/LICENSE) | [MODIFICATIONS.md](latentred-linecard/MODIFICATIONS.md) |
+| [latentred-switch-engine](https://github.com/azonenberg/latentred/tree/c1cb6a079957fdbc0d2a1e5df4a0028df8988178) | Network switch | `c1cb6a0799` | `20241229` | Copyright (c) 2024 Andrew Zonenberg | [BSD-3-Clause](latentred-switch-engine/LICENSE) | [MODIFICATIONS.md](latentred-switch-engine/MODIFICATIONS.md) |
+| [lpddr5-testbed](https://github.com/antmicro/lpddr5-testbed/tree/cea331b8c5e3f1c47fce71aa02077f7295c96107) | LPDDR5 WFBGA testbed | `cea331b8c5` | `20241229` | Copyright (c) 2023-2025 Antmicro | [Apache-2.0](lpddr5-testbed/LICENSE) | [MODIFICATIONS.md](lpddr5-testbed/MODIFICATIONS.md) |
+| [oculink-10gbe-adapter](https://github.com/antmicro/oculink-10gbe-adapter/tree/abfbcdadc1af2e11104028f391b94d634748a3f2) | Network card (10GbE NIC) | `abfbcdadc1` | `20241229` | Copyright (c) 2025-2026 Antmicro | [Apache-2.0](oculink-10gbe-adapter/LICENSE) | [MODIFICATIONS.md](oculink-10gbe-adapter/MODIFICATIONS.md) |
+| [olimex-imx8mp-som-evb](https://github.com/OLIMEX/iMX8MP-SOM-EVB/tree/54724b6c9ba75aaab09046f3e3a27aca5d20024d) | i.MX 8M Plus baseboard (xp0.dev/pcb) | `54724b6c9b` | `20171130` | Copyright (c) OLIMEX Ltd | [GPL-3.0](olimex-imx8mp-som-evb/LICENSE) | [MODIFICATIONS.md](olimex-imx8mp-som-evb/MODIFICATIONS.md) |
+| [osm-l-bmc-som](https://github.com/antmicro/osm-l-bmc-som/tree/241e7d299ee2facb4149a8df5f21f0102b09e6a9) | Data-center FPGA/BMC SoM | `241e7d299e` | `20241229` | Copyright (c) 2023-2025 Antmicro | [Apache-2.0](osm-l-bmc-som/LICENSE) | [MODIFICATIONS.md](osm-l-bmc-som/MODIFICATIONS.md) |
+| [satnogs-comms](https://gitlab.com/librespacefoundation/satnogs-comms/satnogs-comms-hardware/-/tree/ec0102485de8f360bc64aeebd0847159a49d6a58) | ESA-supported CubeSat RF transceiver | `ec0102485d` | `20260206` | Libre Space Foundation | [CERN-OHL-1.2](satnogs-comms/LICENSE) | unmodified |
+| [sdi-mipi-video-converter](https://github.com/antmicro/sdi-mipi-video-converter-hw/tree/5e181748d4a3a20ef88889025bc3085ef7652e36) | Video / FPGA converter | `5e181748d4` | `20241229` | Copyright (c) 2022-2025 Antmicro | [Apache-2.0](sdi-mipi-video-converter/LICENSE) | [MODIFICATIONS.md](sdi-mipi-video-converter/MODIFICATIONS.md) |
+| [sodimm-ddr5-tester](https://github.com/antmicro/sodimm-ddr5-tester/tree/05b265a75b87d63862323082bfdcb62949d22647) | DDR5 memory tester | `05b265a75b` | `20241229` | Copyright (c) 2023-2025 Antmicro | [Apache-2.0](sodimm-ddr5-tester/LICENSE) | [MODIFICATIONS.md](sodimm-ddr5-tester/MODIFICATIONS.md) |
+| [thunderbolt-10gbe-adapter](https://github.com/antmicro/thunderbolt-10gbe-adapter/tree/0097d4ea868c25498fb966b2110dd78354d77d2c) | Network card (10GbE NIC) | `0097d4ea86` | `20241229` | Copyright (c) 2026 Antmicro | [Apache-2.0](thunderbolt-10gbe-adapter/LICENSE) | [MODIFICATIONS.md](thunderbolt-10gbe-adapter/MODIFICATIONS.md) |
+| [thunderbolt-gpu-adapter](https://github.com/antmicro/thunderbolt-gpu-adapter/tree/38c0fec2c90b4de71055595fcaaffbbabae7975a) | PCIe x16 GPU carrier | `38c0fec2c9` | `20240108` | Copyright (c) 2023-2024 Antmicro | [Apache-2.0](thunderbolt-gpu-adapter/LICENSE) | [MODIFICATIONS.md](thunderbolt-gpu-adapter/MODIFICATIONS.md) |
+| [zynq-dft-board](https://github.com/juliancoy/zynqPCB/tree/5cb7c703f831d22c567289728a168692498f59f9) | Zynq-7000 + DDR3 (custom layer names) | `5cb7c703f8` | `20171130` | Copyright (c) 2021 Julian Loiacono | [MIT](zynq-dft-board/LICENSE) | [MODIFICATIONS.md](zynq-dft-board/MODIFICATIONS.md) |
 
 ## Deduplication
 
