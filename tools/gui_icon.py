@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Generate the HyperRoute desktop GUI application icon (multi-resolution .ico).
+
+  python3 tools/gui_icon.py [OUTPUT_ICO]      default: src/gui_icon.ico
+
+Draws the copper-trace and two-via-pads emblem matching GuiApp::draw_brand_icon
+in src/gui_app.cpp using only the Python standard library. Produces a Windows
+.ico containing 32-bit BGRA DIB images (16, 24, 32, 48, 64) and a 256x256 PNG
+image for Explorer, taskbar, Alt+Tab, and window titlebars.
+"""
+import math
+import os
+import struct
+import sys
+import zlib
+
+SIZES = (16, 24, 32, 48, 64, 256)
+BG_RGB = (45, 29, 18)          # #2D1D12 (accent_secondary_bg)
+BORDER_RGB = (217, 119, 54)    # #D97736 (accent_secondary)
+COPPER_RGB = (230, 132, 62)    # #E6843E (warm copper trace and via rings)
+PADS = ((0.26, 0.72), (0.75, 0.28))
+TRACK = ((0.26, 0.72), (0.46, 0.72), (0.56, 0.28), (0.75, 0.28))
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _clamp01(v):
+    return 0.0 if v < 0.0 else (1.0 if v > 1.0 else v)
+
+
+def _to_segment(x, y, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = _clamp01(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))
+    return math.sqrt((x - a[0] - t * dx) ** 2 + (y - a[1] - t * dy) ** 2)
+
+
+def rgba_pixels(size):
+    """Return tightly packed top-down RGBA8888 pixels for a size x size icon."""
+    if size <= 0:
+        raise ValueError("icon size must be positive")
+    px = 1.0 / float(size)
+    half = 0.46
+    rad = 0.20
+    border_w = max(0.052, 1.25 * px)
+    trace_hw = max(0.048, 1.05 * px)
+    pad_r = 0.145
+    hole_r = 0.056
+
+    out = bytearray(size * size * 4)
+    idx = 0
+    for j in range(size):
+        y = (j + 0.5) * px
+        qy = abs(y - 0.5) - (half - rad)
+        for i in range(size):
+            x = (i + 0.5) * px
+            qx = abs(x - 0.5) - (half - rad)
+            mx = qx if qx > 0.0 else 0.0
+            my = qy if qy > 0.0 else 0.0
+            inner = qx if qx > qy else qy
+            sdf_box = math.sqrt(mx * mx + my * my) + (inner if inner < 0.0 else 0.0) - rad
+            box_alpha = _clamp01(0.5 - sdf_box / px)
+            if box_alpha <= 0.0:
+                idx += 4
+                continue
+
+            border_t = _clamp01((sdf_box + border_w) / px) * 0.85
+
+            d_trace = min(
+                _to_segment(x, y, TRACK[0], TRACK[1]),
+                _to_segment(x, y, TRACK[1], TRACK[2]),
+                _to_segment(x, y, TRACK[2], TRACK[3]),
+            )
+            copper_t = _clamp01((trace_hw - d_trace) / px + 0.5)
+            hole_t = 0.0
+            for cx, cy in PADS:
+                dist = math.sqrt((x - cx) ** 2 + (y - cy) ** 2)
+                ring = _clamp01((pad_r - dist) / px + 0.5)
+                if ring > copper_t:
+                    copper_t = ring
+                hole = _clamp01((hole_r - dist) / px + 0.5)
+                if hole > hole_t:
+                    hole_t = hole
+            copper_t *= (1.0 - hole_t)
+
+            r = BG_RGB[0] * (1.0 - border_t) + BORDER_RGB[0] * border_t
+            g = BG_RGB[1] * (1.0 - border_t) + BORDER_RGB[1] * border_t
+            b = BG_RGB[2] * (1.0 - border_t) + BORDER_RGB[2] * border_t
+
+            r = r * (1.0 - copper_t) + COPPER_RGB[0] * copper_t
+            g = g * (1.0 - copper_t) + COPPER_RGB[1] * copper_t
+            b = b * (1.0 - copper_t) + COPPER_RGB[2] * copper_t
+
+            out[idx] = int(r + 0.5)
+            out[idx + 1] = int(g + 0.5)
+            out[idx + 2] = int(b + 0.5)
+            out[idx + 3] = int(box_alpha * 255.0 + 0.5)
+            idx += 4
+    return bytes(out)
+
+
+def _png_chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+
+def png_bytes(size):
+    """Encode size x size icon as an 8-bit RGBA PNG."""
+    raw = rgba_pixels(size)
+    row_bytes = size * 4
+    scanlines = bytearray()
+    for j in range(size):
+        scanlines.append(0)
+        start = j * row_bytes
+        scanlines += raw[start:start + row_bytes]
+    return (
+        PNG_SIGNATURE
+        + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+        + _png_chunk(b"IDAT", zlib.compress(bytes(scanlines), 9))
+        + _png_chunk(b"IEND", b"")
+    )
+
+
+def dib_bytes(size):
+    """Encode size x size icon as a 32-bit BGRA BMP DIB with 1-bpp AND mask for .ico."""
+    raw = rgba_pixels(size)
+    row_bytes = size * 4
+    xor_mask = bytearray(size * row_bytes)
+    and_stride = ((size + 31) // 32) * 4
+    and_mask = bytearray(size * and_stride)
+
+    for j in range(size):
+        src_y = size - 1 - j
+        src_row = src_y * row_bytes
+        dst_row = j * row_bytes
+        and_row = j * and_stride
+        for i in range(size):
+            r = raw[src_row + i * 4]
+            g = raw[src_row + i * 4 + 1]
+            b = raw[src_row + i * 4 + 2]
+            a = raw[src_row + i * 4 + 3]
+            xor_mask[dst_row + i * 4] = b
+            xor_mask[dst_row + i * 4 + 1] = g
+            xor_mask[dst_row + i * 4 + 2] = r
+            xor_mask[dst_row + i * 4 + 3] = a
+            if a == 0:
+                and_mask[and_row + (i // 8)] |= 1 << (7 - (i % 8))
+
+    header = struct.pack(
+        "<IiiHHIIiiII",
+        40,                       # biSize
+        size,                     # biWidth
+        size * 2,                 # biHeight (XOR + AND)
+        1,                        # biPlanes
+        32,                       # biBitCount
+        0,                        # biCompression (BI_RGB)
+        len(xor_mask) + len(and_mask),
+        0, 0, 0, 0,
+    )
+    return header + bytes(xor_mask) + bytes(and_mask)
+
+
+def ico_bytes(sizes=SIZES):
+    """Build a multi-resolution Windows .ico file (DIB for <256, PNG for >=256)."""
+    blobs = []
+    for size in sizes:
+        blob = png_bytes(size) if size >= 256 else dib_bytes(size)
+        blobs.append((size, blob))
+
+    out = bytearray()
+    out += struct.pack("<HHH", 0, 1, len(blobs))
+    offset = 6 + 16 * len(blobs)
+    for size, blob in blobs:
+        dim = 0 if size >= 256 else size
+        out += struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(blob), offset)
+        offset += len(blob)
+    for _, blob in blobs:
+        out += blob
+    return bytes(out)
+
+
+def parse_ico(data):
+    """Parse an .ico byte buffer and return a list of entry metadata dicts."""
+    if len(data) < 6:
+        raise ValueError("ICO header too short")
+    reserved, ico_type, count = struct.unpack("<HHH", data[:6])
+    if reserved != 0 or ico_type != 1 or count == 0:
+        raise ValueError("not a valid ICO file")
+    entries = []
+    for k in range(count):
+        base = 6 + k * 16
+        if base + 16 > len(data):
+            raise ValueError("truncated ICO directory")
+        w, h, _, _, planes, bpp, length, offset = struct.unpack("<BBBBHHII", data[base:base + 16])
+        if offset + length > len(data):
+            raise ValueError("truncated ICO entry payload")
+        payload = data[offset:offset + length]
+        fmt = "png" if payload.startswith(PNG_SIGNATURE) else "bmp"
+        entries.append({
+            "width": 256 if w == 0 else w,
+            "height": 256 if h == 0 else h,
+            "planes": planes,
+            "bpp": bpp,
+            "format": fmt,
+            "payload": payload,
+        })
+    return entries
+
+
+def main(argv):
+    here = os.path.dirname(os.path.abspath(__file__))
+    out_path = argv[0] if argv else os.path.join(here, "..", "src", "gui_icon.ico")
+    data = ico_bytes()
+    with open(out_path, "wb") as f:
+        f.write(data)
+    print("wrote %s (%d bytes, %d sizes)" % (out_path, len(data), len(SIZES)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

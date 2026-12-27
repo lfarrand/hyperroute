@@ -2,16 +2,20 @@
 # Copyright (C) 2026 Lee Farrand
 """Anti-drift verification: 100% of CLI options parsed by src/cli.cpp exist in src/gui_options.cpp,
 and every CLI flag declared in src/gui_options.cpp is a real option parsed by src/cli.cpp."""
+import io
 import os
 import re
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import check_options as co  # noqa: E402
+import gui_icon as gi  # noqa: E402
 
 SPEC_FLAG = re.compile(r'SpecBuilder\(\s*"([^"]+)"\s*,\s*"(--?[a-z][a-z0-9-]*)"')
 EXTRA_FLAG = re.compile(r'\.(?:alias|neg)\(\s*"(--?[a-z][a-z0-9-]*)"\s*\)')
@@ -46,6 +50,52 @@ class GuiOptionCatalogSync(unittest.TestCase):
         self.assertEqual(missing, [], f"CLI options missing from GUI catalog: {missing}")
         self.assertEqual(extra, [], f"GUI options not parsed by src/cli.cpp: {extra}")
         self.assertEqual(gui_flags, cli_flags)
+
+
+class GuiAppIconSync(unittest.TestCase):
+    def test_committed_ico_matches_generator(self):
+        ico_path = os.path.join(ROOT, "src", "gui_icon.ico")
+        with open(ico_path, "rb") as f:
+            committed = f.read()
+        generated = gi.ico_bytes()
+        self.assertEqual(committed, generated, "src/gui_icon.ico is out of date; run python3 tools/gui_icon.py")
+
+        entries = gi.parse_ico(committed)
+        self.assertEqual([e["width"] for e in entries], list(gi.SIZES))
+        self.assertEqual([e["height"] for e in entries], list(gi.SIZES))
+        self.assertEqual([e["format"] for e in entries], ["bmp", "bmp", "bmp", "bmp", "bmp", "png"])
+        for entry in entries:
+            self.assertEqual(entry["bpp"], 32)
+            self.assertEqual(entry["planes"], 1)
+
+    def test_icon_rendering_and_cli(self):
+        rgba = gi.rgba_pixels(32)
+        self.assertEqual(len(rgba), 32 * 32 * 4)
+        # Corners outside the rounded square are transparent.
+        self.assertEqual(rgba[3], 0)
+        # Center of bottom-left via hole (0.26, 0.72) is dark badge fill, not bright copper.
+        hx, hy = int(0.26 * 32), int(0.72 * 32)
+        h_idx = (hy * 32 + hx) * 4
+        self.assertEqual(rgba[h_idx + 3], 255)
+        self.assertLess(rgba[h_idx], 100)
+        # Copper ring beside the via hole has high red/orange channel.
+        rx = int((0.26 + 0.10) * 32)
+        r_idx = (hy * 32 + rx) * 4
+        self.assertGreater(rgba[r_idx], 180)
+
+        with self.assertRaises(ValueError):
+            gi.rgba_pixels(0)
+        for bad in (b"", b"\x00\x00\x02\x00\x01\x00", b"\x00\x00\x01\x00\x01\x00\x10\x10",
+                    b"\x00\x00\x01\x00\x01\x00" + b"\x10\x10\x00\x00\x01\x00\x20\x00\xff\x00\x00\x00\x16\x00\x00\x00"):
+            with self.assertRaises(ValueError):
+                gi.parse_ico(bad)
+
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()) as out:
+            dst = os.path.join(d, "test.ico")
+            self.assertEqual(gi.main([dst]), 0)
+            with open(dst, "rb") as f:
+                self.assertEqual(f.read(), gi.ico_bytes())
+        self.assertIn("6 sizes", out.getvalue())
 
 
 if __name__ == "__main__":

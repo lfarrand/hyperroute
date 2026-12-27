@@ -389,6 +389,7 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_icon.cpp
     src/gui_runner.cpp
     src/gui_dialogs.cpp
     src/gui_png.cpp
@@ -408,6 +409,7 @@ if(KR_BUILD_GUI)
     endif()
   endif()
   if(WIN32)
+    target_sources(hyperroute-gui PRIVATE src/gui_icon.rc)
     target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
   endif()
   install(TARGETS hyperroute-gui RUNTIME DESTINATION bin)

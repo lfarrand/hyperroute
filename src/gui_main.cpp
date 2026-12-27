@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "gui_app.hpp"
+#include "gui_icon.hpp"
 #include "gui_png.hpp"
 #include "imgui.h"
 #include "kr/gui_options.hpp"
@@ -51,6 +52,8 @@ struct GuiLaunchArgs {
     int exit_after_frames = 0;
     bool has_theme_override = false;
     kr::GuiThemeMode theme_override = kr::GuiThemeMode::Dark;
+    bool has_zoom_override = false;
+    float zoom_override = kr::kGuiZoomDefault;
     std::string screenshot_dark;
     std::string screenshot_light;
     std::string screenshot_search;
@@ -66,11 +69,25 @@ struct GuiLaunchArgs {
     }
 };
 
+float g_pending_zoom_wheel = 0.0f;
+
+void drain_pending_zoom_wheel(kr::GuiApp& app) {
+    while (g_pending_zoom_wheel >= 1.0f) {
+        app.step_ui_zoom(+1, true);
+        g_pending_zoom_wheel -= 1.0f;
+    }
+    while (g_pending_zoom_wheel <= -1.0f) {
+        app.step_ui_zoom(-1, true);
+        g_pending_zoom_wheel += 1.0f;
+    }
+}
+
 void print_gui_usage() {
     std::cout
         << "hyperroute-gui " << KR_VERSION << " - HyperRoute Desktop GUI\n\n"
         << "Usage: hyperroute-gui [options]\n"
         << "  --theme dark|light|system   Start with the selected theme\n"
+        << "  --zoom SCALE                Initial UI zoom factor (0.75-2.50 or 75%-250%, default 1.0)\n"
         << "  --router PATH               Path to the hyperroute CLI executable\n"
         << "  --width N --height N        Initial window size in pixels (default 1440x920)\n"
         << "  --screenshot-dark PATH      Render Dark theme view to PNG\n"
@@ -109,6 +126,13 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
                 return false;
             }
             out.has_theme_override = true;
+        } else if (a == "--zoom") {
+            std::string v;
+            if (!need_val(v) || !kr::gui_parse_zoom(v, out.zoom_override)) {
+                std::cerr << "error: --zoom must be between 0.75 and 2.50 (or 75% to 250%)\n";
+                return false;
+            }
+            out.has_zoom_override = true;
         } else if (a == "--router") {
             if (!need_val(out.router_binary)) return false;
         } else if (a == "--width") {
@@ -428,6 +452,11 @@ void apply_win32_titlebar_theme(HWND hwnd, kr::GuiThemeId id) {
 }
 
 LRESULT WINAPI gui_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
+    if (msg == WM_MOUSEWHEEL && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+        const short delta = GET_WHEEL_DELTA_WPARAM(wparam);
+        g_pending_zoom_wheel += static_cast<float>(delta) / static_cast<float>(WHEEL_DELTA);
+        return 0;
+    }
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) return TRUE;
     switch (msg) {
         case WM_SIZE:
@@ -450,11 +479,21 @@ LRESULT WINAPI gui_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
 int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui_ImplWin32_EnableDpiAwareness();
 
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    HICON icon_big = static_cast<HICON>(LoadImageW(
+        hinst, MAKEINTRESOURCEW(IDI_HYPERROUTE_ICON), IMAGE_ICON,
+        GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    HICON icon_sm = static_cast<HICON>(LoadImageW(
+        hinst, MAKEINTRESOURCEW(IDI_HYPERROUTE_ICON), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
     wc.style = CS_CLASSDC;
     wc.lpfnWndProc = gui_wnd_proc;
-    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hInstance = hinst;
+    wc.hIcon = icon_big;
+    wc.hIconSm = icon_sm;
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     wc.lpszClassName = L"HyperRouteGuiWindowClass";
     RegisterClassExW(&wc);
@@ -470,13 +509,20 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         CW_USEDEFAULT, CW_USEDEFAULT, win_w, win_h,
         nullptr, nullptr, wc.hInstance, nullptr);
     if (!hwnd) {
+        if (icon_big) DestroyIcon(icon_big);
+        if (icon_sm) DestroyIcon(icon_sm);
+        UnregisterClassW(wc.lpszClassName, wc.hInstance);
         std::cerr << "error: failed to create Win32 window\n";
         return 1;
     }
+    if (icon_big) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon_big));
+    if (icon_sm) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(icon_sm));
 
     if (!create_dx11_device(hwnd)) {
         cleanup_dx11_device();
         DestroyWindow(hwnd);
+        if (icon_big) DestroyIcon(icon_big);
+        if (icon_sm) DestroyIcon(icon_sm);
         UnregisterClassW(wc.lpszClassName, wc.hInstance);
         std::cerr << "error: failed to initialize DirectX 11 device\n";
         return 1;
@@ -491,17 +537,21 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    const float raw_dpi = ImGui_ImplWin32_GetDpiScaleForHwnd(hwnd);
-    const float dpi_scale = args.automated_mode() ? 1.0f : std::clamp(raw_dpi, 1.0f, 1.5f);
-    const kr::GuiFonts fonts = load_system_fonts(dpi_scale);
-
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
 
     kr::GuiApp app;
-    app.initialize(fonts, {}, !args.automated_mode());
+    app.initialize({}, {}, !args.automated_mode());
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
+    if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
     if (!args.router_binary.empty()) app.set_router_binary(args.router_binary);
+
+    float dpi_scale = args.automated_mode()
+        ? 1.0f
+        : std::clamp(ImGui_ImplWin32_GetDpiScaleForHwnd(hwnd), 1.0f, 2.5f);
+    app.set_dpi_scale(dpi_scale);
+    float loaded_font_scale = dpi_scale * app.ui_zoom();
+    app.set_fonts(load_system_fonts(loaded_font_scale));
 
     auto captures = build_capture_queue(args);
     std::size_t capture_idx = 0;
@@ -517,6 +567,23 @@ int run_platform_gui(const GuiLaunchArgs& args) {
             if (msg.message == WM_QUIT) done = true;
         }
         if (done) break;
+
+        if (!args.automated_mode()) {
+            const float cur_dpi = std::clamp(ImGui_ImplWin32_GetDpiScaleForHwnd(hwnd), 1.0f, 2.5f);
+            if (std::fabs(cur_dpi - dpi_scale) > 0.001f) {
+                dpi_scale = cur_dpi;
+                app.set_dpi_scale(dpi_scale);
+            }
+        }
+        drain_pending_zoom_wheel(app);
+
+        const float target_font_scale = dpi_scale * app.ui_zoom();
+        if (std::fabs(target_font_scale - loaded_font_scale) > 0.001f) {
+            ImGui_ImplDX11_InvalidateDeviceObjects();
+            const kr::GuiFonts rebuilt = load_system_fonts(target_font_scale);
+            loaded_font_scale = target_font_scale;
+            app.set_fonts(rebuilt);
+        }
 
         if (g_dx.pending_w != 0 && g_dx.pending_h != 0) {
             cleanup_rtv();
@@ -590,6 +657,8 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui::DestroyContext();
     cleanup_dx11_device();
     DestroyWindow(hwnd);
+    if (icon_big) DestroyIcon(icon_big);
+    if (icon_sm) DestroyIcon(icon_sm);
     UnregisterClassW(wc.lpszClassName, wc.hInstance);
     return exit_status;
 }
@@ -639,25 +708,78 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     glfwMakeContextCurrent(window);
     glfwSwapInterval(args.automated_mode() ? 0 : 1);
 
+    // Apply custom HyperRoute window icons (32x32 and 64x64 RGBA) for Linux/GLFW window managers.
+    {
+        kr::GuiIconRgba icon32 = kr::gui_render_app_icon_rgba(32);
+        kr::GuiIconRgba icon64 = kr::gui_render_app_icon_rgba(64);
+        GLFWimage imgs[2]{};
+        imgs[0].width = icon32.width;
+        imgs[0].height = icon32.height;
+        imgs[0].pixels = icon32.pixels.data();
+        imgs[1].width = icon64.width;
+        imgs[1].height = icon64.height;
+        imgs[1].pixels = icon64.pixels.data();
+        glfwSetWindowIcon(window, 2, imgs);
+    }
+
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    float xscale = 1.0f;
-    float yscale = 1.0f;
-    glfwGetWindowContentScale(window, &xscale, &yscale);
-    const float dpi_scale = args.automated_mode() ? 1.0f : std::clamp(xscale, 1.0f, 1.5f);
-    const kr::GuiFonts fonts = load_system_fonts(dpi_scale);
-
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
+    glfwSetScrollCallback(window, [](GLFWwindow* w, double xoff, double yoff) {
+        const bool ctrl = glfwGetKey(w, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS ||
+                          glfwGetKey(w, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
+#ifdef __APPLE__
+        const bool super = glfwGetKey(w, GLFW_KEY_LEFT_SUPER) == GLFW_PRESS ||
+                           glfwGetKey(w, GLFW_KEY_RIGHT_SUPER) == GLFW_PRESS;
+        const bool zoom_mod = ctrl || super;
+#else
+        const bool zoom_mod = ctrl;
+#endif
+        if (zoom_mod) {
+            g_pending_zoom_wheel += static_cast<float>(yoff);
+            return;
+        }
+        ImGui_ImplGlfw_ScrollCallback(w, xoff, yoff);
+    });
 
     kr::GuiApp app;
-    app.initialize(fonts, {}, !args.automated_mode());
+    app.initialize({}, {}, !args.automated_mode());
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
+    if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
     if (!args.router_binary.empty()) app.set_router_binary(args.router_binary);
+
+    auto compute_glfw_scales = [&](float& out_layout_dpi, float& out_atlas_scale, float& out_font_global) {
+        float xscale = 1.0f;
+        float yscale = 1.0f;
+        glfwGetWindowContentScale(window, &xscale, &yscale);
+        int win_w = 0, win_h = 0, fb_w = 0, fb_h = 0;
+        glfwGetWindowSize(window, &win_w, &win_h);
+        glfwGetFramebufferSize(window, &fb_w, &fb_h);
+        const float fb_scale = (win_w > 0 && fb_w > 0) ? (static_cast<float>(fb_w) / static_cast<float>(win_w)) : 1.0f;
+        const float dpi = args.automated_mode() ? 1.0f : std::clamp(xscale, 1.0f, 2.5f);
+        if (fb_scale > 1.05f) {
+            out_layout_dpi = 1.0f;
+            out_atlas_scale = fb_scale * app.ui_zoom();
+            out_font_global = 1.0f / fb_scale;
+        } else {
+            out_layout_dpi = dpi;
+            out_atlas_scale = dpi * app.ui_zoom();
+            out_font_global = 1.0f;
+        }
+    };
+
+    float layout_dpi = 1.0f;
+    float loaded_atlas_scale = 1.0f;
+    float font_global_scale = 1.0f;
+    compute_glfw_scales(layout_dpi, loaded_atlas_scale, font_global_scale);
+    app.set_dpi_scale(layout_dpi);
+    io.FontGlobalScale = font_global_scale;
+    app.set_fonts(load_system_fonts(loaded_atlas_scale));
 
     auto captures = build_capture_queue(args);
     std::size_t capture_idx = 0;
@@ -666,6 +788,19 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        drain_pending_zoom_wheel(app);
+        float next_layout_dpi = 1.0f;
+        float next_atlas_scale = 1.0f;
+        float next_font_global = 1.0f;
+        compute_glfw_scales(next_layout_dpi, next_atlas_scale, next_font_global);
+        app.set_dpi_scale(next_layout_dpi);
+        io.FontGlobalScale = next_font_global;
+        if (std::fabs(next_atlas_scale - loaded_atlas_scale) > 0.001f) {
+            ImGui_ImplOpenGL3_DestroyFontsTexture();
+            const kr::GuiFonts rebuilt = load_system_fonts(next_atlas_scale);
+            loaded_atlas_scale = next_atlas_scale;
+            app.set_fonts(rebuilt);
+        }
         if (capture_idx < captures.size()) {
             prepare_capture_stage(captures[capture_idx], app, args);
         }

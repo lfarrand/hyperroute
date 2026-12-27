@@ -30,9 +30,17 @@ public:
                     const std::string& prefs_path_override = {},
                     bool persist_prefs = true);
 
-    // Apply current theme tokens to ImGui style and invoke OS titlebar callback when theme changes.
+    // Apply current theme tokens and scale to ImGui style and invoke OS titlebar callback.
     void sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied = nullptr);
+    void set_fonts(const GuiFonts& fonts);
     void set_theme_mode(GuiThemeMode mode);
+    void set_dpi_scale(float scale);
+    void set_ui_zoom(float zoom, bool show_toast = false, bool persist = true);
+    void step_ui_zoom(int steps, bool show_toast = true);
+    void reset_ui_zoom(bool show_toast = true);
+    float dpi_scale() const { return dpi_scale_; }
+    float ui_zoom() const { return ui_zoom_; }
+    float ui_scale() const { return dpi_scale_ * ui_zoom_; }
     GuiThemeId active_theme_id() const { return active_theme_id_; }
     const GuiThemeTokens& tokens() const { return tokens_; }
 
@@ -51,7 +59,8 @@ public:
 
 private:
     void save_prefs_if_enabled();
-    void render_header_bar(float width);
+    float compute_header_height(float width, float sidebar_w, bool& two_row) const;
+    void render_header_bar(float width, float header_h, float sidebar_w, bool two_row);
     void render_sidebar(float width, float height);
     void render_document();
     void render_workspace(float width, float height);
@@ -77,6 +86,8 @@ private:
     GuiThemeId system_theme_ = GuiThemeId::Dark;
     GuiThemeId active_theme_id_ = GuiThemeId::Dark;
     GuiThemeTokens tokens_;
+    float dpi_scale_ = 1.0f;
+    float ui_zoom_ = kGuiZoomDefault;
     bool theme_dirty_ = true;
 
     GuiCategory active_category_ = GuiCategory::QuickStart;
