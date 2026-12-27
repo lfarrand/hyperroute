@@ -88,6 +88,15 @@ Select **View schematic** to open a root `.kicad_sch` file. The read-only viewer
 Select **Local board** to open a KiCad board in the 2D view. The layer panel and the inspector share the selection.
 Part values and board properties use one undo history.
 
+In Quick Start, open a KiCad board and select **X-Ray**. Click copper or search for a net or pair.
+Use **Show All** to clear the selection. Drag to pan, turn the wheel to zoom and double-click to fit.
+Ctrl and the wheel change the UI scale. **Compare** opens the routed output if it exists.
+Use **Choose Board...** to select a different board. Both panes use the same coordinates and net names.
+**Export PNG...** saves the view. At high zoom, open **Controls** for the X-Ray tools.
+
+To capture the view from the command line, run
+`hyperroute-gui --demo-board board.kicad_pcb --screenshot-xray board.png`.
+Add `--xray-net NAME` to highlight one net.
 For the experimental native GPU build, add `-DKR_NATIVE_GPU=ON` at configure time. It builds
 the C++ router and the vendor modules available on that host. AMD GPUs use HIP through ROCm
 (TheRock on Windows), Apple GPUs use Metal, NVIDIA GPUs use CUDA, and Intel GPUs use Level Zero.

@@ -251,8 +251,14 @@ void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied)
     if (on_theme_applied) on_theme_applied(active_theme_id_);
 }
 
+bool GuiApp::show_xray(const std::string& net) {
+    quick_view_.split_mode = GuiQuickSplitMode::Xray;
+    return !xray().view.before.layers.empty() && xray().view.spotlight(net);
+}
+
 bool GuiApp::open_quick_board(const std::string& path) {
     const bool ok = gui_quick_open_board(path, state_, quick_view_.scene, quick_view_.filter, quick_view_.sync);
+    xray().sync(quick_view_.scene, state_.value("pcb_out").str_val);
     if (!ok) {
         toast_message_ = quick_view_.sync.load_error;
         toast_until_time_ = ImGui::GetTime() + 4.5;
@@ -474,12 +480,18 @@ void GuiApp::render_frame() {
     const float header_h = (app_mode_ == GuiAppMode::QuickStart)
         ? compute_quick_header_height(total_w, quick_header_rows)
         : compute_header_height(total_w, sidebar_w, header_two_row);
-    const float body_h = std::max(std::round(200.0f * s), total_h - header_h);
+    const bool xray_mode = app_mode_ == GuiAppMode::QuickStart && quick_view_.split_mode == GuiQuickSplitMode::Xray;
+    const float body_h = xray_mode ? std::max(1.0f, total_h - header_h - ImGui::GetStyle().ItemSpacing.y)
+                                    : std::max(std::round(200.0f * s), total_h - header_h);
 
     if (app_mode_ == GuiAppMode::QuickStart) {
         bool synced_changed = false;
         gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter, quick_view_.sync, &synced_changed);
-        if (synced_changed) quick_view_.needs_fit = true;
+        const auto& output = state_.value("pcb_out").str_val;
+        if (synced_changed || xray().input != quick_view_.scene.file_path || xray().output != output) {
+            quick_view_.needs_fit = true;
+            xray().sync(quick_view_.scene, output);
+        }
         render_quick_header_bar(total_w, header_h, quick_header_rows);
     } else {
         render_header_bar(total_w, header_h, sidebar_w, header_two_row);
@@ -635,6 +647,11 @@ float GuiApp::compute_quick_header_height(float width, int& rows) const {
                           calc_button_width("Auto") + gap_sm + calc_button_width(zoom_lbl);
     const float inner_w = width - pad_x * 2.0f;
 
+    if (quick_view_.split_mode == GuiQuickSplitMode::Xray && quick_view_.scene.loaded &&
+        width < 780 * s && brand_w + gap_sm + calc_button_width(zoom_lbl) <= inner_w) {
+        rows = 0;
+        return single_h;
+    }
     if (brand_w + gap_md + mode_w + gap_md + right_w <= inner_w) {
         rows = 1;
         return single_h;
@@ -754,7 +771,10 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         }
     };
 
-    if (rows == 1) {
+    if (rows == 0) {
+        ImGui::SetCursorPos({width - pad_x - w_zoom, (header_h - frame_h) / 2});
+        if (ImGui::Button(zoom_lbl, {w_zoom, 0})) reset_ui_zoom(true);
+    } else if (rows == 1) {
         const float ctrl_y = std::round((header_h - frame_h) * 0.5f);
         const float right_x = width - pad_x - right_w;
         const float mode_x = std::clamp(std::round((width - mode_w) * 0.5f),

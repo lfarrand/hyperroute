@@ -59,6 +59,8 @@ struct GuiLaunchArgs {
     std::string screenshot_search;
     std::string screenshot_run;
     std::string screenshot_quickstart;
+    std::string screenshot_xray;
+    std::string xray_net;
     std::string demo_board;
     std::string router_binary;
     bool print_help = false;
@@ -66,7 +68,8 @@ struct GuiLaunchArgs {
 
     bool automated_mode() const {
         return exit_after_frames > 0 || !screenshot_dark.empty() || !screenshot_light.empty() ||
-               !screenshot_search.empty() || !screenshot_run.empty() || !screenshot_quickstart.empty();
+               !screenshot_search.empty() || !screenshot_run.empty() || !screenshot_quickstart.empty() ||
+               !screenshot_xray.empty();
     }
 };
 
@@ -96,6 +99,8 @@ void print_gui_usage() {
         << "  --screenshot-search PATH    Render Search & Filter view to PNG\n"
         << "  --screenshot-run PATH       Run a board check and render Live Output view to PNG\n"
         << "  --screenshot-quickstart PATH  Render Quick Start view (loads --demo-board if set)\n"
+        << "  --screenshot-xray PATH      Render the X-Ray view of --demo-board to PNG\n"
+        << "  --xray-net NAME             Highlight this net in --screenshot-xray\n"
         << "  --demo-board PATH           Board file (.kicad_pcb or .dsn) for screenshot capture\n"
         << "  --exit-after-frames N       Exit after rendering N frames\n"
         << "  --version                   Print version and exit\n"
@@ -159,12 +164,21 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
             if (!need_val(out.screenshot_run)) return false;
         } else if (a == "--screenshot-quickstart") {
             if (!need_val(out.screenshot_quickstart)) return false;
+        } else if (a == "--screenshot-xray") {
+            if (!need_val(out.screenshot_xray)) return false;
+        } else if (a == "--xray-net") {
+            if (!need_val(out.xray_net)) return false;
         } else if (a == "--demo-board") {
             if (!need_val(out.demo_board)) return false;
         } else {
             std::cerr << "error: unknown option '" << a << "'\n";
             return false;
         }
+    }
+    if ((!out.xray_net.empty() && out.screenshot_xray.empty()) ||
+        (!out.screenshot_xray.empty() && out.demo_board.empty())) {
+        std::cerr << "error: use --demo-board and --screenshot-xray together for X-Ray capture\n";
+        return false;
     }
     return true;
 }
@@ -255,13 +269,14 @@ kr::GuiFonts load_system_fonts(float scale) {
 }
 
 struct CaptureTask {
-    enum class Stage { Dark, Light, Search, Run, QuickStart };
+    enum class Stage { Dark, Light, Search, Run, QuickStart, Xray };
     Stage stage = Stage::Dark;
     std::string output_path;
     int warmup_frames = 4;
     bool initialized = false;
     bool run_started = false;
     int wait_frames = 0;
+    bool failed = false;
 };
 
 std::vector<CaptureTask> build_capture_queue(const GuiLaunchArgs& args) {
@@ -271,6 +286,7 @@ std::vector<CaptureTask> build_capture_queue(const GuiLaunchArgs& args) {
     if (!args.screenshot_search.empty()) q.push_back({CaptureTask::Stage::Search, args.screenshot_search, 4, false, false, 0});
     if (!args.screenshot_run.empty()) q.push_back({CaptureTask::Stage::Run, args.screenshot_run, 4, false, false, 0});
     if (!args.screenshot_quickstart.empty()) q.push_back({CaptureTask::Stage::QuickStart, args.screenshot_quickstart, 4, false, false, 0});
+    if (!args.screenshot_xray.empty()) q.push_back({CaptureTask::Stage::Xray, args.screenshot_xray});
     return q;
 }
 
@@ -279,12 +295,17 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
     task.initialized = true;
     auto& st = app.state();
 
-    if (task.stage == CaptureTask::Stage::QuickStart) {
+    if (task.stage == CaptureTask::Stage::QuickStart || task.stage == CaptureTask::Stage::Xray) {
         app.set_app_mode(kr::GuiAppMode::QuickStart);
         if (args.has_theme_override) app.set_theme_mode(args.theme_override);
         else app.set_theme_mode(kr::GuiThemeMode::Dark);
         if (!args.demo_board.empty()) {
-            app.open_quick_board(args.demo_board);
+            const bool loaded = app.open_quick_board(args.demo_board);
+            if (task.stage == CaptureTask::Stage::Xray && (!loaded || !app.show_xray(args.xray_net))) {
+                std::cerr << "error: cannot capture X-Ray for " << args.demo_board
+                          << " with net '" << args.xray_net << "'. " << app.xray().error << "\n";
+                task.failed = true;
+            }
         }
         return;
     }
@@ -611,6 +632,10 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
         if (capture_idx < captures.size()) {
             prepare_capture_stage(captures[capture_idx], app, args);
+            if (captures[capture_idx].failed) {
+                exit_status = 1;
+                break;
+            }
         }
 
         app.sync_theme([hwnd](kr::GuiThemeId tid) { apply_win32_titlebar_theme(hwnd, tid); });
@@ -627,6 +652,10 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         g_dx.ctx->OMSetRenderTargets(1, &g_dx.rtv, nullptr);
         g_dx.ctx->ClearRenderTargetView(g_dx.rtv, clear_col);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        if (app.xray().ready_to_export()) {
+            capture_dx11_png(app.xray().export_path, app.xray().error);
+            app.xray().export_path.clear();
+        }
 
         if (capture_idx < captures.size()) {
             auto& task = captures[capture_idx];
@@ -819,6 +848,10 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         }
         if (capture_idx < captures.size()) {
             prepare_capture_stage(captures[capture_idx], app, args);
+            if (captures[capture_idx].failed) {
+                exit_status = 1;
+                break;
+            }
         }
         app.sync_theme();
 
@@ -837,6 +870,10 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         glClearColor(bg.r, bg.g, bg.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (app.xray().ready_to_export()) {
+            capture_gl_png(fb_w, fb_h, app.xray().export_path, app.xray().error);
+            app.xray().export_path.clear();
+        }
 
         if (capture_idx < captures.size()) {
             auto& task = captures[capture_idx];

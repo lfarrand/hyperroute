@@ -285,6 +285,7 @@ add_executable(kr_tests
   test_scene_asset_cache.cpp
   test_step_mesh_solder.cpp
   test_gui_theme_custom.cpp
+  test_gui_xray_view.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
@@ -297,6 +298,14 @@ set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
+if(KR_BUILD_GUI)
+  target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp)
+  target_link_libraries(kr_tests PRIVATE kr_imgui)
+  target_compile_definitions(kr_tests PRIVATE KR_TEST_XRAY_CANVAS)
+  if(WIN32)
+    target_link_libraries(kr_tests PRIVATE comdlg32 ole32 shell32)
+  endif()
+endif()
 if(MSVC)
   target_compile_options(kr_tests PRIVATE /bigobj)
   if(KR_WERROR)
@@ -323,6 +332,7 @@ if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
+    ../src/gui_xray_canvas.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_link_libraries(kr_gui_tests PRIVATE kr_core kr_imgui Catch2::Catch2WithMain)

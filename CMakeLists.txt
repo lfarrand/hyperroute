@@ -300,6 +300,8 @@ add_library(kr_core STATIC
   src/gui_schematic.cpp
   src/gui_options.cpp
   src/gui_quick_view.cpp
+  src/gui_xray_view.cpp
+  include/kr/gui_xray_view.hpp
   src/gui_theme.cpp
   src/gui_theme_custom.cpp
 )
@@ -551,6 +553,8 @@ if(KR_BUILD_GUI)
     src/gui_schematic_view.cpp
     src/gui_icon.cpp
     src/gui_quick_canvas.cpp
+    src/gui_xray_canvas.cpp
+    src/gui_xray_canvas.hpp
     src/gui_dialogs.cpp
   )
   target_link_libraries(hyperroute-gui PRIVATE kr_core kr_imgui)

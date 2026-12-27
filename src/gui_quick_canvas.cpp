@@ -564,6 +564,29 @@ void gui_render_quick_start_body(
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(2);
+    } else if (qstate.split_mode == GuiQuickSplitMode::Xray &&
+               (avail_w < 780 * s || avail_h < 365 * s)) {
+        // Keep the camera in reach even with large UI fonts.
+        ImGui::SetNextItemWidth(q_btn_w("X-Ray") + ImGui::GetFrameHeight());
+        if (ImGui::BeginCombo("##XrayView", "X-Ray")) {
+            if (ImGui::Selectable("2D + 3D")) qstate.split_mode = GuiQuickSplitMode::Split2D3D;
+            if (ImGui::Selectable("2D Only")) qstate.split_mode = GuiQuickSplitMode::Only2D;
+            if (ImGui::Selectable("3D Only")) qstate.split_mode = GuiQuickSplitMode::Only3D;
+            if (ImGui::Selectable("All Options") && cb.on_switch_all_options) cb.on_switch_all_options();
+            if (ImGui::Selectable("Open Another...") && cb.on_pick_board) cb.on_pick_board();
+            qstate.needs_fit = true;
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Controls")) ImGui::OpenPopup("##XrayTools");
+        ImGui::SameLine();
+        if (ImGui::Button("Fit")) qstate.xray.view.needs_fit = true;
+        ImGui::SetNextWindowSizeConstraints({avail_w, 0}, {avail_w, ImGui::GetIO().DisplaySize.y * 0.9f});
+        if (ImGui::BeginPopup("##XrayTools")) {
+            qstate.xray.controls(s);
+            ImGui::EndPopup();
+        }
+        qstate.xray.draw(avail_w, ImGui::GetContentRegionAvail().y);
     } else {
         // Loaded board workspace: compact board bar + layer bar + 2D/3D split canvases + optional run status strip
         const float gap_sm = std::round(6.0f * s);
@@ -597,11 +620,12 @@ void gui_render_quick_start_body(
             cb.on_pick_board();
         }
 
-        // View layout segmented switcher: 2D + 3D | 2D Only | 3D Only
+        // View layout segmented switcher
         const float w_2d3d = q_btn_w("2D + 3D");
         const float w_2d = q_btn_w("2D Only");
         const float w_3d = q_btn_w("3D Only");
-        const float seg_total_w = w_2d3d + w_2d + w_3d;
+        const float w_xray = q_btn_w("X-Ray");
+        const float seg_total_w = w_2d3d + w_2d + w_3d + w_xray;
         flow_item(seg_total_w, gap_md);
         {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
@@ -618,10 +642,12 @@ void gui_render_quick_start_body(
                 ImGui::PopStyleColor(4);
             };
             view_btn("2D + 3D", GuiQuickSplitMode::Split2D3D, w_2d3d);
-            ImGui::SameLine();
+            flow_item(w_2d, 0);
             view_btn("2D Only", GuiQuickSplitMode::Only2D, w_2d);
-            ImGui::SameLine();
+            flow_item(w_3d, 0);
             view_btn("3D Only", GuiQuickSplitMode::Only3D, w_3d);
+            flow_item(w_xray, 0);
+            view_btn("X-Ray", GuiQuickSplitMode::Xray, w_xray);
             ImGui::PopStyleVar();
         }
 
@@ -671,6 +697,10 @@ void gui_render_quick_start_body(
             cb.on_switch_all_options();
         }
 
+        const bool xray = qstate.split_mode == GuiQuickSplitMode::Xray;
+        if (xray) {
+            qstate.xray.controls(s);
+        } else {
         // Row 2: Tabular board summary (wraps cleanly on narrow windows)
         ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
         {
@@ -728,6 +758,7 @@ void gui_render_quick_start_body(
         toggle_chip("Parts##QuickChip", qstate.filter.show_parts);
         toggle_chip("Refs##QuickChip", qstate.filter.show_refs);
         ImGui::PopStyleVar();
+        }
 
         if (!qstate.sync.load_error.empty()) {
             ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
@@ -752,7 +783,10 @@ void gui_render_quick_start_body(
                                         ImGui::GetContentRegionAvail().y - strip_h - strip_gap);
 
         // 2. Populated 2D & 3D Canvases (stack vertically when viewport is too narrow for side-by-side)
-        if (qstate.split_mode == GuiQuickSplitMode::Split2D3D) {
+        if (xray) {
+            if (qstate.needs_fit) qstate.xray.view.needs_fit = true;
+            qstate.xray.draw(avail_w, canvas_h);
+        } else if (qstate.split_mode == GuiQuickSplitMode::Split2D3D) {
             const float split_gap = std::round(10.0f * s);
             const bool stack_vertical = (avail_w < std::round(420.0f * s));
             if (stack_vertical) {
