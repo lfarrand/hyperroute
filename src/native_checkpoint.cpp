@@ -12,6 +12,7 @@
 #include <locale>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "kr/board_input.hpp"
@@ -758,6 +759,64 @@ bool parse_power_planes_json(const JsonValue& v, const std::string& path, PowerP
     return true;
 }
 
+// A checkpoint from a run without recovery has no recovery counters.
+template <typename Stats, typename F>
+void recovery_fields(Stats& counts, F field) {
+    field("nets_checked", counts.nets_checked);
+    if constexpr (requires { counts.attempts; }) {
+        field("attempts", counts.attempts);
+        field("direct_hits", counts.direct_hits);
+        field("search_hits", counts.search_hits);
+    } else {
+        field("gnd_segments_tested", counts.gnd_segments_tested);
+        field("signal_routes_found", counts.signal_routes_found);
+        field("gnd_reroutes_found", counts.gnd_reroutes_found);
+    }
+    field("vias_added", counts.vias_added);
+    field("connections_gained", counts.connections_gained);
+    field("gate_accepted", counts.gate_accepted);
+    field("gate_rejected", counts.gate_rejected);
+    field("expansions", counts.expansions);
+}
+
+template <typename Stats>
+void write_recovery_counts(std::ostringstream& os, const char* key, const Stats& counts) {
+    if (counts == Stats{}) return;
+    os << ", " << json_escape(key) << ": {";
+    bool first = true;
+    recovery_fields(counts, [&](const char* name, auto value) {
+        if (!first) os << ", ";
+        first = false;
+        os << json_escape(name) << ": " << value;
+    });
+    os << "}";
+}
+
+template <typename Stats>
+bool read_recovery_counts(const JsonValue& obj, const char* key, const std::string& path, Stats& counts,
+                          std::string& error) {
+    const auto it = obj.obj_val.find(key);
+    if (it == obj.obj_val.end()) return true;
+    const auto& value = it->second;
+    const auto prefix = path + "." + key;
+    if (value.kind != JsonValue::Kind::Object) {
+        error = "Expected recovery counts at '" + prefix + "' in checkpoint JSON.";
+        return false;
+    }
+    std::set<std::string> keys;
+    bool ok = true;
+    recovery_fields(counts, [&](const char* name, auto& count) {
+        if (!ok) return;
+        keys.insert(name);
+        const auto* field = req_field(value, name, prefix, error);
+        if constexpr (std::is_same_v<decltype(count), int&>)
+            ok = field && read_int(*field, prefix + "." + name, count, error);
+        else
+            ok = field && read_ll(*field, prefix + "." + name, count, error);
+    });
+    return ok && check_only_keys(value, keys, prefix, error);
+}
+
 void write_route_result_json(std::ostringstream& os, const RouteResult& r) {
     os << "{\"nets\": [";
     for (std::size_t i = 0; i < r.nets.size(); ++i) {
@@ -830,6 +889,8 @@ void write_route_result_json(std::ostringstream& os, const RouteResult& r) {
        << ", \"stopped_early\": " << (r.stopped_early ? "true" : "false")
        << ", \"notes\": ";
     write_string_array(os, r.notes);
+    write_recovery_counts(os, "clear_path_recovery", r.clear_path_recovery);
+    write_recovery_counts(os, "gnd_conegotiate", r.gnd_conegotiate);
     os << ", \"conflict_repair\": {\"probes\": " << r.conflict_repair.probes
        << ", \"zones\": " << r.conflict_repair.zones
        << ", \"candidates\": " << r.conflict_repair.candidates
@@ -860,7 +921,7 @@ bool parse_route_result_json(const JsonValue& v, const Board& board, const std::
         "connections", "connections_routed", "connections_off_board", "nets_dropped_by_verifier",
         "nets_skipped", "connections_existing", "nets_not_selected", "fixed_wire_removed",
         "fixed_via_removed", "fixed_wire_kept_parts", "removed_copper", "expansions", "searches",
-        "stopped_early", "notes", "conflict_repair", "used_fab_floor_escalation",
+        "stopped_early", "notes", "clear_path_recovery", "gnd_conegotiate", "conflict_repair", "used_fab_floor_escalation",
         "escalated_nets", "escalation_report_json", "power_planes",
     };
     if (!check_only_keys(v, kKeys, path, error)) return false;
@@ -1029,6 +1090,8 @@ bool parse_route_result_json(const JsonValue& v, const Board& board, const std::
     if (!(f = req_field(v, "stopped_early", path, error)) || !read_bool(*f, path + ".stopped_early", r.stopped_early, error)) return false;
     if (!(f = req_field(v, "notes", path, error)) || !read_string_array(*f, path + ".notes", r.notes, error)) return false;
 
+    if (!read_recovery_counts(v, "clear_path_recovery", path, r.clear_path_recovery, error) ||
+        !read_recovery_counts(v, "gnd_conegotiate", path, r.gnd_conegotiate, error)) return false;
     const JsonValue* cr = req_field(v, "conflict_repair", path, error);
     if (!cr || cr->kind != JsonValue::Kind::Object) {
         if (error.empty()) error = "Expected object at '" + path + ".conflict_repair' in checkpoint JSON.";
@@ -1231,6 +1294,9 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"cleanup\": " << (opt.cleanup ? "true" : "false");
     os << ", \"clearance_margin_um\": " << json_double(opt.clearance_margin_um);
     os << ", \"conflict_repair\": " << (opt.conflict_repair ? "true" : "false");
+    // Keep the previous hash when both recovery passes are off.
+    if (opt.post_smooth_recovery) os << ", \"post_smooth_recovery\": true";
+    if (opt.gnd_conegotiate) os << ", \"gnd_conegotiate\": true";
     os << ", \"core_grow\": " << (opt.core_grow ? "true" : "false");
     os << ", \"convergence\": {"
        << "\"big_partial\": " << opt.convergence.big_partial
@@ -1254,6 +1320,8 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"fab_profile\": " << json_escape(ctx.fab_profile);
     os << ", \"first_pass_at_once\": " << (opt.first_pass_at_once ? "true" : "false");
     os << ", \"global_route\": " << (opt.global_route ? "true" : "false");
+    // Keep the original checkpoint hash when the option is off.
+    if (opt.gpu_escape_macros) os << ", \"gpu_escape_macros\": true";
     if (opt.gpu_mis_advisory) {
         os << ", \"gpu_mis_advisory\": true, \"gpu_mis_min_candidates\": " << opt.gpu_mis_min_candidates;
     }

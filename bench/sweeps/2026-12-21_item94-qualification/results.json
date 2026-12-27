@@ -1,0 +1,4192 @@
+{
+  "date": "2026-12-21",
+  "label": "PC in use (functional/completion qualification, zero wall-clock speed claims)",
+  "main": "a3279d30fb7f5f1c76acaef4a4582eb4924a3c68",
+  "candidate": "8335430026c616e2006182dc8b9e58643a09c872",
+  "binary_sha256": "d07334a1ce9eef814c7ff22965e6bfab6fb26e70071165fdeba84b5dc337d7b4",
+  "host": "AMD Ryzen 9 9950X3D2, Windows 11, WSL Ubuntu 24.04 ext4",
+  "compiler": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+  "build": "Release -O3 -DNDEBUG -ffp-contract=off KR_WERROR=ON",
+  "pages": "ordinary",
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1",
+  "threads": 16,
+  "replay_threads": [
+    1,
+    4
+  ],
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "suite": "demos",
+      "board_sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 20,
+          "router_routed": 20,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 51955,
+          "searches": 35,
+          "workers": 9,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 51955,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 20,
+          "router_routed": 20,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 51955,
+          "searches": 35,
+          "workers": 9,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "1": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "4": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 51955,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 20,
+          "router_routed": 20,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 51955,
+          "searches": 35,
+          "workers": 9,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "1": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "4": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 51955,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 20,
+          "router_routed": 20,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 51955,
+          "searches": 35,
+          "workers": 9,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "1": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "4": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 51955,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 20,
+      "dsn_body_sha256": "346ed2c288af58b0c504b2053f4a0dbf57f836d2d8c633c7a8fead7ef7b09f02",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "board_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 198,
+          "router_routed": 198,
+          "vias": 86,
+          "router_vias": 86,
+          "expansions": 32889047,
+          "searches": 6062,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 32889047,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 198,
+          "router_routed": 198,
+          "vias": 86,
+          "router_vias": 86,
+          "expansions": 32889047,
+          "searches": 6062,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+            "1": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+            "4": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 2,
+            "attempts": 2,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 9812
+          },
+          "determinism_errors": [],
+          "extra_expansions": 9812,
+          "total_expansions": 32898859,
+          "via_delta": 0,
+          "expansion_delta": 9812,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 198,
+          "router_routed": 198,
+          "vias": 86,
+          "router_vias": 86,
+          "expansions": 32889047,
+          "searches": 6062,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+            "1": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+            "4": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 2,
+            "gnd_segments_tested": 5,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 26300
+          },
+          "determinism_errors": [],
+          "extra_expansions": 26300,
+          "total_expansions": 32915347,
+          "via_delta": 0,
+          "expansion_delta": 26300,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 193,
+          "router_routed": 193,
+          "vias": 91,
+          "router_vias": 91,
+          "expansions": 78380614,
+          "searches": 10495,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "05a11dc94ff93f605f5269c096c53e9aa42f874141c8f527e08ea12dc4595895",
+            "1": "05a11dc94ff93f605f5269c096c53e9aa42f874141c8f527e08ea12dc4595895",
+            "4": "05a11dc94ff93f605f5269c096c53e9aa42f874141c8f527e08ea12dc4595895"
+          },
+          "delta": -5,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 7,
+            "regions_irregular_skipped": 3,
+            "pads_escaped": 118,
+            "pads_used": 70,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 274,
+            "bus_inversions_after": 274,
+            "layers_used": [
+              "top_copper",
+              "bottom_copper"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 78380614,
+          "via_delta": 5,
+          "expansion_delta": 45491567,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 200,
+      "dsn_body_sha256": "4698ca88c3831e8f78a529a523efe4f0240e6e897828cf0ad20794aacee23aba",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demos",
+      "board_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 125,
+          "router_routed": 125,
+          "vias": 4,
+          "router_vias": 4,
+          "expansions": 3247439,
+          "searches": 1047,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 3247439,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 125,
+          "router_routed": 125,
+          "vias": 4,
+          "router_vias": 4,
+          "expansions": 3247439,
+          "searches": 1047,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+            "1": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+            "4": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 3247439,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 125,
+          "router_routed": 125,
+          "vias": 4,
+          "router_vias": 4,
+          "expansions": 3247439,
+          "searches": 1047,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+            "1": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+            "4": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 3247439,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 125,
+          "router_routed": 125,
+          "vias": 5,
+          "router_vias": 5,
+          "expansions": 4752452,
+          "searches": 1681,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "37edc81beaaa2d785716c6fd8b0663fa5bb07e9102d360e37b3da3a5b6145f62",
+            "1": "37edc81beaaa2d785716c6fd8b0663fa5bb07e9102d360e37b3da3a5b6145f62",
+            "4": "37edc81beaaa2d785716c6fd8b0663fa5bb07e9102d360e37b3da3a5b6145f62"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 6,
+            "regions_irregular_skipped": 2,
+            "pads_escaped": 25,
+            "pads_used": 16,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 59,
+            "bus_inversions_after": 58,
+            "layers_used": [
+              "top_layer",
+              "bottom_layer"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 4752452,
+          "via_delta": 1,
+          "expansion_delta": 1505013,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 125,
+      "dsn_body_sha256": "0a75c58bc99c605b355c51365e963c716545eb5f9ceed6f6acb508746fcdb30c",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "board_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 222,
+          "router_routed": 222,
+          "vias": 50,
+          "router_vias": 50,
+          "expansions": 8840897,
+          "searches": 3906,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 8840897,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 223,
+          "router_routed": 223,
+          "vias": 50,
+          "router_vias": 50,
+          "expansions": 8840897,
+          "searches": 3906,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "3734faab832690bed50c7619846e1bbe54cd5194ef12e9e7c8681804d8057e71",
+            "1": "3734faab832690bed50c7619846e1bbe54cd5194ef12e9e7c8681804d8057e71",
+            "4": "3734faab832690bed50c7619846e1bbe54cd5194ef12e9e7c8681804d8057e71"
+          },
+          "delta": 1,
+          "clear_path_recovery": {
+            "nets_checked": 3,
+            "attempts": 4,
+            "direct_hits": 1,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 1,
+            "gate_accepted": 1,
+            "gate_rejected": 0,
+            "expansions": 3017
+          },
+          "determinism_errors": [],
+          "extra_expansions": 3017,
+          "total_expansions": 8843914,
+          "via_delta": 0,
+          "expansion_delta": 3017,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 222,
+          "router_routed": 222,
+          "vias": 50,
+          "router_vias": 50,
+          "expansions": 8840897,
+          "searches": 3906,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+            "1": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+            "4": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 3,
+            "gnd_segments_tested": 36,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 28681
+          },
+          "determinism_errors": [],
+          "extra_expansions": 28681,
+          "total_expansions": 8869578,
+          "via_delta": 0,
+          "expansion_delta": 28681,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 222,
+          "router_routed": 222,
+          "vias": 50,
+          "router_vias": 50,
+          "expansions": 8840897,
+          "searches": 3906,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+            "1": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+            "4": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 9,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 8840897,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 226,
+      "dsn_body_sha256": "d87bc702fe428ea345c131a36a641f37495872c542105d25ad145085f453f942",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demos",
+      "board_sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 160,
+          "router_routed": 160,
+          "vias": 38,
+          "router_vias": 38,
+          "expansions": 4342918,
+          "searches": 1202,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 4342918,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 160,
+          "router_routed": 160,
+          "vias": 38,
+          "router_vias": 38,
+          "expansions": 4342918,
+          "searches": 1202,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+            "1": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+            "4": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 4342918,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 160,
+          "router_routed": 160,
+          "vias": 38,
+          "router_vias": 38,
+          "expansions": 4342918,
+          "searches": 1202,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+            "1": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+            "4": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 4342918,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 160,
+          "router_routed": 160,
+          "vias": 40,
+          "router_vias": 40,
+          "expansions": 3466798,
+          "searches": 952,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "c0a51354f55e69743f3e553f97905969b5cc0fe6ffee1202a3b9f7e6c6a5f404",
+            "1": "c0a51354f55e69743f3e553f97905969b5cc0fe6ffee1202a3b9f7e6c6a5f404",
+            "4": "c0a51354f55e69743f3e553f97905969b5cc0fe6ffee1202a3b9f7e6c6a5f404"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 4,
+            "regions_irregular_skipped": 5,
+            "pads_escaped": 19,
+            "pads_used": 15,
+            "escape_vias": 11,
+            "escape_vias_used": 7,
+            "bus_inversions_before": 53,
+            "bus_inversions_after": 53,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 3466798,
+          "via_delta": 2,
+          "expansion_delta": -876120,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 160,
+      "dsn_body_sha256": "9909eddcfc2bc6d4cbb9f38886af9da704463fbb12c299ed6790dec204da587c",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demos",
+      "board_sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 112,
+          "router_routed": 112,
+          "vias": 1,
+          "router_vias": 1,
+          "expansions": 1029658,
+          "searches": 551,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 1029658,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 112,
+          "router_routed": 112,
+          "vias": 1,
+          "router_vias": 1,
+          "expansions": 1029658,
+          "searches": 551,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "1": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "4": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1029658,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 112,
+          "router_routed": 112,
+          "vias": 1,
+          "router_vias": 1,
+          "expansions": 1029658,
+          "searches": 551,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "1": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "4": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1029658,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 112,
+          "router_routed": 112,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 982990,
+          "searches": 534,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "b9ef19621b6b6a445920ba464b20fb6e9111e543fcec2095766c15ff71381259",
+            "1": "b9ef19621b6b6a445920ba464b20fb6e9111e543fcec2095766c15ff71381259",
+            "4": "b9ef19621b6b6a445920ba464b20fb6e9111e543fcec2095766c15ff71381259"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 3,
+            "regions_irregular_skipped": 0,
+            "pads_escaped": 12,
+            "pads_used": 11,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 23,
+            "bus_inversions_after": 23,
+            "layers_used": [
+              "bottom_copper"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 982990,
+          "via_delta": -1,
+          "expansion_delta": -46668,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 112,
+      "dsn_body_sha256": "eaa9989f8eb8d060f717ac1f3dcb9f5a708ed48f4f0a6cb77301ab6f9b009b51",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demos",
+      "board_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 534,
+          "router_routed": 534,
+          "vias": 359,
+          "router_vias": 359,
+          "expansions": 251654514,
+          "searches": 15586,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 251654514,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 534,
+          "router_routed": 534,
+          "vias": 359,
+          "router_vias": 359,
+          "expansions": 251654514,
+          "searches": 15586,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+            "1": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+            "4": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 251654514,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 534,
+          "router_routed": 534,
+          "vias": 359,
+          "router_vias": 359,
+          "expansions": 251654514,
+          "searches": 15586,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+            "1": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+            "4": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 251654514,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 533,
+          "router_routed": 533,
+          "vias": 369,
+          "router_vias": 369,
+          "expansions": 268134817,
+          "searches": 17196,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "9bbdea8cdf336de4fb829e328e28681d970b53d2856d5ea8ba4b1149f016e248",
+            "1": "9bbdea8cdf336de4fb829e328e28681d970b53d2856d5ea8ba4b1149f016e248",
+            "4": "9bbdea8cdf336de4fb829e328e28681d970b53d2856d5ea8ba4b1149f016e248"
+          },
+          "delta": -1,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 13,
+            "regions_irregular_skipped": 7,
+            "pads_escaped": 228,
+            "pads_used": 159,
+            "escape_vias": 31,
+            "escape_vias_used": 17,
+            "bus_inversions_before": 1049,
+            "bus_inversions_after": 1034,
+            "layers_used": [
+              "Top_layer",
+              "In1.Cu",
+              "In2.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 268134817,
+          "via_delta": 10,
+          "expansion_delta": 16480303,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 534,
+      "dsn_body_sha256": "cbfc54e2441c8def97d41d17da63f9379d9c827125c8dbec5ea5d04056a35a18",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "video",
+      "suite": "demos",
+      "board_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 1434,
+          "router_routed": 1434,
+          "vias": 927,
+          "router_vias": 927,
+          "expansions": 1003230893,
+          "searches": 46694,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 1003230893,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 1435,
+          "router_routed": 1435,
+          "vias": 929,
+          "router_vias": 929,
+          "expansions": 1003230893,
+          "searches": 46694,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "0b18287a1df40ae631cc92c4df6f41094fb2bd13184ae0f76d5f5bf3e4208552",
+            "1": "0b18287a1df40ae631cc92c4df6f41094fb2bd13184ae0f76d5f5bf3e4208552",
+            "4": "0b18287a1df40ae631cc92c4df6f41094fb2bd13184ae0f76d5f5bf3e4208552"
+          },
+          "delta": 1,
+          "clear_path_recovery": {
+            "nets_checked": 22,
+            "attempts": 22,
+            "direct_hits": 0,
+            "search_hits": 1,
+            "vias_added": 2,
+            "connections_gained": 1,
+            "gate_accepted": 1,
+            "gate_rejected": 0,
+            "expansions": 28479
+          },
+          "determinism_errors": [],
+          "extra_expansions": 28479,
+          "total_expansions": 1003259372,
+          "via_delta": 2,
+          "expansion_delta": 28479,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 1434,
+          "router_routed": 1434,
+          "vias": 927,
+          "router_vias": 927,
+          "expansions": 1003230893,
+          "searches": 46694,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+            "1": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+            "4": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 22,
+            "gnd_segments_tested": 121,
+            "signal_routes_found": 1,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 210997
+          },
+          "determinism_errors": [],
+          "extra_expansions": 210997,
+          "total_expansions": 1003441890,
+          "via_delta": 0,
+          "expansion_delta": 210997,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 1428,
+          "router_routed": 1428,
+          "vias": 966,
+          "router_vias": 966,
+          "expansions": 1031106876,
+          "searches": 46674,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8c4d61d1220a50df49b52089ca00a7e34984b047e8bfa8d45a725a0ba374e0ad",
+            "1": "8c4d61d1220a50df49b52089ca00a7e34984b047e8bfa8d45a725a0ba374e0ad",
+            "4": "8c4d61d1220a50df49b52089ca00a7e34984b047e8bfa8d45a725a0ba374e0ad"
+          },
+          "delta": -6,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 11,
+            "regions_irregular_skipped": 23,
+            "pads_escaped": 89,
+            "pads_used": 44,
+            "escape_vias": 1,
+            "escape_vias_used": 1,
+            "bus_inversions_before": 166,
+            "bus_inversions_after": 148,
+            "layers_used": [
+              "top_copper",
+              "In1.Cu",
+              "In2.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1031106876,
+          "via_delta": 39,
+          "expansion_delta": 27875983,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 1458,
+      "dsn_body_sha256": "23f2838c5c5d8ea162da00352672cca2fce225295698c6a4527f70b0f702d94b",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "cap_chain",
+      "suite": "krt",
+      "board_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 3252,
+          "searches": 4,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 3252,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 3252,
+          "searches": 4,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "1": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "4": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 3252,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 3252,
+          "searches": 4,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "1": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "4": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 3252,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 3252,
+          "searches": 4,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "1": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "4": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 0,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 3252,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 4,
+      "dsn_body_sha256": "e39c979d83ae5b01820caa13527cdf165be6613b53628354d357b48379aa250d",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "esp_prog",
+      "suite": "krt",
+      "board_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 45,
+          "router_routed": 45,
+          "vias": 14,
+          "router_vias": 14,
+          "expansions": 880948,
+          "searches": 310,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 880948,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 45,
+          "router_routed": 45,
+          "vias": 14,
+          "router_vias": 14,
+          "expansions": 880948,
+          "searches": 310,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+            "1": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+            "4": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 1,
+            "attempts": 1,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 880948,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 45,
+          "router_routed": 45,
+          "vias": 14,
+          "router_vias": 14,
+          "expansions": 880948,
+          "searches": 310,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+            "1": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+            "4": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 1,
+            "gnd_segments_tested": 1,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 880948,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 45,
+          "router_routed": 45,
+          "vias": 20,
+          "router_vias": 20,
+          "expansions": 1174304,
+          "searches": 353,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8ba5466ea1b2118c0fe43a24ec070d982c5e0b4cc15dce725b8936f434bfd8e7",
+            "1": "8ba5466ea1b2118c0fe43a24ec070d982c5e0b4cc15dce725b8936f434bfd8e7",
+            "4": "8ba5466ea1b2118c0fe43a24ec070d982c5e0b4cc15dce725b8936f434bfd8e7"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 2,
+            "regions_irregular_skipped": 2,
+            "pads_escaped": 13,
+            "pads_used": 6,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 8,
+            "bus_inversions_after": 8,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1174304,
+          "via_delta": 6,
+          "expansion_delta": 293356,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 46,
+      "dsn_body_sha256": "34e55b4398169ad1b24d5d996daa7ef0fb52bbd42f84bc5ec63600ed903aea41",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "suite": "krt",
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 115,
+          "router_routed": 115,
+          "vias": 124,
+          "router_vias": 124,
+          "expansions": 155665937,
+          "searches": 8237,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 155665937,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 116,
+          "router_routed": 116,
+          "vias": 124,
+          "router_vias": 124,
+          "expansions": 155665937,
+          "searches": 8237,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "9ab7363c016082c40ae4b2041b443a8278c564ff3f22e5c2e30e5182ad4f9b4f",
+            "1": "9ab7363c016082c40ae4b2041b443a8278c564ff3f22e5c2e30e5182ad4f9b4f",
+            "4": "9ab7363c016082c40ae4b2041b443a8278c564ff3f22e5c2e30e5182ad4f9b4f"
+          },
+          "delta": 1,
+          "clear_path_recovery": {
+            "nets_checked": 19,
+            "attempts": 20,
+            "direct_hits": 0,
+            "search_hits": 1,
+            "vias_added": 0,
+            "connections_gained": 1,
+            "gate_accepted": 1,
+            "gate_rejected": 0,
+            "expansions": 23854
+          },
+          "determinism_errors": [],
+          "extra_expansions": 23854,
+          "total_expansions": 155689791,
+          "via_delta": 0,
+          "expansion_delta": 23854,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 115,
+          "router_routed": 115,
+          "vias": 124,
+          "router_vias": 124,
+          "expansions": 155665937,
+          "searches": 8237,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+            "1": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+            "4": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 18,
+            "gnd_segments_tested": 216,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 136908
+          },
+          "determinism_errors": [],
+          "extra_expansions": 136908,
+          "total_expansions": 155802845,
+          "via_delta": 0,
+          "expansion_delta": 136908,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 118,
+          "router_routed": 118,
+          "vias": 101,
+          "router_vias": 101,
+          "expansions": 142339216,
+          "searches": 7225,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "65a0d622359e7979435d8f1028fc67e0a305dcc2a0ac2ef9e03052a7bc23feea",
+            "1": "65a0d622359e7979435d8f1028fc67e0a305dcc2a0ac2ef9e03052a7bc23feea",
+            "4": "65a0d622359e7979435d8f1028fc67e0a305dcc2a0ac2ef9e03052a7bc23feea"
+          },
+          "delta": 3,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 1,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 42,
+            "pads_used": 26,
+            "escape_vias": 25,
+            "escape_vias_used": 15,
+            "bus_inversions_before": 486,
+            "bus_inversions_after": 490,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 142339216,
+          "via_delta": -23,
+          "expansion_delta": -13326721,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 139,
+      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt",
+      "board_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 118,
+          "router_routed": 118,
+          "vias": 115,
+          "router_vias": 115,
+          "expansions": 127439869,
+          "searches": 7663,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 127439869,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 120,
+          "router_routed": 120,
+          "vias": 115,
+          "router_vias": 115,
+          "expansions": 127439869,
+          "searches": 7663,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "cd357fad1d31432625d468082e9779159dc4be88de2a6e57ceab718a40616674",
+            "1": "cd357fad1d31432625d468082e9779159dc4be88de2a6e57ceab718a40616674",
+            "4": "cd357fad1d31432625d468082e9779159dc4be88de2a6e57ceab718a40616674"
+          },
+          "delta": 2,
+          "clear_path_recovery": {
+            "nets_checked": 19,
+            "attempts": 21,
+            "direct_hits": 2,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 2,
+            "gate_accepted": 2,
+            "gate_rejected": 0,
+            "expansions": 6760
+          },
+          "determinism_errors": [],
+          "extra_expansions": 6760,
+          "total_expansions": 127446629,
+          "via_delta": 0,
+          "expansion_delta": 6760,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 118,
+          "router_routed": 118,
+          "vias": 115,
+          "router_vias": 115,
+          "expansions": 127439869,
+          "searches": 7663,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25",
+            "1": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25",
+            "4": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 18,
+            "gnd_segments_tested": 207,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 37228
+          },
+          "determinism_errors": [],
+          "extra_expansions": 37228,
+          "total_expansions": 127477097,
+          "via_delta": 0,
+          "expansion_delta": 37228,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 117,
+          "router_routed": 117,
+          "vias": 145,
+          "router_vias": 145,
+          "expansions": 137958744,
+          "searches": 7332,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8c6c568cd4990711e026d21168f8a145b4da5575da47bc6167a89fc59888d368",
+            "1": "8c6c568cd4990711e026d21168f8a145b4da5575da47bc6167a89fc59888d368",
+            "4": "8c6c568cd4990711e026d21168f8a145b4da5575da47bc6167a89fc59888d368"
+          },
+          "delta": -1,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 1,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 42,
+            "pads_used": 26,
+            "escape_vias": 25,
+            "escape_vias_used": 17,
+            "bus_inversions_before": 488,
+            "bus_inversions_after": 492,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 137958744,
+          "via_delta": 30,
+          "expansion_delta": 10518875,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 139,
+      "dsn_body_sha256": "a15c15627546a9663b05719813af12d0ac5abb6d117b7c3ad98df3afb320aa1e",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 115,
+          "router_routed": 115,
+          "vias": 124,
+          "router_vias": 124,
+          "expansions": 155665937,
+          "searches": 8237,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 155665937,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 116,
+          "router_routed": 116,
+          "vias": 124,
+          "router_vias": 124,
+          "expansions": 155665937,
+          "searches": 8237,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "26719064972418255f5019725d73fad7d616defb3597d5045b4f89f010a074b9",
+            "1": "26719064972418255f5019725d73fad7d616defb3597d5045b4f89f010a074b9",
+            "4": "26719064972418255f5019725d73fad7d616defb3597d5045b4f89f010a074b9"
+          },
+          "delta": 1,
+          "clear_path_recovery": {
+            "nets_checked": 19,
+            "attempts": 20,
+            "direct_hits": 0,
+            "search_hits": 1,
+            "vias_added": 0,
+            "connections_gained": 1,
+            "gate_accepted": 1,
+            "gate_rejected": 0,
+            "expansions": 23854
+          },
+          "determinism_errors": [],
+          "extra_expansions": 23854,
+          "total_expansions": 155689791,
+          "via_delta": 0,
+          "expansion_delta": 23854,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 115,
+          "router_routed": 115,
+          "vias": 124,
+          "router_vias": 124,
+          "expansions": 155665937,
+          "searches": 8237,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+            "1": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+            "4": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 18,
+            "gnd_segments_tested": 216,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 136908
+          },
+          "determinism_errors": [],
+          "extra_expansions": 136908,
+          "total_expansions": 155802845,
+          "via_delta": 0,
+          "expansion_delta": 136908,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 118,
+          "router_routed": 118,
+          "vias": 101,
+          "router_vias": 101,
+          "expansions": 142339216,
+          "searches": 7225,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "98c75d201009a47807a71bf5bde9cfcc21b55c587c714c1019366e84df76010b",
+            "1": "98c75d201009a47807a71bf5bde9cfcc21b55c587c714c1019366e84df76010b",
+            "4": "98c75d201009a47807a71bf5bde9cfcc21b55c587c714c1019366e84df76010b"
+          },
+          "delta": 3,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 1,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 42,
+            "pads_used": 26,
+            "escape_vias": 25,
+            "escape_vias_used": 15,
+            "bus_inversions_before": 486,
+            "bus_inversions_after": 490,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 142339216,
+          "via_delta": -23,
+          "expansion_delta": -13326721,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 139,
+      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt",
+      "board_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 118,
+          "router_routed": 118,
+          "vias": 103,
+          "router_vias": 103,
+          "expansions": 117590150,
+          "searches": 6240,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 117590150,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 118,
+          "router_routed": 118,
+          "vias": 103,
+          "router_vias": 103,
+          "expansions": 117590150,
+          "searches": 6240,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+            "1": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+            "4": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 21,
+            "attempts": 21,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 66441
+          },
+          "determinism_errors": [],
+          "extra_expansions": 66441,
+          "total_expansions": 117656591,
+          "via_delta": 0,
+          "expansion_delta": 66441,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 118,
+          "router_routed": 118,
+          "vias": 103,
+          "router_vias": 103,
+          "expansions": 117590150,
+          "searches": 6240,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+            "1": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+            "4": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 13,
+            "gnd_segments_tested": 145,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 300000
+          },
+          "determinism_errors": [],
+          "extra_expansions": 300000,
+          "total_expansions": 117890150,
+          "via_delta": 0,
+          "expansion_delta": 300000,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 122,
+          "router_routed": 122,
+          "vias": 131,
+          "router_vias": 131,
+          "expansions": 153034771,
+          "searches": 10201,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "81f7978eade9a2f91745fe4b17d77f7f060b831629e0999cde91c0ad0b890441",
+            "1": "81f7978eade9a2f91745fe4b17d77f7f060b831629e0999cde91c0ad0b890441",
+            "4": "81f7978eade9a2f91745fe4b17d77f7f060b831629e0999cde91c0ad0b890441"
+          },
+          "delta": 4,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 1,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 42,
+            "pads_used": 28,
+            "escape_vias": 25,
+            "escape_vias_used": 14,
+            "bus_inversions_before": 486,
+            "bus_inversions_after": 490,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 153034771,
+          "via_delta": 28,
+          "expansion_delta": 35444621,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 139,
+      "dsn_body_sha256": "30e12b6ae997c34e98fca61f75c978295f496ad811bf733e9366d44e22ee91f5",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "flat_hierarchy",
+      "suite": "krt",
+      "board_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 127,
+          "router_routed": 127,
+          "vias": 2,
+          "router_vias": 2,
+          "expansions": 5283358,
+          "searches": 1046,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 5283358,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 127,
+          "router_routed": 127,
+          "vias": 2,
+          "router_vias": 2,
+          "expansions": 5283358,
+          "searches": 1046,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+            "1": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+            "4": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 5283358,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 127,
+          "router_routed": 127,
+          "vias": 2,
+          "router_vias": 2,
+          "expansions": 5283358,
+          "searches": 1046,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+            "1": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+            "4": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 5283358,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 127,
+          "router_routed": 127,
+          "vias": 5,
+          "router_vias": 5,
+          "expansions": 5148061,
+          "searches": 1058,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "20a1f62cfb50e8da8b0c790f9e25f050871408c6cdb81cf2bce81484d375c368",
+            "1": "20a1f62cfb50e8da8b0c790f9e25f050871408c6cdb81cf2bce81484d375c368",
+            "4": "20a1f62cfb50e8da8b0c790f9e25f050871408c6cdb81cf2bce81484d375c368"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 7,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 45,
+            "pads_used": 29,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 75,
+            "bus_inversions_after": 72,
+            "layers_used": [
+              "top_copper",
+              "bottom_copper"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 5148061,
+          "via_delta": 3,
+          "expansion_delta": -135297,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 127,
+      "dsn_body_sha256": "7943292b32af6a02ae31a03b5e76774bd0b3e374480cb4d5f1d31af69f07c00f",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "board_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "arms": {
+        "default": {
+          "routed": 745,
+          "router_routed": 813,
+          "vias": 279,
+          "router_vias": 279,
+          "expansions": 221876514,
+          "searches": 37336,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 221876514,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 748,
+          "router_routed": 816,
+          "vias": 279,
+          "router_vias": 279,
+          "expansions": 221876514,
+          "searches": 37336,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "2a24a9bbb3bf0f198d6ef9012884952b5949d3542789ad58059e6508cf6ec0dc",
+            "1": "2a24a9bbb3bf0f198d6ef9012884952b5949d3542789ad58059e6508cf6ec0dc",
+            "4": "2a24a9bbb3bf0f198d6ef9012884952b5949d3542789ad58059e6508cf6ec0dc"
+          },
+          "delta": 3,
+          "clear_path_recovery": {
+            "nets_checked": 42,
+            "attempts": 45,
+            "direct_hits": 2,
+            "search_hits": 1,
+            "vias_added": 0,
+            "connections_gained": 3,
+            "gate_accepted": 3,
+            "gate_rejected": 0,
+            "expansions": 90318
+          },
+          "determinism_errors": [],
+          "extra_expansions": 90318,
+          "total_expansions": 221966832,
+          "via_delta": 0,
+          "expansion_delta": 90318,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 745,
+          "router_routed": 813,
+          "vias": 279,
+          "router_vias": 279,
+          "expansions": 221876514,
+          "searches": 37336,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+            "1": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+            "4": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 26,
+            "gnd_segments_tested": 281,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 300000
+          },
+          "determinism_errors": [],
+          "extra_expansions": 300000,
+          "total_expansions": 222176514,
+          "via_delta": 0,
+          "expansion_delta": 300000,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 745,
+          "router_routed": 813,
+          "vias": 279,
+          "router_vias": 279,
+          "expansions": 221876514,
+          "searches": 37336,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+            "1": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+            "4": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 1,
+            "regions_connector": 11,
+            "regions_irregular_skipped": 46,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 1073,
+            "bus_inversions_after": 1073,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 221876514,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": [
+            "D20",
+            "D21",
+            "D22",
+            "D23",
+            "J2",
+            "J3",
+            "J5",
+            "J6",
+            "J7",
+            "J8",
+            "J9"
+          ]
+        }
+      },
+      "connections": 811,
+      "dsn_body_sha256": "0003b74ffe848db4cb955c1964d00a1809b9467879c2aa84804f51126c6f7a7b",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "board_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 336,
+          "router_routed": 336,
+          "vias": 173,
+          "router_vias": 173,
+          "expansions": 2043978323,
+          "searches": 18759,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 2043978323,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 338,
+          "router_routed": 338,
+          "vias": 177,
+          "router_vias": 177,
+          "expansions": 2043978323,
+          "searches": 18759,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "78a41281ebc6d366f7b043757a14eab746e4876a8b19a262bf23463d8d1085dc",
+            "1": "78a41281ebc6d366f7b043757a14eab746e4876a8b19a262bf23463d8d1085dc",
+            "4": "78a41281ebc6d366f7b043757a14eab746e4876a8b19a262bf23463d8d1085dc"
+          },
+          "delta": 2,
+          "clear_path_recovery": {
+            "nets_checked": 162,
+            "attempts": 162,
+            "direct_hits": 0,
+            "search_hits": 2,
+            "vias_added": 4,
+            "connections_gained": 2,
+            "gate_accepted": 2,
+            "gate_rejected": 0,
+            "expansions": 89928
+          },
+          "determinism_errors": [],
+          "extra_expansions": 89928,
+          "total_expansions": 2044068251,
+          "via_delta": 4,
+          "expansion_delta": 89928,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 336,
+          "router_routed": 336,
+          "vias": 173,
+          "router_vias": 173,
+          "expansions": 2043978323,
+          "searches": 18759,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634",
+            "1": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634",
+            "4": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 161,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 2043978323,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 341,
+          "router_routed": 341,
+          "vias": 251,
+          "router_vias": 251,
+          "expansions": 2163743706,
+          "searches": 23301,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "54f18709a73ec81ee5b91b30bd787593df4634e47917797b3125c939c279476a",
+            "1": "54f18709a73ec81ee5b91b30bd787593df4634e47917797b3125c939c279476a",
+            "4": "54f18709a73ec81ee5b91b30bd787593df4634e47917797b3125c939c279476a"
+          },
+          "delta": 5,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 2,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 2,
+            "pads_escaped": 122,
+            "pads_used": 83,
+            "escape_vias": 76,
+            "escape_vias_used": 58,
+            "bus_inversions_before": 4519,
+            "bus_inversions_after": 4554,
+            "layers_used": [
+              "F.Cu",
+              "In1.Cu",
+              "In2.Cu",
+              "In3.Cu",
+              "In4.Cu",
+              "In5.Cu",
+              "In6.Cu",
+              "In7.Cu",
+              "In8.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 2163743706,
+          "via_delta": 78,
+          "expansion_delta": 119765383,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 544,
+      "dsn_body_sha256": "a8d7dcf34c2e812b39cb0561b9c1e76a4b0603cbd56239fac02df4f52f4a1396",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "suite": "krt",
+      "board_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 54,
+          "router_routed": 54,
+          "vias": 17,
+          "router_vias": 17,
+          "expansions": 1547820,
+          "searches": 347,
+          "workers": 14,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 1547820,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 54,
+          "router_routed": 54,
+          "vias": 17,
+          "router_vias": 17,
+          "expansions": 1547820,
+          "searches": 347,
+          "workers": 14,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+            "1": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+            "4": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1547820,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 54,
+          "router_routed": 54,
+          "vias": 17,
+          "router_vias": 17,
+          "expansions": 1547820,
+          "searches": 347,
+          "workers": 14,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+            "1": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+            "4": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1547820,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 54,
+          "router_routed": 54,
+          "vias": 21,
+          "router_vias": 21,
+          "expansions": 1246190,
+          "searches": 358,
+          "workers": 14,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "445afe45c8a39eba9c1670383c0300fff5771ae8eef78dc943e955b0a6b7cce6",
+            "1": "445afe45c8a39eba9c1670383c0300fff5771ae8eef78dc943e955b0a6b7cce6",
+            "4": "445afe45c8a39eba9c1670383c0300fff5771ae8eef78dc943e955b0a6b7cce6"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 2,
+            "regions_irregular_skipped": 3,
+            "pads_escaped": 16,
+            "pads_used": 14,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 16,
+            "bus_inversions_after": 13,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1246190,
+          "via_delta": 4,
+          "expansion_delta": -301630,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 54,
+      "dsn_body_sha256": "c7a37aa80889224c5feab2a1af6d8336d211fd647b253d2cb06a69b30ab43a00",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "board_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 548,
+          "router_routed": 553,
+          "vias": 146,
+          "router_vias": 146,
+          "expansions": 249558079,
+          "searches": 19008,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 249558079,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 552,
+          "router_routed": 557,
+          "vias": 146,
+          "router_vias": 146,
+          "expansions": 249558079,
+          "searches": 19008,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "1a9a3933f87767a57c48202660306fd76898bc20fc5a2a2d304dafea4522c5b2",
+            "1": "1a9a3933f87767a57c48202660306fd76898bc20fc5a2a2d304dafea4522c5b2",
+            "4": "1a9a3933f87767a57c48202660306fd76898bc20fc5a2a2d304dafea4522c5b2"
+          },
+          "delta": 4,
+          "clear_path_recovery": {
+            "nets_checked": 87,
+            "attempts": 91,
+            "direct_hits": 4,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 4,
+            "gate_accepted": 4,
+            "gate_rejected": 0,
+            "expansions": 250000
+          },
+          "determinism_errors": [],
+          "extra_expansions": 250000,
+          "total_expansions": 249808079,
+          "via_delta": 0,
+          "expansion_delta": 250000,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 548,
+          "router_routed": 553,
+          "vias": 146,
+          "router_vias": 146,
+          "expansions": 249558079,
+          "searches": 19008,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139",
+            "1": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139",
+            "4": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 33,
+            "gnd_segments_tested": 395,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 300000
+          },
+          "determinism_errors": [],
+          "extra_expansions": 300000,
+          "total_expansions": 249858079,
+          "via_delta": 0,
+          "expansion_delta": 300000,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 548,
+          "router_routed": 553,
+          "vias": 146,
+          "router_vias": 146,
+          "expansions": 249558079,
+          "searches": 19008,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139",
+            "1": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139",
+            "4": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 4,
+            "regions_connector": 13,
+            "regions_irregular_skipped": 7,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 2795,
+            "bus_inversions_after": 2795,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 249558079,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": [
+            "J1",
+            "J2",
+            "J6",
+            "RN1",
+            "RN10",
+            "RN2",
+            "RN6",
+            "RN7",
+            "U1",
+            "U2",
+            "U3",
+            "U7"
+          ]
+        }
+      },
+      "connections": 735,
+      "dsn_body_sha256": "c03fa9ee16e4961948dbddf25607a7b76548f4797dee96efc2f2d933d4fb7a63",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "suite": "krt",
+      "board_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "router_vias": 3,
+          "expansions": 1511886,
+          "searches": 37,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 1511886,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "router_vias": 3,
+          "expansions": 1511886,
+          "searches": 37,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "1": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "4": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1511886,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "router_vias": 3,
+          "expansions": 1511886,
+          "searches": 37,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "1": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "4": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1511886,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "router_vias": 3,
+          "expansions": 1511886,
+          "searches": 37,
+          "workers": 4,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "1": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "4": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1511886,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 4,
+      "dsn_body_sha256": "36db2ecff399039a90c791b53c0960ad1af9110a0707d18c81f0ca534ba2d97c",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "suite": "krt",
+      "board_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 4,
+          "searches": 1,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 4,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 4,
+          "searches": 1,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "1": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 4,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 4,
+          "searches": 1,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "1": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 4,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 4,
+          "searches": 1,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "1": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 4,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 1,
+      "dsn_body_sha256": "4aef48f3a67ccd3ff42802e0118c37f79e2a7ef43849a96d5f57f7e3b02085fc",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "qfn_interior_pads",
+      "suite": "krt",
+      "board_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 38,
+          "searches": 3,
+          "workers": 2,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 38,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 38,
+          "searches": 3,
+          "workers": 2,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "1": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "4": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 38,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 38,
+          "searches": 3,
+          "workers": 2,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "1": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "4": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 38,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 38,
+          "searches": 3,
+          "workers": 2,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "1": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "4": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 38,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 3,
+      "dsn_body_sha256": "55870b8646dbba2c72ddc18b9ebd894d3b841096bf5e4c7d79e1603a2422efe0",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "suite": "krt",
+      "board_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 0,
+          "searches": 0,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 0,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 0,
+          "searches": 0,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "1": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 0,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 0,
+          "searches": 0,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "1": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 0,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "router_vias": 0,
+          "expansions": 0,
+          "searches": 0,
+          "workers": 1,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "1": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 1,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 0,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 0,
+      "dsn_body_sha256": "f3f86767881400d894748d0af85250b9e2cc992e08185a7e0d230dcbf38ec5d9",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "board_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 181,
+          "router_routed": 195,
+          "vias": 78,
+          "router_vias": 78,
+          "expansions": 109520446,
+          "searches": 10331,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 109520446,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 182,
+          "router_routed": 196,
+          "vias": 78,
+          "router_vias": 78,
+          "expansions": 109520446,
+          "searches": 10331,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "779d9cd4747693a74b028d1eb0bb275d1fd607828257e430105a1c18e6d857e1",
+            "1": "779d9cd4747693a74b028d1eb0bb275d1fd607828257e430105a1c18e6d857e1",
+            "4": "779d9cd4747693a74b028d1eb0bb275d1fd607828257e430105a1c18e6d857e1"
+          },
+          "delta": 1,
+          "clear_path_recovery": {
+            "nets_checked": 32,
+            "attempts": 33,
+            "direct_hits": 0,
+            "search_hits": 1,
+            "vias_added": 0,
+            "connections_gained": 1,
+            "gate_accepted": 1,
+            "gate_rejected": 0,
+            "expansions": 22329
+          },
+          "determinism_errors": [],
+          "extra_expansions": 22329,
+          "total_expansions": 109542775,
+          "via_delta": 0,
+          "expansion_delta": 22329,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 181,
+          "router_routed": 195,
+          "vias": 78,
+          "router_vias": 78,
+          "expansions": 109520446,
+          "searches": 10331,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+            "1": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+            "4": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 31,
+            "gnd_segments_tested": 81,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 1651
+          },
+          "determinism_errors": [],
+          "extra_expansions": 1651,
+          "total_expansions": 109522097,
+          "via_delta": 0,
+          "expansion_delta": 1651,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 181,
+          "router_routed": 195,
+          "vias": 78,
+          "router_vias": 78,
+          "expansions": 109520446,
+          "searches": 10331,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+            "1": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+            "4": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 1,
+            "regions_connector": 3,
+            "regions_irregular_skipped": 8,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 116,
+            "bus_inversions_after": 116,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 109520446,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 227,
+      "dsn_body_sha256": "c22bba1c4549b4cb0dee374546b6537dd072a47aa8ae02276feaf6f66e503b37",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "sonde_u",
+      "suite": "krt",
+      "board_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 66,
+          "router_routed": 66,
+          "vias": 3,
+          "router_vias": 3,
+          "expansions": 1221785,
+          "searches": 310,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 1221785,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 66,
+          "router_routed": 66,
+          "vias": 3,
+          "router_vias": 3,
+          "expansions": 1221785,
+          "searches": 310,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+            "1": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+            "4": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1221785,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 66,
+          "router_routed": 66,
+          "vias": 3,
+          "router_vias": 3,
+          "expansions": 1221785,
+          "searches": 310,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+            "1": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+            "4": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1221785,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 66,
+          "router_routed": 66,
+          "vias": 9,
+          "router_vias": 9,
+          "expansions": 1016470,
+          "searches": 226,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "c19ad087bc5a5f3d162158c3c7451d4f7a6b4199846dca58b6b0141b6d33df92",
+            "1": "c19ad087bc5a5f3d162158c3c7451d4f7a6b4199846dca58b6b0141b6d33df92",
+            "4": "c19ad087bc5a5f3d162158c3c7451d4f7a6b4199846dca58b6b0141b6d33df92"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 5,
+            "regions_irregular_skipped": 0,
+            "pads_escaped": 48,
+            "pads_used": 37,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 30,
+            "bus_inversions_after": 23,
+            "layers_used": [
+              "top_copper",
+              "bottom_copper"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 1016470,
+          "via_delta": 6,
+          "expansion_delta": -205315,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 66,
+      "dsn_body_sha256": "cabd9362078512d06f2992f3563d8b87c0622e86a8ba21e9272f40ae35d5b7d2",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "splitflap_driver",
+      "suite": "krt",
+      "board_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 201,
+          "router_routed": 201,
+          "vias": 96,
+          "router_vias": 96,
+          "expansions": 9764432,
+          "searches": 2554,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 9764432,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 201,
+          "router_routed": 201,
+          "vias": 96,
+          "router_vias": 96,
+          "expansions": 9764432,
+          "searches": 2554,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+            "1": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+            "4": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 9764432,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 201,
+          "router_routed": 201,
+          "vias": 96,
+          "router_vias": 96,
+          "expansions": 9764432,
+          "searches": 2554,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+            "1": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+            "4": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 9764432,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 201,
+          "router_routed": 201,
+          "vias": 132,
+          "router_vias": 132,
+          "expansions": 31499625,
+          "searches": 5128,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "d44d61346900a57a88c14ca48691f1a6cdd18394d6cf8eadc9bcb05c748a5557",
+            "1": "d44d61346900a57a88c14ca48691f1a6cdd18394d6cf8eadc9bcb05c748a5557",
+            "4": "d44d61346900a57a88c14ca48691f1a6cdd18394d6cf8eadc9bcb05c748a5557"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 12,
+            "regions_irregular_skipped": 0,
+            "pads_escaped": 119,
+            "pads_used": 89,
+            "escape_vias": 54,
+            "escape_vias_used": 30,
+            "bus_inversions_before": 346,
+            "bus_inversions_after": 338,
+            "layers_used": [
+              "F.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 31499625,
+          "via_delta": 36,
+          "expansion_delta": 21735193,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 201,
+      "dsn_body_sha256": "0ba1907e543cff105bf372a1886c1d1a1a481e3948972021a9fbe7d0253e3085",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "tigard",
+      "suite": "krt",
+      "board_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 290,
+          "router_routed": 311,
+          "vias": 110,
+          "router_vias": 110,
+          "expansions": 16381098,
+          "searches": 2301,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 16381098,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 290,
+          "router_routed": 311,
+          "vias": 110,
+          "router_vias": 110,
+          "expansions": 16381098,
+          "searches": 2301,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+            "1": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+            "4": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 0,
+            "attempts": 0,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 16381098,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 290,
+          "router_routed": 311,
+          "vias": 110,
+          "router_vias": 110,
+          "expansions": 16381098,
+          "searches": 2301,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+            "1": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+            "4": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 0,
+            "gnd_segments_tested": 0,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 16381098,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 287,
+          "router_routed": 308,
+          "vias": 131,
+          "router_vias": 131,
+          "expansions": 34760247,
+          "searches": 4713,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "64c7ef449fd16970070a072c447ed13d91f35e63f49d61d2ef3cca089202837c",
+            "1": "64c7ef449fd16970070a072c447ed13d91f35e63f49d61d2ef3cca089202837c",
+            "4": "64c7ef449fd16970070a072c447ed13d91f35e63f49d61d2ef3cca089202837c"
+          },
+          "delta": -3,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 13,
+            "regions_irregular_skipped": 8,
+            "pads_escaped": 59,
+            "pads_used": 39,
+            "escape_vias": 19,
+            "escape_vias_used": 17,
+            "bus_inversions_before": 131,
+            "bus_inversions_after": 123,
+            "layers_used": [
+              "F.Cu",
+              "GND",
+              "PWR",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 34760247,
+          "via_delta": 21,
+          "expansion_delta": 18379149,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 290,
+      "dsn_body_sha256": "9723e6494164099561e1e142aa28baf93e413f19a19e240779e9e6c954404e15",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 691,
+          "router_routed": 695,
+          "vias": 264,
+          "router_vias": 264,
+          "expansions": 578770111,
+          "searches": 24633,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 578770111,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 692,
+          "router_routed": 696,
+          "vias": 266,
+          "router_vias": 266,
+          "expansions": 578770111,
+          "searches": 24633,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "0c53d688f4197f924fd65dccb6e64d745dafc80d458972ba56ab0e47a1de13f2",
+            "1": "0c53d688f4197f924fd65dccb6e64d745dafc80d458972ba56ab0e47a1de13f2",
+            "4": "0c53d688f4197f924fd65dccb6e64d745dafc80d458972ba56ab0e47a1de13f2"
+          },
+          "delta": 1,
+          "clear_path_recovery": {
+            "nets_checked": 30,
+            "attempts": 30,
+            "direct_hits": 0,
+            "search_hits": 1,
+            "vias_added": 2,
+            "connections_gained": 1,
+            "gate_accepted": 1,
+            "gate_rejected": 0,
+            "expansions": 250000
+          },
+          "determinism_errors": [],
+          "extra_expansions": 250000,
+          "total_expansions": 579020111,
+          "via_delta": 2,
+          "expansion_delta": 250000,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 691,
+          "router_routed": 695,
+          "vias": 264,
+          "router_vias": 264,
+          "expansions": 578770111,
+          "searches": 24633,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2",
+            "1": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2",
+            "4": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 3,
+            "gnd_segments_tested": 25,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 300000
+          },
+          "determinism_errors": [],
+          "extra_expansions": 300000,
+          "total_expansions": 579070111,
+          "via_delta": 0,
+          "expansion_delta": 300000,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 688,
+          "router_routed": 692,
+          "vias": 286,
+          "router_vias": 286,
+          "expansions": 620227190,
+          "searches": 26313,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "0f4c2d3d90825d9c11382d7d106180e572596670fbc878018415965bc3071628",
+            "1": "0f4c2d3d90825d9c11382d7d106180e572596670fbc878018415965bc3071628",
+            "4": "0f4c2d3d90825d9c11382d7d106180e572596670fbc878018415965bc3071628"
+          },
+          "delta": -3,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 7,
+            "regions_irregular_skipped": 11,
+            "pads_escaped": 98,
+            "pads_used": 37,
+            "escape_vias": 7,
+            "escape_vias_used": 6,
+            "bus_inversions_before": 427,
+            "bus_inversions_after": 423,
+            "layers_used": [
+              "F.Cu",
+              "In1.Cu",
+              "In2.Cu",
+              "B.Cu"
+            ]
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 620227190,
+          "via_delta": 22,
+          "expansion_delta": 41457079,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 827,
+      "dsn_body_sha256": "e11ff9533719c38da06c95a8afe8bef592c05235e863a617183aaff03ef32480",
+      "default_matches_19_december": true
+    },
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "board_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "rules": [],
+      "arms": {
+        "default": {
+          "routed": 178,
+          "router_routed": 178,
+          "vias": 73,
+          "router_vias": 73,
+          "expansions": 7169693,
+          "searches": 1534,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a"
+          },
+          "delta": 0,
+          "extra_expansions": 0,
+          "total_expansions": 7169693,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "post-smooth-recovery": {
+          "routed": 178,
+          "router_routed": 178,
+          "vias": 73,
+          "router_vias": 73,
+          "expansions": 7169693,
+          "searches": 1534,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+            "1": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+            "4": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a"
+          },
+          "delta": 0,
+          "clear_path_recovery": {
+            "nets_checked": 14,
+            "attempts": 14,
+            "direct_hits": 0,
+            "search_hits": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 7169693,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "gnd-conegotiate": {
+          "routed": 178,
+          "router_routed": 178,
+          "vias": 73,
+          "router_vias": 73,
+          "expansions": 7169693,
+          "searches": 1534,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+            "1": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+            "4": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a"
+          },
+          "delta": 0,
+          "gnd_conegotiate": {
+            "nets_checked": 13,
+            "gnd_segments_tested": 24,
+            "signal_routes_found": 0,
+            "gnd_reroutes_found": 0,
+            "vias_added": 0,
+            "connections_gained": 0,
+            "gate_accepted": 0,
+            "gate_rejected": 0,
+            "expansions": 0
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 7169693,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0
+        },
+        "escape-lanes": {
+          "routed": 178,
+          "router_routed": 178,
+          "vias": 73,
+          "router_vias": 73,
+          "expansions": 7169693,
+          "searches": 1534,
+          "workers": 16,
+          "new_drc": [],
+          "ses_sha256": {
+            "16": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+            "1": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+            "4": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a"
+          },
+          "delta": 0,
+          "escape_lanes": {
+            "enabled": true,
+            "topology_first": true,
+            "regions_bga": 0,
+            "regions_connector": 0,
+            "regions_irregular_skipped": 6,
+            "pads_escaped": 0,
+            "pads_used": 0,
+            "escape_vias": 0,
+            "escape_vias_used": 0,
+            "bus_inversions_before": 0,
+            "bus_inversions_after": 0,
+            "layers_used": []
+          },
+          "determinism_errors": [],
+          "extra_expansions": 0,
+          "total_expansions": 7169693,
+          "via_delta": 0,
+          "expansion_delta": 0,
+          "partial_vias_placed": 0,
+          "negotiable_regions": [],
+          "mixed_escape_rollback": []
+        }
+      },
+      "connections": 192,
+      "dsn_body_sha256": "49c41757c3044f8684347ac8e1bc1dad6ec23f572231c5067d0700b2cc3dc1db",
+      "default_matches_19_december": true
+    }
+  ],
+  "totals": {
+    "default": {
+      "routed": 6745,
+      "delta": 0,
+      "vias": 3189,
+      "via_delta": 0,
+      "expansions": 5109117001,
+      "extra_expansions": 0,
+      "total_expansions": 5109117001,
+      "expansion_delta": 0,
+      "gain_boards": [],
+      "loss_boards": []
+    },
+    "post-smooth-recovery": {
+      "routed": 6762,
+      "delta": 17,
+      "vias": 3197,
+      "via_delta": 8,
+      "expansions": 5109117001,
+      "extra_expansions": 864792,
+      "total_expansions": 5109981793,
+      "expansion_delta": 864792,
+      "gain_boards": [
+        "StickHub",
+        "video",
+        "fb_t2q_fresh",
+        "fb_t2q_human",
+        "fb_t2q_pairs",
+        "glasgow_revC",
+        "haasoscope_pro_max_test",
+        "orangecrab_ext_pll",
+        "rp2350_fpga_eensy_prePlane",
+        "ulx3s"
+      ],
+      "loss_boards": []
+    },
+    "gnd-conegotiate": {
+      "routed": 6745,
+      "delta": 0,
+      "vias": 3189,
+      "via_delta": 0,
+      "expansions": 5109117001,
+      "extra_expansions": 1778673,
+      "total_expansions": 5110895674,
+      "expansion_delta": 1778673,
+      "gain_boards": [],
+      "loss_boards": []
+    },
+    "escape-lanes": {
+      "routed": 6741,
+      "delta": -4,
+      "vias": 3433,
+      "via_delta": 244,
+      "expansions": 5419845051,
+      "extra_expansions": 0,
+      "total_expansions": 5419845051,
+      "expansion_delta": 310728050,
+      "gain_boards": [
+        "fb_t2q_fresh",
+        "fb_t2q_pairs",
+        "fb_t2q_pairs2",
+        "haasoscope_pro_max_test"
+      ],
+      "loss_boards": [
+        "interf_u",
+        "kit-dev-coldfire-xilinx_5213",
+        "video",
+        "fb_t2q_human",
+        "tigard",
+        "ulx3s"
+      ]
+    }
+  },
+  "connections": 7523,
+  "default_reference": "bench/sweeps/2026-12-19_item94-escape-lanes/results.json"
+}

@@ -117,6 +117,17 @@ struct GridSpec {
         };
     }
 
+    // Use the same boundary for adjacent cells. End the last cell at the exact board edge.
+    double footprint_overlap_um2(int ix, int iy, const Box& box) const {
+        const double x0 = domain_um.x0 + ix * dx_um;
+        const double y0 = domain_um.y0 + iy * dy_um;
+        const double x1 = ix + 1 == nx ? domain_um.x1 : domain_um.x0 + (ix + 1) * dx_um;
+        const double y1 = iy + 1 == ny ? domain_um.y1 : domain_um.y0 + (iy + 1) * dy_um;
+        const double ox = std::min(x1, box.x1) - std::max(x0, box.x0);
+        const double oy = std::min(y1, box.y1) - std::max(y0, box.y0);
+        return ox > 0.0 && oy > 0.0 ? ox * oy : 0.0;
+    }
+
     int clamp_ix(double x_um) const {
         const int ix = static_cast<int>(std::floor((x_um - domain_um.x0) / dx_um));
         return std::clamp(ix, 0, nx - 1);
@@ -320,6 +331,10 @@ bool validate_board_and_build_grid(
     }
     if (opt.cancelled && opt.cancelled()) {
         out_error = "solver canceled";
+        return false;
+    }
+    if (opt.geometric_multigrid && opt.aggregation_multigrid) {
+        out_error = "select only one multigrid method";
         return false;
     }
     if (opt.max_pcg_iters < 1 || !is_finite_nonneg(opt.pcg_rtol) ||
@@ -823,7 +838,7 @@ double vec_dot(const std::vector<double>& a, const std::vector<double>& b) {
     return sum;
 }
 
-// Each aggregate contains the active cells of one 2 x 2 square on one layer.
+// Group rows by conductance or by 2 x 2 squares on each layer.
 // P copies one correction to those cells. P^T adds their residuals.
 // Opposite Gauss-Seidel sweeps keep the V-cycle symmetric for PCG.
 struct GridCycle {
@@ -832,28 +847,58 @@ struct GridCycle {
     std::vector<double> rhs, error;
     std::unique_ptr<GridCycle> next;
 
+    // Pair each free row with its strongest free neighbor. If none is free,
+    // use the group of the strongest neighbor. Column order breaks ties.
+    std::size_t aggregate(const CsrMatrix& a) {
+        std::size_t count = 0;
+        for (std::size_t i = 0; i < a.n; ++i) {
+            if (parent[i] != a.n) continue;
+            const auto end = a.row_ptr[i + 1];
+            std::size_t best = end, assigned = end;
+            for (auto k = a.row_ptr[i]; k < end; ++k) {
+                const auto j = a.col_idx[k];
+                if (i == j) continue;
+                // Off-diagonal entries are negative conductances.
+                auto& edge = parent[j] == a.n ? best : assigned;
+                if (edge == end || a.values[k] < a.values[edge]) edge = k;
+            }
+            if (best != end) {
+                parent[i] = parent[a.col_idx[best]] = count++;
+            } else if (assigned != end) {
+                parent[i] = parent[a.col_idx[assigned]];
+            }
+        }
+        return count;
+    }
+
     int build(const CsrMatrix& a, std::size_t nx, std::size_t ny, std::size_t layers,
               const std::vector<std::size_t>* cells, const ThermalDcOptions& opt) {
         if (opt.cancelled && opt.cancelled()) return 0;
-        if (a.n <= 16 || (nx == 1 && ny == 1)) return 1;
+        if (a.n <= 16 || (!opt.aggregation_multigrid && nx == 1 && ny == 1)) return 1;
         const auto cx = (nx + 1) / 2, cy = (ny + 1) / 2;
-        std::vector<std::size_t> index(cx * cy * layers, a.n), ids;
+        std::vector<std::size_t> ids;
         parent.resize(a.n, a.n);
-        for (std::size_t i = 0; i < a.n; ++i) {
-            // The first sweep solves isolated rows and fixed values exactly.
-            if (a.row_ptr[i + 1] - a.row_ptr[i] == 1) continue;
-            const auto g = cells ? (*cells)[i] : i;
-            const auto id = (g / (nx * ny) * cy + g / nx % ny / 2) * cx + g % nx / 2;
-            if (index[id] == a.n) {
-                index[id] = ids.size();
-                ids.push_back(id);
+        std::size_t n = 0;
+        if (opt.aggregation_multigrid) {
+            n = aggregate(a);
+        } else {
+            std::vector<std::size_t> index(cx * cy * layers, a.n);
+            for (std::size_t i = 0; i < a.n; ++i) {
+                // The first sweep solves isolated rows and fixed values exactly.
+                if (a.row_ptr[i + 1] - a.row_ptr[i] == 1) continue;
+                const auto g = cells ? (*cells)[i] : i;
+                const auto id = (g / (nx * ny) * cy + g / nx % ny / 2) * cx + g % nx / 2;
+                if (index[id] == a.n) {
+                    index[id] = ids.size();
+                    ids.push_back(id);
+                }
+                parent[i] = index[id];
             }
-            parent[i] = index[id];
+            n = ids.size();
         }
-        if (ids.empty()) return 1;
+        if (n == 0) return 1;
 
         // Assemble P^T A P. Internal edges cancel. Keep the shunt to ground.
-        const auto n = ids.size();
         std::vector<double> shunt(n);
         std::vector<SymEdge> edges;
         for (std::size_t i = 0; i < a.n; ++i) {
@@ -919,7 +964,7 @@ PcgResult solve_pcg(const CsrMatrix& A, const std::vector<double>& b, std::vecto
 
     GridCycle cycle;
     std::vector<double> inv_diag;
-    if (opt.geometric_multigrid) {
+    if (opt.geometric_multigrid || opt.aggregation_multigrid) {
         levels = cycle.build(A, grid.nx, grid.ny, grid.num_layers, cells, opt);
         if (!levels) return result(0, true);
     } else {
@@ -2406,13 +2451,19 @@ bool add_thermal_contacts(
     return true;
 }
 
+struct CellLoad {
+    std::size_t cell;
+    double watts;
+};
+using SourceLoads = std::vector<std::vector<CellLoad>>;
+
 bool build_thermal_system(
     const ThermalDcBoard& board,
     const GridSpec& grid,
     const ThermalDcOptions& opt,
     ThermalSystemCache& out,
     std::string& out_error,
-    std::vector<std::vector<std::size_t>>* supports = nullptr) {
+    SourceLoads* supports = nullptr) {
     const int L = grid.num_layers;
     const int nx = grid.nx;
     const int ny = grid.ny;
@@ -2728,7 +2779,7 @@ bool build_thermal_system(
         }
     }
 
-    // Distribute part power dissipation uniformly across intersecting cells (conserving total W).
+    // Distribute the full load over the footprint area on the board.
     out.part_power_w.assign(n_thermal, 0.0);
     out.q_parts_w = 0.0;
     for (std::size_t source = 0; source < board.heat_sources.size(); ++source) {
@@ -2743,8 +2794,9 @@ bool build_thermal_system(
             out_error = "part heat source layer out of range";
             return false;
         }
-        if (hs.footprint_um.empty()) {
-            out_error = "part heat source has empty footprint";
+        const auto& box = hs.footprint_um;
+        if (!is_finite_pos(box.x1 - box.x0) || !is_finite_pos(box.y1 - box.y0)) {
+            out_error = "part heat source has an invalid footprint";
             return false;
         }
         if (add_package(board, grid, rc, source, opt.surface_loss.has_value(), out, diag_shunt, out_error)) {
@@ -2754,38 +2806,28 @@ bool build_thermal_system(
         if (!out_error.empty()) return false;
         if (hs.power_w == 0.0) continue;
         const int s_hs = out.copper_sheet[static_cast<std::size_t>(hs.layer)];
-        std::vector<std::size_t> cells;
+        std::vector<std::pair<std::size_t, double>> cells;
+        double area = 0.0;
         for (int iy = 0; iy < ny; ++iy) {
             for (int ix = 0; ix < nx; ++ix) {
-                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
-                const double cx1 = cx0 + grid.dx_um;
-                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
-                const double cy1 = cy0 + grid.dy_um;
-                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
-                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0 &&
+                const double overlap = grid.footprint_overlap_um2(ix, iy, box);
+                if (overlap > 0.0 &&
                     (out.in_board.empty() || out.in_board[grid.cell_index(0, ix, iy)])) {
-                    cells.push_back(grid.cell_index(s_hs, ix, iy));
+                    cells.emplace_back(grid.cell_index(s_hs, ix, iy), overlap);
+                    area += overlap;
                 }
             }
         }
-        if (cells.empty()) {
-            if (!out.in_board.empty()) {
-                out_error = "heat source misses the board grid";
-                return false;
-            }
-            const Vec2 c{
-                0.5 * (hs.footprint_um.x0 + hs.footprint_um.x1),
-                0.5 * (hs.footprint_um.y0 + hs.footprint_um.y1),
-            };
-            cells.push_back(grid.cell_index(s_hs, grid.clamp_ix(c.x), grid.clamp_iy(c.y)));
+        if (!is_finite_pos(area)) {
+            out_error = "heat source has no valid overlap with the board grid";
+            return false;
         }
-        const double per_cell = hs.power_w / static_cast<double>(cells.size());
-        for (std::size_t idx : cells) {
-            out.part_power_w[idx] += per_cell;
+        for (const auto& [idx, overlap] : cells) {
+            const double watts = hs.power_w * (overlap / area);
+            out.part_power_w[idx] += watts;
+            if (supports) supports->back().push_back({idx, watts});
         }
         out.q_parts_w += hs.power_w;
-        if (supports) supports->back() = std::move(cells);
     }
 
     if (has_contacts_cfg) {
@@ -3601,13 +3643,7 @@ std::vector<PartThermalSummary> summarize_parts(
         int count = 0;
         for (int iy = 0; iy < grid.ny; ++iy) {
             for (int ix = 0; ix < grid.nx; ++ix) {
-                const double cx0 = grid.domain_um.x0 + static_cast<double>(ix) * grid.dx_um;
-                const double cx1 = cx0 + grid.dx_um;
-                const double cy0 = grid.domain_um.y0 + static_cast<double>(iy) * grid.dy_um;
-                const double cy1 = cy0 + grid.dy_um;
-                const double ox = std::min(cx1, hs.footprint_um.x1) - std::max(cx0, hs.footprint_um.x0);
-                const double oy = std::min(cy1, hs.footprint_um.y1) - std::max(cy0, hs.footprint_um.y0);
-                if (ox > 0.0 && oy > 0.0 &&
+                if (grid.footprint_overlap_um2(ix, iy, hs.footprint_um) > 0.0 &&
                     (thermal.in_board.empty() || thermal.in_board[grid.cell_index(0, ix, iy)])) {
                     const double tc = thermal.temp_at(hs.layer, ix, iy);
                     t_sum += tc;
@@ -4668,7 +4704,7 @@ namespace {
 // This excludes Joule heat and other sources, even if their footprints overlap.
 std::string attribute_heat(const ThermalDcBoard& board, const GridSpec& grid,
                            const ThermalSystemCache& cache, const ThermalDcOptions& opt,
-                           const std::vector<std::vector<std::size_t>>& supports,
+                           const SourceLoads& supports,
                            ThermalAnalysis& analysis) {
     const auto plane = static_cast<std::size_t>(grid.nx) * grid.ny;
     const auto last_plane = cache.total_cells - plane;
@@ -4705,8 +4741,7 @@ std::string attribute_heat(const ThermalDcBoard& board, const GridSpec& grid,
         } else {
             const auto& cells = supports[i];
             inside_count = cells.size();
-            const double watts = part.power_w / static_cast<double>(cells.size());
-            for (auto c : cells) {
+            for (const auto& [c, watts] : cells) {
                 inside[c] = true;
                 if (cache.dir_mask[c]) path.fixed_w += watts;
                 else rhs[c] = watts;
@@ -4729,7 +4764,7 @@ std::string attribute_heat(const ThermalDcBoard& board, const GridSpec& grid,
                 add_cell_face(cache.edges[k].v);
             }
         } else {
-            for (auto c : supports[i]) add_cell_face(c);
+            for (const auto& load : supports[i]) add_cell_face(load.cell);
         }
 
         // Internal edges cancel. A fixed cell inside the footprint is a local sink.
@@ -4842,6 +4877,7 @@ ThermalDcReport solve_board(const ThermalDcBoard& board, const ThermalDcOptions&
     rep.max_pcg_iters = opt.max_pcg_iters;
     rep.max_coupling_iters = opt.max_coupling_iters;
     rep.geometric_multigrid = opt.geometric_multigrid;
+    rep.aggregation_multigrid = opt.aggregation_multigrid;
     rep.project_diagonal_tracks = opt.project_diagonal_tracks;
 
     GridSpec grid;
@@ -4853,7 +4889,7 @@ ThermalDcReport solve_board(const ThermalDcBoard& board, const ThermalDcOptions&
     rep.assumptions = make_assumptions(board, grid, opt);
 
     ThermalSystemCache thermal_cache;
-    std::vector<std::vector<std::size_t>> supports;
+    SourceLoads supports;
     if (!build_thermal_system(board, grid, opt, thermal_cache, err, analysis ? &supports : nullptr)) {
         rep.error = err;
         if (opt.thermal_contacts && !opt.thermal_contacts->empty()) {
@@ -5336,6 +5372,7 @@ std::string ThermalDcReport::to_json() const {
     o << "    \"max_pcg_iters\": " << max_pcg_iters << ",\n";
     o << "    \"max_coupling_iters\": " << max_coupling_iters << ",\n";
     o << "    \"geometric_multigrid\": " << (geometric_multigrid ? "true" : "false") << ",\n";
+    o << "    \"aggregation_multigrid\": " << (aggregation_multigrid ? "true" : "false") << ",\n";
     o << "    \"project_diagonal_tracks\": " << (project_diagonal_tracks ? "true" : "false") << ",\n";
     o << "    \"thermal_multigrid_levels\": " << thermal_result.multigrid_levels << ",\n";
     o << "    \"dc\": [";

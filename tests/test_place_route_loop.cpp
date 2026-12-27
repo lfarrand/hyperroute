@@ -2471,8 +2471,12 @@ TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixt
     };
     base_opt.thermal_dc_options.cell_size_um = 1000.0;
 
-    // The locked load reaches 125.32 C with three internal sheets. Keep the 125 C rejection check.
-    const auto limited = run_place_route_verify_loop_from_text(pcb_text, base_opt);
+    // The previous model spread each load uniformly over eight columns.
+    // Align both courtyards with the grid to reproduce that distribution.
+    auto aligned_parts = parts;
+    for (auto& part : aligned_parts) part.crtyd_hx_mm = 4.0;
+    const auto aligned = make_kicad_board(40.0, 24.0, nets, aligned_parts, 0.035);
+    const auto limited = run_place_route_verify_loop_from_text(aligned, base_opt);
     REQUIRE(limited.verdict == LoopVerdict::Uncorrectable);
     REQUIRE(limited.unmet_requirements.size() == 1);
     const auto& unmet = limited.unmet_requirements.front();
@@ -2480,6 +2484,15 @@ TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixt
     CHECK(unmet.target == "R1");
     CHECK(unmet.actual_value > 125.0);
     CHECK(unmet.actual_value < 126.0);
+
+    // Each 7 mm footprint covers half of each outer column. The peak increases.
+    const auto partial = run_place_route_verify_loop_from_text(pcb_text, base_opt);
+    REQUIRE(partial.verdict == LoopVerdict::Uncorrectable);
+    REQUIRE(partial.unmet_requirements.size() == 1);
+    const auto& hot = partial.unmet_requirements.front();
+    CHECK(hot.kind == "part_thermal");
+    CHECK(hot.target == "R1");
+    CHECK(hot.actual_value == Approx(129.64).margin(0.01));
 
     // Use a 130 C limit for the edit comparison. Keep the same loads and copper limits.
     base_opt.part_thermal_specs.back().temp_limit_c = 130.0;

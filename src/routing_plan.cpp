@@ -3583,6 +3583,27 @@ void add_conflict_repair(ConflictRepairStats& total, const ConflictRepairStats& 
     total.expansions += step.expansions;
 }
 
+void add_recovery_counts(RouteResult& total, const RouteResult& step) {
+    total.clear_path_recovery.nets_checked += step.clear_path_recovery.nets_checked;
+    total.clear_path_recovery.attempts += step.clear_path_recovery.attempts;
+    total.clear_path_recovery.direct_hits += step.clear_path_recovery.direct_hits;
+    total.clear_path_recovery.search_hits += step.clear_path_recovery.search_hits;
+    total.clear_path_recovery.vias_added += step.clear_path_recovery.vias_added;
+    total.clear_path_recovery.connections_gained += step.clear_path_recovery.connections_gained;
+    total.clear_path_recovery.gate_accepted += step.clear_path_recovery.gate_accepted;
+    total.clear_path_recovery.gate_rejected += step.clear_path_recovery.gate_rejected;
+    total.clear_path_recovery.expansions += step.clear_path_recovery.expansions;
+    total.gnd_conegotiate.nets_checked += step.gnd_conegotiate.nets_checked;
+    total.gnd_conegotiate.gnd_segments_tested += step.gnd_conegotiate.gnd_segments_tested;
+    total.gnd_conegotiate.signal_routes_found += step.gnd_conegotiate.signal_routes_found;
+    total.gnd_conegotiate.gnd_reroutes_found += step.gnd_conegotiate.gnd_reroutes_found;
+    total.gnd_conegotiate.vias_added += step.gnd_conegotiate.vias_added;
+    total.gnd_conegotiate.connections_gained += step.gnd_conegotiate.connections_gained;
+    total.gnd_conegotiate.gate_accepted += step.gnd_conegotiate.gate_accepted;
+    total.gnd_conegotiate.gate_rejected += step.gnd_conegotiate.gate_rejected;
+    total.gnd_conegotiate.expansions += step.gnd_conegotiate.expansions;
+}
+
 void add_core_grow(CoreGrowStats& total, const CoreGrowStats& step) {
     total.open_checked += step.open_checked;
     total.initial_cores += step.initial_cores;
@@ -3978,6 +3999,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 ctx.result.searches += step.searches;
                 add_conflict_repair(ctx.result.conflict_repair, step.conflict_repair);
                 add_core_grow(ctx.result.core_grow, step.core_grow);
+                add_recovery_counts(ctx.result, step);
                 ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
                 if (ctx.result.time_limit_phase.empty() && !step.time_limit_phase.empty())
                     ctx.result.time_limit_phase = step.time_limit_phase;

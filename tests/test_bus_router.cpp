@@ -23,6 +23,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -1308,6 +1309,30 @@ Board make_stranded_last_bus_member_board() {
 
 }  // namespace
 
+TEST_CASE("bus_lane_orders: bound the work for all buses in one order", "[bus_router][router]") {
+    using grid_router::bus_lane_order_budget;
+    RouteResult base;
+    base.expansions = 710'020'715;
+    // Use the PolarFire total and negotiation count with synthetic phases.
+    base.phases.resize(3);
+    base.phases[0].name = "negotiate 1";
+    base.phases[0].expansions = 430'875'123;
+    base.phases[1].name = "endgame";
+    base.phases[1].expansions = 120'000'000;
+    base.phases[2].name = "mask claims, discarded: negotiate 1";
+    base.phases[2].expansions = 159'145'592;
+    CHECK(bus_lane_order_budget(base, 362, 14) == 506'800'000);
+    CHECK(bus_lane_order_budget(base, 161, 14) == base.expansions);
+    CHECK(bus_lane_order_budget(base, 362, 6) == base.expansions);
+    CHECK(bus_lane_order_budget(base, std::numeric_limits<long long>::max(), 8) == base.expansions);
+
+    base.phases[0].coarse_expansions = 20'000'000;
+    CHECK(bus_lane_order_budget(base, 162, 8) == 410'875'123);
+    base.expansions = 0;
+    base.phases.clear();
+    CHECK(bus_lane_order_budget(base, 162, 8) == 2'000'000);
+}
+
 TEST_CASE("bus_lane_orders: deterministic lane-order permutations and ranking", "[bus_router][bus_guidance]") {
     BusCluster empty;
     CHECK(compute_bus_lane_order(empty, BusLaneOrder::Default).empty());
@@ -1432,9 +1457,25 @@ TEST_CASE("bus_lane_orders: opt-in alternatives, 1t == 4t determinism, no-bus pa
     CHECK(r_on1.bus_lane_orders.winner_index == 2);
     CHECK(r_on1.bus_lane_orders.winner_label == "reversed");
     CHECK(r_on1.bus_lane_orders.attempts.size() == 5);
-    CHECK(r_on1.bus_lane_orders.winner_index == r_on4.bus_lane_orders.winner_index);
-    CHECK(r_on1.bus_lane_orders.winner_label == r_on4.bus_lane_orders.winner_label);
-    CHECK(r_on1.bus_lane_orders.attempts.size() == r_on4.bus_lane_orders.attempts.size());
+    // Item 293. Check the work for all five orders.
+    CHECK(r_on1.bus_lane_orders.budget_per_order == 2'000'000);
+    const auto repeat = route_board(b, on1);
+    check_bit_identical(b, r_on1, repeat);
+    for (const auto* other : {&repeat, &r_on4}) {
+        const auto& report = other->bus_lane_orders;
+        CHECK(report.budget_per_order == r_on1.bus_lane_orders.budget_per_order);
+        CHECK(report.winner_index == r_on1.bus_lane_orders.winner_index);
+        CHECK(report.winner_label == r_on1.bus_lane_orders.winner_label);
+        REQUIRE(report.attempts.size() == r_on1.bus_lane_orders.attempts.size());
+        for (std::size_t i = 0; i < report.attempts.size(); ++i) {
+            const auto& expected = r_on1.bus_lane_orders.attempts[i];
+            const auto& actual = report.attempts[i];
+            CHECK(actual.label == expected.label);
+            CHECK(actual.expansions == expected.expansions);
+            CHECK(actual.budget_stopped == expected.budget_stopped);
+            CHECK(actual.routed == expected.routed);
+        }
+    }
 
     // 3. Pass-boundary expansion limit is deterministic across 1t == 4t, stays false when a pass
     //    converges with zero remaining conflicts, and fires when conflicts remain.

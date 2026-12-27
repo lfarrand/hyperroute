@@ -98,6 +98,9 @@ namespace kr::grid_router {
 struct LiveRayTiles;
 #endif
 
+// Item 293. The limit applies to one order across all active buses.
+long long bus_lane_order_budget(const RouteResult& base, long long width, long long layers);
+
 // Use the verifier's options, which already include the safety margin.
 bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt);
 
@@ -527,7 +530,6 @@ public:
             if (opt_.global_min_cells == 0) opt_.global_min_cells = 1;
         }
         pages_.configure(opt_.large_pages);
-        global_router_.owner = this;
     }
     GridRouter(const GridRouter&) = delete;
     GridRouter& operator=(const GridRouter&) = delete;
@@ -2826,45 +2828,16 @@ private:
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
 
-    // Plan item 11 + plan item 81 (Step MC9): congestion-aware coarse global router state
-    // (read-only during parallel batches), with opt-in fixed-tree RND portal decomposition.
+    // The global router keeps its original corridors. Item 81 uses portals only for open connections.
     static constexpr int kGlobalCorridorR = 1;
-    struct RndGlobalRouter {
-        detail::GlobalRouter base;
-        GridRouter* owner = nullptr;
-        std::vector<detail::GlobalNetInput> rnd_inputs;
-        bool use_rnd_inputs = false;
-
-        RndGlobalRouter() = default;
-        RndGlobalRouter(RndGlobalRouter&&) = default;
-        RndGlobalRouter& operator=(RndGlobalRouter&& rhs) noexcept {
-            base = std::move(rhs.base);
-            rnd_inputs = std::move(rhs.rnd_inputs);
-            use_rnd_inputs = rhs.use_rnd_inputs;
-            if (rhs.owner) owner = rhs.owner;
-            return *this;
-        }
-        void init(detail::GlobalGraph g) {
-            base.init(std::move(g));
-            rnd_inputs.clear();
-            use_rnd_inputs = false;
-        }
-        const detail::GlobalGraph& graph() const { return base.graph(); }
-        bool ready() const { return base.ready(); }
-        long long route_all(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& order,
-                            int max_passes = 10, const std::function<bool()>& stop = {});
-        long long replan(const std::vector<detail::GlobalNetInput>& nets, const std::vector<int>& replan_indices,
-                         const std::vector<float>& base_x, const std::vector<float>& base_y,
-                         const std::vector<float>& base_v, int max_passes = 4, const std::function<bool()>& stop = {});
-        const detail::GlobalNetRoute* route_of(std::size_t idx) const { return base.route_of(idx); }
-        double total_overflow() const { return base.total_overflow(); }
-        std::vector<uint8_t> congested_cells() const { return base.congested_cells(); }
-    };
+    friend struct RndRepairTest;
+    int repair_rnd_fragments(const std::vector<int>& order);
+    bool join_rnd_connection(const RndConnection& conn);
     void ensure_rnd_decomp();
     RndDecomposition rnd_decomp_;
     bool rnd_decomp_ready_ = false;
     detail::GlobalGraph global_graph_;
-    RndGlobalRouter global_router_;
+    detail::GlobalRouter global_router_;
     std::vector<detail::GlobalNetInput> global_inputs_;
     std::vector<int> net_to_global_;
     std::vector<uint8_t> global_congested_;
@@ -3161,7 +3134,6 @@ private:
     void second_chance_parallel(Ctx& cx, const std::vector<int>& order, int first_pass, EndgameTally& t);
     bool ov_introduced_conflicts(const Ctx& cx, int net, const std::vector<int>& base_conflicts,
                                  const std::vector<std::pair<int, int>>& refreshed) const;
-    int ov_bar_reverse_conflicts(Ctx& cx, int net, const std::vector<int>& before) const;
     std::function<void(int)> test_endgame_worker_hook_;
     // Plan item 87 (Step C12): post-negotiation rollback + settle_conflicts preserving a
     // conflict-free final pass whenever settling a higher-routed conflicted snapshot loses

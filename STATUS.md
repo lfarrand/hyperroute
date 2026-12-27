@@ -6,17 +6,28 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 505.
 
-- Done: 315.
+- Done: 322.
 
-- Not done: 190.
+- Not done: 183.
 
 - In progress: 33.
 
-- Open: 157.
+- Open: 150.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**26 December 2026 (Merge Train 20).** Seven items are complete.
+Item 293 sets the expansion limit for each bus lane order from a [six-board sweep](bench/sweeps/2026-12-26_item293-lane-order/README.md).
+Item 415 keeps one local design and one undo history.
+Items 445 and 448 check copper rings on each layer and compare the copper after two zone refills.
+Item 457 checks cables between board variants. Item 459 checks each permitted supply connection order.
+Item 462 compares DC demand with guaranteed regulator and fuse limits.
+
+Four items stay in progress. Items 81, 84 and 94 add optional routing passes for fragment repair,
+BGA escape guides and recovery. They still need board checks and exclusive PC measurements.
+Item 96 adds local heat sources and multigrid solver checks. The solver and placement work continues.
 
 **26 December 2026 (Merge Train 19).** Landed 13 reviewed changes atop `7684f177`: completed items **253** (propose and verify isolation slots for surface-only creepage failures), **336** (opt-in critical-part pin placement for crystals, protection parts, terminations, and feedback dividers), **385** follow-up (`--clamp-net-class-min` and Decision 50 reopening item 207 and part 2 of item 211), **404** (deterministic linear SPICE DC/AC/transient/noise engine with optional `ngspice`), and **3D viewer photorealism + raised silkscreen ink**; advanced partial (`in progress`) items **402** (parametric STEP and GLB 3D packages), **83** (PR #388 Phase 2 GPU MIS prototype), **92** (PR #387 IPC plugin 8-tab orchestration and native zone commits), **135** (PR #384 opt-in verified variant portfolio), **137** (PR #393 KiCad 10 PCM packages, optional signing/notarization, CycloneDX SBOM, and SLSA provenance), and **171** (PR #336 IPC preview/cancel/undo replay); and added **Phase BH** (Kelvin review, Wave 49, items 471–495) and **Phase BI** (Decision 41 settled and remaining TopoR work, Wave 50, items 496–505), plus Lee's settled Phase BE defaults (`418`, `430–434`, `431`).
 
@@ -1740,7 +1751,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 292 -->
     - **292** Compare the memory estimate with measured peaks (follows 123, 148).
     <!-- 293 -->
-    - **293** Set the lane-order expansion limit from large-board data (follows 131, 231).
     <!-- 294 -->
     - **294** Measure time and memory up to 46,656 connections (follows 81, 95).
     <!-- 295 -->
@@ -2024,7 +2034,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 46. **Wave 46.** Phase BE, the native C++ design workspace.
     <!-- 415 -->
-    - **415** Keep one local design and one undo history.
     <!-- 416 -->
     - **416** Add the split PCB workspace and the layer panel (follows 415).
     <!-- 417 -->
@@ -2086,13 +2095,11 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 47. **Wave 47.** Phase BF, Sprocket design checks and assembly aids.
     <!-- 445 -->
-    - **445** Resolve the copper ring on each layer (follows 269, 325).
     <!-- 446 -->
     - **446** Compare mask and paste apertures with the native pads (follows 327, 353).
     <!-- 447 -->
     - **447** Check which differential pairs KiCad recognizes (follows 374).
     <!-- 448 -->
-    - **448** Check that a second zone refill preserves copper (follows 365, 414).
     <!-- 449 -->
     - **449** Detect format upgrades and broken library links before save (follows 400, 415).
     <!-- 450 -->
@@ -2110,17 +2117,14 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 456 -->
     - **456** Check plug travel and cable bends inside a case (follows 345, 443, 455).
     <!-- 457 -->
-    - **457** Check cable connections between board variants (follows 204, 310).
     <!-- 458 -->
     - **458** Draw cable assembly steps with a connection checklist (follows 457).
     <!-- 459 -->
-    - **459** Check each permitted order of supply connection (follows 203, 204).
     <!-- 460 -->
     - **460** Check boot strap levels at reset release (follows 204, 459).
     <!-- 461 -->
     - **461** Verify the regulator feedback circuit against its data sheet (follows 310).
     <!-- 462 -->
-    - **462** Check load demand against minimum current limits (follows 342).
     <!-- 463 -->
     - **463** Calculate variant costs from supplier quantity breaks (follows 286).
     <!-- 464 -->

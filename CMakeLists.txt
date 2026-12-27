@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(KR_BUILD_TESTS "Build unit tests (fetches Catch2 if not installed)" ON)
 option(KR_BUILD_GUI "Build the native C++ desktop GUI (hyperroute-gui)" OFF)
 option(KR_NATIVE_GPU "Build the experimental native GPU router and vendor modules (plan item 19)" OFF)
+option(KR_GPU_ESCAPE_MACROS "Enable HIP advice for the BGA escape planner (gfx1201)" OFF)
 option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 84)" OFF)
 option(KR_ENABLE_GPU_MIS_HIP "Build optional HIP GPU MIS and fixed-point scoring backend for RX 9070 XT (item 83)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
@@ -105,6 +106,7 @@ add_library(kr_core STATIC
   src/copperhead_parity.cpp
   src/floorplan_check.cpp
   src/copper_density.cpp
+  src/copper_rings.cpp
   src/copper_density_report.cpp
   src/net_bounds.cpp
   src/insulation_construction.cpp
@@ -142,6 +144,7 @@ add_library(kr_core STATIC
   src/wave_replay.cpp
   src/router_escape.cpp
   src/escape_lanes.cpp
+  src/clear_path_recovery.cpp
   src/gpu_bga_escape.cpp
   src/router_cleanup.cpp
   src/router_incremental.cpp
@@ -187,6 +190,7 @@ add_library(kr_core STATIC
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp
+  src/gui_document.cpp
   src/gui_options.cpp
   src/gui_theme.cpp
 )
@@ -489,7 +493,7 @@ endif()
 if(KR_NATIVE_GPU)
   add_subdirectory(experiments/native_gpu)
 endif()
-if(KR_GPU2_SCREEN)
+if(KR_GPU2_SCREEN OR KR_GPU_ESCAPE_MACROS)
   add_subdirectory(experiments/gpu_bga)
 endif()
 

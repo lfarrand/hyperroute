@@ -11,6 +11,11 @@
 namespace kr {
 struct KiCadPcb;
 struct ThermalDcBoard;
+struct ProtectionCheckSpec;
+
+struct UnsupportedSupplyMemory : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
 
 struct UnknownDcField : std::invalid_argument {
     using std::invalid_argument::invalid_argument;
@@ -21,6 +26,10 @@ struct DcCaseReports {
     std::string html;
     std::vector<std::string> warnings;
 };
+
+// Check the initial state and each state that the permitted events can reach.
+DcCaseReports check_supply_order(const KiCadPcb& pcb, std::string_view input, bool html,
+                                 const std::vector<ProtectionCheckSpec>& protection);
 
 // Run each case on a copy. Throw on invalid input, stale zone fills, or a failed solve before writing a report.
 // Optional `part_vmin_by_ref` provides fallback per-reference minimum supply voltages (V)

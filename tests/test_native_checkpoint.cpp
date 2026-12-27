@@ -367,6 +367,22 @@ PlanExecutionReport run_native_until_stage(const std::string& dsn_in, const std:
 
 }  // namespace
 
+TEST_CASE("native checkpoint distinguishes the two optional recovery passes", "[native_checkpoint][clear_path]") {
+    const NativeCheckpointOptionContext context{};
+    RouterOptions opt;
+    const auto baseline = build_native_checkpoint_options_json(opt, context);
+    CHECK(baseline.find("post_smooth_recovery") == std::string::npos);
+    CHECK(baseline.find("gnd_conegotiate") == std::string::npos);
+    opt.post_smooth_recovery = true;
+    const auto direct = build_native_checkpoint_options_json(opt, context);
+    CHECK_THAT(direct, ContainsSubstring("\"post_smooth_recovery\": true"));
+    opt.post_smooth_recovery = false;
+    opt.gnd_conegotiate = true;
+    const auto gnd = build_native_checkpoint_options_json(opt, context);
+    CHECK_THAT(gnd, ContainsSubstring("\"gnd_conegotiate\": true"));
+    CHECK(input_sha256(direct) != input_sha256(gnd));
+}
+
 TEST_CASE("native_checkpoint: stopping after every stage and resuming gives byte-identical board and session",
           "[native_checkpoint][item369]") {
     TempDir d;
@@ -973,6 +989,15 @@ TEST_CASE("native_checkpoint: CLI usage and path-aliasing guards for --resume an
     CHECK_THAT(r_ralias.err, ContainsSubstring("--resume"));
 }
 
+TEST_CASE("native_checkpoint: BGA guides change the options only when active", "[native_checkpoint][gpu_macro]") {
+    RouterOptions opt;
+    const NativeCheckpointOptionContext ctx;
+    const auto base = build_native_checkpoint_options_json(opt, ctx);
+    CHECK(base.find("gpu_escape_macros") == std::string::npos);
+    opt.gpu_escape_macros = true;
+    CHECK_THAT(build_native_checkpoint_options_json(opt, ctx), ContainsSubstring(R"("gpu_escape_macros": true)"));
+}
+
 TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, violations, escapes, and validators",
           "[native_checkpoint][item369]") {
     TempDir d;
@@ -1052,6 +1077,8 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     st.result.fixed_wire_kept_parts.push_back({0, {0, 0, 200.0, {{1000.0, -1000.0}, {2000.0, -1000.0}}, true}});
     st.result.removed_copper.push_back({0, "dangling", 1, 0, 1000.0});
     st.result.notes = {"line\nbreak"};
+    st.result.clear_path_recovery = {9, 8, 3, 2, 1, 5, 5, 1, 1200};
+    st.result.gnd_conegotiate = {7, 6, 5, 4, 1, 3, 3, 1, 2048};
     st.result.power_planes.enabled = true;
     PlannedPlaneZone z;
     z.net = 5;
@@ -1103,6 +1130,8 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     CHECK(loaded.result.nets[0].fanout_pads == std::vector<uint8_t>{1, 0});
     CHECK(loaded.result.fixed_wire_kept_parts.size() == 1);
     CHECK(loaded.result.removed_copper.size() == 1);
+    CHECK(loaded.result.clear_path_recovery == st.result.clear_path_recovery);
+    CHECK(loaded.result.gnd_conegotiate == st.result.gnd_conegotiate);
     CHECK(loaded.result.power_planes.zones.size() == 1);
     CHECK(loaded.result.power_planes.zones[0].layers == std::vector<int>{1, 2});
     CHECK(loaded.result.power_planes.solid_pad_overrides.size() == 1);

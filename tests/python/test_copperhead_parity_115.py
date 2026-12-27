@@ -123,8 +123,9 @@ class CopperheadParity115Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_p = Path(tmp)
             pcb_path = tmp_p / "two_layer.kicad_pcb"
-            pcb_path.write_text(TWO_LAYER_PCB, encoding="utf-8")
-            expected_sha = hashlib.sha256(TWO_LAYER_PCB.encode("utf-8")).hexdigest()
+            board_bytes = TWO_LAYER_PCB.encode("utf-8")
+            pcb_path.write_bytes(board_bytes)
+            expected_sha = hashlib.sha256(board_bytes).hexdigest()
 
             # 1. Mismatched fab profile must fail cleanly.
             bad = subprocess.run(

@@ -357,7 +357,7 @@ class CheckerComparison(unittest.TestCase):
   (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "B"))
  )
  (segment (start 11.3161 15.7774) (end 15.2453 11.2429) (width 0.25) (layer "F.Cu") (net 2))"""
-        report, drc, cli_report, used_pcbnew = self.check_board(copper, via_dsn=True, run_router=True)
+        report, drc, cli_report, _ = self.check_board(copper, via_dsn=True, run_router=True)
         finding, = report["verifier_violations"]
         if cli_report is not None:
             # The hyperroute CLI report measures the same exported DSN polygon.
@@ -373,13 +373,9 @@ class CheckerComparison(unittest.TestCase):
         event, = c["disagreements"]
         self.assertEqual(event["reason"], "distance")
         self.assertEqual(event["kicad_um"], 150.0)
-        if used_pcbnew:
-            # Live KiCad 10.0.9 DSN export circumscribes the 2 mm corner arc by about 5.11 um.
-            self.assertAlmostEqual(event["verifier_um"], 144.894, delta=0.1)
-            self.assertAlmostEqual(event["delta_um"], 5.106, delta=0.1)
-        else:
-            self.assertAlmostEqual(event["verifier_um"], 148.311, delta=0.1)
-            self.assertAlmostEqual(event["delta_um"], 1.689, delta=0.1)
+        # Both exporters use the KiCad 10.0.9 corner polygon after item 371.
+        self.assertAlmostEqual(event["verifier_um"], 144.894, delta=0.1)
+        self.assertAlmostEqual(event["delta_um"], 5.106, delta=0.1)
         row = dict(bench_row("arc", 1, 1, 1), checker_comparison=c)
         with tempfile.TemporaryDirectory() as d:
             results = os.path.join(d, "results.json")

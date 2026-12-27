@@ -614,7 +614,7 @@ The states in this table are from GitHub on 22 December 2026.
 | item | pull request | state | plan status | what remains before merge |
 |---|---|---|---|---|
 | 41 | [#287](https://github.com/lfarrand/hyperroute/pull/287) | draft, conflicts with `main` | in progress | Account for each of the 30 open demo connections. |
-| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Join the fragments and complete the M2 timing. |
+| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Check the losses on the synthetic boards and complete the M2 speed test. |
 | 83 | [#388](https://github.com/lfarrand/hyperroute/pull/388) | draft, conflicts with `main` | in progress | Evaluate the RX 9070 XT kernel after the timing of item 81. |
 | 84 | [#289](https://github.com/lfarrand/hyperroute/pull/289) | draft, conflicts with `main` | in progress | Route complete array boards and compare the CPU with the GPU. |
 | 92 | [#387](https://github.com/lfarrand/hyperroute/pull/387) | draft, conflicts with `main` | open, now in progress | The visible Windows editor must pass the checks of item 7. |
@@ -1662,7 +1662,7 @@ The states in this table are from GitHub on 22 December 2026.
 | item | pull request | state | plan status | what remains before merge |
 |---|---|---|---|---|
 | 41 | [#287](https://github.com/lfarrand/hyperroute/pull/287) | draft, conflicts with `main` | in progress | Account for each of the 30 open demo connections. |
-| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Join the fragments and complete the M2 timing. |
+| 81 | [#297](https://github.com/lfarrand/hyperroute/pull/297) | draft, no conflict | in progress | Check the losses on the synthetic boards and complete the M2 speed test. |
 | 83 | [#388](https://github.com/lfarrand/hyperroute/pull/388) | draft, conflicts with `main` | in progress | Evaluate the RX 9070 XT kernel after the timing of item 81. |
 | 84 | [#289](https://github.com/lfarrand/hyperroute/pull/289) | draft, conflicts with `main` | in progress | Route complete array boards and compare the CPU with the GPU. |
 | 92 | [#387](https://github.com/lfarrand/hyperroute/pull/387) | draft, conflicts with `main` | open, now in progress | The visible Windows editor must pass the checks of item 7. |
@@ -3031,7 +3031,7 @@ item's work can be done on a cloud machine.
 | 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps |  | open |
 | 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps |  | in progress |
 | 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | open |
-| 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | open |
+| 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | done 2026-12-26 |
 | 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
 | 295 | Keep one engine process for an editor session | VM, PC | plugin, cli, router_session | 92 | open |
 | 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | open |
@@ -3153,7 +3153,7 @@ item's work can be done on a cloud machine.
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_anchors.py, tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | done 2026-12-26 |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
 | 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | done 2026-12-25 |
-| 415 | Keep one local design and one undo history | CI, PC | gui_app, kicad_pcb, tests | 65, 186 | open |
+| 415 | Keep one local design and one undo history | CI, PC | gui_app, kicad_pcb, tests | 65, 186 | done 2026-12-26 |
 | 416 | Add the split PCB workspace and the layer panel | CI, PC | gui_app, gui_theme, tests | 415 | open |
 | 417 | Build and render the 3D scene on a dedicated thread | CI, PC | gui_main, gui_app, scene_export, tests | 378, 413, 416 | open |
 | 418 | Search the open board as the user types | CI, PC | gui_app, kicad_pcb, finding_order, tests | 109, 382, 416 | open |
@@ -3183,10 +3183,10 @@ item's work can be done on a cloud machine.
 | 442 | Export a progressive studio render offline | CI, PC | gui_app, gui_main, scene_export, tests | 378, 417 | open |
 | 443 | Edit library parts and check a STEP enclosure | CI, PC | gui_app, scene_export, schematic_writer, footprint_gen, package_3d, tests | 400, 401, 402, 417, 420, 427 | open |
 | 444 | Customize desktop themes and board colors | CI, PC | gui_app, gui_theme, gui_main, tests | 416 | open |
-| 445 | Resolve the copper ring on each layer | CI | kicad_pcb, zone_fill_check, copper_density, tests | 65, 66, 269, 325 | open |
+| 445 | Resolve the copper ring on each layer | CI | kicad_pcb, zone_fill_check, copper_density, tests | 65, 66, 269, 325 | done 2026-12-26 |
 | 446 | Compare mask and paste apertures with the native pads | CI | kicad_pcb, gerber_reader, fab_profile_audit, tests | 65, 167, 190, 327, 353 | open |
 | 447 | Check which differential pairs KiCad recognizes | CI | kicad_pcb, diff_pair_inspector, tools, tests | 56, 187, 374 | open |
-| 448 | Check that a second zone refill preserves copper | CI | tools/review_record.py, tools/kicad_roundtrip.py, tests | 198, 365, 414 | open |
+| 448 | Check that a second zone refill preserves copper | CI | tools/review_record.py, tools/kicad_roundtrip.py, tests | 198, 365, 414 | done 2026-12-26 |
 | 449 | Detect format upgrades and broken library links before save | CI | schematic_writer, kicad_pcb, tools, tests | 186, 198, 400, 415 | open |
 | 450 | Locate text collisions on sheets and assembly drawings | CI | schematic_writer, semantic_silkscreen, tools/visual_report.py, tests | 337, 400, 419 | open |
 | 451 | Use a checked scene format for 2D design views | CI, PC | live_view, gui_app, tools, tests | 65, 400, 415 | open |
@@ -3195,12 +3195,12 @@ item's work can be done on a cloud machine.
 | 454 | Compare each sheet image with the KiCad plot | CI, PC | tools, gui_app, tests | 400, 419, 451 | open |
 | 455 | Check imported component models against their footprints | CI, PC | scene_export, kicad_pcb, tools, tests | 197, 378, 401 | open |
 | 456 | Check plug travel and cable bends inside a case | CI, PC | scene_export, tool_access_audit, placement_rules, tests | 103, 201, 345, 443, 455 | open |
-| 457 | Check cable connections between board variants | CI | assembly_variant, tools/netlist_check.py, tests | 199, 204, 310 | open |
+| 457 | Check cable connections between board variants | CI | assembly_variant, tools/cable_check.py, tests | 199, 204, 310 | done 2026-12-26 |
 | 458 | Draw cable assembly steps with a connection checklist | CI, PC | tools/visual_report.py, assembly_variant, tests | 457 | open |
-| 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | open |
+| 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | done 2026-12-26 |
 | 460 | Check boot strap levels at reset release | CI | pin_voltage_limits, assembly_variant, dc_cases, tests | 199, 204, 459 | open |
 | 461 | Verify the regulator feedback circuit against its data sheet | CI | current_infer, assembly_variant, part_data, tests | 44, 199, 310 | open |
-| 462 | Check load demand against minimum current limits | CI | current_infer, dc_cases, part_data, tests | 44, 117, 342 | open |
+| 462 | Check load demand against minimum current limits | CI | current_infer, dc_cases, part_data, tests | 44, 117, 342 | done 2026-12-26 |
 | 463 | Calculate variant costs from supplier quantity breaks | CI | assembly_variant, tools, tests | 199, 286 | open |
 | 464 | Check row alignment and pitch within a placement group | CI | placement_rules, placement_io, tools/visual_report.py, tests | 102, 336, 347 | open |
 | 465 | Read large boards one record at a time for display | CI, PC | kicad_pcb, live_view, tests | 145, 355, 451 | open |
@@ -3264,10 +3264,10 @@ than a wave has items, take them in the order the wave lists them.
 
 | wave | subject | items | note |
 |---|---|---|---|
-| 1 | Compute and demo completion | 17, 41, 81, 82 | 17: `W1` to `W3` are merged and `W5` can use the MPS refill results. 41: check the 30 open demo connections in `C10` and set the final limits in `C11`. 81 (`MC9`): recover the synthetic losses and join fragments before timing. 82 (`MC10`): Track B passed and Track A needs exclusive IBS measurements. |
+| 1 | Compute and demo completion | 17, 41, 81, 82 | 17: `W1` to `W3` are merged and `W5` can use the MPS refill results. 41: check the 30 open demo connections in `C10` and set the final limits in `C11`. 81 (`MC9`): check the synthetic losses and repeat the board checks before the speed test. 82 (`MC10`): Track B passed and Track A needs exclusive IBS measurements. |
 | 2 | Scoped GPU, phase 2 | 83, 84 | 83 (`GPU1`): the Phase 1 MIS engine is merged and the RX 9070 XT kernel comes after 81. 84 (`GPU2`): the synthetic screen is complete; the MPS evaluation and exclusive tests remain. |
 | 3 | `v0.2` release gate | 20 | After the live plugin check in 7, and a green full gate and release dry run at the proposed tag commit. |
-| 4 | Phase R, pre-ship hardening, CLI and plugin, recovery and scaling (audited from PRs #1 to #252) | 92, 94, 95, 96 | 94: continue with the lane losses on OrangeCrab and Glasgow. 96: continue with solver verification and platform tests. Use the frozen motor labels from 175 for calibration only. |
+| 4 | Phase R, pre-ship hardening, CLI and plugin, recovery and scaling (audited from PRs #1 to #252) | 92, 94, 95, 96 | 94: repeat the 29-board checks on the current code. 96: continue with solver verification and platform tests. Use the frozen motor labels from 175 for calibration only. |
 | 5 | Phase S, Copperhead feature parity (audited 2026-12-16) | 111 | |
 | 6 | Phase T, `kicad-pcb-workflow` feature parity (audited 2026-12-16) | 118, 123 | |
 | 7 | Phase U, the research round of 2026-12-16 | 131, 133, 135, 137, 139, 142, 144, 146, 148, 149, 162 | Decision 42 keeps item 162 on hold and the project on KiCad 10.0.9. Item 147 moved to wave 9 to use 167. |
@@ -3466,7 +3466,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 292 -->
     - **292** Compare the memory estimate with measured peaks (follows 123, 148).
     <!-- 293 -->
-    - **293** Set the lane-order expansion limit from large-board data (follows 131, 231).
     <!-- 294 -->
     - **294** Measure time and memory up to 46,656 connections (follows 81, 95).
     <!-- 295 -->
@@ -3750,7 +3749,6 @@ than a wave has items, take them in the order the wave lists them.
 
 46. **Wave 46.** Phase BE, the native C++ design workspace.
     <!-- 415 -->
-    - **415** Keep one local design and one undo history.
     <!-- 416 -->
     - **416** Add the split PCB workspace and the layer panel (follows 415).
     <!-- 417 -->
@@ -3812,13 +3810,11 @@ than a wave has items, take them in the order the wave lists them.
 
 47. **Wave 47.** Phase BF, Sprocket design checks and assembly aids.
     <!-- 445 -->
-    - **445** Resolve the copper ring on each layer (follows 269, 325).
     <!-- 446 -->
     - **446** Compare mask and paste apertures with the native pads (follows 327, 353).
     <!-- 447 -->
     - **447** Check which differential pairs KiCad recognizes (follows 374).
     <!-- 448 -->
-    - **448** Check that a second zone refill preserves copper (follows 365, 414).
     <!-- 449 -->
     - **449** Detect format upgrades and broken library links before save (follows 400, 415).
     <!-- 450 -->
@@ -3836,17 +3832,14 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 456 -->
     - **456** Check plug travel and cable bends inside a case (follows 345, 443, 455).
     <!-- 457 -->
-    - **457** Check cable connections between board variants (follows 204, 310).
     <!-- 458 -->
     - **458** Draw cable assembly steps with a connection checklist (follows 457).
     <!-- 459 -->
-    - **459** Check each permitted order of supply connection (follows 203, 204).
     <!-- 460 -->
     - **460** Check boot strap levels at reset release (follows 204, 459).
     <!-- 461 -->
     - **461** Verify the regulator feedback circuit against its data sheet (follows 310).
     <!-- 462 -->
-    - **462** Check load demand against minimum current limits (follows 342).
     <!-- 463 -->
     - **463** Calculate variant costs from supplier quantity breaks (follows 286).
     <!-- 464 -->
@@ -4204,7 +4197,6 @@ flowchart LR
     %% 292
     i292["292 Compare the memory estimate with measured peaks"]
     %% 293
-    i293["293 Set the lane-order expansion limit from large-board data"]
     %% 294
     i294["294 Measure time and memory up to 46,656 connections"]
     %% 295
@@ -4337,7 +4329,6 @@ flowchart LR
   %% Lane: desktop views
   subgraph desktop_views ["Lane: desktop views"]
     %% 415
-    i415["415 Keep one local design and one undo history"]
     %% 416
     i416["416 Add the split PCB workspace and the layer panel"]
     %% 417
@@ -4409,13 +4400,11 @@ flowchart LR
   %% Lane: KiCad copper and file checks
   subgraph kicad_copper_and_file_checks ["Lane: KiCad copper and file checks"]
     %% 445
-    i445["445 Resolve the copper ring on each layer"]
     %% 446
     i446["446 Compare mask and paste apertures with the native pads"]
     %% 447
     i447["447 Check which differential pairs KiCad recognizes"]
     %% 448
-    i448["448 Check that a second zone refill preserves copper"]
     %% 449
     i449["449 Detect format upgrades and broken library links before save"]
   end
@@ -4439,20 +4428,17 @@ flowchart LR
     %% 456
     i456["456 Check plug travel and cable bends inside a case"]
     %% 457
-    i457["457 Check cable connections between board variants"]
     %% 458
     i458["458 Draw cable assembly steps with a connection checklist"]
   end
   %% Lane: supply and reset checks
   subgraph supply_and_reset_checks ["Lane: supply and reset checks"]
     %% 459
-    i459["459 Check each permitted order of supply connection"]
     %% 460
     i460["460 Check boot strap levels at reset release"]
     %% 461
     i461["461 Verify the regulator feedback circuit against its data sheet"]
     %% 462
-    i462["462 Check load demand against minimum current limits"]
   end
   %% Lane: parts and placement review
   subgraph parts_and_placement_review ["Lane: parts and placement review"]
@@ -4861,7 +4847,6 @@ flowchart LR
   %% 414 follows 329
   %% 414 follows 373
   %% 416 follows 415
-  i415 --> i416
   %% 417 follows 378
   %% 417 follows 413
   %% 417 follows 416
@@ -4871,7 +4856,6 @@ flowchart LR
   i416 --> i418
   %% 419 follows 400
   %% 419 follows 415
-  i415 --> i419
   %% 420 follows 419
   i419 --> i420
   %% 421 follows 413
@@ -4921,7 +4905,6 @@ flowchart LR
   %% 430 follows 286
   i286 --> i430
   %% 430 follows 415
-  i415 --> i430
   %% 431 follows 430
   i430 --> i431
   %% 432 follows 388
@@ -5012,14 +4995,12 @@ flowchart LR
   %% 448 follows 414
   %% 449 follows 400
   %% 449 follows 415
-  i415 --> i449
   %% 450 follows 337
   %% 450 follows 400
   %% 450 follows 419
   i419 --> i450
   %% 451 follows 400
   %% 451 follows 415
-  i415 --> i451
   %% 452 follows 416
   i416 --> i452
   %% 452 follows 439
@@ -5049,12 +5030,10 @@ flowchart LR
   %% 457 follows 204
   %% 457 follows 310
   %% 458 follows 457
-  i457 --> i458
   %% 459 follows 203
   %% 459 follows 204
   %% 460 follows 204
   %% 460 follows 459
-  i459 --> i460
   %% 461 follows 310
   %% 462 follows 342
   %% 463 follows 286
@@ -5093,7 +5072,6 @@ flowchart LR
   %% 471 follows 276
   i276 --> i471
   %% 471 follows 415
-  i415 --> i471
   %% 471 follows 425
   i425 --> i471
   %% 472 follows 286
@@ -5115,7 +5093,6 @@ flowchart LR
   %% 473 follows 470
   i470 --> i473
   %% 474 follows 415
-  i415 --> i474
   %% 474 follows 436
   i436 --> i474
   %% 474 follows 467
@@ -5137,7 +5114,6 @@ flowchart LR
   %% 477 follows 306
   %% 477 follows 325
   %% 477 follows 415
-  i415 --> i477
   %% 477 follows 417
   i417 --> i477
   %% 477 follows 429
@@ -5164,7 +5140,6 @@ flowchart LR
   i437 --> i481
   %% 482 follows 400
   %% 482 follows 415
-  i415 --> i482
   %% 482 follows 422
   i422 --> i482
   %% 483 follows 321
@@ -5172,7 +5147,6 @@ flowchart LR
   %% 483 follows 400
   %% 483 follows 413
   %% 483 follows 415
-  i415 --> i483
   %% 483 follows 438
   i438 --> i483
   %% 483 follows 449
@@ -11404,6 +11378,23 @@ no-go with exclusive M2 PC figures recorded.
 
 **Status:** in progress
 
+**26 December 2026. Item 218, [PR #297](https://github.com/lfarrand/hyperroute/pull/297).**
+The parallel endgame completes the batch and checks the budget before each reverse clearance retry round.
+RND now joins route fragments at portals after recovery. It leaves global corridors unchanged.
+Both options stay off by default.
+
+The [19 December analysis](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md) identified conflicts on two lost paths.
+In the [21 December checks](../bench/sweeps/2026-12-21_item81-pc-functional/README.md), all 29 default sessions at `82dbb849` matched `ddc12eee` byte for byte.
+KiCad 10.0.9 found no new DRC violations in 103 runs.
+On synthetic `video-4x`, the parallel endgame lost two individual connections against the control.
+It lost ten on synthetic `video-8x` with one negotiation pass.
+The joins added seven and 48 connections respectively. They lost none against the parallel endgame.
+The PC was in use. These results do not establish a speed increase.
+
+Trace the losses on the current build. Repeat all 29 boards and both full synthetic runs.
+Check connectivity, KiCad 10.0.9 DRC and identical sessions at 1, 8 and 16 threads.
+Use an exclusive PC slot for the 1.5× M2 speed test.
+
 **18 December 2026, [integration results](../bench/sweeps/2026-12-18_item81-endgame/README.md).**
 All 29 default sessions matched item 98. KiCad 10.0.9 confirmed 6,745 of 7,523 connections
 in `pc/0032` and `krt-boards/0025`. With RND, all 29 boards kept the same counts and
@@ -11691,10 +11682,31 @@ the census/prototype is recorded cleanly as **NO-GO** with exclusive PC evidence
 The [synthetic Phase 2 screen](../bench/sweeps/2026-12-17_gpu2-synthetic/README.md) used the RX 9070 XT with `KR_GPU2_SCREEN=ON`.
 The CPU checked every HIP score. Copper and layer assignments matched at 1 and 16 threads with and without HIP.
 KiCad 10.0.9 found zero new errors and zero opens on each 300-net board.
-The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. Its exits still need connections between arrays.
+The 5,000-net carrier passed all 10,000 escape checks and all layer assignments. That test stopped at the exits.
 
-The production router does not call these kernels. The full routing comparison needs exclusive Step M2 tests.
-The real carriers still need item 5 (`W4`). The screen gives no speed result or go/no-go decision.
+**Progress (2026-12-19, Step `GPU2`).** The [CPU and HIP screen](../bench/sweeps/2026-12-19_gpu2-connections/README.md) connected all 5,000 nets on the same synthetic carrier.
+This test fixes the exit side and signal layer for each group of balls. The CPU joins the exits.
+The separate layer assignment test does not set the track layers.
+The CPU checked all 38,200 escape scores and 320,000 layer scores from the RX 9070 XT in each HIP run.
+Copper and layer assignments matched with and without HIP at 1 and 16 threads.
+Both 300-net boards and the four-sided escape test kept their previous results.
+KiCad 10.0.9 found zero opens and zero new errors on all three connected boards.
+
+**Progress (2026-12-21, Step `GPU2`).** The escape planner accepts `--gpu-escape-macros`.
+The CPU checks the escape scores, copper and pad continuity. It selects the escapes and assigns signal layers to pairs of exits.
+These paths guide the first search pass. Only the router adds copper.
+Build with `KR_GPU_ESCAPE_MACROS=ON` to use HIP on a discrete `gfx1201` adapter.
+Without HIP or a compatible device, the CPU calculates the same scores.
+The [production planner screen](../bench/sweeps/2026-12-21_gpu2-planner/README.md) matched CPU and HIP sessions at 1, 4 and 16 threads.
+KiCad 10.0.9 found zero opens and zero new errors on both synthetic boards.
+
+**Progress (2026-12-26, item 218).** The CLI and GUI keep the option off by default.
+The native checkpoint hash changes only when you enable the option.
+The planner uses the requested thread count before the router creates its worker pool.
+At 1, 4 and 16 threads, the CPU and the RX 9070 XT gave identical sessions on both planner fixtures.
+KiCad 10.0.9 found zero opens and zero new errors on all five synthetic boards.
+The PC was in use. These checks give no speed result. Item 84 stays in progress.
+The full routing comparison needs real carriers from item 5 (`W4`) and exclusive Step M2 tests.
 
 **Why.** Future 8–16-layer multi-BGA server and FPGA carrier boards (`>= 5,000` nets, after item 55's
 directional escape lanes and Lee's larger boards in item 5) spend large macro-level combinatorial
@@ -12175,24 +12187,26 @@ connections in `pc/0034` and `krt-boards/0027`. With `--escape-lanes`, the same
 boards gained 151 connections and lost 176 by net, for a total of 6,720.
 Neither run added a DRC violation. The PC was in use.
 
-**Work left on 19 December 2026 after [PR #278](https://github.com/lfarrand/hyperroute/pull/278).**
-Keep `--escape-lanes` off by default. The separate escape planner already connects
-534 of 534 on `coldfire` with KiCad 10.0.9. The lane option connected 533 of 534 on C10 and again after item 82.
+**26 December 2026.** The local update for item 218 applies [PR #288](https://github.com/lfarrand/hyperroute/pull/288) to `7684f177`.
+The two recovery passes and the escape lanes stay off by default.
 
-1. Check losses by net with fixed and negotiable lanes. Start with OrangeCrab and Glasgow.
-   With lanes, OrangeCrab connected 540 of 735 against 548 by default. Glasgow
-   connected 732 of 811 against 745. Only OrangeCrab used negotiable guides.
-   Isolate the effect of fixed lanes on Glasgow. OrangeCrab has only through vias.
-   The blind via and microvia results below are from synthetic boards.
-2. Test recovery of clear paths after smoothing. Separate its effect from the recovery
-   after via removal in item 41. Test bounded `B.Cu` GND co-negotiation on `StickHub`
-   and `interf_u` separately from the joint repair in item 82.
-3. Review the limit on whole-net rip-up on OrangeCrab before changing pruning.
-   Decide whether to remove `--via-renegotiate` and whether to enable `--pass-rollback`
-   by default. Keep the current defaults until the tests support a change.
-4. Qualify each candidate on all 29 boards in an exclusive M2 session. Compare completion
-   and expansions, check for zero new DRC violations and compare one thread with multiple
-   threads. Record both suites and the decision for each candidate.
+1. The [net comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md#losses-by-net-after-pr-278) found losses outside the nets common to a BGA and a connector.
+   The planner now discards the stage plan if these parts share a routable net and no BGA reaches half coverage.
+   The connector must have lanes and the planner must propose BGA exits.
+   The [20 December check](../bench/sweeps/2026-12-20_item94-escape-lane-guard/README.md) recovered 13 connections on Glasgow and eight on OrangeCrab.
+   A synthetic BGA checks the first-pass guides for via exits that conflict with another lane.
+
+2. The [21 December check](../bench/sweeps/2026-12-21_item94-qualification/README.md) used `83354300` on all 29 boards.
+   The default connected 6,745 of 7,523. With `--post-smooth-recovery`, the count increased to 6,762.
+   With `--gnd-conegotiate`, all sessions matched the control. With `--escape-lanes`, the count decreased to 6,741.
+   KiCad 10.0.9 found no new DRC violations. The PC was in use.
+
+3. The [C12 review](../bench/sweeps/2026-12-20_item94-clear-path-and-lanes/README.md) traced eight losses on OrangeCrab to the limit on whole-net rip-up.
+   Keep the defaults for `--prune-unroutable`, `--via-renegotiate` and `--pass-rollback` until the next check.
+
+4. Repeat the checks on all 29 boards with the current code. Use an exclusive PC slot for Step M2.
+   Compare connections, expansions and sessions with one thread and multiple threads.
+   Check for zero new DRC violations. Record both suites and the decision for each option.
 
 **Escape checks (2026-12-17, [evidence](../bench/sweeps/2026-12-17_item94-escape-lanes/README.md)).**
 Against the 16 December ledger, the optional guides raised OrangeCrab from 494 to 540 of 735 connections.
@@ -12305,10 +12319,24 @@ The new spatial index preserved the small fixture and the order of the exact che
 The optional empirical model reduced probe errors on two synthetic boards.
 Its largest error was 25.58 °C. Use a full solve to check temperature limits.
 
-**Open.** Item 175 must supply independent motor channel labels before calibration.
-Keep the verification set separate. The `splitflap_driver` check verifies repeatability only.
-No threshold changed. Separate phase profiles and speed checks need an exclusive PC.
-Local mesh refinement, the aggregation comparison and platform qualification remain open.
+**Partial result (26 December 2026, [PR #290](https://github.com/lfarrand/hyperroute/pull/290)).**
+The [accuracy checks](../bench/sweeps/2026-12-19_item96-solver-accuracy/README.md)
+compare a local fine grid with the analytical strip and two full fine grids.
+The peak and probe errors were below 0.002 °C on the strip and below 0.01 °C on the other two boards.
+The tests specify each local boundary. The solver does not select a local grid automatically.
+
+Direct heat loads and the heat paths of item 156 use the same overlap areas.
+The optional aggregation method groups rows by conductance. Jacobi remains the default.
+Both multigrid methods matched Jacobi within 0.000001 °C on the plate and disc with the original one-step model.
+A separate test uses the default dielectric layers of item 151.
+
+The motor trial uses the labels of item 175. It checks all 24 paths on `splitflap_driver`.
+It also checks four control inputs on the independent motor fixture.
+The trial changes no production rules or thresholds. Item 301 gives the current region results.
+
+**Open.** Complete the platform checks on Windows, Linux and macOS for the same revision.
+Use the exclusive PC for separate measurements of assembly, solution and report time.
+Compare serial and parallel operation on small grids.
 
 **Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 3 and 11).** Two more ways to the same goal, both FYTA's statements and to be measured here: refine near the heat sources only, where FYTA's mesh study moved the rise by 0.4–1.8% against 0.03–0.07% elsewhere, in place of coarsening the whole board; and weigh an aggregation multigrid against the geometric one, which FYTA says copes with conductivities a thousand to one apart, as copper and laminate are.
 
@@ -17738,7 +17766,23 @@ An estimate that is too low lets a run fail after an hour. An estimate that is t
 
 ### 293. Set the lane-order expansion limit from large-board data
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result (2026-12-26).** The [sweep](../bench/sweeps/2026-12-26_item293-lane-order/README.md) measured five orders on 344 buses on six large boards.
+The probe routed only the bus nets. The previous limit and the new limit kept six extra connections over the default order.
+The lower trial lost all six. The stop condition for this item did not apply.
+
+The controller uses one limit per order across all active buses.
+With at least 162 active bus nets and eight copper layers, allow 100,000 expansions per active bus net per layer.
+Use at least the fine negotiation count of the default route. Keep the previous limit as the upper bound.
+Smaller boards keep the previous limit.
+
+PolarFire gave the same session with one thread and 16 threads.
+
+Only one of the 29 benchmark boards met both thresholds.
+With `--bus-lane-orders`, the full `haasoscope_pro_max_test` board gained six connections over the previous limit (345 to 351).
+All 29 boards kept their default connection and expansion counts. KiCad 10.0.9 found no new DRC violations.
+The PC was in use. These results give no measure of speed.
 
 **Why.** Item 131 tries other lane orders for a bus inside a fixed expansion limit. The limit comes from the two-layer `fb_t2q` boards.
 A wide bus on a large board can need more work, or can use the whole budget for no gain.
@@ -20807,7 +20851,11 @@ Reject new design rule violations. Preserve default route bytes.
 
 ### 415. Keep one local design and one undo history
 
-**Status:** open
+**Status:** done 2026-12-26
+
+The desktop keeps the board and its project and rules files in one history.
+Each worker receives a read-only copy. Undo and Redo advance the revision number.
+The first desktop command edits a board property. Save As requires a new name.
 
 **Why.** The desktop option panel has no editable board. Separate copies can lose edits.
 
@@ -21348,7 +21396,14 @@ For each view, check an empty document, a selection and a reload.
 
 ### 445. Resolve the copper ring on each layer
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** The density audit compares the copper on each layer with the copper for all rings present.
+It identifies each ring, the excluded area, the barrel and the cause of each decision.
+An unknown contact or span prevents a density result. The router uses the same obstacles as before.
+
+The live test compares 36 positions on four layers with KiCad 10.0.9 Gerber plots.
+It also reverses the board records and compares the density report with one and four threads.
 
 **Why.** Item 66 preserves the flags for removable rings. The density check can exclude a complete via.
 
@@ -21399,7 +21454,10 @@ For each view, check an empty document, a selection and a reload.
 
 ### 448. Check that a second zone refill preserves copper
 
-**Status:** open
+**Status:** done 2026-12-26
+
+`--compare-zone-fill-drc` keeps a record of each refill. KiCad opens a copy of the first result for the second pass.
+The review shows the first difference or the cause of an incomplete check.
 
 **Why.** Item 414 compares the saved fill with one refill. A second refill can change a teardrop or a contact.
 
@@ -21553,7 +21611,11 @@ For each view, check an empty document, a selection and a reload.
 
 ### 457. Check cable connections between board variants
 
-**Status:** open
+**Status:** done 2026-12-26
+
+`tools/cable_check.py` checks the selected assemblies and the explicit wires in a local manifest.
+The tests cover separate instances, a reversed plug, indirect shorts, missing pins and unknown limits.
+The [user guide](USER_GUIDE.md#check-a-cable-between-assemblies) gives the manifest format.
 
 **Why.** Separate board checks cannot find a cable that connects a supply on one board to ground on another.
 
@@ -21588,7 +21650,12 @@ For each view, check an empty document, a selection and a reload.
 
 ### 459. Check each permitted order of supply connection
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** `--supply-order` checks each reachable state up to the specified limit. The report gives a shortest sequence for each state.
+The two supplies and the cable give eight states and 24 transitions. The prerequisites permit six states.
+Only the connection of B and then the cable before A causes the first excess voltage.
+The tests also cover latch history, protection paths and incomplete searches.
 
 **Why.** Item 204 checks specified power states. A list of states can omit the interval between two plug events.
 
@@ -21639,7 +21706,14 @@ For each view, check an empty document, a selection and a reload.
 
 ### 462. Check load demand against minimum current limits
 
-**Status:** open
+**Status:** done 2026-12-26
+
+**Result.** The optional `current_limits` check uses the full demand of each DC case.
+The two concurrent loads require 0.30 A. The 0.25 A regulator gives a margin of −0.05 A.
+The fuse holds 0.375 A at 60 °C for 30 s. Its margin is +0.075 A.
+
+The larger of the two exclusive loads requires 0.20 A. The check gives `unknown` for incomplete limits.
+The check does not change route widths.
 
 **Why.** An upper bound on available current cannot show that a regulator supplies the required load at its minimum limit.
 

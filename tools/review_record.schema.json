@@ -311,7 +311,7 @@
       "anyOf": [{"type": "null"}, {"$ref": "#/$defs/rule_changes"}]
     },
     "zone_fill_drc": {
-      "description": "Saved-fill versus refilled-zone KiCad DRC comparison (plan item 414). Null when --compare-zone-fill-drc was not requested.",
+      "description": "KiCad DRC and a comparison of two zone refills (items 414 and 448). The value is null without --compare-zone-fill-drc.",
       "anyOf": [{"type": "null"}, {"$ref": "#/$defs/zone_fill_drc"}]
     },
     "review_anchors": {"$ref": "#/$defs/review_anchors"},
@@ -747,7 +747,46 @@
         "refilled_only": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
         "unchanged": {"type": "integer", "minimum": 0},
         "saved_unconnected": {"type": ["integer", "null"], "minimum": 0},
-        "refilled_unconnected": {"type": ["integer", "null"], "minimum": 0}
+        "refilled_unconnected": {"type": ["integer", "null"], "minimum": 0},
+        "stability": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/refill_comparison"}]}
+      }
+    },
+    "refill_comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason", "pass_1", "pass_2", "first_difference"],
+      "properties": {
+        "status": {"enum": ["stable", "changed", "incomplete"]},
+        "reason": {"type": "string"},
+        "pass_1": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/refill_pass"}]},
+        "pass_2": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/refill_pass"}]},
+        "first_difference": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/refill_difference"}]}
+      }
+    },
+    "refill_pass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["copper_unions", "teardrops", "pad_groups", "pad_contacts", "violations", "unconnected"],
+      "properties": {
+        "copper_unions": {"type": "integer", "minimum": 0},
+        "teardrops": {"type": "integer", "minimum": 0},
+        "pad_groups": {"type": "integer", "minimum": 0},
+        "pad_contacts": {"type": "integer", "minimum": 0},
+        "violations": {"type": "integer", "minimum": 0},
+        "unconnected": {"type": "integer", "minimum": 0}
+      }
+    },
+    "refill_difference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "layer", "net", "x_nm", "y_nm", "object"],
+      "properties": {
+        "kind": {"enum": ["teardrop", "teardrop outline", "zone", "copper", "pad contact", "pad group", "DRC"]},
+        "layer": {"type": ["string", "null"]},
+        "net": {"type": ["string", "null"]},
+        "x_nm": {"type": ["integer", "null"]},
+        "y_nm": {"type": ["integer", "null"]},
+        "object": {"type": "string"}
       }
     },
     "drc_totals": {
