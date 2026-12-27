@@ -103,8 +103,126 @@ def _png_chunk(tag, data):
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
 
+_LEN_TABLE = (
+    (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (10, 0),
+    (11, 1), (13, 1), (15, 1), (17, 1), (19, 2), (23, 2), (27, 2), (31, 2),
+    (35, 3), (43, 3), (51, 3), (59, 3), (67, 4), (83, 4), (99, 4), (115, 4),
+    (131, 5), (163, 5), (195, 5), (227, 5), (258, 0),
+)
+_DIST_TABLE = (
+    (1, 0), (2, 0), (3, 0), (4, 0), (5, 1), (7, 1), (9, 2), (13, 2),
+    (17, 3), (25, 3), (33, 4), (49, 4), (65, 5), (97, 5), (129, 6), (193, 6),
+    (257, 7), (385, 7), (513, 8), (769, 8), (1025, 9), (1537, 9), (2049, 10),
+    (3073, 10), (4097, 11), (6145, 11), (8193, 12), (12289, 12), (16385, 13), (24577, 13),
+)
+
+
+def _rev_bits(val, nbits):
+    out = 0
+    for _ in range(nbits):
+        out = (out << 1) | (val & 1)
+        val >>= 1
+    return out
+
+
+def _fixed_litlen_code(sym):
+    if sym <= 143:
+        return _rev_bits(0x30 + sym, 8), 8
+    if sym <= 255:
+        return _rev_bits(0x190 + (sym - 144), 9), 9
+    if sym <= 279:
+        return _rev_bits(sym - 256, 7), 7
+    return _rev_bits(0xC0 + (sym - 280), 8), 8
+
+
+_LITLEN_CODES = tuple(_fixed_litlen_code(s) for s in range(288))
+_DIST_CODES = tuple(_rev_bits(d, 5) for d in range(30))
+
+
+def _encode_len(length):
+    for idx in range(len(_LEN_TABLE) - 1, -1, -1):
+        base, extra = _LEN_TABLE[idx]
+        if length >= base:
+            return 257 + idx, extra, length - base
+    raise ValueError("invalid DEFLATE match length")
+
+
+def _encode_dist(dist):
+    for idx in range(len(_DIST_TABLE) - 1, -1, -1):
+        base, extra = _DIST_TABLE[idx]
+        if dist >= base:
+            return idx, extra, dist - base
+    raise ValueError("invalid DEFLATE match distance")
+
+
+def _deterministic_zlib_compress(raw, stride):
+    """Pure-Python RFC 1950/1951 fixed-Huffman DEFLATE encoder.
+
+    Produces identical bytes across all operating systems, Python builds, and
+    libz versions (unlike zlib.compress whose match heuristics vary by libz).
+    """
+    out = bytearray(b"\x78\x01")
+    bitbuf = 0
+    bitlen = 0
+
+    def put_bits(val, nbits):
+        nonlocal bitbuf, bitlen
+        bitbuf |= val << bitlen
+        bitlen += nbits
+        while bitlen >= 8:
+            out.append(bitbuf & 0xFF)
+            bitbuf >>= 8
+            bitlen -= 8
+
+    # Single final block (BFINAL=1), Fixed Huffman (BTYPE=01).
+    put_bits(1, 1)
+    put_bits(1, 2)
+
+    n = len(raw)
+    i = 0
+    candidates = (4, stride) if stride > 4 else (4,)
+    while i < n:
+        best_len = 0
+        best_dist = 0
+        for d in candidates:
+            if i < d:
+                continue
+            max_m = 258 if (n - i) > 258 else (n - i)
+            m = 0
+            while m < max_m and raw[i + m] == raw[i - d + m]:
+                m += 1
+            if m >= 3 and m > best_len:
+                best_len = m
+                best_dist = d
+                if best_len == 258:
+                    break
+        if best_len >= 3:
+            lsym, lextra, lval = _encode_len(best_len)
+            code, cbits = _LITLEN_CODES[lsym]
+            put_bits(code, cbits)
+            if lextra:
+                put_bits(lval, lextra)
+            dsym, dextra, dval = _encode_dist(best_dist)
+            put_bits(_DIST_CODES[dsym], 5)
+            if dextra:
+                put_bits(dval, dextra)
+            i += best_len
+        else:
+            code, cbits = _LITLEN_CODES[raw[i]]
+            put_bits(code, cbits)
+            i += 1
+
+    # End-of-block symbol 256.
+    code, cbits = _LITLEN_CODES[256]
+    put_bits(code, cbits)
+    if bitlen > 0:
+        out.append(bitbuf & 0xFF)
+    out += struct.pack(">I", zlib.adler32(raw) & 0xFFFFFFFF)
+    return bytes(out)
+
+
 def png_bytes(size):
-    """Encode size x size icon as an 8-bit RGBA PNG."""
+    """Encode size x size icon as a deterministic 8-bit RGBA PNG."""
     raw = rgba_pixels(size)
     row_bytes = size * 4
     scanlines = bytearray()
@@ -112,10 +230,11 @@ def png_bytes(size):
         scanlines.append(0)
         start = j * row_bytes
         scanlines += raw[start:start + row_bytes]
+    compressed = _deterministic_zlib_compress(bytes(scanlines), row_bytes + 1)
     return (
         PNG_SIGNATURE
         + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
-        + _png_chunk(b"IDAT", zlib.compress(bytes(scanlines), 9))
+        + _png_chunk(b"IDAT", compressed)
         + _png_chunk(b"IEND", b"")
     )
 

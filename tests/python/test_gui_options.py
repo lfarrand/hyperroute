@@ -5,9 +5,11 @@ and every CLI flag declared in src/gui_options.cpp is a real option parsed by sr
 import io
 import os
 import re
+import struct
 import sys
 import tempfile
 import unittest
+import zlib
 from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -68,6 +70,22 @@ class GuiAppIconSync(unittest.TestCase):
             self.assertEqual(entry["bpp"], 32)
             self.assertEqual(entry["planes"], 1)
 
+        # Verify the deterministic pure-Python DEFLATE stream inside the 256x256 PNG decodes
+        # cleanly via zlib to the exact expected RGBA scanlines.
+        png_data = entries[-1]["payload"]
+        pos = len(gi.PNG_SIGNATURE)
+        idat = bytearray()
+        while pos < len(png_data):
+            length, tag = struct.unpack(">I4s", png_data[pos:pos + 8])
+            if tag == b"IDAT":
+                idat += png_data[pos + 8:pos + 8 + length]
+            pos += 12 + length
+        raw_scanlines = zlib.decompress(bytes(idat))
+        expected_rgba = gi.rgba_pixels(256)
+        self.assertEqual(len(raw_scanlines), 256 * (1 + 256 * 4))
+        reconstructed = b"".join(raw_scanlines[j * 1025 + 1:(j + 1) * 1025] for j in range(256))
+        self.assertEqual(reconstructed, expected_rgba)
+
     def test_icon_rendering_and_cli(self):
         rgba = gi.rgba_pixels(32)
         self.assertEqual(len(rgba), 32 * 32 * 4)
@@ -82,6 +100,14 @@ class GuiAppIconSync(unittest.TestCase):
         rx = int((0.26 + 0.10) * 32)
         r_idx = (hy * 32 + rx) * 4
         self.assertGreater(rgba[r_idx], 180)
+
+        # Exercise small-stride deterministic DEFLATE round-trip and error guards.
+        sample = b"\x00\x01\x02\x03" * 20 + b"abcdef"
+        self.assertEqual(zlib.decompress(gi._deterministic_zlib_compress(sample, 4)), sample)
+        with self.assertRaises(ValueError):
+            gi._encode_len(2)
+        with self.assertRaises(ValueError):
+            gi._encode_dist(0)
 
         with self.assertRaises(ValueError):
             gi.rgba_pixels(0)

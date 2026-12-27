@@ -252,25 +252,13 @@ void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied)
 }
 
 bool GuiApp::open_quick_board(const std::string& path) {
-    GuiQuickBoardScene loaded;
-    std::string err;
-    if (!gui_load_quick_board_file(path, loaded, err)) {
-        quick_view_.load_error = err;
-        toast_message_ = err;
+    const bool ok = gui_quick_open_board(path, state_, quick_view_.scene, quick_view_.filter, quick_view_.sync);
+    if (!ok) {
+        toast_message_ = quick_view_.sync.load_error;
         toast_until_time_ = ImGui::GetTime() + 4.5;
         return false;
     }
-    quick_view_.load_error.clear();
-    quick_view_.scene = std::move(loaded);
-    quick_view_.filter.reset_for_scene(quick_view_.scene);
     quick_view_.needs_fit = true;
-
-    state_.set_string("pcb_in", path);
-    if (state_.value("pcb_out").str_val.empty()) {
-        const fs::path p(path);
-        const fs::path routed = p.parent_path() / (p.stem().string() + ".routed.kicad_pcb");
-        state_.set_string("pcb_out", routed.string());
-    }
     gui_prefs_record_recent(prefs_.recent_inputs, path);
     save_prefs_if_enabled();
     return true;
@@ -482,13 +470,17 @@ void GuiApp::render_frame() {
                                        std::min(std::round(210.0f * s), total_w * 0.35f),
                                        std::max(std::round(210.0f * s), total_w * 0.32f));
     bool header_two_row = false;
+    int quick_header_rows = 1;
     const float header_h = (app_mode_ == GuiAppMode::QuickStart)
-        ? std::max(std::round(tokens_.header_height * s), ImGui::GetFrameHeight() + std::round(18.0f * s))
+        ? compute_quick_header_height(total_w, quick_header_rows)
         : compute_header_height(total_w, sidebar_w, header_two_row);
     const float body_h = std::max(std::round(200.0f * s), total_h - header_h);
 
     if (app_mode_ == GuiAppMode::QuickStart) {
-        render_quick_header_bar(total_w, header_h);
+        bool synced_changed = false;
+        gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter, quick_view_.sync, &synced_changed);
+        if (synced_changed) quick_view_.needs_fit = true;
+        render_quick_header_bar(total_w, header_h, quick_header_rows);
     } else {
         render_header_bar(total_w, header_h, sidebar_w, header_two_row);
     }
@@ -512,16 +504,19 @@ void GuiApp::render_frame() {
         cb.on_open_board_path = [this](const std::string& path) { open_quick_board(path); };
         cb.on_switch_all_options = [this]() { app_mode_ = GuiAppMode::AllOptions; };
         cb.on_route_board = [this]() {
-            if (runner_.is_running() || !quick_view_.scene.loaded) return;
-            const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-            const std::string& pcb_in = state_.value("pcb_in").str_val;
-            std::string pcb_out = state_.value("pcb_out").str_val;
-            if (pcb_out.empty() && !pcb_in.empty()) {
-                const fs::path p(pcb_in);
-                pcb_out = (p.parent_path() / (p.stem().string() + ".routed.kicad_pcb")).string();
-                state_.set_string("pcb_out", pcb_out);
+            if (runner_.is_running()) return;
+            bool synced_changed = false;
+            gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter, quick_view_.sync, &synced_changed);
+            if (synced_changed) quick_view_.needs_fit = true;
+            std::vector<std::string> route_args;
+            std::string route_err;
+            if (!gui_quick_build_route_args(state_, quick_view_.scene, quick_view_.sync, route_args, route_err)) {
+                toast_message_ = route_err;
+                toast_until_time_ = ImGui::GetTime() + 4.0;
+                return;
             }
-            if (runner_.start(bin, {"--pcb-in", pcb_in, "--pcb-out", pcb_out, "--autoroute", "--progress"})) {
+            const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
+            if (runner_.start(bin, route_args)) {
                 toast_message_ = "Routing started for " + quick_view_.scene.file_name;
                 toast_until_time_ = ImGui::GetTime() + 3.0;
             }
@@ -533,12 +528,21 @@ void GuiApp::render_frame() {
                 gui_open_external_target(snap.live_viewer_url);
                 return;
             }
-            if (quick_view_.scene.loaded && !quick_view_.scene.file_path.empty() && !runner_.is_running()) {
-                const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-                runner_.start(bin, {"--live-board", quick_view_.scene.file_path});
-                toast_message_ = "Starting WebGL 3D viewer...";
-                toast_until_time_ = ImGui::GetTime() + 3.0;
+            if (runner_.is_running()) return;
+            bool synced_changed = false;
+            gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter, quick_view_.sync, &synced_changed);
+            if (synced_changed) quick_view_.needs_fit = true;
+            std::vector<std::string> live_args;
+            std::string live_err;
+            if (!gui_quick_build_webgl_args(state_, quick_view_.scene, quick_view_.sync, live_args, live_err)) {
+                toast_message_ = live_err;
+                toast_until_time_ = ImGui::GetTime() + 4.0;
+                return;
             }
+            const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
+            runner_.start(bin, live_args);
+            toast_message_ = "Starting WebGL 3D viewer...";
+            toast_until_time_ = ImGui::GetTime() + 3.0;
         };
         cb.draw_brand_icon = [this](ImDrawList* dl, ImVec2 pos, float sz) { draw_brand_icon(dl, pos, sz); };
 
@@ -605,30 +609,72 @@ void GuiApp::render_frame() {
     ImGui::End();
 }
 
-void GuiApp::render_quick_header_bar(float width, float header_h) {
+float GuiApp::compute_quick_header_height(float width, int& rows) const {
     const float s = ui_scale();
     const float pad_x = std::round(16.0f * s);
+    const float pad_y = std::round(8.0f * s);
     const float gap_sm = std::round(6.0f * s);
     const float gap_md = std::round(12.0f * s);
+    const float row_gap = std::round(6.0f * s);
+    const float icon_sz = std::round(32.0f * s);
     const float frame_h = ImGui::GetFrameHeight();
-    const float ctrl_y = std::round((header_h - frame_h) * 0.5f);
+    const float single_h = std::max(std::round(tokens_.header_height * s), frame_h + std::round(18.0f * s));
+
+    ImVec2 title_sz = ImGui::CalcTextSize("HyperRoute");
+    if (fonts_.title) title_sz = fonts_.title->CalcTextSizeA(fonts_.title->FontSize, FLT_MAX, 0.0f, "HyperRoute");
+    const std::string ver = std::string("v") + KR_VERSION;
+    const ImVec2 ver_sz = measure_pill_badge(ver.c_str(), fonts_.mono, 12.0f * s,
+                                             std::round(7.0f * s), std::round(3.0f * s));
+    const float brand_w = icon_sz + std::round(10.0f * s) + title_sz.x + std::round(8.0f * s) + ver_sz.x;
+
+    const float mode_w = calc_button_width("Quick Start") + calc_button_width("All Options");
+    char zoom_lbl[32];
+    std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
+    const float right_w = calc_button_width("Dark") + calc_button_width("Light") +
+                          calc_button_width("Auto") + gap_sm + calc_button_width(zoom_lbl);
+    const float inner_w = width - pad_x * 2.0f;
+
+    if (brand_w + gap_md + mode_w + gap_md + right_w <= inner_w) {
+        rows = 1;
+        return single_h;
+    }
+    const float row1_h = std::max(icon_sz, frame_h);
+    if (mode_w + gap_md + right_w <= inner_w) {
+        rows = 2;
+        return pad_y * 2.0f + row1_h + row_gap + frame_h;
+    }
+    rows = 3;
+    return pad_y * 2.0f + row1_h + row_gap + frame_h + row_gap + frame_h;
+}
+
+void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
+    const float s = ui_scale();
+    const float pad_x = std::round(16.0f * s);
+    const float pad_y = std::round(8.0f * s);
+    const float gap_sm = std::round(6.0f * s);
+    const float gap_md = std::round(12.0f * s);
+    const float row_gap = std::round(6.0f * s);
+    const float frame_h = ImGui::GetFrameHeight();
+    const float icon_sz = std::round(32.0f * s);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.header_bg));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad_x, std::round(8.0f * s)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad_x, pad_y));
     ImGui::BeginChild("##QuickHeaderBar", ImVec2(width, header_h), false,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
+    const float row1_h = (rows == 1) ? header_h : (std::max(icon_sz, frame_h) + pad_y * 2.0f);
 
     // Brand mark + Title + Version pill
-    const float icon_sz = std::round(32.0f * s);
-    draw_brand_icon(dl, ImVec2(origin.x + pad_x, origin.y + std::round((header_h - icon_sz) * 0.5f)), icon_sz);
+    const float icon_y = (rows == 1) ? std::round((row1_h - icon_sz) * 0.5f) : pad_y;
+    draw_brand_icon(dl, ImVec2(origin.x + pad_x, origin.y + icon_y), icon_sz);
 
     if (fonts_.title) ImGui::PushFont(fonts_.title);
     const ImVec2 title_sz = ImGui::CalcTextSize("HyperRoute");
     const float title_x = pad_x + icon_sz + std::round(10.0f * s);
-    ImGui::SetCursorPos(ImVec2(title_x, std::round((header_h - title_sz.y) * 0.5f)));
+    const float title_y = icon_y + std::round((icon_sz - title_sz.y) * 0.5f);
+    ImGui::SetCursorPos(ImVec2(title_x, title_y));
     ImGui::TextUnformatted("HyperRoute");
     if (fonts_.title) ImGui::PopFont();
 
@@ -638,19 +684,17 @@ void GuiApp::render_quick_header_bar(float width, float header_h) {
     const float badge_pad_y = std::round(3.0f * s);
     const ImVec2 ver_sz = measure_pill_badge(ver.c_str(), fonts_.mono, badge_font_px, badge_pad_x, badge_pad_y);
     const float ver_x = title_x + title_sz.x + std::round(8.0f * s);
-    draw_pill_badge(dl, ImVec2(origin.x + ver_x, origin.y + std::round((header_h - ver_sz.y) * 0.5f)), ver.c_str(),
+    draw_pill_badge(dl, ImVec2(origin.x + ver_x, origin.y + icon_y + std::round((icon_sz - ver_sz.y) * 0.5f)), ver.c_str(),
                     to_imu32(tokens_.accent_secondary_bg),
                     to_imu32(tokens_.accent_secondary_fg),
                     to_imu32(tokens_.accent_secondary, 0.35f),
                     fonts_.mono, badge_font_px, badge_pad_x, badge_pad_y);
     const float brand_end_x = ver_x + ver_sz.x + gap_md;
 
-    // Prominent Quick Start | All Options top-level mode switcher
     const float w_qs = calc_button_width("Quick Start");
     const float w_ao = calc_button_width("All Options");
     const float mode_w = w_qs + w_ao;
 
-    // Right side: compact Theme toggle (Dark | Light | Auto) + clickable Zoom readout
     char zoom_lbl[32];
     std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
     const float w_dark = calc_button_width("Dark");
@@ -658,13 +702,9 @@ void GuiApp::render_quick_header_bar(float width, float header_h) {
     const float w_auto = calc_button_width("Auto");
     const float w_zoom = calc_button_width(zoom_lbl);
     const float right_w = w_dark + w_light + w_auto + gap_sm + w_zoom;
-    const float right_x = std::max(brand_end_x + mode_w + gap_md, width - pad_x - right_w);
 
-    const float mode_x = std::clamp(std::round((width - mode_w) * 0.5f),
-                                    brand_end_x,
-                                    std::max(brand_end_x, right_x - mode_w - gap_md));
-    ImGui::SetCursorPos(ImVec2(mode_x, ctrl_y));
-    {
+    auto draw_mode_switch = [&](float x, float y) {
+        ImGui::SetCursorPos(ImVec2(x, y));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
         auto mode_btn = [&](const char* lbl, GuiAppMode m, float bw) {
             const bool act = (app_mode_ == m);
@@ -681,10 +721,10 @@ void GuiApp::render_quick_header_bar(float width, float header_h) {
         ImGui::SameLine();
         mode_btn("All Options", GuiAppMode::AllOptions, w_ao);
         ImGui::PopStyleVar();
-    }
+    };
 
-    ImGui::SetCursorPos(ImVec2(right_x, ctrl_y));
-    {
+    auto draw_theme_and_zoom = [&](float x, float y) {
+        ImGui::SetCursorPos(ImVec2(x, y));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
         auto th_btn = [&](const char* lbl, GuiThemeMode m, float bw) {
             const bool act = (theme_mode_ == m);
@@ -711,6 +751,25 @@ void GuiApp::render_quick_header_bar(float width, float header_h) {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             ImGui::SetTooltip("Zoom: Ctrl+Scroll, Ctrl+/-, Ctrl+0 to reset");
         }
+    };
+
+    if (rows == 1) {
+        const float ctrl_y = std::round((header_h - frame_h) * 0.5f);
+        const float right_x = width - pad_x - right_w;
+        const float mode_x = std::clamp(std::round((width - mode_w) * 0.5f),
+                                        brand_end_x,
+                                        std::max(brand_end_x, right_x - mode_w - gap_md));
+        draw_mode_switch(mode_x, ctrl_y);
+        draw_theme_and_zoom(right_x, ctrl_y);
+    } else if (rows == 2) {
+        const float row2_y = pad_y + std::max(icon_sz, frame_h) + row_gap;
+        draw_mode_switch(pad_x, row2_y);
+        draw_theme_and_zoom(std::max(pad_x + mode_w + gap_md, width - pad_x - right_w), row2_y);
+    } else {
+        const float row2_y = pad_y + std::max(icon_sz, frame_h) + row_gap;
+        const float row3_y = row2_y + frame_h + row_gap;
+        draw_mode_switch(pad_x, row2_y);
+        draw_theme_and_zoom(pad_x, row3_y);
     }
 
     ImGui::EndChild();

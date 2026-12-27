@@ -24,10 +24,10 @@ enum class GuiQuickSplitMode {
 struct GuiQuickViewState {
     GuiQuickBoardScene scene;
     GuiLayerFilter filter;
+    GuiQuickBoardSync sync;
     GuiCamera2D cam2d;
     GuiCamera3D cam3d;
     GuiQuickSplitMode split_mode = GuiQuickSplitMode::Split2D3D;
-    std::string load_error;
     bool needs_fit = true;
 };
 

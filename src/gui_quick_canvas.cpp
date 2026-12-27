@@ -63,13 +63,21 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     ImGui::BeginChild("##Quick2DPane", ImVec2(pane_w, pane_h), ImGuiChildFlags_Border,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-    // Pane header
-    ImGui::SetCursorPos(ImVec2(std::round(12.0f * s), std::round((hdr_h - ImGui::GetTextLineHeight()) * 0.5f)));
+    // Pane header (hides muted hint text when narrow so nothing clips)
+    const float pad_x = std::round(12.0f * s);
+    ImGui::SetCursorPos(ImVec2(pad_x, std::round((hdr_h - ImGui::GetTextLineHeight()) * 0.5f)));
     if (fonts.bold) ImGui::PushFont(fonts.bold);
     ImGui::TextColored(q_imvec4(tokens.text_primary), "2D Layout");
     if (fonts.bold) ImGui::PopFont();
-    ImGui::SameLine(0.0f, std::round(10.0f * s));
-    ImGui::TextColored(q_imvec4(tokens.text_muted), "Drag: pan  |  Scroll: zoom  |  Double-click: fit");
+    const char* hint_2d = "Drag: pan  |  Scroll: zoom  |  Double-click: fit";
+    const float hint_w = ImGui::CalcTextSize(hint_2d).x;
+    const float title_end = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+    if (title_end + std::round(10.0f * s) + hint_w + pad_x <= pane_w) {
+        ImGui::SameLine(0.0f, std::round(10.0f * s));
+        ImGui::TextColored(q_imvec4(tokens.text_muted), "%s", hint_2d);
+    } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+        ImGui::SetTooltip("%s", hint_2d);
+    }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 win_pos = ImGui::GetWindowPos();
@@ -178,37 +186,27 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         }
     }
 
-    // 4. Pads
+    // 4. Pads (true rotated pad shapes: circle, oval stadium, rect, roundrect)
     if (filter.show_pads) {
+        std::vector<ImVec2> pad_pts;
         for (const auto& pad : scene.pads) {
             if (!pad.thru_hole && !filter.is_copper_visible(pad.layer_idx)) continue;
             const GuiVec2 ctr = qstate.cam2d.world_to_screen(pad.x, pad.y, cv_x, cv_y, cv_w, cv_h);
-            const float hw = std::max(1.2f, 0.5f * pad.sx * qstate.cam2d.px_per_mm);
-            const float hh = std::max(1.2f, 0.5f * pad.sy * qstate.cam2d.px_per_mm);
             ImU32 pad_col = IM_COL32(218, 178, 86, 240);
             if (!pad.thru_hole && pad.layer_idx >= 0 &&
                 static_cast<std::size_t>(pad.layer_idx) < scene.copper_layers.size()) {
                 pad_col = q_layer_u32(
                     gui_copper_layer_color(scene.copper_layers[static_cast<std::size_t>(pad.layer_idx)], pad.layer_idx));
             }
-            if (pad.round_shape || std::fabs(pad.rot_deg) < 0.5f) {
-                if (pad.round_shape) {
-                    dl->AddCircleFilled(ImVec2(ctr.x, ctr.y), std::max(hw, hh), pad_col);
-                } else {
-                    dl->AddRectFilled(ImVec2(ctr.x - hw, ctr.y - hh), ImVec2(ctr.x + hw, ctr.y + hh),
-                                      pad_col, std::min(hw, hh) * 0.25f);
+            const std::vector<GuiVec2> outline = gui_pad_outline_world_mm(pad);
+            if (outline.size() >= 3) {
+                pad_pts.clear();
+                pad_pts.reserve(outline.size());
+                for (const auto& pt : outline) {
+                    const GuiVec2 sp = qstate.cam2d.world_to_screen(pt.x, pt.y, cv_x, cv_y, cv_w, cv_h);
+                    pad_pts.push_back(ImVec2(sp.x, sp.y));
                 }
-            } else {
-                const float rad = -pad.rot_deg * 0.0174532925f;
-                const float c = std::cos(rad);
-                const float sn = std::sin(rad);
-                ImVec2 q[4] = {
-                    ImVec2(ctr.x + (-hw * c - -hh * sn), ctr.y + (-hw * sn + -hh * c)),
-                    ImVec2(ctr.x + (hw * c - -hh * sn),  ctr.y + (hw * sn + -hh * c)),
-                    ImVec2(ctr.x + (hw * c - hh * sn),   ctr.y + (hw * sn + hh * c)),
-                    ImVec2(ctr.x + (-hw * c - hh * sn),  ctr.y + (-hw * sn + hh * c)),
-                };
-                dl->AddConvexPolyFilled(q, 4, pad_col);
+                dl->AddConvexPolyFilled(pad_pts.data(), static_cast<int>(pad_pts.size()), pad_col);
             }
             if (pad.drill_mm > 0.05f) {
                 const float hr = std::max(1.0f, 0.5f * pad.drill_mm * qstate.cam2d.px_per_mm);
@@ -266,44 +264,81 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
                           float s,
                           float pane_w,
                           float pane_h) {
-    const float hdr_h = std::max(std::round(32.0f * s), ImGui::GetFrameHeight() + std::round(6.0f * s));
+    const float pad_x = std::round(12.0f * s);
+    const float pad_y = std::round(5.0f * s);
+    const float gap_sm = std::round(4.0f * s);
+
     ImGui::PushStyleColor(ImGuiCol_ChildBg, q_imvec4(tokens.card_bg));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::BeginChild("##Quick3DPane", ImVec2(pane_w, pane_h), ImGuiChildFlags_Border,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-    const float pad_x = std::round(12.0f * s);
-    const float gap_sm = std::round(4.0f * s);
-    ImGui::SetCursorPos(ImVec2(pad_x, std::round((hdr_h - ImGui::GetTextLineHeight()) * 0.5f)));
-    if (fonts.bold) ImGui::PushFont(fonts.bold);
-    ImGui::TextColored(q_imvec4(tokens.text_primary), "3D Preview");
-    if (fonts.bold) ImGui::PopFont();
-
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(7.0f * s), std::round(3.0f * s)));
+    const float btn_h = ImGui::GetFrameHeight();
     const float w_iso = q_btn_w("Iso");
     const float w_top = q_btn_w("Top");
     const float w_bot = q_btn_w("Bottom");
     const float w_fit = q_btn_w("Fit##3D");
     const float btns_w = w_iso + w_top + w_bot + w_fit + gap_sm * 3.0f;
-    const float btn_y = std::round((hdr_h - ImGui::GetFrameHeight()) * 0.5f);
 
-    if (pane_w > btns_w + std::round(260.0f * s)) {
+    if (fonts.bold) ImGui::PushFont(fonts.bold);
+    const float title_w = ImGui::CalcTextSize("3D Preview").x;
+    if (fonts.bold) ImGui::PopFont();
+    const char* hint_3d = "Drag: orbit  |  Right-drag: pan  |  Scroll: zoom";
+    const float hint_w = ImGui::CalcTextSize(hint_3d).x;
+
+    const bool one_row = (pad_x + title_w + std::round(10.0f * s) + btns_w + pad_x <= pane_w);
+    const bool show_hint = one_row && (pad_x + title_w + std::round(10.0f * s) + hint_w + std::round(10.0f * s) + btns_w + pad_x <= pane_w);
+    const float single_row_h = std::max(std::round(32.0f * s), btn_h + pad_y * 2.0f);
+
+    ImGui::SetCursorPos(ImVec2(pad_x, one_row ? std::round((single_row_h - ImGui::GetTextLineHeight()) * 0.5f) : pad_y));
+    if (fonts.bold) ImGui::PushFont(fonts.bold);
+    ImGui::TextColored(q_imvec4(tokens.text_primary), "3D Preview");
+    if (fonts.bold) ImGui::PopFont();
+    if (!show_hint && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+        ImGui::SetTooltip("%s", hint_3d);
+    }
+    if (show_hint) {
         ImGui::SameLine(0.0f, std::round(10.0f * s));
-        ImGui::TextColored(q_imvec4(tokens.text_muted), "Drag: orbit  |  Right-drag: pan  |  Scroll: zoom");
+        ImGui::TextColored(q_imvec4(tokens.text_muted), "%s", hint_3d);
     }
 
-    ImGui::SetCursorPos(ImVec2(std::max(pad_x, pane_w - pad_x - btns_w), btn_y));
-    if (ImGui::Button("Iso", ImVec2(w_iso, 0.0f))) qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Iso);
-    ImGui::SameLine(0.0f, gap_sm);
-    if (ImGui::Button("Top", ImVec2(w_top, 0.0f))) qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Top);
-    ImGui::SameLine(0.0f, gap_sm);
-    if (ImGui::Button("Bottom", ImVec2(w_bot, 0.0f))) qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Bottom);
-    ImGui::SameLine(0.0f, gap_sm);
-    if (ImGui::Button("Fit##3D", ImVec2(w_fit, 0.0f))) qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Iso);
+    // Reserve canvas geometry after buttons are laid out so narrow panes wrap cleanly across rows.
+    const ImVec2 win_pos = ImGui::GetWindowPos();
+    const float max_btn_right = pane_w - pad_x;
+    bool pending_iso = false, pending_top = false, pending_bot = false, pending_fit = false;
+
+    if (one_row) {
+        ImGui::SetCursorPos(ImVec2(max_btn_right - btns_w, std::round((single_row_h - btn_h) * 0.5f)));
+        if (ImGui::Button("Iso", ImVec2(w_iso, 0.0f))) pending_iso = true;
+        ImGui::SameLine(0.0f, gap_sm);
+        if (ImGui::Button("Top", ImVec2(w_top, 0.0f))) pending_top = true;
+        ImGui::SameLine(0.0f, gap_sm);
+        if (ImGui::Button("Bottom", ImVec2(w_bot, 0.0f))) pending_bot = true;
+        ImGui::SameLine(0.0f, gap_sm);
+        if (ImGui::Button("Fit##3D", ImVec2(w_fit, 0.0f))) pending_fit = true;
+    } else {
+        ImGui::SetCursorPos(ImVec2(pad_x, pad_y + ImGui::GetTextLineHeight() + std::round(4.0f * s)));
+        auto flow_3d_btn = [&](const char* lbl, float bw, bool first) -> bool {
+            if (!first) {
+                const float cur_right = ImGui::GetItemRectMax().x - win_pos.x;
+                if (cur_right + gap_sm + bw <= max_btn_right) {
+                    ImGui::SameLine(0.0f, gap_sm);
+                } else {
+                    ImGui::SetCursorPosX(pad_x);
+                }
+            }
+            return ImGui::Button(lbl, ImVec2(bw, 0.0f));
+        };
+        if (flow_3d_btn("Iso", w_iso, true)) pending_iso = true;
+        if (flow_3d_btn("Top", w_top, false)) pending_top = true;
+        if (flow_3d_btn("Bottom", w_bot, false)) pending_bot = true;
+        if (flow_3d_btn("Fit##3D", w_fit, false)) pending_fit = true;
+    }
+    const float hdr_h = one_row ? single_row_h : (ImGui::GetCursorPosY() + pad_y);
     ImGui::PopStyleVar();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 win_pos = ImGui::GetWindowPos();
     dl->AddLine(ImVec2(win_pos.x, win_pos.y + hdr_h),
                 ImVec2(win_pos.x + pane_w, win_pos.y + hdr_h),
                 q_imu32(tokens.border_subtle), 1.0f);
@@ -313,8 +348,12 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
     const float cv_w = std::max(40.0f, pane_w - 2.0f);
     const float cv_h = std::max(40.0f, pane_h - hdr_h - 2.0f);
 
-    if (qstate.needs_fit) {
-        qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Iso);
+    if (pending_iso || pending_fit || qstate.needs_fit) {
+        qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Iso, cv_w, cv_h);
+    } else if (pending_top) {
+        qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Top, cv_w, cv_h);
+    } else if (pending_bot) {
+        qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Bottom, cv_w, cv_h);
     }
 
     ImGui::SetCursorScreenPos(ImVec2(cv_x, cv_y));
@@ -326,7 +365,7 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
     const ImGuiIO& io = ImGui::GetIO();
 
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-        qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Iso);
+        qstate.cam3d.fit(qstate.scene, GuiCamera3DPreset::Iso, cv_w, cv_h);
     }
     if (active) {
         if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f) ||
@@ -401,9 +440,8 @@ void gui_render_quick_start_body(
     const GuiRunSnapshot& run_snap,
     const GuiQuickCallbacks& cb) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, q_imvec4(tokens.canvas_bg));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(20.0f * s), std::round(16.0f * s)));
-    ImGui::BeginChild("##QuickStartBody", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding,
-                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(16.0f * s), std::round(12.0f * s)));
+    ImGui::BeginChild("##QuickStartBody", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding);
 
     const float avail_w = ImGui::GetContentRegionAvail().x;
     const float avail_h = ImGui::GetContentRegionAvail().y;
@@ -418,7 +456,7 @@ void gui_render_quick_start_body(
 
         ImGui::PushStyleColor(ImGuiCol_ChildBg, q_imvec4(tokens.card_bg));
         ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.border_default));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(28.0f * s), std::round(26.0f * s)));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(24.0f * s), std::round(22.0f * s)));
         ImGui::BeginChild("##QuickWelcomeCard", ImVec2(card_w, 0.0f),
                           ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY,
                           ImGuiWindowFlags_NoScrollbar);
@@ -432,7 +470,7 @@ void gui_render_quick_start_body(
         if (fonts.title) ImGui::PushFont(fonts.title);
         ImGui::TextColored(q_imvec4(tokens.text_primary), "Open a KiCad Board");
         if (fonts.title) ImGui::PopFont();
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + card_w - icon_sz - std::round(84.0f * s));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(120.0f, card_w - icon_sz - std::round(76.0f * s)));
         ImGui::TextColored(q_imvec4(tokens.text_secondary),
                            "Select a .kicad_pcb file to inspect it in 2D and 3D and start routing.");
         ImGui::PopTextWrapPos();
@@ -440,7 +478,7 @@ void gui_render_quick_start_body(
 
         ImGui::Dummy(ImVec2(0, std::round(16.0f * s)));
 
-        if (!qstate.load_error.empty()) {
+        if (!qstate.sync.load_error.empty()) {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, q_imvec4(tokens.status_error_bg));
             ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.status_error_border));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(12.0f * s), std::round(9.0f * s)));
@@ -448,7 +486,7 @@ void gui_render_quick_start_body(
                               ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY,
                               ImGuiWindowFlags_NoScrollbar);
             ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextColored(q_imvec4(tokens.status_error_fg), "%s", qstate.load_error.c_str());
+            ImGui::TextColored(q_imvec4(tokens.status_error_fg), "%s", qstate.sync.load_error.c_str());
             ImGui::PopTextWrapPos();
             ImGui::EndChild();
             ImGui::PopStyleVar();
@@ -516,7 +554,8 @@ void gui_render_quick_start_body(
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.button_hover_bg));
             ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(tokens.accent_subtle_fg));
-            if (ImGui::Button(link_lbl, ImVec2(q_btn_w(link_lbl), 0.0f)) && cb.on_switch_all_options) {
+            const float lw = std::min(ImGui::GetContentRegionAvail().x, q_btn_w(link_lbl));
+            if (ImGui::Button(link_lbl, ImVec2(lw, 0.0f)) && cb.on_switch_all_options) {
                 cb.on_switch_all_options();
             }
             ImGui::PopStyleColor(4);
@@ -632,7 +671,7 @@ void gui_render_quick_start_body(
             cb.on_switch_all_options();
         }
 
-        // Row 2: Tabular board summary + compact layer filter chips
+        // Row 2: Tabular board summary (wraps cleanly on narrow windows)
         ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
         {
             char summary[256];
@@ -642,7 +681,9 @@ void gui_render_quick_start_body(
                           scene.layer_count, scene.component_count, scene.pad_count,
                           scene.track_count, scene.via_count, scene.net_count);
             if (fonts.mono) ImGui::PushFont(fonts.mono);
+            ImGui::PushTextWrapPos(0.0f);
             ImGui::TextColored(q_imvec4(tokens.text_secondary), "%s", summary);
+            ImGui::PopTextWrapPos();
             if (fonts.mono) ImGui::PopFont();
         }
 
@@ -688,9 +729,11 @@ void gui_render_quick_start_body(
         toggle_chip("Refs##QuickChip", qstate.filter.show_refs);
         ImGui::PopStyleVar();
 
-        if (!qstate.load_error.empty()) {
+        if (!qstate.sync.load_error.empty()) {
             ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
-            ImGui::TextColored(q_imvec4(tokens.status_error_fg), "%s", qstate.load_error.c_str());
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(q_imvec4(tokens.status_error_fg), "%s", qstate.sync.load_error.c_str());
+            ImGui::PopTextWrapPos();
         }
 
         ImGui::EndChild();
@@ -704,16 +747,25 @@ void gui_render_quick_start_body(
             ? (std::max(std::round(42.0f * s), ImGui::GetFrameHeight() + std::round(18.0f * s)))
             : 0.0f;
         const float strip_gap = show_run_strip ? std::round(10.0f * s) : 0.0f;
-        const float canvas_h = std::max(std::round(180.0f * s),
+        const float min_canvas_h = std::round(220.0f * std::min(s, 1.5f));
+        const float canvas_h = std::max(min_canvas_h,
                                         ImGui::GetContentRegionAvail().y - strip_h - strip_gap);
 
-        // 2. Populated 2D & 3D Canvases
+        // 2. Populated 2D & 3D Canvases (stack vertically when viewport is too narrow for side-by-side)
         if (qstate.split_mode == GuiQuickSplitMode::Split2D3D) {
-            const float split_gap = std::round(12.0f * s);
-            const float half_w = std::floor((avail_w - split_gap) * 0.5f);
-            render_quick_2d_pane(qstate, tokens, fonts, s, half_w, canvas_h);
-            ImGui::SameLine(0.0f, split_gap);
-            render_quick_3d_pane(qstate, tokens, fonts, s, avail_w - half_w - split_gap, canvas_h);
+            const float split_gap = std::round(10.0f * s);
+            const bool stack_vertical = (avail_w < std::round(420.0f * s));
+            if (stack_vertical) {
+                const float pane_h = std::max(min_canvas_h, std::floor((canvas_h - split_gap) * 0.5f));
+                render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, pane_h);
+                ImGui::Dummy(ImVec2(0, split_gap));
+                render_quick_3d_pane(qstate, tokens, fonts, s, avail_w, pane_h);
+            } else {
+                const float half_w = std::floor((avail_w - split_gap) * 0.5f);
+                render_quick_2d_pane(qstate, tokens, fonts, s, half_w, canvas_h);
+                ImGui::SameLine(0.0f, split_gap);
+                render_quick_3d_pane(qstate, tokens, fonts, s, avail_w - half_w - split_gap, canvas_h);
+            }
         } else if (qstate.split_mode == GuiQuickSplitMode::Only2D) {
             render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, canvas_h);
         } else {

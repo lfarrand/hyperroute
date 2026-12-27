@@ -68,8 +68,9 @@ public:
 
 private:
     void save_prefs_if_enabled();
+    float compute_quick_header_height(float width, int& rows) const;
     float compute_header_height(float width, float sidebar_w, bool& two_row) const;
-    void render_quick_header_bar(float width, float header_h);
+    void render_quick_header_bar(float width, float header_h, int rows);
     void render_header_bar(float width, float header_h, float sidebar_w, bool two_row);
     void render_sidebar(float width, float height);
     void render_document();

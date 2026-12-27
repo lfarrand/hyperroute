@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "kr/gui_options.hpp"
 
 namespace kr {
 
@@ -39,6 +40,16 @@ struct GuiQuickTrack {
     int layer_idx = 0;
 };
 
+// Pad outline shape preserved for both 2D and 3D preview rendering.
+// Note: Trapezoid and custom pad shapes use a rotated bounding-rectangle preview approximation.
+enum class GuiPadShape {
+    Circle = 0,
+    Oval = 1,
+    Rect = 2,
+    RoundRect = 3,
+    Trapezoid = 4,
+};
+
 struct GuiQuickPad {
     float x = 0.0f;
     float y = 0.0f;
@@ -46,11 +57,18 @@ struct GuiQuickPad {
     float sy = 1.0f;
     float rot_deg = 0.0f;
     float drill_mm = 0.0f;
+    float roundrect_rratio = 0.25f;
     int layer_idx = 0;
     bool thru_hole = false;
-    bool round_shape = false;
+    GuiPadShape shape = GuiPadShape::Rect;
     std::string ref;
 };
+
+// Build the rotated world-space polygon outline (in mm, KiCad Y-down) for a pad.
+// Circle emits a 16-gon; Oval emits a stadium/capsule along the major axis; Rect emits
+// 4 corners; RoundRect emits rounded corners using roundrect_rratio; Trapezoid uses a
+// rotated bounding-rectangle preview approximation.
+std::vector<GuiVec2> gui_pad_outline_world_mm(const GuiQuickPad& pad);
 
 struct GuiQuickVia {
     float x = 0.0f;
@@ -128,6 +146,47 @@ struct GuiLayerFilter {
     bool is_copper_visible(int layer_idx) const;
 };
 
+// Synchronizes Quick Start preview state with GuiOptionState (--pcb-in and --pcb-out)
+// across Open Another, All Options edits, presets, CLI import, and Reset.
+struct GuiQuickBoardSync {
+    std::string synced_pcb_in;
+    std::string auto_pcb_out;
+    bool load_failed = false;
+    std::string load_error;
+};
+
+std::string gui_default_routed_pcb_path(const std::string& pcb_in_path);
+
+// Open a KiCad board directly from Quick Start (Open / Open Another / Recent Boards).
+// Updates --pcb-in and resets --pcb-out to the new board's default routed path when switching boards.
+bool gui_quick_open_board(const std::string& path,
+                          GuiOptionState& opt_state,
+                          GuiQuickBoardScene& scene,
+                          GuiLayerFilter& filter,
+                          GuiQuickBoardSync& sync);
+
+// Reconcile Quick Start preview against current GuiOptionState (--pcb-in / --pcb-out) after
+// All Options edits, preset application, CLI import, or Reset. Sets `changed` when the scene updates.
+bool gui_quick_sync_from_options(GuiOptionState& opt_state,
+                                 GuiQuickBoardScene& scene,
+                                 GuiLayerFilter& filter,
+                                 GuiQuickBoardSync& sync,
+                                 bool* changed = nullptr);
+
+// Build verified CLI arguments for Quick Start "Route Board" and "Open WebGL 3D".
+// Refuses when the board failed to load or when preview and options disagree.
+bool gui_quick_build_route_args(const GuiOptionState& opt_state,
+                                const GuiQuickBoardScene& scene,
+                                const GuiQuickBoardSync& sync,
+                                std::vector<std::string>& out_args,
+                                std::string& error);
+
+bool gui_quick_build_webgl_args(const GuiOptionState& opt_state,
+                                const GuiQuickBoardScene& scene,
+                                const GuiQuickBoardSync& sync,
+                                std::vector<std::string>& out_args,
+                                std::string& error);
+
 struct GuiCamera2D {
     float center_x_mm = 0.0f;
     float center_y_mm = 0.0f;
@@ -166,7 +225,12 @@ struct GuiCamera3D {
     float distance_mm = 160.0f;
     float fov_deg = 38.0f;
 
-    void fit(const GuiQuickBoardScene& scene, GuiCamera3DPreset preset = GuiCamera3DPreset::Iso);
+    // Fit camera distance to contain the full 3D board box within BOTH viewport width and height.
+    void fit(const GuiQuickBoardScene& scene,
+             GuiCamera3DPreset preset = GuiCamera3DPreset::Iso,
+             float view_w = 640.0f,
+             float view_h = 480.0f,
+             float margin_frac = 0.08f);
     void orbit_pixels(float dx_px, float dy_px);
     void pan_pixels(float dx_px, float dy_px, float view_h);
     void zoom_factor(float factor);
