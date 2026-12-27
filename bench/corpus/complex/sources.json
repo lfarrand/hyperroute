@@ -1,0 +1,1040 @@
+{
+  "latentred-switch-engine/switch-engine.kicad_pcb": {
+    "source": "https://github.com/azonenberg/latentred",
+    "branch": "main",
+    "commit": "c1cb6a079957fdbc0d2a1e5df4a0028df8988178",
+    "category": "Network switch",
+    "licence": "BSD-3-Clause",
+    "upstream_paths": {
+      "switch-engine.kicad_pcb": "pcb/switch-engine/switch-engine.kicad_pcb",
+      "switch-engine.kicad_pro": "pcb/switch-engine/switch-engine.kicad_pro",
+      "switch-engine.kicad_dru": "pcb/switch-engine/switch-engine.kicad_dru",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "91963d18bbc54403cc983950976a72e99752c18b0e163451e14f0cdd0be095ed",
+      "switch-engine.kicad_dru": "2b8153b2f5ea81f0716228faf8a725869a4bb1c95d5b867f1a50d5f7d7c12083",
+      "switch-engine.kicad_pcb": "02de935787294c3d9a62393d71cccf68ce941814d9272a016568c9e97cd5d598",
+      "switch-engine.kicad_pro": "6d0dff21b71ed11ab28adde4e04e76f40d63e8d0c22e03d28fdd3160debc0d33",
+      "MODIFICATIONS.md": "503197efd54cf010dab19733936b19e137d66ad25069484ba807b30f7ee13909"
+    },
+    "upstream_sha256": {
+      "switch-engine.kicad_pcb": "a2e72f51ce3943cc35fe30405b8a4939862c660fc64092007bf657b8cdf985e2",
+      "switch-engine.kicad_pro": "6704cd9833134a4f0b260d816c3533ff0cd59d4da0fd27b2aaf628229032b2fc",
+      "switch-engine.kicad_dru": "2b8153b2f5ea81f0716228faf8a725869a4bb1c95d5b867f1a50d5f7d7c12083",
+      "LICENSE": "91963d18bbc54403cc983950976a72e99752c18b0e163451e14f0cdd0be095ed"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2024 Andrew Zonenberg",
+    "licence_basis": "Upstream LICENSE file (BSD-3-Clause)",
+    "layers": 10,
+    "outline_mm": [
+      151.0,
+      111.0
+    ],
+    "kicad_connections": 1581,
+    "kicad_connections_all": 1581,
+    "probe_connections": 1581,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 53.4968,
+    "grid_columns": 2828,
+    "grid_rows": 2080,
+    "grid_cells": 58822400,
+    "grid_coarsened": true,
+    "stripped_drc_violations": 0,
+    "stripped_drc_types": {},
+    "net_classes_sha256": "87e36ab958208ebc1b2141b9dfd15b88983a19db7cc251cdc70d1699693c06c1",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 1,
+    "via_issues": [],
+    "size_bytes": {
+      "switch-engine.kicad_pcb": 12080489
+    }
+  },
+  "latentred-linecard/linecard.kicad_pcb": {
+    "source": "https://github.com/azonenberg/latentred",
+    "branch": "main",
+    "commit": "c1cb6a079957fdbc0d2a1e5df4a0028df8988178",
+    "category": "Network switch",
+    "licence": "BSD-3-Clause",
+    "upstream_paths": {
+      "linecard.kicad_pcb": "pcb/linecard/linecard.kicad_pcb",
+      "linecard.kicad_pro": "pcb/linecard/linecard.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "91963d18bbc54403cc983950976a72e99752c18b0e163451e14f0cdd0be095ed",
+      "linecard.kicad_pcb": "0a7b8007fa434c699d05c39c0f81dddf91179269a8043b052777d4b9ad44a6c0",
+      "linecard.kicad_pro": "c1c38beb040bcd1d6774b5c687243604fe04edf4428e7ca9ea9014caaf40b608",
+      "MODIFICATIONS.md": "a21645547807b81a38bc40638c4714c251c6f1f892027b08c31afd4cb7ab104c"
+    },
+    "upstream_sha256": {
+      "linecard.kicad_pcb": "f4e706ed05a5f2fae51562154d21be8e3ca5432d1b97443be8727007b5dbfc7b",
+      "linecard.kicad_pro": "a2d69c597d9a38de00feeb465177116d90cea75f6910f6a20523ce9e99c1b097",
+      "LICENSE": "91963d18bbc54403cc983950976a72e99752c18b0e163451e14f0cdd0be095ed"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2024 Andrew Zonenberg",
+    "licence_basis": "Upstream LICENSE file (BSD-3-Clause)",
+    "layers": 6,
+    "outline_mm": [
+      185.0,
+      93.0
+    ],
+    "kicad_connections": 2643,
+    "kicad_connections_all": 2643,
+    "probe_connections": 2643,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 55.5556,
+    "grid_columns": 3335,
+    "grid_rows": 1679,
+    "grid_cells": 33596790,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 0,
+    "stripped_drc_types": {},
+    "net_classes_sha256": "36803f4d2ac79fa172c2e6a2906df7e6ceee233ac5393efdfd38ca9cd3aeacef",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "linecard.kicad_pcb": 11472504
+    }
+  },
+  "thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_pcb": {
+    "source": "https://github.com/antmicro/thunderbolt-10gbe-adapter",
+    "branch": "main",
+    "commit": "0097d4ea868c25498fb966b2110dd78354d77d2c",
+    "category": "Network card (10GbE NIC)",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "thunderbolt-to-10gbe-adapter.kicad_pcb": "thunderbolt-to-10gbe-adapter.kicad_pcb",
+      "thunderbolt-to-10gbe-adapter.kicad_pro": "thunderbolt-to-10gbe-adapter.kicad_pro",
+      "thunderbolt-to-10gbe-adapter.kicad_dru": "thunderbolt-to-10gbe-adapter.kicad_dru",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "thunderbolt-to-10gbe-adapter.kicad_dru": "323bd2fbbfb5060c902324ca8425a3c0cc457e03ae3f129674a9b1ddd85a2da1",
+      "thunderbolt-to-10gbe-adapter.kicad_pcb": "cfd17acf1dd46f160c1111da9893ea0cd19c16c41645b566fab1b3f703397eb2",
+      "thunderbolt-to-10gbe-adapter.kicad_pro": "6ed05b582d9bb5335b534ea29c182344c56252052ef152588140d9dc429f96ac",
+      "MODIFICATIONS.md": "a83d0a4250fa1c5877b0606db32ae0559a6abfa924262ed15e30436700c0a057"
+    },
+    "upstream_sha256": {
+      "thunderbolt-to-10gbe-adapter.kicad_pcb": "1baed02714ded936f980ab4c61a20942d580d23d967ac60f282f6ba31bcbaaef",
+      "thunderbolt-to-10gbe-adapter.kicad_pro": "0973c99db7685904c57959373c9b9d134e10db89029c6881dda02b473fd94059",
+      "thunderbolt-to-10gbe-adapter.kicad_dru": "323bd2fbbfb5060c902324ca8425a3c0cc457e03ae3f129674a9b1ddd85a2da1",
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2026 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 8,
+    "outline_mm": [
+      70.0,
+      110.0
+    ],
+    "kicad_connections": 1883,
+    "kicad_connections_all": 1883,
+    "probe_connections": 1901,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 50.0,
+    "grid_columns": 1405,
+    "grid_rows": 2205,
+    "grid_cells": 24784200,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 2,
+    "stripped_drc_types": {
+      "annular_width": 2
+    },
+    "net_classes_sha256": "9d5867ec9b52e108eec25b8af4a234912d53a8794f7e3ecb76dbc70110b815d5",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 12,
+    "via_issues": [],
+    "size_bytes": {
+      "thunderbolt-to-10gbe-adapter.kicad_pcb": 54440835
+    },
+    "via_drill_fix": "Raised via_drill from 0.10 mm to 0.15 mm across all 5 net classes in thunderbolt-to-10gbe-adapter.kicad_pro to satisfy min_through_hole_diameter (0.15 mm) and min_via_annular_width (0.075 mm)."
+  },
+  "oculink-10gbe-adapter/oculink-to-10gbe-adapter.kicad_pcb": {
+    "source": "https://github.com/antmicro/oculink-10gbe-adapter",
+    "branch": "main",
+    "commit": "abfbcdadc1af2e11104028f391b94d634748a3f2",
+    "category": "Network card (10GbE NIC)",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "oculink-to-10gbe-adapter.kicad_pcb": "oculink-to-10gbe-adapter.kicad_pcb",
+      "oculink-to-10gbe-adapter.kicad_pro": "oculink-to-10gbe-adapter.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "1df9731a1ae6a1cdbbb7c412772abf2c97ae9cef6917d4bc34547d6f0fb1547c",
+      "oculink-to-10gbe-adapter.kicad_pcb": "13253b20bd5b06f45344dfab24a9de56c0b15ba40e23b99492050ba4f3a0580f",
+      "oculink-to-10gbe-adapter.kicad_pro": "96412e53fd63e61f942647b7f94ad0569adc3d7e6790a9c5aafcb035840d5095",
+      "MODIFICATIONS.md": "e7035e6d20e845e8a5f6945f4b1307fe199cd4e74050b372f89960ace6b1f745"
+    },
+    "upstream_sha256": {
+      "oculink-to-10gbe-adapter.kicad_pcb": "cb9b97d82e9e0762310ea7e739c54e7359f34361ea94f5a6713e537366e6ca0a",
+      "oculink-to-10gbe-adapter.kicad_pro": "e16f0c52b6402bd92f1d9703f57f0a6d7125559a3649cbe26852fedbf4323786",
+      "LICENSE": "1df9731a1ae6a1cdbbb7c412772abf2c97ae9cef6917d4bc34547d6f0fb1547c"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2025-2026 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 8,
+    "outline_mm": [
+      70.0,
+      100.0
+    ],
+    "kicad_connections": 1311,
+    "kicad_connections_all": 1311,
+    "probe_connections": 1315,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 71.4286,
+    "grid_columns": 985,
+    "grid_rows": 1405,
+    "grid_cells": 11071400,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 6,
+    "stripped_drc_types": {
+      "hole_clearance": 6
+    },
+    "net_classes_sha256": "dd52ee84c217b2c730c9efb7d2ad673cca5a93703c0e5b1d1ad07c66cb7d686f",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "oculink-to-10gbe-adapter.kicad_pcb": 39854369
+    }
+  },
+  "sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_pcb": {
+    "source": "https://github.com/antmicro/sodimm-ddr5-tester",
+    "branch": "main",
+    "commit": "05b265a75b87d63862323082bfdcb62949d22647",
+    "category": "DDR5 memory tester",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "sodimm-ddr5-tester.kicad_pcb": "sodimm-ddr5-tester.kicad_pcb",
+      "sodimm-ddr5-tester.kicad_pro": "sodimm-ddr5-tester.kicad_pro",
+      "sodimm-ddr5-tester.kicad_dru": "sodimm-ddr5-tester.kicad_dru",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "sodimm-ddr5-tester.kicad_dru": "c552d5fb67e706fb6015f2da7d7fdc2e7a7453747f879d5a5c56a7ff7e512b00",
+      "sodimm-ddr5-tester.kicad_pcb": "408175a040c89ffe6bfe0d1c850a990af3fd85876ddb40eb0c2da6de6c5234f5",
+      "sodimm-ddr5-tester.kicad_pro": "6e34fce515aab0781701eb93f8c7c99f1ffa5761abf37169185c0f7d73a4f33e",
+      "MODIFICATIONS.md": "f93b23461f2e5af6c117752ca0db8ac17f5a758579458d91e088d73571e22855"
+    },
+    "upstream_sha256": {
+      "sodimm-ddr5-tester.kicad_pcb": "6808d7b01dd8b5896b0a920ff73b11bf673f59eeb4d709babf0770d8aa2a1904",
+      "sodimm-ddr5-tester.kicad_pro": "b44e08f8b5b86ffbf57461ac990108af44d95d56929989ff3af5128a83fa6e83",
+      "sodimm-ddr5-tester.kicad_dru": "c552d5fb67e706fb6015f2da7d7fdc2e7a7453747f879d5a5c56a7ff7e512b00",
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2023-2025 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 12,
+    "outline_mm": [
+      138.0,
+      102.75
+    ],
+    "kicad_connections": 1915,
+    "kicad_connections_all": 1915,
+    "probe_connections": 1943,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 53.9217,
+    "grid_columns": 2565,
+    "grid_rows": 1911,
+    "grid_cells": 58820580,
+    "grid_coarsened": true,
+    "stripped_drc_violations": 5,
+    "stripped_drc_types": {
+      "hole_clearance": 5
+    },
+    "net_classes_sha256": "fce474a42a844cf3c76f5b215edb79b2b4642899c37259f55f767b785a81fa1c",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 29,
+    "via_issues": [],
+    "size_bytes": {
+      "sodimm-ddr5-tester.kicad_pcb": 65176180
+    }
+  },
+  "ddr5-testbed/ddr5-testbed.kicad_pcb": {
+    "source": "https://github.com/antmicro/ddr5-testbed",
+    "branch": "main",
+    "commit": "5db9286b45b5ad9b44f2d82230609038476f95b9",
+    "category": "DDR5 memory testbed (xp0.dev/pcb)",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "ddr5-testbed.kicad_pcb": "ddr5-testbed.kicad_pcb",
+      "ddr5-testbed.kicad_pro": "ddr5-testbed.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "ddr5-testbed.kicad_pcb": "cf729318cc6d2b5044b4bacf6d3f253784a5eacc5785925031decd6e8af8ab27",
+      "ddr5-testbed.kicad_pro": "8e0ce5da256fe3d63af2e8a54c2bc5279e7b9f48cb6afd93278d2d312745d005",
+      "LICENSE": "edc4bbe8d90715be4c22e31802f09f3ff6c1e0ba1c695e0a9b2e263f485ec7af",
+      "MODIFICATIONS.md": "da03a222b8142c6ec6adde8429b7a1043b4140c47d3ac4ad890f21710c5396b4"
+    },
+    "upstream_sha256": {
+      "ddr5-testbed.kicad_pcb": "8cfcf156d523abab998d94b9595d539aaae31baa403f0925d38024add8a64610",
+      "ddr5-testbed.kicad_pro": "28405bed5f0b627d1dace9722044c29f3eb063ce07e374949a425f66167661fb",
+      "LICENSE": "edc4bbe8d90715be4c22e31802f09f3ff6c1e0ba1c695e0a9b2e263f485ec7af"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2022-2025 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 6,
+    "outline_mm": [
+      69.6,
+      30.0
+    ],
+    "kicad_connections": 255,
+    "kicad_connections_all": 255,
+    "probe_connections": 255,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 55.5556,
+    "grid_columns": 1258,
+    "grid_rows": 545,
+    "grid_cells": 4113660,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 0,
+    "stripped_drc_types": {},
+    "net_classes_sha256": "165d393bd527f43259ba388d28c4f6e96c34b97a3fdcd93aaeabfaadeac616ff",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "ddr5-testbed.kicad_pcb": 5027191
+    }
+  },
+  "lpddr5-testbed/lpddr5-testbed.kicad_pcb": {
+    "source": "https://github.com/antmicro/lpddr5-testbed",
+    "branch": "main",
+    "commit": "cea331b8c5e3f1c47fce71aa02077f7295c96107",
+    "category": "LPDDR5 WFBGA testbed",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "lpddr5-testbed.kicad_pcb": "lpddr5-testbed.kicad_pcb",
+      "lpddr5-testbed.kicad_pro": "lpddr5-testbed.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "lpddr5-testbed.kicad_pcb": "f67b519f2fd2752af6fcdb5c09a821ce20d2e712bd50c3b1c4c786495cd01896",
+      "lpddr5-testbed.kicad_pro": "bdefedba1898ec0b3002276adf3bb781421efe623d3ffa78676c44d6546d8b44",
+      "MODIFICATIONS.md": "70b1d62039785b6b8b2a689b6d6e275eabe1fe5523cf7ac808c3dfdf3607528d"
+    },
+    "upstream_sha256": {
+      "lpddr5-testbed.kicad_pcb": "0599e2f4bd58646c383337e14e19ac4b8eecf3604baff3d492a6391f260c89e2",
+      "lpddr5-testbed.kicad_pro": "712c7713b582ddc1531a883a070d7560c8a89b3311e7aaa8bd6e1dcc17fdc80e",
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2023-2025 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 6,
+    "outline_mm": [
+      69.62,
+      40.0
+    ],
+    "kicad_connections": 863,
+    "kicad_connections_all": 863,
+    "probe_connections": 866,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 62.5,
+    "grid_columns": 1119,
+    "grid_rows": 645,
+    "grid_cells": 4330530,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 1,
+    "stripped_drc_types": {
+      "courtyards_overlap": 1
+    },
+    "net_classes_sha256": "de5823143a14d8ccec9485f39488e1d2e91d61990b1ebd9d789e4ea05e084b3e",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "lpddr5-testbed.kicad_pcb": 11144874
+    }
+  },
+  "haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_pcb": {
+    "source": "https://github.com/drandyhaas/HaasoscopePro",
+    "branch": "main",
+    "commit": "7932cb1acdad7f706d55f05e5d71010db31d6646",
+    "category": "High-speed ADC + FPGA oscilloscope",
+    "licence": "MIT",
+    "upstream_paths": {
+      "haasoscope_pro_adc_fpga_board.kicad_pcb": "adc board/Kicad/haasoscope_pro_adc_fpga_board.kicad_pcb",
+      "haasoscope_pro_adc_fpga_board.kicad_pro": "adc board/Kicad/haasoscope_pro_adc_fpga_board.kicad_pro",
+      "haasoscope_pro_adc_fpga_board.kicad_dru": "adc board/Kicad/haasoscope_pro_adc_fpga_board.kicad_dru",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "haasoscope_pro_adc_fpga_board.kicad_dru": "36bca54506f57cda4c49ed6a5d37f13ab93c396ef8cb85288f6f21a45199a5ad",
+      "haasoscope_pro_adc_fpga_board.kicad_pcb": "57f8cb2a5601dabe4b9654667ec9841637fa0a4e0939be75f6e56b113ecd0829",
+      "haasoscope_pro_adc_fpga_board.kicad_pro": "52c6ada7bb4bbc8cceca035af7d2555e2398ef4e19cbba912e3fce587c431a91",
+      "LICENSE": "9827e31cfee10e27365605e0cd6fd7d0720f1191618700ecff7dcdffbe479b4e",
+      "MODIFICATIONS.md": "e1d26af0f12048d6e2a36b25adcf024487242d6ec6b91673b2259ef8ecd24e81"
+    },
+    "upstream_sha256": {
+      "haasoscope_pro_adc_fpga_board.kicad_pcb": "4c39148f3f3ec17b596ac9f31921ca384a54cf521185a8a84739c198dfb386f2",
+      "haasoscope_pro_adc_fpga_board.kicad_pro": "bc78d57c229d29909319d422a1bc44ff8880e4d1115f19069e64eeae8adafe0f",
+      "haasoscope_pro_adc_fpga_board.kicad_dru": "36bca54506f57cda4c49ed6a5d37f13ab93c396ef8cb85288f6f21a45199a5ad",
+      "LICENSE": "9827e31cfee10e27365605e0cd6fd7d0720f1191618700ecff7dcdffbe479b4e"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2024 Andy Haas",
+    "licence_basis": "Upstream LICENSE file (MIT)",
+    "layers": 10,
+    "outline_mm": [
+      224.5,
+      160.0
+    ],
+    "kicad_connections": 1820,
+    "kicad_connections_all": 1820,
+    "probe_connections": 1820,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 78.2494,
+    "grid_columns": 2875,
+    "grid_rows": 2050,
+    "grid_cells": 58937500,
+    "grid_coarsened": true,
+    "stripped_drc_violations": 0,
+    "stripped_drc_types": {},
+    "net_classes_sha256": "8504d797726b7de5021a869e50bf4bd2399d3d08aaf621ab7a8a8aaf954aadb8",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "haasoscope_pro_adc_fpga_board.kicad_pcb": 16367289
+    }
+  },
+  "sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_pcb": {
+    "source": "https://github.com/antmicro/sdi-mipi-video-converter-hw",
+    "branch": "main",
+    "commit": "5e181748d4a3a20ef88889025bc3085ef7652e36",
+    "category": "Video / FPGA converter",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "sdi-mipi-video-converter.kicad_pcb": "sdi-mipi-video-converter.kicad_pcb",
+      "sdi-mipi-video-converter.kicad_pro": "sdi-mipi-video-converter.kicad_pro",
+      "sdi-mipi-video-converter.kicad_dru": "sdi-mipi-video-converter.kicad_dru",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "a811694afc28d400996148898d4f17099d2a21bc902c522f210df5ed6a0e335c",
+      "sdi-mipi-video-converter.kicad_dru": "606b3b576266d40dc47d2e73b52a8137d49a00f5c5725d37d9c31de3f099e057",
+      "sdi-mipi-video-converter.kicad_pcb": "1717481e6834e09ae3088eee0aca590894c8f3a3d19cb985ba4158b1393c435b",
+      "sdi-mipi-video-converter.kicad_pro": "c75b546bba6652d1a806fc7037cb9aded9e9b9864291b7bf2c150760720f5550",
+      "MODIFICATIONS.md": "5f1d22bc47d1433441e3e3a133175a07ae73f39330a4e2313cb0ae97e6352fc8"
+    },
+    "upstream_sha256": {
+      "sdi-mipi-video-converter.kicad_pcb": "cd01fdc9ecd4e91e3519e5053be797c5cb0d1485a55ecff66248cf3c94cadf8e",
+      "sdi-mipi-video-converter.kicad_pro": "238145d0a4c2926ebab5c27fda12e2ca832866b75185a4c6dccabc16026c49f3",
+      "sdi-mipi-video-converter.kicad_dru": "606b3b576266d40dc47d2e73b52a8137d49a00f5c5725d37d9c31de3f099e057",
+      "LICENSE": "a811694afc28d400996148898d4f17099d2a21bc902c522f210df5ed6a0e335c"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2022-2025 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 8,
+    "outline_mm": [
+      100.0,
+      70.0
+    ],
+    "kicad_connections": 1079,
+    "kicad_connections_all": 1079,
+    "probe_connections": 1083,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 62.5,
+    "grid_columns": 1605,
+    "grid_rows": 1125,
+    "grid_cells": 14445000,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 5,
+    "stripped_drc_types": {
+      "hole_clearance": 4,
+      "courtyards_overlap": 1
+    },
+    "net_classes_sha256": "c1d330044b483e2483e49c9d4d5784ab2d0d0277ec960939ac97dae12e12e4e6",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 14,
+    "via_issues": [],
+    "size_bytes": {
+      "sdi-mipi-video-converter.kicad_pcb": 26191969
+    },
+    "via_drill_fix": "Raised via_drill from 0.10 mm to 0.20 mm across all 8 net classes in sdi-mipi-video-converter.kicad_pro to satisfy min_through_hole_diameter (0.20 mm) and min_via_annular_width (0.125 mm)."
+  },
+  "thunderbolt-gpu-adapter/thunderbolt-gpu-adapter.kicad_pcb": {
+    "source": "https://github.com/antmicro/thunderbolt-gpu-adapter",
+    "branch": "main",
+    "commit": "38c0fec2c90b4de71055595fcaaffbbabae7975a",
+    "category": "PCIe x16 GPU carrier",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "thunderbolt-gpu-adapter.kicad_pcb": "thunderbolt-gpu-adapter.kicad_pcb",
+      "thunderbolt-gpu-adapter.kicad_pro": "thunderbolt-gpu-adapter.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "thunderbolt-gpu-adapter.kicad_pcb": "5fb4cfe994f5d5f944b2dc2a0b6058111c2ed4e4f4424db4303171e1efda79ff",
+      "thunderbolt-gpu-adapter.kicad_pro": "83244dfa668df1b2a6f06d4b73e270c20c79e9093f7ad9cd598ca56321c2f990",
+      "MODIFICATIONS.md": "ccc5c5191e4259c8086fdaac100ab85f67ef4fc76533cb1ddf86d99901ef608b"
+    },
+    "upstream_sha256": {
+      "thunderbolt-gpu-adapter.kicad_pcb": "6e68f924f75bd96cc34cba0a8a12546604465e5055f3226573a0c659e788d00c",
+      "thunderbolt-gpu-adapter.kicad_pro": "b0f98b9f597cb5fb044e3533a490e481579968f5602a62b691b4bdedac0def98",
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+    },
+    "upstream_kicad_version": "20240108",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2023-2024 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 6,
+    "outline_mm": [
+      163.61,
+      32.0
+    ],
+    "kicad_connections": 1074,
+    "kicad_connections_all": 1074,
+    "probe_connections": 1084,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 50.0,
+    "grid_columns": 3278,
+    "grid_rows": 645,
+    "grid_cells": 12685860,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 70,
+    "stripped_drc_types": {
+      "annular_width": 4,
+      "hole_clearance": 1,
+      "courtyards_overlap": 5,
+      "padstack": 60
+    },
+    "net_classes_sha256": "1a078e3affbcac248e9304461b0ccde5e5d8db0d0e29f10416b4d546837dc158",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "thunderbolt-gpu-adapter.kicad_pcb": 25384349
+    }
+  },
+  "artix-dc-scm/artix-dc-scm.kicad_pcb": {
+    "source": "https://github.com/antmicro/artix-dc-scm",
+    "branch": "main",
+    "commit": "b9856f78179fce0739a4955dd4ed5f912619efe6",
+    "category": "Data-center FPGA BMC",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "artix-dc-scm.kicad_pcb": "artix-dc-scm.kicad_pcb",
+      "artix-dc-scm.kicad_pro": "artix-dc-scm.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "artix-dc-scm.kicad_pcb": "dbe43adeead3700b30daf2c8e18cd95e28f00c479ca23ebd884d40bd7f6dfcc6",
+      "artix-dc-scm.kicad_pro": "236913be18072b83b7b6fcb8dbc2fb7d6e90e9d0d5c419086e0e1b1a2e3f9552",
+      "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "MODIFICATIONS.md": "6ef41002b8190532be781cbf6438e8b233836b1d62ad373c7c3fb0d0ee968d00"
+    },
+    "upstream_sha256": {
+      "artix-dc-scm.kicad_pcb": "9c7ad947959a9b51814baeadee1b6113ca8c6211550489c26422b2dd4649f965",
+      "artix-dc-scm.kicad_pro": "04c444ba93908dc5a53f2db0c2da4fc5c9659d24335a93e4a61cb083bbb5b47f",
+      "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2020-2025 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 8,
+    "outline_mm": [
+      90.0,
+      120.41
+    ],
+    "kicad_connections": 1710,
+    "kicad_connections_all": 1710,
+    "probe_connections": 1710,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 50.0,
+    "grid_columns": 1805,
+    "grid_rows": 2414,
+    "grid_cells": 34858160,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 0,
+    "stripped_drc_types": {},
+    "net_classes_sha256": "649bcf6f31d19dd1c6265c2282d91daaa1ff4e385531bea66a06bfe653245206",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "artix-dc-scm.kicad_pcb": 47891193
+    }
+  },
+  "osm-l-bmc-som/bmc-reference-osm.kicad_pcb": {
+    "source": "https://github.com/antmicro/osm-l-bmc-som",
+    "branch": "main",
+    "commit": "241e7d299ee2facb4149a8df5f21f0102b09e6a9",
+    "category": "Data-center FPGA/BMC SoM",
+    "licence": "Apache-2.0",
+    "upstream_paths": {
+      "bmc-reference-osm.kicad_pcb": "bmc-reference-osm.kicad_pcb",
+      "bmc-reference-osm.kicad_pro": "bmc-reference-osm.kicad_pro",
+      "bmc-reference-osm.kicad_dru": "bmc-reference-osm.kicad_dru",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "bmc-reference-osm.kicad_dru": "9363cedc60848010a738efbe20442aafdcf5c046de8d955525ea14df1d3ac1ce",
+      "bmc-reference-osm.kicad_pcb": "6d52c0e8fb263779b17f4ec65e67c13ae70513a984efc1bf672b86fc26eea550",
+      "bmc-reference-osm.kicad_pro": "c1f5a18f2c71e4787e8cdb2d4a5e034c79f2b50b35624770b5b86741eeecb5f9",
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "MODIFICATIONS.md": "4d68e032a2d3c8ad904a600305cade28cf7e4a6ae8b31f31d267b3d817c10586"
+    },
+    "upstream_sha256": {
+      "bmc-reference-osm.kicad_pcb": "bdbece08d61f9b8e6eab6daff48add8313549d097b110a235e1c86d5965b04bd",
+      "bmc-reference-osm.kicad_pro": "55b2667db0ef3a154b61c66fac970f0e446b89f284df96f89986525f2f5636e7",
+      "bmc-reference-osm.kicad_dru": "9363cedc60848010a738efbe20442aafdcf5c046de8d955525ea14df1d3ac1ce",
+      "LICENSE": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+    },
+    "upstream_kicad_version": "20241229",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2023-2025 Antmicro",
+    "licence_basis": "Upstream LICENSE file (Apache-2.0)",
+    "layers": 10,
+    "outline_mm": [
+      45.0,
+      45.0
+    ],
+    "kicad_connections": 1627,
+    "kicad_connections_all": 1627,
+    "probe_connections": 1627,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 41.6667,
+    "grid_columns": 1085,
+    "grid_rows": 1085,
+    "grid_cells": 11772250,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 0,
+    "stripped_drc_types": {},
+    "net_classes_sha256": "3455141f7f0a8ab85cde9866f7d5944366b5a13b5a093a6e6294a891429c976e",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 41,
+    "via_issues": [],
+    "size_bytes": {
+      "bmc-reference-osm.kicad_pcb": 36857693
+    }
+  },
+  "acubesat-obc/obc-adcs-board.kicad_pcb": {
+    "source": "https://gitlab.com/acubesat/obc/obc-pcb",
+    "branch": "adcs-obc-v2.5",
+    "commit": "4bf4822e7011d3749c77bccfa8234e9658ec4999",
+    "category": "ESA Fly Your Satellite! OBC",
+    "licence": "CERN-OHL-P-2.0",
+    "upstream_paths": {
+      "obc-adcs-board.kicad_pcb": "obc-adcs-board.kicad_pcb",
+      "obc-adcs-board.kicad_pro": "obc-adcs-board.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "obc-adcs-board.kicad_pcb": "593d7ec7bccf9bd2d7fc80214d274bbb43159c3fcb585399cb9388e6a4e91330",
+      "obc-adcs-board.kicad_pro": "e8b91d7a81721fa2cac76b18f73b2943c50c99061a7e5f35904f96cd4a0ef9b8",
+      "MODIFICATIONS.md": "77b65c16873035947c995f1c612697bc4b588d5a0500be69ad06bd0bf5329832"
+    },
+    "upstream_sha256": {
+      "obc-adcs-board.kicad_pcb": "b8aa1702e335da2414b512b800fa8443d88fb2923f34c6adfae343cb5eabbf1b",
+      "obc-adcs-board.kicad_pro": "c444630e5b249cc2fc2904e9edfac0415023388360b6dffc78bf0d96ca3af4bc",
+      "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+    },
+    "upstream_kicad_version": "20211014",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "SpaceDot / AcubeSAT team",
+    "licence_basis": "Upstream LICENSE file (CERN-OHL-P-2.0)",
+    "layers": 8,
+    "outline_mm": [
+      90.17,
+      95.9
+    ],
+    "kicad_connections": 938,
+    "kicad_connections_all": 938,
+    "probe_connections": 938,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 83.3333,
+    "grid_columns": 1088,
+    "grid_rows": 1156,
+    "grid_cells": 10061824,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 26,
+    "stripped_drc_types": {
+      "courtyards_overlap": 1,
+      "footprint_type_mismatch": 25
+    },
+    "net_classes_sha256": "de5428e256e31c19f8b3d35e11165c2aafdbbe77b6b78d8d35454876fdf28152",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "obc-adcs-board.kicad_pcb": 8036313
+    }
+  },
+  "ducktop2-center/ducktop2-center.kicad_pcb": {
+    "source": "https://github.com/EwoudVV/ducktop2",
+    "branch": "main",
+    "commit": "fe064df8ce8e7a908d68a94ddd9343584e4a73c7",
+    "category": "16-inch x86 laptop mainboard",
+    "licence": "MIT",
+    "upstream_paths": {
+      "ducktop2-center.kicad_pcb": "ducktop2-center.kicad_pcb",
+      "ducktop2-center.kicad_pro": "ducktop2-center.kicad_pro",
+      "ducktop2-center.kicad_dru": "ducktop2-center.kicad_dru",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "ducktop2-center.kicad_dru": "11be0f97a15d0969af52fc1ab3006db20756855d770c470bb5e9407fde94b4ec",
+      "ducktop2-center.kicad_pcb": "a2bffd1320f74aed584be4667f531f42311e4b59d555f620727bdb26d7757f5a",
+      "ducktop2-center.kicad_pro": "487c13cd88c4eb504869d6792b64991314997f175774d6cc6e079cbb56b3dab3",
+      "LICENSE": "2182df9b384b04f72f21ad2172a0624cc96696d6b77692da8f63fd3659dfaca1"
+    },
+    "upstream_sha256": {
+      "ducktop2-center.kicad_pcb": "a2bffd1320f74aed584be4667f531f42311e4b59d555f620727bdb26d7757f5a",
+      "ducktop2-center.kicad_pro": "487c13cd88c4eb504869d6792b64991314997f175774d6cc6e079cbb56b3dab3",
+      "ducktop2-center.kicad_dru": "11be0f97a15d0969af52fc1ab3006db20756855d770c470bb5e9407fde94b4ec",
+      "LICENSE": "2182df9b384b04f72f21ad2172a0624cc96696d6b77692da8f63fd3659dfaca1"
+    },
+    "upstream_kicad_version": "20260206",
+    "kicad_version": "20260206",
+    "converted_by": null,
+    "copyright": "Copyright (c) 2026 Ewoud Van Vooren",
+    "licence_basis": "Upstream LICENSE file (MIT)",
+    "layers": 8,
+    "outline_mm": [
+      227.0,
+      185.0
+    ],
+    "kicad_connections": 2313,
+    "kicad_connections_all": 2313,
+    "probe_connections": 2396,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 75.6697,
+    "grid_columns": 3005,
+    "grid_rows": 2450,
+    "grid_cells": 58898000,
+    "grid_coarsened": true,
+    "stripped_drc_violations": 0,
+    "stripped_drc_types": {},
+    "net_classes_sha256": "3d5e561903c2ec5279242f945bb4ed7affeb780c8ef5dea153fbf9da45df873d",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 160,
+    "via_issues": [],
+    "size_bytes": {
+      "ducktop2-center.kicad_pcb": 21580377
+    }
+  },
+  "zynq-dft-board/DFTBoard.kicad_pcb": {
+    "source": "https://github.com/juliancoy/zynqPCB",
+    "branch": "master",
+    "commit": "5cb7c703f831d22c567289728a168692498f59f9",
+    "category": "Zynq-7000 + DDR3 (custom layer names)",
+    "licence": "MIT",
+    "upstream_paths": {
+      "DFTBoard.kicad_pcb": "DFTBoard.kicad_pcb",
+      "DFTBoard.pro": "DFTBoard.pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "DFTBoard.kicad_pcb": "2a9eedc9b1658e4d5e8a464229c25c1a50c5bd4fb6812bb54cddd14257f32bf0",
+      "DFTBoard.kicad_pro": "beb384245020fc6d50cb8913c6d3f3f5a54fb8b6106f944ad85bf5b375b50d9c",
+      "LICENSE": "099208fb16fcc2befc8d44ada8072d39b44c635417f9bf464dc6df7d70264b9d",
+      "MODIFICATIONS.md": "7751d778bd2d55fbfb3137e0e33300611339fa72046e89b3605364ef818873b7"
+    },
+    "upstream_sha256": {
+      "DFTBoard.kicad_pcb": "47de818404869c9907b4abd017d671519739c747d1cd0543d7c4bc5f8279d892",
+      "DFTBoard.pro": "61b45108705f9646a55b97b3fbb6c0272c0a859a0659697d32d8dbc852063c14",
+      "LICENSE": "099208fb16fcc2befc8d44ada8072d39b44c635417f9bf464dc6df7d70264b9d"
+    },
+    "upstream_kicad_version": "20171130",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) 2021 Julian Loiacono",
+    "licence_basis": "Upstream LICENSE file (MIT)",
+    "layers": 8,
+    "outline_mm": [
+      120.0,
+      60.0
+    ],
+    "kicad_connections": 1187,
+    "kicad_connections_all": 1187,
+    "probe_connections": 1191,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 50.0,
+    "grid_columns": 2405,
+    "grid_rows": 1205,
+    "grid_cells": 23184200,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 180,
+    "stripped_drc_types": {
+      "shorting_items": 1,
+      "clearance": 1,
+      "solder_mask_bridge": 178
+    },
+    "net_classes_sha256": "78d8772c6f1dc58aff5e9a3aad67f386e1fce9ecf6eabe9d5b08e84cff12ab40",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "DFTBoard.kicad_pcb": 9015208
+    }
+  },
+  "berkeleylab-marble/Marble.kicad_pcb": {
+    "source": "https://github.com/BerkeleyLab/Marble",
+    "branch": "main",
+    "commit": "a426777d92c0f22a546d4740b419a3937e0c1f90",
+    "category": "DOE accelerator dual-FMC FPGA carrier",
+    "licence": "CERN-OHL-1.2",
+    "upstream_paths": {
+      "Marble.kicad_pcb": "design/Marble.kicad_pcb",
+      "Marble.kicad_pro": "design/Marble.kicad_pro"
+    },
+    "sha256": {
+      "Marble.kicad_pcb": "966412c0bb27056f672665dcf9b95fb39783ada1c002879ffb8ac552d030b050",
+      "Marble.kicad_pro": "7c1ca7630ea45f80520a5b593a1fbde82b4a54e5f52354bbb6c0a0ed96492aa1",
+      "MODIFICATIONS.md": "08b9d9e796c7120b4dab547efca6a5e6172742005bf83711c6639aed9993e1b2"
+    },
+    "upstream_sha256": {
+      "Marble.kicad_pcb": "482850dbaaef9157e2e98af765a3c0d4d9c9f800daae224a54bf10e0621f52b0",
+      "Marble.kicad_pro": "e6f28cc276ea7b2dda702cd2daaf7a2b4fc97e06916971c9b127acbd465bf55c"
+    },
+    "upstream_kicad_version": "20211014",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Lawrence Berkeley National Laboratory (LBNL)",
+    "licence_basis": "Upstream README.md states CERN Open Hardware License v1.2 (no separate LICENSE file in repo)",
+    "layers": 12,
+    "outline_mm": [
+      180.0,
+      150.0
+    ],
+    "kicad_connections": 3766,
+    "kicad_connections_all": 3768,
+    "probe_connections": 3780,
+    "off_board_pads": 2,
+    "connections_off_board": 2,
+    "grid_um": 74.35,
+    "grid_columns": 2426,
+    "grid_rows": 2023,
+    "grid_cells": 58893576,
+    "grid_coarsened": true,
+    "stripped_drc_violations": 23,
+    "stripped_drc_types": {
+      "courtyards_overlap": 3,
+      "footprint_type_mismatch": 14,
+      "solder_mask_bridge": 6
+    },
+    "net_classes_sha256": "105266340ee670b1336141dad4d1dd0c219a4d19d91cc59a7f7f78aa565d5ff3",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "Marble.kicad_pcb": 51344834
+    }
+  },
+  "cern-fmc-nanofip/EDA-03613-V3-1.kicad_pcb": {
+    "source": "https://gitlab.cern.ch/be-cem-edl/diot/worldfip/fmc-nanofip/fmc-nanofip-pcb",
+    "branch": "master",
+    "commit": "5c03a99ff220f327fa1ff1bde8f1d9907a37f63d",
+    "category": "CERN DIOT WorldFIP FMC (custom layer names)",
+    "licence": "CERN-OHL-W-2.0",
+    "upstream_paths": {
+      "EDA-03613-V3-1.kicad_pcb": "EDA-03613-V3-1.kicad_pcb",
+      "EDA-03613-V3-1.pro": "EDA-03613-V3-1.pro"
+    },
+    "sha256": {
+      "EDA-03613-V3-1.kicad_pcb": "62c1fe720a077d5dca4110945fb2621124510255dfb7bb43e8be41dac33787b1",
+      "EDA-03613-V3-1.kicad_pro": "16a59fb9a38e2fa5db246cc550ca7c7edea27752bdcc182a01667a23c43e7d82",
+      "MODIFICATIONS.md": "e0bd5486c400555cb930e733dbbe9518e212aab73e7d8e926f5b914a8f3300d3"
+    },
+    "upstream_sha256": {
+      "EDA-03613-V3-1.kicad_pcb": "127c3a0058adc60d1126036d9532a41a3cca32aee6f8d10bb50aa421d8e166bf",
+      "EDA-03613-V3-1.pro": "40dc6ff03f0ce6f48e0b07785cdb4792d22dce54e1a7d083475683a3dcdcef17"
+    },
+    "upstream_kicad_version": "20171130",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "CERN (BE-CEM-EDL / OHWR)",
+    "licence_basis": "OHWR project page (https://ohwr.org/projects/fmc-nanofip-pcb) states CERN-OHL-W-2.0 (no separate LICENSE file in repo)",
+    "layers": 8,
+    "outline_mm": [
+      76.5,
+      69.0
+    ],
+    "kicad_connections": 622,
+    "kicad_connections_all": 623,
+    "probe_connections": 626,
+    "off_board_pads": 1,
+    "connections_off_board": 1,
+    "grid_um": 100.0,
+    "grid_columns": 771,
+    "grid_rows": 695,
+    "grid_cells": 4286760,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 201,
+    "stripped_drc_types": {
+      "malformed_courtyard": 199,
+      "copper_edge_clearance": 2
+    },
+    "net_classes_sha256": "c79410a983455bb646e50d795caebe5aab68d08a4901ba0af224ef437947137d",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "EDA-03613-V3-1.kicad_pcb": 6059605
+    }
+  },
+  "satnogs-comms/satnogs-comms.kicad_pcb": {
+    "source": "https://gitlab.com/librespacefoundation/satnogs-comms/satnogs-comms-hardware",
+    "branch": "master",
+    "commit": "ec0102485de8f360bc64aeebd0847159a49d6a58",
+    "category": "ESA-supported CubeSat RF transceiver",
+    "licence": "CERN-OHL-1.2",
+    "upstream_paths": {
+      "satnogs-comms.kicad_pcb": "satnogs-comms.kicad_pcb",
+      "satnogs-comms.kicad_pro": "satnogs-comms.kicad_pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "LICENSE": "60142a73e57a208d178a74fd43ad37badaa95d552108c13c614d8c1e26c4c366",
+      "satnogs-comms.kicad_pcb": "c2ddc1bcaad64be4fddd57d2fd88508d6d109702744590b77a95baa6d004b0dd",
+      "satnogs-comms.kicad_pro": "351c62c878ad321fdedb3dd71f15919a03b1c46df6fcc215df393def9f8691ec"
+    },
+    "upstream_sha256": {
+      "satnogs-comms.kicad_pcb": "c2ddc1bcaad64be4fddd57d2fd88508d6d109702744590b77a95baa6d004b0dd",
+      "satnogs-comms.kicad_pro": "351c62c878ad321fdedb3dd71f15919a03b1c46df6fcc215df393def9f8691ec",
+      "LICENSE": "60142a73e57a208d178a74fd43ad37badaa95d552108c13c614d8c1e26c4c366"
+    },
+    "upstream_kicad_version": "20260206",
+    "kicad_version": "20260206",
+    "converted_by": null,
+    "copyright": "Libre Space Foundation",
+    "licence_basis": "Upstream LICENSE file (CERN-OHL-1.2)",
+    "layers": 6,
+    "outline_mm": [
+      90.17,
+      95.89
+    ],
+    "kicad_connections": 1631,
+    "kicad_connections_all": 1628,
+    "probe_connections": 1818,
+    "off_board_pads": 13,
+    "connections_off_board": 13,
+    "grid_um": 29.7411,
+    "grid_columns": 3037,
+    "grid_rows": 3229,
+    "grid_cells": 58838838,
+    "grid_coarsened": true,
+    "stripped_drc_violations": 11,
+    "stripped_drc_types": {
+      "clearance": 2,
+      "copper_edge_clearance": 9
+    },
+    "net_classes_sha256": "b48e819db687a1244a9dc51ff3f3799f6c61ea1f595d70c035de5dcc61cea149",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "satnogs-comms.kicad_pcb": 8809974
+    }
+  },
+  "olimex-imx8mp-som-evb/iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": {
+    "source": "https://github.com/OLIMEX/iMX8MP-SOM-EVB",
+    "branch": "main",
+    "commit": "54724b6c9ba75aaab09046f3e3a27aca5d20024d",
+    "category": "i.MX 8M Plus baseboard (xp0.dev/pcb)",
+    "licence": "GPL-3.0",
+    "upstream_paths": {
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": "HARDWARE/iMX8MP-SOM-EVB-rev.b/iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb",
+      "iMX8MPLUS-SOM-EVB_Rev_B.pro": "HARDWARE/iMX8MP-SOM-EVB-rev.b/iMX8MPLUS-SOM-EVB_Rev_B.pro",
+      "LICENSE": "LICENSE"
+    },
+    "sha256": {
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": "9607165fbc7abdb3cb566f715ee8c5c1c2af2ac2874213a0a8124a49fa7f6e07",
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pro": "654e0b171f76cd2cace94da22c294f3996d76eade2c6d1fda92aa6bff5654b09",
+      "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "MODIFICATIONS.md": "5d30780b35468d9db3f99e81a139e11edc45e477d0d691c3f393812c4be48cb7"
+    },
+    "upstream_sha256": {
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": "b8fcba0c00f6d7c344721b3836c01be5d61d5d726cb9b03a53fe1bc341360265",
+      "iMX8MPLUS-SOM-EVB_Rev_B.pro": "465ff8f43b285f1cbfbfc945fe04c7f243643076a0a87fc6be381156d33b97de",
+      "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    "upstream_kicad_version": "20171130",
+    "kicad_version": "20260206",
+    "converted_by": "KiCad 10.0.9 (pcbnew LoadBoard/SaveBoard)",
+    "copyright": "Copyright (c) OLIMEX Ltd",
+    "licence_basis": "Upstream LICENSE file (GPL-3.0)",
+    "layers": 4,
+    "outline_mm": [
+      154.6,
+      101.8
+    ],
+    "kicad_connections": 997,
+    "kicad_connections_all": 997,
+    "probe_connections": 1013,
+    "off_board_pads": 0,
+    "connections_off_board": 0,
+    "grid_um": 70.5556,
+    "grid_columns": 2197,
+    "grid_rows": 1448,
+    "grid_cells": 12725024,
+    "grid_coarsened": false,
+    "stripped_drc_violations": 4,
+    "stripped_drc_types": {
+      "copper_edge_clearance": 4
+    },
+    "net_classes_sha256": "f6f995951644e6c66dda6f792adb7c26e0362d956048d41cdb679cad62435be9",
+    "dsn_class_mismatches": 0,
+    "rule_notes_count": 0,
+    "via_issues": [],
+    "size_bytes": {
+      "iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": 8600381
+    }
+  }
+}

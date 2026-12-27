@@ -1,0 +1,1364 @@
+{
+  "board": {
+    "3dviewports": [],
+    "design_settings": {
+      "defaults": {
+        "apply_defaults_to_fp_barcodes": false,
+        "apply_defaults_to_fp_dimensions": false,
+        "apply_defaults_to_fp_fields": false,
+        "apply_defaults_to_fp_shapes": false,
+        "apply_defaults_to_fp_text": false,
+        "board_outline_line_width": 2.0,
+        "copper_line_width": 0.15,
+        "copper_text_italic": false,
+        "copper_text_size_h": 1.5,
+        "copper_text_size_v": 1.5,
+        "copper_text_thickness": 0.3,
+        "copper_text_upright": false,
+        "courtyard_line_width": 0.05,
+        "dimension_precision": 4,
+        "dimension_units": 3,
+        "dimensions": {
+          "arrow_length": 1270000,
+          "extension_offset": 500000,
+          "keep_text_aligned": true,
+          "suppress_zeroes": true,
+          "text_position": 0,
+          "units_format": 0
+        },
+        "fab_line_width": 0.1,
+        "fab_text_italic": false,
+        "fab_text_size_h": 1.0,
+        "fab_text_size_v": 1.0,
+        "fab_text_thickness": 0.15,
+        "fab_text_upright": false,
+        "other_line_width": 0.1,
+        "other_text_italic": false,
+        "other_text_size_h": 1.0,
+        "other_text_size_v": 1.0,
+        "other_text_thickness": 0.15,
+        "other_text_upright": false,
+        "pads": {
+          "drill": 0.0,
+          "height": 1.0,
+          "width": 1.0
+        },
+        "silk_line_width": 0.15,
+        "silk_text_italic": false,
+        "silk_text_size_h": 1.0,
+        "silk_text_size_v": 1.0,
+        "silk_text_thickness": 0.15,
+        "silk_text_upright": false,
+        "zones": {
+          "border_display_style": 2,
+          "border_hatch_pitch": 0.5,
+          "corner_radius": 0.0,
+          "corner_smoothing": 0,
+          "fill_mode": 0,
+          "hatch_gap": 1.5,
+          "hatch_orientation": 0.0,
+          "hatch_smoothing_level": 0,
+          "hatch_smoothing_value": 0.1,
+          "hatch_thickness": 1.0,
+          "min_clearance": 0.2,
+          "min_island_area": 10.0,
+          "min_thickness": 0.25,
+          "pad_connection": 1,
+          "remove_islands": 0,
+          "thermal_relief_gap": 0.5,
+          "thermal_relief_spoke_width": 0.5
+        }
+      },
+      "diff_pair_dimensions": [],
+      "drc_exclusions": [],
+      "meta": {
+        "filename": "board_design_settings.json",
+        "version": 2
+      },
+      "rule_severities": {
+        "annular_width": "error",
+        "clearance": "error",
+        "connection_width": "warning",
+        "copper_edge_clearance": "error",
+        "copper_sliver": "warning",
+        "courtyards_overlap": "error",
+        "creepage": "error",
+        "diff_pair_gap_out_of_range": "error",
+        "diff_pair_uncoupled_length_too_long": "error",
+        "drill_out_of_range": "error",
+        "duplicate_footprints": "warning",
+        "extra_footprint": "warning",
+        "footprint": "error",
+        "footprint_filters_mismatch": "ignore",
+        "footprint_symbol_field_mismatch": "warning",
+        "footprint_symbol_mismatch": "warning",
+        "footprint_type_mismatch": "ignore",
+        "hole_clearance": "error",
+        "hole_to_hole": "warning",
+        "holes_co_located": "warning",
+        "invalid_outline": "error",
+        "isolated_copper": "warning",
+        "item_on_disabled_layer": "error",
+        "items_not_allowed": "error",
+        "length_out_of_range": "error",
+        "lib_footprint_issues": "warning",
+        "lib_footprint_mismatch": "warning",
+        "malformed_courtyard": "error",
+        "microvia_drill_out_of_range": "error",
+        "mirrored_text_on_front_layer": "warning",
+        "missing_courtyard": "ignore",
+        "missing_footprint": "warning",
+        "missing_tuning_profile": "warning",
+        "net_conflict": "warning",
+        "nonmirrored_text_on_back_layer": "warning",
+        "npth_inside_courtyard": "error",
+        "padstack": "warning",
+        "pth_inside_courtyard": "error",
+        "shorting_items": "error",
+        "silk_edge_clearance": "warning",
+        "silk_over_copper": "warning",
+        "silk_overlap": "warning",
+        "skew_out_of_range": "error",
+        "solder_mask_bridge": "error",
+        "starved_thermal": "error",
+        "text_height": "warning",
+        "text_on_edge_cuts": "error",
+        "text_thickness": "warning",
+        "through_hole_pad_without_hole": "error",
+        "too_many_vias": "error",
+        "track_angle": "error",
+        "track_dangling": "warning",
+        "track_not_centered_on_via": "ignore",
+        "track_on_post_machined_layer": "error",
+        "track_segment_length": "error",
+        "track_width": "error",
+        "tracks_crossing": "error",
+        "tuning_profile_track_geometries": "ignore",
+        "unconnected_items": "error",
+        "unresolved_variable": "error",
+        "via_dangling": "warning",
+        "zones_intersect": "error"
+      },
+      "rules": {
+        "max_error": 0.005,
+        "min_clearance": 0.0,
+        "min_connection": 0.0,
+        "min_copper_edge_clearance": 0.5,
+        "min_groove_width": 0.0,
+        "min_hole_clearance": 0.25,
+        "min_hole_to_hole": 0.25,
+        "min_microvia_diameter": 0.2,
+        "min_microvia_drill": 0.1,
+        "min_resolved_spokes": 2,
+        "min_silk_clearance": 0.0,
+        "min_text_height": 0.8,
+        "min_text_thickness": 0.08,
+        "min_through_hole_diameter": 0.3,
+        "min_track_width": 0.2,
+        "min_via_annular_width": 0.1,
+        "min_via_diameter": 0.6,
+        "solder_mask_to_copper_clearance": 0.0,
+        "use_height_for_length_calcs": true
+      },
+      "teardrop_options": [
+        {
+          "td_onpthpad": true,
+          "td_onroundshapesonly": false,
+          "td_onsmdpad": true,
+          "td_ontrackend": false,
+          "td_onvia": true
+        }
+      ],
+      "teardrop_parameters": [
+        {
+          "td_allow_use_two_tracks": true,
+          "td_curve_segcount": 0,
+          "td_enabled": false,
+          "td_height_ratio": 1.0,
+          "td_length_ratio": 0.5,
+          "td_maxheight": 2.0,
+          "td_maxlen": 1.0,
+          "td_on_pad_in_zone": false,
+          "td_target_name": "td_round_shape",
+          "td_width_to_size_filter_ratio": 0.9
+        },
+        {
+          "td_allow_use_two_tracks": true,
+          "td_curve_segcount": 0,
+          "td_enabled": false,
+          "td_height_ratio": 1.0,
+          "td_length_ratio": 0.5,
+          "td_maxheight": 2.0,
+          "td_maxlen": 1.0,
+          "td_on_pad_in_zone": false,
+          "td_target_name": "td_rect_shape",
+          "td_width_to_size_filter_ratio": 0.9
+        },
+        {
+          "td_allow_use_two_tracks": true,
+          "td_curve_segcount": 0,
+          "td_enabled": false,
+          "td_height_ratio": 1.0,
+          "td_length_ratio": 0.5,
+          "td_maxheight": 2.0,
+          "td_maxlen": 1.0,
+          "td_on_pad_in_zone": false,
+          "td_target_name": "td_track_end",
+          "td_width_to_size_filter_ratio": 0.9
+        }
+      ],
+      "track_widths": [
+        0.0,
+        0.2,
+        0.3,
+        0.4
+      ],
+      "tuning_pattern_settings": {
+        "diff_pair_defaults": {
+          "corner_radius_percentage": 80,
+          "corner_style": 1,
+          "max_amplitude": 1.0,
+          "min_amplitude": 0.2,
+          "single_sided": false,
+          "spacing": 1.0
+        },
+        "diff_pair_skew_defaults": {
+          "corner_radius_percentage": 80,
+          "corner_style": 1,
+          "max_amplitude": 1.0,
+          "min_amplitude": 0.2,
+          "single_sided": false,
+          "spacing": 0.6
+        },
+        "single_track_defaults": {
+          "corner_radius_percentage": 80,
+          "corner_style": 1,
+          "max_amplitude": 1.0,
+          "min_amplitude": 0.2,
+          "single_sided": false,
+          "spacing": 0.6
+        }
+      },
+      "via_dimensions": [
+        {
+          "diameter": 0.0,
+          "drill": 0.0
+        },
+        {
+          "diameter": 0.8,
+          "drill": 0.4
+        }
+      ],
+      "zones_allow_external_fillets": false
+    },
+    "ipc2581": {
+      "bom_rev": "",
+      "dist": "",
+      "distpn": "",
+      "internal_id": "",
+      "mfg": "",
+      "mpn": "",
+      "sch_revision": ""
+    },
+    "layer_pairs": [],
+    "layer_presets": [],
+    "viewports": []
+  },
+  "boards": [],
+  "component_class_settings": {
+    "assignments": [],
+    "meta": {
+      "version": 0
+    },
+    "sheet_component_classes": {
+      "enabled": false
+    }
+  },
+  "cvpcb": {
+    "equivalence_files": []
+  },
+  "libraries": {
+    "pinned_footprint_libs": [],
+    "pinned_symbol_libs": []
+  },
+  "meta": {
+    "filename": "EDA-03613-V3-1.kicad_pro",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.2,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": -1,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.25,
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.4,
+        "diff_pair_gap": 0.4,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PairDiff",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": -1,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.2,
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.4,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 5
+    },
+    "net_colors": {},
+    "netclass_assignments": {},
+    "netclass_patterns": [
+      {
+        "netclass": "Default",
+        "pattern": "/CYC_I"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ACK_O"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I4"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I5"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I6"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I7"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I8"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/ADR_I9"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I10"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I11"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I12"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I13"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I14"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I15"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I4"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I5"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I6"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I7"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I8"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_I9"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O10"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O11"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O12"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O13"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O14"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O15"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O4"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O5"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O6"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O7"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O8"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/DAT_O9"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/FPGA_TCK"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/FPGA_TDI"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/FPGA_TDO"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/FPGA_TMS"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/FPGA_TRST"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/GA0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/GA1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/NOSTAT"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/P3_LGTH0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/P3_LGTH1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/P3_LGTH2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/RSTIN"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/RSTON"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/RST_I"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/SCL"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/SDA"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/STB_I"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/USER0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/USER1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/USER2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/USER3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/USER4"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/USER5"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/U_ERRFLAG"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/VAR1_ACC"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/VAR1_RDY"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/VAR2_ACC"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/VAR2_RDY"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/VAR3_ACC"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/VAR3_RDY"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/WCLK_I"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/FMC/WE_I"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_CDN"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_CDN_5V"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_FLIN"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_FLOUT"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_PRERXIN"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_RSENS"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_RSTN"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_RXA"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_RXD"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_RXIN"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_TXCK"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_TXD"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_TXENA"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_TXER"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_VREF"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/FD_WDGN"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/RATE0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/RATE1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/TS0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Fieldbus/TS1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Power & JTAG/NF_TDO"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/Power & JTAG/NF_TRST"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/C_ID0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/C_ID1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/C_ID2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/C_ID3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/HW_REV0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/HW_REV1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/HW_REV2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/M_ID0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/M_ID1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/M_ID2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/M_ID3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS2"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS4"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS5"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS6"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/SUBS7"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/S_ID0"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP settings/S_ID1"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP/CLK_40M"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP/JC_TCK"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP/JC_TDI"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP/JC_TDO"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP/JC_TMS"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "/nanoFIP/~{JC_TRST}"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "GND"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C30-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C31-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C34-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C37-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C40-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C41-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C42-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C42-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C43-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C43-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C44-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C59-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C60-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C61-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C63-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(C64-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(D1-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(D2-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(D2-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(D3-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(D7-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad107)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad113)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad114)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad115)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad116)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad117)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad124)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad125)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad132)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad133)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad134)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad135)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad137)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad138)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad139)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad14)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad143)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad146)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad148)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad15)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad158)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad159)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad160)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad161)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad163)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad164)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad165)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad169)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad183)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad184)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad206)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad23)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad24)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad26)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad32)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad33)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad34)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad35)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad36)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad37)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad38)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad45)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad46)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad54)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad67)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad79)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad80)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad85)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad9)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad91)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC1-Pad99)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC2-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC3-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC4-Pad13)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC4-Pad17)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC4-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC4-Pad4)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC4-Pad7)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC6-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC7-Pad4)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC8-Pad4)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(IC9-Pad4)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J1-Pad4)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J1-Pad7)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J2-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J2-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J2-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J2-Pad4)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J2-Pad5)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J2-Pad8)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J2-Pad9)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J3-PadC2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J3-PadC3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J3-PadC6)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J3-PadC7)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J3-PadD1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J3-PadD4)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(J3-PadD5)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(LD1-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(LD1-Pad3)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R10-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R10-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R26-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R35-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R39-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R7-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R7-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R75-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R76-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R77-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R8-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R8-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R9-Pad1)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "Net-(R9-Pad2)"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "P12V"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "P1V5"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "P3V3"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "P3V3_AUX"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "P5V"
+      },
+      {
+        "netclass": "Default",
+        "pattern": "VBUS"
+      },
+      {
+        "netclass": "PairDiff",
+        "pattern": "/Fieldbus/FIP_R_N"
+      },
+      {
+        "netclass": "PairDiff",
+        "pattern": "/Fieldbus/FIP_R_P"
+      }
+    ]
+  },
+  "pcbnew": {
+    "last_paths": {
+      "idf": "",
+      "netlist": "",
+      "plot": "",
+      "specctra_dsn": "",
+      "step": "",
+      "vrml": ""
+    },
+    "page_layout_descr_file": ""
+  },
+  "schematic": {
+    "bus_aliases": {},
+    "legacy_lib_dir": "",
+    "legacy_lib_list": [],
+    "top_level_sheets": []
+  },
+  "sheets": [],
+  "text_variables": {
+    "MODIFICATION_NOTICE": "MODIFIED 2026-12-27 by Lee Farrand <lee@leefarrand.com> (HyperRoute): created EDA-03613-V3-1.kicad_pro via KiCad 10.0.9 (format 20260206) from KiCad 5 (20171130) board rules; dropped legacy EDA-03613-V3-1.pro (crashes KiCad 10.0.9 LoadBoard); upstream notices retained; CERN-OHL-W-2.0 / board title block CERN OHL v.1.2 (see MODIFICATIONS.md)."
+  },
+  "tuning_profiles": {
+    "meta": {
+      "version": 0
+    },
+    "tuning_profiles_impedance_geometric": []
+  }
+}
