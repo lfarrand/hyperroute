@@ -4,19 +4,30 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 536.
+- Items in the plan: 553.
 
 - Done: 355.
 
-- Not done: 181.
+- Not done: 198.
 
 - In progress: 33.
 
-- Open: 148.
+- Open: 165.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**27 December 2026 (research).** The [KiCad EM FDTD review](docs/research/kicad-em-fdtd-2026-12-27/NOTES.md) adds ten open items in Phase BM, wave 54 (537 to 546).
+Start with the antenna feed and mesh checks. The later items cover local field calculations,
+measurement uncertainty, coupling, radiation, part tolerances, saved runs and optional acceleration.
+The router has no new solver or change to its output.
+
+**27 December 2026 (KouRoute review).** [Source checks and two Windows demo runs](docs/research/kouroute-2026-12-27/NOTES.md)
+led to seven open items in Phase BN (Wave 55, items 547 to 553). They cover the external comparison,
+repair after a KiCad refill, via cost, symmetry, space for vias, placement trials and conflict replay.
+Both demos passed a separate KiCad 10.0.9 check. One upstream routing test failed on its first-pass assumption.
+The public suites have no KouRoute result yet.
 
 **27 December 2026.** Item 286 is complete. The offline tests passed on `main` at `a4783c5f7` in [run 52102621459](https://github.com/lfarrand/hyperroute/actions/runs/52102621459).
 The job tested the CPU engine, the golden sessions and both plugins with only the local loopback interface.
@@ -2485,6 +2496,44 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **535** Enable `-Wall -Wextra` on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene.
     <!-- 536 -->
     - **536** Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files (follows 313).
+
+54. **Wave 54.** Phase BM, radio layouts and local electromagnetic fields.
+    <!-- 537 -->
+    - **537** Check an antenna and its feed against the reference layout (follows 338, 403).
+    <!-- 538 -->
+    - **538** Check that a field mesh preserves the board connections (follows 326, 445, 448).
+    <!-- 539 -->
+    - **539** Solve the electric and magnetic fields on the CPU (follows 538).
+    <!-- 540 -->
+    - **540** Measure reflection at a board port with specified losses (follows 539).
+    <!-- 541 -->
+    - **541** Separate mesh error from measurement error on an RF coupon (follows 540).
+    <!-- 542 -->
+    - **542** Locate reflections and coupling between board ports (follows 540).
+    <!-- 543 -->
+    - **543** Check radiation against the power through a closed surface (follows 540).
+    <!-- 544 -->
+    - **544** Identify matching parts that control antenna response (follows 540).
+    <!-- 545 -->
+    - **545** Inspect and resume a local field calculation (follows 417, 540).
+    <!-- 546 -->
+    - **546** Test CPU vector instructions and GPU kernels for field updates (follows 206, 210, 540).
+
+55. **Wave 55.** Phase BN, KouRoute routing and placement experiments.
+    <!-- 547 -->
+    - **547** Compare KouRoute on the public boards with KiCad as the referee (follows 238, 286).
+    <!-- 548 -->
+    - **548** Repair new copper from KiCad findings after a refill (follows 448).
+    <!-- 549 -->
+    - **549** Price a via from the congestion history across its span.
+    <!-- 550 -->
+    - **550** Keep mirrored groups of two-pad parts together during placement (follows 302).
+    <!-- 551 -->
+    - **551** Allow space for pad escape vias when placing small parts (follows 336).
+    <!-- 552 -->
+    - **552** Rank legal placements with a short routing trial.
+    <!-- 553 -->
+    - **553** Replay the locations of conflicts between negotiation passes (follows 277).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->

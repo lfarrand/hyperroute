@@ -3308,6 +3308,23 @@ item's work can be done on a cloud machine.
 | 534 | Join collinear pieces in `--widen-kept`, mirror paired vias in `LeadAndFollow`, allow multi-span skew tuning, and expose `PageStats` on `LargePagesReport` | CI, PC | widen_kept, diff_pair_router, diff_pair_tuner, router | | open |
 | 535 | Enable `-Wall -Wextra` on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene | CI, PC | tests, metal.mm, ci.yml, incremental_check | | open |
 | 536 | Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files | CI, PC | altium_reader, allegro_reader, cross_format | 313 | open |
+| 537 | Check an antenna and its feed against the reference layout | CI | board audit, PEX | 56, 65, 71, 338, 403 | open |
+| 538 | Check that a field mesh preserves the board connections | CI, PC | native board, mesh | 56, 65, 66, 326, 445, 448 | open |
+| 539 | Solve the electric and magnetic fields on the CPU | CI, PC | field solver | 538 | open |
+| 540 | Measure reflection at a board port with specified losses | CI, PC | field solver, ports | 539 | open |
+| 541 | Separate mesh error from measurement error on an RF coupon | CI, PC, Lee | validation, measurements | 59, 540 | open |
+| 542 | Locate reflections and coupling between board ports | CI, PC | field solver, network data | 59, 540 | open |
+| 543 | Check radiation against the power through a closed surface | CI, PC | fields, EMC reports | 540 | open |
+| 544 | Identify matching parts that control antenna response | CI, PC | fields, part models | 540 | open |
+| 545 | Inspect and resume a local field calculation | CI, PC | desktop, field records | 417, 540 | open |
+| 546 | Test CPU vector instructions and GPU kernels for field updates | CI, PC | field solver, native GPU | 206, 210, 540 | open |
+| 547 | Compare KouRoute on the public boards with KiCad as the referee | CI, PC | other_routers, bench, kicad_roundtrip, benchmark workflow | 113, 238, 286 | open |
+| 548 | Repair new copper from KiCad findings after a refill | CI, PC | kicad_roundtrip, existing, router_repair | 53, 108, 122, 448 | open |
+| 549 | Price a via from the congestion history across its span | CI, PC | router_search, router_negotiate | 66, 87 | open |
+| 550 | Keep mirrored groups of two-pad parts together during placement | CI, PC | placer, placement_io, placement_rules | 46, 195, 302 | open |
+| 551 | Allow space for pad escape vias when placing small parts | CI, PC | placer, placement_eval, placement_rules | 46, 61, 119, 336 | open |
+| 552 | Rank legal placements with a short routing trial | CI, PC | place_route_loop, placement_eval | 49, 61, 178 | open |
+| 553 | Replay the locations of conflicts between negotiation passes | CI, PC | router_negotiate, live_view, review_record | 28, 85, 277 | open |
 
 
 ### Order of work
@@ -3381,6 +3398,8 @@ than a wave has items, take them in the order the wave lists them.
 | 51 | Phase BJ, clean-room capabilities from Backplane research | 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517 | See [backplane-2026-12-27/NOTES.md](research/backplane-2026-12-27/NOTES.md). Keep the engine offline and clean-room. |
 | 52 | Phase BK, Apple HIG compliance and native cross-platform UI | 518, 519, 520, 521, 522, 523, 524 | Follow [UI_GUIDELINES.md](UI_GUIDELINES.md) and [apple-hig-2026-12-27/NOTES.md](research/apple-hig-2026-12-27/NOTES.md). |
 | 53 | Phase BL, unaddressed pull request follow-ups from PRs #1 to #470 | 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536 | See the [PR follow-up audit](research/pr-followup-audit-2026-12-27/NOTES.md). |
+| 54 | Phase BM, radio layouts and local electromagnetic fields | 537, 538, 539, 540, 541, 542, 543, 544, 545, 546 | [Source review](research/kicad-em-fdtd-2026-12-27/NOTES.md). |
+| 55 | Phase BN, KouRoute routing and placement experiments | 547, 548, 549, 550, 551, 552, 553 | See the [source checks](research/kouroute-2026-12-27/NOTES.md). |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -4035,6 +4054,44 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 536 -->
     - **536** Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files (follows 313).
 
+54. **Wave 54.** Phase BM, radio layouts and local electromagnetic fields.
+    <!-- 537 -->
+    - **537** Check an antenna and its feed against the reference layout (follows 338, 403).
+    <!-- 538 -->
+    - **538** Check that a field mesh preserves the board connections (follows 326, 445, 448).
+    <!-- 539 -->
+    - **539** Solve the electric and magnetic fields on the CPU (follows 538).
+    <!-- 540 -->
+    - **540** Measure reflection at a board port with specified losses (follows 539).
+    <!-- 541 -->
+    - **541** Separate mesh error from measurement error on an RF coupon (follows 540).
+    <!-- 542 -->
+    - **542** Locate reflections and coupling between board ports (follows 540).
+    <!-- 543 -->
+    - **543** Check radiation against the power through a closed surface (follows 540).
+    <!-- 544 -->
+    - **544** Identify matching parts that control antenna response (follows 540).
+    <!-- 545 -->
+    - **545** Inspect and resume a local field calculation (follows 417, 540).
+    <!-- 546 -->
+    - **546** Test CPU vector instructions and GPU kernels for field updates (follows 206, 210, 540).
+
+55. **Wave 55.** Phase BN, KouRoute routing and placement experiments.
+    <!-- 547 -->
+    - **547** Compare KouRoute on the public boards with KiCad as the referee (follows 238, 286).
+    <!-- 548 -->
+    - **548** Repair new copper from KiCad findings after a refill (follows 448).
+    <!-- 549 -->
+    - **549** Price a via from the congestion history across its span.
+    <!-- 550 -->
+    - **550** Keep mirrored groups of two-pad parts together during placement (follows 302).
+    <!-- 551 -->
+    - **551** Allow space for pad escape vias when placing small parts (follows 336).
+    <!-- 552 -->
+    - **552** Rank legal placements with a short routing trial.
+    <!-- 553 -->
+    - **553** Replay the locations of conflicts between negotiation passes (follows 277).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -4628,6 +4685,52 @@ flowchart LR
     i535["535 Enable -Wall -Wextra on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene"]
     %% 536
     i536["536 Write routed copper directly to native Altium .PcbDoc and Cadence Allegro .brd files"]
+  end
+  %% Lane: local electromagnetic fields
+  subgraph local_electromagnetic_fields ["Lane: local electromagnetic fields"]
+    %% 537
+    i537["537 Check an antenna and its feed against the reference layout"]
+    %% 538
+    i538["538 Check that a field mesh preserves the board connections"]
+    %% 539
+    i539["539 Solve the electric and magnetic fields on the CPU"]
+    %% 540
+    i540["540 Measure reflection at a board port with specified losses"]
+    %% 541
+    i541["541 Separate mesh error from measurement error on an RF coupon"]
+    %% 542
+    i542["542 Locate reflections and coupling between board ports"]
+    %% 543
+    i543["543 Check radiation against the power through a closed surface"]
+    %% 544
+    i544["544 Identify matching parts that control antenna response"]
+    %% 545
+    i545["545 Inspect and resume a local field calculation"]
+    %% 546
+    i546["546 Test CPU vector instructions and GPU kernels for field updates"]
+  end
+  %% Lane: external routing check
+  subgraph external_routing_check ["Lane: external routing check"]
+    %% 547
+    i547["547 Compare KouRoute on the public boards with KiCad as the referee"]
+    %% 548
+    i548["548 Repair new copper from KiCad findings after a refill"]
+  end
+  %% Lane: via cost and conflict review
+  subgraph via_cost_and_conflict_review ["Lane: via cost and conflict review"]
+    %% 549
+    i549["549 Price a via from the congestion history across its span"]
+    %% 553
+    i553["553 Replay the locations of conflicts between negotiation passes"]
+  end
+  %% Lane: small part placement
+  subgraph small_part_placement ["Lane: small part placement"]
+    %% 550
+    i550["550 Keep mirrored groups of two-pad parts together during placement"]
+    %% 551
+    i551["551 Allow space for pad escape vias when placing small parts"]
+    %% 552
+    i552["552 Rank legal placements with a short routing trial"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -5429,6 +5532,38 @@ flowchart LR
   i523 --> i524
   %% 536 follows 313
   i313 --> i536
+  %% 537 follows 338
+  %% 537 follows 403
+  %% 538 follows 326
+  %% 538 follows 445
+  %% 538 follows 448
+  %% 539 follows 538
+  i538 --> i539
+  %% 540 follows 539
+  i539 --> i540
+  %% 541 follows 540
+  i540 --> i541
+  %% 542 follows 540
+  i540 --> i542
+  %% 543 follows 540
+  i540 --> i543
+  %% 544 follows 540
+  i540 --> i544
+  %% 545 follows 417
+  i417 --> i545
+  %% 545 follows 540
+  i540 --> i545
+  %% 546 follows 206
+  i206 --> i546
+  %% 546 follows 210
+  %% 546 follows 540
+  i540 --> i546
+  %% 547 follows 238
+  %% 547 follows 286
+  %% 548 follows 448
+  %% 550 follows 302
+  %% 551 follows 336
+  %% 553 follows 277
 ```
 
 <!-- plan_graph: end graph -->
@@ -5778,6 +5913,10 @@ item 27.
 | PR audit: electrical and finding checks | `src/pin_voltage_limits.cpp`, `src/dc_cases.cpp`, `src/protection_audit.cpp`, `src/dru_rules.cpp`, `src/cli.cpp`, `src/open_pin_audit.cpp`, `src/finding_witness.cpp`, `src/finding_page.cpp`, `src/finding_order.cpp`, `src/copperhead_parity.cpp`, `src/placer.cpp`, `src/via_current.cpp`, `src/current_sizing.cpp`, `src/power_planes.cpp`, `tests/` | **528**, **529**, **530**, **533** | Tighten pin-voltage, open-pin, finding-witness, via-barrel, and thermal relief checks. |
 | PR audit: router scaling and copper polish | `src/router_grid.cpp`, `src/obstacles.cpp`, `src/widen_kept.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_tuner.cpp`, `include/kr/router.hpp`, `src/router.cpp`, `tests/` | **532**, **534** | Bound static-map and index memory and close copper-repair, differential-pair, and library API gaps. |
 | PR audit: warnings, CI and native writers | `tests/CMakeLists.txt`, `experiments/native_gpu/metal.mm`, `.github/workflows/ci.yml`, `tools/incremental_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/cross_format.cpp`, `tests/` | **535**, **536** | Clean test warnings, Metal deprecation, CI browser checks, tooling hygiene, and native Altium and Allegro writers. |
+| local electromagnetic fields | `src/kicad_pcb.cpp`, `src/board_audit.cpp`, `src/pex_extract.cpp`, `tools/meander_validation.py`, `src/gui_app.cpp`, `src/gpu_capability.cpp`, `experiments/native_gpu/`, `tests/` | **537**, **538**, **539**, **540**, **541**, **542**, **543**, **544**, **545**, **546** | Check radio feeds, field models, measurements and optional acceleration. |
+| external routing check | `tools/other_routers.py`, `tools/bench.py`, `tools/kicad_roundtrip.py`, `.github/workflows/benchmark.yml`, `src/existing.cpp`, `src/router_repair.cpp` | **547**, **548** | Compare native output and check a repair after refill. |
+| via cost and conflict review | `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/live_view.cpp`, `tools/review_record.py` | **549**, **553** | Test via cost by span and show conflict locations by pass. |
+| small part placement | `src/placer.cpp`, `src/placement_io.cpp`, `src/placement_rules.cpp`, `src/place_route_loop.cpp`, `tools/placement_eval.py` | **550**, **551**, **552** | Keep symmetry, allow space for vias and rank alternatives. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -23784,6 +23923,356 @@ PR `#368` deferred bidirectional native export to a separate plan item.
 **Done when.** Both native writers pass read-back connectivity, clearance, and untouched-section checks in CI, and licensed vendor import verification is documented alongside item 313 when available.
 
 **Estimated cost.** 8 to 12 days.
+
+### Phase BM Check radio layouts and solve local electromagnetic fields
+
+The [source review](research/kicad-em-fdtd-2026-12-27/NOTES.md) identifies separate uses for
+a layout check and a full-wave calculation. Start with the feed check and mesh preview. Use
+finite-difference time-domain (FDTD) analysis only when a field result can answer a question
+that the existing circuit and layout checks leave open.
+
+Use one mesh, CPU solver and port model for this phase and item 515. Item 515 covers short
+interconnect discontinuities and their acceptance tests. Items 538 to 542 add mesh checks,
+loss models, measurement uncertainty and reflection analysis. Keep the limits of item 515
+for its fixtures when testing the kernels in item 546.
+
+All items in this phase are optional, local and read-only. Use KiCad 10.0.9. Keep the CPU build
+independent of a GPU. Keep `-ffp-contract=off`. Use fixed work limits. Never feed these results
+into the router or the exact CPU legality check. Verify identical board and session bytes with
+analysis off, on, refused and interrupted. Keep numerical limits with their fixtures. They are
+proposed acceptance tests. Verify them before making an accuracy claim. They do not establish
+regulatory compliance.
+
+Start with a 50 mm line coupon and a 2.4 GHz antenna. On a 300 mm multilayer board, estimate
+the whole grid and test a bounded connector region with explicit terminations. Check the effect
+of moving its boundary before drawing conclusions about the region. Record unsupported cases.
+
+### 537. Check an antenna and its feed against the reference layout
+
+**Status:** open
+
+**Why.** A trace can have the specified width and still lose its return path at the edge of a radio module.
+
+**Do.**
+- Ask for the antenna pad, ground nets, board edge and a local data sheet rule with units and revision. Compare the ground extent, mounting offset and forbidden copper on each layer with the reference board.
+- Follow the feed through named matching parts. Mark bends, width changes, plane gaps and one-sided ground. Check a uniform section with the existing impedance model and a separate two-dimensional electrostatic solve with and without dielectric. Refine the section and report the change in ohms. Exclude bends and junctions.
+
+**Tests.** Rotate and mirror the same module. Add an inner pour, a via and a gap on one side. Use a symmetric line with a known impedance and a section with a missing reference.
+
+**Kill criterion.** Stop if a guessed ground gives a pass or a copper violation disappears on rotation.
+
+**Done when.** The report locates each intrusion and feed change. The control agrees within 3% after refinement. Missing rules give an explicit reason. No check predicts antenna gain.
+
+### 538. Check that a field mesh preserves the board connections
+
+**Status:** open
+
+**Why.** A grid can join two nets or cut a narrow neck on a board that passed the KiCad checks.
+
+**Do.**
+- Read a KiCad 10.0.9 board with verified zone fills. Follow the selected feed through known passive parts. Stop at an unknown device. Include the returns, nearby floating copper and specified part bodies. Record all omissions, ports, units, layer heights, material sources and the crop boundary. Reject an unclosed outline or a cut through an unassigned conductor.
+- Preserve arcs, cutouts, pad holes and via spans. Show where a sheet, a solid via or a simplified body replaces physical geometry. Place mesh lines at material interfaces. Grade the air cells. Refine around gaps, pads, vias and ports. Compare connected components before and after conversion, including disconnected islands of one net. Show the first lost or added contact on the board.
+- Report the smallest cell on each axis, the stable time step, field and boundary bytes, output bytes and total steps before allocation. Offer a smaller region for review when a limit is exceeded.
+
+**Tests.** Use a slotted pour, an arc, a blind via, a thin neck and two islands with the same name. Shift the grid by half a cell. Try a large board with a fine connector pitch and a memory limit below the estimate.
+
+**Kill criterion.** Refuse the mesh if it changes connectivity, omits a required reference or exceeds a limit. Never coarsen it without approval.
+
+**Done when.** Every accepted mesh preserves the contact graph and all port terminals. The preview identifies each refusal and repeats byte for byte.
+
+### 539. Solve the electric and magnetic fields on the CPU
+
+**Status:** open
+
+**Why.** A circuit model cannot show a wave that leaves a trace and returns from the edge of a plane.
+
+**Do.**
+- Implement a staggered Yee grid with local cell lengths. Advance the magnetic and electric fields in turn. Limit the time step by the smallest spacing on each axis. Start with perfect conductors and lossless dielectrics.
+- Provide conducting walls for closed tests and a convolutional perfectly matched layer (CPML) for open space. Measure reflections at normal and oblique incidence. Check finite values and stored energy. Stop at a fixed step limit and mark incomplete runs.
+- Keep a double precision reference. Give each worker a fixed set of outputs per half step. Use a fixed order for sums.
+
+**Tests.** Use a plane pulse, an empty box and a closed rectangular cavity at two permittivities. Vary the cell size, absorber thickness and thread count. Reject a step above the stability limit.
+
+**Kill criterion.** Stop if a passive box gains sustained energy after the pulse or a change in worker count changes the reference result.
+
+**Done when.** The first two resolved cavity modes agree with theory within 1%. The reflected field amplitude is below 1% of the incident amplitude in the declared test band for both angles.
+
+### 540. Measure reflection at a board port with specified losses
+
+**Status:** open
+
+**Why.** A port that spans too much copper can absorb power in the numerical model. A constant loss fitted at one frequency can distort a wide sweep.
+
+**Do.**
+- Define a signal terminal, a return, direction, impedance and reference plane. Distribute a band-limited pulse over live edges only. Check voltage, current and accepted power per strip. Include specified passive R, L and C loads.
+- Compare a centre-frequency conductivity model with a passive dispersive dielectric fit over a declared band. State the valid band and the conductor approximation. Show omitted losses.
+- Accumulate complex voltage and current at the same time reference. Check incident power, residual energy and decay over several periods. Export valid S11 samples with the reference impedance to a local Touchstone file. Mark weak or truncated bins separately.
+
+**Tests.** Use an open, a short, a matched load, a rounded pad with a blocked strip and a lossy line with known propagation. Double the run length and halve the mesh spacing.
+
+**Kill criterion.** Withhold results for an unresolved terminal, a passive power excess above 1%, a weak source or a failed decay check.
+
+**Done when.** Complex S11 differs from each ideal load by at most 0.01 at the calibrated plane. The line attenuation agrees within 5% in the declared band. The file passes an independent read.
+
+### 541. Separate mesh error from measurement error on an RF coupon
+
+**Status:** open
+
+**Why.** A change to one mesh line can move the apparent resonance more than a design change.
+
+**Do.**
+- Freeze the geometry, materials, source, sweep, reference plane and acceptance limits before comparison. Pair variants on the same grid. Use three resolutions, two box sizes, offset grids and a longer decay test. Vary one at a time. Report spread and the last refinement change.
+- Import local vector network analyser data. Record open, short and load calibration, fixture removal, cable position and repeat measurements. Preserve the original data and uncertainty. Keep numerical checks and hardware checks separate.
+
+**Tests.** Use two open lines of different lengths with identical ends. Recover delay from the phase difference. Check a bend against a straight control. Add a patch and a board with an antenna. Include a deliberately shifted plane, cable movement and a sweep with insufficient frequency resolution.
+
+**Kill criterion.** Withhold a numerical claim if the last refinement changes resonance by more than 1% or complex S11 by more than 0.02. Withhold the ranking if intervals overlap. Reject a hardware comparison if moving the cable changes the result beyond the repeatability limit.
+
+**Done when.** An independent run reproduces the decision for each fixture. Report the complex error and resonance shift against the frozen limits. Mark missing or invalid bench data as unverified.
+
+### 542. Locate reflections and coupling between board ports
+
+**Status:** open
+
+**Why.** A four-port reference file can check a pair. It cannot show what an added via does to this board.
+
+**Do.**
+- Drive each port in turn. Terminate the other ports in their stated impedances. Wait for all ports to settle. Save the ordered complex scattering matrix, polarity and reference planes in a local Touchstone file and companion record. Reuse item 59 for four-port checks and mixed modes.
+- Transform a uniformly sampled reflection spectrum into a step response for time domain reflectometry. State the DC assumption, window, rise time, alias limit and spatial resolution. Use a known propagation speed for distance.
+- On a plane coupon, compare self and transfer impedance with the independent model of item 407 when available. Check matrix conditioning and the noise floor before conversion. Keep the low-frequency PDN and step-load work in item 407.
+
+**Tests.** Use a matched line, a known impedance step, an asymmetric reciprocal pair and an isolated port. Reverse the port order. Include a singular conversion and a sweep with missing bins.
+
+**Kill criterion.** Reject a passive matrix with largest singular value above 1.01 or a reciprocity error above 0.02. Suppress distance or impedance when the input cannot resolve it.
+
+**Done when.** The through magnitude is within 0.02 of unity on the lossless control. The step lies within one stated resolution interval. Each coupling result includes the isolation floor.
+
+### 543. Check radiation against the power through a closed surface
+
+**Status:** open
+
+**Why.** The EMC screen locates risky geometry. It cannot give the angular pattern of a specified source.
+
+**Do.**
+- Collect tangential electric and magnetic fields on a closed surface in uniform air between the source and the absorbing layer. Keep every sample outside the absorbing cells. Correct the space and half-step offsets. Form equivalent currents and integrate the far field at selected frequencies.
+- Select frequencies by channel or list. For a resonance, repeat the solve at the detected minimum and verify the same S11 curve. Bound the storage for any time histories.
+- Compare the integrated radiation with outward flux and accepted power less modelled losses. Separate directivity, efficiency and realised gain. Label every plot with its source and model limits. Keep regulatory screening separate.
+
+**Tests.** Use a short dipole, a half-wave dipole and a shielded source. Move the surface. Put it through a dielectric and then into the absorber.
+
+**Kill criterion.** Reject an invalid surface. Withhold gain if the power balance error exceeds 5% or accepted power is too small to resolve.
+
+**Done when.** The short dipole has an axial null. Half-wave directivity is within 0.3 dB of 2.15 dBi. Moving a valid surface changes total power by less than 3%.
+
+### 544. Identify matching parts that control antenna response
+
+**Status:** open
+
+**Why.** A full sweep of all component tolerances can take many field solves.
+
+**Do.**
+- Use reciprocity and complex edge voltages to estimate the first-order change of input impedance for each small change in passive admittance. Preserve phase. Report the tolerance source and the change in complex S11.
+- Verify the largest effects with paired solves at both limits. For a declared parallel RC load and a passive lossless matching network, check the integrated reflection bound of Bode and Fano. State the model assumptions and the unmeasured band.
+
+**Tests.** Use an analytic RC network, a resonant match, one large perturbation and an unsupported active load. Compare each derivative with a centred difference on a fixed grid.
+
+**Kill criterion.** Suppress the estimate if a resolved change has the wrong sign or differs by more than 10% from a repeat solve. Do not apply the bound outside its assumptions.
+
+**Done when.** The report ranks the verified contributors, identifies nonlinear cases and shows when the requested match exceeds the passive bound.
+
+### 545. Inspect and resume a local field calculation
+
+**Status:** open
+
+**Why.** A long run can lose its evidence on interruption. A field maximum has little use without its frequency and board position.
+
+**Do.**
+- Set point probes, slices and a bounded volume in board coordinates. Record selected frequency components, surface currents and their units. Show scale, phase, mesh warnings, progress and the stop reason. Provide keyboard controls and a text table. Link the field peak to the board. Show the reflection coefficient on a Smith chart. Export a local VTK volume with units and coordinates.
+- Save a local run with input hashes and a size limit. Reopen it without a solve. Keep display compression separate from the calculation. Write checkpoints atomically with all field, absorber, dispersion, load, decay and transform state. Refuse incompatible versions or unsupported capture modes.
+
+**Tests.** Check a known field peak, a rotated board, an empty record, a cancelled run, a corrupt checkpoint, changed materials and a full disk. Interrupt during decay and resume.
+
+**Kill criterion.** Reject stale inputs and partial records. Stop if a view changes a result or a resumed run on the same backend changes a numerical sample.
+
+**Done when.** Reopening locates the same peak within one cell. The table and view agree. The resumed numerical record matches the uninterrupted record byte for byte.
+
+### 546. Test CPU vector instructions and GPU kernels for field updates
+
+**Status:** open
+
+**Why.** Large three-dimensional grids can exhaust memory bandwidth. The cost depends on grid shape, boundary area and saved fields.
+
+**Do.**
+- Profile the reference solver. Compare vector updates on independent planes, compact coefficient tables, separate and combined absorber passes, and compensated transforms on the device. Include setup, transfers and peak host and device memory.
+- Reuse the capability probe of item 210. Apply decisions 45 and 48. Test AMD Vulkan and HIP, Apple Metal, NVIDIA CUDA and Intel variants where available. Record the device, driver, precision, features and every refusal. Keep the CPU path available.
+- Use equal step counts and identical meshes for a coupon, a dense board region and a large grid. Apply the repository timing protocol to all 29 boards. Record exclusions. Compare Metal with the CPU on the same M5 Max. Use an untimed warm-up and at least three interleaved rounds per pair. Require equal steps and check all route hashes.
+
+**Tests.** Compare field samples, complex S11 and power against the double precision reference. Exercise odd grid sizes, separate and shared memory, long sums, low device limits and insufficient memory.
+
+**Kill criterion.** Reject a variant if the maximum complex S11 error exceeds 0.001 on valid bins, a physical check changes verdict or route bytes change. Keep overlapping timing ranges unresolved.
+
+**Done when.** Each tested variant has an accuracy and memory limit. Enable one only for a measured workload where its end-to-end range is below the CPU range. Record untested devices separately.
+
+### Phase BN (2026-12-27). KouRoute review (items 547 to 553)
+
+See the [source review and Windows checks](research/kouroute-2026-12-27/NOTES.md).
+These are independent experiments. Use the existing HyperRoute interfaces and write original tests.
+
+For each change to HyperRoute routing, compare with the same base on all 8 demos and 21 KRT boards on the PC.
+Also test the applicable [complex boards](../bench/corpus/complex/README.md). Record exclusions.
+Use fixed work budgets and compare the results across thread counts. Require exact CPU checks,
+independent pad connectivity and zero new KiCad 10.0.9 DRC violations on every board.
+Keep the defaults unchanged during the experiments. Use the PC timing protocol for any speed claim.
+
+### 547. Compare KouRoute on the public boards with KiCad as the referee
+
+**Status:** open
+
+**Why.** KouRoute can route a board without an editor. Its exit code does not tell us if all KiCad checks passed.
+Its published comparison used one board and permitted vias in pads.
+
+**Do.**
+- Add an external board adapter to item 238. Update the tool first. Record the commit, build, options and input hashes.
+- Use isolated copies of the same stripped board and rules. Run only `route`. Keep the placement, layer rules and via policy fixed.
+- Check the final board and result file before scoring. Record a partial route, a timeout, a tool failure and an unsupported input separately.
+- Refill and check the output with KiCad 10.0.9. Check connected pad groups, changed objects, track length, via count and vias in pads.
+- Repeat each run. Compare normalized copper, counts and violations. Keep the file hashes and process logs.
+- In a separate test, compare selective retries, full retries and a restart that routes failed nets first.
+  Use the same input and work limits. Record conflicts by pass, expansions and open connections.
+- Qualify the adapter on the PC before adding it to both workflow suites and their summaries. Run the 19 complex boards separately with checked Git LFS inputs.
+
+**Tests.** Include a missing rule file, a moved part, a protected via, a truncated report, a stale output and a timeout.
+Use a three-pad net split by a wall. Check exit 1 with and without a final board. Check exit 0 with another DRC error.
+
+**Kill criterion.** Withhold the workflow entry if the adapter accepts changed rules, loses protected copper or counts an incomplete check as clean.
+
+**Done when.** Publish one result or a specific exclusion for each of the 8 demos, 21 KRT boards and 19 complex boards.
+Report each suite separately. Record any difference between repeats and the decision on the workflow.
+
+### 548. Repair new copper from KiCad findings after a refill
+
+**Status:** open
+
+**Why.** A refill can expose an error after the CPU check. Item 108 records the disagreement.
+Item 236 starts with known blockers. Neither uses the objects in a new KiCad finding to choose the next repair.
+
+**Do.**
+- Compare the refilled result with the refilled input. Match each new finding to generated tracks and vias by stable identity and geometry.
+- Work on a copy. Remove only the implicated new copper and its new loose ends. Preserve fixed copper, pairs and all other nets.
+- Retry the broken branches. On a stall, try a second window around the open pads. Admit only verified movable blockers.
+- Bound the rounds, radius, nets and expansions. Stop on a repeated state. Keep the original finding and the reason for each rejection.
+- Accept only after exact verification, a second refill and a complete KiCad check. Preserve every connected pad group. Leave failed outputs unpublished.
+
+**Tests.** Use a custom clearance area, a split plane, a locked via, a pre-existing error and an ambiguous object ID.
+Force a failed retry and a second refill that changes copper. Check byte-for-byte rollback.
+
+**Kill criterion.** Stop on a lost connection, a changed protected object, an incomplete check or a new violation in an accepted board.
+
+**Done when.** Recover the seeded case and report all real disagreements, recoveries and rollbacks.
+Keep the pass off if it recovers no real case on the public or complex boards.
+
+### 549. Price a via from the congestion history across its span
+
+**Status:** open
+
+**Why.** Two vias with equal destination cost can cross different congested layers.
+Item 87 changes the price of a via. It does not measure the history along its barrel.
+
+**Do.**
+- Compare the current cost with a mean history over the actual copper span. Test a separate term for the sum of per-layer occupancy.
+- Hold the legal sites, clearance tests, cost of an empty via and expansion limit fixed. Retain the hard exclusions on every layer.
+- Check the search bounds, cached costs and fast paths against the new cost. Keep deterministic ties and the default route.
+
+**Tests.** Put congestion on the destination, on an intermediate layer and outside a blind via span.
+Use a crowded BGA on 4, 8 and 12 layers. Compare a direct cost calculation with the search at one and several threads.
+
+**Kill criterion.** Reject a cost that changes legality or loses a connected group. Drop a variant if it reduces neither open connections nor vias at equal work on either board class.
+
+**Done when.** Give separate results for each cost, with conflict counts by pass, expansions, clean connections, vias and length.
+Include the high-layer boards even if the small boards show no change.
+
+### 550. Keep mirrored groups of two-pad parts together during placement
+
+**Status:** open
+
+**Why.** An ordered row can stay in order while a symmetric filter loses its symmetry.
+A front or back constraint does not fix the reflected position or the pad order.
+
+**Do.**
+- Let the designer specify an axis or two axes and the parts that must match. Offer existing symmetric pairs or groups of four for review.
+- Check footprint, side, pad roles, orientation and tolerance. Require approval of each inferred group. Reject ambiguity.
+- Move, turn and legalize the complete group as one unit. Respect locks, polarity, clearance, height and pin-distance limits.
+- Report the largest reflection error and the blocking object when no legal move exists.
+
+**Tests.** Use a two-channel filter, four repeated channels, an offset axis, opposite pad order, a locked member and a one-sided keepout.
+Repeat with hundreds of parts. Save and reload the board.
+
+**Kill criterion.** Reject any move that changes a pad role, breaks the tolerance, moves a locked part or leaves only part of the group moved.
+
+**Done when.** All accepted groups meet their stated tolerance after reload and routing. Show the changes in wire length, vias and clean connections.
+An infeasible request leaves the original poses intact.
+
+### 551. Allow space for pad escape vias when placing small parts
+
+**Status:** open
+
+**Why.** Short connections can put a row of capacitors across the last legal via sites at an IC.
+Track demand alone does not show how many sites the pads must share.
+
+**Do.**
+- For each placement tile, estimate the free copper on each layer. Account for fixed pads, holes, rule areas and legal via spans.
+- Compare track demand alone with a pad allowance and with an allowance based on distinct legal escape sites.
+- Recalculate the affected tiles after each move. Penalize a shortage. Do not reserve copper or assume a via in a pad is legal.
+- Keep the electrical distance limits for decoupling and termination. Compare all candidates with the same router settings.
+
+**Tests.** Use two pads that compete for one site, a pad already on its plane, a blind via and a blocked inner layer.
+Check each local update against a full calculation. Include dense arrays with 20, 200 and 1,000 small parts.
+
+**Kill criterion.** Drop the term if it violates a hard limit or if no dense case gains a legal escape or a clean connection without losses elsewhere.
+
+**Done when.** Report the predicted shortage, measured access, unrouted groups, vias, length and maximum pin distance for each placement.
+State where the estimate fails.
+
+### 552. Rank legal placements with a short routing trial
+
+**Status:** open
+
+**Why.** Item 61 compares placements after routing. A short trial could select which legal candidates merit a full route.
+
+**Do.**
+- Freeze an input placement and a deterministic set of legal alternatives for unlocked two-pad parts. Keep the input eligible.
+- Compare the present placement score with a fixed number of negotiation passes at coarse and normal pitch under a fixed expansion budget.
+- Record failed connections, contested cells and excess soft distance separately. Resolve ties by candidate ID. Discard all trial copper.
+- Fully route every candidate for the reference result. Compare the best two predictions with the best verified full route.
+- Count trial work in the total. Recheck actual pours, pin distances and connectivity before any change to the selected board.
+
+**Tests.** Include a short but blocked layout, a slot that disappears on the coarse grid, tied seeds and a case where the input wins.
+Compare one and many workers on small boards and on dense boards with hundreds of movable parts.
+
+**Kill criterion.** Reject a selector that loses a connected group or breaks a rule. Drop it if it saves no total expansions at equal verified quality.
+
+**Done when.** Publish the ranks, missed winners, total expansions and final copper scores for each board.
+Give separate results for the two pitches. Retain the original when no candidate improves it.
+
+### 553. Replay the locations of conflicts between negotiation passes
+
+**Status:** open
+
+**Why.** The count, box and hash of a conflict set can change without showing which gap a via blocked.
+A final draft in item 502 cannot show when a conflict moved.
+
+**Do.**
+- Add an optional, bounded record of contested positions by pass, layer and net. Distinguish tracks from vias and show the number of competing nets.
+- Let the reviewer step between passes offline. Mark new, persistent and cleared conflicts. Show the corresponding count and mark any missing data.
+- Use a stable order and a size limit. Identify the board and rule hashes. Keep the record separate from legal copper and session output.
+
+**Tests.** Move a conflict between layers, clear it and make it recur. Test an empty pass, a truncated record and a different board.
+Compare the displayed cells with the router on a small fixture and check the memory limit on a large board.
+
+**Kill criterion.** Stop if capture changes any route byte or expansion count, if a missing pass appears clear or if diagnostic copper can be applied.
+
+**Done when.** A saved review reproduces each complete pass and identifies each omission.
+Give the peak memory and file size for the 29 boards and a dense 12-layer case.
 
 ## 5. Findings for later stages, and left out on purpose
 

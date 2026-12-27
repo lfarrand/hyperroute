@@ -1596,6 +1596,56 @@ Limit any trial to an isolated CPU test on x86-64 Linux. Check the time from an 
 to a passed test separately from route time. Item 32 covers earlier build experiments.
 FTLC supplies no new PCB algorithm.
 
+## A board as a field model, 27 December 2026
+
+[KiCad EM FDTD](https://github.com/zrecore/kicad-em-fdtd/tree/816bc17520fc51a3d7d121d260cff816f0a971a9)
+is a useful source for three checks. See the [source review](research/kicad-em-fdtd-2026-12-27/NOTES.md)
+for the files, reported results and limits. These leads apply to items 537 to 546.
+
+1. **Check the conductor graph twice.** Compare connected copper on the board and on the
+   graded grid. A missed neck splits one conductor. A shared node can close a gap. Check
+   the return and the active strips of a port as well as the signal. Inspect a feed against
+   the antenna maker's reference layout before a field solve.
+2. **Change the mesh before accepting a ranking.** The authors report a closed cavity within
+   0.17% of theory. On a board antenna the resonance had 0.73% scatter from grid placement
+   alone. Pair the layouts on identical grids. Vary spacing, origin, boundary distance and
+   decay time separately. Two open lines of different lengths give a useful check on delay
+   because the common end correction cancels. Check the cable and calibration plane before
+   comparing a prediction with an instrument.
+3. **Account for power.** The source drives one port and extracts S11. Its multiport note
+   is a proposal. Measure incident and reflected waves at each terminal before deriving
+   coupling. Check the integrated far field against the flux through a closed surface.
+   A deep reflection minimum can also result from loss. Keep the EMC risk report separate.
+
+The CPU and Vulkan implementations suggest a performance experiment. Compare separate absorber
+passes with the same terms in the field updates. Include setup, capture and readback. A fast
+kernel on one grid gives no speed result for this router.
+
+## KouRoute, read as a source (2026-12-27)
+
+The [source review](research/kouroute-2026-12-27/NOTES.md) covers the C99 router and placer at
+[`10170372f1c07a463fe13bb1a7ac945bcac44322`](https://github.com/kouhei1970/KouRoute/tree/10170372f1c07a463fe13bb1a7ac945bcac44322).
+A* and negotiated congestion already run here. These differences give us tests for [the plan](PLAN.md#4-the-items).
+
+- **External check and repair (547, 548).** KiCad can identify the new via or track that caused an
+  error after refill. Try removing just that object and its loose ends on a copy. Route the broken
+  branch again. Keep a full record of the first failure. Never remove an existing error from the count
+  to offset a new one.
+- **Via history (549).** KouRoute averages history across the routing layers and sums the occupancy
+  maxima for those layers. Test the two terms separately over the actual span of a via. Keep the
+  current hard clearance check. A blind via must ignore congestion beyond its span.
+- **Placement (550 to 552).** Keep mirrored parts together. Charge pad and via demand against local
+  copper capacity. Use a short route to rank placements. In KouRoute the trial uses a coarse grid
+  and substitutes board outlines for fills. Check the rank against full routes with real fills,
+  including the original placement. A short wire can block the last exit from an IC.
+- **Conflict locations (553).** The author illustrates the passes with maps. The router saves
+  conflicts when it writes a best route. Keep a bounded sequence of locations for offline review
+  here. The pass totals of item 28 cannot distinguish a moving conflict from a persistent one.
+
+The [published comparison](https://github.com/kouhei1970/KouRoute/blob/10170372f1c07a463fe13bb1a7ac945bcac44322/README.en.md#compared-with-other-tools)
+used one layout that the author had improved with KouRoute. Its results do not establish an advantage
+on our boards. Test dense power stages and large multilayer boards as well as the demos.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
