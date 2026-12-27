@@ -474,6 +474,61 @@ TEST_CASE("router: only the selected nets are routed", "[incremental][router]") 
     CHECK(has_note(r, "--reroute-nets: no net named 'ghost'"));
 }
 
+TEST_CASE("router: rerouting preserves a lost pour landing only with a legal link", "[incremental][router]") {
+    BoardSpec s;
+    s.comps = {{"SMD1", "S1", 3000, 3000}, {"SMD1", "S2", 13000, 3000}};
+    s.nets = {{"A", {"S1-1", "S2-1"}}};
+    s.extra_structure = "    (plane A (polygon F.Cu 0  5500 6500  6500 6500  6500 7500  5500 7500))\n";
+    s.wiring = "    (wire (path F.Cu 250 3000 3000 6000 7000 13000 3000) (net A))\n";
+    bool expect_link = false, blocked = false;
+    SECTION("the old landing connects to the replacement route") { expect_link = true; }
+    SECTION("a new track already crosses the pour") {
+        s.extra_structure = "    (plane A (polygon F.Cu 0  5500 2500  6500 2500  6500 7500  5500 7500))\n";
+    }
+    SECTION("a pad still touches the pour") {
+        s.extra_structure = "    (plane A (polygon F.Cu 0  2500 3100  6500 3100  6500 7500  2500 7500))\n";
+    }
+    SECTION("the other bend is clear") {
+        s.extra_structure += "    (keepout block (rect F.Cu 4800 4700 5300 5200))\n";
+        expect_link = true;
+    }
+    SECTION("an intervening keepout blocks both bends") {
+        s.extra_structure += "    (keepout block (rect F.Cu 1000 4500 10000 5500))\n";
+        blocked = true;
+    }
+    SECTION("no inferred contact to an unrelated area") {
+        s.wiring = "    (wire (path F.Cu 250 3000 3000 13000 3000) (net A))\n";
+    }
+    SECTION("a window excludes the old endpoint") {
+        s.extra_structure.insert(s.extra_structure.rfind(')'), " (window (rect F.Cu 5700 6700 6300 7300))");
+    }
+    const Board b = read_dsn(make_dsn(s));
+    REQUIRE(b.planes.size() == 1);
+    auto o = opts();
+    o.only_nets = o.reroute_nets = {"A"};
+    o.threads = 1;
+    const auto r = route_board(b, o);
+    REQUIRE(r.connections == 1);
+    CHECK(r.connections_routed == 1);
+    CHECK(copper_connected(b, r, 0));
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(has_note(r, "reconnected existing pour") == expect_link);
+    CHECK(has_note(r, "could not reconnect existing pour") == blocked);
+    const auto& wires = r.nets.at(0).wires;
+    REQUIRE(wires.size() == (expect_link ? 2 : 1));
+    if (expect_link) {
+        const auto& link = wires.back();
+        REQUIRE(link.pts.size() >= 2);
+        CHECK(norm(link.pts.back() - Vec2{6000, 7000}) < kZeroGap);
+        CHECK(dist_point_segment(link.pts.front(), wires[0].pts.front(), wires[0].pts.back()) < kZeroGap);
+        o.threads = 4;
+        std::ostringstream serial, parallel;
+        write_ses(serial, b, r, "t.ses", "t.dsn");
+        write_ses(parallel, b, route_board(b, o), "t.ses", "t.dsn");
+        CHECK(serial.str() == parallel.str());
+    }
+}
+
 TEST_CASE("router: a net not selected gets no plane fan-out either", "[incremental][router]") {
     BoardSpec s;
     s.comps = {{"SMD1", "S1", 6000, 5000}, {"SMD1", "S2", 12000, 5000}, {"TP1", "T3", 3000, 2000}, {"TP1", "T4", 15000, 2000}};

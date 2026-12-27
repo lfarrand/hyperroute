@@ -1,0 +1,185 @@
+== prior-5e-13 ==
+No. of Data Rows : 740017
+
+  Measurements for Transient Analysis
+
+low                 =  2.810623e+00 at=  4.300140e-09
+high                =  3.833320e+00 at=  6.065725e-08
+
+== prior-2.5e-13 ==
+No. of Data Rows : 1480017
+
+  Measurements for Transient Analysis
+
+low                 =  2.630138e+00 at=  7.440387e-08
+high                =  3.963815e+00 at=  6.064337e-08
+
+== gear-1 ==
+No. of Data Rows : 1496404
+
+  Measurements for Transient Analysis
+
+low                 =  2.798102e+00 at=  7.561976e-08
+high                =  3.794898e+00 at=  6.068849e-08
+
+== gear-0.5 ==
+No. of Data Rows : 1545667
+
+  Measurements for Transient Analysis
+
+low                 =  2.812439e+00 at=  4.304042e-09
+high                =  3.755903e+00 at=  6.065575e-08
+
+== gear-0.25 ==
+No. of Data Rows : 1812821
+
+  Measurements for Transient Analysis
+
+low                 =  2.810931e+00 at=  4.300313e-09
+high                =  3.825274e+00 at=  6.065712e-08
+
+== gear-0.125 ==
+No. of Data Rows : 3051323
+
+  Measurements for Transient Analysis
+
+low                 =  2.631364e+00 at=  7.440395e-08
+high                =  3.962832e+00 at=  6.064319e-08
+
+== trap-0.5 ==
+No. of Data Rows : 1159511
+
+  Measurements for Transient Analysis
+
+low                 =  2.810599e+00 at=  4.300508e-09
+high                =  3.833353e+00 at=  6.065725e-08
+
+== trap-0.25 ==
+No. of Data Rows : 1616593
+
+  Measurements for Transient Analysis
+
+low                 =  2.630088e+00 at=  7.440396e-08
+high                =  3.963817e+00 at=  6.064337e-08
+
+== trap-0.125 ==
+No. of Data Rows : 2988517
+
+  Measurements for Transient Analysis
+
+low                 =  2.597807e+00 at=  7.440169e-08
+high                =  3.986997e+00 at=  6.064094e-08
+
+== trap-0.0625 ==
+No. of Data Rows : 5920017
+
+  Measurements for Transient Analysis
+
+low                 =  2.592330e+00 at=  7.440116e-08
+high                =  3.991457e+00 at=  6.064034e-08
+
+== trap-0.03125 ==
+No. of Data Rows : 11840017
+
+  Measurements for Transient Analysis
+
+low                 =  2.591126e+00 at=  7.440098e-08
+high                =  3.992483e+00 at=  6.064020e-08
+
+== trap-0.015625 ==
+No. of Data Rows : 23680017
+
+  Measurements for Transient Analysis
+
+low                 =  2.590836e+00 at=  7.440095e-08
+high                =  3.992733e+00 at=  6.064016e-08
+
+== default-0.25 ==
+No. of Data Rows : 1612628
+
+  Measurements for Transient Analysis
+
+low                 =  2.617287e+00 at=  7.808637e-08
+high                =  3.897749e+00 at=  6.301262e-08
+
+== default-0.125 ==
+No. of Data Rows : 2987546
+
+  Measurements for Transient Analysis
+
+low                 =  2.607017e+00 at=  7.808399e-08
+high                =  3.921518e+00 at=  6.301031e-08
+
+== default-0.0625 ==
+No. of Data Rows : 5920017
+
+  Measurements for Transient Analysis
+
+low                 =  2.606649e+00 at=  7.808334e-08
+high                =  3.926295e+00 at=  6.300972e-08
+
+== default-0.03125 ==
+No. of Data Rows : 11840017
+
+  Measurements for Transient Analysis
+
+low                 =  2.606692e+00 at=  7.808320e-08
+high                =  3.927411e+00 at=  6.300958e-08
+
+== default-0.015625 ==
+No. of Data Rows : 23680017
+
+  Measurements for Transient Analysis
+
+low                 =  2.606711e+00 at=  7.808316e-08
+high                =  3.927685e+00 at=  6.300952e-08
+
+== guard-0.125 ==
+No. of Data Rows : 5415047
+
+  Measurements for Transient Analysis
+
+low                 =  2.607017e+00 at=  7.808399e-08
+high                =  3.921518e+00 at=  6.301031e-08
+tail_low            =  2.883942e+00 at=  5.293076e-07
+tail_high           =  3.738676e+00 at=  3.868328e-07
+
+== guard-0.0625 ==
+No. of Data Rows : 10720017
+
+  Measurements for Transient Analysis
+
+low                 =  2.606649e+00 at=  7.808334e-08
+high                =  3.926295e+00 at=  6.300972e-08
+tail_low            =  2.886056e+00 at=  4.018996e-07
+tail_high           =  3.746789e+00 at=  3.868279e-07
+
+== guard-0.03125 ==
+No. of Data Rows : 21440017
+
+  Measurements for Transient Analysis
+
+low                 =  2.606692e+00 at=  7.808320e-08
+high                =  3.927411e+00 at=  6.300958e-08
+tail_low            =  2.885825e+00 at=  4.018983e-07
+tail_high           =  3.748318e+00 at=  3.868267e-07
+
+== tight-0.0625 ==
+No. of Data Rows : 12453500
+
+  Measurements for Transient Analysis
+
+low                 =  2.606654e+00 at=  7.808335e-08
+high                =  3.926295e+00 at=  6.300971e-08
+tail_low            =  2.886016e+00 at=  4.018994e-07
+tail_high           =  3.747058e+00 at=  3.868277e-07
+
+== tight-0.03125 ==
+No. of Data Rows : 21818326
+
+  Measurements for Transient Analysis
+
+low                 =  2.606692e+00 at=  7.808321e-08
+high                =  3.927411e+00 at=  6.300958e-08
+tail_low            =  2.885825e+00 at=  4.018983e-07
+tail_high           =  3.748326e+00 at=  3.868267e-07

@@ -44,6 +44,7 @@ namespace kr {
 namespace detail {
 const char* live_view_3d_js();
 const std::string& live_scene_js();
+const char* scene_2d_js();
 }  // namespace detail
 
 namespace {
@@ -1445,6 +1446,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
 <script>
 )HR_HTML";
     html += detail::live_view_3d_js();
+    html += detail::scene_2d_js();
     if (scene) html += detail::live_scene_js();
     html += R"HR_HTML(
 (() => {

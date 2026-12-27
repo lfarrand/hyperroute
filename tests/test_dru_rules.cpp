@@ -3290,6 +3290,16 @@ TEST_CASE("KiCad 10 predicates, negated-B isolation, and per-pair clearance boun
         q_npth.type_b = DruItemType::NPTH;
         q_npth.pad_uuid_b = "pad-npth-2";
         CHECK(eng.query_clearance(q_npth).effective_um == Approx(200.0));
+
+        // The router has the item kind, while native board checks also have a UUID.
+        ClearanceQuery q_smd = q_pth;
+        q_smd.type_b = DruItemType::Pad;
+        q_smd.pad_uuid_b = "pad-cast-3";
+        CHECK(eng.query_clearance(q_smd).effective_um == Approx(200.0));
+        q_smd.pad_uuid_b.clear();
+        CHECK(eng.query_clearance(q_smd).effective_um == Approx(200.0));
+        q_pth.pad_uuid_b.clear();
+        CHECK(eng.query_clearance(q_pth).effective_um == Approx(500.0));
     }
 
     SECTION("Unsupported KiCad condition functions are non-fatal, while syntax errors remain fatal") {

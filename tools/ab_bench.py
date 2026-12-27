@@ -811,16 +811,152 @@ def _memory_state():
 
 
 def _check_slot(executables):
-    names = {"hyperroute.exe", "cl.exe", "clang.exe", "clang++.exe", "clang-cl.exe",
-             "gcc.exe", "g++.exe", "cc1plus.exe", "ninja.exe", "msbuild.exe", "link.exe",
-             "freerouting.exe", "kicad-cli.exe"}
-    names.update(os.path.basename(exe).lower() for exe in executables)
-    processes = {row[0].lower() for row in csv.reader(_command_text("tasklist", "/FO", "CSV", "/NH").splitlines())
-                 if len(row) >= 2 and row[1].isdigit()}
-    if not processes:
-        raise ValueError("Cannot verify the process list.")
-    if names & processes:
-        raise ValueError("Other processes use the PC: " + ", ".join(sorted(names & processes)))
+    if os.name == "nt":
+        names = {"hyperroute.exe", "cl.exe", "clang.exe", "clang++.exe", "clang-cl.exe",
+                 "gcc.exe", "g++.exe", "cc1plus.exe", "ninja.exe", "msbuild.exe", "link.exe",
+                 "freerouting.exe", "kicad-cli.exe"}
+        names.update(os.path.basename(exe).lower() for exe in executables)
+        processes = {row[0].lower() for row in csv.reader(_command_text("tasklist", "/FO", "CSV", "/NH").splitlines())
+                     if len(row) >= 2 and row[1].isdigit()}
+        if not processes:
+            raise ValueError("Cannot verify the process list.")
+        if names & processes:
+            raise ValueError("Other processes use the PC: " + ", ".join(sorted(names & processes)))
+        return
+    if sys.platform == "darwin":
+        names = {"hyperroute", "clang", "clang++", "gcc", "g++", "cc1plus",
+                 "ninja", "cmake", "freerouting", "kicad-cli"}
+        names.update(os.path.basename(exe).lower() for exe in executables)
+        lines = _command_text("ps", "-eo", "comm=").splitlines()
+        processes = {os.path.basename(line.strip()).lower() for line in lines if line.strip()}
+        if not processes:
+            raise ValueError("Cannot verify the process list.")
+        if names & processes:
+            raise ValueError("Other processes use the Mac: " + ", ".join(sorted(names & processes)))
+
+
+_BENCH_COLLECT_ENV = bench.collect_env
+_MACOS_THERM_NO_WARNING_NOTES = frozenset({
+    "Note: No thermal warning level has been recorded",
+    "Note: No performance warning level has been recorded",
+    "Note: No CPU power status has been recorded",
+})
+_MACOS_THERM_LIMIT_LINE = re.compile(
+    r"^(CPU_Speed_Limit|CPU_Scheduler_Limit|CPU_Available_CPUs)\s*=\s*(\d+)$"
+)
+_MACOS_THERM_NOTIFY_HEADER = re.compile(
+    r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4}\s+CPU Power notify$"
+)
+
+
+def _validate_macos_limit_value(key, value, state, phys_cpus):
+    """Check one numeric pmset thermal limit and reject throttling or bad bounds."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Cannot verify macOS thermal limits from pmset: invalid {key} value {value!r}.")
+    if key in ("CPU_Speed_Limit", "CPU_Scheduler_Limit"):
+        if value < 1 or value > 100:
+            raise ValueError(f"Cannot verify macOS thermal limits from pmset: invalid {key} value {value}.")
+        if value < 100:
+            raise ValueError(f"Thermal throttling is active on macOS (state={state}, {key}={value}).")
+        return
+    if value < 1:
+        raise ValueError(f"Cannot verify macOS thermal limits from pmset: invalid {key} value {value}.")
+    if isinstance(phys_cpus, bool) or not isinstance(phys_cpus, int) or phys_cpus < 1:
+        raise ValueError("Cannot verify the macOS CPU core limit without the physical CPU count.")
+    if value < phys_cpus:
+        raise ValueError(f"Thermal throttling is active on macOS (state={state}, {key}={value}).")
+
+
+def _validate_macos_pmset_therm_lines(lines, state, phys_cpus):
+    """Check pmset -g therm lines and return True when at least one valid entry exists."""
+    verified = False
+    for raw in lines:
+        if not isinstance(raw, str):
+            raise ValueError("Cannot verify macOS thermal limits from pmset: invalid line type.")
+        line = raw.strip()
+        if not line:
+            continue
+        norm = " ".join(line.split()).rstrip(".")
+        if norm in _MACOS_THERM_NO_WARNING_NOTES:
+            verified = True
+            continue
+        match = _MACOS_THERM_LIMIT_LINE.match(line)
+        if match:
+            _validate_macos_limit_value(match.group(1), int(match.group(2)), state, phys_cpus)
+            verified = True
+            continue
+        if _MACOS_THERM_NOTIFY_HEADER.match(line):
+            continue
+        raise ValueError(f"Cannot verify macOS thermal limits from pmset: unrecognized line {line!r}.")
+    return verified
+
+
+def _macos_timing_state():
+    """Verify AC power, power mode, and thermal limits on macOS."""
+    env = bench.collect_env()
+    if not isinstance(env, dict):
+        raise ValueError("Cannot verify the macOS host environment.")
+    pwr = env.get("power")
+    thm = env.get("thermal")
+    if not isinstance(pwr, dict) or not isinstance(thm, dict):
+        raise ValueError("Cannot verify macOS power or thermal data.")
+    source = pwr.get("source")
+    if source != "ac":
+        raise ValueError(f"The Mac needs AC power (found: {source}).")
+    power_mode = pwr.get("power_mode")
+    low_power = pwr.get("low_power_mode")
+    if low_power is True or power_mode == "low_power":
+        raise ValueError("Disable Low Power Mode before timed runs on macOS.")
+    if low_power is not False:
+        raise ValueError("Cannot verify macOS Low Power Mode from pmset.")
+    if power_mode not in ("automatic", "high_power"):
+        raise ValueError(f"Cannot verify macOS power mode from pmset (found: {power_mode}).")
+    state = thm.get("state")
+    state_code = thm.get("state_code")
+    speed_limit = thm.get("cpu_speed_limit")
+    cpu = env.get("cpu")
+    phys_cpus = cpu.get("physical_cpus") if isinstance(cpu, dict) else None
+    if state in ("serious", "critical"):
+        raise ValueError(
+            f"Thermal throttling is active on macOS (state={state}, speed_limit={speed_limit})."
+        )
+    if state not in ("nominal", "fair"):
+        raise ValueError(f"Cannot verify macOS thermal state (found: {state}).")
+    if "state_code" in thm and (isinstance(state_code, bool) or state_code not in (0, 1)):
+        raise ValueError(f"Cannot verify macOS thermal state code (found: {state_code}).")
+    has_valid_limit = False
+    for field, key in (("cpu_speed_limit", "CPU_Speed_Limit"),
+                       ("cpu_scheduler_limit", "CPU_Scheduler_Limit"),
+                       ("cpu_available_cpus", "CPU_Available_CPUs")):
+        value = thm.get(field)
+        if value is not None:
+            _validate_macos_limit_value(key, value, state, phys_cpus)
+            has_valid_limit = True
+    if thm.get("throttled"):
+        raise ValueError(
+            f"Thermal throttling is active on macOS (state={state}, speed_limit={speed_limit})."
+        )
+    notes = thm.get("notes")
+    notes_verified = False
+    if notes is not None:
+        if not isinstance(notes, (list, tuple)):
+            raise ValueError("Cannot verify macOS thermal limits from pmset: invalid notes.")
+        notes_verified = _validate_macos_pmset_therm_lines(notes, state, phys_cpus)
+    if not (has_valid_limit or notes_verified):
+        raise ValueError("Cannot verify macOS thermal limits from pmset.")
+    if bench.collect_env is _BENCH_COLLECT_ENV:
+        therm_txt = bench._probe_cmd(["pmset", "-g", "therm"])
+        if (not isinstance(therm_txt, str)
+                or not _validate_macos_pmset_therm_lines(therm_txt.splitlines(), state, phys_cpus)):
+            raise ValueError("Cannot verify macOS thermal limits from pmset.")
+    return {
+        "source": source,
+        "power_mode": power_mode,
+        "low_power_mode": low_power,
+        "thermal_state": state,
+        "cpu_speed_limit": speed_limit,
+        "throttled": False,
+    }
 
 
 def _clocks():
@@ -847,13 +983,31 @@ def _drift(start):
 def _timing_guard(protocol):
     """Restore the previous execution state on every exit path."""
     kernel = None
+    caffeinate = None
+    guard_rc = None
     if os.name == "nt":
         protocol["before"] = _power_state()
         kernel = _win_kernel32()
         previous = kernel.SetThreadExecutionState(0x80000001)  # CONTINUOUS | SYSTEM_REQUIRED
         if not previous:
             raise _win_error("SetThreadExecutionState")
+    elif sys.platform == "darwin":
+        protocol["before"] = _macos_timing_state()
+        caffeinate_path = shutil.which("caffeinate")
+        if not caffeinate_path:
+            raise ValueError("Cannot find caffeinate to prevent sleep on macOS.")
+        try:
+            caffeinate = subprocess.Popen(
+                [caffeinate_path, "-dims", "-w", str(os.getpid())],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except OSError as exc:
+            raise ValueError(f"Cannot start caffeinate on macOS: {exc}") from exc
     try:
+        if caffeinate is not None:
+            guard_rc = caffeinate.poll()
+            if guard_rc is not None:
+                raise ValueError(f"caffeinate stopped before the timing block started (exit {guard_rc}).")
         start = _clocks()
         yield
         protocol["drift_s"] = _drift(start)
@@ -861,9 +1015,31 @@ def _timing_guard(protocol):
             protocol["after"] = _power_state()
             if protocol["before"] != protocol["after"]:
                 raise ValueError("The power plan or sleep settings changed.")
+        elif sys.platform == "darwin":
+            guard_rc = caffeinate.poll()
+            if guard_rc is not None:
+                raise ValueError(f"caffeinate stopped during the timing block (exit {guard_rc}).")
+            protocol["after"] = _macos_timing_state()
+            if (protocol["before"]["source"] != protocol["after"]["source"]
+                    or protocol["before"]["power_mode"] != protocol["after"]["power_mode"]
+                    or protocol["before"].get("low_power_mode") != protocol["after"].get("low_power_mode")):
+                raise ValueError("The macOS power state changed during the block.")
     finally:
         if kernel and not kernel.SetThreadExecutionState(previous):
             raise _win_error("SetThreadExecutionState restore")
+        if caffeinate is not None:
+            try:
+                if guard_rc is None:
+                    caffeinate.terminate()
+                    try:
+                        caffeinate.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        caffeinate.kill()
+                        caffeinate.wait(timeout=5)
+                else:
+                    caffeinate.wait(timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                pass
 
 
 def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=None, runner=run_process, log=None,
@@ -880,7 +1056,7 @@ def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=Non
     def run(variant, board, r):
         name, exe, args = variant
         b_name, dsn, rules = board
-        if idle and os.name == "nt":
+        if idle and (os.name == "nt" or sys.platform == "darwin"):
             _check_slot(executables)
         memory = _memory_state() if large and os.name == "nt" else None
         if idle:
@@ -889,7 +1065,7 @@ def run_benchmark(variants, boards, rounds, out_dir, common_args=(), timeout=Non
                        out_dir, r, timeout=timeout, runner=runner, pin_main_cpu=pin_main_cpu)
         if idle:
             row["drift_s"] = _drift(start)
-            if os.name == "nt":
+            if os.name == "nt" or sys.platform == "darwin":
                 _check_slot(executables)
         if memory:
             row["memory"] = memory

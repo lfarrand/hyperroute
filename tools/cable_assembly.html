@@ -1,0 +1,279 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Lee Farrand -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Cable assembly</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; color:#182e43; background:#f4f7fa; font:15px/1.45 system-ui,sans-serif }
+main { max-width:1250px; margin:auto; padding:clamp(12px,3vw,36px) }
+header, nav, .legend, .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+header { justify-content:space-between }
+h1 { margin:0; font-size:1.6rem; overflow-wrap:anywhere }
+h2 { font-size:1.05rem; margin:0 }
+nav { margin:22px 0 12px }
+button, a { color:#085489; cursor:pointer; font:inherit }
+button { background:white; border:1px solid #9cabb9; border-radius:6px; padding:6px 13px }
+#next { background:#104b76; color:white }
+button:disabled { opacity:.48; cursor:default }
+#drawing, section { background:white; border:1px solid #ced9e3; border-radius:9px; overflow:auto }
+#drawing { max-height:65vh }
+svg { display:block; margin:auto }
+.part { cursor:pointer }
+.part rect { fill:#edf3f7; stroke:#9dafc0 }
+.part.selected rect, .part:focus rect { fill:#fff1ca; stroke:#aa6303; stroke-width:2 }
+text { font:14px system-ui; fill:#193348; white-space:pre }
+.title { font-weight:bold }
+.pin circle { fill:#fff; stroke:#1b3e59; stroke-width:2.5 }
+.pin.active circle, .pin:focus circle { fill:#ffbb29; r:7px }
+.rail { font-size:12px; font-weight:600; fill:#00726c }
+.wire { fill:none; stroke:#62788a; stroke-width:3; stroke-linejoin:round }
+.wire.current { stroke:#007773; stroke-width:4 }
+.wire.selected { stroke:#b94f00; stroke-width:4 }
+.gap { stroke:white; stroke-width:10 }
+.join { fill:#172f44 }
+.legend { margin:10px 0 24px; color:#445b70; font-size:14px }
+#focus { margin-left:auto; color:#814400 }
+#warning, #storage, .fault { color:#982f16; font-weight:600 }
+#progress { font-variant-numeric:tabular-nums }
+section { padding:16px }
+.row { border-top:1px solid #dbe4eb; margin-top:10px; padding-top:10px; overflow-wrap:anywhere }
+.row.current { border-left:4px solid #007773; padding-left:10px }
+.row.selected { background:#fff1ca }
+label { min-width:10em; font-weight:600 }
+input { vertical-align:middle; width:19px; height:19px; margin:0 10px 0 0; accent-color:#007773 }
+[hidden] { display:none }
+</style>
+<main>
+<header><h1 id="name"></h1><strong id="progress"></strong></header>
+<p id="warning" role="alert"></p>
+<nav aria-label="Assembly steps">
+<button id="back" disabled>Back</button><strong id="step" aria-live="polite"></strong><button id="next" disabled>Next</button>
+<button id="clear">Clear selection</button><strong id="focus"></strong>
+</nav>
+<div id="drawing"></div>
+<div class="legend"><b style="color:#007773">New wire</b><b style="color:#62788a">Earlier wire</b> ● Joint &nbsp; Gap at a crossing · No joint</div>
+<section><h2>Connection checklist</h2>
+<p>Select a part or a pin. Put a check mark on each wire after you connect both pins.</p>
+<div id="rows"></div>
+<p id="storage" role="status"></p>
+</section>
+<noscript>Enable JavaScript to see the assembly steps.</noscript>
+</main>
+<script>
+"use strict";
+const data = /*DATA*/;
+const byId = id => document.getElementById(id);
+// The index changes only when the wire list or pin data change. A new
+// storage key keeps writes from an obsolete page separate even after a revert.
+const indexKey = data.key + ":pins";
+const markPrefix = data.key + ":wire:";
+const keys = new Map();
+let storageOK = true;
+function storageError(error) {
+  storageOK = false;
+  byId("storage").textContent = "The browser cannot save the marks. " + error.message;
+}
+function readIndex() {
+  const index = new Map(JSON.parse(localStorage.getItem(indexKey) || "[]"));
+  for (const entry of index.values()) {
+    if (!entry.key.startsWith(markPrefix)) throw new Error("Invalid cable storage key.");
+  }
+  return index;
+}
+
+byId("name").textContent = data.design + " · Revision " + data.revision;
+const warnings = [];
+if (data.status === "incomplete") warnings.push("Incomplete diagram. Do not use the missing paths for assembly.");
+const unknown = Object.entries(data.pins).filter(([, pin]) => pin.not_checked.length)
+  .map(([name, pin]) => name + " (" + pin.not_checked.join(", ") + ")");
+if (unknown.length) warnings.push("The check did not include these data — " + unknown.join(", "));
+byId("warning").textContent = warnings.join(" ");
+
+const unit = 15;
+const edge = Math.max(155, ...data.parts.map(part => 28 + 9 * Math.max(part.name.length,
+  ...part.pins.map(name => Math.max(name.length, (data.pins[name].rail || "").length + 10)))));
+const width = 2 * edge + data.span * unit + 12;
+const x = col => edge + 6 + col * unit;
+function svg(parent, tag, attrs, label) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (label !== undefined) node.textContent = label;
+  parent.append(node);
+  if (tag === "text" && node.getComputedTextLength() > edge - 28) {
+    node.setAttribute("textLength", edge - 28);
+    node.setAttribute("lengthAdjust", "spacingAndGlyphs");
+  }
+  return node;
+}
+const chart = svg(byId("drawing"), "svg", {width, height:data.height * unit,
+  "aria-label":"Cable diagram"});
+const lines = svg(chart, "g", {});
+const joints = svg(chart, "g", {});
+const pins = new Map();
+const parts = new Map();
+let step = data.steps ? 1 : 0;
+let selected = null;
+let active = null;
+for (const part of data.parts) {
+  const col = part.side ? data.span : 0;
+  const left = x(col) - (part.side ? 0 : edge);
+  const top = part.top * unit;
+  const g = svg(chart, "g", {class:"part", tabindex:0, role:"button", "aria-label":part.name});
+  parts.set(part.name, g);
+  svg(g, "rect", {x:left, y:top, width:edge, height:(part.bottom-part.top)*unit, rx:7});
+  svg(g, "text", {x:left+14, y:top+21, class:"title"}, part.name);
+  g.onclick = () => {
+    selected = selected === part.name ? null : part.name;
+    active = null;
+    update();
+  };
+  g.onkeydown = event => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); g.onclick(); }
+  };
+  part.pins.forEach((name, i) => {
+    const y = top + (3 + 3*i)*unit;
+    const id = "pin" + pins.size;
+    const pin = svg(g, "g", {id, class:"pin", tabindex:-1, "aria-label":name});
+    pins.set(name, pin);
+    svg(pin, "text", {x:left+14, y:y+4}, name);
+    const spec = data.pins[name];
+    if (spec.rail) {
+      const railX = x(col) + (part.side ? 9 : -9);
+      svg(pin, "path", {d:"M" + x(col) + " " + y + " H" + railX + " v16 m-4 0 h8",
+        stroke:"#00726c", "stroke-width":2, fill:"none"});
+      svg(pin, "text", {class:"rail", x:left+14, y:y+20},
+        spec.rail + " · " + (spec.voltage === null ? "?" : spec.voltage) + " V");
+    }
+    svg(pin, "circle", {cx:x(col), cy:y, r:5});
+  });
+}
+function element(parent, tag, label) {
+  const node = document.createElement(tag);
+  node.textContent = label;
+  parent.append(node);
+  return node;
+}
+let rows = [];
+function makeRow(row) {
+  const div = element(byId("rows"), "div", "");
+  const label = element(div, "label", row.name);
+  const box = document.createElement("input");
+  label.prepend(box);
+  box.type = "checkbox";
+  box.autocomplete = "off";
+  box.disabled = !row.path.length;
+  box.onchange = () => {
+    if (storageOK) {
+      try {
+        const key = keys.get(row.name);
+        if (key && readIndex().get(row.name)?.key === key) {
+          if (box.checked) localStorage.setItem(key, row.mark);
+          else localStorage.removeItem(key);
+        }
+      } catch (error) { storageError(error); }
+    }
+    refresh();
+  };
+  element(div, "span", "Step " + row.step);
+  for (const name of row.ends) {
+    const pin = pins.get(name);
+    const link = element(div, "a", name);
+    link.href = "#" + pin.id;
+    link.onclick = event => {
+      event.preventDefault();
+      active = row;
+      selected = null;
+      update();
+      pin.focus();
+      pin.scrollIntoView({block:"nearest", inline:"nearest"});
+    };
+  }
+  if (!row.path.length) element(div, "strong", "Incomplete path").className = "fault";
+  const wire = svg(lines, "g", {});
+  if (row.path.length) {
+    const points = row.path.map(([a,b]) => x(a) + "," + b*unit).join(" ");
+    svg(wire, "polyline", {points, class:"wire gap"});
+    svg(wire, "polyline", {points, class:"wire"});
+  }
+  const dots = svg(joints, "g", {});
+  for (const [a,b] of row.dots) svg(dots, "circle", {cx:x(a), cy:b*unit, r:5, class:"join"});
+  return {row, div, wire, dots, box};
+}
+function refresh() {
+  if (storageOK) {
+    try {
+      const index = readIndex();
+      let stale = false;
+      for (const {row, box} of rows) {
+        if (!row.path.length) continue;
+        const key = keys.get(row.name);
+        box.disabled = index.get(row.name)?.key !== key;
+        box.checked = !box.disabled && localStorage.getItem(key) === row.mark;
+        stale ||= box.disabled;
+      }
+      byId("storage").textContent = stale ? "The cable changed. Reload the file to use the changed wires." : "";
+    } catch (error) { storageError(error); }
+  }
+  update();
+}
+function update() {
+  byId("step").textContent = data.steps ? "Step " + step + " of " + data.steps : "No wires";
+  byId("back").disabled = step <= 1;
+  byId("next").disabled = step >= data.steps;
+  byId("clear").disabled = !active && !selected;
+  byId("focus").textContent = selected || (active && active.name) || "";
+  byId("progress").textContent = rows.filter(({box}) => box.checked).length + " of " + rows.length + " connected";
+  for (const [name, g] of parts) {
+    g.classList.toggle("selected", name === selected);
+    g.setAttribute("aria-pressed", String(name === selected));
+  }
+  const lit = new Set();
+  for (const {row, div, wire, dots} of rows) {
+    const visible = row.step <= step;
+    div.hidden = !visible;
+    for (const node of [wire, dots]) node.style.display = visible ? "" : "none";
+    const match = selected ? row.ends.some(name => name.slice(0,name.lastIndexOf(".")) === selected) : active === row;
+    const current = row.step === step;
+    div.className = "row" + (current ? " current" : "") + (match ? " selected" : "");
+    wire.lastElementChild?.classList.toggle("current", current);
+    wire.lastElementChild?.classList.toggle("selected", match);
+    if (visible && (match || (!active && !selected && current))) row.ends.forEach(name => lit.add(name));
+  }
+  for (const [name, pin] of pins) pin.classList.toggle("active", lit.has(name));
+}
+byId("clear").onclick = () => { active = selected = null; update(); };
+byId("back").onclick = () => { step--; active = null; update(); };
+byId("next").onclick = () => { step++; active = null; update(); };
+
+// Wait for the first frame. During a local file reload Chromium can
+// return an empty storage area while the document is still loading.
+window.addEventListener("load", () => requestAnimationFrame(() => {
+  try {
+    const previous = readIndex();
+    const current = new Map();
+    for (const row of data.rows) {
+      if (!row.path.length) continue;
+      const old = previous.get(row.name);
+      const key = old && old.mark === row.mark ? old.key : markPrefix + crypto.randomUUID();
+      current.set(row.name, {mark:row.mark, key});
+      keys.set(row.name, key);
+    }
+    if (previous.size !== current.size || [...previous].some(([name, old]) => keys.get(name) !== old.key)) {
+      localStorage.setItem(indexKey, JSON.stringify([...current]));
+      for (const [name, old] of previous) {
+        if (keys.get(name) !== old.key) localStorage.removeItem(old.key);
+      }
+    }
+  } catch (error) { storageError(error); }
+  rows = data.rows.map(makeRow);
+  window.addEventListener("storage", event => {
+    if (event.key === null || event.key.startsWith(data.key + ":")) refresh();
+  });
+  refresh();
+}));
+</script>
+</html>

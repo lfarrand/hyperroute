@@ -1,0 +1,72 @@
+{
+  "kicad": "10.0.9",
+  "seed": 1,
+  "roles": [
+    "power_rail",
+    "ground_rail",
+    "switching_node",
+    "clock_or_high_speed",
+    "analog_or_rf",
+    "control_or_enable",
+    "digital_signal"
+  ],
+  "calibration": [
+    "complex_hierarchy/complex_hierarchy",
+    "interf_u/interf_u",
+    "pic_programmer/pic_programmer",
+    "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213"
+  ],
+  "check": [
+    "ecc83/ecc83-pp",
+    "multichannel/multichannel_mixer-unrouted",
+    "stickhub/StickHub",
+    "video/video"
+  ],
+  "fixed": {
+    "StickHub": [
+      "J1",
+      "J2",
+      "J3",
+      "J4",
+      "J5",
+      "J6",
+      "J7",
+      "J8",
+      "J9"
+    ]
+  },
+  "inputs": {
+    "complex_hierarchy/complex_hierarchy": {
+      "board": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "project": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3"
+    },
+    "interf_u/interf_u": {
+      "board": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "project": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9"
+    },
+    "pic_programmer/pic_programmer": {
+      "board": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "project": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3"
+    },
+    "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213": {
+      "board": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "project": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0"
+    },
+    "ecc83/ecc83-pp": {
+      "board": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "project": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975"
+    },
+    "multichannel/multichannel_mixer-unrouted": {
+      "board": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "project": "ea1bc47355f707e1c4743af3e1c29e939bb5eaf4621c071bdac3841c43545538"
+    },
+    "stickhub/StickHub": {
+      "board": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "project": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7"
+    },
+    "video/video": {
+      "board": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "project": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+    }
+  }
+}

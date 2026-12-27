@@ -20,6 +20,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
@@ -199,6 +200,76 @@ class CreepageCompareLiveTests(unittest.TestCase):
             if REQUIRE_LIVE:
                 self.fail("KR_REQUIRE_LIVE=1 but kicad-cli or KR_ROUTER is missing")
             self.skipTest("live KiCad 10.0.9 and KR_ROUTER required")
+
+    def test_surface_route_keeps_air_clearance_and_checks_the_imported_track(self):
+        """Item 249. A direct track fits above the slot. The radius blocks both terminals."""
+        with tempfile.TemporaryDirectory() as root:
+            pcb = Path(root) / "fixture.kicad_pcb"
+            spec = Path(root) / "domains.json"
+            extra = """
+              (footprint "Test:Pad" (layer "F.Cu") (at 17 2) (property "Reference" "J3")
+                (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "HV1")))
+              (gr_rect (start 5 3.5) (end 15 4.5) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+            """
+            text = ckc._base_board(extra, j1_at="3 2", j2_at="10 6", pad_size="0.8 1")
+            pcb.write_text(text.replace("(end 40 40)", "(end 20 10)"), encoding="utf-8")
+            project = ckc.build_kicad_project(0.8)
+            rules = project["board"]["design_settings"]["rules"]
+            rules["min_track_width"] = 0.2
+            pro = pcb.with_suffix(".kicad_pro")
+            pro.write_text(json.dumps(project), encoding="utf-8")
+            pcb.with_suffix(".kicad_dru").write_text(ckc.build_kicad_dru(5.5), encoding="utf-8")
+            spec.write_text(json.dumps(ckc.build_insulation_spec(0.5, 5.5, 0.8)), encoding="utf-8")
+            out = Path(root) / "run"
+            args = ["--route-surface", "--insulation-domains", str(spec), "--stop-on-ignored-rule"]
+            sessions = []
+            for threads in ("1", "4"):
+                row = kr_rt.run(str(pcb), str(out), ROUTER, args + ["--threads", threads])
+                self.assertNotIn("error", row, row["router_stderr"])
+                self.assertEqual(row["new_violations"], [])
+                self.assertEqual(row["drc"]["unconnected"], 0)
+                self.assertEqual(row["router"]["connections_routed"], 1)
+                self.assertGreaterEqual(row["router"]["surface_queries"], 3)
+                self.assertEqual(row["router"]["surface_rejections"], 0)
+                sessions.append((out / "fixture.ses").read_bytes())
+            self.assertEqual(sessions[0], sessions[1])
+            baseline = kr_rt.run(str(pcb), str(out), ROUTER, [])
+            self.assertEqual(baseline["router"]["connections_routed"], 0)
+            self.assertNotIn("surface_queries", baseline["router"])
+            self.assertNotIn("surface_rejections", baseline["router"])
+
+            # The exported class width is 0.2 mm. Both project files require 0.3 mm.
+            rules["min_track_width"] = 0.3
+            pro.write_text(json.dumps(project), encoding="utf-8")
+            refused = kr_rt.run(str(pcb), str(out), ROUTER, args)
+            self.assertEqual(refused["router_exit"], 1, refused["router_stderr"])
+            self.assertIn("min_track_width", refused["router_stderr"])
+            self.assertFalse((out / "fixture.ses").exists())
+            self.assertFalse((out / "fixture.routed.kicad_pcb").exists())
+
+            off = kr_rt.run(str(pcb), str(out), ROUTER, [])
+            self.assertEqual(off["router"]["connections_routed"], 0)
+            self.assertNotIn("surface_queries", off["router"])
+
+            # Change only the copied project after export. Keep the custom rules identical.
+            rules["min_track_width"] = 0.2
+            rules["min_clearance"] = 3.4
+            pro.write_text(json.dumps(project), encoding="utf-8")
+            prepare = kr_rt.prepare
+
+            def export_with_weaker_copy(*a, **kw):
+                stripped, dsn = prepare(*a, **kw)
+                copy = Path(stripped).with_suffix(".kicad_pro")
+                data = json.loads(copy.read_text(encoding="utf-8"))
+                data["board"]["design_settings"]["rules"]["min_clearance"] = 0.1
+                copy.write_text(json.dumps(data), encoding="utf-8")
+                return stripped, dsn
+
+            with mock.patch.object(kr_rt, "prepare", export_with_weaker_copy):
+                with self.assertRaisesRegex(ValueError, "same project"):
+                    kr_rt.run(str(pcb), str(out), ROUTER, args)
+            self.assertFalse((out / "fixture.ses").exists())
+            self.assertFalse((out / "fixture.routed.kicad_pcb").exists())
 
     def test_live_kicad_10_0_9_and_hyperroute_matrix(self):
         ver = kr_rt.run_hidden([KICAD_CLI, "version"], capture_output=True, text=True, check=True)

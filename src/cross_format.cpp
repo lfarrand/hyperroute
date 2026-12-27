@@ -17,6 +17,7 @@
 
 #include "kr/dsn_reader.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/eagle_reader.hpp"
 #include "kr/exact_geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
@@ -755,7 +756,8 @@ std::string write_ses_checked(const Board& board, const RouteResult& route, cons
     return os.str();
 }
 
-bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing) {
+static bool check_pad_contacts(const Board& board, const RouteResult& route, int net_idx, bool include_existing,
+                               bool require_anchors) {
     if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return false;
     struct Item {
         LayerSpan span;
@@ -814,6 +816,11 @@ bool check_copper_connected(const Board& board, const RouteResult& route, int ne
                    : parent[static_cast<std::size_t>(i)] = find_root(parent[static_cast<std::size_t>(i)]);
     };
     std::vector<int> first_shape(net.pads.size(), -1);
+    const auto anchor_on = [&](const Item& a, const Item& b) {
+        if (a.pad >= 0) return point_in_shape(board.pads[net.pads[a.pad]].pos, b.shape);
+        return point_in_shape(a.shape.a, b.shape) ||
+               (a.shape.kind == Shape::Kind::Capsule && point_in_shape(a.shape.b, b.shape));
+    };
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (items[i].pad < 0) continue;
         const auto pk = static_cast<std::size_t>(items[i].pad);
@@ -823,6 +830,8 @@ bool check_copper_connected(const Board& board, const RouteResult& route, int ne
     for (std::size_t i = 0; i < items.size(); ++i) {
         for (std::size_t j = i + 1; j < items.size(); ++j) {
             if (!spans_overlap(items[i].span, items[j].span)) continue;
+            // Track crossings without an endpoint leave a KiCad ratsnest line.
+            if (require_anchors && !anchor_on(items[i], items[j]) && !anchor_on(items[j], items[i])) continue;
             if (dist_shape_shape(items[i].shape, items[j].shape) <= 1e-6) {
                 parent[static_cast<std::size_t>(find_root(static_cast<int>(i)))] = find_root(static_cast<int>(j));
             }
@@ -838,8 +847,12 @@ bool check_copper_connected(const Board& board, const RouteResult& route, int ne
     return true;
 }
 
+bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing) {
+    return check_pad_contacts(board, route, net_idx, include_existing, false);
+}
+
 SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& route, std::string_view ses_text,
-                                        const RouterOptions& opt) {
+                                        const RouterOptions& opt, bool require_anchors) {
     SesRoundTripReport rep;
     rep.attempted = true;
     rep.ses_sha256 = input_sha256(ses_text);
@@ -942,7 +955,7 @@ SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& r
     bool all_conn = true;
     for (std::size_t ni = 0; ni < verify_board.nets.size(); ++ni) {
         if (verify_board.nets[ni].pads.size() < 2) continue;
-        if (!check_copper_connected(verify_board, reloaded_res, static_cast<int>(ni), true)) {
+        if (!check_pad_contacts(verify_board, reloaded_res, static_cast<int>(ni), true, require_anchors)) {
             all_conn = false;
             rep.mismatches.push_back("SES reload broke connectivity on net '" + verify_board.nets[ni].name + "'");
         }
@@ -967,8 +980,7 @@ CanonicalBoardFacts build_canonical_facts(const Board& board, BoardFormatKind fo
 static LoadedCrossFormatBoard load_cross_format(const fs::path& path, const CrossFormatLoadOptions& opts,
                                                std::optional<DruRuleEngine>* engine) {
     const std::string primary_bytes = read_binary_file(path, opts.budget.bytes);
-    const std::string_view prefix(primary_bytes.data(), std::min<std::size_t>(primary_bytes.size(), 512));
-    const BoardFormatKind kind = detect_board_format(path, prefix);
+    const BoardFormatKind kind = detect_board_format(path, primary_bytes);
     if (kind == BoardFormatKind::Unknown) {
         throw std::invalid_argument("input.format: unsupported board format for '" + path.string() + "'");
     }
@@ -1171,6 +1183,38 @@ static LoadedCrossFormatBoard load_cross_format(const fs::path& path, const Cros
         for (const auto& tr : ab.tracks) {
             if (tr.locked && !tr.net.empty()) loaded.protected_nets.push_back(tr.net);
         }
+    } else if (kind == BoardFormatKind::EagleXml) {
+        if (!opts.supplement_path.empty())
+            throw std::invalid_argument("input.supplement: EAGLE does not support supplements");
+        const auto name = path.filename().string();
+        auto eagle = read_eagle_input(primary_bytes, name, opts.budget);
+        loaded.board = std::move(eagle.board);
+        facts.format_key = board_format_name(kind);
+        facts.revision = eagle.version;
+        facts.file_hashes[name] = loaded.board.input->source.sha256;
+        // The canonical report materializes every pair of pads on a layer.
+        auto pair_budget = opts.budget;
+        for (std::size_t li = 0; li < loaded.board.layers.size(); ++li) {
+            const auto count = static_cast<std::size_t>(std::count_if(
+                loaded.board.pads.begin(), loaded.board.pads.end(),
+                [li](const Pad& pad) { return pad.on_layer(static_cast<int>(li)); }));
+            if (count > 1) pair_budget.expand(count % 2 == 0 ? count / 2 : count,
+                                              count % 2 == 0 ? count - 1 : (count - 1) / 2);
+        }
+        populate_board_facts_common(loaded.board, facts);
+        for (const auto& [ref, part] : eagle.elements)
+            facts.components.push_back({ref, ref, part.placement.mirror_x, part.placement.offset, {}, "missing"});
+        for (auto& pad : facts.pads) {
+            const auto& part = eagle.elements.at(pad.component);
+            pad.mirrored = part.placement.mirror_x;
+            pad.source_id = pad.component + "/" + pad.pin;
+            if (auto it = part.drills_um.find(pad.pin); it != part.drills_um.end()) {
+                pad.plated = true;
+                pad.drill_um = it->second;
+            }
+        }
+        for (const auto& issue : loaded.board.input->issues)
+            facts.expected_losses.push_back({refusal_code(issue.fact), issue.object + ": " + issue.message});
     } else if (kind == BoardFormatKind::AllegroBrd) {
         facts.format_key = "allegro";
         AllegroInput ai = read_allegro_input(primary_bytes, path.filename().string(), opts.budget);

@@ -2582,6 +2582,9 @@ long long GridRouter::count_walled_in_pins(Ctx& cx, const int bx[4], int skip_ne
 }
 
 int GridRouter::witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round) {
+    // This pass can splice an approach onto a checked path. Only ordinary
+    // repair through route_connection checks the whole candidate for item 249.
+    if (opt_.surface_routing) return 0;
     ++witnessed_repair_passes_;
     std::vector<int> targets;
     for (int n : order) {

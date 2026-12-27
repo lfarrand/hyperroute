@@ -219,11 +219,12 @@ bool is_old_arc(const KiCadSExpr& node) {
            !node.find("mid");
 }
 
-OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2(Vec2)>& world) {
+OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2(Vec2)>& world,
+                                std::string_view drawing_layer) {
     using Kind = OutlineShape::Kind;
     OutlineShape out;
     const auto* layer = node.find("layer");
-    if (!layer || layer->size() < 2 || layer->atom_at(1) != "Edge.Cuts") return out;
+    if (!layer || layer->size() < 2 || layer->atom_at(1) != drawing_layer) return out;
     const auto& h = node.head();
     // As in KiCad, only a shape is a board edge. Text, dimensions, tables, barcodes and images are not.
     if (!(h.starts_with("gr_") || h.starts_with("fp_")) || h.compare(3, 4, "text") == 0) return out;

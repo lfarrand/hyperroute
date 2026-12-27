@@ -1,0 +1,47 @@
+CONTEXT
+
+We maintain an open-source, deterministic, local toolkit for KiCad 10.0.9 printed circuit boards.
+The toolkit uses C++20, Python tools, a native desktop workspace, and a local 3D browser viewer on Windows, Linux, and macOS.
+Today is 27 December 2026.
+
+The local toolkit already has or plans the items below:
+- Native readers and writers for `.kicad_pcb`, `.kicad_pro`, `.kicad_dru`, and `.kicad_sch`, plus Specctra DSN/SES and readers for Altium, Allegro, EAGLE XML, EasyEDA Standard, and Gerber/Excellon.
+- Deterministic analytical placement, schematic-driven placement, negotiated-congestion routing (CPU and experimental GPU), BGA/QFN escape planning, differential pairs, length and skew matching, xSignals, priority-nested power planes and pours, and exact continuous-geometry clearance verification (zero new KiCad DRC violations).
+- Post-layout checks: DC voltage drop, thermal analysis, parasitic extraction (PEX), SPICE (CPU and GPU), EMC pre-compliance, PDN cavity impedance, creepage and clearance insulation domains, Gerber sliver and fabrication profile checks, hardware-to-firmware interface diffs, and datasheet circuit verification.
+- Native desktop PCB and schematic views, layer and object filters, linked cross-probing, command palette, local revision snapshots, semantic review anchors, interactive dimmed-overlay diffs, read-only local MCP queries, and optional opt-in AI helpers with explicit user consent.
+
+OUTPUT RULES
+
+- Use primary sources first: the GitHub repository `https://github.com/BackplaneWorks/Backplane`, related `BackplaneWorks` repositories, release notes, commit history, pull requests, documentation files, license files, official websites, blog posts, and public benchmark repositories.
+- Give the exact URL and date for each claim.
+- Separate directly observed primary-source facts, vendor claims, third-party reports, and hypotheses.
+- State clearly when a detail is not public or not accessible. Do not guess undisclosed implementation details.
+- Every recommendation must fit a clean-room, deterministic, local toolkit with no cloud lock-in and no unverified AI edits inside placement, routing, pour, or DRC loops.
+- End with a ranked table of up to 12 clean-room engineering ideas and a list of items that you searched for and did not find.
+
+RESEARCH QUESTION
+
+Perform deep technical research on `https://github.com/BackplaneWorks/Backplane` as of 27 December 2026:
+
+1. Provenance, releases, recent commits, and licensing:
+   - Identify the maintainers, organization (`BackplaneWorks`), companion repositories (such as `Backplane_KiCad` or plugins), release cadence, and recent releases and commits through late December 2026.
+   - Verify the exact license of `BackplaneWorks/Backplane`, its KiCad fork, and any bundled binaries, models, or libraries.
+
+2. Architecture, crates/modules, and execution backends:
+   - Document the repository layout, programming languages, desktop/UI framework, backend servers, IPC/RPC protocols, local databases or caches, and any CPU or GPU compute backends.
+   - Explain how the application orchestrates local tools, external processes, file watchers, and live editor sessions.
+
+3. KiCad and EDA integration:
+   - Document the exact KiCad version or fork patches, custom IPC APIs, file format versions, schematic and PCB editing paths, library management, 3D/STEP/rendering pipelines, and version compatibility or downgrade behavior.
+
+4. Features, algorithms, and workflows:
+   - Cover placement, routing, copper zones, schematic capture, symbol/footprint/part management, BOM and supply-chain integration, design review, DRC/ERC/SI/PI/thermal/DFM verification, mechanical/enclosure inspection, and UI/UX workflows.
+   - Separate deterministic local algorithms and checkers from LLM/agent prompts, tool calls, and cloud services.
+   - Document safety guardrails, sandboxing, transactional undo/revert, diff/review workflows, and error reporting.
+
+5. Benchmarks, public evaluations, and known limits:
+   - Summarize public benchmark results (for example `ai-pcb-layout-boards` or community tests), reported strengths, failure modes, and open issues or limitations.
+
+6. Clean-room ideas for a deterministic local EDA and PCB routing toolkit:
+   - Identify concrete, non-duplicate engineering techniques, data structures, verification checks, KiCad IPC/format mechanisms, or workspace workflows in Backplane that are not covered by the CONTEXT list above.
+   - For each idea, provide the primary-source URL, the problem it solves, local implementation requirements, expected benefit, cost (small, medium, or large), risk (technical and licensing), and a falsification test.

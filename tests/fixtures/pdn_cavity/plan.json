@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "pdn_rails": [
+    {"net": "+3V3", "voltage_v": 3.3, "ripple_fraction": 0.05, "current_step_a": 2, "vrm_r_ohm": 0.01, "vrm_l_nh": 5}
+  ],
+  "stages": [{"id": "verify", "stage": "verify"}]
+}

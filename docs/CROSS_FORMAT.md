@@ -1,6 +1,7 @@
 # Cross-format routing and verification without an external editor
 
-HyperRoute reads, checks, and routes circuit boards from five design formats without KiCad or any vendor EDA program installed. Plan Item 168 verifies that all five representations of the same 4-layer board (`tests/fixtures/cross_format/`, `CC0-1.0`) agree on canonical geometry, pad groups, clearances, effective design rules, blind and through via spans, locked copper, and per-part operating power (`W`).
+HyperRoute reads six board formats without an external editor. Item 168 compares five versions of one four-layer board.
+Item 492 uses a separate EAGLE board and an independent manifest.
 
 ## Supported versions and feature matrix
 
@@ -10,6 +11,7 @@ HyperRoute reads, checks, and routes circuit boards from five design formats wit
 | Specctra DSN | `.dsn` (clean-room S-expression reader) | Source unit (`um`, `0.1 um` default), Y up | Yes | Yes | No | `operating_power`, `stackup_materials` |
 | Altium | `.PrjPcb` + binary MS-CFB v3/v4 `.PcbDoc` (`PCB 6.0 Binary File`) | `mil` (`0.0001 mil` = `0.00254 um`), Y up | Yes | Yes | Yes (`PowerDissipation`, `FYTA_POWER`, `POWER_W`) | `coordinate_quantization` |
 | Cadence Allegro | Binary `.brd` (`16.x`–`23.1`, tested at `17.4`) + optional Extracta `.txt` supplement | Source unit (`mm`, `0.1 um` at accuracy 4), Y up | Yes | Yes | Yes (`POWER_W`, `PowerDissipation`, `FYTA_POWER`) | None on complete boards |
+| EAGLE | Local XML board, fixture version 9.6.2 | `mm`, Y up | Only with complete rules and geometry | Subject to the common checks | No | Thermal properties, polygon fill and unsupported constraints |
 | Gerber + declared supplement | `.gbrjob` / manifest v1 + RS-274X copper/profile + Excellon drills + declared JSON supplement | `mm` or `in` (`0.001 um` copper, `1.0 um` Excellon drill), Y up | Yes (only when supplement digests, netlist, keepouts, and rules pass) | Yes (when supplement mapping is lossless) | Yes (`part_power_w` in supplement) | `stackup_materials` |
 | Raw Gerber (no supplement) | `.gbrjob` / manifest v1 + RS-274X + Excellon drills | `mm` or `in` (`0.001 um` copper, `1.0 um` Excellon drill), Y up | No (inspection-only) | Refused (`ses.inspection_only`) | No | `component_ids`, `locks`, `netlist`, `operating_power`, `rules` |
 
@@ -21,6 +23,34 @@ HyperRoute reads, checks, and routes circuit boards from five design formats wit
 - **Lossy mappings and non-Specctra vias** (missing pins, duplicate layer or net names, names with double quotes, or backdrilled vias) refuse `.ses` output (`ses.lossy_mapping`, `ses.invalid_identifier`, or `ses.unsupported_via`).
 - **Clearance breaks from format rounding or arc chords** refuse output before writing (`ses.clearance_broken` for Specctra `.ses`, `output.clearance_broken` for native `.kicad_pcb` edits and Gerber checks).
 - **Native Altium and Allegro writers and fabrication release outputs** are outside the scope of this reader and verification item.
+
+## EAGLE XML boards
+
+Use a local XML document with one `eagle/drawing/board`. HyperRoute rejects legacy EAGLE binaries, DTDs, external resources and supplements.
+Allegro uses the same `.brd` extension. The file contents select the reader.
+
+The reader maps active copper layers 1 to 16 in numerical order. The outline must have one closed loop of straight wires on layer 20.
+Local packages can contain rectangular SMD pads and round or square plated pads with explicit diameters.
+The reader applies part and pad rotations, reflections and translations. It reads signal contacts, straight tracks, circular vias and polygon boundaries.
+
+Coordinates use millimeters. Dimensions can also have an `mm` or `mil` suffix. For routing, supply these parameters in `designrules`.
+
+- `layerSetup` must agree with the active layers. Use one list such as `(1*2+15*16)`.
+- `msWidth` sets the minimum track width.
+- `mdWireWire`, `mdWirePad`, `mdWireVia` and `mdSmdWire` set track clearances. The largest copper clearance applies to all nets.
+- `mdCopperDimension` sets the minimum distance from copper to the edge.
+
+Only class 0 without overrides can route. The reader supplies no template for new vias.
+Automatic diameters, partial vias without drill pair rules, unknown constraints and polygons without actual fill prevent routing.
+The report identifies the source objects in `expected_losses` and the applicable restrictions in `route_refusals`.
+
+Use this command to compare the independent fixture with its manifest.
+
+```bash
+hyperroute --input tests/fixtures/cross_format/eagle/offset.brd \
+  --truth-manifest tests/fixtures/cross_format/eagle/expected_truth.json \
+  --cross-format-report eagle.json
+```
 
 ## Repeatable headless commands
 

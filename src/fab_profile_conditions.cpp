@@ -17,6 +17,8 @@ void describe_fab_profile(FabCapabilityProfile& p) {
     constexpr const char* jlc = "https://jlcpcb.com/capabilities/pcb-capabilities";
     constexpr const char* jlc_order = "https://jlcpcb.com/help/article/instructions-for-ordering";
     constexpr const char* hdi = "https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq";
+    constexpr const char* osh_kicad = "https://docs.oshpark.com/design-tools/kicad/kicad-design-rules/";
+    constexpr const char* reviewed = "2026-12-26";
     const bool osh = p.id.starts_with("oshpark_");
     const bool four = p.id == "oshpark_4l";
     const bool legacy_hdi = p.id == "jlcpcb_8l_hdi";
@@ -24,7 +26,7 @@ void describe_fab_profile(FabCapabilityProfile& p) {
         !osh && (p.id == "2026-standard-2layer" || p.id == "jlcpcb_2l_standard" || p.id == "jlcpcb_2l_2oz");
     const char* service = !osh ? jlc : four ? "https://docs.oshpark.com/services/four-layer/"
                                             : "https://docs.oshpark.com/services/two-layer/";
-    p.version = "2026-12-25.1";
+    p.version = "2026-12-26.1";
     if (p.id == "2026-standard-multilayer") p.layer_scope = "3 or more";
     else if (p.id == "2026-standard-2layer" || p.id == "jlcpcb_2l_standard") p.layer_scope = "1 or 2";
     else {
@@ -34,27 +36,49 @@ void describe_fab_profile(FabCapabilityProfile& p) {
 
     // The date is the date read. Several pages have no publication date. Keep the
     // revision of the numeric table (effective_date) separate from both.
-    const auto add = [&](const char* name, const char* page, const std::string& condition, bool confirmed = true) {
-        p.sources.push_back({name, page, "2026-12-25", condition, confirmed});
+    const auto add = [&](const char* name, const char* page, const std::string& condition, bool confirmed = true,
+                         const char* read_on = "2026-12-25") {
+        p.sources.push_back({name, page, read_on, condition, confirmed});
     };
     const auto weight = std::to_string(p.outer_copper_oz) + " oz outer copper";
     for (const auto* name : {"min_track_width", "min_copper_spacing"}) {
         if (legacy_hdi)
-            add(name, hdi, "Legacy 75 um. HDI specifies 3 mil (76.2 um), 2.7 mil by exception", false);
+            add(name, hdi, "HyperRoute 5b77f97ae (2026-12-20) used 75 um. JLCPCB specifies 3 mil (76.2 um) on inner "
+                "and outer layers. The 2.7 mil process for tight spaces costs more", false, reviewed);
         else
             add(name, service, weight + (four ? ", 0.5 oz inner" : "") + ", standard geometry outside BGA exceptions");
     }
-    for (const auto* name : {"pth_to_copper_outer", "pth_to_copper_inner", "npth_to_copper", "pth_to_hole",
-                             "via_to_via", "via_to_copper"}) {
-        add(name, jlc, osh ? "JLCPCB reference only. OSH Park has different drill rules"
-                           : "Hole wall to track or hole wall. Inner PTH clearance only on inner layers", !osh);
+    // Item 330 copied the hole limits and price estimates from the two reference profiles of item 190.
+    std::string inherited;
+    if (osh) {
+        inherited = four ? "From 2026-standard-multilayer at 74abc2bc8 (2026-12-20). "
+                         : "From 2026-standard-2layer at 74abc2bc8 (2026-12-20). ";
+        const auto generic = inherited + "OSH Park gives a general KiCad copper-to-hole clearance of 127 um";
+        const auto inner = inherited + "OSH Park requires 254 um from plated drills to inner copper only";
+        const auto holes = inherited + "OSH Park recommends 127 um between holes without a separate hole class";
+        add("pth_to_copper_outer", osh_kicad, generic, false, reviewed);
+        add("pth_to_copper_inner", service, four ? inner : inherited + "Two layers have no inner copper", false, reviewed);
+        add("npth_to_copper", osh_kicad, generic, false, reviewed);
+        add("pth_to_hole", service, holes, false, reviewed);
+        add("via_to_via", service, holes, false, reviewed);
+        add("via_to_copper", four ? service : osh_kicad, four ? inner : generic, false, reviewed);
+    } else {
+        for (const auto* name : {"pth_to_copper_outer", "pth_to_copper_inner", "npth_to_copper", "pth_to_hole",
+                                 "via_to_via", "via_to_copper"})
+            add(name, jlc, "Hole wall to track or hole wall. Inner PTH clearance only on inner layers");
     }
     add("min_via_drill", service, osh ? "Minimum drill size" : "2+ layers, excluding thin ENIG/OSP special process");
-    add("min_via_pad", service, osh ? "Derived from drill plus twice minimum ring"
-                                    : "2+ layers, excluding thin ENIG/OSP special process");
+    if (osh)
+        add("min_via_pad", osh_kicad,
+            four ? "4 layers, minimum via diameter 18 mil" : "2 layers, minimum via diameter 20 mil", true, reviewed);
+    else
+        add("min_via_pad", service, "2+ layers, excluding thin ENIG/OSP special process");
     add("min_via_annular_ring", service, osh ? "Plated drill" : "2+ layers, half the required diameter difference");
-    add("min_pth_annular_ring", jlc, osh ? "Legacy multilayer reference, not an OSH Park limit"
-                                         : "2+ layers, component PTH, " + weight, !osh);
+    if (osh)
+        add("min_pth_annular_ring", "https://docs.oshpark.com/submitting-orders/drill-specs/",
+            inherited + (four ? "OSH Park gives a 4 mil ring" : "OSH Park gives a 5 mil ring"), false, reviewed);
+    else
+        add("min_pth_annular_ring", jlc, "2+ layers, component PTH, " + weight);
     add("min_copper_to_routed_edge", service, osh ? "Nominal board edge" : "Routed board edge");
     if (p.min_copper_to_vcut_edge_um) add("min_copper_to_vcut_edge", service, "V-cut edge, thickness at least 0.6 mm");
     if (!osh) {
@@ -74,9 +98,13 @@ void describe_fab_profile(FabCapabilityProfile& p) {
             true);
     }
     for (const auto* name : {"small_via_drill_surcharge", "small_via_mid_drill_max", "small_via_mid_pad_min"}) {
-        add(name, osh ? service : jlc, osh ? "Legacy estimate. No OSH Park price source"
-            : "Estimate from discrete via sizes. Conflicts with https://jlcpcb.com/help/article/In-what-cases-will-there-be-charged-extra",
-            false);
+        if (osh)
+            add(name, "https://docs.oshpark.com/services/", inherited + "Price estimate only. OSH Park lists "
+                "prototype prices per square inch for three boards and gives no via surcharge threshold", false, reviewed);
+        else
+            add(name, jlc, "Price estimate only (74abc2bc8, 2026-12-20). JLCPCB lists 0.10 and 0.15 mm drills with "
+                "any pad, or 0.20 and 0.25 mm drills with pads below 0.45 mm. The profile extends these sizes to ranges. "
+                "See https://jlcpcb.com/help/article/in-what-cases-will-there-be-charged-extra section 4", false, reviewed);
     }
     add("via_protection", osh ? service : "https://jlcpcb.com/help/article/pcb-via-covering",
         osh ? "Tenting offered, filled and plated unavailable. Full IPC list unconfirmed"

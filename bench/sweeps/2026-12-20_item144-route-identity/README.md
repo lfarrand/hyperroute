@@ -83,9 +83,34 @@ CI coverage in run `50555563374` measured 95.29% line coverage across `src` and 
 (`134,262/140,894`, with `src/router.cpp` at 96.43% and `src/cli.cpp` at 93.58%) and 94%
 across `tools` and `kicad_plugin` (`tools/route_identity.py` at 99%, `150/152` statements).
 
-## Closeout status
+## Main push on 22 December 2026
 
-Item 144 stays `in progress` in `docs/PLAN.md` because `Done when.` requires the matrix to
-run on `main`. Pull request `#325` is ready to merge so that `main` executes the matrix.
-Making the optional jobs required remains Lee's decision (`AGENTS.md` keeps the eight
-required checks unchanged).
+The push of [`107efbb9bebcaf6d54651d30525855e01b24b853`](https://github.com/lfarrand/hyperroute/commit/107efbb9bebcaf6d54651d30525855e01b24b853)
+to `main` after PR #325 started [CI run 51197771449](https://github.com/lfarrand/hyperroute/actions/runs/51197771449).
+The [workflow](https://github.com/lfarrand/hyperroute/blob/107efbb9bebcaf6d54651d30525855e01b24b853/.github/workflows/ci.yml)
+starts `route-identity` after [`kicad-roundtrip`](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158132822028) passes.
+All six jobs used the same KiCad 10.0.9 export from artifact `17607925252`.
+
+| Platform | Salt | Successful job | Artifact | Artifact ID |
+| --- | ---: | --- | --- | --- |
+| Linux | 1 | [158141212493](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158141212493) | `identity-Linux-1` | `17608235859` |
+| Linux | 2 | [158141212562](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158141212562) | `identity-Linux-2` | `17607667474` |
+| Windows | 1 | [158141212570](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158141212570) | `identity-Windows-1` | `17609295822` |
+| Windows | 2 | [158141212558](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158141212558) | `identity-Windows-2` | `17609080214` |
+| macOS | 1 | [158141212471](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158141212471) | `identity-macOS-1` | `17607693692` |
+| macOS | 2 | [158141212395](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158141212395) | `identity-macOS-2` | `17606549147` |
+
+The [`compare-routes` job](https://github.com/lfarrand/hyperroute/actions/runs/51197771449/job/158150530523)
+uses `always() && !cancelled()`, so it can run after a matrix failure.
+The job passed. Its log shows all six artifacts and 15 different pairs for each of the [eight boards](#per-board-comparison-results).
+All 120 pairs agree on session SHA-256, copper and airline hashes at each stage, and stable diagnostics.
+The individual hashes above apply to the pull request run only.
+
+To repeat the comparison, extract the six `identity-*` artifacts from run `51197771449` into one folder.
+Use the tool at `107efbb9b`.
+
+```bash
+python3 tools/route_identity.py compare FOLDER
+```
+
+Expect 120 lines with `agree` and exit code 0.

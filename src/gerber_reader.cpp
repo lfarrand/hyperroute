@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gerber_reader.hpp"
+#include "aperture_check.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1260,8 +1261,26 @@ struct MacroDef {
     std::vector<std::string> blocks;  // separated by '*'
 };
 
+// Inspection accepts the four primitives in check_commands(). Validate each
+// evaluated block before drawing it. Dropping even one clear block can turn
+// a partial image into an apparent match.
+bool valid_inspection_primitive(int code, const std::vector<double>& p) {
+    if (p.empty() || (p[0] != 0 && p[0] != 1)) return false;
+    switch (code) {
+        case 1: return (p.size() == 4 || p.size() == 5) && p[1] > 0;
+        case 20: return p.size() == 7 && p[1] > 0 && norm(Vec2{p[4] - p[2], p[5] - p[3]}) > 1e-12;
+        case 21: return p.size() == 6 && p[1] > 0 && p[2] > 0;
+        case 4:
+            // Count the repeated start point and the final rotation.
+            if (p.size() < 11 || p[1] < 3 || p[1] > 4096 || std::floor(p[1]) != p[1]) return false;
+            return p.size() == 5 + 2 * static_cast<std::size_t>(p[1]) &&
+                   p[2] == p[p.size() - 3] && p[3] == p[p.size() - 2];
+        default: return false;
+    }
+}
+
 std::vector<Shape> instantiate_macro(const MacroDef& macro, const std::vector<double>& args, double unit_um,
-                                     InputBudget& budget) {
+                                     InputBudget& budget, bool inspection) {
     std::map<int, double> vars;
     for (std::size_t i = 0; i < args.size(); ++i) vars[static_cast<int>(i + 1)] = args[i];
 
@@ -1273,9 +1292,11 @@ std::vector<Shape> instantiate_macro(const MacroDef& macro, const std::vector<do
             check_point_um(p);
         }
         pts = simplify_ring(std::move(pts));
-        if (pts.size() < 3) return;
         ensure_ccw(pts);
-        if (signed_area(pts) <= kAreaEpsUm2) return;
+        if (signed_area(pts) <= kAreaEpsUm2) {
+            if (inspection) throw std::invalid_argument("Degenerate aperture macro primitive in " + macro.name);
+            return;
+        }
         PolyOp op;
         op.polarity = expose ? GerberPolarity::Dark : GerberPolarity::Clear;
         op.bbox = ring_bbox(pts);
@@ -1285,9 +1306,10 @@ std::vector<Shape> instantiate_macro(const MacroDef& macro, const std::vector<do
 
     for (const std::string& raw : macro.blocks) {
         const std::string blk = trim(raw);
-        if (blk.empty()) continue;
+        if (blk.empty() || blk.starts_with("0 ")) continue;
         // Local variable definition: $N=expr
         if (blk[0] == '$') {
+            if (inspection) throw std::invalid_argument("Unsupported aperture macro assignment in " + macro.name);
             const std::size_t eq = blk.find('=');
             if (eq == std::string::npos) continue;
             int id = 0;
@@ -1299,7 +1321,10 @@ std::vector<Shape> instantiate_macro(const MacroDef& macro, const std::vector<do
         auto parts = split_char(blk, ',');
         if (parts.empty()) continue;
         int code = -1;
-        if (!parse_int_strict(parts[0], code)) continue;
+        if (!parse_int_strict(parts[0], code)) {
+            if (inspection) throw std::invalid_argument("Invalid aperture macro code in " + macro.name);
+            continue;
+        }
         if (code == 0) continue;  // Comment
         std::vector<double> p;
         p.reserve(parts.size());
@@ -1312,6 +1337,8 @@ std::vector<Shape> instantiate_macro(const MacroDef& macro, const std::vector<do
             }
             p.push_back(v);
         }
+        if (inspection && (!ok || !valid_inspection_primitive(code, p)))
+            throw std::invalid_argument("Invalid aperture macro primitive " + parts[0] + " in " + macro.name);
         if (!ok) continue;
 
         if (code == 1 && p.size() >= 4) {
@@ -1873,6 +1900,24 @@ bool point_in_profile(Vec2 p, const std::vector<std::vector<Vec2>>& outlines,
 }
 
 }  // namespace
+
+std::vector<Shape> detail::plot_image(const std::vector<GerberShapeOp>& ops, const std::vector<Shape>& erase,
+                                      InputBudget& budget) {
+    std::vector<PolyOp> image;
+    auto append = [&](const Shape& shape, GerberPolarity polarity) {
+        auto& op = image.emplace_back();
+        op.polarity = polarity;
+        if (!shape_to_poly_rings(shape, op.outer, op.holes))
+            throw std::invalid_argument("Degenerate aperture");
+        op.bbox = ring_bbox(op.outer);
+    };
+    for (const auto& op : ops) append(op.shape, op.polarity);
+    for (const auto& shape : erase) append(shape, GerberPolarity::Clear);
+    std::vector<Shape> result;
+    for (auto& island : compute_surviving_islands(image, budget))
+        result.push_back(Shape::polygon(std::move(island.outer), island.holes));
+    return result;
+}
 
 // ---------------------------------------------------------------------------
 // 1. Parse .gbrjob or versioned manifest JSON
@@ -2499,7 +2544,7 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
                 } else if (auto it_m = macros.find(tname); it_m != macros.end()) {
                     ap.kind = Aperture::Kind::Macro;
                     if (inspection) budget.expand(it_m->second.blocks.size(), 64);
-                    ap.macro_shapes = instantiate_macro(it_m->second, params, unit_um, budget);
+                    ap.macro_shapes = instantiate_macro(it_m->second, params, unit_um, budget, inspection);
                     if (inspection && ap.macro_shapes.empty())
                         throw std::invalid_argument("Unsupported aperture macro " + tname);
                 } else {
@@ -4560,6 +4605,12 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
     for (std::size_t gi = 0; gi < groups.size(); ++gi) groups[gi].id = static_cast<int>(gi);
     out.physical_groups = std::move(groups);
     return out;
+}
+
+std::string detail::plot_json_string(std::string_view text) {
+    std::ostringstream out;
+    write_json_string(out, text);
+    return out.str();
 }
 
 static std::string format_gerber_inspection(const GerberReadResult& res, const FabProfileAuditReport& fab_profile) {

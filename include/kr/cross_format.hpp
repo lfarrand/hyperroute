@@ -284,8 +284,9 @@ std::string write_ses_checked(const Board& board, const RouteResult& route, cons
                               const std::string& base_design);
 
 // Re-read emitted .ses text against the same normalized design to confirm net, layer, and clearance identity.
+// Complete publication also requires a KiCad anchor at each contact.
 SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& route, std::string_view ses_text,
-                                        const RouterOptions& opt = {});
+                                        const RouterOptions& opt = {}, bool require_anchors = false);
 
 // Independent exact-geometry copper connectivity check for net `net_idx`.
 bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing = true);

@@ -536,7 +536,7 @@ void evaluate_candidate_dru_and_copper_violations(
                 cq.net_b = eng.net_index(pad.net_name);
                 cq.layer_idx = zp.layer_idx;
                 cq.type_a = DruItemType::Zone;
-                cq.type_b = DruItemType::Pad;
+                cq.type_b = pad.pad_type == "thru_hole" ? DruItemType::PTH : DruItemType::Pad;
                 cq.point_um = zp.centroid;
                 cq.point_b_um = pad.position_um;
                 cq.pad_uuid_b = pad.uuid;
@@ -745,7 +745,7 @@ void evaluate_candidate_dru_and_copper_violations(
                     cq.net_b = pe.net_idx;
                     cq.layer_idx = ta.layer_idx;
                     cq.type_a = DruItemType::Track;
-                    cq.type_b = DruItemType::Pad;
+                    cq.type_b = pe.pad->pad_type == "thru_hole" ? DruItemType::PTH : DruItemType::Pad;
                     cq.segment_um = std::make_pair(ta.seg->start_um, ta.seg->end_um);
                     cq.point_b_um = pe.pad->position_um;
                     cq.pad_uuid_b = pe.pad->uuid;
@@ -859,7 +859,7 @@ void evaluate_candidate_dru_and_copper_violations(
                 cq.net_b = pe.net_idx;
                 cq.layer_idx = li;
                 cq.type_a = DruItemType::Via;
-                cq.type_b = DruItemType::Pad;
+                cq.type_b = pe.pad->pad_type == "thru_hole" ? DruItemType::PTH : DruItemType::Pad;
                 cq.point_um = v.position_um;
                 cq.point_b_um = pe.pad->position_um;
                 cq.pad_uuid_b = pe.pad->uuid;
@@ -1344,6 +1344,106 @@ const char* verdict_badge_class(BoardVerdict v) {
 
 }  // namespace
 
+std::string format_pdn_cavity_json(const PdnCavityReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto& q = report.request;
+    o << std::setprecision(15) << "{\"schema_version\":1,\"net\":" << json_escape(q.net)
+      << ",\"load\":" << json_escape(q.load) << ",\"vrm\":" << json_escape(q.vrm)
+      << ",\"f_max_hz\":" << q.f_max_hz << ",\"ac\":{";
+    if (report.ac) {
+        const auto& ac = *report.ac;
+        o << "\"status\":\"assessed\",\"method\":" << json_escape(ac.method)
+          << ",\"supply_layer\":" << json_escape(ac.supply_layer)
+          << ",\"return_layer\":" << json_escape(ac.return_layer) << ",\"target_ohm\":";
+        if (ac.target_ohm) o << *ac.target_ohm << ",\"samples_above_target\":" << ac.above_target;
+        else o << "null,\"samples_above_target\":null";
+        o << ",\"modes\":[";
+        for (const auto& m : ac.modes) {
+            if (&m != &ac.modes.front()) o << ',';
+            o << "{\"mode\":" << json_escape(m.first) << ",\"hz\":" << m.second << '}';
+        }
+        o << "],\"anti_resonances\":[";
+        for (const auto& p : ac.peaks) {
+            if (&p != &ac.peaks.front()) o << ',';
+            o << "{\"hz\":" << p.hz << ",\"ohm\":" << p.ohm << ",\"mode\":" << json_escape(p.mode)
+              << ",\"branch\":" << json_escape(p.branch) << ",\"above_target\":"
+              << (!ac.target_ohm ? "null" : p.ohm > *ac.target_ohm ? "true" : "false") << '}';
+        }
+        o << "],\"columns\":[\"hz\",\"z11_real_ohm\",\"z11_imag_ohm\",\"z21_real_ohm\",\"z21_imag_ohm\"],\"sweep\":[";
+        for (const auto& s : ac.sweep) {
+            if (&s != &ac.sweep.front()) o << ',';
+            o << '[' << s.hz << ',' << s.z11.real() << ',' << s.z11.imag() << ','
+              << s.z21.real() << ',' << s.z21.imag() << ']';
+        }
+        o << ']';
+    } else o << "\"status\":\"unassessed\",\"reason\":" << json_escape(report.ac_reason);
+    o << "},\"step\":{";
+    if (report.step) {
+        const auto& s = *report.step;
+        o << "\"status\":\"assessed\",\"method\":\"refined-trapezoidal\",\"rise_s\":" << q.rise_s << ",\"hold_s\":" << q.hold_s
+          << ",\"v_min\":" << q.v_min << ",\"v_max\":" << q.v_max
+          << ",\"dv_min_v\":" << s.dv_min << ",\"dv_max_v\":" << s.dv_max
+          << ",\"lower_margin_v\":" << s.lower_margin_v << ",\"upper_margin_v\":" << s.upper_margin_v
+          << ",\"pex_hz\":" << s.pex_hz << ",\"stop_s\":" << s.stop_s
+          << ",\"max_step_s\":" << s.max_step_s << ",\"refinement_error_v\":" << s.refinement_error_v
+          << ",\"confirmation_s\":" << s.confirmation_s << ",\"settling_status\":"
+          << (s.settling_s ? "\"confirmed_in_window\"" : "\"unconfirmed\"") << ",\"settling_s\":";
+        if (s.settling_s) o << *s.settling_s;
+        else o << "null,\"settling_reason\":" << json_escape(s.settling_reason);
+        o << ",\"spice_deck\":" << json_escape(s.deck);
+    } else o << "\"status\":\"unassessed\",\"reason\":" << json_escape(report.step_reason);
+    o << "}}";
+    return o.str();
+}
+
+std::string render_pdn_cavity_html(const PdnCavityReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto& q = report.request;
+    o << "<h2>PDN cavity and load step</h2><div class=\"panel\"><p>" << html_escape(q.net)
+      << " &middot; Load " << html_escape(q.load) << " &middot; VRM " << html_escape(q.vrm)
+      << ". Use these estimates for comparison only.</p>\n";
+    if (report.ac) {
+        const auto& ac = *report.ac;
+        o << "<h3>Plane modes</h3><p>" << html_escape(ac.supply_layer) << " / " << html_escape(ac.return_layer)
+          << " (" << ac.method << "), DC to " << q.f_max_hz*1e-6 << " MHz. ";
+        if (ac.target_ohm)
+            o << ac.above_target << " of " << ac.sweep.size() << " samples exceed " << *ac.target_ohm << " ohm.";
+        else o << "Target unassessed. Specify voltage, ripple and current step.";
+        o << "</p><ul>";
+        for (const auto& m : ac.modes)
+            o << "<li>" << html_escape(m.first) << " at " << m.second*1e-6 << " MHz</li>";
+        o << "</ul><h3>Anti-resonance peaks</h3><table><tr><th>MHz</th><th>|Z11| (ohm)</th>"
+             "<th>Above target</th><th>Dominant mode</th><th>Capacitor or VRM</th></tr>";
+        for (const auto& p : ac.peaks)
+            o << "<tr><td>" << p.hz*1e-6 << "</td><td>" << p.ohm << "</td><td>"
+              << (!ac.target_ohm ? "unassessed" : p.ohm > *ac.target_ohm ? "yes" : "no")
+              << "</td><td>" << html_escape(p.mode) << "</td><td>" << html_escape(p.branch) << "</td></tr>";
+        o << "</table><details><summary>Port impedance</summary><table><tr><th>Hz</th>"
+             "<th>|Z11| (ohm)</th><th>|Z21| (ohm)</th></tr>";
+        for (const auto& s : ac.sweep)
+            o << "<tr><td>" << s.hz << "</td><td>" << std::abs(s.z11) << "</td><td>"
+              << std::abs(s.z21) << "</td></tr>";
+        o << "</table></details>";
+    } else o << "<p>AC unassessed. " << html_escape(report.ac_reason) << "</p>";
+    if (report.step) {
+        const auto& s = *report.step;
+        o << "<h3>Load step</h3><p>Rise " << q.rise_s*1e9 << " ns. Hold " << q.hold_s*1e9
+          << " ns. Limits " << q.v_min << " to " << q.v_max << " V.</p><p>Voltage change from "
+          << s.dv_min << " to " << s.dv_max
+          << " V. Lower margin " << s.lower_margin_v << " V. Upper margin " << s.upper_margin_v
+          << " V.</p><p>PEX frequency " << s.pex_hz*1e-6 << " MHz. Stop " << s.stop_s*1e9
+          << " ns. Maximum sample interval " << s.max_step_s*1e12 << " ps. Refinement difference "
+          << s.refinement_error_v << " V.</p><p>Confirmation interval " << s.confirmation_s*1e9 << " ns. ";
+        if (s.settling_s) o << "Time to settle after release " << *s.settling_s*1e9 << " ns in this window.";
+        else o << "Settling unconfirmed. " << html_escape(s.settling_reason);
+        o << "</p>";
+    } else o << "<p>Load step unassessed. " << html_escape(report.step_reason) << "</p>";
+    o << "</div>\n";
+    return o.str();
+}
+
 Shape detail::trapezoid_pad_shape(const KiCadPad& pad, const KiCadSExpr* pad_node) {
     double dx = 0.0, dy = 0.0;
     if (const auto* rd = pad_node ? pad_node->find("rect_delta") : nullptr; rd && rd->size() >= 3) {
@@ -1652,6 +1752,10 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     // matches the written copper. Exclude teardrop copper fillets from SI reference-plane
     // zones so tiny GND/power teardrops do not register as split reference planes.
     BoardAuditOptions final_audit_opt = opt.board_audit;
+    if (opt.check_pours && final_audit_opt.verdict_input) {
+        const auto checked = opt.check_pours(state.modified ? &state.pcb_text : nullptr, *final_audit_opt.verdict_input);
+        if (!checked.empty()) state.pcb = read_kicad_pcb(checked);
+    }
     if (final_audit_opt.raw_dru_text.empty() && !opt.raw_dru_text.empty()) {
         final_audit_opt.raw_dru_text = opt.raw_dru_text;
     }
@@ -1683,8 +1787,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     }
 
     BoardVerdictInput vi;
-    if (opt.board_audit.verdict_input.has_value()) {
-        vi = *opt.board_audit.verdict_input;
+    if (final_audit_opt.verdict_input) {
+        vi = *final_audit_opt.verdict_input;
         // Reconcile caller-supplied router counts with the winning PCB's real connectivity & DRC
         // so router counts can never hide an extra disconnected net or candidate violation.
         vi.unrouted_connections = std::max(vi.unrouted_connections, final_grade.unrouted_connections);
@@ -1732,7 +1836,10 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     const int fab_unconfirmed =
         static_cast<int>(res.board_audit.fab_profile.hard_limit_findings.size()) - fab_failures;
     // Without a selected profile the limits are only a reference, so they do not change the verdict.
-    if (opt.board_audit.fab_profile) vi.fab_limits_failed = fab_failures;
+    if (opt.board_audit.fab_profile) {
+        vi.fab_limits_failed = fab_failures;
+        vi.fab_unverified_limits = res.board_audit.fab_profile.unverified_board_limits;
+    }
     vi.fab_profile_condition_mismatch = opt.board_audit.fab_profile && res.board_audit.fab_profile.condition_mismatch();
     for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
         if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
@@ -1904,6 +2011,27 @@ std::string format_panel_audit_json(const PanelAuditReport& report) {
     return o.str();
 }
 
+std::string format_regulator_feedback_json(const FeedbackReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << '[';
+    for (const auto& r : report) {
+        if (&r != &report.front()) o << ',';
+        o << "{\"ref\":" << json_escape(r.ref) << ",\"mpn\":" << json_escape(r.mpn)
+          << ",\"equation\":" << json_escape(r.equation) << ",\"status\":" << json_escape(r.status)
+          << ",\"scope\":\"pad_nets_only\",\"output_uv\":";
+        if (r.output_uv) o << '[' << r.output_uv->min << ',' << r.output_uv->max << ']';
+        else o << "null";
+        o << ",\"findings\":";
+        write_string_array_json(o, r.findings);
+        o << ",\"evidence\":";
+        write_string_array_json(o, r.evidence);
+        o << '}';
+    }
+    o << ']';
+    return o.str();
+}
+
 std::string format_tool_access_json(const ToolAccessReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -2016,6 +2144,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"pick_and_place\": " << format_pick_and_place_json(*res.board_audit.pick_and_place) << ",\n";
     if (res.board_audit.panel)
         o << "  \"panel\": " << format_panel_audit_json(*res.board_audit.panel) << ",\n";
+    if (res.board_audit.regulator_feedback)
+        o << "  \"regulator_feedback\": " << format_regulator_feedback_json(*res.board_audit.regulator_feedback) << ",\n";
     if (res.board_audit.tool_access)
         o << "  \"tool_access\": " << format_tool_access_json(*res.board_audit.tool_access) << ",\n";
     if (res.board_audit.assembly_variant)
@@ -2024,6 +2154,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
+    if (!res.pour_connections.empty())
+        o << "  \"pour_connections\": " << pour_connections_json(res.pour_connections) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(res.board_audit.commutation_loops, 2) << ",\n";
     if (!res.board_audit.connector_mating.findings.empty()) {
@@ -2224,6 +2356,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     if (res.board_audit.passive_ratings)
         o << "  \"passive_ratings\": " << format_passive_ratings_json(*res.board_audit.passive_ratings) << ",\n";
+    if (res.board_audit.pdn_cavity)
+        o << "  \"pdn_cavity\": " << format_pdn_cavity_json(*res.board_audit.pdn_cavity) << ",\n";
     if (res.board_audit.pdn_impedance)
         o << "  \"pdn_impedance\": " << format_pdn_impedance_json(*res.board_audit.pdn_impedance) << ",\n";
     if (!res.board_audit.vmin_signoff.empty()) {
@@ -2789,6 +2923,17 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         for (const auto& s : res.board_audit.panel->unchecked)
             o << "<p>Not checked " << html_escape(s) << "</p>\n";
     }
+    if (res.board_audit.regulator_feedback) {
+        o << "<h2>Regulator feedback</h2><p>This check uses pad nets only. "
+             "It does not verify copper continuity.</p>";
+        for (const auto& r : *res.board_audit.regulator_feedback) {
+            o << "<h3>" << html_escape(r.ref) << " " << html_escape(r.mpn) << " " << html_escape(r.status) << "</h3>";
+            if (r.output_uv)
+                o << "<p>Output from " << r.output_uv->min << " to " << r.output_uv->max << " µV</p>";
+            for (const auto& message : r.findings) o << "<p>" << html_escape(message) << "</p>";
+            for (const auto& fact : r.evidence) o << "<p>" << html_escape(fact) << "</p>";
+        }
+    }
     if (res.board_audit.tool_access) {
         const auto& tool = *res.board_audit.tool_access;
         o << "<h2>Vertical tool access</h2><div class=\"panel\"><p>"
@@ -3110,6 +3255,8 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     if (res.board_audit.passive_ratings) {
         o << render_passive_ratings_html(*res.board_audit.passive_ratings);
     }
+    if (res.board_audit.pdn_cavity)
+        o << render_pdn_cavity_html(*res.board_audit.pdn_cavity);
     if (res.board_audit.pdn_impedance) {
         o << render_pdn_impedance_html(*res.board_audit.pdn_impedance);
     }

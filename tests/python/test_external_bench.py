@@ -145,6 +145,35 @@ class Scores(unittest.TestCase):
         self.assertEqual(eb.pad_groups(board), {"N": 2})
 
 
+class PCBenchRecord(unittest.TestCase):
+    folder = eb.ROOT / "bench/sweeps/2026-12-26_item289-pcbench"
+
+    def test_new_errors_include_timeout_sessions_with_a_measurement(self):
+        rows = eb.load(self.folder / "pcbench.json")["rows"]
+        report = (self.folder / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(len(rows), 1182)
+        for key, router in (("hr", "HyperRoute"), ("fr", "Freerouting")):
+            results = [row[key] for row in rows]
+            self.assertEqual(sum(r["status"] == "sealed" for r in results), 8)
+            measured = [r for r in results if "new" in r]
+            scored = [r for r in measured if r["status"] == "scored"]
+            expired = [r for r in measured if r["status"] == "timeout"]
+            self.assertEqual(len(scored) + len(expired), len(measured))
+            self.assertFalse(any(r["pass"] for r in results if r["status"] != "scored"))
+            fractions = [f"{sum(r['new'] > 0 for r in group)}/{len(group):,}"
+                         for group in (scored, expired, measured)]
+            self.assertIn(f"| {router} | " + " | ".join(fractions) + " |", report)
+
+    def test_replay_runs_one_board_at_a_time(self):
+        report = (self.folder / "README.md").read_text(encoding="utf-8")
+        commands = [line for line in report.splitlines() if "tools/external_bench.py pcbench" in line]
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            args = command.split()
+            self.assertEqual(args[args.index("--jobs") + 1], "1")
+        self.assertNotIn("ProcessPoolExecutor", report)
+
+
 class Adapter(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -699,6 +728,133 @@ class Adapter(unittest.TestCase):
             check.return_value.stdout = "9.0.8"
             with self.assertRaises(ValueError):
                 eb.check_versions(self.router)
+
+    def test_pcbench_manifest_licences_and_heldout_refusal(self):
+        specs = [
+            ("alpha_board", {"source": "https://github.com/acme/alpha", "layers": 2, "CAD version": "KiCad 4",
+                             "licenses": {"spdx_id": "MIT", "name": "MIT License"}}),
+            ("beta_board", {"source": "https://github.com/acme/beta", "layers": 4, "CAD version": "KiCad 5",
+                            "licenses": [{"name": "Apache-2.0"}]}),
+            ("gamma_board", {"source": "https://github.com/DAI-Maker-Lab/tepmachcha", "licenses": None}),
+            ("tepmachcha_tepmachcha", {"source": "https://github.com/DAI-Maker-Lab/tepmachcha",
+                                       "licenses": "MIT"}),
+        ]
+        for name, meta in specs:
+            self.write(f"pcbench/PCBs/{name}/processed.kicad_pcb", "(kicad_pcb (version 4) (setup (trace_min 0.15)))")
+            self.write(f"pcbench/PCBs/{name}/metadata.json", json.dumps(meta))
+        with mock.patch.dict(eb.SETS, {"pcbench": (4, None, ("pcbench",))}):
+            rows = eb.manifest(self.work, "pcbench")
+        self.assertEqual([r["id"] for r in rows], ["alpha_board", "beta_board", "gamma_board", "tepmachcha_tepmachcha"])
+        self.assertEqual(rows[0]["licence"], "MIT")
+        self.assertEqual(rows[0]["upstream_source"], "https://github.com/acme/alpha")
+        self.assertEqual(rows[0]["layers"], 2)
+        self.assertEqual(rows[1]["licence"], "Apache-2.0")
+        self.assertIn("unspecified", rows[2]["licence"])
+        # The same upstream repository can contain other boards. Use the exact PCBench path.
+        self.assertNotIn("sealed", rows[2])
+        self.assertEqual(rows[3]["sealed"], "tepmachcha")
+
+        with self.assertRaises(FileNotFoundError):
+            eb.manifest(self.work / "empty", "pcbench")
+
+    def test_pcbench_same_rules_for_both_routers(self):
+        board = "(kicad_pcb (version 4) (setup (trace_min 0.13) (trace_clearance 0.17)))"
+        self.write("pcbench/PCBs/a/processed.kicad_pcb", board)
+        inputs = []
+        for label in ("hyperroute", "fr.jar"):
+            with mock.patch.object(eb.rt, "run", return_value={
+                    "timed_out": True, "router_exit": None, "error": "timeout"}) as route:
+                row = eb.one(self.work, "pcbench", "a", self.work / label, label, None, 60, threads=2)
+            self.assertEqual(row["error"], "timeout")
+            self.assertEqual(route.call_args.kwargs["route_timeout"], 60)
+            self.assertEqual(route.call_args.kwargs["reader"], eb.PCBNEW_READER)
+            inputs.append(row["input_sha256"])
+            project = eb.load(self.work / label / "board.kicad_pro")
+            rules = project["board"]["design_settings"]["rules"]
+            self.assertEqual((rules["min_track_width"], rules["min_clearance"]), (0.13, 0.17))
+        self.assertEqual(inputs[0], inputs[1])
+        self.assertFalse(eb.suite_score("pcbench", 0, 0, 0)["pass"])
+
+    def test_pcbench_keeps_unreadable_boards_and_freerouting_provenance(self):
+        work = self.work / "pcbench_run"
+        src = self.work / "pcbench_src"
+        valid_pcb = "(kicad_pcb (version 4) (setup (trace_min 0.15) (trace_clearance 0.15)))"
+        self.write("pcbench_src/PCBs/b0_ok/processed.kicad_pcb", valid_pcb)
+        self.write("pcbench_src/PCBs/b1_corrupt/processed.kicad_pcb", "not a valid kicad file")
+        (src / "PCBs/b2_missing").mkdir(parents=True, exist_ok=True)
+        self.write("pcbench_src/PCBs/b3_fr_fail/processed.kicad_pcb", valid_pcb)
+        self.write("pcbench_src/PCBs/tepmachcha_tepmachcha/processed.kicad_pcb", valid_pcb)
+
+        jar = self.work / "freerouting-2.6.0.jar"
+        jar.write_bytes(b"fake-jar")
+
+        def fake_run(board_path, outdir, router, args, **kwargs):
+            self.assertEqual(kwargs["reader"], eb.PCBNEW_READER)
+            self.assertFalse(kwargs["keep_pours"])
+            self.assertFalse(kwargs["refill"])
+            self.assertEqual(args, ["--router.max_threads=4"])
+            idx = Path(board_path).parent.name
+            out = Path(outdir)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "board.kicad_pcb").write_text("stripped-" + idx, encoding="utf-8")
+            if idx == "3":
+                return {
+                    "router_exit": 1, "timed_out": False, "route_seconds": 0.4,
+                    "error": "router exited with 1: DSN parse error",
+                    "provenance": {"backend": "jvm", "failed_stage": "route"},
+                }
+            (out / "board.dsn").write_bytes(b"board")
+            (out / "board.ses").write_text("(session b)", encoding="utf-8")
+            return {
+                "router_exit": 0, "timed_out": False, "route_seconds": 1.2,
+                "score": {"connections": 10, "routed": 10, "unconnected": 0, "percent": 100.0},
+                "copper": {"vias": 3, "track_mm": 42.5},
+                "provenance": {"backend": "jvm", "failed_stage": None},
+                "drc": {"violations": 0, "signatures": [], "violation_types": {}},
+                "unrouted_baseline": {"signatures": [], "violation_types": {}},
+            }
+
+        with mock.patch.dict(eb.SETS, {"pcbench": (5, None, ("pcbench",))}), \
+                mock.patch.object(eb, "check_versions", return_value={"kicad-cli": "10.0.9"}), \
+                mock.patch.object(eb, "fetch", side_effect=lambda dest, key: src.rename(dest / key)), \
+                mock.patch.object(eb.rt, "run", side_effect=fake_run), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = eb.main([
+                "pcbench", "--scratch", str(work),
+                "--router", str(jar), "--cap", "60", "--threads", "4",
+            ])
+        self.assertEqual(code, 1)
+        report = eb.load(work / "results.json")
+        self.assertEqual(report["router_kind"], "freerouting")
+        self.assertEqual(len(report["rows"]), 5)
+        self.assertIn("not a KiCad board", report["rows"][1]["error"])
+        self.assertIn("Missing PCBench", report["rows"][2]["error"])
+        self.assertIn("DSN parse error", report["rows"][3]["error"])
+        self.assertIn("Refused", report["rows"][4]["error"])
+        self.assertTrue(report["rows"][0]["suite_score"]["complete"])
+        self.assertTrue(report["rows"][0]["suite_score"]["pass"])
+        self.assertTrue(report["rows"][0]["hyperroute"]["pass"])
+        self.assertEqual(report["rows"][0]["dsn_sha256"], hashlib.sha256(b"board").hexdigest())
+        self.assertEqual(report["rows"][0]["provenance"]["backend"], "jvm")
+        self.assertEqual(report["rows"][3]["provenance"]["failed_stage"], "route")
+        self.assertEqual(report["totals"]["attempts"], 5)
+        self.assertEqual(report["totals"]["unscored"], 4)
+        self.assertEqual(report["totals"]["refused_sealed"], 1)
+        self.assertEqual(report["totals"]["suite_pass"], 1)
+        self.assertEqual(report["totals"]["identity_pass"], 1)
+        # Only HyperRoute accepts exit code 2.
+        fr_exit2 = eb.hyperroute_score({
+            "drc": {"signatures": []},
+            "unrouted_baseline": {"signatures": []},
+            "score": {"connections": 5, "unconnected": 0},
+            "router_exit": 2,
+        }, router_kind="freerouting")
+        self.assertFalse(fr_exit2["pass"])
+        self.assertEqual(fr_exit2["disqualified"], "router_exit_2")
+
+        self.assertFalse(eb.suite_score("pcbench", 5, 0, 0, truncated=True)["pass"])
+        with self.assertRaises(ValueError):
+            eb.suite_score("pcbench", -1, 0, 0)
 
 
 if __name__ == "__main__":

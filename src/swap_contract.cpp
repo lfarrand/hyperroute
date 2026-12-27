@@ -3,6 +3,7 @@
 #include "kr/swap_contract.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <locale>
@@ -295,6 +296,92 @@ const SwapUnit& find_channel_unit(const SwapContractGroup& group, std::string_vi
         if (unit.name == channel_name) return unit;
     throw std::invalid_argument("swap contract: channel '" + std::string(channel_name) + "' not found in group '" +
                                 group.name + "'");
+}
+
+std::vector<SwapMove> exchange_two_pairs(const SwapContractGroup& group) {
+    if (group.units.size() != 2)
+        throw std::invalid_argument("Specify a permutation for a group that does not have exactly two pairs.");
+    std::vector<SwapMove> moves;
+    for (const auto& [role, number] : group.units[0].terminals) {
+        const SwapPad a{group.ref, number};
+        const SwapPad b{group.ref, group.units[1].terminals.at(role)};
+        moves.push_back({a, b});
+        moves.push_back({b, a});
+    }
+    return moves;
+}
+
+// Read logical P and N nets once, before any pin moves. In each trial the
+// router resolves their actual endpoints on that trial's board.
+std::vector<DiffPairIntent> pair_swap_intents(const KiCadPcb& pcb, const SwapContractGroup& group) {
+    std::vector<DiffPairIntent> intents;
+    std::set<std::string> nets;
+    for (const auto& unit : group.units) {
+        DiffPairIntent intent;
+        intent.name = unit.name;
+        intent.net_p = pcb.find_pad(group.ref, unit.terminals.at("p"))->net_name;
+        intent.net_n = pcb.find_pad(group.ref, unit.terminals.at("n"))->net_name;
+        for (const auto& net : {intent.net_p, intent.net_n}) {
+            const auto pads = pcb.pads_on_net(net);
+            if (net.empty() || !nets.insert(net).second || pads.size() != 2 ||
+                pads[0]->footprint_ref == pads[1]->footprint_ref)
+                throw std::invalid_argument("Pair '" + unit.name + "' needs two distinct point-to-point nets.");
+            if (!pcb.segments_on_net(net).empty() || !pcb.arcs_on_net(net).empty() ||
+                !pcb.vias_on_net(net).empty() || std::any_of(pcb.zones.begin(), pcb.zones.end(),
+                    [&](const KiCadZone& zone) { return zone.net_name == net; }))
+                throw std::invalid_argument("Pair net '" + net + "' already has copper.");
+        }
+        intents.push_back(std::move(intent));
+    }
+
+    // A pad-only ECO cannot rewrite explicit endpoint properties. Keep all
+    // other pair rules, and refuse a board declaration that conflicts with the contract.
+    std::set<std::string> declared;
+    for (const auto& property : pcb.properties) {
+        if (!property.key.starts_with("hyperroute.diff_pair.")) continue;
+        std::string error;
+        auto pair = decode_pair_intent_property(property, &error);
+        if (!pair) throw std::invalid_argument(property.key + ": " + error);
+        if (!nets.contains(pair->net_p) && !nets.contains(pair->net_n)) continue;
+        const auto match = std::find_if(intents.begin(), intents.end(), [&](const DiffPairIntent& intent) {
+            return intent.net_p == pair->net_p && intent.net_n == pair->net_n;
+        });
+        if (match == intents.end() || !declared.insert(pair->net_p).second)
+            throw std::invalid_argument("The board pair '" + pair->name + "' conflicts with the swap group.");
+        *match = std::move(*pair);
+    }
+    return intents;
+}
+
+// The resolver checks individual endpoints. A source and a load can both
+// resolve to the same pad. Require a bijection with the two physical pads.
+bool pair_endpoints_cover_nets(const KiCadPcb& pcb, DiffPairIntent intent) {
+    if (!resolve_pair_endpoints(pcb, intent)) return false;
+    const auto covers = [&](const std::string& net, const std::optional<DiffPairEndpoint>& source,
+                            const std::optional<DiffPairEndpoint>& load) {
+        const auto pads = pcb.pads_on_net(net);
+        if (!source || !load || pads.size() != 2 || pads[0]->footprint_ref == pads[1]->footprint_ref ||
+            (!pads[0]->uuid.empty() && pads[0]->uuid == pads[1]->uuid)) return false;
+        const auto matches = [](const DiffPairEndpoint& endpoint, const KiCadPad& pad) {
+            return endpoint.footprint_ref == pad.footprint_ref && endpoint.pad_number == pad.pad_number &&
+                   endpoint.pad_uuid == pad.uuid;
+        };
+        return (matches(*source, *pads[0]) && matches(*load, *pads[1])) ||
+               (matches(*source, *pads[1]) && matches(*load, *pads[0]));
+    };
+    return covers(intent.net_p, intent.source_p, intent.load_p) && covers(intent.net_n, intent.source_n, intent.load_n);
+}
+
+PairSwapScore pair_swap_score(const DiffPairBoardRouteResult& trial) {
+    PairSwapScore score;
+    for (const auto& pair : trial.pairs) {
+        if (!pair.routed) {
+            score.opens += 2;  // The pair router commits both legs or neither.
+            continue;
+        }
+        score.total_abs_skew_nm += std::llround(pair.metrics.abs_skew_um * 1000.0);
+    }
+    return score;
 }
 
 std::string json_text(std::string_view s) {
@@ -620,6 +707,69 @@ AppliedSwapResult apply_verified_swap_to_pcb(const KiCadPcb& pcb, const SwapCont
     ref_opt.eco = parse_eco_swap_json(format_swap_record_json(out.record));
     out.referee_report = verify_board_against_input(pcb, after_pcb, ref_opt);
     return out;
+}
+
+void detail::validate_pair_swap_trial(const DiffPairBoardRouteResult& trial, const std::vector<DiffPairIntent>& intents) {
+    if (intents.empty() || trial.pairs.size() != intents.size() ||
+        trial.pairs_requested != static_cast<int>(intents.size()))
+        throw std::runtime_error("The trial does not have one result for each pair.");
+    for (std::size_t i = 0; i < intents.size(); ++i) {
+        const auto& pair = trial.pairs[i];
+        const auto& intent = intents[i];
+        if (pair.pair_name != intent.name || pair.net_p != intent.net_p || pair.net_n != intent.net_n)
+            throw std::runtime_error("The trial has no matching result for pair '" + intent.name + "'.");
+        if (pair.refused_hard_limit) {
+            const auto reason = pair.refusal_reasons.empty() ? "A hard limit prevents routing." : pair.refusal_reasons.front();
+            throw std::invalid_argument("The router refused pair '" + intent.name + "'. " + reason);
+        }
+        if (pair.attempts == 0)
+            throw std::runtime_error("The router did not try pair '" + intent.name + "'.");
+        if (pair.routed && (!pair.metrics.endpoints_connected || !pair.metrics.polarity_preserved))
+            throw std::runtime_error("The trial route failed the connection check for pair '" + pair.pair_name + "'.");
+    }
+}
+
+PairSwapSelection select_pair_swap(const KiCadPcb& pcb, const SwapContract& contract,
+                                   std::string_view group_name,
+                                   const std::optional<std::vector<SwapMove>>& moves,
+                                   const KiCadDesignRules& rules, const DiffPairRouteOptions& options) {
+    const auto group = std::find_if(contract.groups.begin(), contract.groups.end(),
+                                    [&](const SwapContractGroup& g) { return g.name == group_name; });
+    if (group == contract.groups.end() || group->type != SwapUnitType::Pairs)
+        throw std::invalid_argument("The contract has no pair group '" + std::string(group_name) + "'.");
+
+    // Limit the verifier to this device and group. A legal move in a second
+    // group must not enter the change record without a route trial.
+    const SwapContract scope{{*group}};
+    const auto proposal = moves ? *moves : exchange_two_pairs(*group);
+    PairSwapSelection result;
+    auto applied = apply_verified_swap_to_pcb(pcb, scope, proposal);
+    if (!applied.record.accepted) {
+        result.selected = std::move(applied.record);
+        return result;
+    }
+    if (!applied.referee_report.passed)
+        throw std::runtime_error("The pair swap failed the input integrity check.");
+    const auto other = read_kicad_pcb(applied.swapped_pcb_text);
+    const auto intents = pair_swap_intents(pcb, *group);
+    for (const auto& intent : intents) {
+        if (!pair_endpoints_cover_nets(pcb, intent) || !pair_endpoints_cover_nets(other, intent))
+            throw std::invalid_argument("The swap conflicts with the endpoints of pair '" + intent.name + "'.");
+    }
+    auto original = route_diff_pairs(pcb, intents, rules, options);
+    detail::validate_pair_swap_trial(original, intents);
+    auto proposed = route_diff_pairs(other, intents, rules, options);
+    detail::validate_pair_swap_trial(proposed, intents);
+    result.original = pair_swap_score(original);
+    result.proposed = pair_swap_score(proposed);
+    if (result.proposed < result.original) {
+        result.selected = std::move(applied.record);
+        result.routed_pcb_text = std::move(proposed.routed_pcb_text);
+    } else {
+        result.selected = verify_swap_permutation(pcb, scope, {});
+        result.routed_pcb_text = std::move(original.routed_pcb_text);
+    }
+    return result;
 }
 
 std::string format_swap_record_json(const SwapRecord& record) {

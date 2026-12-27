@@ -1612,3 +1612,15 @@ Algorithm, a population metaheuristic that shares only the name. See "Physical a
 - The fourth round's generated reports could not recover measurements for most of the 1960s to
   1990s routers they were asked about, nor for memory-layout and Windows-specific tuning; its
   section lists them.
+
+## Backplane research (2026-12-27)
+
+**[read: `BackplaneWorks/Backplane` at `0abb90ee52` (`v0.17.3`), `BackplaneWorks/Backplane_KiCad` `v10.99.0-bp.17.3`, `BackplaneWorks/kicad-blood` `6f6ee3b456`, PR #2830, PR #2837, and Parallel CLI `ultra` run `trun_a9856c0370424028ba6dd5ab944da752`]**
+
+See [research/backplane-2026-12-27/NOTES.md](research/backplane-2026-12-27/NOTES.md) for full primary-source verification, licenses, and gap analysis. All upstream numbers below are self-reported by the project and were not reproduced here.
+
+- **Exact integer-nanometre Gerber-to-netlist isomorphism (`formal/gerber_iso/`, `gerber/iso_verify.rs`, item 506).** Models copper shapes on the integer nanometre lattice with exact dark/clear polarity folding, half-plane-clipped strokes (`Prim.clip`), local component net-tie scope, spanning-forest point witnesses, and Farkas half-plane separation certificates. Eliminates the sampling blind spot of fixed-pitch raster comparison.
+- **Exact integer interval-arithmetic layout and tolerance bounds (`formal/lean-eda/`, `kicad/formal/*.rs`, item 507).** Encloses all component, etch-width, delay, thermal, and mechanical stack-up tolerance corners in integer intervals `[lo, hi]`, and certifies PDN copper ampacity with max-flow/min-cut certificates.
+- **Two-sided placement relation groups, placement UNSAT certificates, and covered-run legalization pruning (`bp-placement`, PR #2830, items 509 and 510).** Solves `same_side_as`, `opposite_side_of`, and `under_ic` face constraints as two-colored flip groups, emits deletion-minimal placement UNSAT certificates, and prunes obstacle-covered runs of candidate contact sites (self-reported 9x speedup at 300 generated parts with identical output).
+- **Nearest-target-pad A* heuristic (`kroute.rs`, PR #2837).** Replaces net bounding-box distance with a per-search nearest-target-pad distance map. HyperRoute already computes multi-target exact and fine-backward bounds in `src/heuristic.hpp` (items 9, 207, 372).
+- **Portable CPU/GPU 3D FDTD discontinuity extraction (`Backplane_KiCad` `bp.17.3`, `kicad-blood/pkg/kicad_opencl/fdtd_kernels.h`, item 515).** Runs full-wave 3D FDTD on CPU or OpenCL GPU for local PCB discontinuities, separate from quasi-static PEX (item 403) and SPICE acceleration (item 405).

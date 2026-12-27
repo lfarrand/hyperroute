@@ -4002,7 +4002,50 @@ bool parse_intent(const JsonVal& root, PlacementIntent& out, std::string& err) {
         return false;
     }
     return check_allowed_keys(root, {"hot_loops", "chains", "crystal_min_edge_mm", "radio_max_edge_mm",
-                                     "blocks"}, "intent", err) &&
+                                     "blocks", "rows"}, "intent", err) &&
+           objects("rows", {"name", "origin_mm", "axis_deg", "datum", "pitch_mm", "tolerance_mm", "slots"},
+                   [&](const JsonVal& item, const std::string& ctx) {
+                       RowIntent row;
+                       if (!text(item, "name", ctx, row.name) || !text(item, "datum", ctx, row.datum)) return false;
+                       const auto* origin = item.find("origin_mm");
+                       if (!origin || origin->type != JsonVal::Type::Array || origin->arr_val.size() != 2 ||
+                           origin->arr_val[0].type != JsonVal::Type::Number ||
+                           origin->arr_val[1].type != JsonVal::Type::Number) {
+                           err = ctx + ".origin_mm must be [x, y] in mm";
+                           return false;
+                       }
+                       row.origin_mm = {origin->arr_val[0].num_val, origin->arr_val[1].num_val};
+                       const auto number = [&](const char* key, double& dst) {
+                           const auto* v = item.find(key);
+                           if (!v || v->type != JsonVal::Type::Number) {
+                               err = ctx + "." + key + " must be a number";
+                               return false;
+                           }
+                           dst = v->num_val;
+                           return true;
+                       };
+                       if (!number("axis_deg", row.axis_deg) || !number("pitch_mm", row.pitch_mm) ||
+                           !number("tolerance_mm", row.tolerance_mm)) return false;
+                       const auto* slots = item.find("slots");
+                       if (!slots || slots->type != JsonVal::Type::Array) {
+                           err = ctx + ".slots must be an array";
+                           return false;
+                       }
+                       for (const auto& slot : slots->arr_val) {
+                           const auto at = ctx + ".slots[" + std::to_string(row.slots.size()) + "]";
+                           if (slot.type != JsonVal::Type::Object || slot.obj_keys.size() != 1 ||
+                               (!slot.find("ref") && !slot.find("vacant"))) {
+                               err = at + " must have either 'ref' or 'vacant'";
+                               return false;
+                           }
+                           auto& entry = row.slots.emplace_back();
+                           if (slot.find("ref")) {
+                               if (!text(slot, "ref", at, entry.reference)) return false;
+                           } else if (!text(slot, "vacant", at, entry.vacancy)) return false;
+                       }
+                       out.rows.push_back(std::move(row));
+                       return true;
+                   }) &&
            objects("hot_loops", {"name", "contacts", "max_area_mm2"},
                    [&](const JsonVal& item, const std::string& ctx) {
                        HotLoopIntent loop;
@@ -4886,6 +4929,31 @@ std::string format_floorplan_json(const FloorplanSpec& spec) {
             }
             os << "}";
         }
+        if (!spec.intent.rows.empty()) {
+            sep();
+            os << "    \"rows\": [";
+            for (const auto& row : spec.intent.rows) {
+                os << (&row == &spec.intent.rows.front() ? "\n" : ",\n") << "      {\"name\": " << json_escape(row.name)
+                   << ", \"origin_mm\": [";
+                write_exact_json_double(os, row.origin_mm.x);
+                os << ", ";
+                write_exact_json_double(os, row.origin_mm.y);
+                os << "], \"axis_deg\": ";
+                write_exact_json_double(os, row.axis_deg);
+                os << ", \"datum\": " << json_escape(row.datum) << ", \"pitch_mm\": ";
+                write_exact_json_double(os, row.pitch_mm);
+                os << ", \"tolerance_mm\": ";
+                write_exact_json_double(os, row.tolerance_mm);
+                os << ", \"slots\": [";
+                for (const auto& slot : row.slots) {
+                    if (&slot != &row.slots.front()) os << ", ";
+                    if (slot.reference.empty()) os << "{\"vacant\": " << json_escape(slot.vacancy) << "}";
+                    else os << "{\"ref\": " << json_escape(slot.reference) << "}";
+                }
+                os << "]}";
+            }
+            os << "\n    ]";
+        }
         if (!spec.intent.blocks.empty()) {
             sep();
             os << "    \"blocks\": [";
@@ -4915,6 +4983,13 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
     if (spec.schema_version != kPlacerFloorplanSchemaVersion) {
         return fail("floorplan schema_version must be " +
                     std::to_string(kPlacerFloorplanSchemaVersion));
+    }
+    std::set<std::string> row_names;
+    for (const auto& row : spec.intent.rows) {
+        if (row.name.empty() || !row_names.insert(row.name).second)
+            return fail("intent.rows requires a unique name for each row");
+        if (const auto problem = row.problem(); !problem.empty())
+            return fail("intent.rows '" + row.name + "': " + problem);
     }
     std::set<std::string> connector_refs;
     for (const auto& c : spec.connectors) {

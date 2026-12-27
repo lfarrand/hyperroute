@@ -739,3 +739,250 @@ TEST_CASE("The selected protection state can fail when all pins pass", "[supply_
     tmp.write("plan.json", "{");
     CHECK(run() == kExitSimulationFailed);
 }
+
+namespace {
+
+std::string change_text(std::string text, const std::string& from, const std::string& to) {
+    const auto at = text.find(from);
+    REQUIRE(at != std::string::npos);
+    return text.replace(at, from.size(), to);
+}
+
+// U1-4 has a 10k pull-up. Variant A omits it. Variant B adds a 10k pull-down.
+std::string boot_board() {
+    auto board = change_text(kBoard, "(general", R"((variants (variant (name "A")) (variant (name "B"))
+        (variant (name "C"))) (general)");
+    board = change_text(board, R"("Reference" "R1"))", R"("Reference" "R1") (property "Value" "10k")
+        (variant (name "A") (dnp yes)) (variant (name "C") (field (name "Value") (value "1k"))))");
+    board = change_text(board, "(attr smd dnp)", R"((attr smd dnp) (property "Value" "10k")
+        (variant (name "B") (dnp no)))");
+    const std::string rail = R"((net 3 "VLIVE"))";
+    board.replace(board.find(rail, board.find("\"R2\"")), rail.size(), R"((net 2 "GND"))");
+    board.replace(board.find(rail, board.find("\"R1\"")), rail.size(), R"((net 1 "VLOCAL"))");
+    return board;
+}
+
+const std::string boot_case = R"({"input":{"ref":"U1","pin":"4"},"supply":{"ref":"U1","pin":"1"},
+    "reference":{"ref":"U1","pin":"2"},"event":"reset release","sample_us":[0,10],
+    "required":"high","source":"sheet <A>","vil_uv":800000,"vih_uv":2000000,
+    "supply_uv":[3300000,3300000],"operating_uv":[3000000,3600000],"valid_from_us":-1,
+    "leakage_na":[0,0],"internal":[],"pulls":[{"ref":"R1","ohm":[10000,10000]},
+    {"ref":"R2","ohm":[10000,10000]}]})";
+
+std::string boot_input(const std::string& entries) {
+    return R"({"schema_version":1,"sources":{"power":false},"events":[{"name":"plug","connect":"power"}],
+        "profiles":[)" + profile("off", R"("power":false)", false, false) +
+        R"(,{"name":"on","when":{"power":true},"boot_straps":[)" + entries + "]}]}";
+}
+
+Json boot_result(const std::string& entry, const std::string& board = boot_board()) {
+    const auto report = report_json(check_supply_order(read_kicad_pcb(board), boot_input(entry), false, {}).json);
+    const auto& state = report.obj_val.at("states").arr_val.at(1);
+    CHECK(sequence(state) == std::vector<std::string>{"plug"});
+    CHECK(state.obj_val.at("pin_voltage_limits").kind == Json::Kind::Null);
+    const auto& row = state.obj_val.at("boot_straps").arr_val.at(0);
+    CHECK(report.obj_val.at("passed").bool_val == row.obj_val.at("passed").bool_val);
+    CHECK(state.obj_val.at("passed").bool_val == row.obj_val.at("passed").bool_val);
+    return row;
+}
+
+void check_level(const Json& row, const std::string& level, bool pass) {
+    CHECK(row.obj_val.at("level").str_val == level);
+    CHECK(row.obj_val.at("passed").bool_val == pass);
+    if (!pass) {
+        CHECK(row.obj_val.at("code").str_val == (level == "indeterminate" ? "boot.indeterminate" : "boot.wrong_level"));
+        CHECK_FALSE(row.obj_val.at("reason").str_val.empty());
+    }
+}
+
+void check_uv(const Json& row, int low, int high) {
+    const auto& bounds = row.obj_val.at("input_uv").arr_val;
+    REQUIRE(bounds.size() == 2);
+    CHECK(bounds[0].int_val == low);
+    CHECK(bounds[1].int_val == high);
+}
+
+}  // namespace
+
+TEST_CASE("Boot strap high uses worst supply leakage and resistance", "[item460][supply_order]") {
+    auto spec = change_text(boot_case, "[3300000,3300000]", "[3100000,3400000]");
+    spec = change_text(spec, "[0,0]", "[-500,1000]");
+    spec = change_text(spec, "[10000,10000]", "[9000,11000]");
+    const auto high = boot_result(spec);
+    check_level(high, "high", true);
+    check_uv(high, 3'089'000, 3'405'500);
+    CHECK(high.obj_val.at("event").str_val == "reset release");
+    CHECK(high.obj_val.at("vih_uv").int_val == 2'000'000);
+    check_level(boot_result(change_text(spec, "2000000", "3089000")), "high", true);
+    check_level(boot_result(change_text(spec, "2000000", "3089001")), "indeterminate", false);
+    check_level(boot_result(change_text(spec, R"("high")", R"("low")")), "high", false);
+}
+
+TEST_CASE("Boot strap and absolute limits both control the state verdict", "[item460][supply_order]") {
+    const auto pcb = read_kicad_pcb(boot_board());
+    for (const bool absolute_pass : {false, true}) {
+        const auto supply = absolute_pass ? "3300000" : "0";
+        const auto spec = absolute_pass ? change_text(boot_case, "high", "low") : boot_case;
+        const auto input = change_text(boot_input(spec), R"("boot_straps")",
+            R"("pin_voltage_states":{"startup":[)" + json_check(supply, supply) + R"(]},"boot_straps")");
+        const auto report = report_json(check_supply_order(pcb, input, false, {}).json);
+        const auto& state = report.obj_val.at("states").arr_val.at(1).obj_val;
+        CHECK(state.at("pin_voltage_limits").obj_val.at("passed").bool_val == absolute_pass);
+        check_level(state.at("boot_straps").arr_val.at(0), "high", !absolute_pass);
+        CHECK_FALSE(state.at("passed").bool_val);
+        CHECK(report.obj_val.at("first_bad_state").int_val == 1);
+    }
+}
+
+TEST_CASE("Boot strap variants omit or oppose the pull", "[item460][supply_order][cli]") {
+    TempFolder tmp("kr_boot_straps");
+    const auto pcb = tmp.write("boot.kicad_pcb", boot_board());
+    tmp.write("boot.kicad_pro", R"({"schematic":{"variants":["A","B","C"]}})");
+    std::string entries = boot_case;
+    for (const std::string variant : {"A", "B", "C"})
+        entries += ",{\"variant\":\"" + variant + "\"," + boot_case.substr(1);
+    const auto file = tmp.write("boot.json", boot_input(entries));
+    std::ostringstream out, err;
+    const auto rc = run_cli({"--pcb-in", pcb, "--supply-order", file, "--report-html", tmp.at("boot.html")}, out, err);
+    INFO(err.str());
+    REQUIRE(rc == kExitOk);
+    const auto report = report_json(out.str());
+    CHECK(report.obj_val.at("first_bad_state").int_val == 1);
+    CHECK_FALSE(report.obj_val.at("passed").bool_val);
+    const auto& rows = report.obj_val.at("states").arr_val.at(1).obj_val.at("boot_straps").arr_val;
+    REQUIRE(rows.size() == 4);
+    check_level(rows[0], "high", true);
+    check_level(rows[1], "indeterminate", false);
+    CHECK_THAT(rows[1].obj_val.at("reason").str_val, ContainsSubstring("floats"));
+    CHECK(rows[1].obj_val.at("input_uv").kind == Json::Kind::Null);
+    check_level(rows[2], "indeterminate", false);
+    CHECK(rows[2].obj_val.at("variant").str_val == "B");
+    check_uv(rows[2], 1'650'000, 1'650'000);
+    check_level(rows[3], "indeterminate", false);
+    CHECK_THAT(rows[3].obj_val.at("reason").str_val, ContainsSubstring("resistance"));
+    CHECK_THAT(tmp.read("boot.html"), ContainsSubstring("sheet &lt;A&gt;"));
+    CHECK_THAT(tmp.read("boot.html"), ContainsSubstring("boot.indeterminate"));
+    CHECK_THAT(tmp.read("boot.html"), ContainsSubstring("VIH 2000000"));
+    tmp.write("boot.kicad_pro", R"({"schematic":{"variants":["A"]}})");
+    CHECK(run_cli({"--pcb-in", pcb, "--supply-order", file}, out, err) == kExitSimulationFailed);
+}
+
+TEST_CASE("Boot strap internal pull meets the low limit", "[item460][supply_order]") {
+    const auto divided = change_text(boot_case, R"("internal":[])", R"("internal":[{"to":"reference","ohm":[3000,3200]}])");
+    const auto wrong = boot_result(divided);
+    check_level(wrong, "low", false);
+    check_uv(wrong, 761'538, 800'000);
+    check_level(boot_result(change_text(divided, "high", "low")), "low", true);
+    check_level(boot_result(change_text(divided, "800000", "799999")), "indeterminate", false);
+}
+
+TEST_CASE("Boot strap needs copper at every declared terminal before and after import", "[item460][supply_order]") {
+    const auto board = change_text(boot_board(), R"((at 0 5) (size 0.5 0.5) (layers "F.Cu"))",
+                                    R"((at 0 5) (size 0.5 0.5) (layers "F.Cu") (net 4 "EN"))");
+    const auto spec = R"({"drivers":[{"pad":{"ref":"J1","pin":"4"},"initial":{"high_z":true}}],)" +
+                      boot_case.substr(1);
+    // Isolate the strap check. The separate absolute voltage check requires U1-1 and U1-2.
+    const auto input = R"({"schema_version":1,"sources":{"power":false},"events":[{"name":"plug","connect":"power"}],
+        "profiles":[{"name":"both","when":{},"boot_straps":[)" + spec + "]}]}";
+    const auto run = [&](const std::string& text) {
+        return report_json(check_supply_order(read_kicad_pcb(text), input, false, {}).json);
+    };
+    CHECK(run(board).obj_val.at("passed").bool_val);
+    for (const std::string terminal : {"U1-4", "U1-1", "U1-2", "R1-1", "R1-2", "J1-4"}) {
+        const auto ref = terminal.substr(0, 2), pin = terminal.substr(3);
+        const auto start = board.find("(pad \"" + pin + "\"", board.find("\"Reference\" \"" + ref + "\""));
+        REQUIRE(start != std::string::npos);
+        const auto pad = board.substr(start, board.find('\n', start) - start);
+        for (const std::string layer : {"F.Paste", "F.Mask", "*.Cu"}) {
+            CAPTURE(terminal, layer);
+            auto replacement = change_text(pad, "F.Cu", layer);
+            if (layer == "*.Cu") replacement = change_text(replacement, "smd rect", "np_thru_hole circle (drill 0.3)");
+            for (const bool imported : {false, true}) {
+                CAPTURE(imported);
+                if (imported) {
+                    // KiCad 10.0.9 clears the number and net of a paste or mask pad.
+                    replacement = change_text(replacement, "\"" + pin + "\"", "\"\"");
+                    replacement = replacement.substr(0, replacement.find(" (net ")) + ")";
+                }
+                auto modified = board;
+                modified.replace(start, pad.size(), replacement);
+                const auto report = run(modified);
+                CHECK_FALSE(report.obj_val.at("passed").bool_val);
+                const auto& states = report.obj_val.at("states").arr_val;
+                REQUIRE(states.size() == 2);
+                for (const auto& state : states) {
+                    const auto& row = state.obj_val.at("boot_straps").arr_val.at(0);
+                    check_level(row, "indeterminate", false);
+                    CHECK(row.obj_val.at("input_uv").kind == Json::Kind::Null);
+                    CHECK_THAT(row.obj_val.at("reason").str_val, ContainsSubstring(ref));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Boot strap groups copper pads by pin and retains real unknown paths", "[item460][supply_order]") {
+    const auto extra = [](const std::string& ref, const std::string& pin, const std::string& layer,
+                          const std::string& net) {
+        const auto marker = "(property \"Reference\" \"" + ref + "\")";
+        const auto pad = "(pad \"" + pin + "\" smd rect (at 0 0) (size 0.1 0.1) (layers \"" + layer +
+                         "\") " + net + ")";
+        return boot_result(boot_case, change_text(boot_board(), marker, pad + " " + marker));
+    };
+    const std::string input = R"((net 4 "EN"))";
+    check_level(extra("R1", "", "F.Paste", ""), "high", true);
+    check_level(extra("R1", "1", "F.Mask", input), "high", true);
+    check_level(extra("J1", "5", "F.Paste", input), "high", true);
+    check_level(extra("J1", "5", "F.Cu", input), "indeterminate", false);
+    check_level(extra("R1", "2", "B.Cu", input), "high", true);
+    check_level(extra("R1", "1", "B.Cu", input), "indeterminate", false);
+    check_level(extra("R1", "3", "F.Cu", input), "indeterminate", false);
+    check_level(extra("U1", "4", "F.Cu", R"((net 2 "GND"))"), "indeterminate", false);
+}
+
+TEST_CASE("Boot strap driver change crosses both sample boundaries", "[item460][supply_order]") {
+    const auto board = change_text(boot_board(), R"((at 0 5) (size 0.5 0.5) (layers "F.Cu"))",
+                                    R"((at 0 5) (size 0.5 0.5) (layers "F.Cu") (net 4 "EN"))");
+    const auto run = [&](const std::string& us) {
+        return boot_result(R"({"drivers":[{"pad":{"ref":"J1","pin":"4"},"initial":{"high_z":true},
+            "change":{"event":"firmware","us":)" + us +
+            R"(,"after":{"uv":[0,0],"ohm":[1000,1000]}}}],)" + boot_case.substr(1), board);
+    };
+    const auto before = run("[-2,-1]");
+    check_level(before, "low", false);
+    check_uv(before, 300'000, 300'000);
+    for (const std::string us : {"[0,0]", "[5,5]", "[10,10]", "[-1,11]"}) {
+        const auto row = run(us);
+        check_level(row, "indeterminate", false);
+        CHECK_THAT(row.obj_val.at("reason").str_val, ContainsSubstring("firmware"));
+    }
+    const auto later = run("[11,12]");
+    check_level(later, "high", true);
+    check_uv(later, 3'300'000, 3'300'000);
+    check_level(boot_result(boot_case, board), "indeterminate", false);
+}
+
+TEST_CASE("Boot strap late rail or missing evidence cannot pass", "[item460][supply_order]") {
+    for (const std::string key : {R"("required":"high",)", R"("source":"sheet <A>",)", R"("vil_uv":800000,)",
+                                  R"("vih_uv":2000000,)", R"("sample_us":[0,10],)", R"("event":"reset release",)",
+                                  R"("valid_from_us":-1,)", R"("internal":[],)", R"("leakage_na":[0,0],)",
+                                  R"("supply_uv":[3300000,3300000],)", R"("operating_uv":[3000000,3600000],)"}) {
+        CAPTURE(key);
+        check_level(boot_result(change_text(boot_case, key, "")), "indeterminate", false);
+    }
+    for (const std::string time : {"0", "1", "11"}) {
+        const auto row = boot_result(change_text(boot_case, "-1", time));
+        check_level(row, "indeterminate", false);
+        CHECK_THAT(row.obj_val.at("reason").str_val, ContainsSubstring("late"));
+    }
+    check_level(boot_result(change_text(boot_case, "[3300000,3300000]", "[0,3300000]")), "indeterminate", false);
+    check_level(boot_result(change_text(boot_case, "R1", "R9")), "indeterminate", false);
+    check_level(boot_result(change_text(boot_case, "R2", "R1")), "indeterminate", false);
+    check_level(boot_result(change_text(boot_case, "[0,0]", "[1000000000,1000000000]")), "indeterminate", false);
+    CHECK_THROWS_AS(boot_result(change_text(boot_case, "[0,10]", "[10,0]")), std::invalid_argument);
+    CHECK_THROWS_AS(boot_result(change_text(boot_case, "800000", "2000000")), std::invalid_argument);
+    CHECK_THROWS_AS(boot_result(change_text(boot_case, "high", "auto")), std::invalid_argument);
+    CHECK_THROWS_AS(boot_result(change_text(boot_case, "[10000,10000]", "[0,10000]")), std::invalid_argument);
+    CHECK_THROWS_AS(boot_result(change_text(boot_case, "[0,0]", "[0.5,1]")), std::invalid_argument);
+    CHECK_THROWS_AS(boot_result(change_text(boot_case, "internal", "interal")), UnknownDcField);
+}

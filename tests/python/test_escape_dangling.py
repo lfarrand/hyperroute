@@ -30,14 +30,17 @@ def dangling(board):
 
 @LIVE
 class EscapeLanesInKiCad(unittest.TestCase):
-    def check(self, source):
+    def check(self, source, flags=("--escape-lanes",)):
         with tempfile.TemporaryDirectory() as tmp:
             name = os.path.splitext(os.path.basename(source))[0]
-            row = kr.run(source, tmp, ROUTER, ["--escape-lanes", "--threads", "4"])
+            row = kr.run(source, tmp, ROUTER, [*flags, "--threads", "4"])
             routed = os.path.join(tmp, name + ".routed.kicad_pcb")
             with open(os.path.join(tmp, name + ".route.json"), encoding="utf-8") as f:
                 report = json.load(f)
-            self.assertGreater(report["escape_lanes"]["pads_used"], 0)
+            if "--route-tidy" in flags:
+                self.assertGreater(report["route_tidy"]["edits_committed"], 0)
+            else:
+                self.assertGreater(report["escape_lanes"]["pads_used"], 0)
             self.assertEqual(dangling(routed), [])
             self.assertEqual(row["new_violations"], [])
             # KiCad finds each connection that the router reports.
@@ -78,6 +81,13 @@ class EscapeLanesInKiCad(unittest.TestCase):
     # Before item 361, the lanes left 6 dangling tracks on the first board and 3 on the second.
     def test_krt_board(self):
         self.check(os.path.join(ROOT, "bench", "corpus", "krt", "lvds_converter_dualclk.kicad_pcb"))
+
+    def test_route_tidy_dangling(self):
+        # On this board, the old pad entry pass left an open track end in both modes.
+        source = os.path.join(ROOT, "bench", "corpus", "krt", "flat_hierarchy.kicad_pcb")
+        for flags in (("--route-tidy",), ("--escape-lanes", "--route-tidy")):
+            with self.subTest(flags=flags):
+                self.check(source, flags)
 
     @unittest.skipUnless(REQUIRE_LIVE or os.path.exists(DEMO), "needs the KiCad demos")
     def test_demo_board(self):

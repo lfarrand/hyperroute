@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "license": "CC0-1.0",
+  "design_name": "offset",
+  "copper_layer_count": 4,
+  "outline_bbox_um": [0, 0, 20000, 12000],
+  "cutout_bboxes_um": [],
+  "components": [
+    {"ref": "U1", "pos_um": [5000, 5000], "mirrored": true},
+    {"ref": "U2", "pos_um": [13000, 5000], "mirrored": false}
+  ],
+  "pads": [
+    {"component": "U1", "pin": "A", "pos_um": [6000, 7000], "net": "GND", "mirrored": true, "layers": [3], "plated": false},
+    {"component": "U1", "pin": "B", "pos_um": [4000, 5000], "net": "DATA", "mirrored": true, "layers": [0,1,2,3], "plated": true, "drill_um": 400},
+    {"component": "U2", "pin": "A", "pos_um": [15000, 6000], "net": "GND", "mirrored": false, "layers": [0], "plated": false},
+    {"component": "U2", "pin": "B", "pos_um": [13000, 4000], "net": "DATA", "mirrored": false, "layers": [0,1,2,3], "plated": true, "drill_um": 400}
+  ],
+  "nets": [
+    {"name": "DATA", "pads": ["U1-B", "U2-B"], "width_um": 203.2, "clearance_um": 200},
+    {"name": "GND", "pads": ["U1-A", "U2-A"], "width_um": 203.2, "clearance_um": 200}
+  ],
+  "locked_wires": [
+    {"net": "DATA", "layer": 0, "width_um": 254, "start_um": [13000,4000], "end_um": [15000,4000]}
+  ],
+  "via_spans": [
+    {"net": "DATA", "pos_um": [15000,4000], "kind": "blind", "layer_from": 0, "layer_to": 1, "diameter_um": 500, "drill_um": 200}
+  ],
+  "pad_gaps": [
+    {"pad_a": "U1-B", "pad_b": "U2-B", "layer": 2, "gap_um": 8055.385138}
+  ],
+  "formats": {
+    "eagle": {
+      "revision": "9.6.2",
+      "unit": "mm",
+      "precision_um": 0.001,
+      "source_y_down": false,
+      "route_allowed": false,
+      "ses_allowed": false,
+      "file_hashes": {"offset.brd": "b676ee6c675161685626afcb1e78b9ea9d2b22de86e592df0cad9611feaa5091"},
+      "source_layer_names": ["Top","Route2","Route15","Bottom"],
+      "component_source_ids": {"U1": "U1", "U2": "U2"},
+      "expected_losses": ["input.materials", "input.fills", "preflight.rules"]
+    }
+  }
+}

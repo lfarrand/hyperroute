@@ -1,0 +1,30 @@
+Independent buffer equations for ngspice 42
+* Set slow to 0 for typ or 1 for min. The logic pulse controls current only.
+.param slow=0
+.param rail={3.3-0.3*slow} gu={0.04-0.01*slow} gd={0.05-0.01*slow}
+Vlogic drive 0 pulse(0 1 1n {1n+0.5n*slow} {0.8n+0.4n*slow} 3n 10n)
+Bpullup tx 0 i=-v(drive)*(gu*(rail-v(tx))-(gu-0.02)*max(rail-v(tx)-1,0))
+Bpulldown tx 0 i=(1-v(drive))*(gd*v(tx)-(gd-0.02)*max(v(tx)-1,0))
+Cdriver tx 0 {2p+slow*1p}
+Lt tx t {1n+slow*1n}
+Rt t near {1+slow}
+Ct near 0 {1p+slow*0.5p}
+Rboard near mid 4
+Lboard mid far 2n
+Cboard far 0 4p
+Rload far 0 150
+Cr far 0 2p
+Rr far r 3
+Lr r rx 1.5n
+Creceiver rx 0 {5p+slow*1p}
+Rgnd rx 0 1k
+Vrail railnode 0 {rail}
+Rpower railnode rx 2k
+.options reltol=1e-9 abstol=1e-14 vntol=1e-11
+.control
+set numdgt=15
+tran 0.25p 9n 0 0.25p
+wrdata receiver.dat v(rx)
+quit
+.endc
+.end

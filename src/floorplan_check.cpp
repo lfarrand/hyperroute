@@ -127,6 +127,24 @@ public:
         pin_rules(pcb);
         channel_arrays();
         intent(pcb);
+        for (const auto& d : measure_placement_rows(pcb, spec_.intent.rows)) {
+            const auto& guide = spec_.intent.rows[d.row];
+            const auto& ref = guide.slots[d.slot].reference;
+            const auto path = "intent.rows[" + std::to_string(d.row) + "].slots[" + std::to_string(d.slot) + "]";
+            auto& r = add(path, d.check, guide.name + "/" + ref, false);
+            r.comparison = "abs <=";
+            r.limit = guide.tolerance_mm;
+            r.measured = d.measured_mm;
+            if (!r.measured) {
+                r.reason = d.problem;
+            } else if (d.within(guide.tolerance_mm)) {
+                r.state = State::Met;
+            } else {
+                r.state = State::NotMet;
+                r.reason = "The absolute deviation exceeds the row tolerance";
+                r.parts = {ref};
+            }
+        }
         return std::move(report_);
     }
 

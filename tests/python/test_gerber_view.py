@@ -104,6 +104,15 @@ class GerberView(unittest.TestCase):
         audit.write_text("{}")
         self.assertIn("No fabrication audit data", self.page(audit=audit, partial=True))
 
+    def test_center_line_macro_requires_rotation(self):
+        layer = self.folder / "front.gtl"
+        data = ("%FSLAX46Y46*%%MOMM*%%AMCenter*21,1,2,1,0,0,0*21,0,0.8,0.8,0,0,0*%"
+                "%ADD10Center*%D10*X10000000Y-10000000D03*M02*")
+        layer.write_text(data)
+        self.assertIn("Copper Top", self.page())
+        layer.write_text(data.replace("0.8,0.8,0,0,0", "0.8,0.8,0,0"))
+        self.assertIn("Invalid aperture macro primitive 21", self.page(partial=True))
+
     def test_release_and_digest(self):
         self.assertIn("No geometry", self.page(partial=True))
         name = "a.gtl"

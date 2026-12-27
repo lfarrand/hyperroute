@@ -157,6 +157,11 @@ std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoa
         fences.emplace_back(block.name, Box{b.x0, -b.y1, b.x1, -b.y0});
         page.add(fences.back().second);
     }
+    for (const auto& guide : floorplan.intent.rows) {
+        if (guide.slots.empty()) continue;
+        page.add(guide.target_um(0));
+        page.add(guide.target_um(guide.slots.size() - 1));
+    }
     if (page.empty()) page = {0, 0, 20000, 10000};
 
     std::map<std::string, std::vector<const DiscoveredRegion*>> domains;
@@ -173,7 +178,8 @@ std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoa
     if (draw_signals && !regions.input_signals) local = floorplan_signals(placement, board, &regions);
     const auto& layer = local ? local : regions.input_signals;
     const bool signals = draw_signals && layer && !layer->buses.empty();
-    const auto rows = domains.size() + regions.regions.size() + (signals ? 5 : 3);
+    const auto rows = domains.size() + regions.regions.size() + (signals ? 5 : 3) +
+                      (floorplan.intent.rows.empty() ? 0 : 1);
     const double height = std::max(page.y1 - page.y0, row * static_cast<double>(rows));
     std::ostringstream out;
     out.imbue(std::locale::classic());
@@ -261,6 +267,26 @@ std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoa
         const auto hidden = draw_buses(out, *layer, row);
         legend("Dots = pin groups   Number = nets", "#873509");
         if (hidden) legend(std::to_string(hidden) + " pin groups hidden", "#873509");
+    }
+    if (!floorplan.intent.rows.empty()) legend("Row guide: open circle = vacancy", "#8b267a");
+    for (const auto& guide : floorplan.intent.rows) {
+        if (guide.slots.empty()) continue;
+        const auto start = guide.target_um(0);
+        const auto end = guide.target_um(guide.slots.size() - 1);
+        out << "<g class=\"row-guide\" stroke=\"#8b267a\" stroke-width=\"70\"><title>"
+            << xml(guide.name) << " (" << xml(guide.datum) << ")</title>"
+            << "<line stroke-dasharray=\"300 180\" x1=\"" << coord(start.x) << "\" y1=\"" << coord(start.y)
+            << "\" x2=\"" << coord(end.x) << "\" y2=\"" << coord(end.y) << "\"/>\n";
+        for (std::size_t j = 0; j < guide.slots.size(); ++j) {
+            const auto& slot = guide.slots[j];
+            const auto target = guide.target_um(j);
+            const bool vacant = slot.reference.empty();
+            out << "<circle cx=\"" << coord(target.x) << "\" cy=\"" << coord(target.y)
+                << "\" r=\"160\" fill=\"" << (vacant ? "white" : "#8b267a") << "\"><title>"
+                << xml(guide.name + " / " + (vacant ? "vacant: " + slot.vacancy : slot.reference))
+                << "</title></circle>\n";
+        }
+        out << "</g>\n";
     }
     out << "</svg>\n";
     return out.str();

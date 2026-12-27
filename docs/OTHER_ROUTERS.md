@@ -16,6 +16,42 @@ brought back into KiCad and judged by KiCad:
 The latest results are in [BENCHMARKS.md](BENCHMARKS.md#comparison-with-other-autorouters)
 and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 
+## PCBench and the 29 development boards (item 289)
+
+On December 26, 2026, KiCad 10.0.9 checked HyperRoute `6bd19235` and Freerouting 2.6.0.
+The [record](../bench/sweeps/2026-12-26_item289-pcbench/README.md) gives each board, the source terms, the commands, and the four DSN name differences.
+
+| Set | Router | Boards | Complete | Clean | Complete and clean | Complete with zero errors | Timeouts |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| KiCad demos | HyperRoute | 8 | 5 | 8 | 5 | 4 | 0 |
+| KiCad demos | Freerouting | 8 | 5 | 3 | 3 | 2 | 3 |
+| KRT | HyperRoute | 21 | 9 | 21 | 9 | 5 | 0 |
+| KRT | Freerouting | 21 | 10 | 8 | 7 | 5 | 10 |
+| PCBench | HyperRoute | 1,182 | 902 | 1,053 | 848 | 331 | 45 |
+| PCBench | Freerouting | 1,182 | 856 | 624 | 614 | 277 | 292 |
+
+A complete board has at least one eligible connection and no open connection between pads on the board.
+A clean board has no new DRC error and no cut error list. A pass requires both conditions.
+The zero-error column requires a complete board without any error, even an error present before routing. Timeouts cannot pass.
+
+PC in use. The PC had an AMD Ryzen 9 9950X3D2 with 16 cores and 32 logical processors.
+The test used WSL, two threads per board, and one attempt per router.
+The router limit was 600 s per development board and 60 s per PCBench board.
+The original batch used up to eight development boards or twelve PCBench boards at a time.
+The JVM used two active processors and a 3 GiB heap limit. These counts give no speed comparison.
+
+The original parallel run did not follow the one-router rule. The shared workload can affect the timeout counts.
+Use one router process at a time for a repeat. A serial run can give different counts.
+
+The PCBench archive has 1,182 design directories. Neither router ran on the eight held-out designs.
+The totals include these eight entries. Each router attempted 1,174 boards.
+KiCad found new errors on 69 of 1,126 scored HyperRoute boards and 257 of 882 scored Freerouting boards.
+Timeout sessions added four and one, respectively.
+Across all sessions with a DRC result, the totals were 73 of 1,170 for HyperRoute and 258 of 883 for Freerouting.
+
+The test removes pours. The Freerouting result for 1,142 boards with planes uses a different set and procedure.
+The adapter accepts a Freerouting jar for PCBench only. Run it with the Python interpreter of KiCad 10.0.9.
+
 ## External suites (item 133)
 
 These suites are separate from the 29 regression boards. Each row uses one attempt per board.
@@ -74,15 +110,15 @@ Run one command at a time in the assigned router slot.
 & $py -I tools/external_bench.py pcbworld --scratch "$scratch/d3" --router $router --kicad-python $py --cap 1200
 ```
 
-The router gets 16 threads for each board. Change this with `--threads`. `--jobs` routes more than one board at a time.
+The default is 16 threads for each board. Change this with `--threads`. `--jobs` routes more than one board at a time.
 Use `--prepare-only` to download and prepare the boards without a route. `--part-minutes N` starts no new board after `N` minutes.
 Then continue with the same command and `--resume`. The adapter refuses to continue with a different router, adapter or limit.
 It refuses the held-out boards of [item 134](BENCHMARKS.md) and keeps them in the total.
 
 The D3 example uses a local 1,200 s limit. Each limit covers the router process only.
 The pcb-corpus reference script limits its entire tool command. Do not compare times.
-The adapter uses the SWIG-free harness for DSN export and session import.
-It applies the project rules and leaves pour nets to the pours when it keeps them.
+PCBench uses the KiCad Python module for DSN export and session import. The other sets use the SWIG-free harness.
+The adapter applies the project rules. When it keeps pours, it leaves the pour nets to the pours.
 Koppar and D3 use KiCad Python in separate processes for preparation and scoring.
 
 | Set | Connection score | DRC score |
@@ -90,6 +126,7 @@ Koppar and D3 use KiCad Python in separate processes for preparation and scoring
 | Koppar and zap25 | Percentage of the stripped ratsnest removed, all pads | Sum of positive error count changes by type after refill |
 | pcb-corpus | Fraction closed, with a lower bound of zero. Count the supplied unfilled input and the refilled output | Total errors. Use `clean_reference` to select the 77 clean designs |
 | PCBWorld D3 | On each net count connected groups that contain pads. Divide the total decrease by the initial number of groups minus the number of nets | Total errors for clean pass. Exclude the warnings used in the training reward |
+| PCBench | Connections between pads on the board | All errors after import, without a refill |
 | HyperRoute | Connections between on-board pads only | New error identities, by type and item UUID or description |
 
 D3 uses one deterministic attempt. KiCad 10.0.9 differs from PCBWorld's KiCad 9.0.8.
@@ -99,7 +136,7 @@ unconnected items. The adapter records truncated DRC reports in `drc_truncated`.
 violation check or a timed-out run cannot record a pass. A board without a connection
 inside its outline cannot record a pass under the HyperRoute rule.
 
-The adapter validates board names across all four sets and rejects case collisions or
+The adapter checks board names in all five sets and rejects case collisions or
 duplicate PCBWorld design names before preparation. It hashes staged inputs and stripped
 boards to detect exact duplicates within a suite. Exact duplicates stay in `rows`, but
 `totals` excludes them from `unique_boards`, `suite_pass` and `identity_pass`. The adapter
@@ -134,7 +171,7 @@ Keep the boards, licences and working files together outside the repository.
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
 | [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
-| [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT workspace (GPL-3.0 KiCad fork) | AI hardware workspace over a forked KiCad 10.99 IPC server | agent session | no: see below |
+| [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT hub/workspace (`GPL-3.0-or-later` KiCad fork & `kicad-blood`; `LGPL-2.1` OpenCascade STEP helper) | Rust hub and GPUI desktop workspace with `Backplane_KiCad` IPC, embedded `kicad-blood`, `bp-placement`, `kroute`, `SketchRoute`, and `openEMS` FDTD | agent session and IPC | no: see below |
 | [Cathode](https://cathode.ai) | commercial (GPL-3.0 KiCad 10.99 component) | desktop app (macOS, Windows, Linux beta) connected to hosted `Cathode Pro` / `Lite` models; no headless CLI | `.kicad_sch` + `.kicad_pcb` (`20261031` → `20260206` via `kicad-cli pcb downgrade`) | no: see below |
 | [Placemate](https://placemate.io/) | proprietary | KiCad 10 or Altium | board → offline HTML assembly guide | no routing result |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
@@ -143,13 +180,21 @@ Keep the boards, licences and working files together outside the repository.
 
 Not benchmarked here:
 
-- **Sprocket and Backplane** (reviewed 2026-12-20 from
-  [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards)):
-  agent-driven design products rather than deterministic single-command batch autorouters. Sprocket
-  uses the Functional Source License (`FSL-1.1`, source-available with competitive-use limits until
-  its Apache-2.0 conversion date); Backplane combines an MIT Rust workspace with a GPL-3.0-or-later
-  KiCad fork. Both exported KiCad 10.99 (`(version 20261031)`) files requiring
-  `kicad-cli pcb downgrade` before KiCad 10.0 checks.
+- **Sprocket** (reviewed 2026-12-20 from
+  [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards) and 2026-12-26 in
+  [sprocket-2026-12-26/NOTES.md](research/sprocket-2026-12-26/NOTES.md)): agent-driven hardware workspace that drives
+  external `KiCadRoutingTools` for PCB routing and exported KiCad 10.99 (`(version 20261031)`) files requiring
+  `kicad-cli pcb downgrade` before KiCad 10.0.9 checks.
+- **Backplane** ([`BackplaneWorks/Backplane`](https://github.com/BackplaneWorks/Backplane), reviewed 2026-12-27 at commit
+  `0abb90ee52` and release `v0.17.3`; see [backplane-2026-12-27/NOTES.md](research/backplane-2026-12-27/NOTES.md)):
+  agent-oriented hardware workspace with a Rust hub (`backplane-hub`), a GPUI desktop app (`backplane-gpui`), and mobile clients.
+  The core repository uses `MIT`; `BackplaneWorks/Backplane_KiCad` (`v10.99.0-bp.17.3`) and `BackplaneWorks/kicad-blood`
+  (`6f6ee3b456`, an experimental Blood-language KiCad port linked by default into `backplane-gpui`) use `GPL-3.0-or-later`.
+  Its CPU grid router (`kroute.rs`), fork `SketchRoute`, deterministic placer (`bp-placement`), Lean 4 Gerber/EDA verifiers
+  (`formal/gerber_iso/`, `formal/lean-eda/`), and `openEMS` CPU/OpenCL FDTD solver run inside its agent/IPC workflow rather
+  than as a standalone KiCad 10.0.9 batch autorouter. Fork outputs use KiCad 10.99 (`20261031` / `20261130`) and require
+  downgrade before KiCad 10.0.9 checks; anonymous usage counts default to on. Clean-room deterministic capabilities from this
+  review are tracked in Phase BJ (plan items 506 to 517).
 - **Cathode** ([`cathode.ai`](https://cathode.ai), Cathode Labs, Inc.; reviewed 2026-12-20, see
   [`docs/research/cathode-2026-12-20/NOTES.md`](research/cathode-2026-12-20/NOTES.md)): commercial
   desktop schematic and PCB editor (`0.1.1185` tested in `ai-pcb-layout-boards`; live installer
@@ -276,6 +321,9 @@ Run `update` first and record the versions. Do not compare a new run with an old
 - Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker, gpuroute, Topola, GridLess) are taken at the tip
   of their default branch, the newest code there is. `--releases` takes their newest
   `vX.Y.Z` tag instead.
+- The update tool reads the class version of the main class in the Freerouting jar.
+  If Java is too old, the tool gives the necessary version and the installed version.
+  Set `KR_JAVA` to the Java 25 executable for Freerouting 2.6.0.
 - Freerouting, run from its release jar, is taken at its newest release; pre-releases are
   skipped.
 - `--only fastroute,krt,pcb-routing,gpuroute,topola,gridless` updates a subset. `--gpuroute-backend hip` (or `--only gpuroute-hip`) builds the optional ROCm HIP library and writes a separate `gpuroute-hip` entry. A router that fails to fetch or build is left out

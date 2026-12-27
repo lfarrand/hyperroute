@@ -286,7 +286,7 @@ on the KiCad Routing Tools page of pull request #83; "none" means nothing holds 
 | Stop at any time | Yes, with every variant so far | Yes: `--cancel-file`, `--time-limit-s`, the plugin's Cancel | None |
 | Part of the board | Nets ticked in a list; "flexible fixing" keeps a net's topology (pad order, layer, vias) while its geometry may still move | `--only-nets`, `--only-parts`, `--reroute-nets`; existing copper is kept rigid and never moved | **Flexible fixing.** Moving neighbours aside is plan item 14 |
 | Start from existing routing | "Reuse existing layout", "resume from current configuration" | Incremental routing, `--drop-dangling` | None |
-| Single-layer boards | A mode per side that finds a one-layer routing or the fewest and shortest jumpers | No jumper concept; a one-layer board has not been tried | **Jumpers**; none |
+| Single-layer boards | A mode per side that finds a one-layer routing or the fewest and shortest jumpers | [Item 503](USER_GUIDE.md#route-one-copper-side) tries copper alone, then insulated jumpers on either selected side | The search uses specified sites, surface pads and one schematic sheet |
 | Rotated parts | Any angle, BGAs included | Read and checked by exact geometry; routed on the grid's eight directions | A pad row at an odd angle meets the grid badly ("no legal grid terminal"). Not measured |
 
 ### Geometry and rules
@@ -359,7 +359,7 @@ All 15 gaps have an item. No TopoR run forms part of this audit.
 | 6 | Copper pours | Item 68 adds native zones, thermal reliefs and plane connections. | Item 17 remains in progress. Item 237 covers isolated copper islands. |
 | 7 | Choice of route by via price | Item 78 selects one portfolio result. | Item 280 lists the Pareto set. Item 498 gives the price intervals and ties on the lower convex hull. |
 | 8 | Minimum and nominal clearance and width | Item 16 separates parallel tracks. Item 99 scales clearance by stage. Item 67 resolves rule limits. | Item 499 applies both values across the board and reports each shortfall. |
-| 9 | Flexible fixing | Items 6 and 139 protect existing copper. Item 233 removed the trial shove. | Item 500 permits motion under a topology lock. KiCad locks stay rigid. |
+| 9 | Flexible fixing | Items 6 and 139 protect existing copper. Item 233 removed the trial shove. | Item 500 permits a [single bend move](USER_GUIDE.md#move-one-bend-with-a-topology-lock) through the C++ API. KiCad locks stay rigid. |
 | 10 | Pin and gate swaps | Items 65 and 70 cover board edits and the change report. Items 256 and 259 verify swaps of complete gates. Item 400 edits schematics. | Item 260 covers manual back-annotation. Item 501 applies the verified record to the schematic automatically. |
 | 11 | Permitted layers for each net | Item 67 restricts layers by net or class. | No separate item. |
 | 12 | Complete draft with marked violations | Items 62 and 63 explain open connections and show a route preview. | Item 279 shows one proposal. Item 502 checks all proposals together in a preview without Apply or export. |
@@ -375,7 +375,8 @@ Items 496 and 497 change the geometry of connected nets only.
 **Scope of the route options.** The [portfolio](../src/router_portfolio.cpp) selects one result.
 The [clearance report](../src/clearance_metrics.cpp) measures margins.
 The [route guard](../src/route_tidy.cpp) protects locked tracks.
-Items 498 to 500 use these functions.
+Items 498 and 499 use these functions.
+Item 500 checks [native track geometry](../src/topology_lock.cpp) separately.
 
 **Scope of the design changes.** The [swap contract](../src/swap_contract.cpp) keeps the terminals of a gate together.
 The [change record](../src/swap_change_record.cpp) gives the forward and inverse changes.

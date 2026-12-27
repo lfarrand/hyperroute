@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_input.hpp"
+#include "kr/allegro_reader.hpp"
+#include "kr/eagle_reader.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -18,6 +20,7 @@ const char* board_format_name(BoardFormatKind kind) {
         case BoardFormatKind::AltiumPcbDoc: return "altium";
         case BoardFormatKind::AltiumProject: return "altium_project";
         case BoardFormatKind::AllegroBrd: return "allegro";
+        case BoardFormatKind::EagleXml: return "eagle";
         case BoardFormatKind::GerberJob: return "gerber";
         case BoardFormatKind::Unknown: return "unknown";
     }
@@ -25,6 +28,11 @@ const char* board_format_name(BoardFormatKind kind) {
 }
 
 BoardFormatKind detect_board_format(const std::filesystem::path& path, std::string_view prefix) {
+    // XML comments can put arbitrary text at the Allegro magic offset.
+    if (is_eagle_xml(prefix)) return BoardFormatKind::EagleXml;
+    if (!prefix.empty() && prefix.front() == '\x10' && detect_brd_dialect(prefix) == BrdDialect::EagleBinary)
+        return BoardFormatKind::Unknown;
+    prefix = prefix.substr(0, 512);
     // Check binary magic bytes before falling back to file extension.
     if (prefix.size() >= 8) {
         static constexpr unsigned char kCfbMagic[8] = {0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1};
@@ -57,7 +65,8 @@ BoardFormatKind detect_board_format(const std::filesystem::path& path, std::stri
     if (ext == ".kicad_pcb") return BoardFormatKind::KiCadPcb;
     if (ext == ".pcbdoc") return BoardFormatKind::AltiumPcbDoc;
     if (ext == ".prjpcb") return BoardFormatKind::AltiumProject;
-    if (ext == ".brd") return BoardFormatKind::AllegroBrd;
+    if (ext == ".brd" && (prefix.empty() || detect_brd_dialect(prefix) == BrdDialect::AllegroBinary))
+        return BoardFormatKind::AllegroBrd;
     if (ext == ".gbrjob") return BoardFormatKind::GerberJob;
     if (ext == ".json") {
         std::string_view trimmed = prefix;

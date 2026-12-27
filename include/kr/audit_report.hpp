@@ -19,6 +19,7 @@
 //  * All JSON keys/lists and HTML tables are deterministically ordered,
 //    locale-independent, NaN/Inf-safe, and strictly escaped.
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -28,6 +29,7 @@
 #include "kr/finding_order.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
+#include "kr/router.hpp"
 #include "kr/teardrops.hpp"
 
 namespace kr {
@@ -44,6 +46,8 @@ struct UnifiedAuditOptions {
 
     bool apply_hygiene_repairs = false;
     bool apply_teardrops = false;
+    // Get the checked copy for the final audit. Supply the board text only if the audit changed copper.
+    std::function<std::string(const std::string*, BoardVerdictInput&)> check_pours;
 
     // Optional strict escalations: when true, findings in those audits
     // escalate the final verdict to DrcFailed.
@@ -91,6 +95,7 @@ struct UnifiedAuditResult {
     std::optional<HygieneRepairResult> hygiene_repair;
     std::vector<GateDecisionRecord> gate_history;
     BoardVerdictReport verdict;
+    std::vector<PourConnections> pour_connections;
     FindingWitnessBundle finding_witnesses;
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
     int drc_violations = 0;  // Board violations, excluding unread rules (plan item 383).

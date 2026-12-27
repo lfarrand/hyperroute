@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Pin-swap contract, channel-swap selector and permutation verifier (plan items 256, 259).
+// Pin-swap contract, channel and pair selection and permutation verifier (items 256, 259, 261).
 //
 // The designer lists the permitted swaps in a contract file. KiCad does not
 // check that two pins or channels are equivalent, and this code cannot know it.
@@ -10,13 +10,16 @@
 // A permutation is a list of moves between pads. The net on `from` goes to
 // `to`. A pad that no move names keeps its net.
 
+#include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "kr/bus_guidance.hpp"
+#include "kr/diff_pair_router.hpp"
 #include "kr/input_referee.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -121,6 +124,31 @@ SwapRecord verify_swap_permutation(const KiCadPcb& pcb, const SwapContract& cont
 // attached copper stay in place. Verifies the selected permutation against the contract.
 SwapRecord optimize_channel_swaps(const KiCadPcb& pcb, const SwapContract& contract,
                                   bool allow_routed_pads = false);
+
+struct PairSwapScore {
+    int opens = 0;
+    std::int64_t total_abs_skew_nm = 0;
+    auto operator<=>(const PairSwapScore&) const = default;
+};
+
+struct PairSwapSelection {
+    SwapRecord selected;  // Empty moves keep the original assignment. A refusal has no scores.
+    PairSwapScore original;
+    PairSwapScore proposed;
+    std::string routed_pcb_text;  // Trial copper for the selected assignment, separate from the pad ECO.
+};
+
+namespace detail {
+// A hard refusal or a missing result invalidates the whole comparison.
+void validate_pair_swap_trial(const DiffPairBoardRouteResult& trial, const std::vector<DiffPairIntent>& intents);
+}  // namespace detail
+
+// Compare two assignments of one group. Without explicit moves, exchange two pairs
+// without a reversal. The original assignment wins a tie.
+PairSwapSelection select_pair_swap(const KiCadPcb& pcb, const SwapContract& contract,
+                                   std::string_view group_name,
+                                   const std::optional<std::vector<SwapMove>>& moves,
+                                   const KiCadDesignRules& rules, const DiffPairRouteOptions& options = {});
 
 struct AppliedSwapResult {
     SwapRecord record;

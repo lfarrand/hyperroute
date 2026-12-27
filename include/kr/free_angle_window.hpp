@@ -59,6 +59,7 @@ struct WindowSearchOptions {
     int max_free_angle_expansions = 80000;
     int max_visibility_waypoints = 900;
     bool include_routed_copper = false;
+    bool grid_only = false;  // Item 319: use the strict window and report terminal access.
 };
 
 struct WindowSearchOps {
@@ -93,6 +94,8 @@ struct WindowSearchResult {
     WindowSearchOps ops;
     NetRoute route;
     std::string note;
+    int terminals_a = 0;
+    int terminals_b = 0;
 };
 
 // Analyze a batch of open connections on `board` under `router_opt` and `search_opt`.
@@ -114,6 +117,6 @@ WindowSearchResult analyze_free_angle_window(
     const SesData* routed_session = nullptr);
 
 // Serialize a WindowSearchResult to a single-line deterministic JSON object.
-std::string window_search_result_to_json(const WindowSearchResult& result);
+std::string window_search_result_to_json(const WindowSearchResult& result, bool grid_only = false);
 
 }  // namespace kr

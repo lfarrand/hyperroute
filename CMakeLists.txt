@@ -37,8 +37,10 @@ add_library(kr_core STATIC
   src/board_input.cpp
   src/cross_format.cpp
   src/allegro_reader.cpp
+  src/eagle_reader.cpp
   src/altium_reader.cpp
   src/gerber_reader.cpp
+  src/aperture_check.cpp
   src/gerber_view.cpp
   src/gerber_zip.hpp
   src/pour_cost.cpp
@@ -70,6 +72,7 @@ add_library(kr_core STATIC
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
   src/pdn_impedance.cpp
+  src/pdn_cavity.cpp
   src/via_current.cpp
   src/vmin_signoff.cpp
   src/sense_tap.cpp
@@ -85,6 +88,7 @@ add_library(kr_core STATIC
   src/antipad_sliver_audit.cpp
   src/parallel_runs.cpp
   src/tool_access_audit.cpp
+  src/regulator_feedback.cpp
   src/open_pin_audit.cpp
   src/finding_groups.cpp
   src/finding_order.cpp
@@ -136,6 +140,7 @@ add_library(kr_core STATIC
   src/ccd_domains.cpp
   src/exact_copper_simd.cpp
   src/router_search.cpp
+  src/router_surface.cpp
   src/router_negotiate.cpp
   src/router_endgame.cpp
   src/router_repair.cpp
@@ -160,6 +165,7 @@ add_library(kr_core STATIC
   src/pin_audit.cpp
   src/pex_extract.cpp
   src/spice_sim.cpp
+  src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp
@@ -172,17 +178,21 @@ add_library(kr_core STATIC
   src/widen_kept.cpp
   src/route_quality.cpp
   src/route_tidy.cpp
+  src/topology_lock.cpp
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
   src/ses_import_compat.cpp
   src/checkpoint.cpp
   src/live_view.cpp
+  src/scene_2d.cpp
+  src/scene_2d_js.cpp
   src/live_view_3d.cpp
   src/live_scene.cpp
   src/scene_export.cpp
   src/doctor.cpp
   src/cli.cpp
+  src/complete_route.cpp
   src/preflight.cpp
   src/rule_coverage.cpp
   src/kicad_rule_support.cpp
@@ -191,6 +201,8 @@ add_library(kr_core STATIC
   src/input_referee.cpp
   src/workflow_parity.cpp
   src/gui_document.cpp
+  src/gui_pcb.cpp
+  src/gui_schematic.cpp
   src/gui_options.cpp
   src/gui_theme.cpp
 )
@@ -389,6 +401,7 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_schematic_view.cpp
     src/gui_runner.cpp
     src/gui_dialogs.cpp
     src/gui_png.cpp

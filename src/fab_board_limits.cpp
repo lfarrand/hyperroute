@@ -208,18 +208,48 @@ bool on_copper_layer(const KiCadSExpr& node) {
 namespace {
 
 // Copper that is not a track, an arc, a via, a pad or a zone.
-int count_copper_graphics(const KiCadSExpr& root) {
+int count_copper_graphics(const KiCadSExpr& root, std::vector<const KiCadSExpr*>* drawings) {
     static const std::set<std::string, std::less<>> known = {"segment", "arc", "via", "zone", "pad"};
     int count = 0;
     for (const auto& node : root.items) {
         if (!node.is_list || known.contains(node.head())) continue;
-        if (node.head() == "footprint" || node.head() == "module") count += count_copper_graphics(node);
-        else if (on_copper_layer(node)) ++count;
+        if (node.head() == "footprint" || node.head() == "module") {
+            count += count_copper_graphics(node, drawings);
+            continue;
+        }
+        if (on_copper_layer(node)) ++count;
+        if (drawings && (node.head().starts_with("gr_") || node.head().starts_with("fp_")))
+            drawings->push_back(&node);
     }
     return count;
 }
 
 bool node_yes(const KiCadSExpr* node) { return node && (node->size() < 2 || node->atom_at(1) == "yes"); }
+
+// Use only net numbers declared in the file. The reader also assigns synthetic IDs.
+std::map<std::string, std::string> declared_net_names(const KiCadSExpr& root) {
+    std::map<std::string, std::string> names;
+    for (const auto* n : root.find_all("net")) {
+        if (n->size() != 3 || n->items[1].is_list || n->items[1].quoted || n->items[2].is_list) continue;
+        const auto& id = n->atom_at(1);
+        if (id.empty() || id.front() == '0' || id.find_first_not_of("0123456789") != std::string::npos) continue;
+        auto [it, added] = names.try_emplace(id, n->atom_at(2));
+        if (!added && it->second != n->atom_at(2)) it->second.clear();
+    }
+    return names;
+}
+
+std::string graphic_net_name(const KiCadSExpr& drawing, const std::map<std::string, std::string>& names) {
+    const auto refs = drawing.find_all("net");
+    if (refs.size() != 1) return {};
+    const auto& n = *refs.front();
+    if (n.size() < 2 || n.size() > 3 || n.items[1].is_list) return {};
+    // A quoted KiCad 10 name can consist entirely of digits.
+    if (n.items[1].quoted) return n.size() == 2 ? n.atom_at(1) : std::string{};
+    const auto it = names.find(n.atom_at(1));
+    if (it == names.end() || (n.size() == 3 && (n.items[2].is_list || n.atom_at(2) != it->second))) return {};
+    return it->second;
+}
 
 class CopperLimits {
 public:
@@ -233,8 +263,15 @@ public:
         const auto edge_limit = profile_.min_copper_to_routed_edge_um;
         if (!spacing && !report_.copper_mismatch) no_value("min_copper_spacing");
         if (!edge_limit) no_value("min_copper_to_routed_edge");
-        if (spacing || edge_limit) collect();
+        const bool hdi = spacing && profile_.id == "jlcpcb_8l_hdi";
+        const bool check_drawings = !profile_.is_user_supplied() && (hdi || profile_.id == "oshpark_4l");
+        std::vector<const KiCadSExpr*> drawings;
+        if (spacing || edge_limit) {
+            collect();
+            graphics_ = count_copper_graphics(pcb_.root, check_drawings ? &drawings : nullptr);
+        }
         if (spacing) check_spacing(profile_.min_copper_spacing_um);
+        if (check_drawings) check_graphics(drawings, hdi);
         if (edge_limit) check_edges(*edge_limit);
         if (profile_.min_copper_to_vcut_edge_um) {
             skip("min_copper_to_vcut_edge", false, 0,
@@ -287,6 +324,9 @@ private:
             check(s, (s.start_um + s.end_um) * 0.5, "track:", "The width of this track segment is below the profile limit");
         for (const auto& a : pcb_.arcs)
             check(a, a.mid_um, "arc:", "The width of this track arc is below the profile limit");
+        if (report_.track_widths_checked > 0 && !profile_.is_user_supplied() && profile_.id == "jlcpcb_8l_hdi" &&
+            !profile_.limit_confirmed("min_track_width"))
+            report_.unverified_board_limits.emplace_back("min_track_width");
         int fills = 0;
         for (const auto& z : pcb_.zones) fills += static_cast<int>(z.is_keepout ? 0 : z.filled_polygons.size());
         if (fills > 0) skip("min_track_width", true, fills, "The copper width in zones and teardrops is not measured");
@@ -382,7 +422,70 @@ private:
                     add_piece(f.layer, Shape::capsule(f.pts_um[i], f.pts_um[(i + 1) % f.pts_um.size()], 0.0));
             }
         }
-        graphics_ = count_copper_graphics(pcb_.root);
+    }
+
+    // Graphics have no measured geometry here. Their layer and net can still make a check
+    // necessary, even on a layer without a single measured object.
+    void check_graphics(const std::vector<const KiCadSExpr*>& drawings, bool hdi) {
+        const char* limit = hdi ? "min_copper_spacing" : "via_to_copper";
+        const auto& pending = report_.unverified_board_limits;
+        if (drawings.empty() || profile_.limit_confirmed(limit) ||
+            std::find(pending.begin(), pending.end(), limit) != pending.end()) return;
+
+        const auto declared = declared_net_names(pcb_.root);
+        const auto copper = pcb_.copper_layer_names();
+        std::map<std::string, int> graphic_nets;
+        for (const auto* drawing : drawings) {
+            const auto* layers = drawing->find("layer");
+            if (!layers) layers = drawing->find("layers");
+            if (!layers || node_yes(drawing->find("hide"))) continue;
+            const int net = net_id(graphic_net_name(*drawing, declared));
+            for (const auto& layer : copper) {
+                const bool inner = layer != copper.front() && layer != copper.back();
+                if (!hdi && !inner) continue;
+                bool present = false;
+                for (std::size_t i = 1; i < layers->size(); ++i) {
+                    if (layers->items[i].is_list) continue;
+                    const auto& name = layers->atom_at(i);
+                    if (name == "*.Cu" || (name == "*In.Cu" && inner) || (name == "F&B.Cu" && !inner) ||
+                        pcb_.canonical_copper_layer(-1, name) == layer) {
+                        present = true;
+                        break;
+                    }
+                }
+                if (!present) continue;
+                auto [it, added] = graphic_nets.try_emplace(layer, net);
+                if (!added && (net < 0 || it->second != net)) {
+                    if (hdi) {
+                        report_.unverified_board_limits.emplace_back(limit);
+                        return;
+                    }
+                    it->second = -1;  // No via can share a known net with every drawing on this layer.
+                }
+            }
+        }
+        for (const auto& [layer, net] : graphic_nets) {
+            if (hdi) {
+                const auto it = layers_.find(layer);
+                if (it == layers_.end()) continue;
+                CopperObject graphic;
+                graphic.net = net;
+                for (const auto& piece : it->second) {
+                    const auto& other = objects_[piece.object];
+                    if (net >= 0 && (other.net == net || tied(other, graphic))) continue;
+                    report_.unverified_board_limits.emplace_back(limit);
+                    return;
+                }
+            } else {
+                for (const auto& via : pcb_.vias) {
+                    if (!(via.drill_um > 0) || (net >= 0 && net_id(via.net_name) == net)) continue;
+                    const auto& span = via.span_layers;
+                    if (!span.empty() && std::find(span.begin(), span.end(), layer) == span.end()) continue;
+                    report_.unverified_board_limits.emplace_back(limit);
+                    return;
+                }
+            }
+        }
     }
 
     void collect_pads() {
@@ -486,7 +589,25 @@ private:
         return names;
     }
 
+    // The spatial index searches only within the borrowed limit. Determine whether the check
+    // applies before that cutoff. A layer of one named net needs no pairwise search.
+    bool has_spacing_pair(const std::vector<std::size_t>& objects) const {
+        std::map<int, std::vector<std::size_t>> by_net;
+        for (const auto i : objects) {
+            const int net = objects_[i].net;
+            for (const auto& [other, prior] : by_net) {
+                if (net >= 0 && net == other) continue;
+                for (const auto j : prior)
+                    if (foreign(i, j) && !one_pad(i, j)) return true;
+            }
+            by_net[net].push_back(i);
+        }
+        return false;
+    }
+
     void check_spacing(double limit) {
+        bool need_pair = !profile_.is_user_supplied() && profile_.id == "jlcpcb_8l_hdi" &&
+                         !profile_.limit_confirmed("min_copper_spacing");
         std::map<std::pair<std::size_t, std::size_t>, Hit> hits;
         std::set<std::pair<std::size_t, std::size_t>> one_pad_pairs;
         const auto record = [&](std::size_t i, std::size_t j, const Hit& hit) {
@@ -515,6 +636,10 @@ private:
                 if (!objects_[p.object].fill) continue;
                 fills.push_back(p.object);
                 fill_nets.insert(objects_[p.object].net);
+            }
+            if (need_pair && has_spacing_pair(objects)) {
+                report_.unverified_board_limits.emplace_back("min_copper_spacing");
+                need_pair = false;
             }
             // Fills of one net need no comparison with each other. A fill without a net is always foreign.
             const bool compare_fills = fill_nets.size() > 1 || (fills.size() > 1 && fill_nets.contains(-1));

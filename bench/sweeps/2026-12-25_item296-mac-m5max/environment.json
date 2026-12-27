@@ -1,0 +1,1870 @@
+{
+ "date": "2026-12-26",
+ "router": "3d8fec02147c5ef740bfb13b3ef5c4e3e3c8a7a3",
+ "tools": "fb2e040c383645d6c18d6c15b71fe73cf014b31e",
+ "binary_sha256": {
+  "cpu": "d15efec01f9e71afafb932bce40eb880b4767dc2a166b46b0f36508ca1028ba2",
+  "metal": "2b83b49bda055f6e8789520ac129f67bbd30b103479ad3f0a3af6c81113f82e1"
+ },
+ "checks": {
+  "ab-metal-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     6.78,
+     9.53,
+     10.09
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "Amphetamine",
+     "apsd",
+     "powerd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "ab-metal-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     9.82,
+     11.7,
+     9.41
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r0-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     7.03,
+     4.44,
+     3.51
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r0-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     4.76,
+     3.46,
+     3.1
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "Amphetamine",
+     "apsd",
+     "powerd",
+     "caffeinate"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r1-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     7.44,
+     5.28,
+     3.94
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r1-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     6.55,
+     4.38,
+     3.49
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r2-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     7.26,
+     5.78,
+     4.3
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r2-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     7.44,
+     5.28,
+     3.94
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r3-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     6.45,
+     5.89,
+     4.51
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "demos-r3-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     7.26,
+     5.78,
+     4.3
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r0-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     9.85,
+     8.47,
+     5.97
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r0-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     6.45,
+     5.89,
+     4.51
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r1-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     12.27,
+     10.53,
+     7.5
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r1-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     9.85,
+     8.47,
+     5.97
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r2-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     10.25,
+     10.82,
+     8.35
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r2-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     12.27,
+     10.53,
+     7.5
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r3-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     11.81,
+     12.16,
+     9.53
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r3-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     10.25,
+     10.82,
+     8.35
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine",
+     "apsd"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  }
+ },
+ "repeat_checks": {
+  "krt-r0-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     10.13,
+     10.19,
+     10.18
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "apsd",
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r0-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     5.98,
+     9.17,
+     9.94
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "apsd",
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r1-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     12.72,
+     11.34,
+     10.62
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "apsd",
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r1-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     10.13,
+     10.19,
+     10.18
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "apsd",
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r2-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     14.59,
+     12.86,
+     11.45
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r2-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     12.72,
+     11.34,
+     10.62
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "apsd",
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r3-after": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     11.05,
+     12.31,
+     11.55
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  },
+  "krt-r3-before": {
+   "platform": "Darwin",
+   "machine": "arm64",
+   "os_version": "macOS 27.3 (26C62)",
+   "model": "Mac17,6",
+   "cpu": {
+    "brand": "Apple M5 Max",
+    "logical_cpus": 18,
+    "physical_cpus": 18,
+    "active_cpus": 18,
+    "perflevels": [
+     {
+      "level": 0,
+      "name": "Super",
+      "physical_cpus": 6,
+      "logical_cpus": 6
+     },
+     {
+      "level": 1,
+      "name": "Performance",
+      "physical_cpus": 12,
+      "logical_cpus": 12
+     }
+    ],
+    "performance_cpus": 18,
+    "efficiency_cpus": 0
+   },
+   "memory_bytes": 137438953472,
+   "slot": {
+    "load_avg": [
+     14.59,
+     12.86,
+     11.45
+    ],
+    "competing_processes": [],
+    "exclusive": true
+   },
+   "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+     "caffeinate",
+     "powerd",
+     "Amphetamine"
+    ]
+   },
+   "thermal": {
+    "state": "fair",
+    "state_code": 1,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+     "Note: No thermal warning level has been recorded",
+     "Note: No performance warning level has been recorded",
+     "Note: No CPU power status has been recorded"
+    ]
+   },
+   "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+   },
+   "warnings": []
+  }
+ },
+ "log": [
+  "Sat Dec 26 08:04:09 2026 demos-r0-before {'load_avg': [4.76, 3.46, 3.1], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "demos-r0 rc 0 drift 3.838539123535156e-05",
+  "Sat Dec 26 08:05:58 2026 demos-r0-after {'load_avg': [7.03, 4.44, 3.51], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "Sat Dec 26 08:05:58 2026 demos-r1-before {'load_avg': [6.55, 4.38, 3.49], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "demos-r1 rc 0 drift -8.535385131835938e-05",
+  "Sat Dec 26 08:07:49 2026 demos-r1-after {'load_avg': [7.44, 5.28, 3.94], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "Sat Dec 26 08:07:49 2026 demos-r2-before {'load_avg': [7.44, 5.28, 3.94], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "demos-r2 rc 0 drift -8.535385131835938e-05",
+  "Sat Dec 26 08:09:40 2026 demos-r2-after {'load_avg': [7.26, 5.78, 4.3], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "Sat Dec 26 08:09:40 2026 demos-r3-before {'load_avg': [7.26, 5.78, 4.3], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "demos-r3 rc 0 drift -8.511543273925781e-05",
+  "Sat Dec 26 08:11:30 2026 demos-r3-after {'load_avg': [6.45, 5.89, 4.51], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "Sat Dec 26 08:11:31 2026 krt-r0-before {'load_avg': [6.45, 5.89, 4.51], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "krt-r0 rc 0 drift -0.0001704692840576172",
+  "Sat Dec 26 08:15:22 2026 krt-r0-after {'load_avg': [9.85, 8.47, 5.97], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "Sat Dec 26 08:15:22 2026 krt-r1-before {'load_avg': [9.85, 8.47, 5.97], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "krt-r1 rc 0 drift -0.00016736984252929688",
+  "Sat Dec 26 08:19:14 2026 krt-r1-after {'load_avg': [12.27, 10.53, 7.5], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "Sat Dec 26 08:19:14 2026 krt-r2-before {'load_avg': [12.27, 10.53, 7.5], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "krt-r2 rc 0 drift 0.0021295547485351562",
+  "Sat Dec 26 08:23:13 2026 krt-r2-after {'load_avg': [10.25, 10.82, 8.35], 'competing_processes': [], 'exclusive': True} fair ac",
+  "Sat Dec 26 08:23:13 2026 krt-r3-before {'load_avg': [10.25, 10.82, 8.35], 'competing_processes': [], 'exclusive': True} fair ac",
+  "krt-r3 rc 0 drift -4.1961669921875e-05",
+  "Sat Dec 26 08:27:06 2026 krt-r3-after {'load_avg': [11.81, 12.16, 9.53], 'competing_processes': [], 'exclusive': True} fair ac"
+ ],
+ "repeat_log": [
+  "Sat Dec 26 09:02:39 2026 krt-r0-before {'load_avg': [5.98, 9.17, 9.94], 'competing_processes': [], 'exclusive': True} nominal ac",
+  "krt-r0 rc 0 drift 0.0006444454193115234",
+  "Sat Dec 26 09:06:35 2026 krt-r0-after {'load_avg': [10.13, 10.19, 10.18], 'competing_processes': [], 'exclusive': True} fair ac",
+  "Sat Dec 26 09:06:35 2026 krt-r1-before {'load_avg': [10.13, 10.19, 10.18], 'competing_processes': [], 'exclusive': True} fair ac",
+  "krt-r1 rc 0 drift 0.0006339550018310547",
+  "Sat Dec 26 09:10:28 2026 krt-r1-after {'load_avg': [12.72, 11.34, 10.62], 'competing_processes': [], 'exclusive': True} fair ac",
+  "Sat Dec 26 09:10:28 2026 krt-r2-before {'load_avg': [12.72, 11.34, 10.62], 'competing_processes': [], 'exclusive': True} fair ac",
+  "krt-r2 rc 0 drift 0.0006287097930908203",
+  "Sat Dec 26 09:14:19 2026 krt-r2-after {'load_avg': [14.59, 12.86, 11.45], 'competing_processes': [], 'exclusive': True} fair ac",
+  "Sat Dec 26 09:14:19 2026 krt-r3-before {'load_avg': [14.59, 12.86, 11.45], 'competing_processes': [], 'exclusive': True} fair ac",
+  "krt-r3 rc 0 drift 0.0006287097930908203",
+  "Sat Dec 26 09:18:10 2026 krt-r3-after {'load_avg': [11.05, 12.31, 11.55], 'competing_processes': [], 'exclusive': True} fair ac"
+ ]
+}

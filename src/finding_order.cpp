@@ -533,6 +533,13 @@ private:
                 part(f, p.reference, p.object_id);
                 if (p.error && p.limit) judge(f, *p.error, *p.limit, p.units);
             }
+        if (board_.regulator_feedback)
+            for (const auto& r : *board_.regulator_feedback) {
+                const auto code = r.status == "fail" ? "feedback.fail" : "feedback.unknown";
+                for (const auto& message : r.findings)
+                    part(add(code, "regulator_feedback",
+                             r.status == "fail" ? "error" : "warning", message), r.ref, {});
+            }
         if (board_.tool_access)
             for (const auto& t : board_.tool_access->findings) {
                 auto& f = add(tool_access_code_name(t.issue), "tool_access", "",

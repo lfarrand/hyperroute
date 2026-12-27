@@ -3,6 +3,7 @@
 // A*: the search itself, corridors, and routing a net connection by connection.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "router_surface.hpp"
 
 namespace kr::grid_router {
 
@@ -6658,6 +6659,18 @@ void GridRouter::record_corridor_search(Ctx& cx, int net, const std::vector<int>
 
 bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree,
                                   std::vector<int>& path, TreeScanState* tree_state) {
+    auto accept = [&] {
+        if (!opt_.surface_routing || path.size() < 2) return true;
+        NetRoute candidate, other;
+        // The full layer width also covers each neck. Never project a via onto the front.
+        if (std::any_of(path.begin(), path.end(), [&](int n) { return node_l(n) != 0; })) {
+            ++opt_.surface_routing->rejections;
+            return false;
+        }
+        candidate.wires.push_back(make_wire(path, net_layer_width(net, 0, false), {}));
+        export_copper(1 - net, state_of(cx, 1 - net), other, false);
+        return opt_.surface_routing->accepts(net, candidate, other);
+    };
     Box pbox;
     for (int t : pad_terms) {
         int l, x, y;
@@ -6747,11 +6760,11 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
             cx.role = kRoleOther;
             if (!found) return false;
             if (partial_vias_active_) {
-                if (!reject_bad_partial_via(cx, net, path)) return true;
+                if (!reject_bad_partial_via(cx, net, path)) return accept();
                 continue;
             }
             int bad = bad_via_in_path(net, path);
-            if (bad < 0) return true;
+            if (bad < 0) return accept();
             mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
         }
         return false;
@@ -6818,11 +6831,11 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         cx.role = kRoleOther;
         if (!found) return false;
         if (partial_vias_active_) {
-            if (!reject_bad_partial_via(cx, net, path)) return true;
+            if (!reject_bad_partial_via(cx, net, path)) return accept();
             continue;
         }
         int bad = bad_via_in_path(net, path);
-        if (bad < 0) return true;
+        if (bad < 0) return accept();
         mark_own_site(cx, static_cast<std::size_t>(node_y(bad)) * nx_ + node_x(bad));
     }
     return false;

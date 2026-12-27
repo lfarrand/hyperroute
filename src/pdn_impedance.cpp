@@ -3,6 +3,7 @@
 #include "kr/pdn_impedance.hpp"
 
 #include "board_shapes.hpp"
+#include "pdn_ports.hpp"
 #include "kr/commutation_loop.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/decoupling_names.hpp"
@@ -732,6 +733,7 @@ struct CopperPathMetric {
     double l_h = 0.0;
     int via_count = 0;
     bool ends_on_pour = false;
+    Vec2 contact_um;
 };
 
 // Shortest-inductance deterministic Dijkstra on `g` from `src_nodes` to `dst_set`.
@@ -793,6 +795,7 @@ CopperPathMetric shortest_copper_path(const NetCopperGraph& g,
 
     if (hit < 0) return out;
     out.connected = true;
+    out.contact_um = g.nodes[static_cast<std::size_t>(hit)].pos_um;
     int cur = hit;
     while (parent[static_cast<std::size_t>(cur)] >= 0) {
         const auto& e = pedge[static_cast<std::size_t>(cur)];
@@ -1163,6 +1166,23 @@ double parse_positive_double_strict(std::string_view sv, const char* label) {
 }
 
 }  // namespace
+
+std::vector<detail::PlaneContact> detail::pdn_plane_contacts(
+        const KiCadPcb& pcb, const PdnRailImpedanceReport& rail, const std::vector<const KiCadPad*>& pads) {
+    const auto graph = build_net_copper_graph(pcb, rail.rail_net, rail.plane_pair.return_layer,
+                                              PdnImpedanceOptions{}.default_copper_thickness_um);
+    const auto zones = find_zone_nodes(graph, rail.plane_pair.supply_layer);
+    std::vector<PlaneContact> contacts;
+    for (const auto* pad : pads) {
+        const auto* fp = pcb.find_footprint(pad->footprint_ref);
+        if (!fp) throw std::runtime_error("Missing footprint for the plane port.");
+        const auto path = shortest_copper_path(graph, find_pad_nodes(graph, pcb, *fp, *pad), zones);
+        if (!path.connected)
+            throw std::runtime_error("No path to the supply plane from " + fp->reference + "." + pad->pad_number);
+        contacts.push_back({path.contact_um, path.r_ohm, path.l_h});
+    }
+    return contacts;
+}
 
 // ---------------------------------------------------------------------------
 // Public enum string converters & spec helpers

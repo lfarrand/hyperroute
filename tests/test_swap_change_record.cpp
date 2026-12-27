@@ -19,10 +19,12 @@
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/input_referee.hpp"
+#include "kr/place_route_loop.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/swap_change_record.hpp"
+#include "route_checks.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using namespace kr;
@@ -145,7 +147,273 @@ CliResult cli(const std::vector<std::string>& args) {
     return {code, out.str(), err.str()};
 }
 
+const std::string pair_contract = R"({
+  "schema_version": 1,
+  "groups": [
+    {"name":"lanes","ref":"J1","type":"pairs","pairs":[
+      {"name":"A","p":"1","n":"2"},{"name":"B","p":"3","n":"4"}]},
+    {"name":"source","ref":"U1","type":"pairs","allow_polarity_reversal":true,"pairs":[
+      {"name":"A","p":"1","n":"2"},{"name":"B","p":"3","n":"4"}]}
+  ]
+})";
+
+// A keepout separates the two channels on both copper layers. In the skew
+// trial both source pairs face the upper channel and B_N has a 0.3 mm offset.
+std::string pair_board(bool crossed, const std::string& extra = "", bool skew_trial = false) {
+    const std::string text = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+      (gr_rect (start 0 0) (end 9 7) (stroke (width 0.1) (type default)) (layer "Edge.Cuts"))
+      (zone (net "") (layers "F.Cu" "B.Cu") (keepout (tracks not_allowed) (vias not_allowed))
+        (polygon (pts (xy 0 3.9) (xy 9 3.9) (xy 9 4) (xy 0 4))))
+    )";
+    const auto part = [](const std::string& ref, int x, std::string top, std::string bottom, bool offset = false) {
+        const std::string bp = offset ? "0 2.8" : "0 5";
+        const std::string bn = offset ? "0.3 3.3" : "0 5.5";
+        return " (footprint \"Test:Pair\" (layer \"F.Cu\") (at " + std::to_string(x) + " 0)\n"
+               "  (property \"Reference\" \"" + ref + "\" (at 0 0) (layer \"F.SilkS\"))\n"
+               "  (pad \"1\" smd rect (at 0 1.5) (size 0.5 0.25) (layers \"F.Cu\") (net \"" + top + "_P\"))\n"
+               "  (pad \"2\" smd rect (at 0 2) (size 0.5 0.25) (layers \"F.Cu\") (net \"" + top + "_N\"))\n"
+               "  (pad \"3\" smd rect (at " + bp + ") (size 0.5 0.25) (layers \"F.Cu\") (net \"" + bottom + "_P\"))\n"
+               "  (pad \"4\" smd rect (at " + bn + ") (size 0.5 0.25) (layers \"F.Cu\") (net \"" + bottom + "_N\")))\n";
+    };
+    const auto source = part("U1", 2, "A", "B", skew_trial);
+    return text + source + part("J1", 7, crossed ? "B" : "A", crossed ? "A" : "B") + extra + ")\n";
+}
+
 }  // namespace
+
+TEST_CASE("pair swap: route both assignments and verify the winning copper", "[swap_contract][item261]") {
+    const auto contract = parse_swap_contract_json(pair_contract);
+    DiffPairRouteOptions options;
+    options.max_expansions = 500;
+    options.allow_vias = false;
+    for (bool crossed : {true, false}) {
+        CAPTURE(crossed);
+        const auto pcb = read_kicad_pcb(pair_board(crossed));
+        const auto result = select_pair_swap(pcb, contract, "lanes", std::nullopt, {}, options);
+        REQUIRE(result.selected.accepted);
+        CHECK(result.original.opens == (crossed ? 4 : 0));
+        CHECK(result.proposed.opens == (crossed ? 0 : 4));
+        CHECK(result.selected.moves.size() == (crossed ? 4 : 0));
+        const auto trial = read_kicad_pcb(result.routed_pcb_text);
+        REQUIRE(trial.vias.empty());
+        const auto board = build_verifier_board_from_kicad_pcb(trial, extract_placement_board(trial), nullptr);
+        RouteResult copper;
+        copper.nets.resize(board.nets.size());
+        for (const auto& s : trial.segments) {
+            copper.nets.at(board.net_index(s.net_name)).wires.push_back(
+                {board.layer_index(s.layer), s.width_um, {{s.start_um.x, -s.start_um.y}, {s.end_um.x, -s.end_um.y}}});
+        }
+        const auto violations = verify_routes(board, copper, {});
+        for (const auto& violation : violations) UNSCOPED_INFO(violation.what);
+        CHECK(violations.empty());
+        REQUIRE(board.nets.size() == 4);
+        for (int i = 0; i < 4; ++i) CHECK(krtest::copper_connected(board, copper, i));
+    }
+
+    // Both routes fail at the same expansion limit. Keep the original even on the crossed board.
+    options.max_expansions = 1;
+    const auto tie = select_pair_swap(read_kicad_pcb(pair_board(true)), contract, "lanes", std::nullopt, {}, options);
+    REQUIRE(tie.selected.accepted);
+    CHECK(tie.original == tie.proposed);
+    CHECK(tie.selected.moves.empty());
+    CHECK(PairSwapScore{0, 1000} < PairSwapScore{2, 0});
+}
+
+TEST_CASE("pair swap: less measured skew breaks a tie in opens", "[swap_contract][item261]") {
+    const auto pcb = read_kicad_pcb(pair_board(true, "", true));
+    DiffPairRouteOptions options;
+    options.max_expansions = 3000;
+    options.allow_vias = false;
+    const auto trial = select_pair_swap(pcb, parse_swap_contract_json(pair_contract), "lanes", std::nullopt, {}, options);
+    REQUIRE(trial.selected.accepted);
+    CHECK(trial.original.opens == 2);
+    CHECK(trial.proposed.opens == 2);
+    CHECK(trial.original.total_abs_skew_nm > trial.proposed.total_abs_skew_nm);
+    CHECK(trial.selected.moves.size() == 4);
+}
+
+TEST_CASE("pair swap: permission applies to one device and one complete group", "[swap_contract][item261]") {
+    const auto contract = parse_swap_contract_json(pair_contract);
+    const auto pcb = read_kicad_pcb(pair_board(false));
+    auto check = [&](const TextPairs& moves, SwapRefusalCode code) {
+        const auto result = select_pair_swap(pcb, contract, "lanes", parse_swap_permutation_json(moves_json(moves)), {});
+        CHECK_FALSE(result.selected.accepted);
+        REQUIRE_FALSE(result.selected.refusals.empty());
+        CHECK(result.selected.refusals.front().code == code);
+        CHECK(result.selected.moves.empty());
+        CHECK(result.selected.inverse.empty());
+        CHECK(result.routed_pcb_text.empty());
+    };
+    check({{"J1:1", "J1:3"}, {"J1:3", "J1:1"}}, SwapRefusalCode::PairSplit);
+    check({{"J1:1", "J1:2"}, {"J1:2", "J1:1"}}, SwapRefusalCode::PolarityReversed);
+    check({{"J1:1", "J1:4"}, {"J1:2", "J1:3"}, {"J1:3", "J1:1"}, {"J1:4", "J1:2"}},
+          SwapRefusalCode::PolarityReversed);
+    check({{"U1:1", "U1:2"}, {"U1:2", "U1:1"}}, SwapRefusalCode::OutsideContract);
+    const auto reversal = parse_swap_permutation_json(moves_json({{"U1:1", "U1:2"}, {"U1:2", "U1:1"}}));
+    DiffPairRouteOptions options;
+    options.max_expansions = 500;
+    options.allow_vias = false;
+    const auto allowed = select_pair_swap(pcb, contract, "source", reversal, {}, options);
+    REQUIRE(allowed.selected.accepted);
+    CHECK(allowed.original.opens == 0);
+    CHECK(allowed.selected.moves.empty());
+    const auto reversed = read_kicad_pcb(apply_verified_swap_to_pcb(pcb, contract, reversal).swapped_pcb_text);
+    const auto corrected = select_pair_swap(reversed, contract, "source", reversal, {}, options);
+    REQUIRE(corrected.selected.accepted);
+    CHECK(corrected.proposed.opens == 0);
+    CHECK(corrected.selected.moves == reversal);
+    const auto change = build_swap_change_record(reversed, corrected.selected);
+    REQUIRE(change.accepted);
+    CHECK(apply_swap_direction_to_pcb_text(pcb.raw_text, change.inverse) == reversed.raw_text);
+    CHECK_THROWS_AS(select_pair_swap(pcb, contract, "unknown", std::nullopt, {}), std::invalid_argument);
+    const auto routed = read_kicad_pcb(allowed.routed_pcb_text);
+    CHECK_THROWS_WITH(select_pair_swap(routed, contract, "lanes", std::nullopt, {}), ContainsSubstring("copper"));
+    const auto stub = read_kicad_pcb(pair_board(false, footprint_kicad10("U3", 4, {{"1", "A_P"}})));
+    CHECK_THROWS_WITH(select_pair_swap(stub, contract, "lanes", std::nullopt, {}), ContainsSubstring("point-to-point"));
+
+    auto pair = discover_diff_pairs_by_name(pcb).at(0);
+    KiCadEditSet edits;
+    edits.upsert_properties = {encode_pair_intent_property(pair)};
+    const auto fixed = read_kicad_pcb(pcb.write_with_edits(edits));
+    CHECK_THROWS_WITH(select_pair_swap(fixed, contract, "lanes", std::nullopt, {}), ContainsSubstring("endpoints"));
+    std::swap(pair.net_p, pair.net_n);
+    edits.upsert_properties = {encode_pair_intent_property(pair)};
+    const auto conflict = read_kicad_pcb(pcb.write_with_edits(edits));
+    CHECK_THROWS_WITH(select_pair_swap(conflict, contract, "lanes", std::nullopt, {}), ContainsSubstring("conflicts"));
+}
+
+TEST_CASE("pair swap: each leg must cover both pads before a trial can count", "[item261][swap_contract]") {
+    const auto pcb = read_kicad_pcb(pair_board(true));
+    const auto contract = parse_swap_contract_json(pair_contract);
+    auto pair = discover_diff_pairs_by_name(pcb).at(0);
+    REQUIRE(pair.net_p == "A_P");
+    const auto with_pair = [&] {
+        KiCadEditSet edits;
+        edits.upsert_properties = {encode_pair_intent_property(pair)};
+        return read_kicad_pcb(pcb.write_with_edits(edits));
+    };
+    DiffPairRouteOptions options;
+    options.max_expansions = 500;
+    options.allow_vias = false;
+    SECTION("explicit endpoints cover the original but conflict with the proposed assignment") {
+        const auto fixed = with_pair();
+        const auto same = select_pair_swap(fixed, contract, "lanes", std::vector<SwapMove>{}, {}, options);
+        REQUIRE(same.selected.accepted);
+        CHECK(same.selected.moves.empty());
+        CHECK_THROWS_WITH(select_pair_swap(fixed, contract, "lanes", std::nullopt, {}, options),
+                          ContainsSubstring("endpoints"));
+    }
+    SECTION("the explicit pads belong to the proposal only") {
+        pair.load_p->pad_number = "1";
+        pair.load_n->pad_number = "2";
+        CHECK_THROWS_WITH(select_pair_swap(with_pair(), contract, "lanes", std::nullopt, {}, options),
+                          ContainsSubstring("endpoints"));
+    }
+    SECTION("the router can infer the other pad at either end") {
+        pair.load_p.reset();
+        pair.load_n.reset();
+        for (bool reverse_direction : {false, true}) {
+            if (reverse_direction) {
+                std::swap(pair.source_p, pair.load_p);
+                std::swap(pair.source_n, pair.load_n);
+            }
+            const auto result = select_pair_swap(with_pair(), contract, "lanes", std::nullopt, {}, options);
+            REQUIRE(result.selected.accepted);
+            CHECK(result.original.opens == 4);
+            CHECK(result.proposed.opens == 0);
+            CHECK(result.selected.moves.size() == 4);
+        }
+    }
+}
+
+TEST_CASE("pair swap: a trial needs one attempted result per logical pair", "[item261][swap_contract]") {
+    const auto pcb = read_kicad_pcb(pair_board(false));
+    const auto intents = discover_diff_pairs_by_name(pcb);
+    auto trial = route_diff_pairs(pcb, intents, {});
+    REQUIRE(trial.pairs.size() == 2);
+    REQUIRE(trial.all_routed);
+    REQUIRE_NOTHROW(kr::detail::validate_pair_swap_trial(trial, intents));
+    SECTION("one result is missing") { trial.pairs.pop_back(); }
+    SECTION("one result occurs twice") { trial.pairs.back() = trial.pairs.front(); }
+    SECTION("a pair has no search attempt") { trial.pairs.back().attempts = 0; }
+    SECTION("the result has no endpoint path") { trial.pairs.back().metrics.endpoints_connected = false; }
+    SECTION("the result count does not match the request") { --trial.pairs_requested; }
+    CHECK_THROWS_AS(kr::detail::validate_pair_swap_trial(trial, intents), std::runtime_error);
+}
+
+TEST_CASE("cli: invalid pair trials write no board or change record", "[cli][item261][swap_change_record]") {
+    const TempDir d;
+    const auto pcb = read_kicad_pcb(pair_board(true));
+    auto pair = discover_diff_pairs_by_name(pcb).at(0);
+    pair.load_p.reset();
+    pair.load_n.reset();
+    std::string expected = "endpoints";
+    SECTION("the positive leg uses one pad twice") { pair.load_p = pair.source_p; }
+    SECTION("the negative leg uses one pad twice") { pair.load_n = pair.source_n; }
+    SECTION("both legs use one pad twice") {
+        pair.load_p = pair.source_p;
+        pair.load_n = pair.source_n;
+    }
+    SECTION("the router refuses the layer before search") {
+        pair.source_p.reset();
+        pair.source_n.reset();
+        pair.allowed_layers = {"NO_SUCH_LAYER"};
+        expected = "no valid copper layers";
+    }
+    SECTION("the router refuses the gap before search") {
+        pair.source_p.reset();
+        pair.source_n.reset();
+        pair.preferred_gap_um = 0;
+        expected = "impossible differential pair gap";
+    }
+    KiCadEditSet edits;
+    edits.upsert_properties = {encode_pair_intent_property(pair)};
+    const auto board = d.write("in.kicad_pcb", pcb.write_with_edits(edits));
+    const auto contract = d.write("contract.json", pair_contract);
+    const auto change = (d.path / "change.json").string();
+    const auto output = (d.path / "out.kicad_pcb").string();
+    const auto result = cli({"--input", board, "--swap-contract", contract, "--swap-pairs", "lanes",
+                             "--swap-change-record", change, "--output", output});
+    CHECK(result.code == kExitError);
+    CHECK_THAT(result.err, ContainsSubstring(expected));
+    CHECK(result.out.empty());
+    CHECK_FALSE(fs::exists(change));
+    CHECK_FALSE(fs::exists(output));
+}
+
+TEST_CASE("cli: --swap-pairs writes only the selected pad ECO and its inverse", "[cli][swap_change_record][item261]") {
+    const TempDir d;
+    const auto board = d.write("in.kicad_pcb", pair_board(true));
+    const auto contract = d.write("contract.json", pair_contract);
+    const auto change = (d.path / "change.json").string();
+    const auto output = (d.path / "out.kicad_pcb").string();
+    const auto back = (d.path / "back.kicad_pcb").string();
+    const auto result = cli({"--input", board, "--swap-pairs", "lanes", "--swap-contract", contract,
+                             "--swap-change-record", change, "--output", output});
+    INFO(result.err);
+    REQUIRE(result.code == kExitOk);
+    CHECK_THAT(result.out, ContainsSubstring(R"("selected": "proposed")"));
+    CHECK(d.read("out.kicad_pcb") == pair_board(false));
+    const auto record = parse_swap_change_record_json(d.read("change.json"));
+    REQUIRE(record.accepted);
+    CHECK(record.forward.final_assignments.size() == 4);
+    CHECK(parse_ses_was_is(record.forward.was_is_ses) == record.forward.moves);
+    CHECK(parse_ses_was_is(record.inverse.was_is_ses) == record.inverse.moves);
+    CHECK(cli({"--input", output, "--revert-swap-record", change, "--output", back}).code == kExitOk);
+    CHECK(d.read("back.kicad_pcb") == pair_board(true));
+
+    const auto moves = d.write("bad.json", moves_json({{"J1:1", "J1:2"}, {"J1:2", "J1:1"}}));
+    const auto refused = cli({"--input", board, "--swap-contract", contract, "--swap-pairs", "lanes",
+                              "--swap-permutation", moves, "--swap-change-record", change, "--output", back});
+    CHECK(refused.code == kExitPartial);
+    CHECK_THAT(refused.out, ContainsSubstring("swap.polarity_reversed"));
+    CHECK_FALSE(parse_swap_change_record_json(d.read("change.json")).accepted);
+    CHECK(d.read("back.kicad_pcb") == pair_board(true));
+    CHECK(cli({"--input", board, "--swap-pairs", "lanes"}).code == kExitUsage);
+    CHECK(cli({"--input", board, "--swap-pairs", "lanes", "--swap-contract", contract, "--swap-channels"}).code ==
+          kExitUsage);
+}
 
 TEST_CASE("swap change record: Specctra pin reference formatting and (was_is ...) round-trip",
           "[swap_change_record][ses][item260]") {

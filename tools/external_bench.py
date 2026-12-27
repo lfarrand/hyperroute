@@ -19,6 +19,7 @@ import zipfile
 # `python -I` leaves out the script folder. Add it, so that this tool can run isolated.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench as bench_mod  # noqa: E402
+import heldout_corpus as heldout_mod  # noqa: E402
 import kicad_roundtrip as rt  # noqa: E402
 
 
@@ -28,6 +29,7 @@ KICAD = "10.0.9"
 # a cut list of open connections as "unconnected_truncated".
 DRC_TYPE_CAP = rt.DRC_TYPE_CAP
 READER = rt.BoardReader(no_swig=True)
+PCBNEW_READER = rt.BoardReader(no_swig=False)
 # Run a suite script isolated. Its own folder comes last, so it cannot replace a standard module.
 ISOLATED = ("import runpy, sys; sys.argv = sys.argv[1:]; sys.path.append(sys.argv.pop(0)); "
             "runpy.run_path(sys.argv[0], run_name='__main__')")
@@ -44,6 +46,7 @@ SETS = {
     "zap25": (25, 1200, ("koppar",)),
     "pcb-corpus": (235, 600, ("corpus",)),
     "pcbworld": (119, None, ("world", "pcbench", "koppar")),
+    "pcbench": (1182, None, ("pcbench",)),
 }
 _REPO_URL = re.compile(r"https?://(?:github\.com|gitlab\.com)/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)")
 _CORPUS_REPO = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@")
@@ -156,7 +159,7 @@ def find_dev_overlaps(entry, dev_boards, *, board_hashes=()):
         stem = source.replace("\\", "/").rsplit("/", 1)[-1][:-len(".kicad_pcb")]
         names.add(_norm_name(stem))
     names.discard("")
-    repos = set(_extract_repos(source))
+    repos = set(_extract_repos(source)) | set(_extract_repos(entry.get("upstream_source", "")))
     hashes = {h.lower() for h in board_hashes if h}
     matches = []
     for dev in dev_boards:
@@ -210,6 +213,19 @@ def fetch(work, key):
                 shutil.copyfileobj(src, dst)
 
 
+def _pcbench_licence(meta):
+    """Read the design license. The MIT license for PCBench covers the dataset code."""
+    lic = meta.get("licenses") if isinstance(meta, dict) else None
+    if isinstance(lic, dict):
+        return lic.get("spdx_id") or lic.get("name") or "unspecified"
+    if isinstance(lic, list):
+        names = [item.get("name") for item in lic if isinstance(item, dict) and item.get("name")]
+        return ", ".join(names) if names else "unspecified"
+    if isinstance(lic, str) and lic.strip():
+        return lic.strip()
+    return "unspecified"
+
+
 def manifest(work, suite):
     if suite == "pcbworld":
         d3 = load(work / "world/configs/datasets/d3.json")
@@ -221,6 +237,27 @@ def manifest(work, suite):
                              "licence": "Check the original design terms in PCBench"})
         if Counter(r["split"] for r in rows) != {"easy": 99, "medium": 10, "hard": 10}:
             raise ValueError("Unexpected D3 test split")
+    elif suite == "pcbench":
+        pcbs = work / "pcbench" / "PCBs"
+        if not pcbs.is_dir():
+            raise FileNotFoundError(f"Missing PCBench PCBs folder at {pcbs}")
+        rows = []
+        for entry in sorted((p for p in pcbs.iterdir() if p.is_dir()), key=lambda p: p.name):
+            meta_path = entry / "metadata.json"
+            meta = load(meta_path) if meta_path.is_file() else {}
+            row = {
+                "id": entry.name,
+                "source": "PCBench/PCBs/" + entry.name,
+                "licence": _pcbench_licence(meta),
+            }
+            if isinstance(meta, dict):
+                if meta.get("source"):
+                    row["upstream_source"] = str(meta["source"])
+                if meta.get("layers") is not None:
+                    row["layers"] = meta["layers"]
+                if meta.get("CAD version"):
+                    row["cad_version"] = str(meta["CAD version"])
+            rows.append(row)
     elif suite == "pcb-corpus":
         rows = [{"id": b["id"], "source": f"{b['repo']}@{b['commit']}/{b['path']}",
                  "licence": b["licence"], "clean_reference": b["ref_drv"] == 0}
@@ -279,7 +316,7 @@ def suite_script(script, *args):
 
 def prepare(work, suite, rows, python, jobs=1):
     """Run only the pinned upstream preparation scripts. No engine or policy is needed."""
-    if suite == "pcb-corpus":
+    if suite in ("pcb-corpus", "pcbench"):
         return
     env = dict(os.environ, KICAD_PYTHON=str(python), PCBNEW_PYTHON=str(python),
                KICAD_CLI=shutil.which("kicad-cli"), PYTHONUTF8="1")
@@ -316,6 +353,18 @@ def prepare(work, suite, rows, python, jobs=1):
 
 def stage(work, suite, name, dest):
     """Pair the board and rules under one stem. Never write into the source tree."""
+    if suite == "pcbench":
+        source = work / "pcbench" / "PCBs" / name / "processed.kicad_pcb"
+        if not source.is_file():
+            raise FileNotFoundError(f"Missing PCBench processed board for {name}")
+        text = source.read_text(encoding="utf-8")
+        # Keep the legacy setup and net classes when KiCad 10 reads the board.
+        project = heldout_mod.extract_legacy_kicad_project(text, "board.kicad_pro")
+        dest.mkdir()
+        board = dest / "board.kicad_pcb"
+        shutil.copyfile(source, board)
+        (dest / "board.kicad_pro").write_text(json.dumps(project, indent=2) + "\n", encoding="utf-8")
+        return board
     if suite == "pcb-corpus":
         folder = work / "corpus/boards" / name
         source, rules = folder / "unrouted.kicad_pcb", folder / "board.kicad_pcb"
@@ -427,6 +476,17 @@ def suite_score(suite, before, after, violations, reference=None, *, truncated=F
         if truncated:
             result["drc_truncated"] = True
         return result
+    if suite == "pcbench":
+        if before < 0 or after < 0 or violations < 0:
+            raise ValueError("Negative PCBench score count")
+        routed = max(0, before - after)
+        complete = before > 0 and after == 0
+        result = {"connections": before, "routed": routed, "open": after,
+                  "complete": complete, "errors": violations,
+                  "pass": complete and violations == 0 and not truncated}
+        if truncated:
+            result["drc_truncated"] = True
+        return result
     if before < 0 or after < 0:
         raise ValueError("Negative connection count")
     if suite == "pcb-corpus":
@@ -453,12 +513,16 @@ def suite_score(suite, before, after, violations, reference=None, *, truncated=F
     return result
 
 
-def hyperroute_score(row):
+def _router_allowed_exits(router_kind):
+    return (None, 0, 2) if router_kind == "hyperroute" else (0,)
+
+
+def hyperroute_score(row, *, router_kind="hyperroute"):
     fresh = rt.new_violations(row["drc"], row["unrouted_baseline"])
     score = row["score"]
     trunc = sorted(set(drc_truncation(row["drc"])) | set(drc_truncation(row["unrouted_baseline"])))
     timed_out = bool(row.get("timed_out"))
-    bad_exit = row.get("router_exit") not in (None, 0, 2)
+    bad_exit = row.get("router_exit") not in _router_allowed_exits(router_kind)
     # A board on which no pad is inside the outline has 0 of 0 connections. Nothing was routed.
     empty = not score["connections"]
     passed = score["unconnected"] == 0 and not empty and not fresh and not trunc and not timed_out and not bad_exit
@@ -556,6 +620,12 @@ def annotate_identities(rows, dev_boards):
     return summary
 
 
+def _router_args_for(router_kind, threads):
+    if router_kind == "freerouting":
+        return [f"--router.max_threads={threads}"]
+    return ["--threads", str(threads), "--explain-unrouted"]
+
+
 def one(work, suite, name, folder, router, python, cap, threads=16):
     board = stage(work, suite, name, folder)
     inputs = {f.name: _sha256_file(f) for f in sorted(folder.glob("board.kicad_*"))}
@@ -572,11 +642,21 @@ def one(work, suite, name, folder, router, python, cap, threads=16):
             result["reference_sha256"] = _sha256_file(ref_board)
     out = folder / "route"
     keep = suite in ("pcb-corpus", "pcbworld")
+    router_kind = rt.router_kind(str(router))
+    reader = PCBNEW_READER if suite == "pcbench" else READER
+    refill = suite != "pcbench"
     try:
-        row = rt.run(str(board), str(out), str(router), ["--threads", str(threads), "--explain-unrouted"],
-                     keep_pours=keep, route_timeout=cap, refill=True, reader=READER)
+        row = rt.run(str(board), str(out), str(router), _router_args_for(router_kind, threads),
+                     keep_pours=keep, route_timeout=cap, refill=refill, reader=reader)
         result.update(timed_out=row["timed_out"], router_exit=row["router_exit"],
                       **{k: v for k, v in row.items() if k.startswith("gap_")})
+        if suite == "pcbench":
+            for key in ("provenance", "copper"):
+                if key in row:
+                    result[key] = row[key]
+            dsn = out / "board.dsn"
+            if dsn.is_file():
+                result["dsn_sha256"] = _sha256_file(dsn)
         session = out / "board.ses"
         if session.is_file():
             result["session_sha256"] = _sha256_file(session)
@@ -584,6 +664,9 @@ def one(work, suite, name, folder, router, python, cap, threads=16):
         if stripped.is_file():
             result["stripped_sha256"] = _sha256_file(stripped)
         if "error" in row:
+            if suite == "pcbench" and not row["timed_out"]:
+                result["router_stderr"] = row.get("router_stderr", "")
+                result["router_stdout"] = row.get("router_stdout", "")
             return dict(result, error=row["error"])
         trunc_info = {}
         routed_trunc = drc_truncation(row["drc"], check_unconnected=(suite == "pcb-corpus"))
@@ -594,6 +677,10 @@ def one(work, suite, name, folder, router, python, cap, threads=16):
             trunc_info["unrouted_baseline"] = base_trunc
         if suite == "pcbworld":
             external = suite_score(suite, read_groups(python, stripped), read_groups(python, routed),
+                                   row["drc"]["violations"], truncated=bool(routed_trunc))
+        elif suite == "pcbench":
+            sc = row["score"]
+            external = suite_score(suite, sc["connections"], sc["unconnected"],
                                    row["drc"]["violations"], truncated=bool(routed_trunc))
         elif suite == "pcb-corpus":
             # The corpus baseline counts the supplied unfilled input, then refills the output.
@@ -619,12 +706,12 @@ def one(work, suite, name, folder, router, python, cap, threads=16):
         if row.get("timed_out"):
             external["pass"] = False
             external["disqualified"] = "timeout"
-        elif row.get("router_exit") not in (0, 2):
+        elif row.get("router_exit") not in _router_allowed_exits(router_kind):
             external["pass"] = False
             external["disqualified"] = f"router_exit_{row.get('router_exit')}"
         if trunc_info:
             result["drc_truncated"] = trunc_info
-        return dict(result, suite_score=external, hyperroute=hyperroute_score(row))
+        return dict(result, suite_score=external, hyperroute=hyperroute_score(row, router_kind=router_kind))
     except (Exception, SystemExit) as exc:  # a board from outside can fail in each step: keep its row and reason
         return dict(result, error=f"{type(exc).__name__}: {exc}")
 
@@ -764,9 +851,9 @@ def main(argv=None):
     parser.add_argument("--part-minutes", type=float, help="start no new board after this time")
     parser.add_argument("--jobs", type=int, default=1, help="boards at a time (default 1)")
     parser.add_argument("--threads", type=int, default=16, help="router threads for each board (default 16)")
-    parser.add_argument("--router", type=Path, required=True, help="HyperRoute executable")
+    parser.add_argument("--router", type=Path, required=True, help="HyperRoute executable or Freerouting .jar")
     parser.add_argument("--kicad-python", type=Path, help="KiCad Python for upstream preparation and checks")
-    parser.add_argument("--cap", type=int, help="local router limit in seconds for PCBWorld only")
+    parser.add_argument("--cap", type=int, help="local router limit in seconds for PCBWorld or PCBench")
     args = parser.parse_args(argv)
     work = args.scratch.resolve()
     if work == ROOT or ROOT in work.parents or work.exists() != args.resume:
@@ -776,15 +863,23 @@ def main(argv=None):
     count, cap, sources = SETS[args.suite]
     if cap is None:
         if not args.cap or args.cap < 1:
-            parser.error("PCBWorld requires a positive local --cap")
+            parser.error(f"{args.suite} requires a positive local --cap")
     elif args.cap is not None:
         parser.error("this set has a fixed timeout")
-    if args.suite != "pcb-corpus" and not args.kicad_python:
+    if args.suite not in ("pcb-corpus", "pcbench") and not args.kicad_python:
         parser.error("this set requires --kicad-python")
     python = args.kicad_python.resolve(strict=True) if args.kicad_python else None
     router = args.router.resolve(strict=True)
-    if not router.is_file() or rt.router_kind(str(router)) != "hyperroute":
-        parser.error("expected a HyperRoute executable")
+    router_kind = rt.router_kind(str(router))
+    if not router.is_file() or router_kind not in ("hyperroute", "freerouting"):
+        parser.error("expected a HyperRoute executable or Freerouting .jar")
+    if args.suite == "pcbench":
+        # The adapter calls pcbnew in this process for both routers.
+        if python and python != Path(sys.executable).resolve():
+            parser.error("run PCBench with the KiCad Python interpreter")
+        python = Path(sys.executable)
+    elif router_kind != "hyperroute":
+        parser.error("use a Freerouting jar only for PCBench")
     versions = check_versions(python)
     report = {"suite": args.suite, "expected": count, "cap_seconds": cap or args.cap,
               "cap_source": "local" if cap is None else "upstream harness",
@@ -794,6 +889,8 @@ def main(argv=None):
               "adapter_sha256": _sha256_file(Path(__file__)),
               "replay_argv": [sys.executable, str(Path(__file__).resolve()),
                               *(sys.argv[1:] if argv is None else argv)]}
+    if args.suite == "pcbench":
+        report.update(router_kind=router_kind, threads=args.threads, rules="legacy board setup and net classes")
     header = work / "run.json"
     if args.resume:
         first = load(header)

@@ -371,6 +371,12 @@ StageMetrics compute_stage_metrics(
     const std::vector<std::string>& skipped = {});  // Do not count the open connections of these nets.
 
 namespace detail {
+// Only a KiCad refill of the final copper can supply this evidence.
+struct PourCheck {
+    std::string pcb_text;
+    std::map<std::string, int> opens;
+    std::string version;
+};
 struct SkippedNetCounts {
     int net = -1;
     int routed = 0;
@@ -378,14 +384,18 @@ struct SkippedNetCounts {
     int open = 0;              // the number of open connections
     bool must_connect = false;  // The net has a pour, so its open connections count.
     std::string note;
+    std::optional<PourConnections> pour;
 };
-// The nets of --skip-net that the router leaves as they are. A pour in the DSN gives its net vias (--plane-fanout-um).
-std::vector<int> skipped_nets_without_vias(const Board& board, const RouterOptions& options);
+// Only a skipped net without a pour can stay open.
+std::vector<int> skipped_nets_without_pours(const Board& board, const RouterOptions& options);
+bool has_skipped_pour(const Board& board, const RouterOptions& options, const RouteResult& result);
 // The skipped nets in board order. Only an open net that can stay open gets a note.
-std::vector<SkippedNetCounts> skipped_net_counts(const Board& board, const RouterOptions& options, const RouteResult& result);
+std::vector<SkippedNetCounts> skipped_net_counts(const Board& board, const RouterOptions& options,
+                                                 const RouteResult& result, const PourCheck* check = nullptr);
 // Apply this one time to the result of a direct route or of a plan. The copper of the board then gives the counts of
 // each skipped net. The open connections of a net without a pour do not count, and a note gives them.
-void count_skipped_nets(const Board& board, const RouterOptions& options, RouteResult& result);
+void count_skipped_nets(const Board& board, const RouterOptions& options, RouteResult& result,
+                        const PourCheck* check = nullptr);
 }  // namespace detail
 
 struct PlanStageContext {
@@ -441,6 +451,7 @@ struct PlanStageOutcome {
     std::optional<int> drc_violations_override;
     // Optional authoritative open connection count from an external refilled-zone check.
     std::optional<int> unrouted_override;
+    detail::PourCheck pour_check;
     // External checker versions discovered while running the stage (for example, kicad-cli).
     std::map<std::string, std::string> checker_versions;
     // With `ok` false: a part of the request passed. The runner keeps that part, and the plan is incomplete.
@@ -526,6 +537,7 @@ struct PlanExecutionReport {
     std::vector<std::string> pin_delay_warnings;
     SenseTapBoardAuditReport sense_tap_audit;
     std::vector<BypassTrial> bypass_trials;  // One for each loop with reserve_before_routing.
+    std::string checked_pcb_text;  // A copy for the audit. Keep the output board unchanged.
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
     // Board integrity digests and provenance labels (Plan item 115).
     std::string input_board_sha256;
@@ -562,6 +574,10 @@ struct RoutingPlanRunnerOptions {
     std::string budget;
     // Executable name or path for KiCad zone refill and DRC checks (verify refill_zones=true).
     std::string kicad_cli_command = "kicad-cli";
+    // Return true if an earlier session replaces the last stage. Check the selected copper again.
+    std::function<bool(RouteResult&)> select_session_checkpoint;
+    // Render a session on the input board for the pour check.
+    std::function<std::string(const RouteResult&)> render_for_pour_check;
     const KiCadPcb* guide_board = nullptr;  // Read the guide layers from the input board.
 };
 

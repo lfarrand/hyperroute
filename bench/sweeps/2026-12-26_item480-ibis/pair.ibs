@@ -1,0 +1,46 @@
+[IBIS Ver] 4.2
+[File Name] pair.ibs
+[File Rev] 1.0
+[Component] Pair
+[Manufacturer] HyperRoute
+[Package]
+R_pkg 1 2 1
+L_pkg 1nH 2nH 1nH
+C_pkg 1pF 1.5pF 1pF
+[Pin] signal_name model_name R_pin L_pin C_pin
+1 TX Driver NA NA NA
+2 RX Receiver 3 1.5nH 2pF
+[Model] Driver
+Model_type Output
+Polarity Non-Inverting
+C_comp 2pF 3pF 2pF
+[Voltage Range] 3.3V 3V 3.6V
+[Pulldown]
+-4 -200m -160m -200m
+0 0 0 0
+1 50m 40m 50m
+4 110m 100m 110m
+[Pullup]
+-4 160m 120m 160m
+0 0 0 0
+1 -40m -30m -40m
+4 -100m -90m -100m
+[Ramp]
+dV/dt_r 1.98/600p 1.8/900p 2.16/600p
+dV/dt_f 1.98/480p 1.8/720p 2.16/480p
+R_load = 50
+[Model] Receiver
+Model_type Input
+Vinl = 0.8V
+Vinh = 2V
+C_comp 5pF 6pF 5pF
+[Voltage Range] 3.3 3 3.6
+[GND Clamp]
+-4 -4m -4m -4m
+0 0 0 0
+4 4m 4m 4m
+[POWER Clamp]
+-4 2m 2m 2m
+0 0 0 0
+4 -2m -2m -2m
+[End]

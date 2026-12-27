@@ -145,6 +145,20 @@ int free_angle_mode(Board board, const RouterOptions& opt, const WindowSearchOpt
         ses_ptr = &ses_storage;
     }
 
+    // KiCad's Specctra DSN exporter disambiguates duplicate component references with `_<digits>`
+    // and duplicate pin numbers on one footprint with `@<digits>`.
+    auto dsn_name_matches = [](std::string_view dsn_name, std::string_view pcb_name, char sep) -> bool {
+        if (dsn_name == pcb_name) return true;
+        if (pcb_name.empty() || dsn_name.size() <= pcb_name.size() + 1 ||
+            dsn_name.substr(0, pcb_name.size()) != pcb_name || dsn_name[pcb_name.size()] != sep) {
+            return false;
+        }
+        for (std::size_t i = pcb_name.size() + 1; i < dsn_name.size(); ++i) {
+            if (dsn_name[i] < '0' || dsn_name[i] > '9') return false;
+        }
+        return true;
+    };
+
     auto find_pad = [&](int net, const std::string& ref, const std::string& pin, double x, double y) -> int {
         int best_match = -1;
         double best_match_d = 1e300;
@@ -154,7 +168,10 @@ int free_angle_mode(Board board, const RouterOptions& opt, const WindowSearchOpt
             const Pad& p = board.pads[static_cast<std::size_t>(pi)];
             if (p.net != net) continue;
             const double d = norm(p.pos - Vec2{x, y});
-            if (p.ref == ref && p.pin == pin && d < best_match_d) {
+            const bool name_ok = sopt.grid_only
+                                     ? (dsn_name_matches(p.ref, ref, '_') && dsn_name_matches(p.pin, pin, '@'))
+                                     : (p.ref == ref && p.pin == pin);
+            if (name_ok && d < best_match_d) {
                 best_match_d = d;
                 best_match = pi;
             }
@@ -163,6 +180,8 @@ int free_angle_mode(Board board, const RouterOptions& opt, const WindowSearchOpt
                 best_any = pi;
             }
         }
+        if (sopt.grid_only && (best_match < 0 || best_match_d > 2.0))
+            throw std::runtime_error("cannot match pad " + ref + "-" + pin);
         return best_match >= 0 ? best_match : best_any;
     };
 
@@ -215,9 +234,11 @@ int free_angle_mode(Board board, const RouterOptions& opt, const WindowSearchOpt
         }
     }
 
+    if (sopt.grid_only && sopt.include_routed_copper && !ses_ptr)
+        throw std::runtime_error("grid replay requires a session for routed copper");
     const auto results = analyze_free_angle_windows(board, opt, sopt, specs, ses_ptr);
     for (const auto& r : results) {
-        std::cout << window_search_result_to_json(r) << '\n';
+        std::cout << window_search_result_to_json(r, sopt.grid_only) << '\n';
     }
     return 0;
 }
@@ -234,6 +255,7 @@ int main(int argc, char** argv) try {
             const std::string val(argv[i + 1]);
             if (key == "--ses") ses_path = val;
             else if (key == "--grid-um") sopt.grid_um = std::stod(val);
+            else if (key == "--grid-only") sopt.grid_only = val == "1";
             else if (key == "--phase-x") sopt.grid_phase.x = std::stod(val);
             else if (key == "--phase-y") sopt.grid_phase.y = std::stod(val);
             else if (key == "--routed") sopt.include_routed_copper = (val != "0" && val != "false");

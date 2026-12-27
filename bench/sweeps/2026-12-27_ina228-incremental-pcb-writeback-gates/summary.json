@@ -1,0 +1,224 @@
+{
+  "date": "2026-12-27",
+  "target_commit": "2fdd8d24ad12219fb58650ba121e3dd15fc17a90",
+  "base_commit": "3fbd1cfd2fd2b0a3483b3704f2202c62dcefa51d",
+  "merge_train_20_commit": "29207c0798c335591ca9136202fd8aab0cc4009b",
+  "merge_train_21_commit": "5a7afffe509edd248a3cb01f1575ceec1a25cbd0",
+  "touched_files": [
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/USER_GUIDE.md",
+    "src/audit_report.cpp",
+    "src/cli.cpp",
+    "src/dru_rules.cpp",
+    "src/router.cpp",
+    "tests/test_audit_report.cpp",
+    "tests/test_cli.cpp",
+    "tests/test_dru_router.cpp",
+    "tests/test_dru_rules.cpp",
+    "tests/test_incremental.cpp"
+  ],
+  "overlapping_files": {
+    "merge_train_20": [
+      "README.md",
+      "docs/ARCHITECTURE.md",
+      "docs/USER_GUIDE.md",
+      "src/cli.cpp",
+      "src/router.cpp",
+      "tests/test_cli.cpp"
+    ],
+    "merge_train_21": [
+      "README.md",
+      "docs/ARCHITECTURE.md",
+      "docs/USER_GUIDE.md",
+      "src/audit_report.cpp",
+      "src/cli.cpp",
+      "src/router.cpp",
+      "tests/test_cli.cpp"
+    ]
+  },
+  "diff_sha256": "81ccbc5a3f9d83abfaa6b3224f5ce25520a471169bdc9106d6f69842ca09c047",
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1",
+  "compiler_release": "g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "compiler_flags": "-O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic -ffp-contract=off -Werror",
+  "compiler_coverage": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+  "host_state": "in_use_no_speed_claims",
+  "page_mode": "ordinary",
+  "binary_sha256": {
+    "hyperroute": "df93379bdc4da62091cbe81721c698c32bbb1890a0f02b24022b3154cd90ca5d",
+    "kr_tests": "debe0bd2a8f5b2359b37e682a0e0b0d7b6140802c17891238b2c10b624d0e65b",
+    "kr_verify_fixture": "f3329564bc672d9e089e0c55a8ed567a9109b8ae094aaabb57fb23fc7fd65250"
+  },
+  "ctest_attempts": [
+    {
+      "attempt": 1,
+      "parallel": 4,
+      "status": "stopped_sigterm",
+      "exit_code": 143,
+      "completed_before_stop": 1,
+      "total": 2677,
+      "reason": "Stopped after four concurrent kicad-cli processes were flagged; original log retained."
+    },
+    {
+      "attempt": 2,
+      "parallel": 1,
+      "status": "passed",
+      "exit_code": 0,
+      "passed": 2677,
+      "failed": 0,
+      "total": 2677,
+      "reason": "Strict -j1 serial rerun inside the same locked slot after verifying zero active hyperroute or kicad-cli processes."
+    }
+  ],
+  "ctest_j1": {
+    "passed": 2677,
+    "failed": 0,
+    "total": 2677
+  },
+  "ci_regression": {
+    "boards": 8,
+    "passed": true,
+    "new_drc": 0
+  },
+  "determinism": {
+    "boards": 8,
+    "passed": true
+  },
+  "incremental_pic_programmer": {
+    "part": "Q1",
+    "dx_mm": 0.0,
+    "dy_mm": 3.0,
+    "passed": true,
+    "router_exit": 0,
+    "expansions": 7163,
+    "connections": 42,
+    "connections_routed": 42,
+    "connections_existing": 39,
+    "connections_new": 3,
+    "unconnected_full": 0,
+    "unconnected_moved": 3,
+    "unconnected_rerouted": 0,
+    "new_drc": 0,
+    "untouched_nets_changed": 0,
+    "untouched_max_shift_nm": 500
+  },
+  "incremental_coldfire": {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "part": "C105",
+    "dx_mm": 0.0,
+    "dy_mm": -1.5,
+    "passed": true,
+    "router_exit": 0,
+    "expansions": 1411,
+    "connections": 127,
+    "connections_routed": 127,
+    "connections_existing": 125,
+    "connections_new": 2,
+    "unconnected_full": 0,
+    "unconnected_moved": 2,
+    "unconnected_rerouted": 0,
+    "new_drc": 0,
+    "untouched_nets_changed": 0,
+    "untouched_max_shift_nm": 500
+  },
+  "functional_29_boards": {
+    "comparison_note": "Read-only comparison over saved demos.json and krt.json using score.routed, score.connections, router.connections_routed, router.expansions, copper.vias, copper.tracks, copper.track_mm, and new_violations. Earlier compare_29.py read wrong keys (router.routed, score.vias, score.tracks) and exited 0 on zero new DRC despite false exact_match flags.",
+    "demos": {
+      "boards": 8,
+      "routed": 2805,
+      "connections": 2835,
+      "off_board_uncounted": 40,
+      "expansions": 1305287321,
+      "vias": 1465,
+      "tracks": 12557,
+      "new_drc": 0,
+      "vs_pc_0037": {
+        "baseline_record": "bench/history/pc/0037_2026-12-23_pr-327-phase-memory-and-attempts-on-demos_92830d5.json",
+        "exact_match_routed_connections_router_routed_expansions_vias_drc": true,
+        "exact_match_tracks": false,
+        "exact_match_all_fields": false,
+        "boards_with_track_count_diff": [
+          {"board": "StickHub", "actual_tracks": 556, "ref_tracks": 553, "actual_track_mm": 520.7, "ref_track_mm": 520.4},
+          {"board": "interf_u", "actual_tracks": 1057, "ref_tracks": 1048, "actual_track_mm": 4698.3, "ref_track_mm": 4697.7},
+          {"board": "kit-dev-coldfire-xilinx_5213", "actual_tracks": 2573, "ref_tracks": 2550, "actual_track_mm": 8702.8, "ref_track_mm": 8701.4},
+          {"board": "pic_programmer", "actual_tracks": 335, "ref_tracks": 334, "actual_track_mm": 1781.5, "ref_track_mm": 1781.5},
+          {"board": "video", "actual_tracks": 7287, "ref_tracks": 7218, "actual_track_mm": 33488.6, "ref_track_mm": 33486.4}
+        ]
+      },
+      "vs_pc_0038": {
+        "baseline_record": "bench/history/pc/0038_2026-12-26_item-296-repeatable-pc-results-for-kicad-demos_7684f17.json",
+        "source_commit": "5a7afffe509edd248a3cb01f1575ceec1a25cbd0",
+        "exact_match_all_fields": true,
+        "diff_count": 0
+      }
+    },
+    "krt": {
+      "boards": 21,
+      "routed": 3924,
+      "connections": 4688,
+      "expansions": 3695007593,
+      "vias": 1680,
+      "tracks": 13182,
+      "new_drc": 0,
+      "vs_krt_0031": {
+        "baseline_record": "bench/history/krt-boards/0031_2026-12-24_item-384-permitted-keepouts-on-krt-boards_ec92aa9.json",
+        "exact_match_routed_connections_router_routed_expansions_vias_drc": true,
+        "exact_match_tracks": false,
+        "exact_match_all_fields": false,
+        "boards_with_track_count_diff": [
+          {"board": "fb_t2q_fresh", "actual_tracks": 796, "ref_tracks": 786, "actual_track_mm": 1038.3, "ref_track_mm": 1038.3},
+          {"board": "fb_t2q_human", "actual_tracks": 755, "ref_tracks": 751, "actual_track_mm": 1033.2, "ref_track_mm": 1033.1},
+          {"board": "fb_t2q_pairs", "actual_tracks": 796, "ref_tracks": 786, "actual_track_mm": 1038.3, "ref_track_mm": 1038.3},
+          {"board": "fb_t2q_pairs2", "actual_tracks": 665, "ref_tracks": 661, "actual_track_mm": 981.2, "ref_track_mm": 981.3},
+          {"board": "glasgow_revC", "actual_tracks": 2278, "ref_tracks": 2271, "actual_track_mm": 3471.5, "ref_track_mm": 3471.5},
+          {"board": "haasoscope_pro_max_test", "actual_tracks": 987, "ref_tracks": 984, "actual_track_mm": 2985.4, "ref_track_mm": 2984.9},
+          {"board": "orangecrab_ext_pll", "actual_tracks": 1409, "ref_tracks": 1402, "actual_track_mm": 1444.2, "ref_track_mm": 1443.3},
+          {"board": "rp2350_fpga_eensy_prePlane", "actual_tracks": 670, "ref_tracks": 668, "actual_track_mm": 756.8, "ref_track_mm": 756.8},
+          {"board": "tigard", "actual_tracks": 895, "ref_tracks": 888, "actual_track_mm": 1614.7, "ref_track_mm": 1614.6},
+          {"board": "ulx3s", "actual_tracks": 1981, "ref_tracks": 1969, "actual_track_mm": 4229.5, "ref_track_mm": 4227.6},
+          {"board": "watchy", "actual_tracks": 497, "ref_tracks": 495, "actual_track_mm": 688.1, "ref_track_mm": 688.1}
+        ],
+        "boards_with_track_mm_only_diff": [
+          {"board": "lvds_converter_dualclk", "actual_tracks": 158, "ref_tracks": 158, "actual_track_mm": 431.9, "ref_track_mm": 431.8}
+        ]
+      },
+      "vs_krt_0032": {
+        "baseline_record": "bench/history/krt-boards/0032_2026-12-26_item-296-repeatable-pc-results-for-krt-boards_7684f17.json",
+        "source_commit": "5a7afffe509edd248a3cb01f1575ceec1a25cbd0",
+        "exact_match_all_fields": true,
+        "diff_count": 0
+      }
+    },
+    "total_boards": 29,
+    "total_routed": 6729,
+    "total_connections": 7523,
+    "total_expansions": 5000294914,
+    "total_vias": 3145,
+    "total_tracks": 25739,
+    "total_new_drc": 0,
+    "boards_with_track_count_diff_vs_0037_0031": 16,
+    "exact_match_all_fields_vs_0038_0032": true
+  },
+  "coverage": {
+    "scope": "Single-process kr_tests C++ suite only (not standalone hyperroute or Python tests); llvm-cov-18 export inspected kr_tests with -object hyperroute.",
+    "llvm_cov_warnings": [
+      "warning: 60 functions have mismatched data (llvm-cov-18 export --summary-only, compare29.log line 5785)",
+      "warning: 60 functions have mismatched data (llvm-cov-18 export -format=lcov, compare29.log line 5786)"
+    ],
+    "kr_tests_cases": 2548,
+    "kr_tests_assertions": 7090075,
+    "changed_executable_lines": 107,
+    "changed_covered_lines": 107,
+    "changed_percent": 100.0,
+    "files": {
+      "src/audit_report.cpp": {"covered": 3, "executable": 3, "percent": 100.0},
+      "src/cli.cpp": {"covered": 31, "executable": 31, "percent": 100.0},
+      "src/dru_rules.cpp": {"covered": 4, "executable": 4, "percent": 100.0},
+      "src/router.cpp": {"covered": 69, "executable": 69, "percent": 100.0}
+    },
+    "overall_src_include_covered": 286072,
+    "overall_src_include_total": 300718,
+    "overall_src_include_percent": 95.13
+  }
+}

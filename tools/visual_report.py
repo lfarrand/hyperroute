@@ -261,6 +261,14 @@ def _transform_pt(x, y, fx, fy, frot_deg):
     return (fx + x * c + y * s, fy - x * s + y * c)
 
 
+def _pad_pose(pad, fx, fy, frot):
+    """KiCad stores a footprint-local centre but an absolute pad angle (zero if absent)."""
+    at = _child(pad, "at") or []
+    x, y = (_float(at[1]), _float(at[2])) if len(at) > 2 else (0.0, 0.0)
+    wx, wy = _transform_pt(x, y, fx, fy, frot)
+    return wx, wy, _float(at[3]) if len(at) > 3 else 0.0
+
+
 def _tessellate_arc_3pt(p0, pm, p1, max_step_deg=10.0):
     """Tessellate a 3-point KiCad arc (start, mid, end) into polyline points."""
     x1, y1 = p0
@@ -443,6 +451,7 @@ class Pad:
     layers: list
     net: str
     uuid: str = ""
+    footprint_index: int = -1  # References can repeat. Keep the owner in board order.
 
     @property
     def drill_max(self):
@@ -719,11 +728,7 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
             pnum = str(pad_n[1])
             ptype = str(pad_n[2])
             pshape = str(pad_n[3])
-            pat_n = _child(pad_n, "at")
-            px_rel = _float(pat_n[1], 0.0) if (pat_n and len(pat_n) > 2) else 0.0
-            py_rel = _float(pat_n[2], 0.0) if (pat_n and len(pat_n) > 2) else 0.0
-            prot = _float(pat_n[3], frot) if (pat_n and len(pat_n) > 3) else frot
-            wx, wy = _transform_pt(px_rel, py_rel, fx, fy, frot)
+            wx, wy, prot = _pad_pose(pad_n, fx, fy, frot)
 
             sz_n = _child(pad_n, "size")
             sx = _float(sz_n[1], 0.8) if (sz_n and len(sz_n) > 2) else 0.8
@@ -749,6 +754,7 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
                 ref=ref, number=pnum, pad_type=ptype, shape=pshape,
                 x=wx, y=wy, rot=prot, sx=sx, sy=sy, rratio=rratio,
                 drill_x=dx, drill_y=dy, layers=cu_layers, net=pnet, uuid=puid,
+                footprint_index=len(footprints) - 1,
             )
             pads.append(pad_obj)
             if puid:
@@ -1929,11 +1935,7 @@ def _extract_fp_details(board):
             pnum = str(pad_n[1])
             ptype = str(pad_n[2])
             pshape = str(pad_n[3])
-            pat_n = _child(pad_n, "at")
-            px_rel = _float(pat_n[1], 0.0) if (pat_n and len(pat_n) > 2) else 0.0
-            py_rel = _float(pat_n[2], 0.0) if (pat_n and len(pat_n) > 2) else 0.0
-            prot = _float(pat_n[3], frot) if (pat_n and len(pat_n) > 3) else frot
-            wx, wy = _transform_pt(px_rel, py_rel, fx, fy, frot)
+            wx, wy, prot = _pad_pose(pad_n, fx, fy, frot)
             sz_n = _child(pad_n, "size")
             sx = _float(sz_n[1], 0.8) if (sz_n and len(sz_n) > 2) else 0.8
             sy = _float(sz_n[2], sx) if (sz_n and len(sz_n) > 2) else sx

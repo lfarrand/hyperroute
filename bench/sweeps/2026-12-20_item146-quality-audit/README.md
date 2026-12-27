@@ -96,6 +96,54 @@ Expanded `tests/mutation.py` from 6 to **9 faults** across all 5 target kernel f
 - Runtime (incremental rebuilds on warm build tree): `72.49 s`.
 - File integrity: all 5 mutated files matched their pre-run Git SHA-256 digests bit-for-bit after restoration.
 
-## Remaining steps after merge to `main`
+## Main runs from 22 to 26 December 2026
 
-Item 146 stays `in progress` until all four jobs run on `main` (including a `workflow_dispatch` run for `mutation`), both `main` CodeQL SARIF artifacts are inspected, and the `main` run links and `mutation` CI duration are recorded in `docs/PLAN.md`.
+Commit `1eb80e959` includes PR #326. The first push to `main` with that commit ended at `107efbb9b`.
+GitHub recorded 21 pushes through `3fbd1cfd2`. The workflow passed on 20 of them.
+
+On 25 December, the step **Check changed C++ files** failed in `clang-tidy` on `3d8fec021`.
+The next six runs passed. Each `clang-tidy` job compares the head commit with its parent.
+These results do not confirm a correction for the failed step.
+
+The table gives the day in UTC and the duration of each job in seconds, from `started_at` to `completed_at`.
+The jobs ran in parallel. Each job passed unless the table shows a failure.
+The last two columns give the artifact IDs for `codeql-c-cpp` and `codeql-python`.
+
+Each `hardened` log shows eight Python tests of the mutation reporter before the C++ tests.
+CTest reported zero failures in each run. The totals include the cases that CTest skipped.
+The CTest duration is part of the job duration.
+
+| Day | GitHub run | Head | CodeQL C++ (s) | CodeQL Python (s) | `clang-tidy` (s) | `hardened` (s) | CTest pass / skip / total | CTest (s) | C++ ID | Python ID |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|---|
+| 22 | [51197771544](https://github.com/lfarrand/hyperroute/actions/runs/51197771544) | `107efbb9b` | 1344 | 411 | 84 | 1385 | 1598 / 3 / 1601 | 334.47 | 17608585953 | 17605628862 |
+| 23 | [51224570095](https://github.com/lfarrand/hyperroute/actions/runs/51224570095) | `2008e9010` | 1499 | 324 | 46 | 1527 | 1651 / 3 / 1654 | 385.97 | 17619447016 | 17618027543 |
+| 23 | [51231814118](https://github.com/lfarrand/hyperroute/actions/runs/51231814118) | `50cb49738` | 1943 | 349 | 66 | 1218 | 1675 / 3 / 1678 | 265.14 | 17623500150 | 17621197727 |
+| 23 | [51243578212](https://github.com/lfarrand/hyperroute/actions/runs/51243578212) | `99e13dbdb` | 1501 | 412 | 29 | 920 | 1685 / 3 / 1688 | 214.63 | 17625174655 | 17625698307 |
+| 23 | [51264189093](https://github.com/lfarrand/hyperroute/actions/runs/51264189093) | `30abf17ce` | 1560 | 361 | 23 | 1577 | 1721 / 3 / 1724 | 383.63 | 17635622013 | 17634895185 |
+| 23 | [51300784894](https://github.com/lfarrand/hyperroute/actions/runs/51300784894) | `b8e9b19e5` | 1467 | 408 | 74 | 1152 | 1749 / 3 / 1752 | 253.62 | 17650972943 | 17647279905 |
+| 23 | [51308260617](https://github.com/lfarrand/hyperroute/actions/runs/51308260617) | `dd72f691d` | 1429 | 347 | 25 | 1553 | 1750 / 3 / 1753 | 371.87 | 17654117218 | 17652271749 |
+| 23 | [51370520125](https://github.com/lfarrand/hyperroute/actions/runs/51370520125) | `55e431881` | 2160 | 362 | 139 | 1578 | 1791 / 3 / 1794 | 379.42 | 17679629929 | 17678906952 |
+| 23 | [51412751188](https://github.com/lfarrand/hyperroute/actions/runs/51412751188) | `8e971e1e7` | 1589 | 375 | 34 | 1063 | 1810 / 3 / 1813 | 245.87 | 17698439177 | 17696669535 |
+| 23 | [51440512744](https://github.com/lfarrand/hyperroute/actions/runs/51440512744) | `dcdaee337` | 2117 | 341 | 49 | 1349 | 1812 / 3 / 1815 | 305.82 | 17711755707 | 17707869686 |
+| 24 | [51498127349](https://github.com/lfarrand/hyperroute/actions/runs/51498127349) | `ca6278a21` | 1710 | 347 | 42 | 1302 | 1904 / 3 / 1907 | 314.04 | 17734160914 | 17730864854 |
+| 24 | [51538739691](https://github.com/lfarrand/hyperroute/actions/runs/51538739691) | `8014f3786` | 1895 | 383 | 30 | 1005 | 1963 / 3 / 1966 | 237.00 | 17749708214 | 17748228067 |
+| 24 | [51572284329](https://github.com/lfarrand/hyperroute/actions/runs/51572284329) | `be97fdadd` | 1644 | 348 | 28 | 1201 | 1990 / 3 / 1993 | 266.04 | 17764253060 | 17761923061 |
+| 24 | [51586056466](https://github.com/lfarrand/hyperroute/actions/runs/51586056466) | `c1cbf41b0` | 2268 | 351 | 24 | 1246 | 2040 / 3 / 2043 | 270.60 | 17770636617 | 17767999520 |
+| 25 | [51768074906](https://github.com/lfarrand/hyperroute/actions/runs/51768074906) | `3d8fec021` | 2236 | 400 | [56 fail](https://github.com/lfarrand/hyperroute/actions/runs/51768074906/job/160038664762) | 1771 | 2081 / 3 / 2084 | 440.27 | 17843197490 | 17841876947 |
+| 25 | [51809215179](https://github.com/lfarrand/hyperroute/actions/runs/51809215179) | `6bd19235e` | 1957 | 383 | 25 | 1330 | 2215 / 3 / 2218 | 300.61 | 17859740751 | 17857897110 |
+| 25 | [51834227678](https://github.com/lfarrand/hyperroute/actions/runs/51834227678) | `dcdda265e` | 2613 | 365 | 52 | 2206 | 2348 / 6 / 2354 | 647.72 | 17872006749 | 17869664978 |
+| 25 | [51861775866](https://github.com/lfarrand/hyperroute/actions/runs/51861775866) | `6d53097ab` | 2322 | 432 | 35 | 1710 | 2415 / 6 / 2421 | 474.38 | 17879657343 | 17877468756 |
+| 26 | [51922889265](https://github.com/lfarrand/hyperroute/actions/runs/51922889265) | `b99eefc90` | 2385 | 377 | 37 | 2470 | 2463 / 6 / 2469 | 687.69 | 17904107342 | 17902801702 |
+| 26 | [51948907811](https://github.com/lfarrand/hyperroute/actions/runs/51948907811) | `7684f177a` | 2986 | 389 | 40 | 1624 | 2489 / 6 / 2495 | 451.97 | 17914109757 | 17912626534 |
+| 26 | [51966323242](https://github.com/lfarrand/hyperroute/actions/runs/51966323242) | `3fbd1cfd2` | 2444 | 436 | 33 | 1800 | 2539 / 6 / 2545 | 472.97 | 17920483253 | 17918953329 |
+
+## Open checks
+
+GitHub skipped `mutation` on all 21 pushes. GitHub lists no `schedule` or `workflow_dispatch` run of this workflow on `main` in this period.
+The first Monday after the merge is 28 December. The schedule specifies 04:17 UTC.
+The local result of 9/9 gives no CI total or duration for the mutation sample.
+
+Item 146 stays in progress. The CI record still needs the mutation run link and duration.
+It also needs the counts of faults that the tests detected, missed or did not check.
+
+We checked the artifact IDs only. The review of both reports and the failed `clang-tidy` step remains open.

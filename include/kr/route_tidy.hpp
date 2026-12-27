@@ -142,6 +142,7 @@ ProtectedIntent collect_protected_intent(const Board& board,
 
 // Each pad must stay connected to the same pads and planes on its net.
 // Each plane that touches copper on its net must keep a contact.
+// No track can have a new open end.
 bool route_tidy_connectivity_preserved(const Board& board,
                                        const RouteResult& before,
                                        const RouteResult& after,

@@ -1,0 +1,155 @@
+{
+  "raw": {
+    "counts": {
+      "total": {
+        "correct": 27,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "pic_programmer": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "part": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "pin": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "net": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "StickHub": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "complex_hierarchy": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      }
+    },
+    "verdicts": {
+      "P01": "correct",
+      "P02": "correct",
+      "P03": "correct",
+      "P04": "correct",
+      "P05": "correct",
+      "P06": "correct",
+      "P07": "correct",
+      "P08": "correct",
+      "P09": "correct",
+      "S01": "correct",
+      "S02": "correct",
+      "S03": "correct",
+      "S04": "correct",
+      "S05": "correct",
+      "S06": "correct",
+      "S07": "correct",
+      "S08": "correct",
+      "S09": "correct",
+      "H01": "correct",
+      "H02": "correct",
+      "H03": "correct",
+      "H04": "correct",
+      "H05": "correct",
+      "H06": "correct",
+      "H07": "correct",
+      "H08": "correct",
+      "H09": "correct"
+    },
+    "reply_sha256": "7cc8f6f620a8ab817a212ddaa366d80cab44344951d365faf49f99ccc1eab292"
+  },
+  "mcp": {
+    "counts": {
+      "total": {
+        "correct": 27,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "pic_programmer": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "part": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "pin": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "net": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "StickHub": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      },
+      "complex_hierarchy": {
+        "correct": 9,
+        "false": 0,
+        "unknown": 0,
+        "missing": 0
+      }
+    },
+    "verdicts": {
+      "P01": "correct",
+      "P02": "correct",
+      "P03": "correct",
+      "P04": "correct",
+      "P05": "correct",
+      "P06": "correct",
+      "P07": "correct",
+      "P08": "correct",
+      "P09": "correct",
+      "S01": "correct",
+      "S02": "correct",
+      "S03": "correct",
+      "S04": "correct",
+      "S05": "correct",
+      "S06": "correct",
+      "S07": "correct",
+      "S08": "correct",
+      "S09": "correct",
+      "H01": "correct",
+      "H02": "correct",
+      "H03": "correct",
+      "H04": "correct",
+      "H05": "correct",
+      "H06": "correct",
+      "H07": "correct",
+      "H08": "correct",
+      "H09": "correct"
+    },
+    "reply_sha256": "7cc8f6f620a8ab817a212ddaa366d80cab44344951d365faf49f99ccc1eab292"
+  },
+  "reduction": false
+}

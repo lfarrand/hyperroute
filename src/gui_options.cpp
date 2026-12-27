@@ -211,6 +211,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Emit detailed routing progress and per-phase summary messages on stderr."));
     add(SpecBuilder("progress", "--progress", "JSON Progress Stream", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Emit machine-readable JSON progress lines on stderr at each pass and stage."));
+    add(SpecBuilder("require_complete", "--require-complete", "Require a Complete Route", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
+            .desc("Save the session and board only if all required pads connect and the checks pass."));
     add(SpecBuilder("checkpoint", "--checkpoint", "Save Best-So-Far Checkpoints", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Atomically write the best session so far to --output whenever a pass improves the score."));
     add(SpecBuilder("initial_session", "--initial-session", "Resume Initial Session", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
@@ -436,6 +438,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 3. Diff Pairs, Buses & Length Matching
     // -----------------------------------------------------------------------
+    add(SpecBuilder("list_diff_pairs", "--list-diff-pairs", "List Differential Pairs", C::DiffPairsLength, "Differential Pairs & Channels", T::FilePath)
+            .desc("List the nets, explicit pairs and name matches on a native KiCad board."));
     add(SpecBuilder("inspect_diff_pair", "--inspect-diff-pair", "Inspect Differential Pair", C::DiffPairsLength, "Differential Pairs & Channels", T::String)
             .hint("USB_D")
             .desc("Read-only inspection of one declared differential pair on --input .kicad_pcb."));
@@ -481,6 +485,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Verify a JSON list of swap moves against --swap-contract without editing the board."));
     add(SpecBuilder("swap_channels", "--swap-channels", "Swap Equal Channels", C::DiffPairsLength, "Pin & Channel Swaps", T::BoolFlag)
             .adv().desc("Select or apply complete-channel swaps from --swap-contract while keeping shared pins fixed."));
+    add(SpecBuilder("swap_pairs", "--swap-pairs", "Swap Differential Pairs", C::DiffPairsLength, "Pin & Channel Swaps", T::String)
+            .adv().hint("lanes").desc("Route both assignments of this pair group. Select by open connections, then by skew."));
     add(SpecBuilder("swap_change_record", "--swap-change-record", "Write Swap Change Record", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
             .adv().out_path().filter("Change Record JSON (*.json)").hint("change.json")
             .desc("Write a KiCad 10.0.9 forward and inverse swap change record JSON to FILE."));
@@ -635,6 +641,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("net_bounds", "--net-bounds", "Net Copper Bounds JSON", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
             .filter("Net Bounds JSON (*.json)").hint("limits.json")
             .desc("Check final copper length, width, and area against JSON net limits (implies --audit-board)."));
+    add(SpecBuilder("route_surface", "--route-surface", "Check Surface Distance", C::AuditsSignoff, "Integrity & Contracts", T::BoolFlag)
+            .adv().desc("Check direct front tracks between two voltage domains. Supply the board and insulation records."));
     add(SpecBuilder("insulation_domains", "--insulation-domains", "Voltage Insulation Domains", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
             .adv().filter("Insulation JSON (*.json)").hint("domains.json")
             .desc("Check clearance and creepage between declared voltage domains (implies --audit-board)."));
@@ -728,6 +736,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("ipc_density", "--ipc-density", "IPC-7351 Density Level", C::FabAssembly, "Footprint Generation", T::EnumChoice)
             .choices({"", "least", "nominal", "most"}, "")
             .desc("Override IPC-7351 density level (least, nominal, or most) for --gen-footprint."));
+    add(SpecBuilder("check_apertures", "--check-apertures", "Check Mask and Paste", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
+            .filter("KiCad board (*.kicad_pcb)")
+            .desc("Compare this board with the four mask and paste plots in the Gerber folder."));
     add(SpecBuilder("inspect_gerber_html", "--inspect-gerber-html", "Local Gerber View", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
             .out_path().filter("HTML (*.html)").hint("layers.html")
             .desc("Write a local view of the plots from --inspect-gerber."));
@@ -788,6 +799,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("tool_access", "--tool-access", "Vertical Tool Access JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
             .adv().filter("Tool Access JSON (*.json)").hint("tools.json")
             .desc("Check vertical assembly tool clearance and ordering on one board side."));
+    add(SpecBuilder("regulator_feedback", "--regulator-feedback", "Regulator Feedback", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .adv().filter("Feedback JSON (*.json)").hint("regulator_feedback.json")
+            .desc("Check the sense connections and voltage limits for the selected assembly."));
 
     // -----------------------------------------------------------------------
     // 9. Live 2D/3D Viewer & Reports
@@ -1011,6 +1025,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("passive_ind_margin", "--passive-ind-margin", "Inductor Current Margin", C::AuditsSignoff, "Passive Ratings", T::Double)
             .def_dbl(2.0, 1.0, 1000.0)
             .desc("Rated-to-operating current margin factor for inductors (assumed default 2.0, >= 1.0; implies --passive-ratings)."));
+    add(SpecBuilder("pdn_cavity", "--pdn-cavity", "PDN Cavity and Load Step", C::AuditsSignoff, "PDN Impedance", T::String)
+            .hint("+3V3=U1.1:U2.1:1500:10:50:3.135:3.465")
+            .desc("Specify NET=LOAD:VRM[:FMAX_MHZ[:RISE_NS:HOLD_NS:VMIN:VMAX]]. Supply the rail data in the plan."));
     add(SpecBuilder("pdn_impedance", "--pdn-impedance", "Supply Rail PDN Impedance", C::AuditsSignoff, "PDN Impedance", T::BoolFlag)
             .desc("Report lumped-element supply rail impedance from 1 kHz to plane quarter-wave limit (relative comparison only, no pass/fail verdict)."));
     add(SpecBuilder("pdn_target", "--pdn-target", "PDN Target Impedance Input", C::AuditsSignoff, "PDN Impedance", T::RepeatableList)
@@ -1026,6 +1043,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .filter("KiCad (*.kicad_sch)").desc("Read the circuit from the root schematic."));
     add(SpecBuilder("spice_pex", "--spice-pex", "SPICE PEX", C::AuditsSignoff, "SPICE", T::FilePath)
             .filter("PEX (*.spice;*.cir)").desc("Connect the extracted ports to the schematic pins."));
+    add(SpecBuilder("spice_ibis", "--spice-ibis", "SPICE IBIS", C::AuditsSignoff, "SPICE", T::FilePath)
+            .filter("IBIS (*.ibs)").desc("Use local buffers at extracted pins for native transient analysis."));
     add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
             .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
@@ -1649,11 +1668,16 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool doctor_mode = !state.value("doctor").str_val.empty();
     const bool version_mode = state.value("version").bool_val;
     const bool help_mode = state.value("help").bool_val;
+    const bool list_pairs = !state.value("list_diff_pairs").str_val.empty();
     const bool facts_mode = !state.value("board_facts").str_val.empty();
     const bool live_board_mode = !state.value("live_board").str_val.empty();
     const bool gerber_mode = !state.value("inspect_gerber").str_val.empty();
     const bool gen_footprint_mode = !state.value("gen_footprint").str_val.empty();
     const auto& gerber_html = state.value("inspect_gerber_html").str_val;
+    if (!state.value("check_apertures").str_val.empty() &&
+        (!gerber_mode || !gerber_html.empty() || !state.value("report").str_val.empty() ||
+         !state.value("fab_profile").str_val.empty()))
+        add_err("check_apertures", "Select the Gerber folder. Clear the HTML, report and fabrication profile fields.");
     if (!gerber_html.empty() && (!gerber_mode || lower_ext(gerber_html) != ".html" ||
                                  !state.value("report").str_val.empty() || !state.value("fab_profile").str_val.empty()))
         add_err("inspect_gerber_html", "Select --inspect-gerber and an .html file. Clear --report and --fab-profile.");
@@ -1664,6 +1688,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
 
     if (doctor_mode && state.modified_count() > 1) {
         add_err("doctor", "Use --doctor alone without other options");
+    }
+    if (list_pairs && state.modified_count() > 1) {
+        add_err("list_diff_pairs", "Use --list-diff-pairs alone.");
     }
     if (facts_mode && state.modified_count() > 1) {
         add_err("board_facts", "Use --board-facts alone without other options");
@@ -1686,6 +1713,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                !state.value("assembly_bom").str_val.empty() ||
                                !state.value("position_csv").str_val.empty() ||
                                !state.value("tool_access").str_val.empty() ||
+                               !state.value("regulator_feedback").str_val.empty() ||
                                !state.value("emc_profile").str_val.empty() ||
                                !state.value("emc_config").str_val.empty() ||
                                !state.value("emc_json").str_val.empty() ||
@@ -1730,7 +1758,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  !state.value("without_parts").list_val.empty() ||
                                  state.value("without_dnp").bool_val;
 
-    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !live_board_mode &&
+    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
@@ -1777,9 +1805,10 @@ std::vector<std::string> gui_build_cli_args(const GuiOptionState& state) {
             else if (val.str_val == "json") args.push_back("--doctor=json");
             continue;
         }
-        if (spec.id == "board_facts") {
+        if (spec.id == "board_facts" || spec.id == "list_diff_pairs") {
             if (!val.str_val.empty()) {
-                args.push_back("--board-facts");
+                args.push_back(spec.flag);
+                if (val.str_val.starts_with('-')) args.push_back("--");
                 args.push_back(val.str_val);
             }
             continue;
@@ -1977,12 +2006,12 @@ bool gui_parse_cli_args(const std::vector<std::string>& args,
             }
             continue;
         }
-        if (a == "--board-facts") {
+        if (a == "--board-facts" || a == "--list-diff-pairs") {
             if (i + 1 < args.size() && args[i + 1] == "--") ++i;
             if (i + 1 >= args.size()) {
-                errors.push_back("--board-facts requires a file path");
+                errors.push_back(a + " requires a file path");
             } else {
-                parsed.set_string("board_facts", args[++i]);
+                parsed.set_string(a == "--board-facts" ? "board_facts" : "list_diff_pairs", args[++i]);
             }
             continue;
         }

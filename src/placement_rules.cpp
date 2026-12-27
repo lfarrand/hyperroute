@@ -7,10 +7,13 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 #include <utility>
 
+#include "board_shapes.hpp"
 #include "dru_condition.hpp"
 #include "kr/board.hpp"
+#include "kr/placement_intent.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/sexpr.hpp"
 
@@ -712,6 +715,162 @@ std::vector<PlacementRuleUses> placement_rule_uses(const PlacementBoard& board, 
         }
     }
     return out;
+}
+
+std::string RowIntent::problem() const {
+    if (datum != "center" && datum != "min_edge" && datum != "max_edge")
+        return "datum must be center, min_edge or max_edge";
+    if (!std::isfinite(axis_deg) || !std::isfinite(pitch_mm) || pitch_mm <= 0 ||
+        !std::isfinite(tolerance_mm) || tolerance_mm < 0)
+        return "use a finite axis angle, a positive pitch and a nonnegative tolerance";
+    std::set<std::string> refs, vacancies;
+    for (const auto& slot : slots) {
+        if (slot.reference.empty() == slot.vacancy.empty()) return "each slot requires a part or a vacancy";
+        if (!slot.reference.empty() && !refs.insert(slot.reference).second) return "a part occurs twice";
+        if (!slot.vacancy.empty() && !vacancies.insert(slot.vacancy).second) return "a vacancy name occurs twice";
+    }
+    if (refs.empty()) return "the row requires at least one part";
+    if (!std::isfinite(norm(target_um(0))) || !std::isfinite(norm(target_um(slots.size() - 1))))
+        return "slot coordinates exceed the numeric range";
+    return {};
+}
+
+namespace {
+
+// Work in the row frame. The endpoints and the circle extrema on the same
+// side of the chord as the middle point bound both minor and major arcs.
+void add_row_edge(Box& bounds, const detail::BoardEdge& edge) {
+    bounds.add(edge.a);
+    bounds.add(edge.b);
+    if (!edge.mid) return;
+    const Vec2 u = *edge.mid - edge.a, v = edge.b - edge.a;
+    const double det = 2 * cross(u, v);
+    if (det == 0) return;
+    const Vec2 center{(dot(u, u) * v.y - dot(v, v) * u.y) / det,
+                      (dot(v, v) * u.x - dot(u, u) * v.x) / det};
+    const double r = norm(center);
+    for (Vec2 d : {Vec2{r, 0}, Vec2{-r, 0}, Vec2{0, r}, Vec2{0, -r}}) {
+        const Vec2 p = center + d;
+        if (cross(p, v) * det >= 0) bounds.add(edge.a + p);
+    }
+}
+
+void add_row_curve(Box& bounds, const std::array<Vec2, 4>& p) {
+    bounds.add(p.front());
+    bounds.add(p.back());
+    const auto evaluate = [&](double t) {
+        if (!(t > 0 && t < 1)) return;
+        const double s = 1 - t;
+        bounds.add(p[0] * (s * s * s) + p[1] * (3 * s * s * t) +
+                   p[2] * (3 * s * t * t) + p[3] * (t * t * t));
+    };
+    // Each projected derivative divided by three is a*t*t + 2*b*t + c.
+    // Use the product of the roots to avoid cancellation near a linear derivative.
+    const auto extrema = [&](double first, double second, double third) {
+        const double a = first - 2 * second + third, b = second - first, c = first;
+        const double disc = b * b - a * c;
+        if (disc < 0) return;
+        const double q = -b - std::copysign(std::sqrt(disc), b);
+        if (a != 0) evaluate(q / a);
+        if (q != 0) evaluate(c / q);
+    };
+    const Vec2 d0 = p[1] - p[0], d1 = p[2] - p[1], d2 = p[3] - p[2];
+    extrema(d0.x, d1.x, d2.x);
+    extrema(d0.y, d1.y, d2.y);
+}
+
+// Use the original fabrication drawings only for review. The placer keeps
+// its existing polygons and chords. KiCad already reflects the back artwork.
+Box row_body_bounds(const KiCadPcb& pcb, const KiCadFootprint& part, Vec2 axis, Vec2 target) {
+    if (!part.top_level_index || part.top_level_index >= pcb.root.size()) return {};
+    const auto project = [&](Vec2 local) {
+        const Vec2 p = part.position_um - target + rotate(local, -part.rotation_deg);
+        return Vec2{dot(p, axis), cross(axis, p)};
+    };
+    const auto layer = part.layer == "B.Cu" ? "B.Fab" : "F.Fab";
+    Box bounds;
+    for (const auto& node : pcb.root.items[part.top_level_index].items) {
+        const auto& type = node.head();
+        if (type != "fp_line" && type != "fp_rect" && type != "fp_poly" &&
+            type != "fp_arc" && type != "fp_circle" && type != "fp_curve") continue;
+        using Kind = detail::OutlineShape::Kind;
+        const auto shape = detail::read_outline_shape(node, project, layer);
+        if (shape.kind == Kind::Curve) {
+            add_row_curve(bounds, shape.control);
+        } else if (shape.kind == Kind::Circle) {
+            bounds.add(Shape::circle(shape.center, shape.radius_um).bbox());
+        } else if (shape.kind == Kind::Unsupported) {
+            if (!detail::is_old_arc(node)) return {};
+            const auto point = [&](const KiCadSExpr& xy) {
+                return project({xy.number_at(1) * 1000, xy.number_at(2) * 1000});
+            };
+            const Vec2 center = point(*node.find("start")), start = point(*node.find("end"));
+            const double sweep = node.find("angle")->number_at(1);
+            if (std::abs(sweep) >= 360) bounds.add(Shape::circle(center, norm(start - center)).bbox());
+            else add_row_edge(bounds, {start, center + rotate(start - center, sweep),
+                                       center + rotate(start - center, sweep / 2)});
+        } else {
+            for (const auto& edge : shape.edges) add_row_edge(bounds, edge);
+        }
+    }
+    return bounds;
+}
+
+}  // namespace
+
+std::vector<RowDeviation> measure_placement_rows(const KiCadPcb& pcb,
+                                               const std::vector<RowIntent>& rows) {
+    if (rows.empty()) return {};
+    std::map<std::string, const KiCadFootprint*> parts;
+    for (const auto& part : pcb.footprints) {
+        for (const auto* key : {&part.reference, &part.uuid}) {
+            if (key->empty()) continue;
+            auto [it, unique] = parts.emplace(*key, &part);
+            if (!unique && it->second != &part) it->second = nullptr;
+        }
+    }
+
+    std::vector<RowDeviation> result;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const auto& row = rows[i];
+        const auto invalid = row.problem();
+        const Vec2 axis = row.axis();
+        std::map<const KiCadFootprint*, std::size_t> uses;
+        for (const auto& slot : row.slots) {
+            const auto it = parts.find(slot.reference);
+            if (it != parts.end() && it->second) ++uses[it->second];
+        }
+        for (std::size_t j = 0; j < row.slots.size(); ++j) {
+            const auto& ref = row.slots[j].reference;
+            if (ref.empty()) continue;
+            const auto it = parts.find(ref);
+            std::string problem = invalid;
+            Box bounds;
+            if (it == parts.end()) problem = "No part has this reference or UUID";
+            else if (!it->second) problem = "More than one part has this reference or UUID";
+            else if (uses.at(it->second) > 1) problem = "Two slots select the same part";
+            else if (problem.empty()) {
+                try {
+                    bounds = row_body_bounds(pcb, *it->second, axis, row.target_um(j));
+                    if (bounds.x1 - bounds.x0 <= kZeroGap || bounds.y1 - bounds.y0 <= kZeroGap)
+                        problem = "The part has no usable fabrication outline";
+                } catch (const ParseError& e) {
+                    problem = std::string("Invalid fabrication outline: ") + e.what();
+                }
+            }
+            if (!problem.empty()) {
+                for (const char* check : {"row_offset", "row_pitch_error"})
+                    result.push_back({i, j, check, std::nullopt, problem});
+                continue;
+            }
+            double offset = (bounds.y0 + bounds.y1) / 2;
+            if (row.datum == "min_edge") offset = bounds.y0;
+            if (row.datum == "max_edge") offset = bounds.y1;
+            result.push_back({i, j, "row_offset", offset / 1000, {}});
+            result.push_back({i, j, "row_pitch_error", (bounds.x0 + bounds.x1) / 2000, {}});
+        }
+    }
+    return result;
 }
 
 }  // namespace kr

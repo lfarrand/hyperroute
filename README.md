@@ -83,6 +83,11 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 
 Windows builds use built-in Win32 and DirectX 11 libraries with vendored MIT Dear ImGui sources in `third_party/imgui` (no network download). Linux and macOS builds require local `glfw3` and `OpenGL` development packages. See the user guide for GUI themes, search, presets, and live runs.
 
+Select **View schematic** to open a root `.kicad_sch` file. The read-only viewer shows each sheet instance and its pins.
+
+Select **Local board** to open a KiCad board in the 2D view. The layer panel and the inspector share the selection.
+Part values and board properties use one undo history.
+
 For the experimental native GPU build, add `-DKR_NATIVE_GPU=ON` at configure time. It builds
 the C++ router and the vendor modules available on that host. AMD GPUs use HIP through ROCm
 (TheRock on Windows), Apple GPUs use Metal, NVIDIA GPUs use CUDA, and Intel GPUs use Level Zero.
@@ -113,6 +118,29 @@ If the run includes a schematic, the record also gives the result of the KiCad p
 Use `--review-anchors` to list targets for review notes. Use `--review-notes` with
 `--baseline-review` to see which decisions need a new review.
 
+### Check a project before a KiCad save
+
+```bash
+python3 tools/project_save_check.py original/unit.kicad_pcb --candidate copy/unit.kicad_pcb
+```
+
+KiCad 10.0.9 saves each design file in a private directory.
+The JSON report lists format upgrades and changes to library links, units and pads.
+Omit `--candidate` to check the original alone. Use `--approve-upgrade` to permit format upgrades only.
+The tool leaves both projects intact. It requires local libraries and project tables for the parts in use.
+
+### Check a component model
+
+Use the OBJ mesh of a local model and a map of its terminal faces.
+The user guide gives the map format and the limits of this check.
+
+```bash
+python3 tools/model_check.py board.kicad_pcb J1 part.obj --map pins.json --sections sections.html > result.json
+```
+
+The report gives the board coordinates of each error. Open the HTML file for the top and side views.
+Without a terminal map, the result is `unknown`.
+
 ### Compare hardware interfaces
 
 Use two saved boards for a revision check. Use one board and two variant names for an assembly check.
@@ -135,6 +163,15 @@ python3 tools/cable_check.py harness.json --router build/hyperroute > cable.json
 ```
 
 The report gives the shortest path for each conflict. Examine the `not_checked` lists for missing data.
+
+Use the same manifest for the offline connection checklist. Give each cable a unique design name and revision.
+
+```bash
+python3 tools/cable_assembly.py harness.json --router build/hyperroute --design Harness --revision A --out harness.html
+```
+
+The command checks the cable again. Use `--steps` to specify groups of wires in assembly order.
+See docs/USER_GUIDE.md for the step file and the limits of the diagram.
 
 ## Use with KiCad
 
@@ -229,6 +266,13 @@ name the input (symlinks and other path aliases included). The session is writte
 created, uniquely named temporary file and renamed into place only when complete; if that
 rename fails, any existing output is left untouched. Numeric options must be finite and in range.
 
+### Move one bend with a topology lock
+
+The C++ function `kr::move_with_topology_lock` in `include/kr/topology_lock.hpp` accepts two segment UUIDs and a target point on a native KiCad board.
+It keeps the two outer ends fixed. A refusal returns the original board bytes.
+See the limits in the [user guide](docs/USER_GUIDE.md#move-one-bend-with-a-topology-lock).
+The router does not call this function automatically.
+
 ## Routing examples
 
 These examples assume `hyperroute` is on your path. To follow the DSN examples
@@ -237,6 +281,19 @@ for `board.dsn` and `board.kicad_pcb`. Otherwise substitute your own filenames,
 net names and rules. Use separate paths for each input, output and report.
 After importing a session or opening a new board, refill zones, run KiCad DRC
 with the original project rules and check the remaining connections.
+
+### Route one copper side
+
+Use KiCad 10.0.9 and a board with surface pads on one side. Supply the schematic beside the board.
+Specify the permitted insulated jumpers, sites and net changes in a JSON file.
+See "Route one copper side" in docs/USER_GUIDE.md.
+
+```bash
+python3 tools/single_side.py board.kicad_pcb jumpers.json result --router build/hyperroute
+```
+
+The tool tries the route without jumpers first. It writes the board, schematic, parts list and report to a new directory.
+Exit code 2 indicates open connections after a completed search. A session alone cannot add parts.
 
 ### Check a coordinate without routing
 
@@ -371,6 +428,9 @@ array in the floorplan to set the edge and angle or disable the rule.
 Check `rounds[].connectors` in the report. See `docs/USER_GUIDE.md` for an example.
 Use `--floorplan-out fp.json` to write the inferred blocks and rules as an editable JSON floorplan.
 Use `--check-floorplan rules.json` to measure each floorplan rule on a placed board.
+Use `intent.rows` to check the signed offset and pitch error of each part in a row.
+The check includes locked parts. The guides in `--floorplan-svg` show the slots and named vacancies.
+These guides have no effect on placement or routing.
 
 Reuse takes an unrouted target and a reference. `keep` preserves legal reference
 poses, `pull` moves parts toward them and `ignore` gives a reference-free control.
@@ -494,6 +554,12 @@ Use `--audit-json` or `--report-html` to see foreign copper in each power pour. 
 `--net-current` or `--currents-file` to compare minimum copper sections. See docs/USER_GUIDE.md.
 Inspect the last command's proposed stub removal and teardrops on the new board.
 
+## Build a panel
+
+Use `python3 tools/panel_build.py --help` for a row of rectangular KiCad 10 boards.
+The tool adds rails, fiducials, tool holes and either perforated tabs or straight score lines.
+Supply the shop limits and a new output name. See "Build a panel" in `docs/USER_GUIDE.md`.
+
 ## Compare KiCad boards with Git
 
 Run `hyperroute --board-facts board.kicad_pcb` to print a summary. Use this
@@ -535,6 +601,19 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 Use `tools/visual_report.py --before OLD.kicad_pcb --pcb NEW.kicad_pcb` to
 compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 
+## Manual assembly
+
+Make one local checklist for each variant. Give each physical board a different copy ID.
+
+```sh
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --audit-json parts.json
+python3 tools/assembly_checklist.py --pcb unit.kicad_pcb --audit-json parts.json --design unit --copy 01 --copy 02 --out assembly.html
+```
+
+For the base assembly, replace `--assembly-variant A` with `--assembly-list`.
+Open `assembly.html` offline and select the board copy.
+Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.md.
+
 ## Command-line reference
 
 | Option | Default | Meaning |
@@ -551,7 +630,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--clearance-margin-um N` | 10 | Safety margin added to the clearance rules against pads, keepouts, pours, existing copper, the board edge and holes. With `--pcb-in`, a uniquely matched KiCad rule area needs this margin from the track or via copper edge. A standalone DSN keepout also needs the net clearance. KiCad's DSN export approximates arcs (rounded-rectangle pad corners, for example) with chords that sit inside the true outline, by up to its 5 µm tolerance. |
 | `--routed-margin-um N` | 1 | Margin between routed tracks and vias of different nets, used there instead of `--clearance-margin-um` (and capped at it). Their shapes reach KiCad exactly, so only coordinate rounding needs absorbing. On interf_u, Freerouting's DRC-clean route has 142 gaps between 254 and 264 µm: with the full margin between tracks, those channels were closed to us. |
 | `--neckdown-um N` | 1000 | A wide net that can only reach a pad at the narrowest class width is routed at that width within N µm of the pad (0 = off). |
-| `--skip-net NAME` | | Don't route this net (repeatable), e.g. GND when a copper pour connects it. Its pads still block other nets. If a pour does not connect all pads, the job is incomplete (exit code 2). |
+| `--skip-net NAME` | | Skip this net. Repeat for each net. Its pads still block other nets. For a pour, supply `--pcb-in` and KiCad 10.0.9. Only copper and a verified fill count. A missing connection gives exit code 2. |
 | `--class-width-um CLASS=N`, `--class-clearance-um CLASS=N` | | Every net of that net class is at least N wide / keeps at least N clearance (repeatable). For rules the DSN can't carry, such as a KiCad custom high-voltage clearance. `*` and `?` are wildcards, case is ignored and a composite class `A,B` matches either part, as in KiCad's own rule conditions, and `Default` also matches `kicad_default`, the name KiCad's DSN export gives that class. A width floor also stops neck-down below it. The plugin and `tools/kicad_roundtrip.py` derive these from the project's `.kicad_dru` for you. |
 | `--net-width-um NET=N`, `--net-clearance-um NET=N` | | The same for single nets. |
 | `--widen-kept NET=UM` | off | Widen kept and routed segments on `NET` up to `UM` micrometres without rerouting or moving endpoints (repeatable). Checks exact clearance against foreign copper, pads, holes, keepouts and board edges behind `ImprovementGate`, and lists remaining thin runs with their layer, coordinates and blocker in `--report`. |
@@ -569,7 +648,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--power-width-fallback` | off | Retry incomplete wide power nets at netclass width, keep the better verified result, and report nets left narrow. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
 | `--pcb-in FILE` | | Optional native `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
-| `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and existing copper verbatim. |
+| `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and retained copper verbatim. Direct incremental output applies the removals reported by the router even on a partial route. |
 | `--verify-against-input FILE` | | Compare a native `.kicad_pcb` against reference input `FILE`. Checks component references, copper layers, 2D rigid pad poses, pad geometry and drills, courtyards, locks, outline, cutouts, net partitions, and multilayer zone-family semantic signatures. Use standalone with `--pcb-in` (read-only) or before `--pcb-out` write-back. |
 | `--eco-in FILE` | | Read an item 70 or item 125 ECO JSON file that lists permitted pin swaps or equal-part swaps for `--verify-against-input`. |
 | `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
@@ -578,6 +657,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--position-csv FILE` | off | Compare a KiCad 10 position CSV with the selected assembly. Supply `--pcb-in` and the adjacent project. |
 | `--position-profile SPEC` | unassessed | Give seven comma-separated fields in order. Use `mm` or `in`, `all` or `front` or `back`, `board` or `drill`, `normal` or `negate` for bottom X, `all` or `smd`, then `include` or `exclude` for through-hole pads and for DNP parts separately. |
 | `--tool-access FILE` | off | Check vertical tool access on one side with explicit body and tool dimensions. Supply the adjacent project. See docs/USER_GUIDE.md. |
+| `--regulator-feedback FILE` | off | Check the sense path and output range for each specified regulator on the selected assembly. Supply the adjacent project and the data sheet limits. See docs/USER_GUIDE.md. |
 | `--assembly-list` | off | Show the base assembly in a read-only audit. Supply `--pcb-in` and the adjacent KiCad project. |
 | `--assembly-variant NAME` | base | Select a named variant for the assembly list. |
 | `--assembly-bom FILE` | off | Compare the list with a KiCad schematic BOM CSV. Use the columns Refs, Value, Footprint, Qty, DNP and MPN. |
@@ -591,12 +671,13 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--emc-html FILE` | | Write the standalone offline HTML EMC pre-compliance report (zero external scripts or URLs) to `FILE` (implies `--audit-board`). |
 | `--density-profile FILE` | no limits | Check copper density and layer symmetry against user limits in JSON. Use a read-only audit on a saved board after zone refill. The HTML maps are a review aid. See docs/USER_GUIDE.md. |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
+| `--route-surface` | off | Check each front track for air clearance and creepage. This experiment needs direct DSN input, `--pcb-in` and `--insulation-domains`. Use two nets and one net per domain. See the user guide for the limits. |
 | `--insulation-domains FILE` | off | Check the final copper and conductive hardware on `--pcb-in` against your JSON records for each pair of voltage domains. A mounting hole without an envelope prevents a pass. This option implies `--audit-board`. Each requirement gives pass, fail or unknown in `--audit-json` and `--report-html`. The exit code is 3 for a failure or 2 for an unknown result. See docs/USER_GUIDE.md. |
 | `--copper-overlap FILE` | off | Estimate the parallel-plate capacitance between overlapping copper of named net pairs on different layers of `--pcb-in`, using net roles (`switching`, `quiet`, `driven_shield`) and pair limits in pF from JSON. Implies `--audit-board`. Missing stackup thickness or `epsilon_r`, or unmeasured copper, gives unknown. A failed pair gives exit code 3. An unknown pair gives exit code 2. See docs/USER_GUIDE.md. |
 | `--report-html FILE` | | Write an offline audit report, supply states for `--supply-order`, current and temperature maps for `--dc-cases`, or waveforms for `--spice`. Use a separate output file. |
 | `--finding-page N=FILE` | | Write one SVG page about finding `N` of the audit of `--pcb-in`: the board with a mark, the copper near the finding, the measured value and the limit. `N.M=FILE` selects joined finding `M`. Repeat the option for more pages. It implies `--audit-board` and does not operate together with a route. See docs/USER_GUIDE.md. |
 | `--dc-cases FILE` | off | Simulate named DC loads, via currents and pin voltages on `--pcb-in` without routing. Use `--part-data CACHE` for optional `V_min` data. Add `current_limits` to a case to check demand against guaranteed regulator limits and fuse hold currents. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
-| `--supply-order FILE` | off | Check pin voltages for each reachable supply state on `--pcb-in`. Use `--plan` for protection checks. Read the shortest event sequences and the search limits in `--report` or stdout. See docs/USER_GUIDE.md. |
+| `--supply-order FILE` | off | Check pin voltages for each reachable supply state on `--pcb-in`. Add `boot_straps` to a profile to check logic levels at reset release for each specified variant. Use `--plan` for protection checks. Read the shortest event sequences and the search limits in `--report` or stdout. See docs/USER_GUIDE.md. |
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--repair-hygiene` | off | Apply safe deterministic hygiene repairs (orphan stub and dangling via pruning) gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
 | `--return-via-mm N` | 2.5 | Set the advisory return distance in mm (0 < N <= 1000). This option starts the board audit. It does not change the via-only check or the routing score. |
@@ -617,13 +698,14 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--passive-cap-margin N` | `2.0` | Set the rated-to-working voltage margin factor (`1 <= N <= 1000`) for capacitors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
 | `--passive-res-margin N` | `2.0` | Set the rated-to-operating power margin factor (`1 <= N <= 1000`) for resistors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
 | `--passive-ind-margin N` | `2.0` | Set the rated-to-operating current margin factor (`1 <= N <= 1000`) for inductors. The default of `2.0` is an assumption with no published source. Implies `--passive-ratings`. |
+| `--pdn-cavity SPEC` | off | Check one rail with `NET=LOAD:VRM[:FMAX_MHZ[:RISE_NS:HOLD_NS:VMIN:VMAX]]`. Specify each port as `Reference.Pin`. Supply the VRM and load data in `--plan` under `pdn_rails`. The default AC upper limit is 1 GHz. This limit has no effect on the load step. This option enables `--pdn-impedance`. |
 | `--pdn-impedance` | off | Report lumped-element supply rail impedance from `1 kHz` to the plane quarter-wave limit at each supply pin, with resonance and anti-resonance peak causes and Item 342 DC-bias capacitance when cached. Relative comparison only with no pass or fail verdict (plan item 343 kill criterion). Implies `--audit-board`. |
 | `--pdn-target SPEC` | off | Set explicit target impedance inputs `NET=VOLTAGE:RIPPLE:STEP` (`Z_target = VOLTAGE * RIPPLE / STEP`, repeatable). Used for relative comparison only with no pass or fail verdict. Implies `--pdn-impedance`. |
 | `--max-parallel SPEC` | off | Set up to 4 `(gap, length)` limits in mm for one net class (`CLASS:GAP1=LEN1[,GAP2=LEN2...]`, repeatable). Starts the read-only board audit. Without limits, the audit lists parallel runs with no verdict. See docs/USER_GUIDE.md. |
 | `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
 | `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. The audit also uses this assumed cutter radius for isolation slots. If only creepage fails, `--insulation-domains` checks slot alternatives without a board edit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
-| `--fab-profile NAME` | from the copper layer count | Select a dated fabrication capability profile (`2026-standard-multilayer`, `2026-standard-2layer`) or layer-matched fabrication profile (`jlcpcb_2l_standard`, `jlcpcb_2l_2oz`, `jlcpcb_4l_standard`, `jlcpcb_6l_standard`, `jlcpcb_8l_hdi`, `oshpark_2l`, `oshpark_4l`) for hole-class clearances (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process surcharges (`small_via_surcharge`, `filled_capped_via_required`), via protection types (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), width-eroded Gerber connectivity, track width, copper spacing, via ring and copper-to-edge distance of a board file (`below_min_track_width`, `copper_spacing_violation`, `below_min_via_annular_ring`, `copper_to_board_edge`), copper layer-count checks, critical vs advisory DRC splits, and report provenance. A routing run puts no new via in a pad unless the profile offers filled and capped vias and the board gives new vias that type. Without the option, a board audit uses the `jlcpcb_*` profile for 2, 4 or 6 copper layers (a board with 1 layer or no layer list counts as 2 layers) and `2026-standard-multilayer` for other counts. Select `jlcpcb_2l_2oz` or `jlcpcb_8l_hdi` by name. Reports include the profile version and explicit `unchecked_limits`. The board audit skips limits that disagree with the specified copper thickness and lists them with their source and conditions. With an explicit profile this gives `incomplete` (exit 2) unless another check fails. A Gerber check defaults to the `2026-standard-multilayer` reference. An explicit profile must match the Gerber copper layer count. The report names the profile that the audit used, and it lists each limit that the audit did not check. If you give this option, a finding for track width, copper spacing, via ring or edge distance gives the verdict `drc-failed`. Reference profile only, not a live vendor price quote. Conflicts with `--fab-limits-file`. |
+| `--fab-profile NAME` | from the copper layer count | Select a dated fabrication capability profile (`2026-standard-multilayer`, `2026-standard-2layer`) or layer-matched fabrication profile (`jlcpcb_2l_standard`, `jlcpcb_2l_2oz`, `jlcpcb_4l_standard`, `jlcpcb_6l_standard`, `jlcpcb_8l_hdi`, `oshpark_2l`, `oshpark_4l`) for hole-class clearances (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process surcharges (`small_via_surcharge`, `filled_capped_via_required`), via protection types (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), width-eroded Gerber connectivity, track width, copper spacing, via ring and copper-to-edge distance of a board file (`below_min_track_width`, `copper_spacing_violation`, `below_min_via_annular_ring`, `copper_to_board_edge`), copper layer-count checks, critical vs advisory DRC splits, and report provenance. A routing run puts no new via in a pad unless the profile offers filled and capped vias and the board gives new vias that type. Without the option, a board audit uses the `jlcpcb_*` profile for 2, 4 or 6 copper layers (a board with 1 layer or no layer list counts as 2 layers) and `2026-standard-multilayer` for other counts. Select `jlcpcb_2l_2oz` or `jlcpcb_8l_hdi` by name. Reports include the profile version and explicit `unchecked_limits`. The board audit skips limits that disagree with the specified copper thickness and lists them with their source and conditions. With an explicit profile this gives `incomplete` (exit 2) unless another check fails. With `--audit-board`, an applicable unconfirmed HDI width or spacing check also gives `incomplete`. The same applies to via clearance to foreign inner copper on `oshpark_4l`. The report gives `fab_unverified_limit=NAME`. A confirmed failure still takes priority. A Gerber check defaults to the `2026-standard-multilayer` reference. An explicit profile must match the Gerber copper layer count. The report names the profile that the audit used, and it lists each limit that the audit did not check. If you give this option, a finding for track width, copper spacing, via ring or edge distance gives the verdict `drc-failed`. Reference profile only, not a live vendor price quote. Conflicts with `--fab-limits-file`. |
 | `--fab-limits-file FILE` | off | Load user-supplied fabrication limits from a strict JSON file with explicit units (`"mm"` or `"um"`) and a `limits` object. Rejects unknown keys, duplicate keys, missing units, and non-finite or non-positive values. Labels reports with `source: "user-supplied"` and lists every omitted or unconfirmed standard limit in `unchecked_limits`. Audits both `.kicad_pcb` and Gerber packages deterministically. Conflicts with `--fab-profile`. |
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
 | `--pour-layer-cost` | off | Set the track cost multiplier to 3 on inner layers with at least 80% pour cover. Manual `--layer-cost` values take priority. With `--report`, a change in cost can cause a second route to measure the effect. |
@@ -670,6 +752,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--live-hold` | off | Keep `--live` open until Stop or Ctrl+C. Supply `--pcb-in` and `--pcb-out` to see the finished board in 3D. |
 | `--live-port N` | 0 (ephemeral) | Loopback TCP port (`0..65535`) for the live viewer on `127.0.0.1` (implies `--live`); `0` (default) lets the OS assign an ephemeral port so simultaneous runs never collide. |
 | `--cancel-file PATH` | | Stop early once PATH exists, keeping what has been routed (exit code 2). The KiCad plugin uses it for its Cancel button. |
+| `--require-complete` | off | For DSN routing, save the session and optional board only after all required pad groups pass the copper and rule checks. Keep the old files on failure or cancellation. Use separate paths for reports. Do not use checkpoints, resume or pin swaps. |
 | `--checkpoint` | off | Atomically write the best routed `.ses` so far to `--output` after escape/prepare and whenever a negotiation, endgame, repair or clean-up pass improves the score (fewer violations, then more connections routed, fewer vias, shorter track length). With `--plan` or `--autoroute` and `--pcb-in`/`--pcb-out`, atomically write the updated `.kicad_pcb` board and `<pcb-out>.checkpoint.json` after each completed stage. |
 | `--resume FILE` | | Resume a native plan (`--plan` or `--autoroute` with `--input`, `--output`, `--pcb-in` and `--pcb-out`) from a version 1 checkpoint JSON file. HyperRoute checks the SHA-256 digests of all input files, companion `.kicad_pro`/`.kicad_dru` files, the plan JSON, the checkpoint board file and all relevant routing options before it resumes, and refuses any change. |
 | `--initial-session FILE` | | Replace all net-owned DSN wiring with the wires and vias from an existing Specctra `.ses` file so incremental routing can resume from a prior session or checkpoint. Copper omitted from a partial session is dropped (and mirrored as removals in `--pcb-out`), netless copper is preserved, and imported items that violate current board rules, clearances, keepouts or minimum-width floors are rejected with warnings so routing can replace them. |
@@ -712,7 +795,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--place-only` | off | With `--place missing\|all` or `--floorplan`, run placement and legality checks without routing or thermal simulation. |
 | `--stop-on-ignored-rule` | off | With `--pcb-in` and placement, routing or an audit, stop before the job if it does not apply a copper or placement rule of the `.kicad_dru` file in full. Without this option, the job writes a warning for each such rule. |
 | `--bypass-loops FILE` | | With `--place missing\|all` or `--floorplan`, read `decoupling_loops` from a routing plan or a JSON file (plan item 205). On each legal placement, try each loop that sets `reserve_before_routing` and misses its limit. Keep the ordinary route if the trial fails a check. Do not use this option with `--place-only`. |
-| `--place-weights MODE` | `inferred` | Select net weights for `--place`: `inferred` (default, use region inference) or `uniform` (keep all net weights at `1.0` without inferred region rules). |
+| `--place-weights MODE` | `inferred` | Use inferred weights and region rules. The `uniform` mode sets all weights to 1 and disables the inferred rules. For trials with `--place-only`, `equal` sets all weights to 1 and keeps the rules. The modes `half:ROLE` and `double:ROLE` change only the final weights of one role. Use `power_rail`, `ground_rail`, `switching_node`, `clock_or_high_speed`, `analog_or_rf`, `control_or_enable` or `digital_signal`. |
 | `--layout-templates FILE` | | With `--place missing\|all` or `--floorplan`, read layout templates of IC datasheets (plan item 388). Find each IC and its supporting parts on the board by the part number, the pins and the nets. Place the parts as the datasheet suggests. The closed loop tries the suggested copper and checks clearance and connectivity. Run KiCad DRC on the result. The placement report gives the source, the parts, the deviations and the reason for each deviation. Make the file with `tools/part_data_fetch.py --layout-cache`. |
 | `--place-crystals V` | `off` | With `on`, place each crystal and its load capacitors near the oscillator pins. |
 | `--place-protection V` | `off` | With `on`, place each protection part near the connector pin. |
@@ -734,7 +817,7 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--detour-ratio` | 3 | Flag a connection if its track length divided by its pad-centre distance exceeds this limit. A zero distance gives a null ratio. |
 | `--detour-vias` | 2 | Flag a connection if its via count exceeds this integer. Either limit can flag the path. Both limits allow zero. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
-| `--route-tidy` | off | Straighten pad entries after routing. The router checks clearance and connectivity at session resolution and rejects changes to protected copper. The report lists the disabled jog and via-pair passes. |
+| `--route-tidy` | off | Straighten pad entries after routing. The router checks clearance and connectivity at session resolution. It rejects changes to protected copper and edits that leave a new open track end. The report lists the disabled jog and via-pair passes. |
 | `--taut-corridor` | off | Shorten single-ended routes with a taut path in a rule-aware corridor after verification. The router checks clearance and connectivity at session resolution and leaves matched lengths, differential pairs and protected nets unchanged. |
 | `--arc-fillets` | off | Replace eligible routed corners with tangent arcs after routing. The router checks exact arc clearance, board edges, keepouts, holes, connectivity and Specctra session chords, and leaves matched lengths, differential pairs and protected nets unchanged. Native `(arc ...)` tracks go to `--pcb-out`; chords with at most 0.5 µm error go to `--output` `.ses`. |
 | `--via-renegotiate` | off | Plan item 87. Opt-in post-negotiation bounded soft high-via-cost renegotiation after layer-change via reduction: tries multi-net soft renegotiation over via-bearing clusters at `2.5×` via cost (falling back to `1.6×` on non-improvement) and commits only when routed connections do not drop, total vias strictly decrease, and conflicts are zero. |
@@ -764,10 +847,11 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--pin-order ORDER` | `prim` | Measurement option (plan item 33): order in which a net's pads join its growing tree: `prim` (nearest first, default), `farthest` (farthest first), or `dsn` (the order in the DSN). |
 | `--tune-diff-pair NAME` | | Adjust the skew of a pair on a native board. Use `--output` to save the board and `--report` to save the JSON report. |
 | `--pin-swap REF:PAD,PAD` | | Permit swaps only within the specified group on a native board. Repeat for each group. Use `--output` to save the board. The JSON report gives the pin changes. |
-| `--swap-contract FILE` | | Read the permitted swaps of pins, channels and differential pairs from a JSON contract (items 256, 259). Use it with `--input board.kicad_pcb` and `--swap-permutation` or `--swap-channels`. |
+| `--swap-contract FILE` | | Read the permitted swaps of pins, channels and differential pairs from a JSON contract. Use it with `--input board.kicad_pcb` and `--swap-permutation`, `--swap-channels` or `--swap-pairs`. |
 | `--swap-permutation FILE` | | Check the moves in this JSON file against `--swap-contract`. The JSON on stdout or in `--report` gives the moves, the inverse and the net changes, or each refusal. |
 | `--swap-channels` | | Select or apply complete-channel swaps from `--swap-contract` on a native board (item 259). Keep shared pins and unequal channels fixed. Use `--output` to write the verified board and `--report` for JSON. |
-| `--swap-change-record FILE` | | Write a KiCad 10.0.9 forward and inverse swap change record JSON to `FILE` (item 260). Use with `--input board.kicad_pcb`, `--swap-contract`, and `--swap-permutation`; permits `--output swapped.kicad_pcb`. |
+| `--swap-pairs GROUP` | | Route two assignments of the differential pairs in one contract group (item 261). Select the assignment with fewer open connections, then less total absolute skew. For a group of two pairs, the default proposal exchanges the pairs. Use `--swap-permutation` for other proposals. The output board contains only the selected pad changes. |
+| `--swap-change-record FILE` | | Write the forward and inverse changes for KiCad 10.0.9 to a JSON file (item 260). Use `--swap-contract` with `--swap-permutation` or `--swap-pairs`. Add `--output swapped.kicad_pcb` to write the board. |
 | `--apply-swap-record FILE` | | Apply the forward swap in change record `FILE` to `--input board.kicad_pcb` and write `--output new.kicad_pcb` (item 260). |
 | `--revert-swap-record FILE` | | Apply the inverse swap in change record `FILE` to `--input board.kicad_pcb` and write `--output new.kicad_pcb` to restore the initial pad nets (item 260). |
 | `--compare-schematic-netlist FILE` | | Compare a KiCad schematic netlist (`.net` from `kicad-cli sch export netlist --format kicadsexpr`) against `--input board.kicad_pcb` and report each pin or net difference (item 260). |
@@ -776,16 +860,18 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. With `--input`, write matches and missing keys to stdout or `--report`. With `--pcb-in` and `--audit-board` or `--passive-ratings`, supply the cached ratings to the board audit. |
 | `--board-facts [--] FILE` | | Print a stable summary of a KiCad board for Git. Use this option alone. |
+| `--list-diff-pairs [--] FILE` | | Print all net names, explicit pairs and name matches as JSON. Use this option alone. Use `python3 tools/check_diff_pairs.py FILE --router build/hyperroute` for the KiCad 10.0.9 check. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
 | `--inspect-channel SPEC` | | Check a differential channel on the board from `--input` (item 189). With `--plan FILE`, give a channel name or `all`. Without a plan, give the path to a channel JSON file. The command sends JSON to standard output or `--report FILE`. It does not change the board. |
 | `--inspect-gerber PATH` | | Read a Gerber and drill folder or job/manifest file (plan item 147) without loading a design netlist. Write physical surviving copper islands, plated drill contacts, connected groups, registration issues and X2/X3 attribute conflicts as versioned JSON (`schema_version: 1`) to stdout or `--report FILE`. |
+| `--check-apertures BOARD.kicad_pcb` | off | With `--inspect-gerber DIR`, compare both mask and paste faces with the native pads and vias. Use KiCad 10.0.9 X2 plots with the board origin. Read the JSON on stdout. Exit 0 means agreement, 2 means unknown and 3 means a difference. |
 | `--inspect-gerber-html FILE.html` | off | With `--inspect-gerber PATH`, write a local page for a plot folder, a release package or a ZIP file. Keep the page outside the input folder. A partial page has a red banner and exit code 1. |
 | `--gerber-audit FILE.json` | off | With `--inspect-gerber-html`, show the results from `tools/fab_output_check.py` on the plots. Use the same files and origin for both commands. |
 | `--match-lengths FILE` | | Opt-in single-ended length matching and bus/group delay matching on a native `.kicad_pcb` (plan item 69). Generates exact-clearance-verified multi-run 45° trombone meanders, marks tuned segments `(locked yes)` with lossless protection metadata, writes the tuned board to `--output FILE` (when provided; never overwrites the input), and emits a structured versioned JSON report to `--length-report FILE` (or stdout). Default routing is unchanged unless requested. |
 | `--time-matching` | off | With `--match-lengths`: match end-to-end propagation delay in picoseconds instead of physical length, distinguishing outer microstrip vs inner stripline from the board stackup, plus via-barrel delay and per-pad `die_length`/`die_delay`. |
 | `--length-group SPEC` | auto + profiles | With `--match-lengths`: define a matching group (repeatable): `auto` (DDR2–DDR5 / LPDDR4/5 byte lanes, clock pairs, and addr/cmd), `profiles` (KiCad 10 `.kicad_pro` tuning profiles), `NAME:PAT1,PAT2[;tol=Nmm\|Nps][;target=Nmm\|Nps][;pair=P]`, or `@FILE.json`. |
 | `--length-report FILE` | | With `--match-lengths`: write the structured versioned JSON length/delay matching report to `FILE` (never aliasing the input or output file). |
-| `--cross-format-report FILE` | | Run headless cross-format inspection, routing, verification, and lossless `.ses` round-trip checks on `--input` (`.kicad_pcb`, `.dsn`, `.PcbDoc`, `.PrjPcb`, `.brd`, or `.gbrjob`). Write the JSON report to `FILE` or `-` for stdout. See `docs/CROSS_FORMAT.md` in the repository. |
+| `--cross-format-report FILE` | | Inspect `--input` (`.kicad_pcb`, `.dsn`, `.PcbDoc`, `.PrjPcb`, `.brd`, or `.gbrjob`). The contents of a `.brd` file select EAGLE XML or Allegro binary. Eligible boards get routing, verification and lossless `.ses` round-trip checks. Write JSON to `FILE` or `-` for stdout. See `docs/CROSS_FORMAT.md` in the repository. |
 | `--input-supplement FILE` | | With `--cross-format-report`: attach a declared Gerber JSON design supplement or Allegro Extracta tabular report. The tool checks pinned SHA-256 digests and rejects stale files. |
 | `--truth-manifest FILE` | | With `--cross-format-report`: compare canonical extracted facts against an independent expected-truth JSON manifest at source resolution. |
 | `--sch-create FILE` | | Create deterministic KiCad 10 `.kicad_sch` files from a `schema_version = 1` JSON specification (plan item 400). Writes files into `--sch-out DIR` and a JSON summary to `--report FILE` or stdout. |
@@ -802,10 +888,11 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--pex-reduce-r-ohm N` | `0` (off) | With `--extract-pex`: opt-in passive RC reduction that shorts internal series resistors below `N` ohm while conserving total capacitance. |
 | `--pex-reduce-tau-ps N` | `0` (off) | With `--extract-pex`: opt-in passive RC reduction that collapses internal RC nodes with time constant below `N` ps while conserving total capacitance. |
 | `--pex-no-coupling` | off | With `--extract-pex`: omit mutual inductance (`K`) and mutual coupling capacitance (`CC`). |
-| `--spice FILE` | off | Run one linear SPICE deck. Use `.op`, `.dc`, `.ac`, `.tran` or `.noise`. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for models and probe limits. |
+| `--spice FILE` | off | Run one analysis. Use `.op`, `.dc`, `.ac`, `.tran` or `.noise`. Only ngspice supports `.sp`, `.pz` and `.disto`. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for models, ports and limits. |
 | `--spice-engine NAME` | `native` | Select the native CPU solver or `ngspice` on PATH. |
 | `--spice-schematic FILE` | | Read components and nets from a root KiCad schematic for `--spice`. |
 | `--spice-pex FILE` | | Connect the ports from `--extract-pex` to schematic pins or deck nodes for `--spice`. |
+| `--spice-ibis FILE` | | Use a local IBIS file with `--spice-pex` and native `.tran`. Specify the port, component, pin, model and corner on each `.ibis` card. |
 | `--report FILE` | | JSON summary: build `version` and `commit`, counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. Each phase gives `memory` (process peak and array capacities in bytes) and `connection_attempts` (a histogram for the endgame, second chance and repair phases, `null` for the others). The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `--check-ses-target TARGET` | | Read-only check of a Specctra `.ses` file (`--input`) against the documented import feature list for `altium` or `allegro`. Write the JSON report to `--report` or stdout. Exit `0` when no unsupported feature is found, or `3` when the target import drops, alters, or rejects a feature. See `docs/USER_GUIDE.md` in the repository. |
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. Each phase gives `memory` (process peak and array capacities in bytes) and `connection_attempts` (a histogram for the endgame, second chance and repair phases, `null` for the others). The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
@@ -819,16 +906,25 @@ Each `--doctor` line gives a status, a capability and a reason.
 `fail` means that the CPU router could not allocate 4096 bytes of ordinary memory.
 The command does not open a board, write files, start KiCad or contact a server.
 
+For a separate check of the IPC plugin calls, run
+`python tools/check_kipy.py --python "<plugin Python executable>"` from the source directory.
+The JSON report lists the `kicad-python` version and the problems for each action.
+This check does not connect to KiCad.
+
 | Exit code | Result |
 |---|---|
 | `0` | The route, audit or required environment check passed. A fabrication tier requires an additional KiCad check. |
 | `2` | The route or audit is incomplete. Possible causes include a missing pin or an incomplete KiCad check. |
-| `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
+| `3` | The audit or a rule check failed. By default the CLI keeps the output for inspection. |
 | `1` | An input or run-time error stopped the command. Only `--report` is written on failure. It lists any outputs already completed. |
 | `64` | The command line is incorrect. |
 | `4` | The DC simulation failed. Check the board, case file and solver message. |
 
 With `--reuse-layout`, a placement error writes a delta and leaves the output board unchanged.
+
+With `--require-complete`, use the route files only after exit code 0. On failure, old files can still exist.
+The report lists the required pad groups and exclusions in `notes`.
+`complete_route_verified` gives the result of the checks before the file writes.
 
 A pad that is not wholly inside the board outline is **off the board**: outside it, across it
 (a pad that touches or crosses the outline could not be manufactured), or in a cut-out. Nothing
@@ -976,6 +1072,9 @@ A corpus is recorded in a series of its own, apart from the demos; see
 [docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The `synthetic-hv` and
 `rule-corpus` series use synthetic boards derived from KiCad's demos. Keep
 their results separate from real designs.
+
+The `power-boards` series uses three public motor controllers.
+Run `python3 tools/corpus.py show bench/corpus/power` to check the files and their source records.
 
 CI runs the **regression gate** on pull requests and pushes to `main`. It takes five demo
 boards and two copies carrying POWER-width and high-voltage custom rules through KiCad.

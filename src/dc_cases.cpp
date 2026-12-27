@@ -15,6 +15,9 @@
 #include <stdexcept>
 #include <utility>
 
+#include "boot_strap.hpp"
+#include "kr/assembly_variant.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/part_data.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/thermal_dc.hpp"
@@ -815,14 +818,102 @@ struct SupplyEvent {
     Conditions after;
 };
 
+std::int64_t strap_integer(const Value& v, const char* key, std::int64_t low, std::int64_t high) {
+    if (!v.is_int || v.int_val < low || v.int_val > high)
+        throw std::invalid_argument(std::string("Invalid integer for ") + key);
+    return v.int_val;
+}
+
+std::optional<StrapRange> strap_range(const Value& v, const char* key, std::int64_t low, std::int64_t high) {
+    if (!v.obj_val.contains(key)) return std::nullopt;
+    const auto& pair = get(v, key, Kind::Array).arr_val;
+    if (pair.size() != 2) throw std::invalid_argument(std::string("Specify two bounds for ") + key);
+    const auto first = strap_integer(pair[0], key, low, high);
+    return StrapRange{first, strap_integer(pair[1], key, first, high)};
+}
+
+StrapOutput strap_output(const Value& driver, const char* key) {
+    if (!driver.obj_val.contains(key)) return {};
+    const auto& v = get(driver, key, Kind::Object);
+    if (v.obj_val.contains("high_z")) {
+        fields(v, {"high_z"});
+        return {get(v, "high_z", Kind::Bool).bool_val, {}, {}};
+    }
+    fields(v, {"uv", "ohm"});
+    return {false, strap_range(v, "uv", -100'000'000, 100'000'000), strap_range(v, "ohm", 1, 1'000'000'000)};
+}
+
+BootStrap parse_boot_strap(const Value& v) {
+    fields(v, {"input", "supply", "reference", "variant", "event", "required", "source", "sample_us",
+               "supply_uv", "operating_uv", "valid_from_us", "vil_uv", "vih_uv", "leakage_na",
+               "pulls", "internal", "drivers"});
+    BootStrap s;
+    s.input = parse_pad_ref(get(v, "input", Kind::Object));
+    if (v.obj_val.contains("supply")) s.supply = parse_pad_ref(get(v, "supply", Kind::Object));
+    if (v.obj_val.contains("reference")) s.reference = parse_pad_ref(get(v, "reference", Kind::Object));
+    if (v.obj_val.contains("variant")) {
+        s.variant = get(v, "variant", Kind::String).str_val;
+        if (!s.variant.empty()) identifier(s.variant);
+    }
+    if (v.obj_val.contains("event")) s.event = name_of(v, "event");
+    if (v.obj_val.contains("source")) s.source = name_of(v, "source");
+    if (v.obj_val.contains("required")) {
+        s.required = name_of(v, "required");
+        if (s.required != "high" && s.required != "low") throw std::invalid_argument("Use high or low for required.");
+    }
+    s.sample_us = strap_range(v, "sample_us", -1'000'000'000, 1'000'000'000);
+    s.supply_uv = strap_range(v, "supply_uv", 0, 100'000'000);
+    s.operating_uv = strap_range(v, "operating_uv", 1, 100'000'000);
+    s.leakage_na = strap_range(v, "leakage_na", -1'000'000'000, 1'000'000'000);
+    if (v.obj_val.contains("valid_from_us"))
+        s.valid_from_us = strap_integer(v.obj_val.at("valid_from_us"), "valid_from_us", -1'000'000'000, 1'000'000'000);
+    if (v.obj_val.contains("vil_uv")) s.vil_uv = strap_integer(v.obj_val.at("vil_uv"), "vil_uv", 0, 100'000'000);
+    if (v.obj_val.contains("vih_uv")) s.vih_uv = strap_integer(v.obj_val.at("vih_uv"), "vih_uv", 0, 100'000'000);
+    if (s.vil_uv && s.vih_uv && *s.vil_uv >= *s.vih_uv) throw std::invalid_argument("VIL must be below VIH.");
+    if (v.obj_val.contains("pulls")) {
+        for (const auto& p : get(v, "pulls", Kind::Array).arr_val) {
+            fields(p, {"ref", "ohm"});
+            s.pulls.push_back({name_of(p, "ref"), strap_range(p, "ohm", 1, 1'000'000'000)});
+        }
+    }
+    s.internal_declared = v.obj_val.contains("internal");
+    if (s.internal_declared) {
+        for (const auto& p : get(v, "internal", Kind::Array).arr_val) {
+            fields(p, {"to", "ohm"});
+            const auto& to = name_of(p, "to");
+            if (to != "supply" && to != "reference") throw std::invalid_argument("Unknown internal pull rail.");
+            s.internal.push_back({to, strap_range(p, "ohm", 1, 1'000'000'000)});
+        }
+    }
+    if (v.obj_val.contains("drivers")) {
+        for (const auto& d : get(v, "drivers", Kind::Array).arr_val) {
+            fields(d, {"pad", "initial", "change"});
+            StrapDriver driver;
+            driver.pad = parse_pad_ref(get(d, "pad", Kind::Object));
+            driver.initial = strap_output(d, "initial");
+            if (d.obj_val.contains("change")) {
+                const auto& change = get(d, "change", Kind::Object);
+                fields(change, {"event", "us", "after"});
+                driver.event = name_of(change, "event");
+                driver.change_us = strap_range(change, "us", -1'000'000'000, 1'000'000'000);
+                driver.after = strap_output(change, "after");
+            }
+            s.drivers.push_back(std::move(driver));
+        }
+    }
+    return s;
+}
+
 struct SupplyProfile {
     std::string name;
     Conditions when;
     std::vector<PinVoltageCheckResult> pins;
+    std::vector<BootReport> straps;
     std::vector<ProtectionCheckReport> protection;
 
     bool passed() const {
         return pin_voltages_passed(pins) &&
+               std::all_of(straps.begin(), straps.end(), [](const auto& r) { return r.passed; }) &&
                std::all_of(protection.begin(), protection.end(),
                            [](const auto& r) { return r.status == ProtectionStatus::Pass; });
     }
@@ -837,7 +928,7 @@ struct SupplyModel {
 };
 
 SupplyModel read_supply_model(const Value& root, const KiCadPcb& pcb,
-                              const std::vector<ProtectionCheckSpec>& protection) {
+                              const std::vector<ProtectionCheckSpec>& protection, const std::string& project_path) {
     reject_memory(root);
     fields(root, {"schema_version", "sources", "latches", "events", "profiles", "state_limit"});
     if (get(root, "schema_version", Kind::Number).num_val != 1)
@@ -896,15 +987,35 @@ SupplyModel read_supply_model(const Value& root, const KiCadPcb& pcb,
     const auto board = ThermalDcBoard::from_kicad_pcb(pcb);
     const auto audits = audit_protection_checks(pcb, protection);
     std::set<std::string> profile_names;
+    std::map<std::string, AssemblyVariantReport> assemblies;
+    std::optional<std::string> project;
     for (const auto& p : get(root, "profiles", Kind::Array).arr_val) {
         reject_memory(p);
-        fields(p, {"name", "when", "pin_voltage_states", "protection_state"});
+        fields(p, {"name", "when", "pin_voltage_states", "protection_state", "boot_straps"});
         SupplyProfile profile;
         profile.name = name_of(p, "name");
         if (!profile_names.insert(profile.name).second)
             throw std::invalid_argument("Repeated profile " + profile.name);
         profile.when = conditions(p, "when", model.names);
-        profile.pins = check_pin_voltages(board, parse_pin_voltage_states(get(p, "pin_voltage_states", Kind::Object)));
+        if (p.obj_val.contains("boot_straps")) {
+            for (const auto& entry : get(p, "boot_straps", Kind::Array).arr_val) {
+                const auto spec = parse_boot_strap(entry);
+                if (!assemblies.contains(spec.variant)) {
+                    AssemblyVariantOptions assembly;
+                    assembly.variant = spec.variant;
+                    if (!spec.variant.empty() && project_path.empty())
+                        throw std::invalid_argument("Specify the project for the assembly variant.");
+                    if (!spec.variant.empty() && !project) project = read_file(project_path);
+                    // Base fit comes entirely from the board. Only named variants need the project.
+                    assembly.project_json = spec.variant.empty() ? "{}" : *project;
+                    assemblies.emplace(spec.variant, audit_assembly_variant(pcb, assembly));
+                }
+                profile.straps.push_back(check_boot_strap(pcb, assemblies.at(spec.variant), spec));
+            }
+            if (profile.straps.empty()) throw std::invalid_argument("Specify at least one boot strap.");
+        }
+        if (profile.straps.empty() || p.obj_val.contains("pin_voltage_states"))
+            profile.pins = check_pin_voltages(board, parse_pin_voltage_states(get(p, "pin_voltage_states", Kind::Object)));
         if (!audits.empty() || p.obj_val.contains("protection_state")) {
             const auto& state = name_of(p, "protection_state");
             if (audits.empty()) throw std::invalid_argument("Use --plan for protection_state.");
@@ -941,11 +1052,11 @@ const SupplyProfile& select_profile(const SupplyModel& model, Bits bits) {
 }  // namespace
 
 DcCaseReports check_supply_order(const KiCadPcb& pcb, std::string_view input, bool html,
-                                 const std::vector<ProtectionCheckSpec>& protection) {
+                                 const std::vector<ProtectionCheckSpec>& protection, const std::string& project_path) {
     Value root;
     std::string error;
     if (!detail::StrictJsonParser(input).parse(root, error)) throw std::invalid_argument(error);
-    const auto model = read_supply_model(root, pcb, protection);
+    const auto model = read_supply_model(root, pcb, protection, project_path);
     std::vector<SupplyNode> queue{{model.initial, 0, {}}};
     std::map<Bits, std::size_t> ids{{model.initial, 0}};
     std::optional<std::size_t> first_bad;
@@ -982,11 +1093,20 @@ DcCaseReports check_supply_order(const KiCadPcb& pcb, std::string_view input, bo
             if (!first_bad) first_bad = i;
             result.warnings.push_back(title + " did not pass.");
         }
-        json << "],\"passed\":" << passed << ",\"pin_voltage_limits\":" << format_pin_voltage_json(profile.pins)
+        json << ']';
+        if (!profile.straps.empty()) {
+            json << ",\"boot_straps\":[";
+            for (std::size_t j = 0; j < profile.straps.size(); ++j)
+                json << (j ? "," : "") << profile.straps[j].json;
+            json << ']';
+        }
+        json << ",\"passed\":" << passed << ",\"pin_voltage_limits\":"
+             << (profile.pins.empty() ? "null" : format_pin_voltage_json(profile.pins))
              << ",\"protection_checks\":" << format_protection_checks_json(profile.protection) << ",\"transitions\":{";
         if (html) {
-            page << "<h2>" << escape(title) << (passed ? " PASS" : " FAIL") << "</h2>"
-                 << render_pin_voltage_html(profile.pins);
+            page << "<h2>" << escape(title) << (passed ? " PASS" : " FAIL") << "</h2>";
+            if (!profile.pins.empty()) page << render_pin_voltage_html(profile.pins);
+            for (const auto& strap : profile.straps) page << strap.html;
             if (!profile.protection.empty()) page << render_protection_checks_html(profile.protection);
         }
 

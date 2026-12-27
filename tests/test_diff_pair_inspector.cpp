@@ -1365,6 +1365,22 @@ TEST_CASE("Edge cases: incomplete pair, polarity crossing, rule budgets, lookup 
     }
 }
 
+TEST_CASE("Pair inventory preserves explicit intent and independent name matches", "[diff_pair_inspector][cli]") {
+    TempDir td("inventory");
+    const auto bytes = make_opposing_bend_board(true).build();
+    const auto path = td.write("pair.kicad_pcb", bytes);
+    std::ostringstream out, err;
+    REQUIRE(run_cli({"--list-diff-pairs", "--", path}, out, err) == kExitOk);
+    CHECK_THAT(out.str(), ContainsSubstring(R"("net_p":"S_BEND_P","net_n":"S_BEND_N","source":"explicit")"));
+    CHECK_THAT(out.str(), ContainsSubstring(R"("source":"name","convention":"_P/_N")"));
+    CHECK(run_cli({"--list-diff-pairs", path, "--output", path}, out, err) == kExitUsage);
+    CHECK(read_file(path) == bytes);
+    CHECK(run_cli({"--list-diff-pairs", td.write("bad.kicad_pcb",
+                   R"((kicad_pcb (property "hyperroute.diff_pair.x" "invalid")))")}, out, err) == kExitError);
+    CHECK_THAT(err.str(), ContainsSubstring("failed to decode property"));
+    CHECK(diff_pair_inventory_json(KiCadPcb{}) == "{\"schema_version\":1,\"nets\":[],\"pairs\":[]}\n");
+}
+
 TEST_CASE("CLI --inspect-diff-pair is strictly read-only and emits versioned JSON", "[diff_pair_inspector][cli]") {
     TempDir td("cli");
     const std::string pcb_bytes = make_opposing_bend_board(/*include_stackup=*/true).build();

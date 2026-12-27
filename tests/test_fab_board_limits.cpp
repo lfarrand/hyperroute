@@ -191,11 +191,13 @@ struct TempDir {
 
 CliRun run_audit(const std::string& items, const std::string& project,
                  const std::vector<std::string>& args = {"--fab-profile", "jlcpcb_2l_standard"},
-                 const std::string& stackup = "") {
+                 const std::string& stackup = "", int layers = 2) {
     const TempDir temp;
     const auto& dir = temp.path;
     const auto pcb = dir / "limits.kicad_pcb", json = dir / "limits.json", html = dir / "limits.html";
     std::string text = board_text(items);
+    for (int i = 1; i <= layers - 2; ++i)
+        text.insert(text.find("(2 \"B.Cu\""), "(" + std::to_string(2 * i + 2) + " \"In" + std::to_string(i) + ".Cu\" signal) ");
     text.insert(text.find("(setup ") + 7, stackup);
     std::ofstream(pcb, std::ios::binary) << text;
     if (!project.empty()) std::ofstream(dir / "limits.kicad_pro", std::ios::binary) << project;
@@ -1063,7 +1065,8 @@ TEST_CASE("fab_board_limits: unconfirmed profile limits are listed without forci
     CHECK(findings(res4_osh.board_audit.fab_profile, "pth_to_copper_inner").size() == 1);
     CHECK(findings(res4_osh.board_audit.fab_profile, "via_to_copper").size() == 1);
     CHECK(res4_osh.board_audit.fab_profile.board_limit_failures() == 0);
-    CHECK(res4_osh.verdict.exit_code == kExitOk);
+    CHECK(res4_osh.verdict.exit_code == 2);
+    CHECK(res4_osh.verdict.verdict == BoardVerdict::Incomplete);
 
     // Confirmed OSH Park limits (e.g. via drill < 254 um) DO force drc-failed.
     const auto confirmed_osh = run_audit(via(10, 10, 0.60, 0.20, 1), "", {"--fab-profile", "oshpark_2l"});
@@ -1083,11 +1086,125 @@ TEST_CASE("fab_board_limits: unconfirmed profile limits are listed without forci
     const auto res8 = run_unified_board_audit(read_kicad_pcb(board8), nullptr, opt8);
     CHECK(findings(res8.board_audit.fab_profile, "below_min_track_width").size() == 1);
     CHECK(res8.board_audit.fab_profile.board_limit_failures() == 0);
-    CHECK(res8.verdict.exit_code == kExitOk);
+    CHECK(res8.verdict.exit_code == 2);
+    CHECK(res8.verdict.verdict == BoardVerdict::Incomplete);
+    auto direct = opt8.board_audit;
+    direct.verdict_input.emplace();
+    const auto board = audit_board(read_kicad_pcb(board8), nullptr, direct);
+    REQUIRE(board.verdict);
+    CHECK(board.verdict->verdict == BoardVerdict::Incomplete);
+    CHECK_THAT(format_fab_profile_audit_json(board.fab_profile), ContainsSubstring("76.2 um"));
+    opt8.board_audit.post_route = true;
+    CHECK(run_unified_board_audit(read_kicad_pcb(board8), nullptr, opt8).verdict.exit_code == kExitOk);
     const FabCapabilityProfile& hdi = *opt8.board_audit.fab_profile;
     for (const char* code : {"below_min_track_width", "fragile_sliver_connection", "copper_spacing_violation"})
         CHECK_FALSE(hdi.finding_confirmed(code));
     for (const char* code : {"below_min_via_drill", "copper_to_board_edge", "via_to_via"}) CHECK(hdi.finding_confirmed(code));
+}
+
+TEST_CASE("fab_board_limits: selected unverified geometry cannot give a clean board audit", "[fab_board_limits][item263]") {
+    const std::vector<std::string> hdi{"--fab-profile", "jlcpcb_8l_hdi"}, osh{"--fab-profile", "oshpark_4l"};
+    const std::string tracks = track(4, 5, 6, 5, 0.075, 1) + track(4, 5.15, 6, 5.15, 0.075, 2);
+    const std::string hole = via(5, 5, 0.4572, 0.254, 1);
+    const std::string inner = hole + track(4, 5.442, 6, 5.442, 0.15, 2, "In1.Cu");  // 240 um from the drill
+    const auto check = [](const CliRun& run, const std::string& limit) {
+        CAPTURE(run.err, run.out, limit);
+        CHECK(run.rc == 2);
+        CHECK_THAT(run.out, ContainsSubstring("verdict=incomplete") && ContainsSubstring("fab_unverified_limit=" + limit));
+        CHECK_THAT(run.json, ContainsSubstring("fab_unverified_limit=" + limit) && ContainsSubstring("fab_profile." + limit));
+        CHECK_THAT(run.json, ContainsSubstring("\"hard_limit_count\":0") && ContainsSubstring("\"hard_limits_passed\":false"));
+        CHECK_THAT(run.html, ContainsSubstring("The supplier does not confirm the profile limit"));
+    };
+    const auto eight = run_audit(tracks, "", hdi, "", 8);
+    check(eight, "min_track_width");
+    check(eight, "min_copper_spacing");
+    const auto four = run_audit(inner, "", osh, "", 4);
+    check(four, "via_to_copper");
+    CHECK_THAT(four.json, ContainsSubstring("254 um from plated drills to inner copper"));
+
+    // Neither an empty board nor a single via needs a width or spacing check.
+    CHECK(run_audit("", "", hdi, "", 8).rc == kExitOk);
+    const auto price = run_audit(via(5, 5, 0.35, 0.18, 1), "", hdi, "", 8);
+    CHECK(price.rc == kExitOk);
+    CHECK_THAT(price.json, ContainsSubstring("small_via_surcharge") && !ContainsSubstring("fab_unverified_limit="));
+    const auto pair = run_audit(hole + via(7, 5, 0.4572, 0.254, 2), "", hdi, "", 8);
+    check(pair, "min_copper_spacing");
+    CHECK_THAT(pair.out, !ContainsSubstring("fab_unverified_limit=min_track_width"));
+    CHECK(run_audit(hole + via(7, 5, 0.4572, 0.254, 1), "", hdi, "", 8).rc == kExitOk);
+    CHECK(run_audit(hole, "", osh, "", 4).rc == kExitOk);
+    CHECK(run_audit(hole + track(4, 5.442, 6, 5.442, 0.15, 1, "In1.Cu"), "", osh, "", 4).rc == kExitOk);
+    CHECK(run_audit(hole + track(4, 5.442, 6, 5.442, 0.15, 2), "", osh, "", 4).rc == kExitOk);
+    CHECK(run_audit(tracks, "", {}, "", 8).rc == kExitOk);
+    CHECK(run_audit(inner, "", {}, "", 4).rc == kExitOk);
+    const TempDir temp;
+    const auto custom = temp.path / "limits.json";
+    std::ofstream(custom) << R"({"name":"jlcpcb_8l_hdi","units":"mm","limits":{"min_track_width":0.075}})";
+    CHECK(run_audit(tracks, "", {"--fab-limits-file", custom.string()}, "", 8).rc == kExitOk);
+    const auto mixed = run_audit(tracks + via(10, 10, 0.35, 0.14, 1), "", hdi, "", 8);
+    CHECK(mixed.rc == kExitDrcFailed);
+    CHECK_THAT(mixed.out, ContainsSubstring("verdict=drc-failed") && ContainsSubstring("fab_unverified_limit=min_track_width"));
+    CHECK(mixed.count("below_min_via_drill") == 1);
+}
+
+TEST_CASE("fab_board_limits: copper graphics make an unverified comparison applicable", "[fab_board_limits][item263]") {
+    const auto line = [](std::string layer, std::string net, std::string y, bool fp = false, std::string width = "0.15") {
+        const auto body = std::string(fp ? "(fp_line" : "(gr_line") + " (start 4 " + y + ") (end 6 " + y +
+            ") (stroke (width " + width + ") (type solid)) (layer \"" + layer + "\") " + net + ")";
+        return fp ? footprint("G1", 0, 0, body) : body;
+    };
+    const std::string hole = R"((via (at 5 5) (size 0.4572) (drill 0.254) (layers "F.Cu" "B.Cu") (net "A")))";
+    const auto check = [](const CliRun& run, const std::string& limit) {
+        CAPTURE(run.out, run.err);
+        CHECK(run.rc == 2);
+        CHECK_THAT(run.out, ContainsSubstring("verdict=incomplete") && ContainsSubstring("fab_unverified_limit=" + limit));
+        CHECK_THAT(run.json, ContainsSubstring("fab_profile." + limit) && ContainsSubstring("\"track_widths_checked\":0"));
+        CHECK_THAT(run.json, !ContainsSubstring("fab_unverified_limit=min_track_width"));
+        CHECK_THAT(run.html, ContainsSubstring("Copper graphics and text are not checked"));
+    };
+    for (const int layers : {8, 4}) {
+        CAPTURE(layers);
+        const bool hdi = layers == 8;
+        const std::vector<std::string> args{"--fab-profile", hdi ? "jlcpcb_8l_hdi" : "oshpark_4l"};
+        const std::string layer = hdi ? "F.Cu" : "In1.Cu", y = hdi ? "5.3786" : "5.442";
+        const auto audit_graphic = [&](const std::string& items) { return run_audit(items, "", args, "", layers); };
+        const auto limit = hdi ? "min_copper_spacing" : "via_to_copper";
+        const auto foreign = hole + line(layer, "(net \"B\")", y);
+        check(audit_graphic(foreign), limit);
+        CHECK(audit_graphic(hole + line(layer, "(net \"A\")", y)).rc == kExitOk);
+        CHECK(audit_graphic(hole + line(layer, "(net 1)", y, true)).rc == kExitOk);
+        check(audit_graphic(hole + line(layer, "(net 2)", y, true)), limit);
+        check(audit_graphic(hole + line(layer, "", y, true)), limit);
+        check(audit_graphic(hole + line(layer, "", y)), limit);
+        check(audit_graphic(hole + line(layer, "(net 0)", y)), limit);
+        check(audit_graphic(hole + line(layer, "(net 99)", y)), limit);
+        check(audit_graphic(hole + line(layer, "(net \"1\")", y)), limit);
+        check(audit_graphic(hole + line(layer, "(net 1 \"B\")", y)), limit);
+        check(audit_graphic(hole + line(layer, "(net 1 (name \"A\"))", y)), limit);
+        check(audit_graphic(hole + line(layer, "(net 1) (net 2)", y)), limit);
+        check(audit_graphic("(net 1 \"B\")" + hole + line(layer, "(net 1)", y)), limit);
+        CHECK(audit_graphic(hole + line(layer, "(net 1 \"A\")", y)).rc == kExitOk);
+        check(audit_graphic(hole + line(layer, "(net \"A\")", "7") + line(layer, "(net \"B\")", y)), limit);
+        CHECK(audit_graphic(hole + line(layer, "(hide yes)", y, true)).rc == kExitOk);
+        CHECK(audit_graphic(hole + line("F.SilkS", "", y)).rc == kExitOk);
+        const std::string blind = R"((via blind (at 5 5) (size 0.4572) (drill 0.254) (layers "F.Cu" "In1.Cu") (net "A")))";
+        CHECK(audit_graphic(blind + line("In2.Cu", "(net \"B\")", y)).rc == kExitOk);
+        if (!hdi) CHECK(audit_graphic(hole + line("F.Cu", "(net \"B\")", y)).rc == kExitOk);
+        CHECK(run_audit(foreign, "", {}, "", layers).rc == kExitOk);
+        const auto mixed = audit_graphic(foreign + via(12, 12, 0.55, 0.14, 1));
+        CHECK(mixed.rc == kExitDrcFailed);
+        CHECK_THAT(mixed.out, ContainsSubstring(std::string("fab_unverified_limit=") + limit));
+    }
+
+    const auto pair = [&](const std::string& layer, const std::string& net) {
+        return run_audit(line("F.Cu", "(net \"A\")", "5", false, "0.075") +
+                         line(layer, net, "5.15", false, "0.075"), "", {"--fab-profile", "jlcpcb_8l_hdi"}, "", 8);
+    };
+    check(pair("F.Cu", "(net \"B\")"), "min_copper_spacing");
+    check(pair("F.Cu", ""), "min_copper_spacing");
+    check(run_audit(line("F.Cu", "", "5") + line("F.Cu", "", "5.15", true), "",
+                    {"--fab-profile", "jlcpcb_8l_hdi"}, "", 8), "min_copper_spacing");
+    CHECK(pair("F.Cu", "(net \"A\")").rc == kExitOk);
+    CHECK(pair("B.Cu", "(net \"B\")").rc == kExitOk);
 }
 
 TEST_CASE("fab_board_limits: via_to_via and pth_to_hole sort their two holes by position", "[fab_board_limits][item373]") {
@@ -1629,8 +1746,8 @@ TEST_CASE("fab_board_limits: a selected profile refuses a different copper weigh
     CHECK(mismatch.rc == 2);
     CHECK_THAT(mismatch.json, ContainsSubstring("fab_profile.min_track_width"));
     CHECK_THAT(mismatch.json, ContainsSubstring("fab_profile_condition_mismatch"));
-    CHECK_THAT(mismatch.html, ContainsSubstring("B.Cu") && ContainsSubstring("2026-12-25.1"));
-    CHECK_THAT(mismatch.out, ContainsSubstring("jlcpcb_2l_standard@2026-12-25.1"));
+    CHECK_THAT(mismatch.html, ContainsSubstring("B.Cu") && ContainsSubstring("2026-12-26.1"));
+    CHECK_THAT(mismatch.out, ContainsSubstring("jlcpcb_2l_standard@2026-12-26.1"));
     CHECK(run_audit(items, "", {}, stack).rc == 0);
     const auto mixed = run_audit(items + track(2, 0.16, 9, 0.16, 0.2, 1), "", args, stack);
     CHECK(mixed.rc == 3);

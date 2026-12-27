@@ -1484,6 +1484,7 @@ struct KiCadDrcSummary {
     int unconnected_all = 0;
     int unconnected_unskipped = 0;
     std::set<std::string> open_nets;
+    std::map<std::string, int> opens_by_net;
     std::vector<StageViolation> new_errors;
     std::set<std::string> error_nets;
     std::string refilled_pcb_text;
@@ -1620,6 +1621,7 @@ KiCadDrcSummary summarize_kicad_drc(const DrcJson& root, const std::multiset<Vio
             }
             if (!net.empty() && skipped_set.count(net)) continue;
             ++sum.unconnected_unskipped;
+            ++sum.opens_by_net[net];
             if (!net.empty()) sum.open_nets.insert(net);
         }
     }
@@ -1791,9 +1793,23 @@ std::vector<Keepout> build_pour_repair_wire_keepouts(const PlanStageContext& ctx
 
 }  // namespace
 
+detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
+                                         const std::string& command, const std::string& text,
+                                         const std::function<bool()>& cancel) {
+    const auto program = resolve_kicad_cli(command);
+    if (program.empty()) throw std::runtime_error("Cannot find KiCad 10.0.9 for the pour check.");
+    ScratchDir scratch;
+    std::string saved;
+    const auto drc = run_kicad_drc_once(program, scratch, "pours", text, inputs, true, cancel, &saved);
+    auto summary = summarize_kicad_drc(drc, {}, {}, net_labels(board), std::move(saved));
+    if (!summary.cut_opens.empty()) throw std::runtime_error(summary.cut_opens);
+    if (summary.opens_by_net.contains("")) throw std::runtime_error("KiCad lists an open connection without a known net.");
+    return {std::move(summary.refilled_pcb_text), std::move(summary.opens_by_net), summary.version};
+}
+
 void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,
                           const std::string& kicad_cli_command, const Names& keep, std::string& text,
-                          PlanStageOutcome& out) {
+                          PlanStageOutcome& out, bool allow_repair) {
     const fs::path program = resolve_kicad_cli(kicad_cli_command);
     if (program.empty()) {
         out.ok = false;
@@ -1856,6 +1872,7 @@ void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx
     const int initial_internal_drc = static_cast<int>(verify_routes(ctx.board, ctx.result, ctx.options).size());
     if (passes(initial, initial_internal_drc)) {
         text = std::move(initial.refilled_pcb_text);
+        if (!ctx.options.skip_nets.empty()) out.pour_check = {text, std::move(initial.opens_by_net), initial.version};
         out.ok = true;
         out.unrouted_override = initial.unconnected_unskipped;
         out.drc_violations_override = static_cast<int>(initial.new_errors.size());
@@ -1882,7 +1899,7 @@ void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx
     const InputCopper input_copper(inputs.pcb);
     int rounds_tried = 0;
 
-    if (!repair_nets.empty() && ctx.board.layers.size() > 1) {
+    if (allow_repair && !repair_nets.empty() && ctx.board.layers.size() > 1) {
         const std::set<std::string> repair_set(repair_nets.begin(), repair_nets.end());
         BypassCopper held;
         for (std::size_t ni = 0; ni < ctx.result.nets.size() && ni < ctx.board.nets.size(); ++ni) {
@@ -1951,6 +1968,7 @@ void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx
             if (passes(cand_sum, cand_internal_drc)) {
                 ctx.result = std::move(cand_result);
                 text = std::move(cand_sum.refilled_pcb_text);
+                if (!ctx.options.skip_nets.empty()) out.pour_check = {text, std::move(cand_sum.opens_by_net), cand_sum.version};
                 out.ok = true;
                 out.unrouted_override = cand_sum.unconnected_unskipped;
                 out.drc_violations_override = static_cast<int>(cand_sum.new_errors.size());
@@ -1966,6 +1984,7 @@ void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx
 
     // 5. Repair did not clear the failure: keep the pre-repair board untouched and report KiCad's counts.
     out.ok = false;
+    out.pour_check = {std::move(initial.refilled_pcb_text), std::move(initial.opens_by_net), initial.version};
     out.unrouted_override = initial.unconnected_unskipped;
     out.drc_violations_override = static_cast<int>(initial.new_errors.size());
     out.violations = std::move(initial.new_errors);

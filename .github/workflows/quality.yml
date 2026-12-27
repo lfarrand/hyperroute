@@ -53,11 +53,17 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Ensure Clang 18 is available
+      - name: Ensure Clang 18 and GUI dependencies are available
+        shell: bash
         run: |
-          if ! command -v clang-tidy-18 || ! command -v clang++-18; then
+          packages=()
+          command -v clang-tidy-18 >/dev/null || packages+=(clang-tidy-18)
+          command -v clang++-18 >/dev/null || packages+=(clang-18)
+          dpkg -s libglfw3-dev >/dev/null 2>&1 || packages+=(libglfw3-dev)
+          dpkg -s libgl-dev >/dev/null 2>&1 || packages+=(libgl-dev)
+          if (( ${#packages[@]} > 0 )); then
             sudo apt-get update
-            sudo apt-get install -y clang-tidy-18 clang-18
+            sudo apt-get install -y "${packages[@]}"
           fi
       - name: Check changed C++ files
         shell: bash
@@ -77,8 +83,11 @@ jobs:
             echo "No C++ files changed."
             exit 0
           fi
-          cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          clang-tidy-18 -p build "${files[@]}"
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18 -DKR_BUILD_GUI=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          python3 tools/clang_tidy_db.py --root . --db build/compile_commands.json \
+            --out build/clang-tidy/compile_commands.json -- "${files[@]}"
+          clang-tidy-18 -p build/clang-tidy "${files[@]}"
 
   hardened:
     if: github.event_name != 'schedule'

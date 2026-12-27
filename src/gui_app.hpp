@@ -8,8 +8,9 @@
 #include <vector>
 
 #include "gui_runner.hpp"
+#include "gui_schematic_view.hpp"
 #include "imgui.h"
-#include "kr/gui_document.hpp"
+#include "kr/gui_pcb.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -38,6 +39,7 @@ public:
 
     // Programmatic helpers for automated self-test and screenshot capture.
     GuiOptionState& state() { return state_; }
+    const GuiPcb& pcb() const { return pcb_; }
     GuiProcessRunner& runner() { return runner_; }
     void set_category(GuiCategory cat) { active_category_ = cat; }
     void set_search_query(const std::string& q) { search_query_ = q; }
@@ -54,6 +56,11 @@ private:
     void render_header_bar(float width);
     void render_sidebar(float width, float height);
     void render_document();
+    void render_pcb(float width, float height);
+    void render_canvas(float width, float height);
+    void render_layers(float width, float height);
+    void render_inspector(float width, float height);
+    void document_action(const std::function<void()>& action, bool reset = false);
     void render_workspace(float width, float height);
     void render_execution_dock(float width, float height);
     void render_option_row(const GuiOptionSpec& spec, bool has_error, const std::string& error_text);
@@ -65,6 +72,10 @@ private:
     GuiFonts fonts_{};
     GuiOptionState state_;
     GuiDocument document_;
+    GuiSchematicView schematic_;
+    GuiPcb pcb_;
+    bool board_view_ = false;
+    std::string part_value_;
     std::string board_path_input_;
     std::string property_name_;
     std::string property_value_;

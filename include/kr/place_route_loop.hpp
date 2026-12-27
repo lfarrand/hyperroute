@@ -263,6 +263,13 @@ struct PlaceRouteLoopAssumptions {
         "real-copper temperature exceeds its derating limit.";
 };
 
+// Item 300. Only run_place_only uses this, after inference has set the region rules.
+struct NetWeightTrial {
+    enum class Mode { Equal, Half, Double };
+    Mode mode = Mode::Equal;
+    RegionNetRole role = RegionNetRole::DigitalSignal;
+};
+
 struct PlaceRouteLoopOptions {
     PlacementMode placement_mode = PlacementMode::Missing;
     RuleAreasMode rule_areas_mode = RuleAreasMode::Soft;
@@ -301,6 +308,7 @@ struct PlaceRouteLoopOptions {
     double max_trace_width_um = 10000.0;
 
     bool enable_region_inference = true;
+    std::optional<NetWeightTrial> net_weight_trial;
     // Place each decoupling capacitor at its supply pin (item 328). This does not need
     // the net weights and the blocks of the region inference.
     bool place_decoupling = false;
