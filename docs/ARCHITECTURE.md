@@ -3567,6 +3567,66 @@ The evaluator also checks for deletion, supersession and revocation in item 586 
 To rebuild, run a fresh cycle with the remaining grants. No version resumes automatically.
 See `tests/python/test_local_circuit_eval.py` for the offline checks.
 
+## Core ML comparison for local advice (item 589, in progress)
+
+`tools/local_circuit_coreml.py` is an optional test tool. Item 587 works without it.
+No driver, model or converter is downloaded. The router and plugins do not load this tool.
+
+| Host | Local advice |
+|---|---|
+| Windows or Linux | Use the portable CPU model. Core ML returns `unavailable`. |
+| macOS before 15 | Use the portable CPU model. The comparison returns `unsupported_os`. |
+| Intel Mac | The comparison requires Apple silicon. |
+| Apple silicon, macOS 15 or 26 | Probe the local installation. Both native runs are pending. |
+
+Windows and Linux can run compute kernels through Vulkan or OpenCL with a suitable driver.
+CUDA requires supported NVIDIA hardware. These interfaces cannot run a compiled Core ML model.
+There is no advice backend for these interfaces. Each would need its own conversion and parity tests.
+
+Use the approved `cpu` and selection from item 587. Supply a trusted function that reads all
+current session hashes and all reference verdicts again at each call. For example,
+
+```python
+from local_circuit_coreml import availability, compare
+
+def authoritative():
+    return {"route_hashes": session_sha256_by_name(), "verdicts": reference_verdicts_by_name()}
+
+host = availability()
+report = compare(b, "facts.json", "design.sch", ["R99", "R10"],
+                 model=cpu, authoritative=authoritative)
+```
+
+Both maps must contain entries. Use lowercase SHA-256 hex strings for the session hashes.
+The tool checks the maps and the current evidence after the CPU control, each conversion and
+each prediction process. A change stops the comparison. Only a complete match can return the
+two verified CPU answers. On failure, use the fresh evidence view. No answer can change a verdict.
+
+The optional worker requires a local installation of coremltools 8.3.0 with NumPy, the
+macOS 15 target, `MLComputePlan` and compiled model support. The two approved data files
+set the weights and tokenizer hashes. A one-hot row selects one observed word pair.
+A linear layer returns one count per word. Both shapes are fixed at conversion.
+The original weights use float32. The compressed weights use float16 with float32 input
+and output. Large counts can round or exceed the float16 range. Record each refusal.
+The worker reports conversion errors without trying a substitute model.
+
+Each comparison has a private temporary folder. Each worker checks the compiled
+`.mlmodelc` tree against the digest from compilation before use. A new process runs each
+weight and unit combination. It decodes the two prompts in sequence with fresh word histories.
+Only the model data and prompt words reach prediction. The process exits and the folder is
+removed at the end of the comparison. No project shares a decoder or a cache.
+
+Each row records package bytes, prediction process peak resident bytes, verified answers
+and refusals. Compare `CPU_ONLY`, `CPU_AND_GPU`, `CPU_AND_NE` and `ALL` separately.
+The compute plan lists expected devices per operation. Actual execution stays `unknown`
+without a device trace. A request for the Neural Engine cannot prove its use.
+Decision 48 gives no speed exception for Core ML.
+
+Set `KR_REQUIRE_COREML=1` and run `tests/python/test_local_circuit_coreml.py` on each Mac
+to require the native matrix. Run offline with an empty cache and trace network attempts
+for the full process tree. The Python worker refuses socket activity. The portable tests
+use a simulated runtime and cannot verify native network activity or device execution.
+
 ## Release packages (item 137)
 
 The release workflow compares two independent sets of nine unsigned ZIP files and their records.
