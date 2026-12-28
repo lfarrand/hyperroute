@@ -6157,7 +6157,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
     }
     if (require_complete) {
-        if (input.empty() || output.empty() || opt.checkpoint || !resume_file.empty() ||
+        const bool native_route_paths = input.empty() && !pcb_in.empty() && !pcb_out.empty();
+        if ((!native_route_paths && (input.empty() || output.empty())) || opt.checkpoint || !resume_file.empty() ||
             !swap_was_is_file.empty() || no_verify_against_input || !eco_in_file.empty() ||
             !native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
             !gen_footprint_spec.empty() || !cross_format_report.empty() || !extract_pex_file.empty() ||
@@ -6165,8 +6166,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             !inspect_gerber_path.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
             !reuse_file.empty() || !floorplan_file.empty() || place_set || !dc_cases_file.empty() ||
             !live_board.empty() || live_hold || !check_ses_target.empty()) {
-            err << "error: --require-complete needs DSN routing with separate paths, no checkpoint, "
-                   "resume, swap or disabled input check.\n";
+            err << "error: --require-complete needs DSN or native --pcb-in/--pcb-out routing with separate paths, "
+                   "no checkpoint, resume, swap or disabled input check.\n";
             return kExitUsage;
         }
         // Check even the reports that can be written on an input error, before
@@ -6659,8 +6660,9 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     if (stop_on_ignored_rule &&
         (pcb_in.empty() || reuse || preview_only || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
          !cross_format_report.empty() ||
-         (input.empty() && place_mode == PlacementMode::Off && floorplan_file.empty() && !audit_board_flag &&
-          audit_json_path.empty() && report_html_path.empty() && !add_teardrops && !repair_hygiene))) {
+         (input.empty() && pcb_out.empty() && place_mode == PlacementMode::Off && floorplan_file.empty() &&
+          !audit_board_flag && audit_json_path.empty() && report_html_path.empty() && !add_teardrops &&
+          !repair_hygiene))) {
         err << "error: --stop-on-ignored-rule needs --pcb-in and placement, routing or a board audit.\n";
         return kExitUsage;
     }

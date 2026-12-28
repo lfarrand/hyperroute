@@ -511,7 +511,17 @@ TEST_CASE("CLI routes native .kicad_pcb directly without DSN input", "[native_bo
     CHECK(routed.segments.front().net_name == "SIG");
     CHECK(read_file(pcb_in.string()) == pcb_text);
 
-    // Direct non-autoroute native route with optional --output .ses and --require-complete.
+    // Direct non-autoroute native route with --require-complete (without --output and with optional --output).
+    out.str("");
+    err.str("");
+    const fs::path pcb_out_only = dir / "board_only.routed.kicad_pcb";
+    const int rc_only = run_cli({"--pcb-in", pcb_in.string(), "--pcb-out", pcb_out_only.string(),
+                                 "--require-complete", "--threads", "1"},
+                                out, err);
+    INFO(err.str());
+    REQUIRE(rc_only == kExitOk);
+    CHECK(fs::exists(pcb_out_only));
+
     out.str("");
     err.str("");
     const fs::path pcb_out2 = dir / "board2.routed.kicad_pcb";
