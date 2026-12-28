@@ -113,6 +113,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `passive_ratings` | Passive part voltage, power and current rating audit (`include/kr/passive_ratings.hpp`, `src/passive_ratings.cpp`; plan item 342): compares capacitor working voltage ratios, resistor power ratios and inductor current ratios against cached qualified ratings from `part_data` (`rated_voltage_v`, `max_power_w`, `max_current_a`, `rms_current_a`, `saturation_current_a`) and per-class margin factors (default assumption 2.0). Evaluates qualified `dc_bias_capacitance` curves at the working DC voltage without extrapolation, takes rail voltages from `--plan` (`rail_voltages`) or `current_infer` with explicit notes for net-name voltages, excludes unfitted DNP parts (including `--assembly-variant`), and marks missing ratings or unknown operating points as `unknown`. |
 | `mlcc_charge` | Item 554 (`include/kr/mlcc_charge.hpp`, `src/mlcc_charge.cpp`). The caller supplies a part record and evidence for a reversible differential curve. The model integrates the curve for charge and energy. The local slope gives the AC capacitance. For one selected dielectric in the item 407 deck, two native backward Euler runs give the open circuit voltage and the response to a current pulse. A bounded Newton solve uses the charge change at each step. The network retains the series resistance, inductance and other capacitors. A failure stops the calculation at the last accepted sample. The direct sum of past currents takes quadratic time. In the 5 V test in `tests/test_mlcc_charge.cpp`, the independent Runge-Kutta reference gives a minimum of 4.593005458 V. At 25, 12.5 and 6.25 ns, the errors as a percentage of the reference drop are 0.2833%, 0.1449% and 0.0724%. |
 | `mlcc_impedance` | Optional AC sweep for one capacitor (item 555, `include/kr/mlcc_impedance.hpp`, `src/mlcc_impedance.cpp`). Use `sweep_mlcc_pin` for item 343 or `sweep_mlcc_cavity` for item 407. The latter uses the same plane modes and ports as the cavity audit. The default audit and the step solver keep the original model. See [Measured capacitor impedance](#measured-capacitor-impedance). |
+| `mlcc_ripple_loss` | Calculate the ripple loss and body temperature of each fitted capacitor (item 556, `include/kr/mlcc_ripple_loss.hpp`, `src/mlcc_ripple_loss.cpp`). See [Capacitor ripple loss](#capacitor-ripple-loss). |
 | `pdn_cavity` | Optional plane and pulse audit (item 407, `include/kr/pdn_cavity.hpp`, `src/pdn_cavity.cpp`). The contact search in `src/pdn_ports.hpp` and `src/pdn_impedance.cpp` follows tracks and vias to the plane. The solver uses cosine modes for rectangles and a sheet network for other fills. It solves for the uniform voltage and the branch currents at each frequency. The step calculation uses the item 403 rail network. The AC upper limit does not select the pulse mesh. The pulse solver in item 404 composes trapezoidal substeps for each linear part of the pulse. It checks successive grids and reserves a final interval to confirm the return to limits. The normal SPICE command still uses backward Euler. |
 | `pdn_impedance` | Lumped-element supply rail PDN impedance audit (`include/kr/pdn_impedance.hpp`, `src/pdn_impedance.cpp`; plan item 343): builds a complex RLC network per supply rail at each supply pin combining the regulator/VRM (`R_vrm`, `L_vrm`), power/ground plane pair capacitance and spreading inductance, each fitted decoupling capacitor (`C_eff` from Item 342 DC-bias curves when cached, `ESR`, `ESL` from `part_data` or the KYOCERA AVX package table), and track/via mounting inductance (Sierra Circuits via-pair loop equation and microstrip/strip inductance). Sweeps `\|Z(f)\|` from `1 kHz` to the plane quarter-wave lumped limit, attributes each series resonance and parallel anti-resonance peak from branch susceptance, exports SPICE AC netlists, and compares against `Z_target = voltage * ripple / step` only when all three user inputs are supplied. Closed at the item 343 kill criterion as a relative comparison with no pass or fail verdict. |
 | `sense_tap` | Physical Kelvin sense-tap branch verification, switching quiet-zone envelope checking, and role-aware local decoupling-loop copper-path auditing (`include/kr/sense_tap.hpp`, `src/sense_tap.cpp`; plan item 194): builds a deterministic copper graph over tracks, routed arc chords, vias, pads, and refilled `filled_polygon` pours, verifies that the first physical junction between a sense branch and main load copper sits within `tap_radius_um` of `allowed_tap_pads`, flags `SenseTapViolation` and same-layer or vertical-projection `QuietZoneViolation` findings, enforces router target restriction and keep-away envelopes when active, and measures routed copper plus via-barrel decoupling loop lengths against Euclidean detours. |
@@ -352,6 +353,36 @@ diagonal `D` of the inverse circuit matrix, the rail error bound is `u abs(I)^2 
 If the denominator is zero or negative, the bound is infinite. This bound covers one branch only.
 A target on or inside the interval is uncertain. A crossing reports frequency and impedance uncertainty.
 The sweep gives no compliance verdict. Never use a frequency table for a load step.
+
+## Capacitor ripple loss
+
+Use `calculate_mlcc_ripple` for a periodic current at one pin. Specify the fundamental frequency
+and the last harmonic. Supply all RMS current phasors in amperes for each order from 1 to that harmonic.
+Use an explicit zero for a known zero current. An empty entry gives an unknown result.
+
+The pin supplies parallel capacitor branches through a common board resistance. Each branch has
+its own item 555 terminal table, mount and copper path. Omit other loads from this circuit.
+The calculation skips parts that are not fitted. At each frequency it adds the source phasors
+and divides the current in proportion to the complex branch admittances. The heat in each part
+is the sum of `abs(I)^2 * Re(Z_terminal)` in watts. The board loss includes the common resistance,
+mounts and paths. The two losses must agree in total with the real input power within 1% at each frequency.
+
+Supply the DC bias of the test and the age in hours since the last heat treatment.
+Use limits for the specified part, mounting and cooling conditions. They must give the range of
+temperature and age over which the table applies. Give the maximum RMS terminal voltage at each
+frequency and for the complete waveform. These limits must cover the test signal and the load.
+The calculation uses the same table throughout this range. It does not extrapolate a temperature law.
+
+Specify the ambient temperature in degrees Celsius and the thermal resistance to ambient in K/W.
+The estimated body temperature is the ambient temperature plus the loss times the thermal resistance.
+The smallest margin to the body temperature limit identifies the limiting part. Its largest loss
+at one frequency identifies the limiting harmonic. For equal values, use the first part in the request
+and the lowest frequency. Missing or inapplicable data give an unknown result and a reason.
+The DC voltage check in item 342 stays separate.
+
+For the board model in item 45, prepare one heat source with zero power for each fitted reference.
+Call `apply_mlcc_heat` once. It sets only the capacitor power. Supply copper heat separately.
+Do not add the independent rise estimate to the temperature from the board model.
 
 ## Single-sided boards (item 503)
 
