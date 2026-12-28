@@ -709,6 +709,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_other_routers_238 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_other_routers_238.py)
   # Plan item 495: external Kelvin adapter, rule/source guards, network isolation, and status classification.
   add_test(NAME python_kelvin_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kelvin_adapter.py)
+  add_test(NAME python_em3d_palace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace.py)
   add_test(NAME python_topor_lite_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_topor_lite_adapter.py)
   # Plan item 128: offline Kill-gate audit of Item 127's continuous-geometry pad-access ledger.
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)

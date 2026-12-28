@@ -614,7 +614,6 @@ All other results give `unresolved` with diagnostics.
 The JSON report (`kr.em3d.verify`, version 1) and HTML report include the cutout hash,
 limits, run data, runtime in seconds and audit results.
 `tests/test_em3d_verify.cpp` uses synthetic responses and checks both reports for byte equality.
-
 ## Passive field models for SPICE (item 563)
 
 `include/kr/em3d_macromodel.hpp` and `src/em3d_macromodel.cpp` define `make_em3d_macromodel`.
@@ -712,6 +711,54 @@ licences and assumptions. `tests/python/test_em3d_validation.py` checks the thre
    the moteus-c1 r1.2 phase A copper. If ngspice is available, run the reconstructed
    half bridge at two time steps. The assumed loop inductance comes from Note 91.
    The damping check makes no claim about the measured voltage on a board.
+
+## Offline Palace adapter (item 560)
+
+`tools/em3d_palace.py` reads the version 1 cutout. The cutout does not specify a solver or a frequency range.
+The adapter accepts these parameters separately. For example, use a new output directory for each run.
+
+```sh
+python tools/em3d_palace.py cutout.json run --mode Driven --start-hz 1000000 --stop-hz 1000000000 --points 11
+```
+
+The adapter writes `model.geo` and `palace.json` for two meshes. The fine mesh has half the maximum edge size.
+Each additional source has a separate Palace file.
+
+The adapter starts local Gmsh (GPL-2.0-or-later) and Palace (Apache-2.0) as separate processes.
+It uses one thread and one MPI rank. It does not download or link either tool.
+The exit codes are 0 for `pass`, 1 for `unresolved` and 2 for `unavailable` if a tool is absent.
+
+The geometry uses millimeters. Depth increases from the top copper layer.
+Gmsh divides the air box at the dielectric, copper, drill and port surfaces.
+The adapter checks the tetrahedra, removes perfect conductor volumes and assigns material and surface numbers in `mesh.msh`.
+
+It uses zone fills with holes, straight tracks, pads and plated barrels. Circles use 32 chords.
+Each port needs two surface pads with a common axis. The adapter rejects arcs, oblique ports and incomplete port contacts.
+
+`Driven` uses a linear sweep and one real reference impedance for all ports.
+The adapter reads a complete Touchstone file or one `port-S.csv` file per source.
+It writes a Touchstone file in hertz with real and imaginary parts.
+
+The RLGC summary gives the series terms of Zii and the parallel terms of Yii at each port.
+These terms have no length normalization. An optional `rlgc.csv` or `rlgc.json` export supplies rows in frequency and port order.
+The fields are `hz`, `port`, `R_ohm`, `L_H`, `G_S` and `C_F`.
+
+`Electrostatic` needs one distinct signal net per terminal. All other conductors have ground potential.
+`Magnetostatic` uses surface currents. The adapter reads `terminal-C.csv` in farads or `surface-M.csv` in henries.
+
+It checks symmetry and positive definiteness. It derives S at the first frequency from the lossless static equivalent with zero series resistance.
+The static runs do not give a measured DC resistance.
+
+`manifest.json` uses `kr.em3d.palace` version 1. It gives tool versions, port locations and a version 1 `kr.em3d.verify` report.
+The Python checks follow item 559. The target is the magnitude of S from the first to the last port at the last frequency.
+The static targets are C11 and L11.
+
+Each mesh record gives element counts and relative paths to field files for the viewer.
+The adapter lists PNG and VTK exports. For scalar slices, it reads `*.field.json` with `field`, `units`, `axes_mm` and flat `values`.
+Each of the two or three axes gives the coordinates from low to high.
+
+`tests/python/test_em3d_palace.py` checks the file interface with synthetic meshes and responses.
+The live test needs both executables. Only that test can confirm the two line examples with Palace.
 
 ## Single-sided boards (item 503)
 
