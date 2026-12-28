@@ -363,6 +363,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_connectivity_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_connectivity_diff.py)
   # Plan item 63 (KiCad IPC route preview: copper diff, pad groups, DRC separation, Apply/Discard).
   add_test(NAME python_route_preview COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_preview.py)
+  # Plan item 276 (per-job copper changes and Undo verification).
+  add_test(NAME python_job_copper_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_job_copper_diff.py)
   # Plan item 320 (Read-only copper provenance identification after a board reload).
   add_test(NAME python_reload_provenance COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reload_provenance.py)
   # Plan item 59 / Step D4: offline differential-pair meander validation (no KiCad or network).
