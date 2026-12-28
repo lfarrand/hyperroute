@@ -55,6 +55,7 @@ add_library(kr_core STATIC
   src/fdtd_cpu.cpp
   src/fdtd_accel.cpp
   src/fdtd_port.cpp
+  src/fdtd_uncertainty.cpp
   src/kicad_pcb.cpp
   src/zone_polygon_editor.cpp
   src/kicad_pcb_stream.cpp
