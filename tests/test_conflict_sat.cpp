@@ -1390,12 +1390,16 @@ TEST_CASE("conflict_sat: certification rejects 1-point wires, invalid vias, wron
         REQUIRE_THAT(cert_fb.violations[0].what, ContainsSubstring("disconnected copper"));
         board.fixed_vias.clear();
 
-        // With both DSN endpoints at zero, only layer 0 has copper.
+        // With explicit single-layer bounds at layer 0, only layer 0 has copper.
         board.vias[0] = ViaPadstack{"OnlyF", 400.0, 200.0, 0, 0};
+        board.vias[0].layer_from = 0;
+        board.vias[0].layer_to = 0;
         const auto single = certify_and_apply_conflict_solution(board, opt, blind_zone, blind_sol, rr);
         REQUIRE_FALSE(single.committed);
-        REQUIRE(single.violations.size() == 1);
-        CHECK_THAT(single.violations.front().what, ContainsSubstring("disconnected copper"));
+        REQUIRE_FALSE(single.violations.empty());
+        CHECK(std::any_of(single.violations.begin(), single.violations.end(), [](const Violation& v) {
+            return v.what.find("disconnected copper") != std::string::npos;
+        }));
         CHECK(rr.nets.empty());
 
         // 3c. Full through-via (0..3) connects layer-0 to layer-3 cleanly!

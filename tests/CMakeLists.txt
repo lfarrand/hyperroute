@@ -339,6 +339,7 @@ if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
+    ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)

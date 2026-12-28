@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <numbers>
+#include <sstream>
 #include <stdexcept>
 
 #include "kr/length_match.hpp"
@@ -71,6 +73,23 @@ struct Fixture {
             if (i) std::reverse(wire.pts.begin(), wire.pts.end());
             routes.nets.emplace_back().wires.push_back(wire);
         }
+        std::ostringstream fps;
+        fps << std::fixed << std::setprecision(6);
+        int fp_idx = 0;
+        for (const auto& pad : board.pads) {
+            ++fp_idx;
+            const auto& net_name = board.nets[static_cast<std::size_t>(pad.net)].name;
+            const auto& layer_name = board.layers[static_cast<std::size_t>(layer)].name;
+            fps << "\n(footprint \"P\" (layer \"" << layer_name << "\") (at "
+                << (pad.pos.x / 1000.0) << " " << (pad.pos.y / 1000.0) << ")\n"
+                << "  (property \"Reference\" \"U" << fp_idx << "\" (at 0 0 0) (layer \"F.SilkS\"))\n"
+                << "  (pad \"1\" smd circle (at 0 0) (size 0.24 0.24) (layers \"" << layer_name
+                << "\") (net " << (pad.net + 1) << " \"" << net_name << "\"))\n)";
+        }
+        std::string raw = pcb.raw_text;
+        const auto pos = raw.rfind(')');
+        raw.insert(pos, fps.str() + "\n");
+        pcb = read_kicad_pcb(raw);
     }
 
     KiCadPcb roundtrip() const {
