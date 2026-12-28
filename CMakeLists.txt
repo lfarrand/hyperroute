@@ -57,6 +57,7 @@ add_library(kr_core STATIC
   src/fdtd_port.cpp
   src/fdtd_uncertainty.cpp
   src/fdtd_multiport_tdr.cpp
+  src/fdtd_radiation.cpp
   src/kicad_pcb.cpp
   src/zone_polygon_editor.cpp
   src/kicad_pcb_stream.cpp

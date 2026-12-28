@@ -403,6 +403,7 @@ FdtdResult detail::solve_kernel(const FieldMesh& mesh, const FdtdRequest& reques
             }
             if (coupling) grid.extra_energy = coupling->after_curl(result.steps);
             ++result.steps;
+            if (request.observe) request.observe(result);
         } while (grid.sample());
     }
     return std::move(result);

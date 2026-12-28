@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 #include "kr/field_mesh.hpp"
@@ -22,6 +23,8 @@ struct FdtdSeed {
     double value;  // V/m at time 0 or A/m at time -dt/2.
 };
 
+struct FdtdResult;
+
 struct FdtdRequest {
     std::size_t steps = 0, step_limit = 0, check_every = 1, workers = 1;
     double dt = 0;  // Seconds. Zero selects 95% of the vacuum Courant limit.
@@ -33,6 +36,8 @@ struct FdtdRequest {
     std::vector<FdtdSite> probes;
     // Zero disables the applicable test. Test decay against the initial energy.
     double decay_fraction = 0, energy_limit_j = 0;
+    // Main thread, after each complete step and any port correction. Do not retain the reference.
+    std::function<void(const FdtdResult&)> observe{};
 };
 
 enum class FdtdStop { duration, step_limit, decay, non_finite, energy_limit };
