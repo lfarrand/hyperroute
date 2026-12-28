@@ -102,6 +102,16 @@ class OfflineTraceTests(unittest.TestCase):
             with self.assertRaisesRegex(offline.NetworkUse, "9.9.9.9"):
                 offline.checked(["dummy"])
 
+    def test_disabled_services_cannot_open_an_internet_socket(self):
+        def trace(cmd):
+            self.assertIn(",socket", cmd[cmd.index("-e") + 1])
+            Path(cmd[cmd.index("-o") + 1]).write_text("17 socket(AF_INET6, SOCK_STREAM, 0) = -1")
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with mock.patch.object(offline.subprocess, "run", side_effect=trace):
+            with self.assertRaisesRegex(offline.NetworkUse, "AF_INET6"):
+                offline.checked(["dummy"], no_sockets=True)
+
     def test_checked_raises_process_error_when_trace_is_clean(self):
         def fake_run(cmd, **_kwargs):
             trace_path = Path(cmd[cmd.index("-o") + 1])

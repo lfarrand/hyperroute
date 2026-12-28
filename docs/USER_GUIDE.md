@@ -1749,10 +1749,24 @@ Add `--cache parts.json` if you also want the ratings of each part. The layout c
 A template that is in the file does not need the PDF again. To get a PDF from the internet, give a folder for it:
 
 ```text
-python tools/part_data_fetch.py --queries queries.json --fetch-datasheets sheets --layout-cache layouts.json
+python tools/part_data_fetch.py --service mcp --queries queries.json --fetch-datasheets sheets --layout-cache layouts.json
 ```
 
-This sends only the part number to the part data services, and then downloads the PDF. It does not send the name of the board, a net or a path.
+The tool reads the local cache into memory. It checks memory first. All services are off at startup.
+Use `--service mcp` for PCB Parts. Use `--service zenode` for Zenode. To select both, give both options.
+Use `--pcbparts-url` for the MCP address or `--zenode-url` for the Zenode base address.
+Use `--model` if the Zenode endpoint accepts a model name. Use HTTPS. For a local server,
+select `--local-service` and give an address with `127.0.0.1` or `[::1]`.
+
+If a service needs a key, install the optional Python package `keyring`. Use `--store-key zenode` or
+`--store-key mcp` with the same address options. Enter the key at the prompt. For MCP, add
+`--mcp-key` to use the key. Zenode always needs a key. To remove the key, use `--remove-key`
+with the same service name and address options. The system store uses the scheme, host and port.
+Do not put a key in the address or in a project file. Check the storage terms with `--terms-summary`.
+
+Check the address and the fields before you type `yes` in the terminal. Each request needs new
+approval. This includes each retry and each PDF. The PDF request has no service key. The helper
+refuses redirects. Press Ctrl+C to stop the tool.
 You cannot use it with `--offline`. Examine the license of a datasheet before you give the PDF or the template file to other persons.
 
 Then use the file with `--place` or `--floorplan`:

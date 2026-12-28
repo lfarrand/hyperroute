@@ -594,11 +594,11 @@ override first, then the footprint, then the larger positive rating or inferred 
 It excludes DNP device heat and keeps the copper.
 
 Treat inferred currents as estimates. `--part-data` reads a local cache produced by
-`tools/part_data_fetch.py`. Use `--offline` to read the cache. Add `--datasheet-dir DIR`
+`tools/part_data_fetch.py`. The tool reads the cache offline by default. Add `--datasheet-dir DIR`
 to read local PDFs with the optional pypdf package. See docs/USER_GUIDE.md.
 With `--layout-cache FILE`, the tool also writes the example layouts of the IC datasheets
-for `--layout-templates`. Use `--fetch-datasheets DIR` with `--layout-cache FILE` to look up
-PDFs by part number online. Omit `--offline` and `--datasheet-dir` for this option.
+for `--layout-templates`. Use `--service mcp --fetch-datasheets DIR` with `--layout-cache FILE` to look up
+PDFs by part number online. Approve each request separately. Omit `--offline` and `--datasheet-dir` for this option.
 Review missing matches. For the third command, save this example as `limits.json`
 and replace the numbers with the limits for your design.
 

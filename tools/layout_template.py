@@ -20,21 +20,16 @@ Rules of this module:
 from __future__ import annotations
 
 import hashlib
-import http.client
-import ipaddress
 import json
 import math
 import os
 from pathlib import Path
 import re
-import socket
-import ssl
 import subprocess
 import sys
 import tempfile
-import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
-from urllib.parse import parse_qs, unquote, urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 TEMPLATE_KIND = "hyperroute_layout_templates"
 TEMPLATE_SCHEMA_VERSION = 1
@@ -1032,7 +1027,6 @@ def template_from_pdf(path: Path, mpn: str, order_rows: Any, *, provider: str = 
 # ---------------------------------------------------------------------------
 
 DOWNLOAD_TIMEOUT_S = 60.0
-MAX_REDIRECTS = 6
 
 
 def pdf_name(mpn: str) -> str:
@@ -1066,78 +1060,25 @@ def _checked_url(url: str) -> Tuple[str, str, str]:
     return url, parts.hostname, (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
 
 
-def _public_address(host: str) -> str:
+def download_pdf(url: str, folder: Path, mpn: str, *, service) -> Tuple[Path, str]:
+    """Ask for separate consent for the final public PDF address."""
+    url, host, _ = _checked_url(url)
+    _, _, data = service.request(None, pdf=url, timeout=DOWNLOAD_TIMEOUT_S)
+    if len(data) > MAX_PDF_BYTES:
+        raise TemplateError(f"The file from {host} is larger than {MAX_PDF_BYTES // (1024 * 1024)} MiB")
+    if not data.startswith(b"%PDF-"):
+        raise TemplateError(f"{host} did not give a PDF. Put the PDF in a folder and use --datasheet-dir")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / pdf_name(mpn)
+    fd, name = tempfile.mkstemp(prefix=".download.", dir=str(folder))
     try:
-        found = {info[4][0] for info in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}
-    except OSError as exc:
-        raise TemplateError(f"Cannot find the host {host}") from exc
-    if not found or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
-        raise TemplateError(f"The host {host} is not a public address")
-    return sorted(found, key=lambda a: (":" in a, a))[0]
-
-
-class _PinnedConnection(http.client.HTTPSConnection):
-    """Connect to the address that was checked. A second lookup of the name could give a different one."""
-
-    def __init__(self, host: str, address: str, timeout: float) -> None:
-        super().__init__(host, 443, timeout=timeout, context=ssl.create_default_context())
-        self._address = address
-
-    def connect(self) -> None:
-        raw = socket.create_connection((self._address, 443), self.timeout)
-        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)  # type: ignore[attr-defined]
-
-
-def _open(host: str, timeout: float) -> http.client.HTTPSConnection:
-    return _PinnedConnection(host, _public_address(host), timeout)
-
-
-def download_pdf(url: str, folder: Path, mpn: str, *, timeout_s: float = DOWNLOAD_TIMEOUT_S,
-                 connect: Callable[[str, float], Any] = _open) -> Tuple[Path, str]:
-    """Save the PDF at an https address in `folder`. The request has no cookie, no account and no project data."""
-    deadline = time.monotonic() + timeout_s
-    for _ in range(MAX_REDIRECTS):
-        url, host, target = _checked_url(url)
-        connection = connect(host, min(20.0, timeout_s))
-        try:
-            connection.request("GET", target, headers={"Accept": "application/pdf", "User-Agent": "hyperroute-part-data"})
-            reply = connection.getresponse()
-            if reply.status in (301, 302, 303, 307, 308):
-                url = urljoin(url, reply.getheader("Location") or "")
-                continue
-            if reply.status != 200:
-                raise TemplateError(f"{host} gave HTTP {reply.status}. Put the PDF in a folder and use --datasheet-dir")
-            chunks, size = [], 0
-            while True:
-                chunk = reply.read(65536)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > MAX_PDF_BYTES:
-                    raise TemplateError(f"The file from {host} is larger than {MAX_PDF_BYTES // (1024 * 1024)} MiB")
-                if time.monotonic() > deadline:
-                    raise TemplateError(f"The file from {host} was not complete in {timeout_s:g} s")
-                chunks.append(chunk)
-        except (OSError, http.client.HTTPException) as exc:
-            raise TemplateError(f"Cannot read from {host} ({type(exc).__name__}). "
-                                "Put the PDF in a folder and use --datasheet-dir") from exc
-        finally:
-            connection.close()
-        data = b"".join(chunks)
-        if not data.startswith(b"%PDF-"):
-            raise TemplateError(f"{host} did not give a PDF. Put the PDF in a folder and use --datasheet-dir")
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / pdf_name(mpn)
-        fd, name = tempfile.mkstemp(prefix=".download.", dir=str(folder))
-        try:
-            with os.fdopen(fd, "wb") as out:
-                out.write(data)
-            os.replace(name, path)
-        except BaseException:
-            Path(name).unlink(missing_ok=True)
-            raise
-        return path, url
-    raise TemplateError("The datasheet address has too many redirects")
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+        os.replace(name, path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return path, url
 
 
 if __name__ == "__main__":

@@ -45,16 +45,20 @@ def check_trace(lines, *, viewer=False, loopback_ports=()):
             raise NetworkUse(line.strip())
 
 
-def checked(command, *, viewer=False, loopback_ports=()):
+def checked(command, *, viewer=False, loopback_ports=(), no_sockets=False):
     """Trace descendants too. A failed call is evidence even if the program ignores it."""
     print("Offline:", *command, flush=True)
     with tempfile.TemporaryDirectory() as folder:
         trace = Path(folder) / "calls"
+        events = "connect,bind,sendto,sendmsg,sendmmsg" + (",socket" if no_sockets else "")
         done = subprocess.run(["strace", "-f", "-qq", "--seccomp-bpf", "-v", "-s", "0",
-                               "-e", "trace=connect,bind,sendto,sendmsg,sendmmsg", "-o", trace,
+                               "-e", "trace=" + events, "-o", trace,
                                "--", *command])
         with trace.open(errors="replace") as calls:
-            check_trace(calls, viewer=viewer, loopback_ports=loopback_ports)
+            for line in calls:
+                if no_sockets and re.search(r"socket\(AF_INET6?\b", line):
+                    raise NetworkUse(line.strip())
+                check_trace([line], viewer=viewer, loopback_ports=loopback_ports)
         done.check_returncode()
 
 
@@ -93,6 +97,7 @@ def main(build, host):
     if os.readlink("/proc/self/ns/net") == host or socket.if_nameindex() != [(1, "lo")]:
         raise RuntimeError("The tests need a private network namespace with loopback only")
     negative_control()
+    checked([sys.executable, "tests/python/test_service_isolation.py", "OfflineServices"], no_sockets=True)
     router = build / "hyperroute"
     tests = build / "tests" / "kr_tests"
     os.environ.update(KR_ROUTER=str(router), HYPERROUTE_BIN=str(router), KR_REQUIRE_LIVE="1")
