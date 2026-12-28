@@ -559,6 +559,34 @@ The caller supplies a function that returns a board with fresh fills for each re
 The exporter checks the opening and the fill before it calls item 558 with the same region and ports.
 Only a 3D solver can evaluate the TDR response. The router does not use the advisories or change the board.
 `tests/test_em3d_pad_cutout.cpp` checks the five four-layer examples and their sweep packages.
+
+## Verification of 3D EM results (item 559)
+
+`include/kr/em3d_verify.hpp` and `src/em3d_verify.cpp` define `verify_em3d`.
+The caller specifies one scalar metric, its units and location, and the tolerances before the first run.
+The verifier checks the limits and calls `export_em3d_cutout` before it calls the solver adapter.
+
+The adapter receives the same cutout bytes and limits for the coarse and fine meshes.
+The verifier checks the port names and order against the cutout.
+Each port must have the same positive real reference impedance on both meshes.
+Both runs must use the same solver version, thread count and frequency grid.
+Each mesh must have zero invalid elements. The fine mesh must have more elements.
+
+At each frequency, the verifier checks the largest singular value of the complex S matrix
+against one plus `scattering_tolerance`. It uses complex Jacobi rotations and includes the
+residual row sums in the bound. The same tolerance limits `|Sij - Sji|` and the imaginary terms at DC.
+Each run must supply a finite, nonnegative minimum port resistance at DC or low frequency.
+For a time-domain run, the caller specifies `max_end_energy_fraction`. The energy after excitation must
+start above zero, never increase and end at or below this fraction of the initial energy.
+
+The relative delta is `abs(coarse - fine) / abs(fine)`. Two zeros give zero.
+A zero fine result with a nonzero coarse result gives an undefined delta.
+Only a finite delta at or below the limit and a complete set of successful checks give `pass`.
+All other results give `unresolved` with diagnostics.
+
+The JSON report (`kr.em3d.verify`, version 1) and HTML report include the cutout hash,
+limits, run data, runtime in seconds and audit results.
+`tests/test_em3d_verify.cpp` uses synthetic responses and checks both reports for byte equality.
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.

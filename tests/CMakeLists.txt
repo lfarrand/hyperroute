@@ -267,6 +267,7 @@ add_executable(kr_tests
   test_em3d_contract.cpp
   test_em3d_regime.cpp
   test_em3d_pad_cutout.cpp
+  test_em3d_verify.cpp
   test_spice_sim.cpp
   test_spice_gpu.cpp
   test_sparse_lu.cpp
