@@ -64,6 +64,7 @@ add_executable(kr_tests
   test_thermal_airflow.cpp
   test_thermal_forced_air.cpp
   test_thermal_contacts.cpp
+  test_interval_verify.cpp
   test_thermal_dc.cpp
   test_thermal_validation.cpp
   test_thermal_verification.cpp

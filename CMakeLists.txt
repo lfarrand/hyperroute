@@ -95,6 +95,7 @@ add_library(kr_core STATIC
   src/part_data.cpp
   src/thermal_airflow.cpp
   src/thermal_contacts.cpp
+  src/interval_verify.cpp
   src/thermal_dc.cpp
   src/thermal_validation.cpp
   src/dc_cases.cpp

@@ -754,6 +754,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--copper-overlap FILE` | off | Estimate the parallel-plate capacitance between overlapping copper of named net pairs on different layers of `--pcb-in`, using net roles (`switching`, `quiet`, `driven_shield`) and pair limits in pF from JSON. Implies `--audit-board`. Missing stackup thickness or `epsilon_r`, or unmeasured copper, gives unknown. A failed pair gives exit code 3. An unknown pair gives exit code 2. See docs/USER_GUIDE.md. |
 | `--report-html FILE` | | Write an offline audit report, supply states for `--supply-order`, current and temperature maps for `--dc-cases`, or waveforms for `--spice`. Use a separate output file. |
 | `--finding-page N=FILE` | | Write one SVG page about finding `N` of the audit of `--pcb-in`: the board with a mark, the copper near the finding, the measured value and the limit. `N.M=FILE` selects joined finding `M`. Repeat the option for more pages. It implies `--audit-board` and does not operate together with a route. See docs/USER_GUIDE.md. |
+| `--verify-intervals FILE` | off | Check the tolerance ranges and copper capacities in a JSON file. Use this option alone. See [Interval checks](#interval-checks). |
 | `--dc-cases FILE` | off | Simulate named DC loads, via currents and pin voltages on `--pcb-in` without routing. Use `--part-data CACHE` for optional `V_min` data. Add `current_limits` to a case to check demand against guaranteed regulator limits and fuse hold currents. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
 | `--supply-order FILE` | off | Check pin voltages for each reachable supply state on `--pcb-in`. Add `boot_straps` to a profile to check logic levels at reset release for each specified variant. Use `--plan` for protection checks. Read the shortest event sequences and the search limits in `--report` or stdout. See docs/USER_GUIDE.md. |
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
@@ -1199,6 +1200,57 @@ invalid or inconclusive report. In each bound, `C` gives a contact in nm,
 `T` gives a possible local tie contact, and `S` gives a separating normal.
 For other groups, different layers or disjoint coordinate intervals give the
 separation. Faults give the two pin indices and their coordinates in nm.
+
+## Interval checks
+
+Use `hyperroute --verify-intervals checks.json` to check independent tolerances.
+The file must contain a nonempty JSON array. Use signed 64-bit integers.
+Each range `[lo,hi]` includes both limits. You can repeat or omit any type of check.
+
+```json
+[
+  {"kind":"divider","vin":[4900,5100],"r1":[990,1010],"r2":[990,1010],"limits":[0,3300]},
+  {"kind":"impedance","width":120,"etch":10,"table":[[100,55],[120,50],[140,46]],"limits":[45,55]},
+  {"kind":"timing","a":[[10,11],[5,6]],"b":[[10,10],[5,6]],"limits":[45,70],"skew":[-10,16]},
+  {"kind":"junction","ta":[20000,30000],"vin":[4900,5100],"vout":[3200,3400],"load":[90,110],"theta":[35,45],"max":85000},
+  {"kind":"dimensions","terms":[[98,102],[-12,-8]],"limits":[86,94]},
+  {"kind":"slot","x":[0,2],"y":[0,10],"a":[-3,4],"b":[5,4],"thickness":5,"minimum":13},
+  {"kind":"rail","source":0,"sink":2,"load":500,"edges":[["track",0,1,15,25,[600,800]],["via",1,2,20,25,[500,650]]]}
+]
+```
+
+- For a divider, use mV for the supply and ADC limits. Use the same resistance unit
+  for both positive resistors. Connect r1 to the supply and r2 to ground.
+- For impedance, give the nominal width and the maximum etch error in micrometres.
+  Give the stackup table as pairs of width and impedance in ohms. Use positive values
+  and increasing widths. The check uses linear interpolation across the full range.
+  It rejects widths outside the table.
+- For timing, give each path as a length range in micrometres and a delay range in
+  fs per micrometre. Both delays must be within the limits in fs. Skew is A minus B in fs.
+- For junction temperature, use millidegrees Celsius for ambient and maximum temperatures,
+  mV for voltages, mA for current and K/W for thermal resistance. The minimum input
+  voltage must be at least the maximum output voltage. Use nonnegative electrical values.
+- For a dimension stack, give signed terms and limits in one unit. Use a negative
+  range for a dimension that reduces the total.
+- For creepage, give a rectangle that is fully inside a through slot. Give two surface
+  points in the same units, one to the left and one to the right, within its height.
+  Use zero thickness for one face or the minimum board thickness for opposite faces.
+  The check rounds vector lengths down and allows diagonal travel on a wall.
+  A lower bound below the minimum cannot certify the distance. This check covers
+  only the specified points. It does not search for the nearest copper.
+- For a rail, supply the complete copper network between two different node numbers.
+  Use nonnegative node numbers and mA for the required load. Each edge gives the type
+  (`track`, `via` or `pour`), two nodes, the x and y location and the capacity range
+  in mA. Use one coordinate unit for all locations. Give each physical connection once.
+  Current can go in either direction. The check uses all minimum capacities together.
+  It verifies the supplied ratings and connections only. It does not derive them from a board
+  or calculate voltage drop. The report gives signed currents in input order at maximum flow.
+  A positive current goes from the first node to the second. Cut indices start at zero.
+
+The command writes JSON to standard output in input order. It rounds fractional bounds
+outwards. Exit code 0 means all checks pass. Code 3 means one or more checks fail.
+Code 1 indicates a file error, invalid data or arithmetic overflow. Code 64 indicates
+a command error. The command does not start a route or change a board.
 
 ## Benchmarks
 

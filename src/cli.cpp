@@ -47,6 +47,7 @@
 #include "aperture_check.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
+#include "kr/interval_verify.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
@@ -290,6 +291,7 @@ Options:
   --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
+  --verify-intervals FILE  check tolerance ranges and copper currents in a JSON file and write JSON to stdout
   --dc-cases FILE        simulate loads and check optional current limits on --pcb-in (JSON to --report or stdout)
                          (exit 0 on success or 4 for a bad input or failed simulation)
   --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
@@ -3526,6 +3528,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return result.passed() ? kExitOk : kExitDrcFailed;
             } catch (const std::exception& e) {
                 err << "error: " << a << ": " << e.what() << '\n';
+                return kExitError;
+            }
+        }
+        if (a == "--verify-intervals") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --verify-intervals FILE alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto report = verify_intervals(read_file(args.back()));
+                out << report.json;
+                return report.passed ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
                 return kExitError;
             }
         }
