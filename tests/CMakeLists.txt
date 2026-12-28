@@ -236,6 +236,7 @@ add_executable(kr_tests
   test_native_dialogs.cpp
   test_os_accessibility.cpp
   test_a11y_tree_nav.cpp
+  test_hig_a11y_conformance.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
@@ -322,6 +323,8 @@ if(Python3_Interpreter_FOUND)
   endif()
   # The agent briefs (AGENTS.md, CLAUDE.md) and docs/PLAN.md: links resolve, item statuses agree.
   add_test(NAME python_briefs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_briefs.py)
+  add_test(NAME python_hig_a11y COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hig_a11y_conformance.py)
+  set_tests_properties(python_hig_a11y PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # The counts, the order of work and the graph that tools/plan_graph.py writes from the plan's tables.
   add_test(NAME python_plan_graph COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plan_graph.py)
   add_test(NAME python_gridless_extract COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_replay_extract.py)
