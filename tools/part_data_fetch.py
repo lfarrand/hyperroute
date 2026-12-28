@@ -9,7 +9,7 @@ Plan Item 43 (Step T2 — PR 1 of 2):
     C++ `kr::PartDataCache` (`include/kr/part_data.hpp`, `src/part_data.cpp`).
   * Implements rate-limit-respecting adapters for:
       1. `pcbparts.dev` MCP JSON-RPC (`https://pcbparts.dev/mcp`)
-      2. `zenode.ai` datasheet/citation HTTP API (`ZENODE_API_KEY` from env)
+      2. `zenode.ai` datasheet/citation HTTP API (system credential store)
   * Supports `--offline` (zero network calls), `--audit <reference.json>`
     (Plan Item 43 `<= 2 / 50` mismatch & zero typical-as-max gate), and
     `--terms-summary`.
@@ -18,6 +18,9 @@ Plan Item 43 (Step T2 — PR 1 of 2):
 from __future__ import annotations
 
 import argparse
+import getpass
+import io
+from email.message import Message
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import hashlib
@@ -30,8 +33,9 @@ import sys
 import tempfile
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
-import urllib.error
-import urllib.request
+import warnings
+
+from service_isolation import Endpoint, HttpError, Service, ServiceError as ProviderError, confirm
 
 import layout_template
 
@@ -116,7 +120,7 @@ zenode.ai
   https://zenode.ai/legal/terms
   https://platform.zenode.ai/docs/rate-limits
   https://platform.zenode.ai/docs/api/concepts/billing
-  The API needs a key (ZENODE_API_KEY). The default REST limit is 60 requests
+  The API needs a key (--store-key zenode). The default REST limit is 60 requests
   per 60 seconds per key. A monthly cap also applies. Matching is free.
   Full records and AI tokens use paid allowances.
   Use is internal or limited to integrated applications. No bulk extraction
@@ -565,83 +569,29 @@ class PartDataCache:
 # ---------------------------------------------------------------------------
 
 
-class ProviderError(RuntimeError):
-    """Raised when an external provider is unreachable, rate-limited, or misconfigured."""
-
-
-def _redact_secret(text: str, secret: Optional[str]) -> str:
-    if not secret:
-        return text
-    return text.replace(secret, "[REDACTED]")
-
-
-def _post_json(
-    url: str,
-    payload: Dict[str, Any],
-    headers: Dict[str, str],
-    timeout_s: float = 15.0,
-    max_retries: int = 2,
-    retry_delay_s: float = 0.5,
-    secret_to_redact: Optional[str] = None,
-    sleep_fn: Callable[[float], None] = time.sleep,
-    read_reply: Optional[Callable[[Any, Dict[str, Any]], Dict[str, Any]]] = None,
-) -> Tuple[Dict[str, Any], Dict[str, str]]:
-    body = json.dumps(payload, sort_keys=True, allow_nan=False).encode("utf-8")
-    req_headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "User-Agent": "HyperRoute-PartData/0.1",
-    }
-    req_headers.update(headers)
-
-    attempt = 0
-    while True:
-        req = urllib.request.Request(url, data=body, headers=req_headers, method="POST")
+def _post_json(service, payload, *, timeout_s, retry_delay_s, session=None, read_reply=None):
+    for attempt in range(3):
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-                resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-                try:
-                    parsed = (read_reply(resp, payload) if read_reply else
-                              strict_json_loads(resp.read().decode("utf-8")))
-                except Exception as exc:
-                    raise ProviderError(
-                        _redact_secret(f"malformed JSON from {url}: {exc}", secret_to_redact)
-                    ) from exc
-                if not isinstance(parsed, dict):
-                    raise ProviderError(f"expected JSON object response from {url}")
-                return parsed, resp_headers
-        except urllib.error.HTTPError as exc:
-            code = exc.code
-            err_body = ""
-            try:
-                err_body = exc.read().decode("utf-8", errors="replace")[:300]
-            except Exception:
-                pass
-            finally:
-                try:
-                    exc.close()
-                except Exception:
-                    pass
-            if code in (429, 503) and attempt < max_retries:
-                attempt += 1
-                if retry_delay_s > 0:
-                    sleep_fn(retry_delay_s * attempt)
-                continue
-            msg = _redact_secret(f"HTTP {code} from {url}: {err_body}", secret_to_redact)
-            raise ProviderError(msg) from exc
-        except urllib.error.URLError as exc:
-            if attempt < max_retries:
-                attempt += 1
-                if retry_delay_s > 0:
-                    sleep_fn(retry_delay_s * attempt)
-                continue
-            msg = _redact_secret(f"network error calling {url}: {exc.reason}", secret_to_redact)
-            raise ProviderError(msg) from exc
-
-
-# ---------------------------------------------------------------------------
-# Provider 1: pcbparts.dev MCP JSON-RPC 2.0 adapter
-# ---------------------------------------------------------------------------
+            status, headers, data = service.request(payload, session=session, timeout=timeout_s)
+            break
+        except HttpError as exc:
+            if exc.status not in (429, 503) or attempt == 2:
+                raise
+            time.sleep(retry_delay_s * (attempt + 1))
+    try:
+        if read_reply:
+            response = io.BytesIO(data)
+            response.status = status
+            response.headers = Message()
+            response.headers["Content-Type"] = headers.get("content-type", "application/json")
+            parsed = read_reply(response, payload)
+        else:
+            parsed = strict_json_loads(data.decode("utf-8"))
+    except ValueError:
+        raise ProviderError("Invalid service reply.") from None
+    if not isinstance(parsed, dict):
+        raise ProviderError("Expected a JSON object.")
+    return parsed, headers
 
 
 def _read_mcp_reply(response: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -892,8 +842,9 @@ class PcbPartsClient:
         max_digikey_calls: int = DEFAULT_DIGIKEY_MAX_CALLS,
         timeout_s: float = 15.0,
         retry_delay_s: float = 0.5,
+        service: Optional[Service] = None,
     ) -> None:
-        self.endpoint = endpoint
+        self.service = service or Service(Endpoint(endpoint, "mcp"))
         self.max_calls = max_calls
         self.max_digikey_calls = max_digikey_calls
         self.timeout_s = timeout_s
@@ -909,9 +860,6 @@ class PcbPartsClient:
         return self._rpc_id
 
     def _rpc(self, method: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        headers: Dict[str, str] = {"Accept": "application/json, text/event-stream"}
-        if self._session_id:
-            headers["Mcp-Session-Id"] = self._session_id
         payload = {
             "jsonrpc": "2.0",
             "method": method,
@@ -920,10 +868,10 @@ class PcbPartsClient:
         if method != "notifications/initialized":
             payload["id"] = self._next_id()
         data, resp_headers = _post_json(
-            self.endpoint,
+            self.service,
             payload,
             read_reply=_read_mcp_reply,
-            headers=headers,
+            session=self._session_id,
             timeout_s=self.timeout_s,
             retry_delay_s=self.retry_delay_s,
         )
@@ -1016,28 +964,24 @@ class ZenodeUsage:
 
 
 class ZenodeClient:
-    """Metered HTTP client for zenode.ai with strict env-only key handling."""
+    """Metered HTTP client for zenode.ai with an origin-specific key."""
 
     def __init__(
         self,
         endpoint: Optional[str] = None,
-        api_key: Optional[str] = None,
         max_calls: Optional[int] = None,
         max_spend_cents: Optional[float] = None,
         timeout_s: float = 20.0,
         retry_delay_s: float = 0.5,
+        service: Optional[Service] = None,
     ) -> None:
-        self.endpoint = (endpoint or os.environ.get("ZENODE_API_URL") or DEFAULT_ZENODE_URL).rstrip("/")
-        self._api_key = api_key if api_key is not None else os.environ.get("ZENODE_API_KEY", "")
+        self.service = service or Service(Endpoint(
+            (endpoint or DEFAULT_ZENODE_URL).rstrip("/") + "/parts/datasheet-query", "zenode", keyed=True))
         self.max_calls = max_calls
         self.max_spend_cents = max_spend_cents
         self.timeout_s = timeout_s
         self.retry_delay_s = retry_delay_s
         self.usage = ZenodeUsage()
-
-    @property
-    def configured(self) -> bool:
-        return bool(self._api_key.strip())
 
     def lookup(
         self,
@@ -1045,11 +989,6 @@ class ZenodeClient:
         missing_fields: Sequence[str],
         now_utc: str,
     ) -> Optional[Dict[str, Any]]:
-        if not self.configured:
-            raise ProviderError(
-                "ZENODE_API_KEY is not set in the environment; set ZENODE_API_KEY "
-                "or run with --offline / pcbparts-only mode."
-            )
         if self.max_calls is not None and self.usage.calls >= self.max_calls:
             raise ProviderError(f"zenode.ai call cap reached ({self.max_calls})")
         if self.max_spend_cents is not None and self.usage.ai_spend_cents >= self.max_spend_cents:
@@ -1057,7 +996,7 @@ class ZenodeClient:
 
         self.usage.calls += 1
         data, resp_headers = _post_json(
-            f"{self.endpoint}/parts/datasheet-query",
+            self.service,
             payload={
                 "mpn": key.get("mpn", ""),
                 "manufacturer": key.get("manufacturer", ""),
@@ -1065,10 +1004,8 @@ class ZenodeClient:
                 "package_hint": key.get("package_hint", ""),
                 "requested_fields": list(missing_fields),
             },
-            headers={"Authorization": f"Bearer {self._api_key}"},
             timeout_s=self.timeout_s,
             retry_delay_s=self.retry_delay_s,
-            secret_to_redact=self._api_key,
         )
 
         # Track metered usage from headers and/or response body.
@@ -1724,7 +1661,7 @@ def resolve_parts(
             cache.stats.lookups += 1
             cache.stats.misses += 1
 
-        if offline:
+        if offline or (pcbparts is None and zenode is None):
             if allow_defaults:
                 report.resolved[ckey] = _make_default_fallback(query)
             else:
@@ -1755,7 +1692,7 @@ def resolve_parts(
             f for f in ("theta_ja_c_per_w", "t_j_max_c", "rds_on_max_ohm")
             if merged is None or f not in merged.get("ratings", {})
         ]
-        if zenode is not None and zenode.configured and missing_thermal:
+        if zenode is not None and missing_thermal:
             before = zenode.usage.calls
             try:
                 zrec = zenode.lookup(query, missing_thermal, now_utc=ts)
@@ -1833,7 +1770,7 @@ def resolve_layouts(
     client: Optional[PcbPartsClient] = None,
     download_dir: Optional[Path] = None,
     refresh: bool = False,
-    download: Callable[..., Tuple[Path, str]] = layout_template.download_pdf,
+    download: Optional[Callable[..., Tuple[Path, str]]] = None,
 ) -> LayoutReport:
     """Make one layout template for each part number (plan item 388). Without `client`, use no network."""
     report = LayoutReport()
@@ -1861,7 +1798,11 @@ def resolve_layouts(
             elif client is not None and download_dir is not None:
                 before = client.calls_made
                 try:
-                    path, url = download(client.datasheet_url(mpn), download_dir, mpn)
+                    address = client.datasheet_url(mpn)
+                    if download is None:
+                        path, url = layout_template.download_pdf(address, download_dir, mpn, service=client.service)
+                    else:
+                        path, url = download(address, download_dir, mpn)
                 finally:
                     report.provider_calls += client.calls_made - before
                 template = layout_template.template_from_pdf(
@@ -1992,6 +1933,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help="Make layout templates from the layout section of each datasheet and keep them in this JSON file.")
     p.add_argument("--fetch-datasheets", type=Path, metavar="DIR",
                    help="With --layout-cache: ask pcbparts.dev for each datasheet by part number and save the PDF in DIR.")
+    p.add_argument("--service", choices=("mcp", "zenode"), action="append", default=[],
+                   help="Ask for consent before each request to this service. Repeat to select both.")
+    p.add_argument("--local-service", action="store_true", help="Use only explicit loopback addresses.")
+    p.add_argument("--model", default="", help="Select the model for the Zenode protocol.")
+    p.add_argument("--mcp-key", action="store_true", help="Use the system key for this MCP origin.")
+    keys = p.add_mutually_exclusive_group()
+    keys.add_argument("--store-key", choices=("mcp", "zenode"), help="Read a key from the terminal.")
+    keys.add_argument("--remove-key", choices=("mcp", "zenode"), help="Remove the key for this origin.")
     p.add_argument("--offline", action="store_true", help="Strict offline mode: zero network calls.")
     p.add_argument("--refresh", action="store_true", help="Re-query non-user-corrected cache entries.")
     p.add_argument("--allow-defaults", action="store_true",
@@ -1999,7 +1948,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-digikey", action="store_true",
                    help="Allow bounded single-part DigiKey lookups via pcbparts.dev.")
     p.add_argument("--pcbparts-url", default=DEFAULT_PCBPARTS_URL, help="pcbparts.dev MCP endpoint URL.")
-    p.add_argument("--zenode-url", default=None, help="zenode.ai API base URL (or ZENODE_API_URL env).")
+    p.add_argument("--zenode-url", default=DEFAULT_ZENODE_URL, help="Zenode API base URL.")
     p.add_argument("--max-calls", type=int, default=DEFAULT_PCBPARTS_MAX_CALLS,
                    help="Maximum pcbparts.dev calls per run (default: 20).")
     p.add_argument("--max-digikey-calls", type=int, default=DEFAULT_DIGIKEY_MAX_CALLS,
@@ -2019,7 +1968,7 @@ def _run_layouts(args: argparse.Namespace, queries: List[Any]) -> int:
     cache = layout_template.LayoutTemplateCache()
     client = None
     if args.fetch_datasheets is not None:
-        client = PcbPartsClient(endpoint=args.pcbparts_url, max_calls=args.max_calls,
+        client = PcbPartsClient(service=args.services["mcp"], max_calls=args.max_calls,
                                 max_digikey_calls=args.max_digikey_calls)
     try:
         if not all(isinstance(q, dict) for q in queries):
@@ -2043,8 +1992,34 @@ def _run_layouts(args: argparse.Namespace, queries: List[Any]) -> int:
     return 1 if report.unresolved or report.errors else 0
 
 
+def _service(args, protocol):
+    if protocol == "mcp":
+        endpoint = Endpoint(args.pcbparts_url, protocol, local=args.local_service, keyed=args.mcp_key)
+    else:
+        endpoint = Endpoint(args.zenode_url.rstrip("/") + "/parts/datasheet-query", protocol,
+                            model=args.model, local=args.local_service, keyed=True)
+    return Service(endpoint, consent=confirm)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
+    try:
+        if args.store_key or args.remove_key:
+            service = _service(args, args.store_key or args.remove_key)
+            if args.store_key:
+                if not sys.stdin.isatty():
+                    raise ProviderError("Use a terminal to enter the key.")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", getpass.GetPassWarning)
+                    service.set_key(getpass.getpass(f"Key for {service.endpoint.origin}: "))
+            else:
+                service.remove_key()
+            return 0
+        args.offline = args.offline or args.datasheet_dir is not None or not args.service
+        args.services = {} if args.offline else {name: _service(args, name) for name in args.service}
+    except (ProviderError, getpass.GetPassWarning, EOFError) as exc:
+        print(f"Cannot configure the service. {exc}", file=sys.stderr)
+        return 2
 
     if args.terms_summary:
         print(TERMS_SUMMARY_TEXT)
@@ -2089,9 +2064,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"error: failed to read queries file '{args.queries}': {exc}", file=sys.stderr)
             return 2
 
-        if args.fetch_datasheets is not None and (args.offline or args.datasheet_dir is not None
-                                                  or args.layout_cache is None):
-            print("error: --fetch-datasheets needs --layout-cache, without --offline or --datasheet-dir", file=sys.stderr)
+        if args.fetch_datasheets is not None and ("mcp" not in args.services or args.layout_cache is None):
+            print("error: --fetch-datasheets needs --service mcp and --layout-cache, without --offline or --datasheet-dir", file=sys.stderr)
             return 2
         layout_code = 0
         if args.layout_cache is not None:
@@ -2108,13 +2082,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print(f"error: {exc}", file=sys.stderr)
                 return 2
 
-        pcbparts = None if args.offline else PcbPartsClient(
-            endpoint=args.pcbparts_url,
+        pcbparts = None if "mcp" not in args.services else PcbPartsClient(
+            service=args.services["mcp"],
             max_calls=args.max_calls,
             max_digikey_calls=args.max_digikey_calls,
         )
-        zenode = None if args.offline else ZenodeClient(
-            endpoint=args.zenode_url,
+        zenode = None if "zenode" not in args.services else ZenodeClient(
+            service=args.services["zenode"],
             max_spend_cents=args.max_zenode_cents,
         )
         rep = resolve_parts(
@@ -2147,7 +2121,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 f"resolved={len(rep.resolved)} cache_hits={rep.cache_hits} "
                 f"provider_calls={rep.provider_calls} unresolved={len(rep.unresolved)}"
             )
-            if datasheets is not None:
+            if datasheets is not None or args.services:
                 for error in rep.errors:
                     print(error, file=sys.stderr)
         return 0 if not rep.unresolved and not layout_code else 1

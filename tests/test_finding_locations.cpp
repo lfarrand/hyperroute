@@ -449,6 +449,107 @@ TEST_CASE("Item 170: off-board probes, missing stackup, and stale or missing geo
     CHECK_FALSE(missing_outline_w->highlight_allowed);
 }
 
+TEST_CASE("Phase Z results use the measured copper and keep missing data explicit", "[finding_locations][item530]") {
+    using Status = kr::ObligationStatus;
+    const auto pcb = kr::read_kicad_pcb("(kicad_pcb (version 20260206) (generator \"pcbnew\")\n" +
+                                        make_stackup_2l() + "(gr_rect (start 0 0) (end 30 20) (layer \"Edge.Cuts\")))");
+    kr::BoardAuditReport audit;
+    auto& bridge = audit.power_stage_pours.members.emplace_back();
+    bridge.family_id = "buck";
+    bridge.zone_name = "bridge";
+    bridge.net_name = "SW";
+    bridge.required_terminals = 2;
+    bridge.min_neck_um = 250;
+    bridge.measured_neck_um = 310;
+    bridge.all_terminals_connected = bridge.passed = true;
+    auto& gate = audit.si.gate_loops.emplace_back();
+    gate.loop_name = "high";
+    gate.drive_net = "HG";
+    gate.drive_layers = gate.return_layers = {"F.Cu"};
+    gate.status = kr::CheckStatus::Fail;
+    gate.max_allowed_loop_area_mm2 = 5;
+    gate.loop_area_mm2 = 6;
+    auto& tap = audit.sense_tap_audit.sense_taps.emplace_back();
+    tap.sense_pin = "U1:1";
+    tap.net = "OUT";
+    tap.tap_checked = true;
+    tap.dist_to_allowed_um = 0;
+    tap.first_junction_um = kr::Vec2{3000, 4000};
+    tap.first_junction_layer = "B.Cu";
+    tap.tap_radius_um = 750;
+    auto& loop = audit.commutation_loops.loops.emplace_back();
+    loop.name = "main";
+    loop.switch_net = "SW";
+    loop.geometry_ok = true;
+    loop.planar_loop_area_mm2 = 9;
+    const auto rows = kr::build_finding_witness_bundle(pcb, audit).obligations;
+    REQUIRE(rows.size() == 5);
+    CHECK(rows[0].status == Status::Verified);
+    CHECK(rows[0].measured_value == 0.31);
+    CHECK(rows[0].limit_value == 0.25);
+    CHECK(rows[1].status == Status::Violated);
+    CHECK(rows[1].units == "mm2");
+    CHECK(rows[1].measured_value == 6);
+    CHECK(rows[1].limit_value == 5);
+    CHECK(rows[2].status == Status::Verified);
+    CHECK(rows[2].measured_value == 0);
+    CHECK(rows[2].limit_value == 0.75);
+    CHECK(rows[2].location_um.y == 4000);
+    CHECK(rows[2].layer == "B.Cu");
+    CHECK(rows[3].status == Status::Unassessed);
+    CHECK(rows[3].unavailable_reason == "missing_calibrated_inductance");
+    CHECK(rows[3].measured_value == 9);
+    CHECK(rows[3].units == "mm2");
+    CHECK_FALSE(rows[3].limit_value);
+    CHECK(rows[4].status == Status::Unassessed);
+
+    bridge.required_terminals = 1;
+    gate = {};
+    tap.tap_checked = false;
+    tap.dist_to_allowed_um.reset();
+    loop.geometry_ok = false;
+    loop.geometry_refusal_reason = "No return path.";
+    const auto missing = kr::build_finding_witness_bundle(pcb, audit).obligations;
+    REQUIRE(missing.size() == 5);
+    CHECK_FALSE(missing[0].measured_value);
+    CHECK(missing[0].unavailable_reason == "missing_bridge_measurement");
+    CHECK(missing[1].unavailable_reason == "gate_loop_unavailable");
+    CHECK(missing[2].unavailable_reason == "missing_sense_junction");
+    CHECK(missing[3].message == loop.geometry_refusal_reason);
+    for (const auto& ob : missing) CHECK(ob.status == Status::Unassessed);
+
+    kr::FindingWitnessOptions opt;
+    opt.electrical_intent.commutation_loops.push_back({"main", "SW", "GND", 3.0, 4.0});
+    const auto explicit_rows = kr::build_finding_witness_bundle(pcb, audit, nullptr, nullptr, opt).obligations;
+    REQUIRE(explicit_rows.size() == 5);
+    CHECK(explicit_rows[3].status == Status::Violated);
+    CHECK(explicit_rows[3].units == "nH");
+}
+
+TEST_CASE("The audit command sends the gate and sense contracts to both reports", "[finding_locations][item530]") {
+    TempDir tmp("phase_z");
+    const std::string text = "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n" + make_stackup_2l() +
+        "(gr_rect (start 0 0) (end 30 20) (layer \"Edge.Cuts\")) (net 1 \"SW\") (net 2 \"GND\"))";
+    const auto pcb = tmp.write("board.kicad_pcb", text);
+    const auto plan = tmp.write("plan.json", R"({
+      "schema_version":1, "kind":"hyperroute_pipeline_plan", "name":"test",
+      "gate_loops":[{"name":"drive","drive_net":"SW","return_net":"GND"}],
+      "sense_taps":[{"name":"sense","sense_pin":"U1:1","allowed_tap_pads":["C1:1"]}],
+      "stages":[{"id":"route","stage":"route"},{"id":"verify","stage":"verify"}]
+    })");
+    std::string out, err;
+    const auto json = tmp.at("audit.json"), html = tmp.at("report.html");
+    const int rc = run_cli_args({"--pcb-in", pcb, "--plan", plan, "--audit-json", json, "--report-html", html}, out, err);
+    INFO(err);
+    REQUIRE(rc != kr::kExitUsage);
+    for (const auto& report : {read_text_file(json), read_text_file(html)}) {
+        CHECK_THAT(report, ContainsSubstring("electrical-intent.gate-return-loop|drive|"));
+        CHECK_THAT(report, ContainsSubstring("electrical-intent.kelvin-sense-tap|sense|"));
+    }
+    CHECK_THAT(read_text_file(html), ContainsSubstring("data-obligation-status=\"violated\""));
+    CHECK(read_text_file(pcb) == text);
+}
+
 TEST_CASE("Item 170: clean board has zero fab findings, explicit unassessed electrical obligations, and zero mutations",
           "[finding_locations][item170]") {
     const std::string clean_pcb_text =

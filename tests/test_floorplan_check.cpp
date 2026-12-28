@@ -11,6 +11,8 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
+#include <utility>
 
 #include "kr/board_audit.hpp"
 #include "kr/board_input.hpp"
@@ -78,8 +80,8 @@ FloorplanRuleReport check(const std::vector<TestPart>& parts, const std::string&
     return check_floorplan_rules(read_kicad_pcb(board_text(parts, extra)), floorplan(body));
 }
 
-const FloorplanRuleResult& row(const FloorplanRuleReport& report, const std::string& rule,
-                               const std::string& check = {}) {
+const FloorplanRuleResult& row(const FloorplanRuleReport& report, std::string_view rule,
+                               std::string_view check = {}) {
     const auto it = std::find_if(report.rules.begin(), report.rules.end(), [&](const auto& r) {
         return r.rule == rule && (check.empty() || r.check == check);
     });
@@ -885,5 +887,5 @@ TEST_CASE("Floorplan check lists conflicting UUIDs for shared refs and accepts U
                        "hard_fence_um": {"x0": 20000, "y0": -20000, "x1": 30000, "y1": -10000}}])");
     const auto rep_uuid = check_floorplan_rules(pcb, by_uuid);
     CHECK(rep_uuid.ok());
-    CHECK(rep_uuid.count(State::Met) == rep_uuid.rules.size());
+    CHECK(std::cmp_equal(rep_uuid.count(State::Met), rep_uuid.rules.size()));
 }

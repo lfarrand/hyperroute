@@ -392,3 +392,117 @@ TEST_CASE("The DC report and the audit report list via currents at 1 and 4 threa
     CHECK(audited[0].obj_val.at("nets").arr_val[1].obj_val.at("above_limit").num_val == 2);
     CHECK_THAT(render_unified_audit_html(audit), ContainsSubstring("Via currents: <code>1V2</code>"));
 }
+
+TEST_CASE("A component barrel carries the full load between two planes", "[via-current][item533]") {
+    auto board = two_planes(2.0);
+    auto pad = cell_pad("J2", 0, {2250, 250}, 500);
+    pad.drill_um = 300;
+    pad.top_layer = 0;
+    pad.bot_layer = 1;
+    board.pads.push_back(pad);
+    auto opt = half_mm_grid();
+    const auto base = solve_dc_net(board, "PWR", opt);
+    REQUIRE(base.ok);
+    CHECK(base.vias.empty());
+    opt.audit_pth = true;
+    const auto dc = solve_dc_net(board, "PWR", opt);
+    REQUIRE(dc.ok);
+    CHECK(dc.delta_v_v == base.delta_v_v);
+    const auto report = check_via_currents(board.stackup, dc);
+    REQUIRE(report.vias.size() == 1);
+    const auto& via = report.vias.front().via;
+    CHECK(via.pth);
+    CHECK(via.id == "J2.1");
+    CHECK(via.interval_current_a.at(0) == Approx(2.0).epsilon(1e-6));
+    CHECK(report.findings.at(0).code == "dc.pth_barrel_current");
+    CHECK_THAT(format_via_current_json(report), ContainsSubstring(R"("kind":"pth")"));
+    CHECK_THAT(render_via_current_html(report), ContainsSubstring("PTH J2.1"));
+}
+
+TEST_CASE("Only a full copper bore gives the via a larger current limit", "[via-current][item533]") {
+    auto board = two_planes(1.5);
+    auto via = via_at(2250, 250, "V1");
+    via.filled = true;
+    via.capped = true;
+    board.vias = {via};
+    const auto resin = solve_dc_net(board, "PWR", half_mm_grid());
+    REQUIRE(resin.ok);
+    CHECK(check_via_currents(board.stackup, resin).above_limit == 1);
+    board.vias[0].bore_fill_k_w_mk = board.materials.copper_k_w_mk;
+    board.vias[0].bore_fill_sigma_s_m = kSigma20;
+    const auto dc = solve_dc_net(board, "PWR", half_mm_grid());
+    REQUIRE(dc.ok);
+    const auto report = check_via_currents(board.stackup, dc);
+    REQUIRE(report.passed());
+    const auto& row = report.vias.at(0);
+    CHECK(row.via.copper_filled);
+    CHECK(row.via.barrel_resistance_ohm == Approx(1635e-6 / (kSigma20 * kTestPi * 150e-6 * 150e-6)));
+    CHECK(*row.limit_a == Approx(hand_limit_a(300, 75, 10) * std::sqrt(1600.0 / 1635.0)));
+    CHECK_THAT(render_via_current_html(report), ContainsSubstring("copper fill"));
+    ViaBarrelSpec spec;
+    spec.drill_um = 100;
+    spec.plating_thickness_um = 50;
+    spec.copper_filled = true;
+    CHECK_FALSE(via_barrel_ampacity_a(spec, CurrentSizingConfig{}).resolved);
+}
+
+TEST_CASE("The strict DC check keeps the report and tests the return separately", "[via-current][item533]") {
+    const TempFolder tmp;
+    const auto pcb = tmp.write("board.kicad_pcb", kViaBoard);
+    const std::string cases = R"("cases":[{"name":"load","net":"1V2","return_net":"GND",
+        "reference":{"ref":"J1","pin":"1"},"terminals":[{"ref":"U1","pin":"1","current_a":-1.5}]}]})";
+    auto run = [&](const std::string& options, int expected) {
+        const auto input = tmp.write("in.json", R"({"schema_version":1,)" + options + cases);
+        std::ostringstream out, err;
+        const int code = run_cli({"--pcb-in", pcb, "--dc-cases", input}, out, err);
+        INFO(err.str());
+        REQUIRE(code == expected);
+        return parse_json(out.str()).obj_val.at("cases").arr_val.at(0).obj_val;
+    };
+    const std::string supply = R"("copper_filled_vias":["supply<down>","supply-up"],)";
+    const std::string strict = R"("strict_via_current":true,)";
+    const auto plain = run(supply, kExitOk);
+    CHECK(plain.at("vmin_signoff").obj_val.at("passed").bool_val);
+    const auto fail = run(strict + supply, kExitSimulationFailed);
+    CHECK_FALSE(fail.at("strict_via_current_passed").bool_val);
+    CHECK_FALSE(fail.at("vmin_signoff").obj_val.at("passed").bool_val);
+    const auto& nets = fail.at("via_currents").arr_val;
+    REQUIRE(nets.size() == 2);
+    CHECK(nets[0].obj_val.at("passed").bool_val);
+    CHECK(nets[0].obj_val.at("vias").arr_val.at(0).obj_val.at("copper_filled").bool_val);
+    CHECK(nets[1].obj_val.at("above_limit").num_val == 2);
+    const auto pass = run(strict + R"("copper_filled_vias":["supply<down>","supply-up","return-up","return-down"],)",
+                          kExitOk);
+    CHECK(pass.at("strict_via_current_passed").bool_val);
+    CHECK(pass.at("vmin_signoff").obj_val.at("passed").bool_val);
+    CHECK_FALSE(run(strict, kExitSimulationFailed).at("via_currents").arr_val.at(0).obj_val.at("passed").bool_val);
+    const auto board = ThermalDcBoard::from_kicad_pcb(read_kicad_pcb(kViaBoard));
+    for (const auto* ids : {R"(["missing"])", R"(["return-up","return-up"])", "[5]"}) {
+        const auto input = std::string(R"({"schema_version":1,"copper_filled_vias":)") + ids + "," + cases;
+        CHECK_THROWS_AS(simulate_dc_cases(board, input, false), std::invalid_argument);
+    }
+}
+
+TEST_CASE("The strict check includes a PTH without a voltage case", "[via-current][item533]") {
+    // Use the full board for the heat balance. Both supply transitions use component holes.
+    std::string pcb = kViaBoard;
+    for (const std::string x : {"6", "12"}) {
+        const auto start = pcb.find("(via (at " + x + " 3)");
+        REQUIRE(start != std::string::npos);
+        pcb.replace(start, pcb.find('\n', start) - start,
+                    "(footprint \"Test:Pad\" (layer \"F.Cu\") (at " + x +
+                    " 3) (property \"Reference\" \"P" + x +
+                    "\") (pad \"1\" thru_hole circle (at 0 0) (size 0.6 0.6) (drill 0.3)"
+                    " (layers \"*.Cu\") (net 1 \"1V2\")))");
+    }
+    const auto board = ThermalDcBoard::from_kicad_pcb(read_kicad_pcb(pcb));
+    const std::string input = R"("cases":[{"name":"pth","net":"1V2",
+        "reference":{"ref":"J1","pin":"1"},"terminals":[{"ref":"U1","pin":"1","current_a":-1.5}]}]})";
+    const auto audit = simulate_dc_cases(board, R"({"schema_version":1,"audit_pth":true,)" + input, false);
+    CHECK_FALSE(audit.strict_current_failed);
+    CHECK_THAT(audit.json, ContainsSubstring("dc.pth_barrel_current"));
+    const auto strict = simulate_dc_cases(board, R"({"schema_version":1,"strict_via_current":true,)" + input, true);
+    CHECK(strict.strict_current_failed);
+    CHECK_THAT(strict.html, ContainsSubstring("PTH P6.1"));
+    CHECK_FALSE(parse_json(strict.json).obj_val.at("cases").arr_val.at(0).obj_val.at("strict_via_current_passed").bool_val);
+}

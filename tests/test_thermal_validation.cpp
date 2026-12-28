@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "test_environment.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/thermal_dc.hpp"
 #include "kr/thermal_validation.hpp"
@@ -162,9 +163,9 @@ TEST_CASE("ThermalValidation: primary-source fixtures load with complete provena
     CHECK(jedec_plaus == 6);
 
     const kr::ThermalValidationSuiteResult suite = kr::run_thermal_validation_suite(specs);
-    if (const char* dump_path = std::getenv("KR_DUMP_THERMAL_VALIDATION_JSON");
-        dump_path != nullptr && dump_path[0] != '\0') {
-        write_text(dump_path, suite.to_json());
+    if (const auto dump_path = krtest::environment("KR_DUMP_THERMAL_VALIDATION_JSON");
+        dump_path && !dump_path->empty()) {
+        write_text(*dump_path, suite.to_json());
     }
 
     // Every case must converge cleanly with zero failed or oscillating runs.

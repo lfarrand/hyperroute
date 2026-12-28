@@ -135,6 +135,7 @@ TEST_CASE("Each finding code has one group and the groups are in order", "[findi
         last = row.group;
     }
     CHECK(kr::finding_group("pin.open_input") == FindingGroup::CannotWork);
+    CHECK(kr::finding_group("copper_touching") == FindingGroup::CannotWork);
     CHECK(kr::finding_group("plane_void") == FindingGroup::Unreliable);
     CHECK(kr::finding_group("pin.open_output") == FindingGroup::QualityOrCost);
     CHECK_THROWS_AS(kr::finding_group("no.such_code"), std::logic_error);
@@ -483,10 +484,7 @@ TEST_CASE("The finding order has the findings of each audit", "[finding-order]")
     b.assembly_variant.emplace();
     b.assembly_variant->findings = {{kr::AssemblyIssue::Missing, "id", "U1", "absent"}, {kr::AssemblyIssue::Unassessed, "file", "", "no data"}};
     b.pick_and_place.emplace();
-    kr::PositionFinding moved{kr::PositionIssue::X, "id", "U2", "moved"};
-    moved.error = 2;
-    moved.limit = 0.1;
-    moved.units = "mm";
+    kr::PositionFinding moved{kr::PositionIssue::X, "id", "U2", "moved", 0, 2, 0.1, "mm"};
     b.pick_and_place->findings = {moved};
     b.tool_access.emplace();
     b.tool_access->findings = {{kr::ToolAccessIssue::Fixed, "U1", "U2", -100, 200}, {kr::ToolAccessIssue::Cycle, "", "", {}, 0}};
@@ -741,6 +739,40 @@ TEST_CASE("Text from a board cannot add markup to a page or to the report", "[fi
     CHECK(cut.find("[140 more characters]") != std::string::npos);
     CHECK(cut.find("[3800 more characters]") != std::string::npos);
     CHECK(cut.size() < 10000);
+}
+
+TEST_CASE("Skip a pad label that has only UTF-8 continuation bytes", "[finding-page]") {
+    auto pcb = kr::read_kicad_pcb(amplifier());
+    auto& pad = pcb.footprints.front().pads.front();
+    auto f = record("pin.open_input", "U1");
+    f.layer = "F.Cu";
+    f.position_um = pad.position_um;
+    pad.pad_number = "\x80\xBF";
+    const auto svg = kr::render_finding_page_svg(pcb, order_of({f}), {1, 1}, "board");
+    CHECK(svg.find("\xEF\xBF\xBD") == std::string::npos);
+    CHECK(svg.find("U1") != std::string::npos);
+}
+
+TEST_CASE("Non-finite measurements and limits sort as absent values", "[finding-order]") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const auto item = [](const char* name, double value, double limit) {
+        return record("plane_void", name, "warning", value, limit);
+    };
+    std::vector<FindingRecord> items{item("a", nan, 2), item("b", 1, nan), item("c", inf, 3),
+                                     item("d", 3, -inf), item("e", 1, 3), item("f", 0, 3)};
+    for (std::size_t n = 0; n < items.size(); ++n) {
+        const auto rows = kr::order_findings(items);
+        REQUIRE(rows.size() == 6);
+        for (std::size_t i = 0; i < rows.size(); ++i)
+            CHECK(rows[i].findings.front().object == std::string(1, "feabcd"[i]));
+        std::rotate(items.begin(), items.begin() + 1, items.end());
+    }
+    auto x = item("same", nan, 1), y = item("same", nan, 2);
+    x.position_um = Vec2{nan, 2};
+    const auto joined = kr::order_findings({y, x});
+    REQUIRE(joined.front().findings.size() == 2);
+    CHECK(joined.front().findings.front().limit == 1);
 }
 
 TEST_CASE("Finding values have units and a finite number", "[finding-page]") {

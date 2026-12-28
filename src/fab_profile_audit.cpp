@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -57,10 +59,12 @@ const char* fab_finding_code_name(FabFindingCode code) {
         case FabFindingCode::BelowMinPlatedSlotLengthRatio: return "below_min_plated_slot_length_ratio";
         case FabFindingCode::BelowMinPlatedSlotWidth: return "below_min_plated_slot_width";
         case FabFindingCode::BelowMinPthAnnularRing: return "below_min_pth_annular_ring";
+        case FabFindingCode::BelowMinSurfacePadWidth: return "below_min_surface_pad_width";
         case FabFindingCode::BelowMinTrackWidth: return "below_min_track_width";
         case FabFindingCode::BelowMinViaAnnularRing: return "below_min_via_annular_ring";
         case FabFindingCode::BelowMinViaDrill: return "below_min_via_drill";
         case FabFindingCode::BelowMinViaPad: return "below_min_via_pad";
+        case FabFindingCode::CopperTouching: return "copper_touching";
         case FabFindingCode::CopperSpacingViolation: return "copper_spacing_violation";
         case FabFindingCode::CopperToBoardEdge: return "copper_to_board_edge";
         case FabFindingCode::FilledCappedViaRequired: return "filled_capped_via_required";
@@ -232,7 +236,7 @@ namespace {
 // The name in unconfirmed_limits of the limit that a finding compares.
 std::string_view finding_limit_name(std::string_view code) {
     if (code == "fragile_sliver_connection") return "min_track_width";
-    if (code == "copper_spacing_violation") return "min_copper_spacing";
+    if (code == "copper_spacing_violation" || code == "copper_touching") return "min_copper_spacing";
     if (code == "copper_to_board_edge") return "min_copper_to_routed_edge";
     constexpr std::string_view below = "below_";  // for example below_min_via_drill
     return code.starts_with(below) ? code.substr(below.size()) : code;
@@ -255,6 +259,19 @@ int FabProfileAuditReport::unchecked_limits() const {
 }
 
 namespace {
+
+bool valid_limit_date(std::string_view date) {
+    if (date.size() != 10 || date[4] != '-' || date[7] != '-') return false;
+    auto part = [&](std::size_t start, std::size_t length) {
+        unsigned value = 0;
+        const auto* end = date.data() + start + length;
+        const auto result = std::from_chars(date.data() + start, end, value);
+        return result.ptr == end ? value : 0u;
+    };
+    const auto year = part(0, 4);
+    return year && std::chrono::year_month_day{std::chrono::year{static_cast<int>(year)},
+                                               std::chrono::month{part(5, 2)}, std::chrono::day{part(8, 2)}}.ok();
+}
 
 constexpr std::array<const char*, 17> kStandardFabLimits = {
     "min_copper_spacing",
@@ -294,6 +311,7 @@ std::vector<std::string> FabProfileAuditReport::unchecked_limit_names() const {
     std::set<std::string> names;
     if (layer_mismatch) {
         for (const char* lim : kStandardFabLimits) names.emplace(lim);
+        if (profile.min_surface_pad_width_um) names.emplace("min_surface_pad_width");
         return {names.begin(), names.end()};
     }
     for (const auto& gap : limits_not_checked) {
@@ -493,7 +511,13 @@ FabLimitsFileResult parse_fab_limits_json(std::string_view json_text, std::strin
         }
         if (!read_pos_num(key, val, scale_to_um, num)) return res;
         if (key == "min_track_width") p.min_track_width_um = num;
-        else if (key == "min_copper_spacing") p.min_copper_spacing_um = num;
+        else if (key == "min_surface_pad_width") {
+            if (!valid_limit_date(p.effective_date)) {
+                res.error = "min_surface_pad_width requires a valid effective_date (YYYY-MM-DD)";
+                return res;
+            }
+            p.min_surface_pad_width_um = num;
+        } else if (key == "min_copper_spacing") p.min_copper_spacing_um = num;
         else if (key == "pth_to_copper_outer") p.pth_to_copper_outer_um = num;
         else if (key == "pth_to_copper_inner") p.pth_to_copper_inner_um = num;
         else if (key == "npth_to_copper") p.npth_to_copper_um = num;
@@ -2535,13 +2559,12 @@ std::vector<double> detail::island_edge_distances(const GerberCopperIsland& isla
     return out;
 }
 
-FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberReadResult& res,
-                                                                double min_track_width_um) {
+static FabErodedConnectivityReport erode_copper(const GerberReadResult& res, double min_track_width_um,
+                                               const GerberPhysicalConnectivity& nominal) {
     FabErodedConnectivityReport out;
     out.min_track_width_um = std::max(0.0, min_track_width_um);
     out.erosion_radius_um = 0.5 * out.min_track_width_um;
 
-    const GerberPhysicalConnectivity nominal = build_gerber_physical_connectivity(res);
     std::vector<int> nominal_island_group(res.islands.size(), -1);
     for (const auto& g : nominal.physical_groups) {
         for (int iid : g.island_ids) {
@@ -2624,12 +2647,13 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
     // Never consult expected net names or X2/X3 net labels.
     std::vector<std::vector<int>> hole_eroded_hits(res.holes.size());
     if (nominal.file_registration_ok) {
+        const detail::GerberBoxIndex eroded_boxes(ne, [&](auto i) { return out.eroded_islands[i].bbox_um; });
         for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
             const auto& h = res.holes[hi];
             if (h.plating != GerberDrillPlating::Plated) continue;
             if (h.span_from < 0 || h.span_to < h.span_from) continue;
             const Box hbox = h.shape().bbox();
-            for (std::size_t ei = 0; ei < ne; ++ei) {
+            for (const auto ei : eroded_boxes.query(hbox, kZeroGap)) {
                 const auto& eisl = out.eroded_islands[ei];
                 if (eisl.layer_index < h.span_from || eisl.layer_index > h.span_to) continue;
                 if (hole_touches_eroded_island(h, hbox, eisl)) {
@@ -2647,6 +2671,11 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
         group_members[dsu_find(dsu_find, static_cast<int>(ei))].push_back(static_cast<int>(ei));
     }
 
+    std::map<int, std::vector<int>> group_holes;
+    for (std::size_t hi = 0; hi < hole_eroded_hits.size(); ++hi) {
+        const auto& hits = hole_eroded_hits[hi];
+        if (!hits.empty()) group_holes[dsu_find(dsu_find, hits.front())].push_back(static_cast<int>(hi));
+    }
     std::vector<FabErodedGroup> groups;
     groups.reserve(group_members.size());
     for (auto& [root, members] : group_members) {
@@ -2661,14 +2690,7 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
             g.total_area_um2 += eisl.area_um2;
             g.bbox_um.add(eisl.bbox_um);
         }
-        if (nominal.file_registration_ok) {
-            for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
-                if (hole_eroded_hits[hi].empty()) continue;
-                if (dsu_find(dsu_find, hole_eroded_hits[hi][0]) == root) {
-                    g.hole_indices.push_back(static_cast<int>(hi));
-                }
-            }
-        }
+        if (auto it = group_holes.find(root); it != group_holes.end()) g.hole_indices = std::move(it->second);
         g.nominal_island_ids.assign(nom_set.begin(), nom_set.end());
         g.layer_indices.assign(layer_set.begin(), layer_set.end());
         groups.push_back(std::move(g));
@@ -2805,6 +2827,70 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
     return out;
 }
 
+FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberReadResult& res,
+                                                                double min_track_width_um) {
+    return erode_copper(res, min_track_width_um, build_gerber_physical_connectivity(res));
+}
+
+namespace {
+
+bool check_surface_width(FabProfileAuditReport& report) {
+    const auto& profile = report.profile;
+    if (!profile.min_surface_pad_width_um) return false;
+    if (valid_limit_date(profile.effective_date) && *profile.min_surface_pad_width_um > 0 &&
+        std::isfinite(*profile.min_surface_pad_width_um) && profile.limit_confirmed("min_surface_pad_width"))
+        return true;
+    report.limits_not_checked.push_back({"min_surface_pad_width", false, 0, "No confirmed dated surface-pad limit"});
+    return false;
+}
+
+void surface_width(FabProfileAuditReport& report, double width, Vec2 pos, const std::string& layer,
+                   const std::string& subject) {
+    if (!(width > 0)) {
+        report.limits_not_checked.push_back({"min_surface_pad_width", false, 1, "Cannot measure " + subject});
+        return;
+    }
+    const double limit = *report.profile.min_surface_pad_width_um;
+    if (width >= limit - kGeomEpsUm) return;
+    FabLimitFinding finding;
+    finding.code = fab_finding_code_name(FabFindingCode::BelowMinSurfacePadWidth);
+    finding.layer = layer;
+    finding.x_um = pos.x;
+    finding.y_um = pos.y;
+    finding.measured_um = width;
+    finding.limit_um = limit;
+    finding.subject = subject;
+    finding.message = "Surface pad width below profile limit";
+    report.hard_limit_findings.push_back(std::move(finding));
+}
+
+// The minimum caliper width of a convex flash occurs normal to one of its
+// edges. Do not use a world-axis box for a rotated pad or infer a width for
+// cutouts, concave shapes or complex macros.
+double flash_width(const Shape& shape) {
+    if (!shape.holes.empty()) return 0;
+    if (shape.kind != Shape::Kind::Polygon) return 2 * shape.r;
+    const auto& p = shape.pts;
+    if (p.size() < 3 || p.size() > 256) return 0;
+    double width = std::numeric_limits<double>::max();
+    for (std::size_t i = 0; i < p.size(); ++i) {
+        const Vec2 edge = p[(i + 1) % p.size()] - p[i];
+        const double length = norm(edge);
+        if (!(length > 0)) return 0;
+        double lo = 0, hi = 0;
+        for (const auto v : p) {
+            const double d = cross(edge, v - p[i]) / length;
+            lo = std::min(lo, d);
+            hi = std::max(hi, d);
+        }
+        if (lo < -kGeomEpsUm && hi > kGeomEpsUm) return 0;
+        width = std::min(width, hi - lo);
+    }
+    return width;
+}
+
+}  // namespace
+
 // ---------------------------------------------------------------------------
 // 2. Native KiCad Board Hole-Class and Surcharge Audit
 // ---------------------------------------------------------------------------
@@ -2824,6 +2910,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         report.limits_not_checked.push_back({"via_protection", false, 0, "The profile gives no value"});
     }
 
+    const bool measure_surface = check_surface_width(report);
     const auto pad_paste = extract_pad_paste_info(pcb);
     const auto all_copper_layers = pcb.copper_layer_names();
     const auto pad_copper = detail::exact_pad_geometry(pcb);
@@ -2850,6 +2937,15 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         const auto& fp = pcb.footprints[fi];
         for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
             const auto& pad = fp.pads[pi];
+            if (measure_surface && pad.pad_type == "smd" && (pad.on_layer("F.Cu") || pad.on_layer("B.Cu"))) {
+                const bool standard = pad.pad_shape == "circle" || pad.pad_shape == "rect" ||
+                                      pad.pad_shape == "oval" || pad.pad_shape == "roundrect";
+                const auto it = pad_copper.find(&pad);
+                const bool known = it != pad_copper.end() && !it->second.unverified;
+                const double width = standard && known ? std::min(pad.size_um.x, pad.size_um.y) : 0;
+                surface_width(report, width, pad.position_um, pad.on_layer("F.Cu") ? "F.Cu" : "B.Cu",
+                              fp.reference + "-" + pad.pad_number);
+            }
             if (!(pad.drill_um > 0.0)) continue;
             if (pad.pad_type != "thru_hole" && pad.pad_type != "np_thru_hole") continue;
 
@@ -3277,7 +3373,8 @@ struct GerberHoleMeta {
     std::string smd_layer;
 };
 
-GerberHoleMeta classify_gerber_hole(const GerberReadResult& res, std::size_t hole_idx) {
+GerberHoleMeta classify_gerber_hole(const GerberReadResult& res, std::size_t hole_idx,
+                                    const std::vector<detail::GerberBoxIndex>& layer_boxes) {
     const auto& h = res.holes[hole_idx];
     GerberHoleMeta meta;
     std::ostringstream subj;
@@ -3302,15 +3399,17 @@ GerberHoleMeta classify_gerber_hole(const GerberReadResult& res, std::size_t hol
 
     const double h_rad = 0.5 * h.diameter_um;
     const int copper_count = std::max(1, res.job.copper_layer_count);
-    for (const auto& ld : res.layers) {
+    for (std::size_t li = 0; li < res.layers.size(); ++li) {
+        const auto& ld = res.layers[li];
         if (ld.role != GerberFileRole::Copper) continue;
         if (h.span_from >= 0 && h.span_to >= h.span_from &&
             (ld.copper_index < h.span_from || ld.copper_index > h.span_to)) {
             continue;
         }
         const bool is_outer = (ld.copper_index == 0 || ld.copper_index == copper_count - 1);
-        for (const auto& op : ld.ops) {
-            if (op.polarity != GerberPolarity::Dark || !op.is_flash) continue;
+        const Box point{h.start_um.x, h.start_um.y, h.start_um.x, h.start_um.y};
+        for (const auto oi : layer_boxes[li].query(point, h_rad + 10.0 + kGeomEpsUm)) {
+            const auto& op = ld.ops[oi];
             const Box bb = op.shape.bbox();
             if (!bb.inflated(h_rad + 10.0).contains(h.start_um)) continue;
             const double d_center = norm(op.anchor_um - h.start_um);
@@ -3588,7 +3687,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
     report.profile = profile;
 
     const GerberPhysicalConnectivity phys = build_gerber_physical_connectivity(res);
-    report.eroded_connectivity = evaluate_gerber_eroded_connectivity(res, profile.min_track_width_um);
+    report.eroded_connectivity = erode_copper(res, profile.min_track_width_um, phys);
 
     for (const auto& sf : report.eroded_connectivity->sliver_findings) {
         FabLimitFinding f;
@@ -3614,11 +3713,38 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
 
     const int copper_count = std::max(1, res.job.copper_layer_count);
 
+    const bool measure_surface = check_surface_width(report);
+    bool identified_pad = false;
+    std::vector<detail::GerberBoxIndex> layer_boxes;
+    for (const auto& ld : res.layers) {
+        const bool copper = ld.role == GerberFileRole::Copper;
+        const bool outer = copper && (ld.copper_index == 0 || ld.copper_index == copper_count - 1);
+        layer_boxes.emplace_back(ld.ops.size(), [&](auto i) {
+            const auto& op = ld.ops[i];
+            const bool relevant = (copper && op.is_flash) || ld.role == GerberFileRole::Paste;
+            return relevant && op.polarity == GerberPolarity::Dark ? op.shape.bbox() : Box{};
+        });
+        if (!measure_surface || !outer || ld.file_polarity_negative) continue;
+        for (std::size_t i = 0; i < ld.ops.size(); ++i) {
+            const auto& op = ld.ops[i];
+            if (!op.is_flash || op.polarity != GerberPolarity::Dark ||
+                to_lower_ascii(op.aper_function.substr(0, op.aper_function.find(','))) != "smdpad") continue;
+            identified_pad = true;
+            const auto subject = op.component_attr.empty() ? "flash#" + std::to_string(i)
+                                                           : op.component_attr + "-" + op.pin_attr;
+            surface_width(report, flash_width(op.shape), op.anchor_um, ld.name, subject);
+        }
+    }
+    if (measure_surface && !identified_pad)
+        report.limits_not_checked.push_back({"min_surface_pad_width", false, 0, "No outer copper SMDPad flashes"});
+    const detail::GerberBoxIndex island_boxes(res.islands.size(), [&](auto i) { return res.islands[i].bbox_um; });
+    const detail::GerberBoxIndex hole_boxes(res.holes.size(), [&](auto i) { return res.holes[i].shape().bbox(); });
+
     // Classify all Gerber/Excellon holes and check per-hole hard limits and surcharges.
     std::vector<GerberHoleMeta> hmetas(res.holes.size());
     std::vector<int> hole_group(res.holes.size(), -1);
     for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
-        hmetas[hi] = classify_gerber_hole(res, hi);
+        hmetas[hi] = classify_gerber_hole(res, hi, layer_boxes);
         if (!phys.hole_touched_islands[hi].empty()) {
             const int first_iid = phys.hole_touched_islands[hi][0];
             if (first_iid >= 0 && static_cast<std::size_t>(first_iid) < island_group.size()) {
@@ -3699,7 +3825,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
             bool vip_flagged = false;
             const Shape via_shape =
                 hm.pad_um > h.diameter_um ? Shape::circle(h.start_um, 0.5 * hm.pad_um) : h.shape();
-            for (const auto& ld : res.layers) {
+            for (std::size_t li = 0; li < res.layers.size(); ++li) {
+                const auto& ld = res.layers[li];
                 if (ld.role != GerberFileRole::Paste) continue;
                 const std::string lname_lo = to_lower_ascii(ld.name + " " + ld.path);
                 const bool is_bot = (lname_lo.find("b.paste") != std::string::npos ||
@@ -3711,9 +3838,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                     (target_cu < h.span_from || target_cu > h.span_to)) {
                     continue;
                 }
-                for (const auto& op : ld.ops) {
-                    if (op.polarity != GerberPolarity::Dark) continue;
-                    if (!boxes_within(via_shape.bbox(), op.shape.bbox(), kZeroGap)) continue;
+                for (const auto oi : layer_boxes[li].query(via_shape.bbox(), kZeroGap)) {
+                    const auto& op = ld.ops[oi];
                     if (dist_shape_shape(via_shape, op.shape) <= kZeroGap) {
                         FabSurchargeFinding sf;
                         sf.code = fab_finding_code_name(FabFindingCode::FilledCappedViaRequired);
@@ -3760,7 +3886,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
     for (std::size_t i = 0; i < res.holes.size(); ++i) {
         const auto& ha = res.holes[i];
         const Shape sa = ha.shape();
-        for (std::size_t j = i + 1; j < res.holes.size(); ++j) {
+        const double margin = std::max(profile.pth_to_hole_um, profile.via_to_via_um);
+        for (const auto j : hole_boxes.query(sa.bbox(), margin, i + 1)) {
             const auto& hb = res.holes[j];
             if (ha.cut_id >= 0 && ha.cut_id == hb.cut_id && ha.source_file == hb.source_file) continue;
             if (ha.span_from >= 0 && ha.span_to >= ha.span_from && hb.span_from >= 0 && hb.span_to >= hb.span_from) {
@@ -3834,7 +3961,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                     ? res.job.copper_layer_names[static_cast<std::size_t>(li)]
                     : ("L" + std::to_string(li + 1));
 
-            for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
+            for (const auto ii : island_boxes.query(hbox, limit)) {
                 const auto& isl = res.islands[ii];
                 if (isl.layer_index != li) continue;
                 if (hm.kind != FabHoleClass::Npth && hole_group[hi] >= 0 && island_group[ii] == hole_group[hi]) {
@@ -3869,7 +3996,7 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
     if (profile.min_copper_spacing_um > 0.0) {
         for (std::size_t i = 0; i < res.islands.size(); ++i) {
             const auto& ia = res.islands[i];
-            for (std::size_t j = i + 1; j < res.islands.size(); ++j) {
+            for (const auto j : island_boxes.query(ia.bbox_um, profile.min_copper_spacing_um, i + 1)) {
                 const auto& ib = res.islands[j];
                 if (ia.layer_index != ib.layer_index) continue;
                 if (island_group[i] >= 0 && island_group[i] == island_group[j]) continue;
@@ -3877,7 +4004,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                 const ClosestPairResult cp = island_to_island_distance(ia, ib, profile.min_copper_spacing_um);
                 if (cp.dist_um < profile.min_copper_spacing_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = fab_finding_code_name(FabFindingCode::CopperSpacingViolation);
+                    const bool touching = cp.dist_um <= 0.0;
+                    f.code = fab_finding_code_name(touching ? FabFindingCode::CopperTouching : FabFindingCode::CopperSpacingViolation);
                     f.layer = ia.layer_name;
                     f.x_um = cp.mid_um.x;
                     f.y_um = cp.mid_um.y;
@@ -3885,7 +4013,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                     f.limit_um = profile.min_copper_spacing_um;
                     f.subject = "island#" + std::to_string(ia.id);
                     f.other = "island#" + std::to_string(ib.id);
-                    f.message = "Copper-to-copper spacing between distinct physical groups below profile limit";
+                    f.message = touching ? "Copper from two separate groups touches"
+                                         : "Copper-to-copper spacing between distinct physical groups below profile limit";
                     report.hard_limit_findings.push_back(std::move(f));
                 }
             }
@@ -3988,6 +4117,10 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     o << '}';
     o << ",\"limits_um\":{\"min_track_width\":";
     write_json_num(o, report.profile.min_track_width_um, 2);
+    if (report.profile.min_surface_pad_width_um) {
+        o << ",\"min_surface_pad_width\":";
+        write_json_num(o, *report.profile.min_surface_pad_width_um, 2);
+    }
     o << ",\"min_copper_spacing\":";
     write_json_num(o, report.profile.min_copper_spacing_um, 2);
     o << ",\"pth_to_copper_outer\":";

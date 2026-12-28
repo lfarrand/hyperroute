@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "boot_strap.hpp"
+#include "copper_graph.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/current_infer.hpp"
 
@@ -99,8 +100,72 @@ bool drive_complete(const std::optional<PinDriveSpec>& drive) {
            (*drive->path == DrivePath::DirectStrap || !drive->resistor.empty());
 }
 
-// Compare the declared path with the nets of the saved board.
-void bind_drive(const ThermalDcBoard& board, PinVoltageCheckResult& r) {
+// Use only copper on the declared net. A short to a different net or an internal
+// component path cannot establish a strap. Pad nodes come first, in board order.
+detail::CopperGraph drive_copper(const ThermalDcBoard& board, const std::string& net) {
+    using Mask = detail::CopperLayerMask;
+    using Type = detail::CopperObjectType;
+    const auto span = [](int first, int last) {
+        Mask mask = 0;
+        for (int i = first; i >= 0 && i <= last && i < 64; ++i) mask |= Mask{1} << i;
+        return mask;
+    };
+    detail::CopperGraph graph;
+    for (const auto& p : board.pads) {
+        if (p.net != net) continue;
+        auto& node = graph.nodes.emplace_back();
+        node.type = Type::Pad;
+        node.ref = p.ref;
+        node.pad = p.pin;
+        const bool single = p.top_layer < 0 || p.bot_layer < p.top_layer;
+        node.add(p.shape_um, single ? span(p.layer, p.layer) : span(p.top_layer, p.bot_layer), true);
+    }
+    for (const auto& t : board.tracks) {
+        if (t.net != net || t.width_um <= 0) continue;
+        auto& node = graph.nodes.emplace_back();
+        node.type = Type::Track;
+        node.add(Shape::capsule(t.start_um, t.end_um, t.width_um / 2), span(t.layer, t.layer), true);
+    }
+    for (const auto& v : board.vias) {
+        if (v.net != net || v.diameter_um <= 0) continue;
+        auto& node = graph.nodes.emplace_back();
+        node.type = Type::Via;
+        node.add(Shape::circle(v.pos_um, v.diameter_um / 2), span(v.top_layer, v.bot_layer), true);
+    }
+    for (const auto& z : board.pours) {
+        if (z.net != net || z.outline_um.size() < 3) continue;
+        auto shape = Shape::polygon(z.outline_um, z.holes_um);
+        shape.holes.insert(shape.holes.end(), z.exclusions.begin(), z.exclusions.end());
+        auto& node = graph.nodes.emplace_back();
+        node.type = Type::Zone;
+        node.add(std::move(shape), span(z.layer, z.layer), true);
+    }
+    detail::find_copper_contacts(graph);
+    return graph;
+}
+
+using DriveGraphs = std::map<std::string, detail::CopperGraph>;
+
+void require_path(const ThermalDcBoard& board, DriveGraphs& graphs, const std::string& net,
+                  const PadRef& from, const PadRef& to) {
+    auto [it, inserted] = graphs.try_emplace(net);
+    if (inserted) it->second = drive_copper(board, net);
+    const auto& graph = it->second;
+    std::vector<int> starts;
+    std::vector<std::size_t> ends;
+    for (std::size_t i = 0; i < graph.nodes.size(); ++i) {
+        const auto& node = graph.nodes[i];
+        if (node.type != detail::CopperObjectType::Pad) break;
+        if (node.ref == from.ref && node.pad == from.pin) starts.push_back(static_cast<int>(i));
+        if (node.ref == to.ref && node.pad == to.pin) ends.push_back(i);
+    }
+    const auto reach = detail::search_copper_graph(graph, {}, starts);
+    for (const auto end : ends)
+        if (reach[end].possible == 0) return;
+    throw std::invalid_argument("no copper path from " + pad_name(from) + " to " + pad_name(to) + " on " + net);
+}
+
+void bind_drive(const ThermalDcBoard& board, DriveGraphs& graphs, PinVoltageCheckResult& r) {
     if (!r.spec.drive) return;
     const auto& drive = *r.spec.drive;
     if (drive.source) r.source_net = bind_pad(board, *drive.source);
@@ -115,19 +180,33 @@ void bind_drive(const ThermalDcBoard& board, PinVoltageCheckResult& r) {
         if (r.source_net != r.input_net)
             throw std::invalid_argument("no direct strap from " + pad_name(*drive.source) + " on " +
                                         r.source_net + " to " + input + " on " + r.input_net);
+        require_path(board, graphs, r.input_net, *drive.source, r.spec.input);
         return;
     }
     if (!drive_complete(r.spec.drive)) return;
-    bool at_input = false;
-    bool at_source = false;
+    const CopperPad* at_input = nullptr;
+    const CopperPad* at_source = nullptr;
+    int pads = 0;
     for (const auto& p : board.pads) {
         if (p.ref != drive.resistor) continue;
-        at_input = at_input || p.net == r.input_net;
-        at_source = at_source || p.net == r.source_net;
+        ++pads;
+        if (p.net == r.input_net) at_input = &p;
+        if (p.net == r.source_net) at_source = &p;
     }
-    if (r.input_net == r.source_net || drive.resistor == r.spec.input.ref || !at_input || !at_source)
+    // The DC model carries references, not component values. Use the resistor
+    // designators from current inference, but never accept a multi-pad network.
+    const std::string_view ref = drive.resistor;
+    const auto prefix = ref.substr(0, ref.find_first_of("0123456789_-"));
+    const bool resistor = prefix == "R" || prefix == "r" || prefix == "RN" || prefix == "rn" ||
+                          prefix == "Rn" || prefix == "rN";
+    if (!resistor || pads != 2 || !at_input || !at_source || at_input->pin.empty() || at_source->pin.empty() ||
+        at_input->pin == at_source->pin || r.input_net == r.source_net ||
+        drive.resistor == r.spec.input.ref || drive.resistor == drive.source->ref)
         throw std::invalid_argument("resistor " + drive.resistor + " does not connect " +
                                     r.source_net + " to " + input + " on " + r.input_net);
+    if (!at_source->fitted || !at_input->fitted) return;  // Report PartNotFitted below.
+    require_path(board, graphs, r.source_net, *drive.source, {drive.resistor, at_source->pin});
+    require_path(board, graphs, r.input_net, {drive.resistor, at_input->pin}, r.spec.input);
 }
 
 std::vector<PinVoltageGap> find_gaps(const ThermalDcBoard& board, const PinVoltageCheckSpec& s) {
@@ -138,31 +217,43 @@ std::vector<PinVoltageGap> find_gaps(const ThermalDcBoard& board, const PinVolta
     if (s.drive && s.drive->path == DrivePath::PullUp && !s.drive->load_included)
         gaps.push_back(PinVoltageGap::PullUpLoadUnknown);
     if (!complete(s.input_bounds)) gaps.push_back(PinVoltageGap::InputBoundsMissing);
-    if (!s.supply) gaps.push_back(PinVoltageGap::SupplyPinMissing);
-    else if (!complete(s.supply_bounds)) gaps.push_back(PinVoltageGap::SupplyBoundsMissing);
+    if (!s.above_supply.not_applicable) {
+        if (!s.supply) gaps.push_back(PinVoltageGap::SupplyPinMissing);
+        else if (!complete(s.supply_bounds)) gaps.push_back(PinVoltageGap::SupplyBoundsMissing);
+    }
     if (!s.reference) gaps.push_back(PinVoltageGap::ReferenceMissing);
-    if (!s.maximum.uv || !s.above_supply.uv) gaps.push_back(PinVoltageGap::LimitMissing);
-    if ((s.maximum.uv && s.maximum.source.empty()) ||
-        (s.above_supply.uv && s.above_supply.source.empty()))
+    const auto specified = [](const PinVoltageLimit& limit) { return limit.uv || limit.not_applicable; };
+    if (!specified(s.maximum) || !specified(s.above_supply) || (!s.maximum.uv && !s.above_supply.uv))
+        gaps.push_back(PinVoltageGap::LimitMissing);
+    const auto missing_source = [&](const PinVoltageLimit& limit) {
+        return specified(limit) && limit.source.find_first_not_of(" \t\r\n") == std::string::npos;
+    };
+    if (missing_source(s.maximum) || missing_source(s.above_supply))
         gaps.push_back(PinVoltageGap::LimitSourceMissing);
 
     const auto unfitted = [&](const std::string& ref) {
         const auto it = board.load_inputs.find(ref);
-        return it != board.load_inputs.end() && it->second.footprint.dnp;
+        if (it != board.load_inputs.end() && it->second.footprint.dnp) return true;
+        return std::any_of(board.pads.begin(), board.pads.end(),
+                           [&](const CopperPad& p) { return p.ref == ref && !p.fitted; });
     };
     if (unfitted(s.input.ref) || (s.supply && unfitted(s.supply->ref)) ||
         (s.drive && ((s.drive->source && unfitted(s.drive->source->ref)) ||
-                     unfitted(s.drive->resistor))))
+                     (!s.drive->resistor.empty() && unfitted(s.drive->resistor)))))
         gaps.push_back(PinVoltageGap::PartNotFitted);
     return gaps;
 }
 
-PinVoltageCheckResult check_one(const ThermalDcBoard& board, const PinVoltageCheckSpec& spec) {
+PinVoltageCheckResult check_one(const ThermalDcBoard& board, DriveGraphs& graphs,
+                                const PinVoltageCheckSpec& spec) {
     PinVoltageCheckResult r;
     r.spec = spec;
     const std::string input = pad_name(spec.input);
     check_bounds(spec.input_bounds, "input voltage of " + input);
     check_bounds(spec.supply_bounds, "supply voltage for " + input);
+    if ((spec.maximum.not_applicable && spec.maximum.uv) ||
+        (spec.above_supply.not_applicable && spec.above_supply.uv))
+        throw std::invalid_argument("a limit cannot have both uv and not_applicable on " + input);
     check_voltage(spec.maximum.uv, "maximum of " + input);
     check_voltage(spec.above_supply.uv, "offset above the supply of " + input);
     if (spec.above_supply.uv && *spec.above_supply.uv < 0)
@@ -178,17 +269,19 @@ PinVoltageCheckResult check_one(const ThermalDcBoard& board, const PinVoltageChe
     if (spec.supply && spec.reference && r.supply_net == r.reference_net)
         throw std::invalid_argument("the supply and reference pins for " + input + " share net " +
                                     r.supply_net);
-    bind_drive(board, r);
+    bind_drive(board, graphs, r);
 
     r.gaps = find_gaps(board, spec);
     if (!r.gaps.empty()) return r;
 
-    const std::int64_t fixed = *spec.maximum.uv;
-    const std::int64_t offset = *spec.above_supply.uv;
-    const std::int64_t low = *spec.supply_bounds.min_uv + offset;
-    r.maximum_governs = fixed <= low;
-    r.limit_at_min_supply_uv = std::min(fixed, low);
-    r.limit_at_max_supply_uv = std::min(fixed, *spec.supply_bounds.max_uv + offset);
+    const auto limit_at = [&](const std::optional<std::int64_t>& supply) {
+        if (!spec.above_supply.uv) return *spec.maximum.uv;
+        const auto relative = *supply + *spec.above_supply.uv;
+        return spec.maximum.uv ? std::min(*spec.maximum.uv, relative) : relative;
+    };
+    r.limit_at_min_supply_uv = limit_at(spec.supply_bounds.min_uv);
+    r.limit_at_max_supply_uv = limit_at(spec.supply_bounds.max_uv);
+    r.maximum_governs = spec.maximum.uv == r.limit_at_min_supply_uv;
     r.worst_margin_uv = r.limit_at_min_supply_uv - *spec.input_bounds.max_uv;
     r.best_margin_uv = r.limit_at_max_supply_uv - *spec.input_bounds.min_uv;
     if (r.worst_margin_uv >= 0) r.verdict = PinVoltageVerdict::Pass;
@@ -205,6 +298,7 @@ std::string pad_json(const std::optional<PadRef>& pad, const std::string& net) {
 
 std::string limit_json(const PinVoltageLimit& limit) {
     return "{\"uv\":" + json_uv(limit.uv) +
+           (limit.not_applicable ? ",\"not_applicable\":true" : "") +
            ",\"source\":" + (limit.source.empty() ? "null" : json_text(limit.source)) + "}";
 }
 
@@ -219,7 +313,8 @@ std::string bounds_html(const MicrovoltBounds& bounds) {
 }
 
 std::string limit_html(const PinVoltageLimit& limit) {
-    return (limit.uv ? volts(*limit.uv) : "unknown") + " (" +
+    const std::string value = limit.uv ? volts(*limit.uv) : limit.not_applicable ? "not applicable" : "unknown";
+    return value + " (" +
            (limit.source.empty() ? "no source" : html_text(limit.source)) + ")";
 }
 
@@ -277,7 +372,8 @@ std::vector<PinVoltageCheckResult> check_pin_voltages(
     const ThermalDcBoard& board, const std::vector<PinVoltageCheckSpec>& specs) {
     std::vector<PinVoltageCheckResult> results;
     results.reserve(specs.size());
-    for (const auto& spec : specs) results.push_back(check_one(board, spec));
+    DriveGraphs graphs;
+    for (const auto& spec : specs) results.push_back(check_one(board, graphs, spec));
     const auto key = [](const PinVoltageCheckResult& r) {
         return std::tie(r.spec.state, r.spec.input.ref, r.spec.input.pin);
     };

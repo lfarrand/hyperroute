@@ -19,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "tools")))
 
 import kicad_noswig as ns  # noqa: E402
+import verify_power_refill as power  # noqa: E402
+import visual_report as visual  # noqa: E402
 
 try:
     import pcbnew
@@ -39,6 +41,10 @@ def rect(x0, y0, x1, y1):
 
 OUTER = rect(10, 10, 40, 40)
 CUTOUT = rect(18, 18, 32, 32)
+ADJACENT = [OUTER, rect(18, 18, 25, 32), rect(25, 20, 32, 30)[::-1]]
+NOTCH = [OUTER, rect(10, 20, 32, 30)]
+CIRCLE = ("(polygon (pts (arc (start 40 25) (mid 25 40) (end 10 25))"
+          " (arc (start 10 25) (mid 25 10) (end 40 25))))")
 # name: the polygons of one zone
 CASES = {
     "no cutout": [OUTER],
@@ -80,13 +86,15 @@ def pour(polys, net="GND", n=2):
 
 
 def part(ref, x, y, n, half=1.0, extra=""):
+    courtyard = "" if half is None else (
+        f'(fp_rect (start -{half} -{half}) (end {half} {half}) (stroke (width 0.05) (type solid)) '
+        f'(fill no) (layer "F.CrtYd") (uuid "{uid(n + 3)}"))')
     return ('(footprint "T:%s" (layer "F.Cu") (uuid "%s") (at %s %s) '
             '(property "Reference" "%s" (at 0 0 0) (layer "F.SilkS") (uuid "%s")) '
             '(property "Value" "v" (at 0 0 0) (layer "F.Fab") (uuid "%s")) (attr smd) '
-            "(fp_rect (start -%s -%s) (end %s %s) (stroke (width 0.05) (type solid)) (fill no) "
-            '(layer "F.CrtYd") (uuid "%s")) %s (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu" "F.Mask") '
-            '(net "%s") (uuid "%s")))' % (ref, uid(n), x, y, ref, uid(n + 1), uid(n + 2), half, half, half, half,
-                                          uid(n + 3), extra, ref, uid(n + 4)))
+            '%s %s (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu" "F.Mask") '
+            '(net "%s") (uuid "%s")))' % (ref, uid(n), x, y, ref, uid(n + 1), uid(n + 2),
+                                          courtyard, extra, ref, uid(n + 4)))
 
 
 def board(*items):
@@ -171,8 +179,7 @@ class NoSwigZones(unittest.TestCase):
             with self.subTest(none):
                 self.assertEqual(self.rings(none + outer + cutout), ring)
                 self.assertEqual(self.rings(outer + none + cutout), ring)
-        # This reader reads the arcs of an outline, and the C++ reader does not. The next polygon is a
-        # cutout in the two readers.
+        # Both readers keep the next polygon as a cutout of the curved outline.
         outline, cutouts = self.rings("(polygon (pts (arc (start 40 25) (mid 25 40) (end 10 25))"
                                       " (arc (start 10 25) (mid 25 10) (end 40 25))))" + cutout)
         self.assertGreater(len(outline), 4)
@@ -201,6 +208,32 @@ class NoSwigZones(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "incomplete point", ns._zone_rings, zone)
                 else:
                     self.assertEqual(ns._zone_rings(zone), ([], []))
+
+    def test_zone_reports_keep_arcs_and_all_cutouts(self):
+        zone = pour(ADJACENT).replace(polygons_text([OUTER]), CIRCLE)
+        text = board(zone, part("GND", 25, 12, 100), part("GND", 21, 25, 110),
+                     part("GND", 28, 25, 120), part("GND", 11, 11, 130))
+        parsed = power.parse_kicad_pcb_text(text)
+        z = parsed["zones"][0]
+        view = visual.parse_kicad_pcb(text)
+        self.assertGreater(len(z["outline"]), 4)
+        self.assertEqual(z["cutouts"], ADJACENT[1:])
+        self.assertEqual(view.zones[0].outline, z["outline"])
+        self.assertEqual(view.zones[0].cutouts, z["cutouts"])
+        report = power._evaluate_board_state(parsed, None, None, {}, 10.0, 2)
+        self.assertEqual([a["y_mm"] for a in report["isolated_pads"]], [12])
+        changes = visual.compute_interactive_diff(visual.parse_kicad_pcb(board(pour([OUTER]))), view)
+        outlines = [entry for entry in changes["zones"] if entry[1] == 2 and entry[3] == 0]
+        self.assertEqual(len(outlines), 3)
+        self.assertEqual(len({entry[2] for entry in outlines}), 1)
+
+    def test_cutouts_are_subtracted_as_a_union(self):
+        for polys, point in ((ADJACENT, (25, 25)), (NOTCH, (10, 25)), (CASES["overlap"], (25, 25))):
+            text = board(pour(polys))
+            z = power.parse_kicad_pcb_text(text)["zones"][0]
+            self.assertFalse(power._in_zone(dict(x_mm=point[0], y_mm=point[1]), z))
+            self.assertTrue(power._in_zone(dict(x_mm=14, y_mm=12), z))
+            self.assertEqual(visual.parse_kicad_pcb(text).zones[0].cutouts, polys[1:])
 
     def test_mask_opening_in_the_cutout_of_an_unfilled_pour(self):
         """A mask opening above a pour takes its net. An opening above the cutout does not."""
@@ -271,6 +304,67 @@ class KiCadZones(unittest.TestCase):
         path = self.write(board(keepout([OUTER, CUTOUT], ("pads",)), *parts, part("PAD_RIM", 18.3, 21, 150)))
         self.assertEqual(sorted(re.search(r"\[(\w+)\]", d).group(1) for d in self.not_allowed(path)),
                          ["PAD_RIM", "RING"])
+
+    def test_curved_outline(self):
+        # Same two semicircles as the C++ chord-error test. Check both the fill and the rule area.
+        for make_zone in (pour, keepout):
+            zone = make_zone([OUTER, CUTOUT]).replace(polygons_text([OUTER]), CIRCLE)
+            if make_zone is pour:
+                path = self.write(board(zone, part("GND", 25, 12, 100)))
+                self.assertEqual(self.not_allowed(path, "--refill-zones", "--save-board"), [])
+                pcb = pcbnew.LoadBoard(path)
+                fill = list(pcb.Zones())[0].GetFilledPolysList(pcbnew.F_Cu)
+                self.assertTrue(fill.Contains(pcbnew.VECTOR2I(25000000, 15000000)))
+                self.assertFalse(fill.Contains(pcbnew.VECTOR2I(25000000, 25000000)))
+                self.assertFalse(fill.Contains(pcbnew.VECTOR2I(11000000, 11000000)))
+            else:
+                for x, y, expected in ((25, 12, 1), (25, 25, 0), (11, 11, 0)):
+                    track = f'(segment (start {x} {y}) (end {x + 1} {y}) (width 0.2) (layer "F.Cu") (net "SIG"))'
+                    path = self.write(board(zone, track))
+                    self.assertEqual(len(self.not_allowed(path)), expected)
+                    self.assertEqual(self.audit_count(path), expected)
+
+    def test_stored_fill_edge_and_overlap(self):
+        # Do not refill the deliberately overlapping copper before checking it.
+        area = keepout([rect(25, 10, 40, 40)], ("copperpour",))
+        for end, expected in ((25, 0), (27, 1)):
+            points = polygons_text([rect(15, 15, end, 35)])
+            stored = points.replace("(polygon", '(filled_polygon (layer "F.Cu")')
+            zone = pour([OUTER])[:-1] + " " + stored + ")"
+            path = self.write(board(area, zone))
+            self.assertEqual(self.audit_count(path), expected)
+            self.assertEqual(len(self.not_allowed(path)), expected)
+
+    def test_adjacent_and_open_cutouts(self):
+        for polys, x in ((ADJACENT, 25), (NOTCH, 10)):
+            with self.subTest(x=x):
+                area = keepout(polys, ("tracks", "vias"))
+                for y, expected in ((25, 0), (19, 1)):
+                    track = (f'(segment (start {x - 1} {y}) (end {x + 1} {y}) (width 0.2) '
+                             f'(layer "F.Cu") (net "SIG") (uuid "{uid(3)}"))')
+                    path = self.write(board(area, track))
+                    self.assertEqual(len(self.not_allowed(path)), expected)
+                    self.assertEqual(self.audit_count(path), expected)
+                parts = [part("OPEN", x, 25, 100), part("RIM", x, 20, 110)]
+                path = self.write(board(keepout(polys, ("footprints",)), *parts))
+                self.assertEqual(self.not_allowed(path), ["Footprint RIM"])
+                text = board(pour(polys), part("GND", 14, 12, 120))
+                path = self.write(text)
+                self.assertEqual(self.not_allowed(path, "--refill-zones", "--save-board"), [])
+                pcb = pcbnew.LoadBoard(path)
+                fill = list(pcb.Zones())[0].GetFilledPolysList(pcbnew.F_Cu)
+                z = power.parse_kicad_pcb_text(text)["zones"][0]
+                for px, py in ((x, 25), (14, 15)):
+                    self.assertEqual(fill.Contains(pcbnew.VECTOR2I(px * 1000000, py * 1000000)),
+                                     power._in_zone(dict(x_mm=px, y_mm=py), z))
+
+    def test_keepout_without_courtyard(self):
+        bare = part("BARE", 14, 25, 100, half=None)
+        self.assertNotIn("F.CrtYd", bare)
+        path = self.write(board(keepout([OUTER], ("footprints",)), bare, part("WITH", 30, 25, 110)))
+        self.assertEqual(self.not_allowed(path), ["Footprint WITH"])
+        path = self.write(board(keepout([OUTER], ("pads",)), bare))
+        self.assertEqual(len(self.not_allowed(path)), 1)
 
     def test_pours(self):
         """KiCad fills the cutout of a keepout, and does not fill the cutout of a pour."""

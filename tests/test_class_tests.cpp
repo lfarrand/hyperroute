@@ -81,6 +81,109 @@ void check_sound(const Board& b, const RouteResult& r) {
 }
 }  // namespace
 
+TEST_CASE("class tests: twelve widths allocate answers only along the routes", "[router][classes][item532]") {
+    BoardSpec s;
+    s.w = 120000;
+    s.h = 60000;
+    // The narrowest routable net sets the default width. Keep all twelve
+    // overrides above it so they need twelve distinct edge tables.
+    s.comps = {{"SMD1", "A", 3000, 54000}, {"SMD1", "B", 10000, 54000}};
+    s.nets = {{"REF", {"A-1", "B-1"}}};
+    std::vector<RuleFloor> widths;
+    for (int i = 0; i < 12; ++i) {
+        const std::string id = std::to_string(i);
+        const double y = 3000 + 4000 * i;
+        s.comps.push_back({"SMD1", "L" + id, 3000, y});
+        s.comps.push_back({"SMD1", "R" + id, 10000, y});
+        s.nets.push_back({"N" + id, {"L" + id + "-1", "R" + id + "-1"}});
+        widths.push_back({RuleFloor::Target::Net, "N" + id, 500.0 + 25 * i, 0});
+    }
+    Board board = read_dsn(make_dsn(s));
+    REQUIRE(apply_rule_floors(board, widths).empty());
+    RouterOptions o = opts();
+    o.grid_um = 100;
+    o.threads = 1;
+    o.large_pages = true;  // include the directory and value allocations in the report
+    const auto one = route_board(board, o);
+    REQUIRE(one.connections_routed == 13);
+    check_sound(board, one);
+    long long bytes = 0, edges = 0, disks = 0;
+    for (const auto& a : one.large_pages.arrays) {
+        if (a.name == "class_edge") edges = a.blocks;
+        if (a.name == "class_disk") disks = a.blocks;
+        if (a.name == "class_edge" || a.name == "class_disk" ||
+            a.name == "class_edge_values" || a.name == "class_disk_values")
+            bytes += a.bytes;
+    }
+    CAPTURE(bytes, edges, disks, one.expansions);
+    CHECK(edges == 12);
+    CHECK(disks > 1);
+    REQUIRE(one.work.class_edge_misses > 0);
+    REQUIRE(one.work.class_disk_misses > 0);
+    // Even a single dense disk would need 1205 * 605 * 2 * 4 bytes.
+    CHECK(bytes > 0);
+    CHECK(bytes < 2 * 1024 * 1024);
+    o.large_pages = false;
+    o.threads = 4;
+    const auto four = route_board(board, o);
+    REQUIRE(four.connections_routed == 13);
+    check_sound(board, four);
+    CHECK(four.expansions == one.expansions);
+    CHECK(session(board, four) == session(board, one));
+}
+
+TEST_CASE("SpatialIndex: coarser buckets preserve the first hit and break ties by item", "[spatial][item532]") {
+    detail::SpatialIndex index;
+    index.build({{40, 2, 60, 5}, {1, 1, 50, 4}, {1000, 1000, 1001, 1001}}, 1);
+    REQUIRE(index.bucket_count() <= 64);
+    std::vector<int> hits;
+    index.query({10, 0, 60, 7}, [&](int i) {
+        hits.push_back(i);
+        return false;
+    });
+    CHECK(hits == std::vector<int>{1});
+    hits.clear();
+    // Both intersections now start in the same original bucket.
+    index.query({45, 3, 60, 7}, [&](int i) { hits.push_back(i); });
+    CHECK(hits == std::vector<int>{0, 1});
+}
+
+TEST_CASE("SpatialIndex: a remote track on a three-pad board has a small bucket table", "[router][spatial][item532]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 17000, 5000}, {"TP1", "C", 10000, 8000}};
+    s.nets = {{"N", {"A-1", "B-1"}}, {"C", {"C-1"}}};
+    const Board plain = read_dsn(make_dsn(s));
+    Board far = plain;
+    const int n = plain.net_index("N"), c = plain.net_index("C");
+    REQUIRE(n >= 0);
+    REQUIRE(c >= 0);
+    far.fixed_wires.push_back({c, 0, 250, {{25002000, 25002000}, {25003000, 25002000}}});
+    RouterOptions o = opts();
+    o.incremental = 0;
+    std::vector<Box> boxes;
+    for (const auto& item : detail::build_static_items(far, o)) boxes.push_back(item.shape.bbox());
+    detail::SpatialIndex index;
+    index.build(boxes, 2000);
+    CAPTURE(index.bucket_count(), boxes.size());
+    CHECK(index.bucket_count() <= 16 * boxes.size());
+    int hits = 0;
+    index.query({25002500, 25001900, 25002600, 25002100}, [&](int) { ++hits; });
+    CHECK(hits == 1);
+    o.threads = 1;
+    const auto reference = route_board(plain, o);
+    REQUIRE(reference.connections_routed == 1);
+    for (int threads : {1, 4}) {
+        o.threads = threads;
+        const auto routed = route_board(far, o);
+        REQUIRE(routed.connections_routed == 1);
+        CHECK(verify_routes(far, routed, o).empty());
+        CHECK(krtest::copper_connected(far, routed, n));
+        CHECK(routed.expansions == reference.expansions);
+        CHECK(routed.nets[c].wires.empty());
+        CHECK(session(plain, routed) == session(plain, reference));
+    }
+}
+
 TEST_CASE("class tests: every remembered answer is the fresh one, on boards with wide and high-clearance classes",
           "[router][classes][selfcheck]") {
     long long compared = 0, edges = 0, disks = 0, occ = 0, occ_kept = 0, zone = 0, free_ends = 0;

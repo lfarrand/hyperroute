@@ -11,6 +11,7 @@
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #include "kr/audit_report.hpp"
 #include "kr/cli.hpp"
@@ -269,7 +270,7 @@ std::string ring_via(std::string flags = {}, std::string span = R"("F.Cu" "B.Cu"
            R"() (net "A") )" + flags + ")";
 }
 
-const DensityRing& ring_on(const CopperDensity& d, const std::string& name) {
+const DensityRing& ring_on(const CopperDensity& d, std::string_view name) {
     const auto it = std::find_if(d.rings.begin(), d.rings.end(), [&](const auto& r) { return r.layer == name; });
     REQUIRE(it != d.rings.end());
     return *it;

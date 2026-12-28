@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/text_collision_audit.hpp"
+
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -34,6 +36,7 @@ struct Stroke {
     Fill fill = Fill::None;
     // A positive radius denotes a circle, or a circular arc from start to end, in radians.
     double radius = 0, start = 0, end = 0;
+    std::string id = {};
 };
 
 struct Text {
@@ -43,12 +46,14 @@ struct Text {
     double height;
     bool vertical;
     double align_x, align_y;  // 0 at the left/top, 1 at the right/bottom
+    DrawingTextStyle style = {};
 };
 
 struct Pin {
     Point contact, body;
     std::string reference, symbol_id, number, name;
     int unit;
+    std::string electrical_type = {};
 };
 
 struct Sheet {
@@ -59,11 +64,15 @@ struct Sheet {
     std::vector<Pin> pins;
     std::vector<std::string> issues;
     Camera camera;
+    std::filesystem::path file = {};
 
     void fit(Point viewport);
     // Return all nearest pins so that successive clicks can select stacked pins.
     std::vector<std::size_t> hits(Point cursor, double tolerance) const;
 };
+
+// Resolve one sheet in memory. Include hidden contacts for electrical checks.
+Sheet resolve_sheet(const KiCadSExpr& root, const std::string& project);
 
 class Viewer {
 public:

@@ -785,6 +785,15 @@ TEST_CASE("post-refill neck measurement, all 8 audit codes, board_audit JSON, an
         const BoardAuditReport brep = audit_board(p2, nullptr, audit_opt);
         REQUIRE(brep.power_stage_pours.enabled);
         REQUIRE_FALSE(brep.power_stage_pours.passed);
+        const auto& rows = brep.finding_witnesses.obligations;
+        const auto bridge = std::find_if(rows.begin(), rows.end(), [](const auto& ob) {
+            return ob.domain == ElectricalIntentDomain::PowerStageBridge && ob.net_name == "/SW";
+        });
+        REQUIRE(bridge != rows.end());
+        CHECK(bridge->status == ObligationStatus::Violated);
+        CHECK(bridge->limit_value == 0.25);
+        REQUIRE(bridge->measured_value);
+        CHECK(*bridge->measured_value < 0.25);
 
         std::set<PowerStageAuditCode> seen;
         for (const auto& f : brep.power_stage_pours.findings) seen.insert(f.code);

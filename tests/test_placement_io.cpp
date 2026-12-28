@@ -565,7 +565,7 @@ TEST_CASE("placement_io: placement legality (outline, footprint keepouts, same-s
     CHECK(legal_rep.legal);
     CHECK(legal_rep.violations.empty());
 
-    // Illegal board: off-board part, footprint keepout collision (courtyard, pad-only, anchor-only),
+    // Illegal board: off-board part, footprint keepout collision (courtyard only),
     // and same-side courtyard overlaps (front rect-rect + back circle-rect + crossed "+").
     const std::string illegal_body =
         make_smd_resistor("R_OFF", "u-off", 60.0, 10.0) +
@@ -582,7 +582,7 @@ TEST_CASE("placement_io: placement legality (outline, footprint keepouts, same-s
         "\t\t(pad \"1\" smd circle (at 0 0) (size 0.5 0.5) (layers \"B.Cu\"))\n"
         "\t)\n"
         + make_smd_resistor("R_BACK", "u-rback", 31.0, 20.0, 0.0, "B.Cu") +
-        // Footprint-forbid keepout hitting R_KO (courtyard), P_KO (pad-only), and H_KO (anchor-only)
+        // Only R_KO has a courtyard. The keepout does not test pads or the anchor.
         "\t(zone (net 0) (layer \"F.Cu\") (uuid \"ko-fp\") (name \"NoParts\")\n"
         "\t\t(keepout (footprints not_allowed))\n"
         "\t\t(polygon (pts (xy 35 2) (xy 48 2) (xy 48 15) (xy 35 15)))\n"
@@ -608,7 +608,7 @@ TEST_CASE("placement_io: placement legality (outline, footprint keepouts, same-s
         return n;
     };
     CHECK(count_kind(PlacementViolationKind::OutsideBoardOutline) == 1);
-    CHECK(count_kind(PlacementViolationKind::FootprintKeepoutCollision) == 3);
+    CHECK(count_kind(PlacementViolationKind::FootprintKeepoutCollision) == 1);
     CHECK(count_kind(PlacementViolationKind::CourtyardOverlap) == 3);
 
     const std::string leg_json = illegal_rep.to_json();

@@ -19,6 +19,41 @@
 
 namespace kr {
 
+namespace detail {
+
+// Static bounding-box tree. Queries return source indices in file order so
+// polarity, equal-distance witnesses and connectivity unions keep their order.
+class GerberBoxIndex {
+public:
+    template<class GetBox>
+    GerberBoxIndex(std::size_t count, GetBox get_box) {
+        entries_.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto box = get_box(i);
+            if (!box.empty()) entries_.push_back({box, i});
+        }
+        if (!entries_.empty()) build(0, entries_.size());
+    }
+
+    std::vector<std::size_t> query(const Box& box, double margin, std::size_t first = 0,
+                                   std::size_t* tested = nullptr) const;
+
+private:
+    struct Entry {
+        Box box;
+        std::size_t id;
+    };
+    struct Node {
+        Box box;
+        std::size_t begin, end, right;
+    };
+    std::vector<Entry> entries_;
+    std::vector<Node> nodes_;
+    void build(std::size_t begin, std::size_t end);
+};
+
+}  // namespace detail
+
 enum class GerberFileRole {
     Copper,
     Profile,

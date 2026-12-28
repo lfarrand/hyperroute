@@ -11,6 +11,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../src/strict_json.hpp"
@@ -593,7 +594,7 @@ TEST_CASE("Pre-placement floorplan feasibility rejects unresolved refs, overfull
         c.refs = {"U3"};
         c.hard_fence_um = FloorplanBox{18000.0, 10000.0, 24000.0, 16000.0};
         fp.blocks = {a, c};
-        fp.keep_away.push_back({"fa", "fb", 50000.0, 1.0, true});
+        fp.keep_away.push_back({"fa", "fb", 50000.0, 1.0, true, {}});
         const auto feas = check_floorplan_feasibility(b, fp, opts);
         CHECK_FALSE(feas.ok);
         CHECK(feas.diagnostics[0].code == "contradictory_hard_fences");
@@ -605,7 +606,7 @@ TEST_CASE("An edge connector to place needs copper pads", "[placer][item142]") {
     b.outline_um = rect_outline(0.0, 0.0, 40000.0, 30000.0);
     b.parts.push_back(make_two_pin_part("J1", 4000.0, 4000.0, "N1", "N2", {10000.0, 10000.0}));
     FloorplanSpec fp;
-    fp.connectors.push_back({"J1", "right", std::nullopt});
+    fp.connectors.push_back({"J1", "right", std::nullopt, {}});
     PlacerOptions opts;
     opts.mode = PlacerMode::All;
     const auto good = check_floorplan_feasibility(b, fp, opts);
@@ -733,7 +734,7 @@ TEST_CASE("Hard-constraint legality verifier detects every violation kind accura
         blk2.name = "B2";
         blk2.refs = {"R2"};
         fp.blocks = {blk1, blk2};
-        fp.keep_away.push_back({"B1", "B2", 20000.0, 1.0, true});
+        fp.keep_away.push_back({"B1", "B2", 20000.0, 1.0, true, {}});
         const auto leg = verify_placement_legality(b, fp, opts);
         CHECK_FALSE(leg.ok);
         CHECK(leg.hard_fence_violation_count >= 3);
@@ -779,7 +780,7 @@ TEST_CASE("Part bounds apply during global placement and after legalization", "[
         INFO(placed.report.to_json());
         REQUIRE(placed.ok);
         CHECK(verify_placement_legality(placed.board, spec, {}, &board).ok);
-        CHECK(placed.report.floorplan_rules.count(FloorplanRuleState::Met) == measurements.size());
+        CHECK(std::cmp_equal(placed.report.floorplan_rules.count(FloorplanRuleState::Met), measurements.size()));
         CHECK(placed.report.floorplan_rules.ok());
         return placed.board;
     };
@@ -1746,8 +1747,8 @@ TEST_CASE("Non-rectangular L-outline, keep_away repulsion, HV clearance, and res
     ba.cohesion_weight = 1.5;
     ba.preferred_side = PlacerSidePreference::Back;
     fp.blocks = {bp, ba};
-    fp.keep_away.push_back({"pwr", "ana", 6000.0, 4.0, true});
-    fp.adjacency.push_back({"pwr", "ana", 0.1, 2000.0});
+    fp.keep_away.push_back({"pwr", "ana", 6000.0, 4.0, true, {}});
+    fp.adjacency.push_back({"pwr", "ana", 0.1, 2000.0, {}});
 
     withhold_movable_coordinates(b, PlacerMode::All);
 
@@ -1824,18 +1825,18 @@ TEST_CASE("Programmatic FloorplanSpec validation, JSON syntax errors, and failur
         a.name = "A";
         b.name = "B";
         fp.blocks = {a, b};
-        fp.keep_away = {{"NOPE", "B", 100.0, 1.0, false}};
+        fp.keep_away = {{"NOPE", "B", 100.0, 1.0, false, {}}};
         CHECK_FALSE(validate_floorplan(fp, &err));
-        fp.keep_away = {{"A", "B", 0.0, 1.0, false}};
+        fp.keep_away = {{"A", "B", 0.0, 1.0, false, {}}};
         CHECK_FALSE(validate_floorplan(fp, &err));
-        fp.keep_away = {{"A", "B", 100.0, -1.0, false}};
+        fp.keep_away = {{"A", "B", 100.0, -1.0, false, {}}};
         CHECK_FALSE(validate_floorplan(fp, &err));
         fp.keep_away.clear();
-        fp.adjacency = {{"A", "A", 1.0, 0.0}};
+        fp.adjacency = {{"A", "A", 1.0, 0.0, {}}};
         CHECK_FALSE(validate_floorplan(fp, &err));
-        fp.adjacency = {{"NOPE", "B", 1.0, 0.0}};
+        fp.adjacency = {{"NOPE", "B", 1.0, 0.0, {}}};
         CHECK_FALSE(validate_floorplan(fp, &err));
-        fp.adjacency = {{"A", "B", 1.0, -5.0}};
+        fp.adjacency = {{"A", "B", 1.0, -5.0, {}}};
         CHECK_FALSE(validate_floorplan(fp, &err));
     }
 
@@ -2120,7 +2121,7 @@ TEST_CASE("Connector rotations use the allowed quarter turns on the selected sid
     auto& part = board.parts.front();
     part.local_body_um = {-1000, -1000, 4000, 1000};
     FloorplanSpec fp;
-    fp.connectors.push_back({"J1", "right", std::nullopt});
+    fp.connectors.push_back({"J1", "right", std::nullopt, {}});
     part.allowed_rotations_deg = {360};
     const auto placed = place_board(board, fp);
     REQUIRE(placed.ok);
@@ -2171,7 +2172,7 @@ TEST_CASE("Connector slots honor mechanical edges and attached pins",
     auto wrong = result.board;
     wrong.parts.front().pos_um.y = 12000;
     CHECK_FALSE(verify_placement_legality(wrong, fp, {}, &board).ok);
-    fp.connectors.push_back({"J1", "right", std::nullopt});
+    fp.connectors.push_back({"J1", "right", std::nullopt, {}});
     CHECK_FALSE(place_board(board, fp).ok);
     fp.connectors.front().edge = "left";
     fp.part_rules.back().max_distance_mm = 1;
@@ -2232,7 +2233,7 @@ TEST_CASE("Connector exceptions and conflicting constraints", "[placer][connecto
     FloorplanSpec fp;
     PlacerOptions opt;
     SECTION("Missing and Off preserve the original pose even with a stated edge") {
-        fp.connectors.push_back({"J1", "left", 0});
+        fp.connectors.push_back({"J1", "left", 0, {}});
         for (auto mode : {PlacerMode::Missing, PlacerMode::Off}) {
             opt.mode = mode;
             const auto r = place_board(board, fp, opt);
@@ -2260,7 +2261,7 @@ TEST_CASE("Connector exceptions and conflicting constraints", "[placer][connecto
         CHECK(r.board.parts[0].pos_um.x > 5000);
     }
     SECTION("Explicit angle wins over a detected mating face") {
-        fp.connectors.push_back({"J1", "bottom", 0});
+        fp.connectors.push_back({"J1", "bottom", 0, {}});
         const auto r = place_board(board, fp);
         REQUIRE(r.ok);
         CHECK(r.board.parts[0].angle_deg == 0);
@@ -2276,14 +2277,14 @@ TEST_CASE("Connector exceptions and conflicting constraints", "[placer][connecto
     }
     SECTION("A part without copper cannot silently accept a stated edge") {
         p.pins.clear();
-        fp.connectors.push_back({"J1", "right", std::nullopt});
+        fp.connectors.push_back({"J1", "right", std::nullopt, {}});
         const auto r = place_board(board, fp);
         REQUIRE_FALSE(r.ok);
         CHECK_THAT(r.report.error, ContainsSubstring("no copper pads"));
     }
     SECTION("A forbidden rotation cannot pass the verifier") {
         p.allowed_rotations_deg = {0};
-        fp.connectors.push_back({"J1", "left", std::nullopt});
+        fp.connectors.push_back({"J1", "left", std::nullopt, {}});
         CHECK_FALSE(place_board(board, fp).ok);
     }
     SECTION("Invalid connector dimensions fail before placement") {
@@ -2294,7 +2295,7 @@ TEST_CASE("Connector exceptions and conflicting constraints", "[placer][connecto
         CHECK_FALSE(validate_placer_board(board, opt));
     }
     SECTION("A full edge keepout does not permit a silent fallback") {
-        fp.connectors.push_back({"J1", "right", std::nullopt});
+        fp.connectors.push_back({"J1", "right", std::nullopt, {}});
         board.keepouts.push_back(PlacerKeepout::from_box("wall", {27000, 0, 30000, 20000}));
         const auto r = place_board(board, fp);
         CHECK_FALSE(r.ok);
@@ -2307,7 +2308,7 @@ TEST_CASE("Connector exceptions and conflicting constraints", "[placer][connecto
         b.hard_fence_um = FloorplanBox{5000, 5000, 25000, 15000};
         fp.blocks.push_back(b);
         CHECK_FALSE(place_board(board, fp).ok);
-        fp.connectors.push_back({"J1", "none", std::nullopt});
+        fp.connectors.push_back({"J1", "none", std::nullopt, {}});
         const auto r = place_board(board, fp);
         CHECK(r.ok);
         CHECK(r.report.connectors.empty());
@@ -2336,7 +2337,7 @@ TEST_CASE("Floorplan connector rules reject invalid input", "[placer][connector]
     }
     PlacerBoard empty;
     empty.outline_um = rect_outline(0, 0, 30000, 20000);
-    fp.connectors = {{"J9", "left", std::nullopt}};
+    fp.connectors = {{"J9", "left", std::nullopt, {}}};
     CHECK_FALSE(check_floorplan_feasibility(empty, fp).ok);
 }
 
@@ -2345,7 +2346,7 @@ TEST_CASE("Connector clearance includes the cutout rim and the full outline", "[
     board.outline_um = rect_outline(0, 0, 30000, 20000);
     board.parts = {make_two_pin_part("J1", 2000, 2000, "", "", {35000, 10000})};
     FloorplanSpec fp;
-    fp.connectors.push_back({"J1", "right", 0});
+    fp.connectors.push_back({"J1", "right", 0, {}});
     const auto placed = place_board(board, fp);
     REQUIRE(placed.ok);
     CHECK(placed.board.parts[0].pos_um.x == Approx(28400));
@@ -2456,8 +2457,8 @@ TEST_CASE("Local swap passes preserve connector mating faces and edge clearance"
         };
         board.nets = {{"BUS_A", 10.0, 0.0}, {"BUS_B", 10.0, 0.0}};
         FloorplanSpec fp;
-        fp.connectors.push_back({"J1", "right", std::nullopt});
-        fp.connectors.push_back({"J2", "right", std::nullopt});
+        fp.connectors.push_back({"J1", "right", std::nullopt, {}});
+        fp.connectors.push_back({"J2", "right", std::nullopt, {}});
 
         REQUIRE(verify_placement_legality(board, fp, opt).ok);
         const auto stats = refine_placement(board, fp, opt);
@@ -2486,8 +2487,8 @@ TEST_CASE("Local swap passes preserve connector mating faces and edge clearance"
         };
         opp.nets = {{"BUS_R", 10.0, 0.0}, {"BUS_L", 10.0, 0.0}};
         FloorplanSpec fp_opp;
-        fp_opp.connectors.push_back({"J1", "left", std::nullopt});
-        fp_opp.connectors.push_back({"J2", "right", std::nullopt});
+        fp_opp.connectors.push_back({"J1", "left", std::nullopt, {}});
+        fp_opp.connectors.push_back({"J2", "right", std::nullopt, {}});
 
         REQUIRE(verify_placement_legality(opp, fp_opp, opt).ok);
         const auto opp_stats = refine_placement(opp, fp_opp, opt);
@@ -2509,8 +2510,8 @@ TEST_CASE("Local swap passes preserve connector mating faces and edge clearance"
         };
         adj.nets = {{"BUS_T", 10.0, 0.0}, {"BUS_L", 10.0, 0.0}};
         FloorplanSpec fp_adj;
-        fp_adj.connectors.push_back({"J1", "left", std::nullopt});
-        fp_adj.connectors.push_back({"J2", "top", std::nullopt});
+        fp_adj.connectors.push_back({"J1", "left", std::nullopt, {}});
+        fp_adj.connectors.push_back({"J2", "top", std::nullopt, {}});
 
         REQUIRE(verify_placement_legality(adj, fp_adj, opt).ok);
         const auto adj_stats = refine_placement(adj, fp_adj, opt);
@@ -2538,8 +2539,8 @@ TEST_CASE("Local swap passes preserve connector mating faces and edge clearance"
         };
         depth_board.nets = {{"BUS_A", 10.0, 0.0}, {"BUS_B", 10.0, 0.0}};
         FloorplanSpec fp;
-        fp.connectors.push_back({"J1", "right", std::nullopt});
-        fp.connectors.push_back({"J2", "right", std::nullopt});
+        fp.connectors.push_back({"J1", "right", std::nullopt, {}});
+        fp.connectors.push_back({"J2", "right", std::nullopt, {}});
 
         REQUIRE(verify_placement_legality(depth_board, fp, opt).ok);
         const auto depth_stats = refine_placement(depth_board, fp, opt);
@@ -2785,7 +2786,7 @@ TEST_CASE("An automatic connector can use another edge but a stated one cannot",
     CHECK_THAT(placed.report.to_json(), ContainsSubstring("alternate_edge"));
 
     FloorplanSpec fp;
-    for (const auto& p : board.parts) fp.connectors.push_back({p.ref, "right", std::nullopt});
+    for (const auto& p : board.parts) fp.connectors.push_back({p.ref, "right", std::nullopt, {}});
     const auto stated = place_board(board, fp);
     CHECK_FALSE(stated.ok);
     REQUIRE(stated.report.no_legal_position.size() == 3);

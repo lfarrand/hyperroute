@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/hole_spacing_scope.hpp"
 #include "kr/router.hpp"
 
 namespace kr {
@@ -50,6 +51,8 @@ struct StaticItem {
     int keepout_index = -1;        // index into Board::keepouts (-1 if not from a keepout)
     int cutout_index = -1;         // index into Board::cutouts or inner boundary loop (-1 if none)
     int pad_clearance_index = -1;  // index into Board::pad_clearances (-1 if none)
+    double via_radius = 0;         // copper radius of a fixed drill for rule area tests
+    int drill_first = -1, drill_last = -1;  // full drill span even for an item indexed on one layer
 };
 
 inline DruItemType static_item_dru_type(StaticItem::Kind kind, bool multilayer, bool is_fixed_via,
@@ -272,12 +275,14 @@ double bucket_grid(const Box& area, double bucket, int& nx, int& ny);
 struct QueryScratch {
     std::vector<uint32_t> seen;
     uint32_t stamp = 0;
+    std::vector<std::pair<int, int>> ordered;  // first original bucket, then item index
 };
 
 class SpatialIndex {
 public:
     void build(const std::vector<Box>& boxes, double bucket);
     std::size_t size() const { return boxes_.size(); }
+    std::size_t bucket_count() const { return cell_off_.empty() ? 0 : cell_off_.size() - 1; }
     const Box& box(int i) const { return boxes_[static_cast<std::size_t>(i)]; }
 
     // Calls f(i) once for every item whose box may intersect `q`. Thread-safe as long as
@@ -286,6 +291,28 @@ public:
     template <class F>
     void query(const Box& q, QueryScratch& s, F&& f) const {
         if (boxes_.empty() || q.empty()) return;
+        if (bucket_ == visit_pitch_) return visit(q, s, f);
+        collect_ordered(q, s);
+        for (const auto& hit : s.ordered) {
+            if constexpr (std::is_same_v<decltype(f(hit.second)), bool>) {
+                if (!f(hit.second)) return;
+            } else {
+                f(hit.second);
+            }
+        }
+    }
+
+    // Single-threaded convenience overload using the index's own scratch.
+    template <class F>
+    void query(const Box& q, F&& f) const {
+        query(q, own_, std::forward<F>(f));
+    }
+
+private:
+    void collect_ordered(const Box& q, QueryScratch& s) const;
+
+    template <class F>
+    void visit(const Box& q, QueryScratch& s, F&& f) const {
         if (s.seen.size() != boxes_.size()) {
             s.seen.assign(boxes_.size(), 0u);
             s.stamp = 0;
@@ -316,21 +343,14 @@ public:
         }
     }
 
-    // Single-threaded convenience overload using the index's own scratch.
-    template <class F>
-    void query(const Box& q, F&& f) const {
-        query(q, own_, std::forward<F>(f));
-    }
-
-private:
     std::vector<Box> boxes_;
     // Compressed sparse row (CSR) bucket table: bucket c holds cell_items_[cell_off_[c]..cell_off_[c+1]).
     std::vector<uint32_t> cell_off_;
     std::vector<int> cell_items_;
     mutable QueryScratch own_;
     Box area_;
-    double bucket_ = 1;
-    int nx_ = 1, ny_ = 1;
+    double bucket_ = 1, visit_pitch_ = 1;
+    int nx_ = 1, ny_ = 1, visit_nx_ = 1, visit_ny_ = 1;
     int cx(double x) const;
     int cy(double y) const;
 };
@@ -383,6 +403,8 @@ struct PolicyContext {
     std::vector<double> net_max_dru_clearance;  // per-net upper bound including pairwise DRU rules
     double netless_max_dru_clearance = 0.0;
     double global_max_dru_clearance = 0.0;
+    double custom_hole_bound = 0.0;  // search distance only, including the static margin
+    std::vector<DruRuleEngine::AreaPadHole> area_pad_holes;
     bool has_layer_width_variation = false;
     // Compact O(1) pairwise lookup tables (populated when nn <= kMaxPairTableNets).
     static constexpr int kMaxPairTableNets = 2048;
@@ -640,8 +662,6 @@ struct PolicyContext {
     bool check_dru_via(int net, Vec2 pos, double diameter_um, double drill_um, int l_from, int l_to, ViaKind kind,
                        double margin_um, std::string* reason = nullptr) const;
     double dru_hole_clearance(int net, int layer, Vec2 pos, double base_hole_um, double margin_um) const;
-    double dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, bool same_net, double base_h2h_um,
-                            double margin_um) const;
 };
 
 // Reconstruct per-net disclosed escalation floors from a completed escalated RouteResult so

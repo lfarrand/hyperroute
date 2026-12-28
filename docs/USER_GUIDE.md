@@ -238,11 +238,11 @@ Read **Pins without a connection** in the HTML report, or `open_pins` in the JSO
 - A passive pin gives no message.
 - Each row has the part, the pin number, the pin name, the pin type, the net, the layer and the position.
 
-The pads with one number in one part are one pin. The check does not examine or count a pad without a number. A pin with a no-connect mark in the schematic is not a finding.
-A part with the DNP flag is not a finding, but its pads count as a connection for the other pins.
+The pads with one number in one part are one pin. The `unnumbered` list gives one `pin.missing_number` entry for each typed copper pad without a number. The check cannot identify its pin. A pin with a no-connect mark in the schematic is not a finding.
+With an assembly list, only fitted parts in that assembly can connect pins. Without a list, the check skips DNP parts but counts their pads as connections.
 
 The pin types come from the schematic. A board without pin types gives the status `not_run`. This is not a pass.
-The status `partial` means that some fitted pins have no type, and `pins_without_type` gives their number. The text report also gives this number.
+The status `partial` means that the check examined some pins but other pins have no type or typed pads have no number. `pins_without_type` counts pins without a type. The text report also gives this number.
 
 These rows do not change the verdict or the exit code. `verdict.reasons` has `open_input_pins=N`.
 The check reads the net list. It does not read the copper: a pin that the router left open has a net with other pins.
@@ -1749,10 +1749,24 @@ Add `--cache parts.json` if you also want the ratings of each part. The layout c
 A template that is in the file does not need the PDF again. To get a PDF from the internet, give a folder for it:
 
 ```text
-python tools/part_data_fetch.py --queries queries.json --fetch-datasheets sheets --layout-cache layouts.json
+python tools/part_data_fetch.py --service mcp --queries queries.json --fetch-datasheets sheets --layout-cache layouts.json
 ```
 
-This sends only the part number to the part data services, and then downloads the PDF. It does not send the name of the board, a net or a path.
+The tool reads the local cache into memory. It checks memory first. All services are off at startup.
+Use `--service mcp` for PCB Parts. Use `--service zenode` for Zenode. To select both, give both options.
+Use `--pcbparts-url` for the MCP address or `--zenode-url` for the Zenode base address.
+Use `--model` if the Zenode endpoint accepts a model name. Use HTTPS. For a local server,
+select `--local-service` and give an address with `127.0.0.1` or `[::1]`.
+
+If a service needs a key, install the optional Python package `keyring`. Use `--store-key zenode` or
+`--store-key mcp` with the same address options. Enter the key at the prompt. For MCP, add
+`--mcp-key` to use the key. Zenode always needs a key. To remove the key, use `--remove-key`
+with the same service name and address options. The system store uses the scheme, host and port.
+Do not put a key in the address or in a project file. Check the storage terms with `--terms-summary`.
+
+Check the address and the fields before you type `yes` in the terminal. Each request needs new
+approval. This includes each retry and each PDF. The PDF request has no service key. The helper
+refuses redirects. Press Ctrl+C to stop the tool.
 You cannot use it with `--offline`. Examine the license of a datasheet before you give the PDF or the template file to other persons.
 
 Then use the file with `--place` or `--floorplan`:
@@ -2148,7 +2162,8 @@ All the lists are references. Confirm the via process with the supplier before y
 The board audit compares the copper of a `.kicad_pcb` file with the fabrication profile:
 
 - `below_min_track_width`: the width of each track segment and each track arc.
-- `copper_spacing_violation`: the gap between tracks, arcs, vias, pads and filled zones of different nets.
+- `copper_touching` identifies copper objects that touch or overlap.
+- `copper_spacing_violation`: the positive gap between tracks, arcs, vias, pads and filled zones of different nets.
 - `below_min_via_annular_ring`: half of the difference between the via diameter and the drill diameter.
 - `copper_to_board_edge`: the distance from copper to each `Edge.Cuts` curve, with the limit for a routed edge.
 
@@ -3409,7 +3424,7 @@ Before placement, routing or an audit starts, HyperRoute compares each rule with
 | `hole_size` | no | `min` for routed via drills only | no |
 | `disallow` | no | tracks and vias by kind | tracks, vias by kind and zones |
 | `hole_clearance` | no | `min`, in full only at the holes of pads without a net | `min`, only with `--add-teardrops` |
-| `hole_to_hole` | no | `min`, in full for a condition that depends only on two equal or different nets. Each other rule only in part | no |
+| `hole_to_hole` | no | `min` for the full board, a rule area, or a comparison of two nets | no |
 | `edge_clearance` | no | no | `min`, only with `--add-teardrops` |
 | `diff_pair_gap` | no | only in the differential pair stage of a plan | as the target gap of a channel without `coupled_gap_um` in the plan. This is not a check of the gap |
 | `courtyard_clearance` | `min` | no | `min` |
@@ -3424,7 +3439,7 @@ Six rows need more information:
 - A clearance rule gives a warning if the board has a track, via or copper graphic without a net. Check these objects in KiCad.
 - Routing stops on `assertion`, `zone_connection` and `fromTo()`. A thermal spoke count (`min_resolved_spokes`) is read but not enforced. The report names this limit.
 - KiCad 10 refuses a rule file with `assign_component_class`. HyperRoute warns about the assignment and continues with the other rules unless strict checking is on.
-- For `hole_to_hole`, [Conditions that the native board path reads](#conditions-that-the-native-board-path-reads) gives the conditions that have full effect. A rule that does not compare two nets has full effect only at the holes of pads without a net.
+- For `hole_to_hole`, see [Conditions that the native board path reads](#conditions-that-the-native-board-path-reads).
 - A `disallow` rule for `blind_via` also stops buried vias in routing. A rule that names only `buried_via` has no effect there.
 - The audit does not read the via type. A `disallow` rule for `blind_via`, `buried_via` or `micro_via` also gives findings for through vias. A rule for `through_via` also gives findings for the other types, if the board has them.
 
@@ -3489,6 +3504,18 @@ A pad without a net is different from each net, and it is equal to a different p
 HyperRoute does not apply a custom clearance rule to a track, a via or a copper graphic without a net, and it gives no message. KiCad applies the rule (item 374).
 
 A `clearance` or `hole_to_hole` rule can compare the nets of `A` and `B` with `A.Net != B.Net`, `A.NetName != B.NetName` or `==`.
+Without a condition, a `hole_to_hole` rule applies to all nets.
+With only `A.intersectsArea('Z')`, the grid router applies the rule if the copper of either via overlaps Z.
+Contact at the edge alone does not count. The rule also applies to two vias on one net.
+The distance is the gap between the drill walls.
+The router tests the common drill layers before it applies `!` to an area condition.
+For example, two through vias in Z on `F.Cu` do not match `!A.intersectsArea('Z')` on a four-layer board.
+
+For a pad with a round drill, the area test uses the copper outline and its offset from the drill.
+The router supports circular, oval, rectangular and rounded rectangular pads.
+It reports partial support for an area rule if a pad has a slot, custom copper, a chamfer or a different shape on each layer.
+It also reports partial support for trapezoidal pads.
+
 For a `hole_to_hole` rule on the full board, HyperRoute applies the same-net distance to two holes of one net, and the larger different-net distance to the holes of two nets.
 The condition can also have a type term that gives the same result for a via and a pad, such as `A.Net != B.Net && A.Type == 'Via'`.
 A rule that compares two nets and also has a net name, a net class, an area or a term for only one type of hole has no effect on the route.
@@ -4785,6 +4812,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `ground_join.missing` | A required connection between two separate ground nets is absent. |
 | `open_leg`, `channel_open_leg` | One net of the pair has no complete path, so the link has no signal. |
 | `polarity_crossing` | The two nets of the pair touch on one layer. This is a short circuit. |
+| `copper_touching` | Copper objects that must be separate touch or overlap. |
 | `power_stage.terminal_unconnected`, `power_stage.terminal_disconnected`, `power_stage.missing_zone`, `power_stage.unfilled_zone` | The copper that must supply a power pin is absent. |
 | `backdrill_cuts_copper` | The backdrill removes a connection that the net needs. |
 | `pin_voltage.definite_excess` | Each permitted input voltage is above the limit of the pin, so the part can fail at once. |
@@ -4814,7 +4842,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `copper_to_board_edge`, `mounting_hole_clearance`, `hole-head-clear` | The edge tool, a screw or its head can touch the copper. |
 | `solder_mask_hazard` | Solder can join two nets, because the solder mask between them is too narrow or absent. |
 | `fragile_sliver_connection`, `below_min_track_width` | The copper is too narrow, so production can break the connection. |
-| `below_min_pth_annular_ring`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring, the plating or the slot geometry of the hole can be bad, so the connection can open later. |
+| `below_min_pth_annular_ring`, `below_min_surface_pad_width`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring, the plating, the pad width or the slot geometry of the feature can be bad, so the connection can open later. |
 | `supply.unsupported_memory` | An unsupported memory effect can change the result after an event. |
 | `boot.indeterminate` | The pin has no guaranteed logic state during the sample. |
 | `pin_voltage.possible_excess` | A part of the permitted input range is above the limit of the pin. |
@@ -4824,7 +4852,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `assembly.fit`, `assembly.alternate`, `assembly.duplicate`, `assembly.extra`, `assembly.quantity` | The parts list and the board disagree, so an incorrect part can be on the board. |
 | `converter-review.no-ceramic-input-capacitor`, `converter-review.input-capacitor-too-far` | The input current of the converter makes voltage peaks at its input pin. |
 | `decoupling-review.net-uncoupled`, `net_uncoupled`, `decoupling-review.decoupling-too-far`, `decoupling_too_far` | The supply at the pin falls when the part switches quickly. |
-| `copper_current`, `dc.via_barrel_current`, `vmin.power_track_ampacity`, `vmin.series_pour_neck`, `vmin.via_cluster_ampacity`, `series_track_neck`, `split_pour_bridge`, `pour_constriction`, `power_stage.neck_too_narrow`, `power_stage.transfer_via_shortfall`, `power_stage.load_via_exceeded`, `part_thermal` | The copper or the part becomes too hot, or the voltage loss is too large. |
+| `copper_current`, `dc.via_barrel_current`, `dc.pth_barrel_current`, `vmin.power_track_ampacity`, `vmin.series_pour_neck`, `vmin.via_cluster_ampacity`, `series_track_neck`, `split_pour_bridge`, `pour_constriction`, `power_stage.neck_too_narrow`, `power_stage.transfer_via_shortfall`, `power_stage.load_via_exceeded`, `part_thermal` | The copper or the part becomes too hot, or the voltage loss is too large. |
 | `vmin.kelvin_sense_resistance`, `SenseTapViolation`, `QuietZoneViolation`, `electrical-intent.kelvin-sense-tap` | The measured voltage or current has an error, so the regulation is not correct. |
 | `GateLoopHazard`, `copper-overlap.capacitance-exceeded`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
 | `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
@@ -4836,13 +4864,13 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
 | `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
 | `capacitor-stress` | Bending at a break line, a screw hole or a connector can crack a ceramic capacitor. This is a stress risk, not a failure rate. |
-| `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `keepout_collision`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `connector.mating_face_blocked`, `referee.assembly_side_violation` | The part possibly does not fit on the board or in its product. |
+| `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `cutout_overlap`, `keepout_collision`, `keepout_overlap`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `connector.mating_face_blocked`, `referee.assembly_side_violation` | The part or block possibly does not fit on the board or in its product. |
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
 | `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
 | `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `insulation.unqualified-coating`, `copper-overlap.stackup-missing`, `copper-overlap.not-measured`, `protection_unassessed`, `ground_join.unassessed` | The check has no result, so a voltage, protection or ground-join fault can stay on the board. |
 | `thermal_contact.gap_blocked`, `thermal_contact.zero_overlap`, `thermal_contact.partial_overlap`, `thermal_contact.unconfirmed`, `thermal_contact.uncertain_geometry`, `thermal_contact.curve_extrapolated`, `thermal_contact.airflow_deferred`, `thermal_contact.lumped_chassis_limit`, `thermal_contact.invalid_parameter`, `thermal_contact.invalid_units`, `thermal_contact.missing_target`, `thermal_dc_solver` | The heat path is bad or not known, so a part can become too hot. |
-| `assembly.unassessed`, `position.unassessed`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, position or connection can stay on the board. |
+| `assembly.unassessed`, `position.unassessed`, `pin.missing_number`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, pin, position or connection can stay on the board. |
 | `feedback.unknown` | The data cannot show that the regulator supplies the correct voltage. |
 | `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `preflight.dsn-clearance-override`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
 | `input.fills`, `input.geometry`, `input.invalid`, `input.locks`, `input.materials`, `input.nets`, `input.read`, `input.spans`, `input.units`, `preflight.outline`, `preflight.pad-count`, `preflight.rules`, `preflight.stack`, `verify.input`, `verdict.board_digest_mismatch`, `operation.failed`, `output.clearance_broken`, `output.write`, `ses.clearance_broken`, `ses.inspection_only`, `ses.invalid_identifier`, `ses.lossy_mapping`, `ses.parse_error`, `ses.stale_supplement`, `ses.unsupported_constraint`, `ses.unsupported_via`, `ses.import_parse_error`, `ses.import_dropped_section`, `ses.import_unsupported_wire`, `ses.import_unsupported_via`, `ses.import_unsupported_resolution`, `ses.import_invalid_identifier` | The program stopped or did not use a part of the input. The state of the board is not known. |
@@ -4854,7 +4882,7 @@ The circuit does not need a change. The finding is about appearance, assembly, p
 | Codes of this group | Reason |
 | --- | --- |
 | `pin.open_output` | An output without a load does no damage. It can show a signal that the designer forgot. |
-| `max_drill`, `fab-rules.max-drill`, `fab-rules.min-inside-radius`, `small_via_surcharge`, `filled_capped_via_required`, `via_protection_not_confirmed`, `via_protection_not_offered`, `via_protection_not_carried` | The supplier can ask for more money, more time or a different process. |
+| `max_drill`, `fab-rules.max-drill`, `fab-rules.min-inside-radius`, `below_recommended_pth_annular_ring`, `small_via_surcharge`, `filled_capped_via_required`, `via_protection_not_confirmed`, `via_protection_not_offered`, `via_protection_not_carried` | The supplier can ask for more money, more time or a different process, or the margin is below the recommended value. |
 | `same_net_etch_sliver`, `acute_acid_trap`, `redundant_loop`, `soft_sliver_joint`, `awkward_pad_entry`, `long_off_grid_segment` | The copper is on one net and its connection is complete. The shape is not clean. |
 | `silkscreen_hazard` | The text or a line on the board is not easy to read, or the supplier cuts it. |
 | `hole-covered`, `tool.fixed`, `tool.before`, `tool.cycle`, `tool.unassessed` | The parts need a special order of assembly. |
@@ -4917,6 +4945,7 @@ or `status` field is an explanation and has no row.
 | [`pin_voltage.part_not_fitted`](troubleshooting/rule-not-supported.md) | The input, supply, source or pull-up part is not fitted. | DNP flag of each part. | Check the assembly variant or specify the fitted path. |
 | [`pin.open_input`](troubleshooting/open-connection.md) | An input pin or a power input pin of a fitted part has no connection. | Pin type and net of each pad: the pin is alone on its net or has no net, and has no no-connect mark. | Connect the pin. If the data sheet lets the pin stay open, add a no-connect mark in the schematic and update the board. |
 | [`pin.open_output`](troubleshooting/open-connection.md) | A pin that can drive has no connection. This is a note. | Pin type and net of each pad, as for `pin.open_input`. | Make sure that the design does not use the pin. Then add a no-connect mark. |
+| [`pin.missing_number`](troubleshooting/open-connection.md) | A typed copper pad has no pin number. | Pad number of each typed copper pad on a fitted part. | Add the pin number in the footprint or schematic and update the board. |
 | [`protection_bypass_path`](troubleshooting/more-drc-errors.md) | A path around the protection switch stays closed. | Copper contacts and declared part paths with the switch paths open. | Remove the bypass, or route the connection only through the switch. |
 | [`protection_open_normal_path`](troubleshooting/open-connection.md) | A required connection is open in normal operation. | Copper contacts and declared part paths with the switch paths closed. | Complete the route, or correct the pin map. |
 | [`protection_unassessed`](troubleshooting/rule-not-supported.md) | The data cannot prove a pass or a failure. | Pin maps, part entries, zone fills and copper shapes on the possible path. | Supply the data in the reason. Then run the audit again. |
@@ -5104,6 +5133,8 @@ or `status` field is an explanation and has no row.
 | [`outside_board_outline`](troubleshooting/more-drc-errors.md) | A footprint extends beyond the board. | Placement geometry against the outline. | Move the footprint inside the outline. |
 | [`footprint_keepout_collision`](troubleshooting/more-drc-errors.md) | A footprint enters a placement keepout. | Footprint overlap with the restricted area. | Move the footprint clear of the keepout. |
 | [`courtyard_overlap`](troubleshooting/more-drc-errors.md) | Two component courtyards conflict. | Overlap of the courtyard shapes with the applicable margins. A gap rule of the board can set the severity. | Separate the components and check the footprints. |
+| [`cutout_overlap`](troubleshooting/more-drc-errors.md) | A floorplan block fence overlaps a board cutout. | Block fence polygon against each internal board cutout. | Move or reshape the block fence clear of the cutout. |
+| [`keepout_overlap`](troubleshooting/more-drc-errors.md) | A floorplan block fence overlaps a placement keepout. | Block fence polygon against each placement keepout zone. | Move or reshape the block fence clear of the keepout. |
 | [`courtyard_gap`](troubleshooting/more-drc-errors.md) | The gap between two courtyards is too small. The courtyards do not overlap. | Distance between the courtyards against `--place-gap-um` and the `courtyard_clearance` and `physical_clearance` rules. | Move one of the parts or change the rule. |
 | [`edge_gap`](troubleshooting/more-drc-errors.md) | The gap between a courtyard and the board edge or a cutout is too small. | Distance between the courtyard and `Edge.Cuts` against the `physical_clearance` rules. | Move the part or change the rule. |
 | [`rule_not_evaluated`](troubleshooting/rule-not-supported.md) | HyperRoute cannot evaluate a gap rule. This is not a pass. | The condition and the value of the rule. | Use KiCad to check the rule, or use a condition that the guide lists. |
@@ -5160,6 +5191,8 @@ or `status` field is an explanation and has no row.
 | [`referee.eco_invalid`](troubleshooting/changed-nets-after-import.md) | The ECO file does not agree with the reference board. | Component and pad names, old nets, duplicate entries and net balance. | Make the ECO file again from the reference board. |
 | [`referee.zone_semantic_drift`](troubleshooting/zone-conflict.md) | A copper zone changed. | Layers, priority, pad connection, settings, outline and filled copper. The `kind` field gives the specific change. | Find the `kind` in this table and restore that property. |
 | [`below_min_pth_annular_ring`](troubleshooting/more-drc-errors.md) | A component plated through-hole annular ring is below the fabrication profile limit. | Smallest copper width around the hole against the profile minimum. In a board file, the check includes the shape, the rotation and the offset of the hole. | Enlarge the pad diameter or reduce the finished drill diameter. |
+| [`below_recommended_pth_annular_ring`](troubleshooting/more-drc-errors.md) | A component plated through-hole annular ring is below the recommended margin for the selected copper weight and process. | Smallest copper width around the hole against the recommended process margin. | Enlarge the pad diameter if you want the recommended margin. |
+| [`below_min_surface_pad_width`](troubleshooting/more-drc-errors.md) | A surface pad width is below the dated fabrication profile limit. | Minimum width of the surface pad on both axes after rotation against the profile minimum. | Enlarge the pad width or select a process with a smaller minimum. |
 | [`below_min_track_width`](troubleshooting/more-drc-errors.md) | A track segment or a track arc is narrower than the fabrication profile limit. | Width of each segment and arc in the board file against the profile minimum. The check does not measure copper in zones, teardrops or pad necks. | Make the track wider, or select a profile that permits the width. |
 | [`below_min_via_annular_ring`](troubleshooting/more-drc-errors.md) | The copper ring of a via is below the fabrication profile limit. | Half of the difference between the via diameter and the drill diameter, against the profile minimum. | Enlarge the via or decrease its drill diameter. |
 | [`copper_to_board_edge`](troubleshooting/more-drc-errors.md) | Copper is too close to the edge of the board or of a cut-out. | Distance from tracks, arcs, vias, pads and filled zones to the `Edge.Cuts` curves, against the limit for a routed edge. Castellated pads are not compared. | Move the copper away from the edge. Then refill the zones. |
@@ -5167,6 +5200,7 @@ or `status` field is an explanation and has no row.
 | [`below_min_via_pad`](troubleshooting/more-drc-errors.md) | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
 | [`below_min_plated_slot_width`](troubleshooting/more-drc-errors.md) | A straight plated slot in a drill file is narrower than the fabrication profile minimum width. | Tool diameter of each straight plated slot against the profile minimum width before rounding. | Enlarge the slot width, or select a process that supports the slot width. |
 | [`below_min_plated_slot_length_ratio`](troubleshooting/more-drc-errors.md) | A straight plated slot in a drill file has an overall length below the fabrication profile minimum length-to-width ratio. | Overall length (centre-to-centre travel plus tool diameter) divided by tool diameter against the profile minimum ratio before rounding. | Increase the slot travel so the overall length meets the minimum ratio for the selected process. |
+| [`copper_touching`](troubleshooting/more-drc-errors.md) | Copper objects that must be separate touch or overlap. | The distance between the copper edges is zero. | Separate the objects and check the net connections. |
 | [`copper_spacing_violation`](troubleshooting/more-drc-errors.md) | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features of a Gerber package, or between tracks, arcs, vias, pads and filled zones of a board file, against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | [`filled_capped_via_required`](troubleshooting/blocked-pad-entry.md) | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
 | [`via_in_pad_not_permitted`](troubleshooting/blocked-pad-entry.md) | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |
@@ -5202,6 +5236,7 @@ or `status` field is an explanation and has no row.
 | [`power`](troubleshooting/more-drc-errors.md) | A pin, track or parallel via cluster is part of a loaded power-delivery branch in `V_min` sign-off. | Topological core membership between the source reference and power loads, with solved current above `sense_current_threshold_a`. | Size the power track or via cluster for its solved current and voltage drop. |
 | [`sense`](troubleshooting/more-drc-errors.md) | A pin, track or via cluster belongs to a zero- or microamp-load high-impedance sense, feedback or bias branch. | Topological leaf pruning or solved branch current at or below `sense_current_threshold_a`. | Exempt from full-rail ampacity checks; keep Kelvin-sense leg resistance within `max_sense_mohm`. |
 | [`dc.via_barrel_current`](troubleshooting/more-drc-errors.md) | The solved current in a via barrel is above its limit. | Largest current between adjacent copper layers against the IPC-2152 limit for the drill, plating, barrel length and permitted rise. | Add vias near the via with the largest current, use a larger drill or thicker plating, or decrease the current. |
+| [`dc.pth_barrel_current`](troubleshooting/more-drc-errors.md) | The solved current in a plated through-hole component barrel is above its limit. | Largest current between adjacent copper layers in the PTH barrel against the IPC-2152 limit. | Add parallel PTH pins or vias, use a larger drill or thicker plating, or decrease the current. |
 | [`split_pour_bridge`](troubleshooting/zone-conflict.md) | A thin series power track bridges two separate same-net copper pour islands under load. | Bridge track width against half of the smaller pour span, IPC-2152 ampacity and series voltage drop across the split pours. | Merge the split pours, widen the bridge pour or add parallel stitching vias across a lower-resistance layer. |
 | [`series_track_neck`](troubleshooting/more-drc-errors.md) | A series power-delivery track outside a pour exceeds its ampacity limit or drops excessive voltage. | Solved track current against IPC-2152 ampacity and track voltage drop against `25 mV` or `2%` of `v_source_min`. | Widen the series power track, shorten the run or replace the neck with a copper pour. |
 | [`pour_constriction`](troubleshooting/zone-conflict.md) | A single copper pour narrows internally below the IPC-2152 width needed for the total load current. | Min-cut equivalent copper neck width across the pour between source and load pads against the required IPC-2152 width. | Widen the pinched pour corridor or move clearances and cutouts that narrow the pour. |
@@ -5376,6 +5411,9 @@ The tool stops with an error if a file changed after the run, if the router prog
 the run, or if the audit file is of another board. In these cases, route the board again.
 
 If a schematic is next to the board, `kicad_roundtrip.py run` copies it with its sheets into `out/my_board.schematic/`.
+For an external sheet, add `--erc-sheet-root DIR` after the router name. Select the folder that contains the external sheets.
+The tool checks each path after it resolves symbolic links. It refuses a file outside the project folder and the specified folder.
+It gives each sheet a local name in the copy and changes the references in that copy only. The record gives the hashes of the copies.
 The tool then runs KiCad's electrical rules check (ERC) on this copy. The record joins the ERC errors for open pins with the
 findings of the board audit. If the ERC cannot run, or if a sheet is absent, the record gives the reason. This is not a pass.
 KiCad gives no error when it cannot load a sheet below the first one. The tool thus runs the ERC on each sheet file, with not more than four
@@ -6563,6 +6601,46 @@ If a live import drops routed copper or changes a net assignment, stop and file 
    - zero changed net names or component placements.
 9. Save the Allegro version string, `specctra_in` log, DRC report, and input/output hashes to file live verification evidence for Plan Item 313.
 
+## Find text collisions on drawings
+
+Run one check for the schematic and one for the board.
+
+```sh
+hyperroute --text-collisions root.kicad_sch --report sheets.json
+hyperroute --text-collisions board.kicad_pcb --report assembly.json
+```
+
+The check does not move text. Omit `--report` to print the JSON. Exit code 0 means
+all drawings passed. Exit code 3 means at least one collision or an incomplete check.
+Read `drawings[].scope` for the full sheet path or fabrication layer. Check
+`unavailable` before you use a result. Each entry in `collisions` gives the
+`first` object in blue and the `second` in orange. Save the decoded `svg` string
+as a local SVG file to see the pair. An object without a UUID has an `@` byte offset.
+
+On a sheet, the check compares visible text with other text and symbol strokes.
+Each instance uses its own unit and reference. On a board, the check compares a
+reference with its footprint outline and other text on the same fabrication layer.
+It checks outline strokes, so a reference inside a body can be clear. It does not
+use pads as a substitute for missing fabrication graphics.
+
+The check uses printable ASCII strokes from the KiCad default font. It reports
+missing sizes, unsupported fonts, italic text, markup and unresolved text
+variables as unavailable. It resolves `${REFERENCE}` and `%R` on footprints.
+It uses the default schematic drawing settings. Check custom project settings
+against the KiCad plot. Curves use short straight segments.
+
+## Inspect an EasyEDA Standard board offline
+
+HyperRoute reads local EasyEDA Standard PCB JSON documents (`head.docType == "3"`) without an online service (Plan Item 493).
+
+```bash
+hyperroute --input board_easyeda_std.json --cross-format-report out/easyeda.json
+```
+
+- **Document check before conversion.** HyperRoute rejects EasyEDA Pro archives (`.epro`), EasyEDA Pro JSON, EasyEDA schematic documents (`docType` `"1"`, `"2"`, `"5"`), and footprint libraries (`docType` `"4"`, `"6"`).
+- **Zero network access.** HyperRoute resolves only local embedded `LIB` packages, `10 mil` (`254.0 um`) coordinates, copper layers (`1`, `21..52`, `2`, `10`, `11`), pads, slots, tracks, arcs, vias, copper pours, and plane cutouts. If a component references a remote library without local geometry, HyperRoute keeps the part in the report as unresolved and makes zero network requests.
+- **Inspection-only until rules and geometry are complete.** When design rules (`DRCRULE`) are missing or contain unsupported constraints, or when unknown shapes or unresolved remote parts exist, HyperRoute permits inspection and refuses routing and `.ses` output (`ses.inspection_only` or `ses.unsupported_constraint`).
+
 ## Create and edit KiCad schematics with board sync
 
 HyperRoute can create deterministic KiCad 10 `.kicad_sch` files from JSON, apply repeatable lossless edits to existing schematics, and synchronize changes between `.kicad_sch` and `.kicad_pcb` (plan item 400).
@@ -6671,7 +6749,9 @@ Both reports give the limits, results, solver options, input hashes and converge
 Exit code 4 indicates a failed limit, missing model, unavailable metric or solver error.
 A failed limit retains the reports. A solver error sends the diagnostic to standard error.
 
-The native solver uses dense matrices with at most 1024 unknowns and 100000 requested points.
+The native solver uses dense matrices with at most 1024 unknowns.
+Request up to 4000000 transient points or 100000 points for other sweeps.
+The solver permits up to 8000000 probe samples across the ordinary analyses.
 It uses backward Euler with a fixed step and a shorter last step if necessary.
 Use a step smaller than the shortest input transition and circuit time constant.
 The solver runs in a fixed order for all thread counts.
@@ -6682,6 +6762,52 @@ The external solver uses first-order Gear with adaptive steps. It uses KLU for t
 For noise it uses SPARSE because ngspice 42 rejects KLU for this analysis.
 
 Set `KR_TEST_NGSPICE=1` to include the external comparison in the `[spice_sim]` tests.
+
+### Waveform measurements and model checks
+
+Use `--spice-max-points N` to bound the axis in both reports. The default is 200000.
+The solver calculates metrics and checks limits on the original samples.
+Compare `convergence.accepted_points` with `convergence.reported_points`.
+When the axis exceeds N, the solver divides the sample indices into equal bins
+(the bin sizes can differ by one). It keeps the first minimum and last maximum
+in each bin for each trace. Complex plots keep magnitude and phase extrema.
+All probes share the selected rows in time order. Allow two rows per real probe
+or four per complex probe, plus two to keep both endpoints. The solver rejects
+a limit that cannot hold one bin. A limit of two is the minimum for any deck.
+
+Use `kr::SpiceWaveform` with real or complex samples and a strictly monotone axis.
+Keep both arrays alive. Set the third argument to true for logarithmic frequency.
+`at(x)` interpolates real and imaginary parts separately. `crossing(level, edge)`
+finds the first rise, fall or either in sample order. A plateau counts once on entry.
+Scalar tests use signed real values or complex magnitude. The half-power drop is
+10 log10(2) dB. The solver interpolates gain in dB, unwraps phase before it
+calculates margin and integrates noise power over frequency in Hz.
+`ripple` is the peak-to-peak voltage. The settling band uses an absolute tolerance
+in the library. The deck metric uses 2% of the step.
+
+```text
+hyperroute --spice filter.cir --spice-tune R1,E24,1k,2k,bandwidth,out,1k --spice-max-points 1000
+hyperroute --lint-spice-model vendor.lib
+```
+
+Give `--spice-tune` the reference, series, minimum, maximum, metric, probe and target,
+separated by commas. Select an R, C or uncoupled L and E12, E24 or E96. Use SI units
+with the usual deck suffixes. Include 1 to 256 candidates in the range 1e-18 to 1e15.
+The selected solver tries each value in ascending order. It skips unavailable metrics,
+such as corners outside the sweep. A solver failure stops the search.
+The smallest absolute error wins. The lower value wins a tie. The reports show
+the choice and the limits for that run. The deck stays unchanged.
+
+Use `--lint-spice-model FILE` alone before you import a local library. It reads the
+file without executing it. It checks for HTML, protected or binary content, missing
+device models, missing subcircuits, unresolved parameters in braces and values such
+as `1Adc` (attoamperes). Write `DC 1` for one ampere. This check does not certify
+vendor syntax or make a device available to the linear solver. Supply each model explicitly.
+
+A successful check writes `FILE.source.json` with the SHA-256 of the exact bytes.
+Supply the optional string fields `url`, `license` and `fetched_at` in that JSON object
+before the check. Unknown fields of origin have a null value. A different SHA-256
+in an existing record stops the check. Check the source before you accept a new revision.
 
 ### Local IBIS buffers
 

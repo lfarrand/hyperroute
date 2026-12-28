@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : require
+
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) buffer State { double value[]; };
+layout(push_constant) uniform Push { uint first; uint count; uint transform; } pc;
+
+// Each derivative has two source offsets (-1 for a symmetry wall),
+// a distance and two CPML coefficients. The two histories do not alias.
+double diff(uint descriptor, uint i, uint history) {
+    double h = value[descriptor], l = value[descriptor + 1];
+    precise double hi = h < 0.0lf ? 0.0lf : value[uint(h) + i];
+    precise double lo = l < 0.0lf ? 0.0lf : value[uint(l) + i];
+    precise double d = (hi - lo) / value[descriptor + 2];
+    double a = value[descriptor + 3];
+    if (a == 0.0lf) return d;
+    precise double psi = value[descriptor + 4] * value[history] + a * d;
+    value[history] = psi;
+    precise double result = d + psi;
+    return result;
+}
+
+void main() {
+    if (pc.transform != 0) {
+        uint j = gl_GlobalInvocationID.x;
+        if (j >= pc.count) return;
+        uint k = pc.first + j;
+        double total = value[k + pc.count];
+        precise double y = value[k] - value[k + 2 * pc.count];
+        precise double next = total + y;
+        precise double error = (next - total) - y;
+        value[k + 2 * pc.count] = error;
+        value[k + pc.count] = next;
+        return;
+    }
+    // One workgroup per span. Each invocation writes disjoint nodes.
+    uint s = pc.first + 14 * gl_WorkGroupID.x;
+    uint start = uint(value[s]), length = uint(value[s + 1]), history = uint(value[s + 3]);
+    for (uint i = gl_LocalInvocationID.x; i < length; i += 64) {
+        precise double curl = diff(s + 4, i, history + i) - diff(s + 9, i, history + length + i);
+        precise double next = value[start + i] + value[s + 2] * curl;
+        value[start + i] = next;
+    }
+}

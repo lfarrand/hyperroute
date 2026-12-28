@@ -485,7 +485,8 @@ class Audits(Run):
         self.assertEqual((set(rr.AUDITS) | rr.NOT_AUDITS) - sections, set())
         # These have no common list of findings. The record keeps them whole.
         self.assertEqual(sections - set(rr.AUDITS) - rr.NOT_AUDITS,
-                         {"commutation_loop_audit", "copper_density", "copper_overlap", "diff_channels", "insulation", "kicad_rules",
+                         {"commutation_loop_audit", "copper_density", "copper_overlap", "diff_channels",
+                          "fab_weight_mask", "insulation", "kicad_rules",
                           "net_bounds", "passive_ratings", "pdn_cavity", "pdn_impedance", "placement_intent", "pour_connections",
                           "protection_checks", "regulator_feedback", "sense_tap_audit", "unread_custom_rules", "via_currents",
                           "vmin_signoff"})
@@ -721,6 +722,86 @@ class OpenPins(Run):
         with mock.patch.object(kr, "run_hidden", side_effect=FileNotFoundError(2, "No such file")):
             erc = self.record()["open_pins"]["erc"]
         self.assertEqual((erc["status"], erc["reason"]), ("not run", "cannot run kicad-cli: No such file"))
+
+    def test_pad_without_a_number_has_a_row(self):
+        row = dict(OPEN_PINS["findings"][0], code="pin.missing_number", pad_name="")
+        pins = rr.open_pin_rows({"open_pins": {"unnumbered": [row]}}, [])
+        self.assertEqual([(p["board"], p["pin"]) for p in pins], [("pin.missing_number", "")])
+
+    def test_sheet_root_is_an_option_of_the_run(self):
+        args = ["tool", "run", self.board, self.dir, "hyperroute", "--erc-sheet-root"]
+        with mock.patch.object(kr, "run", return_value={}) as run, contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "requires a folder"):
+                kr.main(args)
+            self.assertEqual(kr.main(args + [self.tmp.name, "--threads", "1"]), 0)
+            self.assertEqual(run.call_args.kwargs["erc_sheet_root"], self.tmp.name)
+            self.assertEqual(run.call_args.args[3], ["--threads", "1"])
+
+    def test_external_sheet_paths(self):
+        shared = Path(self.tmp.name) / "shared"
+        shared.mkdir()
+        self.put("demo.kicad_sch", sheet("../shared/sub.kicad_sch"), Path(self.board).parent)
+        self.put("sub.kicad_sch", sheet("child.kicad_sch", "child.kicad_sch"), shared)
+        self.put("child.kicad_sch", sheet(), shared)
+        self.keep()
+        self.not_run("does not have these sheets: ../shared/sub.kicad_sch")
+        self.cli.assert_not_called()
+        kept = kr.keep_schematic(self.board, self.dir, "demo", shared)
+        self.assertEqual([Path(x).name for x in kept],
+                         ["demo.kicad_sch", "demo.sheet-1.kicad_sch", "demo.sheet-2.kicad_sch", "demo.kicad_pro"])
+        self.assertEqual(Path(kept[1]).read_text().count("demo.sheet-2.kicad_sch"), 2)
+        self.assertEqual(kr.keep_schematic(self.board, self.dir, "demo", shared), kept)
+        self.put("sub.kicad_sch", sheet("/outside/child.kicad_sch"), Path(self.board).parent)
+        self.put("demo.kicad_sch", sheet("sub.kicad_sch"), Path(self.board).parent)
+        self.keep()
+        self.not_run("absolute path or variable")
+        self.cli.assert_not_called()
+        self.put("demo.kicad_sch", sheet("../shared/sub.kicad_sch"), Path(self.board).parent)
+        for name, reason in (("../private.kicad_sch", "outside"), ("no.kicad_sch", "absent"),
+                             ("../project/demo.kicad_pro", "file type"), ("$HOME/child.kicad_sch", "variable")):
+            self.put("sub.kicad_sch", sheet(name), shared)
+            with self.assertRaisesRegex(SystemExit, reason):
+                kr.keep_schematic(self.board, self.dir, "demo", shared)
+            self.assertFalse(Path(kept[0]).exists())
+        self.put("sub.kicad_sch", "(pcb)", shared)
+        with self.assertRaisesRegex(SystemExit, "KiCad schematic"):
+            kr.keep_schematic(self.board, self.dir, "demo", shared)
+        with self.assertRaisesRegex(SystemExit, "does not exist"):
+            kr.keep_schematic(self.board, self.dir, "demo", shared / "absent")
+        self.put("sub.kicad_sch", sheet(), shared)
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError(13, "Permission denied")):
+            with self.assertRaisesRegex(SystemExit, "Permission denied"):
+                kr.keep_schematic(self.board, self.dir, "demo", shared)
+        Path(self.board).with_suffix(".kicad_sch").unlink()
+        self.assertEqual(kr.keep_schematic(self.board, self.dir, "demo", shared), [])
+
+    @unittest.skipIf(os.name == "nt", "The test requires symbolic links.")
+    def test_sheet_link_outside_the_permitted_folders(self):
+        shared = Path(self.tmp.name) / "shared"
+        shared.mkdir()
+        self.put("demo.kicad_sch", sheet("../shared/sub.kicad_sch"), Path(self.board).parent)
+        self.put("private.kicad_sch", sheet(), self.tmp.name)
+        (shared / "sub.kicad_sch").symlink_to("../private.kicad_sch")
+        with self.assertRaisesRegex(SystemExit, "outside"):
+            kr.keep_schematic(self.board, self.dir, "demo", shared)
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "needs kicad-cli")
+    def test_live_external_sheet_erc(self):
+        shared = Path(self.tmp.name) / "shared"
+        shared.mkdir()
+        head = ('(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0") '
+                '(uuid "00000000-0000-4000-8000-00000000000%d") (paper "A4") (lib_symbols)')
+        root = (head % 1 + ' (sheet (at 50 50) (size 20 20) (uuid "00000000-0000-4000-8000-000000000002")'
+                ' (property "Sheetname" "s" (at 50 49 0))'
+                ' (property "Sheetfile" "../shared/sub.kicad_sch" (at 50 71 0))))')
+        self.put("demo.kicad_sch", root, Path(self.board).parent)
+        self.put("sub.kicad_sch", head % 3 + ")", shared)
+        kr.keep_schematic(self.board, self.dir, "demo", shared)
+        self.assertEqual(Path(self.board).with_suffix(".kicad_sch").read_text(), root)
+        (shared / "sub.kicad_sch").unlink()
+        erc = self.record()["open_pins"]["erc"]
+        self.assertEqual(erc["status"], "complete", erc["reason"])
+        self.assertEqual([s["name"] for s in erc["sheets"]], ["demo.kicad_sch", "demo.sheet-1.kicad_sch"])
 
     def test_the_erc_does_not_run_without_all_sheets(self):
         self.put("sub.kicad_sch", sheet("../other/far.kicad_sch", "gone.kicad_sch"), os.path.dirname(self.board))

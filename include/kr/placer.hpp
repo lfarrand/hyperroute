@@ -31,6 +31,7 @@
 #include "kr/layout_template.hpp"
 #include "kr/placement_intent.hpp"
 #include "kr/placement_rules.hpp"
+#include "kr/part_heights.hpp"
 
 namespace kr {
 
@@ -268,6 +269,12 @@ struct PlacerOptions {
 
     // Optional override for every FloorplanChannelArray::mode (plan item 195).
     std::optional<ChannelArrayMode> channel_array_mode_override;
+    std::shared_ptr<const PartHeights> height_limits{};
+
+    // Item 350. Cost in um per bus crossing and per degree of pin-group error.
+    // These apply only to the ordinary refiner. An explicit swap list takes priority.
+    double crossing_weight = 0.0;
+    double pin_side_weight = 0.0;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
@@ -492,6 +499,7 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
 
 Vec2 placer_part_pin_world(const PlacerPart& part, const PlacerPin& pin);
 Box placer_part_courtyard_world(const PlacerPart& part);
+Shape placer_part_body_world(const PlacerPart& part);
 double placer_courtyard_gap_um(const PlacerPart& a, const PlacerPart& b);
 std::vector<Box> placer_part_keepouts_world(const PlacerPart& part);
 

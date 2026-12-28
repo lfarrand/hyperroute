@@ -10,14 +10,15 @@
 #include <string>
 #include <vector>
 
+#include "test_environment.hpp"
 #include "kr/place_route_loop.hpp"
 
 using namespace kr;
 
 TEST_CASE("Operating power survives KiCad board I/O", "[operating_power_io]") {
     // The Python test supplies temporary copies before and after KiCad saves the board.
-    const char* copy = std::getenv("KR_POWER_BOARD");
-    const auto pcb = read_kicad_pcb_file(copy ? copy : KR_SOURCE_DIR "/tests/fixtures/operating-power.kicad_pcb");
+    const auto copy = krtest::environment("KR_POWER_BOARD");
+    const auto pcb = read_kicad_pcb_file(copy.value_or(KR_SOURCE_DIR "/tests/fixtures/operating-power.kicad_pcb"));
     const auto placement = extract_placement_board(pcb);
     const auto circuit = build_infer_circuit_from_kicad_pcb(pcb);
     const auto report = infer_circuit_currents(circuit);

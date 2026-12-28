@@ -816,6 +816,13 @@ class TestLocalSheets(unittest.TestCase):
 
 
 class TestPartDataFetch(unittest.TestCase):
+    def local(self, protocol, key=None):
+        path = "/mcp" if protocol == "mcp" else "/api/v1/parts/datasheet-query"
+        endpoint = pdf.Endpoint(self.base_url + path, protocol, local=True, keyed=protocol == "zenode")
+        vault = mock.Mock()
+        vault.read.return_value = key
+        return pdf.Service(endpoint, consent=lambda preview: True, vault=vault)
+
     def setUp(self) -> None:
         self.state = MockProviderState()
         self.server, self.base_url = start_mock_server(self.state)
@@ -953,7 +960,7 @@ class TestPartDataFetch(unittest.TestCase):
         self.state.jlcpcb_parts["R-1"] = jlc_reply(
             "R-1", jlc_row("R-1", manufacturer="Other"), jlc_row("R-1", package="0805"), selected)
         cache = pdf.PartDataCache()
-        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        client = pdf.PcbPartsClient(service=self.local("mcp"))
         report = pdf.resolve_parts([key], cache, pcbparts=client)
         self.assertEqual(report.errors, [])
         self.assertEqual([body["method"] for _, _, body in self.state.requests],
@@ -1153,7 +1160,7 @@ class TestPartDataFetch(unittest.TestCase):
         }
 
         cache = pdf.PartDataCache()
-        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
+        client = pdf.PcbPartsClient(service=self.local("mcp"), retry_delay_s=0.0)
         queries = [
             {"mpn": "0201WMF3000TEE", "manufacturer": "UNI-ROYAL(UNIROYAL ELEC)", "value": "300R", "package_hint": "0201"},
             {"mpn": "CL05A106MQ5NUNC", "manufacturer": "SAMSUNG ELECTRO-MECHANICS", "value": "10UF", "package_hint": "0402"},
@@ -1226,7 +1233,7 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertIsNone(pdf._parse_board_passive_token("   ", "resistor"))
 
     def test_catalogue_units_do_not_supply_limits(self) -> None:
-        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        client = pdf.PcbPartsClient(service=self.local("mcp"))
         for category, label, raw, field, value in (
             ("Capacitors", "Capacitance", "22 µF", "nominal_capacitance_f", 22e-6),
             ("Inductors", "Inductance", "2.2mH", "nominal_inductance_h", 2.2e-3),
@@ -1241,7 +1248,7 @@ class TestPartDataFetch(unittest.TestCase):
                 self.assertAlmostEqual(record["ratings"][field]["value"], value, delta=value * 1e-12)
 
     def test_digikey_rejects_mismatched_requested_number_and_partial_results(self) -> None:
-        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        client = pdf.PcbPartsClient(service=self.local("mcp"))
         cache = pdf.PartDataCache()
         row = {"requested": "OTHER", "part_number": "R-ND", "mfr_part_number": "R",
                "manufacturer": "Example", "category": "Resistors",
@@ -1256,7 +1263,7 @@ class TestPartDataFetch(unittest.TestCase):
             self.assertIsNone(cache.peek(key))
 
     def test_mpn_and_local_constraints(self) -> None:
-        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp")
+        client = pdf.PcbPartsClient(service=self.local("mcp"))
         cache = pdf.PartDataCache()
         for number in ("", "  ", "GENERIC", "X" * 101):
             report = pdf.resolve_parts([{"mpn": number}], cache, pcbparts=client)
@@ -1297,8 +1304,8 @@ class TestPartDataFetch(unittest.TestCase):
         self.state.fail_next_429 = 1
 
         cache = pdf.PartDataCache()
-        pcbparts = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
-        zenode = pdf.ZenodeClient(endpoint=f"{self.base_url}/api/v1", api_key="secret-zen-token", retry_delay_s=0.0)
+        pcbparts = pdf.PcbPartsClient(service=self.local("mcp"), retry_delay_s=0.0)
+        zenode = pdf.ZenodeClient(service=self.local("zenode", "secret-zen-token"), retry_delay_s=0.0)
 
         # Pass duplicate query twice in one run -> deduplicated to 1 lookup!
         rep1 = pdf.resolve_parts(
@@ -1349,7 +1356,7 @@ class TestPartDataFetch(unittest.TestCase):
         self.state.digikey_parts["DK-ONLY-1"] = {"results": [row], "total": 1}
         cache = pdf.PartDataCache()
         pcbparts = pdf.PcbPartsClient(
-            endpoint=f"{self.base_url}/mcp",
+            service=self.local("mcp"),
             max_calls=10,
             max_digikey_calls=1,
             retry_delay_s=0.0,
@@ -1384,20 +1391,18 @@ class TestPartDataFetch(unittest.TestCase):
 
     def test_zenode_missing_key_secret_redaction_headers_and_uncited_rejection(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
-            z_unset = pdf.ZenodeClient(endpoint=f"{self.base_url}/api/v1")
-            self.assertFalse(z_unset.configured)
-            with self.assertRaises(pdf.ProviderError) as ctx:
+            z_unset = pdf.ZenodeClient(service=self.local("zenode"))
+            with self.assertRaisesRegex(pdf.ProviderError, "No valid key"):
                 z_unset.lookup({"mpn": "U1"}, ["theta_ja_c_per_w"], "2026-12-15T00:00:00Z")
-            self.assertIn("ZENODE_API_KEY", str(ctx.exception))
 
         # Secret redaction on HTTP error that echoes Authorization header.
         secret = "zen-super-secret-999"
         self.state.echo_secret_error = True
-        z_err = pdf.ZenodeClient(endpoint=f"{self.base_url}/api/v1", api_key=secret, retry_delay_s=0.0)
+        z_err = pdf.ZenodeClient(service=self.local("zenode", secret), retry_delay_s=0.0)
         with self.assertRaises(pdf.ProviderError) as ctx:
             z_err.lookup({"mpn": "U1"}, ["theta_ja_c_per_w"], "2026-12-15T00:00:00Z")
         self.assertNotIn(secret, str(ctx.exception))
-        self.assertIn("[REDACTED]", str(ctx.exception))
+        self.assertIn("HTTP", str(ctx.exception))
         self.state.echo_secret_error = False
 
         # Uncited datasheet answer must be rejected.
@@ -1406,7 +1411,7 @@ class TestPartDataFetch(unittest.TestCase):
             "ratings": {"t_j_max_c": {"value": 150.0, "qualification": "exact_max"}},
         }
         self.state.return_uncited_zenode = True
-        z_uncited = pdf.ZenodeClient(endpoint=f"{self.base_url}/api/v1", api_key=secret, retry_delay_s=0.0)
+        z_uncited = pdf.ZenodeClient(service=self.local("zenode", secret), retry_delay_s=0.0)
         with self.assertRaises(pdf.ProviderError) as ctx:
             z_uncited.lookup({"mpn": "U1"}, ["t_j_max_c"], "2026-12-15T00:00:00Z")
         self.assertIn("uncited", str(ctx.exception))
@@ -1422,8 +1427,7 @@ class TestPartDataFetch(unittest.TestCase):
         self.state.zenode_parts["U1"]["datasheet_ref"] = "DS p.4"
         self.state.zenode_use_headers_only = True
         z_hdr = pdf.ZenodeClient(
-            endpoint=f"{self.base_url}/api/v1",
-            api_key=secret,
+            service=self.local("zenode", secret),
             max_spend_cents=3.0,
             retry_delay_s=0.0,
         )
@@ -1437,13 +1441,13 @@ class TestPartDataFetch(unittest.TestCase):
 
     def test_malformed_json_and_rpc_error_paths(self) -> None:
         self.state.return_malformed_json = True
-        c1 = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
+        c1 = pdf.PcbPartsClient(service=self.local("mcp"), retry_delay_s=0.0)
         with self.assertRaises(pdf.ProviderError):
             c1.lookup({"mpn": "X"}, "2026-12-15T00:00:00Z")
         self.state.return_malformed_json = False
 
         self.state.return_rpc_error = True
-        c2 = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
+        c2 = pdf.PcbPartsClient(service=self.local("mcp"), retry_delay_s=0.0)
         with self.assertRaises(pdf.ProviderError):
             c2.lookup({"mpn": "X"}, "2026-12-15T00:00:00Z")
         self.state.return_rpc_error = False
@@ -1474,7 +1478,7 @@ class TestPartDataFetch(unittest.TestCase):
         audit = pdf.audit_cache_against_reference(cache, reference)
         self.assertEqual(audit["exact_matches"], 50, audit["details"])
         self.assertEqual(len(cache.entries), 18)
-        with mock.patch.object(pdf.urllib.request, "urlopen", side_effect=AssertionError):
+        with mock.patch.object(pdf.Service, "request", side_effect=AssertionError):
             queries = [r["key"] for r in cache.entries.values()]
             replay = pdf.resolve_parts(queries, cache, pcbparts=pdf.PcbPartsClient())
         self.assertEqual(replay.provider_calls, 0)
@@ -1509,10 +1513,9 @@ class TestPartDataFetch(unittest.TestCase):
     def test_unreachable_provider_counts_attempt_without_caching_a_miss(self) -> None:
         key = {"mpn": "SYNTH"}
         cache = pdf.PartDataCache()
-        client = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0)
+        client = pdf.PcbPartsClient(service=self.local("mcp"), retry_delay_s=0)
         client.initialize()
-        with mock.patch.object(pdf.urllib.request, "urlopen",
-                               side_effect=pdf.urllib.error.URLError("offline")):
+        with mock.patch.object(client.service, "request", side_effect=pdf.ProviderError("offline")):
             report = pdf.resolve_parts([key, key], cache, pcbparts=client)
         self.assertEqual(report.provider_calls, 1)
         self.assertEqual(cache.stats.provider_calls, 1)
@@ -1526,7 +1529,7 @@ class TestPartDataFetch(unittest.TestCase):
         self.assertEqual(len(found.resolved), 1)
         saved = pdf.PartDataCache()
         saved.load_from_string(cache.serialize_canonical_json())
-        with mock.patch.object(pdf.urllib.request, "urlopen", side_effect=AssertionError):
+        with mock.patch.object(pdf.Service, "request", side_effect=AssertionError):
             replay = pdf.resolve_parts([key, key], saved, pcbparts=client)
         self.assertEqual(replay.provider_calls, 0)
         self.assertEqual(replay.resolved, found.resolved)
@@ -1538,7 +1541,7 @@ class TestPartDataFetch(unittest.TestCase):
             rc = pdf.main(["--terms-summary"])
         self.assertEqual(rc, 0)
         self.assertIn("pcbparts.dev", buf.getvalue())
-        self.assertIn("ZENODE_API_KEY", buf.getvalue())
+        self.assertIn("--store-key zenode", buf.getvalue())
         self.assertIn("24 hours", buf.getvalue())
         self.assertIn("https://zenode.ai/legal/terms", buf.getvalue())
         self.assertIn("https://pcbparts.dev/terms.html", buf.getvalue())
@@ -1645,14 +1648,13 @@ class TestPartDataFetch(unittest.TestCase):
         qpath2 = self.tmp / "queries_live.json"
         qpath2.write_text(json.dumps([{"mpn": "CLI-PART-1"}]), encoding="utf-8")
         cli_cache = self.tmp / "cli_cache.json"
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("ZENODE_API_KEY", None)
+        with mock.patch.object(pdf, "confirm", return_value=True):
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc = pdf.main([
                     "--cache", str(cli_cache),
                     "--queries", str(qpath2),
-                    "--pcbparts-url", f"{self.base_url}/mcp",
+                    "--service", "mcp", "--local-service", "--pcbparts-url", f"{self.base_url}/mcp",
                     "--json",
                 ])
         self.assertEqual(rc, 0)
@@ -1740,7 +1742,7 @@ class TestPartDataFetch(unittest.TestCase):
         with self.assertRaises(pdf.ProviderError):
             pdf._extract_mcp_tool_payload({"result": {"part": None}})
 
-        capped_pcb = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", max_calls=0, retry_delay_s=0.0)
+        capped_pcb = pdf.PcbPartsClient(service=self.local("mcp"), max_calls=0, retry_delay_s=0.0)
         with self.assertRaises(pdf.ProviderError):
             capped_pcb.lookup({"mpn": "X"}, "2026-12-15T00:00:00Z")
 
@@ -1761,7 +1763,7 @@ class TestPartDataFetch(unittest.TestCase):
             "ratings": {"nominal_resistance_ohm": {"value": 5000, "qualification": "nominal"}},
         })
         self.state.jlcpcb_parts["NORM-1"] = jlc_reply("NORM-1", jlc_row("NORM-1"))
-        pcb_cli = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
+        pcb_cli = pdf.PcbPartsClient(service=self.local("mcp"), retry_delay_s=0.0)
         rep_ref = pdf.resolve_parts([k_user, k_norm], c2, pcbparts=pcb_cli, refresh=True, now_utc="2026-12-15T00:00:00Z")
         self.assertEqual(rep_ref.cache_hits, 1)
         self.assertEqual(rep_ref.provider_calls, 1)
@@ -1808,7 +1810,7 @@ class TestPartDataFetch(unittest.TestCase):
                 "theta_ja_c_per_w": {"value": 45.0, "qualification": "nominal"},
             },
         }
-        z_cap = pdf.ZenodeClient(endpoint=f"{self.base_url}/api/v1", api_key="k", max_calls=1, retry_delay_s=0.0)
+        z_cap = pdf.ZenodeClient(service=self.local("zenode", "test-token-1"), max_calls=1, retry_delay_s=0.0)
         z_res = z_cap.lookup({"mpn": "ZTYP"}, ["theta_ja_c_per_w"], "2026-12-15T00:00:00Z")
         self.assertIsNotNone(z_res)
         self.assertTrue(z_res["provenance"]["typical_vs_max_warning"])
@@ -1818,7 +1820,7 @@ class TestPartDataFetch(unittest.TestCase):
 
         # Network unreachable error retry path + 429 retry exhaustion
         self.state.fail_next_429 = 5
-        c_retry = pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", retry_delay_s=0.0)
+        c_retry = pdf.PcbPartsClient(service=self.local("mcp"), retry_delay_s=0.0)
         with self.assertRaises(pdf.ProviderError):
             c_retry.lookup({"mpn": "X"}, "2026-12-15T00:00:00Z")
         self.state.fail_next_429 = 0
@@ -1827,7 +1829,7 @@ class TestPartDataFetch(unittest.TestCase):
         rep_fail = pdf.resolve_parts(
             [{"mpn": "FAIL-1"}],
             pdf.PartDataCache(),
-            pcbparts=pdf.PcbPartsClient(endpoint=f"{self.base_url}/mcp", max_calls=0, retry_delay_s=0.0),
+            pcbparts=pdf.PcbPartsClient(service=self.local("mcp"), max_calls=0, retry_delay_s=0.0),
             allow_defaults=True,
             now_utc="2026-12-15T00:00:00Z",
         )

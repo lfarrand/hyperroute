@@ -1027,6 +1027,9 @@ class InteractiveDiffTests(unittest.TestCase):
                 static_html = f.read()
             self.assertNotIn("<script", static_html.lower())
             self.assertNotIn("panel-interactive-diff", static_html)
+            for rule in ("prefers-color-scheme: light", "prefers-color-scheme: dark", "prefers-contrast: more",
+                         "forced-colors: active", "prefers-reduced-motion: reduce", ":focus-visible"):
+                self.assertIn(rule, static_html)
 
             err = io.StringIO()
             with mock.patch("sys.stderr", err):
@@ -1082,7 +1085,14 @@ class InteractiveDiffTests(unittest.TestCase):
                     self.assertEqual(b1, b2, "Interactive diff HTML must be byte-identical across runs")
                     html_text = b1.decode("utf-8")
                     self.assertIn('id="panel-interactive-diff"', html_text)
-                    self.assertIn('<canvas id="diff-canvas"', html_text)
+                    self.assertIn('<canvas id="diff-canvas" tabindex="0"', html_text)
+                    for token in ('id="diff-filter-status" aria-live="polite"',
+                                  'id="diff-selection-info" aria-live="polite"', 'role="listbox"',
+                                  "setAttribute('role', 'option')", "rows[next].focus()", "setTabStop(rows)",
+                                  "key === 'Escape'", "key === 'Home'", "key === 'End'", "key === '0'",
+                                  "key.toLowerCase() === 'f'", "key === '+'", "key === '='", "key === '-'",
+                                  "input,select,textarea", "e.isComposing"):
+                        self.assertIn(token, html_text)
                     self.assertIn('data-diff-view="before"', html_text)
                     self.assertIn('data-diff-view="overlay"', html_text)
                     self.assertIn('data-diff-view="after"', html_text)
@@ -1178,6 +1188,9 @@ class InteractiveDiffTests(unittest.TestCase):
                 a_path, out, before_path=b_path, before_drc_json_path=drc_b, drc_json_path=drc_a,
                 interactive_diff=True,
             )
+            if os.environ.get("KR_CHROME"):
+                subprocess.run(["node", os.path.join(ROOT, "tests", "live_scene.mjs"), "--report",
+                                os.environ["KR_CHROME"], out], check=True, timeout=60)
             idiff = summary["diff"]["interactive"]
             types = set(idiff["change_types"])
             for req in ("added", "removed", "moved", "rotated", "flipped", "renamed", "value", "footprint",

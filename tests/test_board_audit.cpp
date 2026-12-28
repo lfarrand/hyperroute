@@ -1004,6 +1004,45 @@ TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, 
 // 3. Manufacturing & Hygiene Audit (all 10 classes) + Safe Repairs
 // ===========================================================================
 
+TEST_CASE("board_audit: generated via mask openings follow KiCad tenting on each face",
+          "[board_audit][via_protection]") {
+    // The two tracks are 150 um from the via copper. The 100 um mask margin leaves
+    // only 50 um on an open face, below the 100 um mask clearance.
+    auto check = [](const std::string& setup, const std::string& via, bool open_f, bool open_b) {
+        CAPTURE(setup, via);
+        MiniPcbBuilder bb;
+        bb.num_layers = 2;
+        bb.include_stackup = false;
+        bb.add_seg(9, 10.55, 11, 10.55, 0.2, "F.Cu", "A");
+        bb.add_seg(9, 10.55, 11, 10.55, 0.2, "B.Cu", "A");
+        bb.add_via(10, 10, 0.6, 0.3, "F.Cu", "B.Cu", "B");
+        bb.vias.front().insert(bb.vias.front().rfind(')'), " (solder_mask_margin 0.1) " + via);
+        auto text = bb.build();
+        if (!setup.empty()) text.insert(text.find("(net 0"), "(setup " + setup + ")\n");
+        const auto report = audit_board_hygiene(read_kicad_pcb(text));
+        std::vector<std::string> layers;
+        for (const auto& f : report.findings) {
+            if (f.kind != HygieneKind::SolderMaskHazard) continue;
+            CHECK(f.reference == "via#0");
+            REQUIRE(f.measured_value.has_value());
+            CHECK(*f.measured_value == Approx(50.0));
+            layers.push_back(f.layer);
+        }
+        CHECK(std::count(layers.begin(), layers.end(), "F.Mask") == (open_f ? 1 : 0));
+        CHECK(std::count(layers.begin(), layers.end(), "B.Mask") == (open_b ? 1 : 0));
+    };
+    check("", "", false, false);
+    check("(tenting none)", "", true, true);
+    check("(tenting front)", "", false, true);
+    check("(tenting back)", "", true, false);
+    check("(tenting none) (pcbplotparams (viasonmask no))", "", false, false);
+    check("(tenting front back) (pcbplotparams (viasonmask yes))", "", true, true);
+    check("(pcbplotparams (viasonmask yes)) (tenting back)", "", true, false);
+    check("", "(tenting (front no) (back none))", true, false);
+    check("(tenting none)", "(tenting (front yes) (back none))", false, true);
+    check("(tenting front)", "(tenting (front no) (back yes))", true, false);
+}
+
 TEST_CASE("board_audit: hygiene audit detects the original 10 hazard classes with exact coordinates",
           "[board_audit][hygiene]") {
     MiniPcbBuilder bb;
@@ -1373,7 +1412,8 @@ TEST_CASE("board_audit: single designer verdict classifies all 4 states and dete
     opts.impedance_request.target_zdiff_ohm = 100.0;
     opts.impedance_request.diff_gap_um = 150.0;
     opts.si.targets.push_back({"SIG", "", false, "", 50.0, 5.0, std::nullopt});
-    opts.verdict_input = BoardVerdictInput{1, 1, 0, 0, 0, false, {}, false};
+    auto& input = opts.verdict_input.emplace();
+    input.total_connections = input.routed_connections = 1;
 
     BoardAuditReport rep1 = audit_board(pcb, nullptr, opts);
     BoardAuditReport rep2 = audit_board(pcb, nullptr, opts);
@@ -1381,7 +1421,10 @@ TEST_CASE("board_audit: single designer verdict classifies all 4 states and dete
 
     // Attach a gate record to exercise gate_history serialization.
     ImprovementGate gate;
-    gate.evaluate("hygiene_cleanup", BoardGrade{0, 0, 100.0}, BoardGrade{0, 0, 80.0});
+    BoardGrade before, after;
+    before.objective_score = 100.0;
+    after.objective_score = 80.0;
+    gate.evaluate("hygiene_cleanup", before, after);
     rep1.gate_history = gate.history();
     rep2.gate_history = gate.history();
 

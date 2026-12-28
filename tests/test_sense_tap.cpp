@@ -824,6 +824,16 @@ TEST_CASE("BoardAudit and UnifiedAudit JSON and HTML include sense_tap_audit and
     CHECK(ures.verdict.verdict == BoardVerdict::DrcFailed);
     CHECK_FALSE(ures.board_audit.sense_tap_audit.passed());
     CHECK(ures.board_audit.sense_tap_audit.total_tap_violations() == 1);
+    const auto& rows = ures.finding_witnesses.obligations;
+    const auto tap = std::find_if(rows.begin(), rows.end(), [](const auto& ob) {
+        return ob.domain == ElectricalIntentDomain::KelvinSenseTap;
+    });
+    REQUIRE(tap != rows.end());
+    CHECK(tap->status == ObligationStatus::Violated);
+    CHECK(tap->limit_value == 0.75);
+    const auto& measured = ures.board_audit.sense_tap_audit.sense_taps.front();
+    REQUIRE(measured.dist_to_allowed_um);
+    CHECK(tap->measured_value == *measured.dist_to_allowed_um / 1000.0);
     CHECK(ures.board_audit.sense_tap_audit.total_quiet_violations() >= 1);
 
     const std::string ba_json = format_board_audit_json(ures.board_audit);

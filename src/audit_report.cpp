@@ -378,6 +378,51 @@ std::string stable_entity_key(const std::string& uuid, std::size_t idx) {
     return uuid.empty() ? ("idx#" + std::to_string(idx)) : uuid;
 }
 
+// Split the edges at crossings and at the ends of collinear runs. The interiors
+// on either side of an open piece are constant. Test both sides to handle reversed
+// rings, coincident fills, and the doubled bridges that KiCad uses for cutouts.
+// The caller tries both polygons so containment works in either direction.
+bool zone_overlap_point(const Shape& a, const Shape& b, Vec2& point) {
+    const auto inside = [](Vec2 p, const Shape& shape) {
+        return point_in_polygon(p, shape.pts) &&
+               std::none_of(shape.holes.begin(), shape.holes.end(),
+                            [&](const Shape& h) { return point_in_polygon(p, h.pts); });
+    };
+    const Box box = b.bbox();
+    const auto test_ring = [&](const Shape& ring) {
+        for (std::size_t i = 0; i < ring.pts.size(); ++i) {
+            const Vec2 u = ring.pts[i], v = ring.pts[(i + 1) % ring.pts.size()];
+            Box edge;
+            edge.add(u);
+            edge.add(v);
+            if (!boxes_overlap(edge, box, kZeroGap)) continue;
+            const Vec2 d = v - u;
+            const double length = norm(d);
+            if (length <= kZeroGap) continue;
+            std::vector<double> cuts{0, 1};
+            for (const Shape* shape : {&a, &b}) {
+                if (shape != &ring) detail::split_round_boundary(u, v, *shape, cuts);
+                for (const auto& h : shape->holes)
+                    if (&h != &ring) detail::split_round_boundary(u, v, h, cuts);
+            }
+            std::sort(cuts.begin(), cuts.end());
+            const Vec2 step = Vec2{-d.y, d.x} * (2 * kZeroGap / length);
+            for (std::size_t k = 1; k < cuts.size(); ++k) {
+                if ((cuts[k] - cuts[k - 1]) * length <= kZeroGap) continue;
+                const Vec2 mid = u + d * (0.5 * (cuts[k] + cuts[k - 1]));
+                for (Vec2 p : {mid + step, mid - step}) {
+                    if (inside(p, a) && inside(p, b)) {
+                        point = p;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+    return test_ring(a) || std::any_of(a.holes.begin(), a.holes.end(), test_ring);
+}
+
 void evaluate_candidate_dru_and_copper_violations(
     const KiCadPcb& pcb,
     const KiCadDesignRules* rules,
@@ -423,6 +468,19 @@ void evaluate_candidate_dru_and_copper_violations(
         }
         rac.centroid = c * (1.0 / static_cast<double>(rz.outline_um.size()));
         rule_areas.push_back(std::move(rac));
+    }
+
+    // Footprint rule areas also use board coordinates.
+    std::vector<Shape> pour_keepouts;
+    for (const auto& z : pcb.zones)
+        if (z.is_keepout) pour_keepouts.push_back(z.area());
+    for (const auto& item : pcb.root.items) {
+        if (!item.is_list || (item.head() != "footprint" && item.head() != "module")) continue;
+        for (const auto* z : item.find_all("zone")) {
+            if (!z->find("keepout")) continue;
+            const auto rings = read_zone_rings(*z);
+            pour_keepouts.push_back(Shape::polygon(rings.outline_um, rings.cutouts_um));
+        }
     }
 
     // Pre-extract non-keepout zone polygons (both pre-existing zones and newly generated teardrops)
@@ -479,15 +537,25 @@ void evaluate_candidate_dru_and_copper_violations(
         const auto& zp = zone_polys[zp_i];
         const auto& pts = *zp.pts;
 
+        // A zero-width segment query includes contact. Ask the engine about an
+        // interior point instead, preserving its layer, item and net filters.
+        for (const auto& ko : pour_keepouts) {
+            const auto box = ko.bbox();
+            if (box.x1 <= zp.bbox.x0 || zp.bbox.x1 <= box.x0 ||
+                box.y1 <= zp.bbox.y0 || zp.bbox.y1 <= box.y0) continue;
+            Vec2 p;
+            if (!zone_overlap_point(ko, zp.shape, p) && !zone_overlap_point(zp.shape, ko, p)) continue;
+            std::string blocking;
+            if (eng.is_segment_blocked_by_keepout(p, p, 0.0, 0.0, zp.layer_idx,
+                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
+                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
+            }
+        }
+
         auto check_zone_point = [&](Vec2 pt) {
             if (const DisallowCheck dc = eng.query_disallow(DruItemType::Zone, zp.net_idx, zp.layer_idx, pt);
                 dc.disallowed) {
                 add_viol("dru:disallow:zone:" + dc.rule_name + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
-            }
-            std::string blocking;
-            if (eng.is_segment_blocked_by_keepout(pt, pt, 0.0, 0.0, zp.layer_idx,
-                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
-                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
             }
         };
 
@@ -499,11 +567,6 @@ void evaluate_candidate_dru_and_copper_violations(
                                                             a, std::make_pair(a, b));
                 dc.disallowed) {
                 add_viol("dru:disallow:zone:" + dc.rule_name + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
-            }
-            std::string blocking;
-            if (eng.is_segment_blocked_by_keepout(a, b, 0.0, 0.0, zp.layer_idx,
-                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
-                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
             }
         }
         // Full containment check: catch rule areas lying wholly inside the zone polygon away from its centroid.
@@ -1597,6 +1660,103 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     return g;
 }
 
+// Use the results for the final copper. A track on the same net cannot give
+// the width of a zone neck or the distance to the first sense junction.
+void ElectricalIntentInputs::add_solver_results(const BoardAuditReport& audit) {
+    using Domain = ElectricalIntentDomain;
+    using Status = ObligationStatus;
+    solver_results.clear();
+    const auto add = [&](Domain domain, const std::string& name, const std::string& net) -> ElectricalIntentObligation& {
+        auto& ob = solver_results.emplace_back();
+        ob.domain = domain;
+        ob.rule_id = electrical_intent_rule_id(domain);
+        ob.reference = name;
+        ob.net_name = net;
+        ob.object_id = make_board_scope_object_id(std::string(electrical_intent_domain_str(domain)) + ":" + net);
+        ob.obligation_id = ob.rule_id + "|" + name + "|" + ob.object_id;
+        ob.layer = ob.layer_span = "board";
+        return ob;
+    };
+    for (const auto& m : audit.power_stage_pours.members) {
+        auto& ob = add(Domain::PowerStageBridge, m.family_id + "/" + m.zone_name, m.net_name);
+        ob.layers = m.layers;
+        ob.units = "mm";
+        if (m.min_neck_um > 0) ob.limit_value = m.min_neck_um / 1000.0;
+        // A single terminal has no bridge. The solver copies the limit into the width in this case.
+        if (m.required_terminals >= 2 && m.measured_neck_um > 0)
+            ob.measured_value = m.measured_neck_um / 1000.0;
+        if (!m.passed) {
+            ob.status = Status::Violated;
+            ob.message = "The power stage does not meet the zone requirements.";
+        } else if (ob.measured_value && ob.limit_value && m.all_terminals_connected) {
+            ob.status = Status::Verified;
+            ob.message = "The zone connects the terminals and meets the minimum width.";
+        } else {
+            ob.unavailable_reason = "missing_bridge_measurement";
+            ob.missing_assumptions = {"terminal_pair_and_neck_limit"};
+            ob.message = "The audit needs two connected terminals and a minimum width.";
+        }
+    }
+    for (const auto& g : audit.si.gate_loops) {
+        auto& ob = add(Domain::GateReturnLoop, g.loop_name, g.gate_net.empty() ? g.drive_net : g.gate_net);
+        ob.message = g.reason;
+        if (g.status == CheckStatus::Pass || g.status == CheckStatus::Fail)
+            ob.status = g.status == CheckStatus::Pass ? Status::Verified : Status::Violated;
+        else {
+            ob.unavailable_reason = "gate_loop_unavailable";
+            ob.missing_assumptions = {"gate_return_path"};
+        }
+        if (g.drive_layers.empty() || g.return_layers.empty()) continue;
+        const bool area = g.max_allowed_loop_area_mm2 > 0 && g.loop_area_mm2 > g.max_allowed_loop_area_mm2 + 1e-6;
+        ob.units = area ? "mm2" : "mm";
+        ob.measured_value = area ? g.loop_area_mm2 : g.max_separation_mm;
+        ob.limit_value = area ? g.max_allowed_loop_area_mm2 : g.max_allowed_separation_mm;
+        ob.location_um = g.max_separation_pos_um;
+        ob.layers = g.drive_layers;
+        if (g.drive_layers.size() == 1) ob.layer = ob.layer_span = g.drive_layers.front();
+    }
+    for (const auto& s : audit.sense_tap_audit.sense_taps) {
+        auto& ob = add(Domain::KelvinSenseTap, s.contract_name.empty() ? s.sense_pin : s.contract_name, s.net);
+        ob.units = "mm";
+        ob.limit_value = s.tap_radius_um / 1000.0;
+        if (s.dist_to_allowed_um) ob.measured_value = *s.dist_to_allowed_um / 1000.0;
+        if (s.first_junction_um && !s.first_junction_layer.empty()) {
+            ob.location_um = *s.first_junction_um;
+            ob.layer = ob.layer_span = s.first_junction_layer;
+            ob.layers = {ob.layer};
+        }
+        if (!s.passed) {
+            ob.status = Status::Violated;
+            ob.message = "The sense connection fails the tap or quiet zone check.";
+        } else if (s.tap_checked && ob.measured_value) {
+            ob.status = Status::Verified;
+            ob.message = "The first connection to the load copper meets the tap requirements.";
+        } else {
+            ob.unavailable_reason = "missing_sense_junction";
+            ob.missing_assumptions = {"sense_tap_junction"};
+            ob.message = "The audit has no distance to the first sense junction.";
+        }
+    }
+    for (const auto& c : audit.commutation_loops.loops) {
+        // Item 307 permits geometry only. Keep an explicit calibrated contract for this loop.
+        if (std::any_of(commutation_loops.begin(), commutation_loops.end(), [&](const auto& contract) {
+                return contract.contract_id == c.name && contract.switch_net == c.switch_net;
+            })) continue;
+        auto& ob = add(Domain::CommutationLoop, c.name, c.switch_net);
+        if (!c.geometry_ok) {
+            ob.unavailable_reason = "missing_loop_geometry";
+            ob.missing_assumptions = {"commutation_loop_geometry"};
+            ob.message = c.geometry_refusal_reason;
+        } else {
+            ob.measured_value = c.planar_loop_area_mm2;
+            ob.units = "mm2";
+            ob.unavailable_reason = "missing_calibrated_inductance";
+            ob.missing_assumptions = {"calibrated_partial_inductance_model", "max_inductance_nh"};
+            ob.message = "The planar area does not give a calibrated inductance.";
+        }
+    }
+}
+
 UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                                            const KiCadDesignRules* rules,
                                            const UnifiedAuditOptions& opt) {
@@ -1836,11 +1996,12 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     const int fab_unconfirmed =
         static_cast<int>(res.board_audit.fab_profile.hard_limit_findings.size()) - fab_failures;
     // Without a selected profile the limits are only a reference, so they do not change the verdict.
-    if (opt.board_audit.fab_profile) {
+    const bool selected_fab = opt.board_audit.fab_profile || opt.board_audit.fab_weight_mask;
+    if (selected_fab) {
         vi.fab_limits_failed = fab_failures;
         vi.fab_unverified_limits = res.board_audit.fab_profile.unverified_board_limits;
     }
-    vi.fab_profile_condition_mismatch = opt.board_audit.fab_profile && res.board_audit.fab_profile.condition_mismatch();
+    vi.fab_profile_condition_mismatch = selected_fab && res.board_audit.fab_profile.condition_mismatch();
     for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
         if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
     }
@@ -1854,7 +2015,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         "0=complete-clean (or non-strict escalated), 2=incomplete (outputs written), "
         "3=drc-failed (outputs written); 1 reserved for hard error (nothing written)";
 
-    if (!opt.board_audit.fab_profile && fab_failures > 0) {
+    if (!selected_fab && fab_failures > 0) {
         res.verdict.reasons.push_back("fab_reference_limit_findings=" + std::to_string(fab_failures));
     }
     if (fab_unconfirmed > 0) {
@@ -2209,6 +2370,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
 
     o << "  \"drill_aspect\": " << format_drill_aspect_json(res.fab_drills) << ",\n";
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(res.board_audit.fab_profile) << ",\n";
+    if (res.board_audit.fab_weight_mask)
+        o << "  \"fab_weight_mask\": " << format_fab_weight_mask_json(*res.board_audit.fab_weight_mask, json_escape) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
     o << "  \"open_pins\": " << format_open_pins_json(res.board_audit.open_pins) << ",\n";
     o << "  \"parallel_runs\": " << format_parallel_runs_json(res.board_audit.parallel_runs) << ",\n";
@@ -2665,7 +2828,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << "<title>" << html_escape(title) << "</title>\n"
       << "<style>\n"
       << ":root{--bg:#f7f8fa;--card:#ffffff;--fg:#1a202c;--muted:#5a6577;--border:#dce1e8;"
-      << "--head:#eef2f7;--accent:#2563eb;--ok:#15803d;--ok-bg:#dcfce7;--warn:#a16207;"
+      << "--head:#eef2f7;--accent:#2563eb;--ok:#126331;--ok-bg:#dcfce7;--warn:#854d0e;"
       << "--warn-bg:#fef9c3;--err:#b91c1c;--err-bg:#fee2e2;--mono:ui-monospace,SFMono-Regular,"
       << "Menlo,Consolas,monospace;}\n"
       << "@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e29;--fg:#e6edf3;"
@@ -2698,14 +2861,22 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << "th{background:var(--head);font-weight:600;white-space:nowrap;}td.num{font-family:var(--mono);"
       << "white-space:nowrap;}code{font-family:var(--mono);font-size:0.83rem;}\n"
       << ".empty{color:var(--muted);font-style:italic;margin:6px 0;}ul{margin:6px 0;padding-left:20px;}\n"
-      << "</style>\n</head>\n<body>\n<div class=\"wrap\">\n";
+      << "body{font-variant-numeric:tabular-nums;}summary{cursor:pointer;}\n"
+      << ":focus-visible{outline:3px solid var(--accent);outline-offset:2px;}\n"
+      << "@media (prefers-color-scheme: light){:root{color-scheme:light;}}\n"
+      << "@media (prefers-color-scheme: dark){:root{color-scheme:dark;}}\n"
+      << "@media (prefers-contrast: more){:root{--border:var(--fg);--muted:var(--fg);}}\n"
+      << "@media (forced-colors: active){:root{--border:CanvasText;--accent:Highlight;}"
+      << ".badge,.pill{border:1px solid CanvasText;}}\n"
+      << "@media (prefers-reduced-motion: reduce){*{animation:none;transition:none;scroll-behavior:auto;}}\n"
+      << "</style>\n</head>\n<body>\n<div class=\"wrap\" role=\"main\">\n";
 
     // Header + Verdict
     o << "<header>\n<div>\n<h1>" << html_escape(title) << "</h1>\n"
       << "<div class=\"meta\">Schema v" << res.schema_version
       << " &middot; Mode: " << (res.read_only ? "Read-only" : "Modified (gated)")
       << " &middot; Exit code: <code>" << res.verdict.exit_code << "</code></div>\n"
-      << "<div class=\"meta\">" << html_escape(res.verdict.summary) << "</div>\n";
+      << "<div class=\"meta\" role=\"status\" aria-live=\"polite\">" << html_escape(res.verdict.summary) << "</div>\n";
     if (res.verdict.rule_checks.requested != FabTier::None) {
         o << "<details><summary>Fabrication rules and selected nets</summary><pre>"
           << html_escape(res.verdict.rule_checks.to_json()) << "</pre></details>\n";
@@ -3575,10 +3746,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Open inputs: " << open_pins.findings.size()
       << " &middot; Other open pins (notes): " << open_pins.notes.size() << "</p>\n";
     if (const auto reason = open_pins.reason(); !reason.empty()) o << "<p>" << html_escape(reason) << "</p>\n";
-    if (!open_pins.findings.empty() || !open_pins.notes.empty()) {
+    if (!open_pins.findings.empty() || !open_pins.notes.empty() || !open_pins.unnumbered.empty()) {
         o << "<table><thead><tr><th>Code</th><th>Part</th><th>Pin</th><th>Pin name</th><th>Pin type</th>"
           << "<th>Position (mm)</th></tr></thead><tbody>\n";
-        for (const auto* list : {&open_pins.findings, &open_pins.notes}) {
+        for (const auto* list : {&open_pins.findings, &open_pins.notes, &open_pins.unnumbered}) {
             for (const auto& f : *list) {
                 o << "<tr><td><code>" << open_pin_code_name(f.issue) << "</code></td><td>"
                   << html_escape(f.reference + " " + f.value) << "</td><td><code>" << html_escape(f.pad_number)

@@ -25,6 +25,7 @@
 #include "kr/gpu_capability.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/page_alloc.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
 #include "kr/widen_kept.hpp"
@@ -212,6 +213,8 @@ struct RouterOptions {
     // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
     // default routing stays 100% byte-identical.
     bool auto_planes = false;
+    bool relax_thermal_gap = false;
+    std::vector<std::string> current_planes;  // Continuous planes that can cool adjacent traces.
     bool power_stage_pours = false;              // opt-in switching power-stage polygon bridges & nested zone families (Item 192)
     std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
     bool allow_split_planes = true;
@@ -320,6 +323,8 @@ struct RouterOptions {
     // capacity-constrained coarse global router, guide detailed searches along adaptively widened
     // corridors, and re-plan conflicting nets on real occupancy once after pass 3.
     bool global_route = false;
+    // Item 230, C++ API only. Reserve BGA pad-to-plane vias before signal escapes.
+    bool bga_power_reserve = false;
     // Tests only (no command-line option): minimum grid cells per layer for the coarse global
     // graph (0 = default kCorridorMinCells). Lets synthetic unit tests exercise global routing
     // on small grids without slowing down coverage builds.
@@ -1091,6 +1096,9 @@ struct LargePagesReport {
     std::string status = "off";
     long long bytes = 0, large_bytes = 0;  // sums over arrays
     std::vector<PageArrayReport> arrays;   // by name; empty when not requested
+    std::optional<PageSetupError> setup_error;
+    std::optional<PageAllocEvent> first_refusal;  // first by completion, even if requests overlap
+    std::vector<PageAllocEvent> events;           // in request order
 };
 
 // A pad that is on a net and off the board (plan item 36): not routed and not counted.

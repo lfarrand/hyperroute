@@ -352,6 +352,7 @@ struct ThermalDcOptions {
     bool compute_bottlenecks = true;
     // Collect the lateral map and require one common reference for all terminals.
     bool named_dc_case = false;
+    bool audit_pth = false;  // Append pad barrels after the vias in the DC result.
 
     // These options leave the grid limit and the default Jacobi method intact.
     bool geometric_multigrid = false;
@@ -476,6 +477,8 @@ struct DcViaResult {
     // Positive current flows toward bot_layer. Empty if the solver has no barrel for this via.
     // `current_a` is the largest magnitude in this list.
     std::vector<double> interval_current_a{};
+    bool pth = false;
+    bool copper_filled = false;
 };
 
 struct DcNetSolveResult {
@@ -506,6 +509,7 @@ struct DcNetSolveResult {
 
     std::vector<DcPadResult> pads;
     std::vector<DcViaResult> vias;
+    bool pth_audited = false;
     // Full L * nx * ny grids indexed as (layer * ny + iy) * nx + ix.
     std::vector<std::uint8_t> cell_active;
     std::vector<double> cell_voltage_v;

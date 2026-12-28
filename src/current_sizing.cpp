@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <locale>
 #include <sstream>
 
 namespace kr {
@@ -163,12 +164,22 @@ double compute_plane_coupling_multiplier(double distance_um, double plane_copper
 
 }  // namespace
 
+void CurrentSizingConfig::use_current_planes(const std::vector<std::string>& layers) {
+    if (layers.empty()) return;
+    enable_plane_coupling = true;
+    adjacent_only = true;
+    reference_plane_layers = layers;
+    adjacent_plane_distance_um.reset();
+    adjacent_plane_copper_um.reset();
+}
+
 AdjacentPlaneCoupling resolve_adjacent_plane_coupling(
     const KiCadStackup& stackup,
     std::string_view trace_layer,
     const std::vector<std::string>& reference_plane_layers,
     std::optional<double> explicit_distance_um,
-    std::optional<double> explicit_plane_copper_um) {
+    std::optional<double> explicit_plane_copper_um,
+    bool adjacent_only) {
     AdjacentPlaneCoupling out;
     out.trace_layer = std::string(trace_layer);
 
@@ -242,6 +253,9 @@ AdjacentPlaneCoupling resolve_adjacent_plane_coupling(
     const StackupCopperLayer* best_plane = nullptr;
 
     for (const StackupCopperLayer* cand : cands) {
+        if (adjacent_only && (trace_cu->copper_order < 0 || cand->copper_order < 0 ||
+                              std::abs(trace_cu->copper_order - cand->copper_order) != 1 ||
+                              !cand->thickness_um || !is_finite_pos(*cand->thickness_um))) continue;
         const auto dies = stackup.dielectrics_between(trace_cu->canonical_name, cand->canonical_name);
         if (dies.empty()) continue;
         double dist_um = 0.0;
@@ -299,6 +313,8 @@ AdjacentPlaneCoupling resolve_adjacent_plane_coupling(
     out.resolved = true;
     out.applied = out.ampacity_multiplier > 1.0;
     std::ostringstream os;
+    os.imbue(std::locale::classic());
+    if (adjacent_only) os << "Estimate only. Assume a continuous plane and still air. Verify the temperature. ";
     os << "IPC-2152 adjacent-plane coupling via KiCadStackup::dielectrics_between('" << out.trace_layer
        << "', '" << out.nearest_plane_layer << "'): distance=" << out.distance_um
        << " um, plane_cu=" << out.plane_copper_um << " um, mult=" << out.ampacity_multiplier;
@@ -711,7 +727,7 @@ TraceSizingResult required_width_for_layer_um(
     if (cfg.enable_plane_coupling && cfg.model == SizingModel::Ipc2152Universal) {
         AdjacentPlaneCoupling cpl = resolve_adjacent_plane_coupling(
             stackup, layer, cfg.reference_plane_layers,
-            cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um);
+            cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um, cfg.adjacent_only);
         if (!cpl.resolved) {
             TraceSizingResult res;
             res.current_a = current_a;
@@ -739,6 +755,7 @@ TraceSizingResult required_width_for_layer_um(
         res.assumptions.plane_coupling_factor = cpl_opt->ampacity_multiplier;
         res.assumptions.adjacent_plane_distance_um = cpl_opt->distance_um;
         res.assumptions.adjacent_plane_layer = cpl_opt->nearest_plane_layer;
+        res.assumptions.plane_coupling_note = cpl_opt->note;
         if (!cpl_opt->applied) {
             res.assumptions.notes.push_back(cpl_opt->note);
         } else {
@@ -773,7 +790,7 @@ TraceSizingResult ampacity_for_layer_a(
     if (cfg.enable_plane_coupling && cfg.model == SizingModel::Ipc2152Universal) {
         AdjacentPlaneCoupling cpl = resolve_adjacent_plane_coupling(
             stackup, layer, cfg.reference_plane_layers,
-            cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um);
+            cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um, cfg.adjacent_only);
         if (!cpl.resolved) {
             TraceSizingResult res;
             res.width_um = width_um;
@@ -801,6 +818,7 @@ TraceSizingResult ampacity_for_layer_a(
         res.assumptions.plane_coupling_factor = cpl_opt->ampacity_multiplier;
         res.assumptions.adjacent_plane_distance_um = cpl_opt->distance_um;
         res.assumptions.adjacent_plane_layer = cpl_opt->nearest_plane_layer;
+        res.assumptions.plane_coupling_note = cpl_opt->note;
         if (!cpl_opt->applied) {
             res.assumptions.notes.push_back(cpl_opt->note);
         } else {
@@ -1048,8 +1066,13 @@ ViaBarrelAmpacityResult via_barrel_ampacity_a(
         return res;
     }
 
-    // Conservative thin-wall cylindrical copper area: A = pi * d_hole * t_plating.
-    const double area_um2 = kPi * spec.drill_um * spec.plating_thickness_um;
+    // For a full copper bore, use the same solid disk as the DC model.
+    if (spec.copper_filled && spec.drill_um <= 2.0 * spec.plating_thickness_um) {
+        res.unresolved_reason = "The plating leaves no bore for copper fill.";
+        return res;
+    }
+    const double area_um2 = spec.copper_filled ? 0.25 * kPi * spec.drill_um * spec.drill_um
+                                             : kPi * spec.drill_um * spec.plating_thickness_um;
     const double area_mil2 = area_um2 / (kUmPerMil * kUmPerMil);
     if (area_mil2 < via_cfg.valid_range.min_area_mil2 ||
         area_mil2 > via_cfg.valid_range.max_area_mil2) {
@@ -1087,6 +1110,7 @@ ViaBarrelAmpacityResult via_barrel_ampacity_a(
     res.barrel_voltage_drop_v = ampacity * r_ohm;
     res.assumptions.copper_resistivity_ohm_m = rho;
     res.assumptions.notes.push_back(
+        spec.copper_filled ? "The copper fills the full bore. The disk area includes the wall." :
         "Via barrel area uses conservative thin-wall cylinder pi * drill_um * plating_thickness_um; "
         "internal cooling factor applied; span > 1600 um derated by sqrt(1600 / span_um).");
     if (spec.span_source == ThicknessSource::DefaultFallback) {

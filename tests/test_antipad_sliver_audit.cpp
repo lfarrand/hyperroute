@@ -641,3 +641,21 @@ TEST_CASE("The sliver audit finds the wide end of a trapezoid", "[antipad_sliver
         CHECK(sliver.gap_um == Approx(25.0).margin(0.5));
     }
 }
+
+TEST_CASE("531 Sliver audit finds the open quarter of a bridged parallel gap", "[antipad_sliver_audit]") {
+    for (bool pad : {false, true}) {
+        CAPTURE(pad);
+        SlotTestBoard b;
+        b.add_seg(9, 9.375, 11, 9.375, 0.2, "F.Cu", "SIG");
+        if (pad) b.add_smd_pad("U1", "1", 10, 10, 2, 1, "F.Cu", "SIG", "rect");
+        else b.add_seg(9, 9.600, 11, 9.600, 0.2, "F.Cu", "SIG");
+        // Copper hides the midpoint and the first quarter. The last quarter is open.
+        b.add_seg(9.5, 9.375, 9.5, 9.600, 0.2, "F.Cu", "SIG");
+        b.add_seg(10, 9.375, 10, 9.600, 0.2, "F.Cu", "SIG");
+        const auto findings = audit_same_net_etch_slivers(read_kicad_pcb(b.build()));
+        REQUIRE(findings.size() == 1);
+        CHECK(findings.front().gap_um == Approx(25));
+        CHECK(findings.front().pos_um.x == Approx(10500));
+        CHECK(findings.front().pos_um.y == Approx(9487.5));
+    }
+}

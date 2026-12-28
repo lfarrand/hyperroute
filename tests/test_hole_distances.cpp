@@ -168,6 +168,244 @@ TEST_CASE("The verifier permits a smaller hole distance only for one net", "[ite
             }
 }
 
+TEST_CASE("A hole rule applies at either via in the area and leaves other sites free", "[item391][router]") {
+    const bool blind = GENERATE(false, true);
+    Board base = empty_board(blind ? 4 : 2);
+    if (blind) make_blind(base.vias[0]);
+    const std::string inner = blind ? R"((4 "In1.Cu" signal) (6 "In2.Cu" signal))" : "";
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) )" +
+                                     inner + R"((2 "B.Cu" signal)) (net 1 "A") (net 2 "B")))");
+    KiCadDesignRules rules;
+    rules.board_rules.allow_blind_buried_vias = blind;
+    DruEngineConfig config;
+    config.raw_dru_text = R"dru((version 1)
+        (rule "local" (condition "A.intersectsArea('Z')") (constraint hole_to_hole (min 0.8mm))))dru";
+    // The only via site is at y = 8000. The second hole is at y = 7000. KiCad uses the opposite Y axis.
+    const Vec2 site{10000, 8000}, peer{10000, 7000};
+    for (const double edge : {6500., 6700., 6701., 7000., 7500., 8500.}) {
+        RuleAreaSpec area;
+        area.name = "Z";
+        area.outline_um = {{9000, -edge}, {11000, -edge}, {11000, -1000}, {9000, -1000}};
+        config.extra_rule_areas = {area};
+        const auto engine = DruRuleEngine::compile(pcb, rules, config);
+        REQUIRE(engine.ok());
+        REQUIRE(engine.warnings().empty());
+        RouterOptions opt = options({250, 0, 0});
+        opt.dru_engine = &engine;
+        opt.edge_clearance_um = 100;
+        opt.allow_partial_vias = blind;
+        const bool allowed = edge <= 6700;
+        for (const int other : {0, 1}) {
+            CAPTURE(edge, other);
+            Board b = base;
+            add_pad(b, 0, "A1", 0, {3000, site.y});
+            add_pad(b, 0, "A2", 1, {17000, site.y});
+            RouteResult pair;
+            pair.nets.resize(2);
+            pair.nets[0].vias.push_back({0, site});
+            pair.nets[other].vias.push_back({0, peer});
+            const auto found = verify_routes(b, pair, opt);
+            CHECK(found.empty() == allowed);
+            for (const auto& violation : found) CHECK_THAT(violation.what, ContainsSubstring("via holes too close"));
+            pair.nets[other].vias.pop_back();
+            add_via_window(b, site.x, site.y, site.y, blind);
+            b.fixed_vias.push_back({other, 0, peer});
+            CHECK(verify_routes(b, pair, opt).empty() == allowed);
+            const detail::StaticChecker checker(b, opt);
+            CHECK(checker.clear_with_edge_windows(0, -1, true, Shape::circle(site, kVia / 2), kDrill, {{}}) == allowed);
+            const auto r = route_board(b, opt);
+            CHECK(r.nets_dropped_by_verifier == 0);
+            CHECK(r.connections_routed == (allowed ? 1 : 0));
+            CHECK(krtest::copper_connected(b, r, 0) == allowed);
+            CHECK(verify_routes(b, r, opt).empty());
+        }
+        // Two new vias can move within the window. Test only edges that keep the same scope as they move.
+        if (edge > 6500 && edge < 7500) continue;
+        Board two = base;
+        add_pad(two, 0, "A1", 0, {3000, site.y});
+        add_pad(two, 0, "A2", 1, {17000, site.y});
+        add_pad(two, 1, "B1", 0, {3000, peer.y});
+        add_pad(two, 1, "B2", 1, {17000, peer.y});
+        add_via_window(two, site.x, peer.y, site.y, blind);
+        const auto r = route_board(two, opt);
+        CAPTURE(edge);
+        CHECK(r.nets_dropped_by_verifier == 0);
+        CHECK(r.connections_routed == (allowed ? 2 : 1));
+        CHECK(verify_routes(two, r, opt).empty());
+        for (int net : {0, 1}) CHECK(krtest::copper_connected(two, r, net) == (r.nets[net].connections_routed == 1));
+    }
+}
+
+TEST_CASE("Hole policy and verification agree for front and back areas", "[item391][verify]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20241229)
+        (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal))
+        (net 1 "A") (net 2 "B")))");
+    auto b = empty_board(4);
+    b.boundaries = {{{0, 0}, {20000, 0}, {20000, -12000}, {0, -12000}}};
+    const Vec2 a{10000, -6000}, p{11000, -6000};
+    for (double x : {9500., 9700., 9701., 10000., 11500.}) {
+        RuleAreaSpec z;
+        z.name = "Z";
+        z.layers = {"F.Cu"};
+        z.outline_um = {{1000, 1000}, {x, 1000}, {x, 11000}, {1000, 11000}};
+        auto w = z;
+        w.name = "W";
+        w.layers = {"B.Cu"};
+        struct Case { std::string condition; bool matches; };
+        for (const auto& c : {Case{"A.intersectsArea('Z')", x > 9700},
+                              Case{"!A.intersectsArea('Z')", x <= 10700},
+                              Case{"!A.intersectsArea('Z') && !B.intersectsArea('Z')", x <= 9700},
+                              Case{"A.intersectsArea('Z') && B.intersectsArea('W')", x > 10700}}) {
+            DruEngineConfig config;
+            config.extra_rule_areas = {z, w};
+            config.raw_dru_text = "(version 1)(rule \"h\" (condition \"" + c.condition +
+                                  "\") (constraint hole_to_hole (min 0.8mm)))";
+            const auto engine = DruRuleEngine::compile(pcb, {}, config);
+            REQUIRE(engine.ok());
+            REQUIRE(engine.warnings().empty());
+            auto opt = options({250, 0, 0});
+            opt.dru_engine = &engine;
+            const auto policy = detail::PolicyContext::build(b, opt);
+            for (int other : {0, 1}) {
+                CAPTURE(c.condition, x, other);
+                const detail::HoleSpacingScope scope{{a, 300}, {p, 300}};
+                CHECK(scope.minimum(policy, other == 0, 250, 0) == (c.matches ? 800 : 250));
+                RouteResult pair;
+                pair.nets.resize(2);
+                pair.nets[0].vias.push_back({0, a});
+                pair.nets[other].vias.push_back({0, p});
+                CHECK(verify_routes(b, pair, opt).size() == (c.matches ? 1u : 0u));
+            }
+        }
+    }
+}
+
+TEST_CASE("A negative hole condition tests the whole layer span before negation", "[item391][router]") {
+    const bool blind = GENERATE(false, true);
+    KiCadDesignRules rules;
+    rules.board_rules.allow_blind_buried_vias = blind;
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20241229)
+        (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal))
+        (net 1 "A") (net 2 "B")))");
+    for (const bool both : {false, true}) {
+        DruEngineConfig config;
+        const std::string condition = both ? "!A.intersectsArea('Z') && !B.intersectsArea('Z')" : "!A.intersectsArea('Z')";
+        config.raw_dru_text = "(version 1)(rule \"outside\" (condition \"" + condition +
+                              "\") (constraint hole_to_hole (min 0.8mm)))";
+        for (const double edge : {6500., 7500., 8500.}) {
+            RuleAreaSpec area;
+            area.name = "Z";
+            area.layers = {"F.Cu"};
+            area.outline_um = {{9000, -edge}, {11000, -edge}, {11000, -1000}, {9000, -1000}};
+            config.extra_rule_areas = {area};
+            const auto engine = DruRuleEngine::compile(pcb, rules, config);
+            REQUIRE(engine.ok());
+            REQUIRE(engine.warnings().empty());
+            auto opt = options({250, 0, 0});
+            opt.dru_engine = &engine;
+            opt.allow_partial_vias = blind;
+            const bool allowed = edge > (both ? 7000 : 8000);
+            for (int other : {0, 1}) {
+                CAPTURE(both, edge, other);
+                auto b = empty_board(4);
+                if (blind) make_blind(b.vias[0]);
+                add_pad(b, 0, "A1", 0, {3000, 8000});
+                add_pad(b, 0, "A2", blind ? 1 : 3, {17000, 8000});
+                RouteResult pair;
+                pair.nets.resize(2);
+                pair.nets[0].vias.push_back({0, {10000, 8000}});
+                pair.nets[other].vias.push_back({0, {10000, 7000}});
+                CHECK(verify_routes(b, pair, opt).empty() == allowed);
+                add_via_window(b, 10000, 8000, 8000, blind);
+                b.fixed_vias.push_back({other, 0, {10000, 7000}});
+                const auto r = route_board(b, opt);
+                CHECK(r.nets_dropped_by_verifier == 0);
+                CHECK(krtest::copper_connected(b, r, 0) == allowed);
+                CHECK(verify_routes(b, r, opt).empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("A drilled pad uses its copper outline for the area and its drill for the gap", "[item391][router]") {
+    for (const std::string land : {"rect (size 1 0.6) (drill 0.3)", "oval (size 1 0.6) (drill 0.3)",
+                                  "roundrect (size 1 0.6) (drill 0.3) (roundrect_rratio 0.25)",
+                                  "circle (size 0.8 0.8) (drill 0.3 (offset -0.1 0))"}) {
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20241229)
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "A") (net 2 "B")
+            (footprint "R" (layer "F.Cu") (at 10 -8) (pad "1" thru_hole )" + land +
+            R"( (layers "*.Cu" "*.Mask") (net 1 "A")))))");
+        for (const double edge : {0., 9500., 9501.}) {
+            DruEngineConfig config;
+            const std::string condition = edge == 0 ? "" : "(condition \"A.intersectsArea('Z')\")";
+            config.raw_dru_text = "(version 1)(rule \"Z\" " + condition + " (constraint hole_to_hole (min 0.8mm)))";
+            RuleAreaSpec area;
+            area.name = "Z";
+            area.outline_um = {{1000, -9000}, {edge, -9000}, {edge, -7000}, {1000, -7000}};
+            if (edge > 0) config.extra_rule_areas = {area};
+            const auto engine = DruRuleEngine::compile(pcb, {}, config);
+            REQUIRE(engine.ok());
+            REQUIRE(engine.warnings().empty());
+            auto opt = options({250, 0, 0});
+            opt.dru_engine = &engine;
+            const bool allowed = edge == 9500;
+            for (int net : {0, 1}) {
+                CAPTURE(land, edge, net);
+                auto b = empty_board(2);
+                detail::apply_native_pad_clearances(b, pcb, opt.hole_clearance_um);
+                add_pad(b, net, "A1", 0, {3000, 8000});
+                add_pad(b, net, "A2", 1, {17000, 8000});
+                add_via_window(b, 11000, 8000, 8000, false);
+                RouteResult pair;
+                pair.nets.resize(2);
+                pair.nets[net].vias.push_back({0, {11000, 8000}});
+                const auto found = verify_routes(b, pair, opt);
+                CHECK(found.empty() == allowed);
+                for (const auto& v : found) CHECK_THAT(v.what, ContainsSubstring("hole-to-hole"));
+                const auto r = route_board(b, opt);
+                CHECK(r.nets_dropped_by_verifier == 0);
+                CHECK(krtest::copper_connected(b, r, net) == allowed);
+                CHECK(verify_routes(b, r, opt).empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("A DSN pad keeps its land unless the native file supplies the land", "[item391][verify]") {
+    auto b = empty_board(2);
+    PadClearance pc;
+    pc.uuid = "P1";
+    pc.net = 0;
+    pc.holes.push_back(Shape::circle({10000, 8000}, 150));
+    pc.copper.push_back({-1, Shape::rect(9500, 7700, 10500, 8300)});
+    b.pad_clearances.push_back(pc);
+    DruEngineConfig config;
+    config.raw_dru_text = R"dru((version 1)(rule "Z" (condition "A.intersectsArea('Z')")
+        (constraint hole_to_hole (min 0.8mm))))dru";
+    RuleAreaSpec area;
+    area.name = "Z";
+    area.outline_um = {{1000, -9000}, {9501, -9000}, {9501, -7000}, {1000, -7000}};
+    config.extra_rule_areas = {area};
+    for (bool native : {false, true}) {
+        const std::string land = native ? R"((footprint "R" (layer "F.Cu") (at 10 -8)
+            (pad "1" thru_hole circle (size 0.6 0.6) (drill 0.3) (layers "*.Cu") (net 1 "A"))))" : "";
+        const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20241229)
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "A") (net 2 "B") )" + land + ")");
+        const auto engine = DruRuleEngine::compile(pcb, {}, config);
+        REQUIRE(engine.ok());
+        auto opt = options({250, 0, 0});
+        opt.dru_engine = &engine;
+        const auto policy = detail::PolicyContext::build(b, opt);
+        REQUIRE(policy.area_pad_holes.size() == 1);
+        for (int net : {0, 1}) {
+            RouteResult pair;
+            pair.nets.resize(2);
+            pair.nets[net].vias.push_back({0, {11000, 8000}});
+            CHECK(verify_routes(b, pair, opt).empty() == native);
+        }
+    }
+}
+
 TEST_CASE("The check with an outline window uses the hole distance of the two nets", "[item358][verify]") {
     for (const auto& h : kHoles)
         for (const bool same : {true, false})
@@ -245,8 +483,11 @@ TEST_CASE("Two microvias of one net on adjacent layers use the smaller hole dist
         r.nets.resize(2);
         r.nets[0].vias = {first, second};
         CHECK(verify_routes(b, r, opt).empty() == (gap == 700));
-        const auto graph =
-            build_conflict_graph_from_candidates(b, {{{0, 0}, {{}, {first}}, {}}, {{0, 1}, {{}, {second}}, {}}}, opt, false);
+        NetRoute first_route, second_route;
+        first_route.vias = {first};
+        second_route.vias = {second};
+        const auto graph = build_conflict_graph_from_candidates(
+            b, {{{0, 0}, first_route, {}}, {{0, 1}, second_route, {}}}, opt, false);
         CHECK(graph.edges.empty() == (gap == 700));
         Board fixed = b;
         fixed.fixed_vias.push_back({0, second.padstack, second.pos});

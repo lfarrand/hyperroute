@@ -33,12 +33,17 @@ add_library(kr_core STATIC
   src/geometry.cpp
   src/exact_geometry.cpp
   src/free_angle_window.cpp
+  src/conflict_path_preview.cpp
+  src/complete_draft_preview.cpp
+  src/drc_refill_repair.cpp
   src/board.cpp
   src/board_input.cpp
   src/cross_format.cpp
   src/allegro_reader.cpp
   src/eagle_reader.cpp
   src/altium_reader.cpp
+  src/gerber_netlist_cert.cpp
+  src/easyeda_reader.cpp
   src/gerber_reader.cpp
   src/aperture_check.cpp
   src/gerber_view.cpp
@@ -46,33 +51,65 @@ add_library(kr_core STATIC
   src/pour_cost.cpp
   src/via_spans.cpp
   src/via_stubs.cpp
+  src/via_span_congestion.cpp
   src/via_protection.cpp
   src/dsn_reader.cpp
+  src/field_mesh.cpp
+  src/fdtd_cpu.cpp
+  src/fdtd_accel.cpp
+  src/fdtd_port.cpp
+  src/fdtd_uncertainty.cpp
+  src/fdtd_multiport_tdr.cpp
+  src/fdtd_radiation.cpp
+  src/fdtd_matching.cpp
+  src/fdtd_checkpoint.cpp
+  src/fdtd_multiport_tdr.cpp
+  src/fdtd_discontinuity_extract.cpp
   src/kicad_pcb.cpp
+  src/zone_polygon_editor.cpp
+  src/kicad_pcb_stream.cpp
+  src/zone_refill_preview.cpp
   src/schematic_writer.cpp
+  src/schematic_arrange.cpp
+  src/schematic_editor.cpp
+  src/sync_sch_pcb_workflow.cpp
+  src/select_similar.cpp
+  src/library_mech_audit.cpp
+  src/plug_cable_transit.cpp
+  src/multi_layout_project.cpp
+  src/schematic_lint.cpp
   src/dru_rules.cpp
+  src/hole_spacing_scope.cpp
+  src/rule_area_editor.cpp
   src/operating_power.cpp
   src/placement_io.cpp
   src/placement_rules.cpp
   src/placement_reuse.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
+  src/antenna_feed_audit.cpp
   src/diff_channel_audit.cpp
   src/protection_audit.cpp
   src/ground_join_audit.cpp
+  src/rigid_flex_audit.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
   src/current_infer.cpp
   src/part_data.cpp
   src/thermal_airflow.cpp
   src/thermal_contacts.cpp
+  src/interval_verify.cpp
   src/thermal_dc.cpp
   src/thermal_validation.cpp
   src/dc_cases.cpp
+  src/dc_drop_bottleneck.cpp
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
   src/pdn_impedance.cpp
+  src/mlcc_impedance.cpp
+  src/mlcc_ripple_loss.cpp
   src/pdn_cavity.cpp
+  src/mlcc_charge.cpp
   src/via_current.cpp
   src/vmin_signoff.cpp
   src/sense_tap.cpp
@@ -81,8 +118,14 @@ add_library(kr_core STATIC
   src/movable_fills.cpp
   src/channel_arrays.cpp
   src/connector_edges.cpp
+  src/gpu_placer.cpp
+  src/legalize_runs.cpp
   src/placer.cpp
+  src/two_sided_groups.cpp
+  src/mirrored_groups.cpp
+  src/placement_crossing_cost.cpp
   src/semantic_silkscreen.cpp
+  src/text_collision_audit.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
   src/antipad_sliver_audit.cpp
@@ -96,31 +139,44 @@ add_library(kr_core STATIC
   src/assembly_variant.cpp
   src/pick_and_place_audit.cpp
   src/passive_entry_audit.cpp
+  src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
+  src/part_heights.cpp
+  src/test_access_audit.cpp
+  src/test_point_inserter.cpp
+  src/prog_recovery_access.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
   src/panel.cpp
   src/board_audit.cpp
   src/signal_boundary_audit.cpp
   src/outline_shapes.cpp
+  src/fab_price_tier.cpp
+  src/workbench_palette_drawer.cpp
   src/fab_profile_audit.cpp
+  src/fab_weight_mask_rules.cpp
   src/fab_profile_conditions.cpp
   src/fab_board_limits.cpp
   src/finding_witness.cpp
   src/copperhead_parity.cpp
   src/floorplan_check.cpp
+  src/block_floorplan.cpp
+  src/engine_activity.cpp
+  src/approved_floorplan.cpp
   src/copper_density.cpp
   src/copper_rings.cpp
   src/copper_density_report.cpp
   src/net_bounds.cpp
   src/insulation_construction.cpp
   src/insulation.cpp
+  src/board_measure.cpp
   src/insulation_surface.cpp
   src/isolation_slots.cpp
   src/copper_overlap.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
   src/unrouted_explain.cpp
+  src/unrouted_explain_pool.cpp
   src/region_infer.cpp
   src/decoupling_placement.cpp
   src/floorplan_signals.cpp
@@ -133,6 +189,7 @@ add_library(kr_core STATIC
   src/place_route_loop.cpp
   src/obstacles.cpp
   src/router.cpp
+  src/router_session_daemon.cpp
   src/router_grid.cpp
   src/global_router.cpp
   src/rnd_tree.cpp
@@ -145,40 +202,58 @@ add_library(kr_core STATIC
   src/router_endgame.cpp
   src/router_repair.cpp
   src/router_speculate.cpp
+  src/conflict_replay.cpp
   src/router_wave.cpp
   src/wave_replay.cpp
   src/router_escape.cpp
   src/escape_lanes.cpp
+  src/escape_site_density.cpp
   src/clear_path_recovery.cpp
   src/gpu_bga_escape.cpp
   src/router_cleanup.cpp
   src/router_incremental.cpp
   src/router_portfolio.cpp
+  src/portfolio_pareto.cpp
+  src/via_price_hull.cpp
   src/variant_portfolio.cpp
   src/gpu_mis.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
+  src/bga_power_reserve.cpp
+  src/pour_island_bridge.cpp
+  src/return_via_repair.cpp
+  src/object_electrical_class.cpp
+  src/layer_impedance_preview.cpp
   src/power_stage_pours.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
   src/native_checkpoint.cpp
   src/pin_audit.cpp
   src/pex_extract.cpp
+  src/receiver_noise_inspect.cpp
+  src/schematic_sweeps.cpp
   src/spice_sim.cpp
+  src/spice_gpu.cpp
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp
   src/swap_contract.cpp
   src/swap_change_record.cpp
+  src/swap_schematic_apply.cpp
   src/gate_loop.cpp
   src/existing.cpp
+  src/manual_trace.cpp
+  src/trace_drag.cpp
+  src/trace_via_insert.cpp
+  src/pair_part_drag.cpp
   src/verify.cpp
   src/smooth.cpp
   src/widen_kept.cpp
   src/route_quality.cpp
   src/route_tidy.cpp
   src/topology_lock.cpp
+  src/auto_part_move.cpp
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
@@ -190,6 +265,11 @@ add_library(kr_core STATIC
   src/live_view_3d.cpp
   src/live_scene.cpp
   src/scene_export.cpp
+  src/scene_worker.cpp
+  src/studio_render.cpp
+  src/gui_png.cpp
+  src/scene_asset_cache.cpp
+  src/step_mesh_solder.cpp
   src/doctor.cpp
   src/cli.cpp
   src/complete_route.cpp
@@ -200,12 +280,30 @@ add_library(kr_core STATIC
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp
+  src/canvas_focus_notes.cpp
+  src/dense_hit_picker.cpp
   src/gui_document.cpp
+  src/coedit_coordinator.cpp
+  src/native_shell.cpp
+  src/native_menus.cpp
+  src/native_dialogs.cpp
+  src/os_accessibility.cpp
+  src/a11y_tree_nav.cpp
+  src/gui_runner.cpp
+  src/save_review_markers.cpp
+  src/schematic_guided_place.cpp
+  src/pad_align_snap.cpp
+  src/copper_fault_overlay.cpp
+  src/multi_trace_gesture.cpp
   src/gui_pcb.cpp
+  src/board_search.cpp
   src/gui_schematic.cpp
   src/gui_options.cpp
   src/gui_quick_view.cpp
+  src/gui_xray_view.cpp
+  include/kr/gui_xray_view.hpp
   src/gui_theme.cpp
+  src/gui_theme_custom.cpp
 )
 # Keep the HTML report usable offline. Reconfigure when a page changes.
 file(GLOB symptom_pages CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/troubleshooting/*.md")
@@ -250,6 +348,32 @@ add_dependencies(kr_core kr_version_header)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+
+option(KR_STEP_HEIGHTS "Read part heights from STEP files with Open CASCADE" OFF)
+if(KR_STEP_HEIGHTS)
+  find_package(OpenCASCADE REQUIRED)
+  target_sources(kr_core PRIVATE src/step_height.cpp)
+  target_include_directories(kr_core SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+  target_compile_definitions(kr_core PRIVATE KR_STEP_HEIGHTS)
+  target_link_libraries(kr_core PRIVATE TKSTEP TKXSBase TKBRep TKMath TKernel TKTopAlgo)
+endif()
+
+option(KR_FDTD_VULKAN "Build the experimental binary64 Vulkan field kernel" OFF)
+if(KR_FDTD_VULKAN)
+  find_package(Vulkan REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  find_program(KR_SPIRV_VAL spirv-val HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(yee_shader "${CMAKE_CURRENT_SOURCE_DIR}/experiments/native_gpu/fdtd_yee.comp")
+  set(yee_output "${CMAKE_CURRENT_BINARY_DIR}/generated/fdtd_yee.inc")
+  add_custom_command(OUTPUT "${yee_output}"
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.1 "${yee_shader}" -o fdtd_yee.spv
+    COMMAND "${KR_SPIRV_VAL}" --target-env vulkan1.1 fdtd_yee.spv
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.1 -mfmt=num "${yee_shader}" -o "${yee_output}"
+    DEPENDS "${yee_shader}" VERBATIM)
+  target_sources(kr_core PRIVATE "${yee_output}")
+  target_compile_definitions(kr_core PRIVATE KR_FDTD_VULKAN=1)
+  target_link_libraries(kr_core PRIVATE Vulkan::Vulkan)
+endif()
 set(KR_TEST_HASH_SALT "" CACHE STRING "Test only: perturb router hash tables (1 or 2)")
 if(NOT KR_TEST_HASH_SALT STREQUAL "")
   if(NOT KR_TEST_HASH_SALT MATCHES "^[12]$")
@@ -343,6 +467,27 @@ if(KR_ENABLE_GPU_MIS_HIP)
   target_link_libraries(kr_core PRIVATE "${KR_GPU_MIS_HIP_LIB}")
 endif()
 
+option(KR_GPU_PLACER "Build the Vulkan grid placer (item 217)" OFF)
+if(KR_GPU_PLACER)
+  find_path(KR_VULKAN_HEADERS vulkan/vulkan_raii.hpp HINTS "$ENV{VULKAN_SDK}/Include" "$ENV{VULKAN_SDK}/include" REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(placer_shader "${CMAKE_CURRENT_SOURCE_DIR}/experiments/native_gpu/placer_density.comp")
+  set(placer_code "${CMAKE_CURRENT_BINARY_DIR}/generated/placer_density.inc")
+  add_custom_command(OUTPUT "${placer_code}"
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.0 -mfmt=c "${placer_shader}" -o "${placer_code}"
+    DEPENDS "${placer_shader}" VERBATIM)
+  target_sources(kr_core PRIVATE "${placer_code}")
+  target_compile_definitions(kr_core PRIVATE KR_GPU_PLACER)
+  target_include_directories(kr_core SYSTEM PRIVATE "${KR_VULKAN_HEADERS}")
+  target_link_libraries(kr_core PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
+option(KR_SPICE_VULKAN "Build the experimental FP64 Vulkan PEX transient solver" OFF)
+option(KR_SPICE_CUDSS "Use a locally installed NVIDIA CUDA cuDSS sparse solver for PEX" OFF)
+if(KR_SPICE_VULKAN OR KR_SPICE_CUDSS)
+  include(experiments/native_gpu/spice.cmake)
+endif()
+
 option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
 if(KR_PERSISTENT_RT)
   find_package(Vulkan REQUIRED)
@@ -360,6 +505,9 @@ if(KR_PERSISTENT_RT)
   add_custom_target(kr_ray_shader DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv")
   add_dependencies(kr_core kr_ray_shader)
 endif()
+
+add_executable(kr_drc_refill_repair src/drc_refill_repair_main.cpp)
+target_link_libraries(kr_drc_refill_repair PRIVATE kr_core)
 
 add_executable(hyperroute src/main.cpp)
 target_link_libraries(hyperroute PRIVATE kr_core)
@@ -405,9 +553,9 @@ if(KR_BUILD_GUI)
     src/gui_schematic_view.cpp
     src/gui_icon.cpp
     src/gui_quick_canvas.cpp
-    src/gui_runner.cpp
+    src/gui_xray_canvas.cpp
+    src/gui_xray_canvas.hpp
     src/gui_dialogs.cpp
-    src/gui_png.cpp
   )
   target_link_libraries(hyperroute-gui PRIVATE kr_core kr_imgui)
   target_include_directories(hyperroute-gui PRIVATE src)
@@ -493,8 +641,9 @@ if(KR_REPRODUCIBLE_BUILD)
         set(CMAKE_CXX_ARCHIVE_FINISH "\"${CMAKE_COMMAND}\" -E env ZERO_AR_DATE=1 <CMAKE_RANLIB> <TARGET>")
       endif()
       foreach(_kr_target IN LISTS _kr_repro_bins)
+        # Modern macOS arm64 dyld aborts (-6 / SIGABRT) binaries without LC_UUID, so
+        # keep Apple ld's default deterministic content-hash LC_UUID alongside -oso_prefix.
         target_link_options(${_kr_target} PRIVATE
-          -Wl,-no_uuid
           "-Wl,-oso_prefix,${CMAKE_CURRENT_BINARY_DIR}/"
         )
       endforeach()

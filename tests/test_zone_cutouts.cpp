@@ -211,16 +211,27 @@ TEST_CASE("zone cutouts: the points in the file select the outline", "[zone_cuto
         CHECK(rings(none + kRing) == ring);
         CHECK(rings(kOuter + none + kCutout) == ring);
     }
-    // The reader makes no ring from these outlines. The next polygon stays a cutout.
-    for (const char* outline : {"(polygon (pts (arc (start 40 25) (mid 25 40) (end 10 25))"
-                                " (arc (start 10 25) (mid 25 10) (end 40 25))))",
-                                "(polygon (pts (arc)))"}) {
-        INFO(outline);
-        const auto r = rings(outline + kCutout);
-        REQUIRE(r.size() == 2);
-        CHECK(r[0].empty());
-        CHECK(r[1] == ring[1]);
+    // Two arcs form a circle. The next polygon stays a cutout.
+    const std::string circle = "(polygon (pts (arc (start 40 25) (mid 25 40) (end 10 25))"
+                               " (arc (start 10 25) (mid 25 10) (end 40 25))))";
+    const auto r = rings(circle + kCutout);
+    REQUIRE(r.size() == 2);
+    REQUIRE(r[0].size() > 4);
+    CHECK(r[1] == ring[1]);
+    const auto pcb = read_kicad_pcb(board(pour(circle + kCutout)));
+    const auto& zone = pcb.zones.at(0);
+    CHECK(zone.contains({25000, 11500}));
+    CHECK_FALSE(zone.contains({25000, 25000}));
+    CHECK_FALSE(zone.contains({11000, 11000}));
+    for (std::size_t i = 1; i < zone.outline_um.size(); ++i) {
+        const Vec2 a = zone.outline_um[i - 1], b = zone.outline_um[i];
+        CHECK(norm(a - b) > 0);
+        CHECK(std::abs(norm((a + b) * 0.5 - Vec2{25000, 25000}) - 15000) <= kArcChordErrorUm);
     }
+    const auto incomplete = rings("(polygon (pts (arc)))" + kCutout);
+    REQUIRE(incomplete.size() == 2);
+    CHECK(incomplete[0].empty());
+    CHECK(incomplete[1] == ring[1]);
 }
 
 TEST_CASE("zone cutouts: an incomplete point in a cutout is a parse error", "[zone_cutouts][kicad_pcb]") {
@@ -273,6 +284,55 @@ TEST_CASE("zone cutouts: the board grade has no false keepout violation", "[zone
     CHECK(hits(keepout(small) + pour(kOuter)).size() == 1);
 }
 
+TEST_CASE("zone cutouts: only interior copper violates a pour keepout", "[zone_cutouts][audit_report]") {
+    const auto hits = [](const std::string& area, const std::string& points) {
+        const std::string fill = "(filled_polygon (layer \"F.Cu\") (pts " + points + "))";
+        const auto grade = grade_kicad_pcb(read_kicad_pcb(board(area + pour(kOuter + fill))));
+        return std::count_if(grade.violation_ids.begin(), grade.violation_ids.end(), [](const auto& id) {
+            return id.starts_with("dru:keepout:zone:");
+        });
+    };
+    const auto area = keepout(kRing);
+    CHECK(hits(area, "(xy 18 18) (xy 32 18) (xy 32 32) (xy 18 32)") == 0);
+    CHECK(hits(area, "(xy 18 18) (xy 32 18) (xy 32 32) (xy 18 32.001)") == 1);
+    CHECK(hits(area, "(xy 5 10) (xy 10 10) (xy 10 22) (xy 5 22)") == 0);
+    CHECK(hits(area, "(xy 5 10) (xy 10 10) (xy 5 15)") == 0);
+    CHECK(hits(area, "(xy 5 25) (xy 45 25) (xy 45 26) (xy 5 26)") == 1);
+    CHECK(hits(area, "(xy 40 40) (xy 40 10) (xy 10 10) (xy 10 40)") == 1);
+    // The mean of the vertices is in the keepout, but the fill has a keyhole there.
+    CHECK(hits(keepout(kCutout), "(xy 10 10) (xy 40 10) (xy 40 18) (xy 32 18) "
+                               "(xy 18 18) (xy 18 32) (xy 32 32) (xy 32 18) "
+                               "(xy 40 18) (xy 40 40) (xy 10 40)") == 0);
+    const auto nested = part("U1", 2, 2, area);
+    CHECK(hits(nested, "(xy 11 12) (xy 12 12) (xy 12 14) (xy 11 14)") == 1);
+    CHECK(hits(nested, "(xy 18 19) (xy 19 19) (xy 19 23) (xy 18 23)") == 0);
+    auto back = area;
+    back.replace(back.find("F.Cu"), 4, "B.Cu");
+    CHECK(hits(back, "(xy 11 12) (xy 12 12) (xy 12 14) (xy 11 14)") == 0);
+}
+
+TEST_CASE("zone cutouts: a shared edge leaves a passage", "[zone_cutouts][geometry][placement_io]") {
+    const std::string left = "(polygon (pts (xy 18 18) (xy 25 18) (xy 25 32) (xy 18 32)))";
+    const std::string right = "(polygon (pts (xy 25 30) (xy 32 30) (xy 32 20) (xy 25 20)))";
+    const std::string notch = "(polygon (pts (xy 10 20) (xy 32 20) (xy 32 30) (xy 10 30)))";
+    for (const auto& cuts : {left + right, notch}) {
+        const double x = cuts == notch ? 10 : 25;
+        const auto ko = keepout(kOuter + cuts);
+        const auto e = engine(ko);
+        REQUIRE(e.ok());
+        CHECK_FALSE(track_blocked(e, {x, 25}));
+        CHECK_FALSE(e.is_via_blocked_by_keepout({x * 1000, 25000}, 300, 0, 1));
+        CHECK(track_blocked(e, {x, 19}));
+        CHECK(e.is_via_blocked_by_keepout({x * 1000, 20100}, 300, 0, 1));
+        const auto pcb = read_kicad_pcb(board(ko + part("OPEN", x, 25) + part("RIM", x, 20)));
+        CHECK(keepout_collisions(extract_placement_board(pcb)) == std::vector<std::string>{"RIM"});
+        const auto shape = pcb.zones.at(0).area();
+        CHECK(dist_point_shape({x * 1000, 25000}, shape) == Approx(5000));
+        CHECK(dist_segment_shape({x * 1000 - 1000, 25000}, {x * 1000 + 1000, 25000}, shape) == Approx(5000));
+        CHECK(dist_shape_shape(Shape::rect(x * 1000 - 500, 24500, x * 1000 + 500, 25500), shape) == Approx(4500));
+    }
+}
+
 TEST_CASE("zone cutouts: parts are legal in the cutout of a footprint keepout", "[zone_cutouts][placement_io]") {
     // KiCad 10.0.9 finds RING, RIM and AROUND. TOUCH has a common edge with the ring only.
     const std::string big = "(footprint \"T:B\" (layer \"F.Cu\") (uuid \"AROUND\") (at 25 25)"
@@ -307,7 +367,7 @@ TEST_CASE("zone cutouts: round, pad-only and empty parts in a cutout", "[zone_cu
     const auto placement = extract_placement_board_from_text(board(
         keepout(kRing) + body("C_IN", 19, circle) + body("C_RIM", 18.5, circle) + body("P_IN", 25, pad) +
         body("P_RIM", 18.5, pad) + body("A_IN", 28, "") + body("A_RING", 14, "")));
-    CHECK(keepout_collisions(placement) == std::vector<std::string>{"A_RING", "C_RIM", "P_RIM"});
+    CHECK(keepout_collisions(placement) == std::vector<std::string>{"C_RIM"});
 }
 
 TEST_CASE("zone cutouts: the pour checks use the cutouts", "[zone_cutouts][workflow_parity]") {

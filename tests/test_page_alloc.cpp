@@ -478,6 +478,36 @@ TEST_CASE("pages: the router routes the same with large pages asked for, and say
     CHECK(session(b, one) == session(b, on));
 }
 
+TEST_CASE("The route owns the first large page refusal after another run", "[pages][item534]") {
+    const Board b = board();
+    RouterOptions o = opts();
+    o.grid_um = 50;
+    o.threads = 1;
+    o.large_pages = true;
+    const auto refused = [&] {
+        const detail::ScopedForceLargePageRefusal force(1450);
+        return route_board(b, o);
+    }();
+    check_sound(b, refused);
+    detail::clear_last_page_stats();
+    o.large_pages = false;
+    const auto off = route_board(b, o);
+    CHECK(session(b, refused) == session(b, off));
+    CHECK_FALSE(off.large_pages.first_refusal);
+    CHECK(off.large_pages.events.empty());
+    const auto& report = refused.large_pages;
+    REQUIRE(report.first_refusal);
+    const PageAllocEvent& event = *report.first_refusal;
+    CHECK(event.injected);
+    CHECK_FALSE(event.large_granted);
+    CHECK(event.os_error == 1450);
+    CHECK_FALSE(event.name.empty());
+    CHECK(event.bytes >= 2 * kMiB);
+    CHECK(event.completion_seq == 1);
+    REQUIRE_FALSE(report.events.empty());
+    CHECK(report.events.front().seq == event.seq);
+}
+
 TEST_CASE("pages: boundary sizes around the large-page threshold record exact events and errors",
           "[pages][page_alloc]") {
     const std::size_t sys_page = PagePool::system_page_bytes();

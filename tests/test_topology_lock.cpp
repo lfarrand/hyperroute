@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "test_environment.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/length_match.hpp"
 #include "kr/topology_lock.hpp"
@@ -266,18 +267,18 @@ TEST_CASE("Topology lock increases clearance beside a fixed via", "[topology-loc
     auto expected = input;
     for (int i = 0; i < 2; ++i) expected.replace(expected.find("(end 10 8)"), 10, "(end 10 10)");
     REQUIRE(result.board == expected);
-    if (const char* path = std::getenv("KR_TOPOLOGY_EXPORT")) {
-        std::ofstream out(std::filesystem::path(path) / "selected.kicad_pcb", std::ios::binary);
+    if (const auto path = krtest::environment("KR_TOPOLOGY_EXPORT")) {
+        std::ofstream out(std::filesystem::path(*path) / "selected.kicad_pcb", std::ios::binary);
         out << result.board;
-        std::ofstream original(std::filesystem::path(path) / "original.kicad_pcb", std::ios::binary);
+        std::ofstream original(std::filesystem::path(*path) / "original.kicad_pcb", std::ios::binary);
         original << input;
         original.close();
         REQUIRE(original.good());
         out.close();
         REQUIRE(out.good());
     }
-    if (const char* path = std::getenv("KR_TOPOLOGY_IMPORT")) {
-        const auto imported = kr::read_kicad_pcb_file(path);
+    if (const auto path = krtest::environment("KR_TOPOLOGY_IMPORT")) {
+        const auto imported = kr::read_kicad_pcb_file(*path);
         REQUIRE(kr::span_topology(imported, first, second) == result.before);
         REQUIRE(imported.vias.at(0).locked);
         REQUIRE(imported.vias.at(0).position_um.x == 10000);

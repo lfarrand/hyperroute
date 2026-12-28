@@ -1605,12 +1605,31 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
         auto& candidate = res.candidates.emplace_back(propose(ctx, spans));
         if (candidate.legal || candidate.is_control || spans.size() < 2) continue;
 
+        // Estimate each span's capacity once. Use the same shape limits as the generator.
+        // Clearance and budgets still apply to the actual snapped copper below.
+        std::vector<double> capacity{0.0};
+        for (auto run : spans) {
+            const auto clr = resolve_clearance_rules(pcb, res.baseline_inspect.intent, rules, run.routed_span->layer,
+                                                     options.static_margin_um, options.routed_margin_um,
+                                                     options.use_kicad_default_floors);
+            double lo = 0.0, hi = run.target_deficit_um;
+            // Start at the full deficit. Halve until a shape fits, then refine the upper limit.
+            for (int probe = 0; probe < 24 && hi - lo > 0.1; ++probe) {
+                if (propose_specs_for_kind(k, run, clr, options).empty()) hi = run.target_deficit_um;
+                else lo = run.target_deficit_um;
+                run.target_deficit_um = (lo + hi) * 0.5;
+            }
+            capacity.push_back(capacity.back() + lo);
+        }
+
         // Try the shortest consecutive run first. Never cross an arc, a via or a locked track.
         for (std::size_t count = 2; count <= spans.size() && !candidate.legal; ++count) {
             for (std::size_t first = 0; first + count <= spans.size(); ++first) {
                 const auto& start = spans[first];
                 const auto& end = spans[first + count - 1];
                 if (end.routed_span->span_index - start.routed_span->span_index != static_cast<int>(count - 1)) continue;
+                // Keep equal shares where they fit. Reserve enough for any short span later in the run.
+                const double total = capacity[first + count] - capacity[first];
                 TunerBoardContext board = ctx;
                 MeanderCandidateReport trial;
                 std::vector<std::string> uuids;
@@ -1619,6 +1638,11 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
                     auto run = spans[first + j];
                     if (run.layer_idx != start.layer_idx) break;
                     run.target_deficit_um = remaining / (count - j);
+                    if (total >= start.target_deficit_um && j + 1 < count) {
+                        const double limit = capacity[first + j + 1] - capacity[first + j];
+                        const double later = capacity[first + count] - capacity[first + j + 1];
+                        run.target_deficit_um = std::max(remaining - later, std::min(limit, run.target_deficit_um));
+                    }
                     auto part = propose(board, {run}, &uuids);
                     if (!part.generated) break;
                     for (const auto& s : part.edits.add_segments) {

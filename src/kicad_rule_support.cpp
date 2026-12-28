@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -59,7 +60,7 @@ constexpr KiCadRuleSupport kTable[] = {
     {"hole_size", "min opt max", "RA", RuleOrigin::Manual,
      {{kNone, Cell{"min", "via", "", "it checks only the drills of routed vias", RuleFeature::None, ""}, kNone}}},
     {"hole_to_hole", "min", "PRA", RuleOrigin::Manual,
-     {{kNone, Cell{"min|opt", "", "", kHoleLimit, RuleFeature::None, ""}, kNone}}},
+     {{kNone, Cell{"min|opt", "", "", "", RuleFeature::None, ""}, kNone}}},
     {"length", "min opt max", "RA", RuleOrigin::Manual, {}},
     {"min_resolved_spokes", "value", "RA", RuleOrigin::Manual, {}},
     {"physical_clearance", "min", "PRA", RuleOrigin::Manual, {{kPhysicalGap, kNone, kPhysicalGap}}},
@@ -310,7 +311,8 @@ struct ParsedCondition {
     bool has_alternative = false;
     bool negated = false;
     std::vector<std::string> object_types;
-    bool applied_to_hole_pairs = false;  // a hole_to_hole rule that depends only on the two nets
+    bool applied_to_hole_pairs = true;   // no condition, an area, or a comparison of two nets
+    bool area_holes = false;
     bool not_applied_to_holes = false;   // a hole_to_hole rule that compares two nets, but has a different term
 };
 
@@ -334,10 +336,11 @@ ParsedCondition read_condition(const std::string& condition, const KiCadPcb& lay
     for (std::size_t at = condition.find('!'); at != std::string::npos; at = condition.find('!', at + 1))
         if (at + 1 >= condition.size() || condition[at + 1] != '=') out.negated = true;
     out.object_types = condition_object_types(condition);
-    out.applied_to_hole_pairs = engine.ok() && engine.net_hole_distances().has_value();
+    out.area_holes = engine.has_area_hole_rules();
+    out.applied_to_hole_pairs = engine.ok() && (engine.net_hole_distances().has_value() || out.area_holes);
     out.not_applied_to_holes =
         engine.ok() && std::any_of(engine.warnings().begin(), engine.warnings().end(), [](const std::string& w) {
-            return w.find("hole_to_hole is not applied in full") != std::string::npos;
+            return w.find("hole_to_hole is not applied in full, because its condition compares") != std::string::npos;
         });
     if (!engine.ok()) {
         std::vector<std::string> messages;
@@ -482,7 +485,9 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
     if (holes && cond.not_applied_to_holes)
         reasons.emplace_back("it applies a condition that compares two nets only if the condition has no term for "
                              "a net, a net class, an area or one type of hole");
-    else if (!cell.limit.empty() && !(holes && cond.applied_to_hole_pairs))
+    else if (holes && !cond.applied_to_hole_pairs)
+        reasons.emplace_back("the router cannot apply this hole condition");
+    else if (!cell.limit.empty())
         reasons.emplace_back(cell.limit);
     if (!cond.error.empty()) reasons.emplace_back("a part of the condition cannot be read");
     out.state = reasons.empty() ? RuleState::Applied : RuleState::AppliedInPart;
@@ -756,6 +761,7 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
     std::vector<PlacementRuleUses> gap_uses;
     if (!gap_rules.placement_rules.empty())
         gap_uses = placement_rule_uses(extract_placement_board(pcb), gap_rules, job.runs(RuleStage::Placement));
+    std::optional<bool> unsupported_pad;
     std::size_t next_gap = 0;
     for (const auto& form : forms) {
         // Assignments are top-level forms. Do not advance the rule index used for net selectors.
@@ -842,9 +848,25 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
             // The rule engine applies a rule that KiCad does not check, or the opposite.
             con.unclear = engine_severity != rule.severity;
             const std::string error = constraint_error(dru_text, *node);
+            auto reasons = engine_clauses;
+            if (con.type == "hole_to_hole" && cond.area_holes) {
+                if (!unsupported_pad) {
+                    unsupported_pad = false;
+                    for (const auto& fp : pcb.footprints) {
+                        const auto pads = fp.top_level_index < pcb.root.items.size()
+                            ? pcb.root.items[fp.top_level_index].find_all("pad") : std::vector<const KiCadSExpr*>{};
+                        for (std::size_t i = 0; i < fp.pads.size(); ++i)
+                            if (fp.pads[i].drill_um > 0 &&
+                                !DruRuleEngine::supports_area_pad_hole(fp.pads[i], i < pads.size() ? pads[i] : nullptr))
+                                unsupported_pad = true;
+                    }
+                }
+                if (*unsupported_pad)
+                    reasons.emplace_back("it cannot check this area rule at a slot or an unsupported pad shape");
+            }
             for (const RuleStage stage : kStages)
                 con.stages[static_cast<std::size_t>(stage)] =
-                    judge(stage, row, con, error, cond, layer, engine_clauses,
+                    judge(stage, row, con, error, cond, layer, reasons,
                           engine_severity == "ignore" && !rule.disabled, unassigned, job);
             rule.constraints.push_back(std::move(con));
         }

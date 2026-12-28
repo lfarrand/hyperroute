@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "test_environment.hpp"
 #include "kr/thermal_airflow.hpp"
 #include "kr/thermal_dc.hpp"
 #include "kr/thermal_validation.hpp"
@@ -404,9 +405,9 @@ TEST_CASE("ForcedAirValidation: 4 m/s and 233 mm boards exceed 15 percent rise l
         results.push_back(run_forced_air_case(boards, s));
     }
 
-    if (const char* dump_path = std::getenv("KR_DUMP_THERMAL_FORCED_AIR_JSON");
-        dump_path != nullptr && dump_path[0] != '\0') {
-        write_text(dump_path, format_forced_air_results_json(results));
+    if (const auto dump_path = krtest::environment("KR_DUMP_THERMAL_FORCED_AIR_JSON");
+        dump_path && !dump_path->empty()) {
+        write_text(*dump_path, format_forced_air_results_json(results));
     }
 
     std::map<std::string, const ForcedAirRunResult*> by_id;

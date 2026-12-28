@@ -15,6 +15,7 @@
 #include "kr/board.hpp"
 #include "kr/placement_intent.hpp"
 #include "kr/placement_io.hpp"
+#include "kr/placer.hpp"
 #include "kr/sexpr.hpp"
 
 namespace kr {
@@ -871,6 +872,20 @@ std::vector<RowDeviation> measure_placement_rows(const KiCadPcb& pcb,
         }
     }
     return result;
+}
+
+bool height_area_applies(const PlacerPart& part, const HeightArea& area) {
+    if (part.side != area.side) return false;
+    const auto& b = area.box_um;
+    return shapes_connect(placer_part_body_world(part), Shape::rect(b.x0, b.y0, b.x1, b.y1));
+}
+
+bool height_pose_allowed(const PlacerPart& part, const PartHeights& heights) {
+    const auto& height = heights.at(part);
+    for (const auto& area : heights.areas) {
+        if ((!height.mm || *height.mm > area.max_mm) && height_area_applies(part, area)) return false;
+    }
+    return true;
 }
 
 }  // namespace kr

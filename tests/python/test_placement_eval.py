@@ -739,6 +739,118 @@ class ProxyRankInversionAndScoringTests(unittest.TestCase):
             pe.compare_placement_alternatives([])
 
 
+def _trial_board(count=2):
+    # Each pair of parts shares two short nets. All parts can move.
+    parts = []
+    for i in range(count):
+        parts.append({"ref": f"R{i}", "x_mm": 3 + 5 * (i % 20), "y_mm": 4 + 5 * (i // 20),
+                      "pads": [(str(j), "smd", "rect", 0, y, 0.8, 0.8, None, f"N{i // 2}_{j}")
+                               for j, y in enumerate((-1, 1), 1)]})
+    return pe._make_kicad10_pcb("trial", 5 * min(count, 20) + 2, 5 * ((count + 19) // 20) + 3,
+                                parts, origin=(0, 0))
+
+
+class PlacementTrialTests(unittest.TestCase):
+    def test_moves_start_at_input_and_keep_the_fixed_parts(self):
+        text = _trial_board()
+        frozen, rejected = pe._trial_placements(text, {
+            "a": [{"ref": "R0", "x_mm": 4}], "b": [{"ref": "R1", "x_mm": 7}],
+            "wall": [{"ref": "R1", "x_mm": 12}], "overlap": [{"ref": "R0", "x_mm": 8}]})
+        self.assertEqual(set(rejected), {"wall", "overlap"})
+        self.assertEqual(frozen["input"], text)
+        self.assertEqual(pe.parse_kicad_pcb(frozen["b"]).footprints_by_ref["R0"].x_mm, 3)
+        for ref in ("R_LOCK", "R_FREE", "unknown"):
+            with self.assertRaises(pe.PlacementEvalError):
+                pe._trial_placements(KICAD7_SAMPLE, {"a": [{"ref": ref}]})
+        with self.assertRaises(pe.PlacementEvalError):
+            pe._trial_placements(text, {"input": []})
+
+    def test_trial_command_and_invalid_limits(self):
+        text = _trial_board()
+        with tempfile.TemporaryDirectory() as tmp:
+            pcb = os.path.join(tmp, "trial.kicad_pcb")
+            spec = os.path.join(tmp, "spec.json")
+            for path, data in ((pcb, text), (spec, '{"alternatives": {}}'),
+                               (os.path.join(tmp, "trial.kicad_pro"), "{}")):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(data)
+            args = ["trials", "--pcb", pcb, "--candidates", spec, "--router", "router"]
+            with mock.patch.object(pe, "evaluate_placement_trials", return_value={"ok": True}) as evaluate, \
+                    redirect_stdout(io.StringIO()) as stream:
+                self.assertEqual(pe.main(args), 0)
+                self.assertTrue(json.loads(stream.getvalue())["ok"])
+                self.assertEqual(evaluate.call_args.kwargs["alternatives"], {})
+            with open(os.path.join(tmp, "trial.kicad_dru"), "w", encoding="utf-8") as f:
+                f.write("(version 1)")
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(pe.main(args), 1)
+        for settings in ({"budget": 0}, {"coarse_um": 100}, {"pin_rules": [{"soft_mm": -1}]}):
+            with self.assertRaises(pe.PlacementEvalError):
+                pe.evaluate_placement_trials(text, {}, router="router", **settings)
+        for data in ({}, {"passes": 3, "failed_connections": 0, "contested_cells": 0, "expansions": 1}):
+            with mock.patch.object(pe.rt, "run_hidden", return_value=mock.Mock(returncode=0, stdout=json.dumps(data))):
+                with self.assertRaises(pe.PlacementEvalError):
+                    pe._trial_counts("a.dsn", "router", pe.DEFAULT_RULES, 100, 2, 100)
+
+    def test_charge_every_trial_and_keep_the_input_on_equal_quality(self):
+        rows = {cid: {"verified": True, "expansions": 100, "vias": 1, "excess_soft_mm": 0,
+                      "normal": {"expansions": 2, "budget_reached": False,
+                                 "failed_connections": 0, "contested_cells": 0}}
+                for cid in ("z", "input", "b", "a")}
+        def ranks():
+            return pe._trial_ranks(rows, "normal")
+
+        self.assertEqual(ranks()["top_two"], ["a", "b"])
+        self.assertEqual(ranks()["selected"], "input")
+        self.assertEqual(ranks()["total_expansions"], 308)
+        rows["b"]["vias"] = 0
+        self.assertEqual(ranks()["selected"], "b")
+        rows["b"]["verified"] = False
+        self.assertEqual(ranks()["selected"], "input")
+        rows["b"]["verified"] = True
+        rows["b"]["normal"]["failed_connections"] = 1
+        self.assertTrue(ranks()["missed_winner"])
+        self.assertFalse(ranks()["accepted"])
+        rows["b"]["normal"]["failed_connections"] = 0
+        rows["z"]["normal"]["expansions"] = 94
+        self.assertFalse(ranks()["accepted"])
+        rows["z"]["normal"].update(expansions=2, budget_reached=True)
+        self.assertFalse(ranks()["accepted"])
+
+    def test_check_groups_rules_and_pin_limits_after_the_full_route(self):
+        text = _trial_board()
+        moves = {str(x): [{"ref": "R1", "x_mm": x}] for x in (6, 7, 9, 10)}
+        pins = [{"net": "N0_1", "ref": "R1", "part_pin": "1", "target": "R0", "pin": "1",
+                 "soft_mm": 4, "hard_mm": 6}]
+        def full(board, **kwargs):
+            x = pe.parse_kicad_pcb(board).footprints_by_ref["R1"].x_mm
+            segment = f'(segment (start 3 3) (end {x} 3) (width 0.2) (layer "F.Cu") (net "N0_1"))'
+            routed = board if x == 6 else board.rstrip()[:-1] + segment + ")"
+            return {"routed_pcb_text": routed, "unrouted": 1, "expansions": 100,
+                    "total_wirelength_mm": x - 3, "vias": 0, "kicad_drc_total": int(x == 7),
+                    "kicad_drc_new": 0, "kicad_drc_baseline": 0, "kicad_unconnected": 1,
+                    "route_report": {"grid_um": 100, "verifier_violations": [], "existing_violations": [],
+                                     "stopped_early": False, "connections_off_board": 0}}
+
+        counts = {"passes": 1, "failed_connections": 0, "contested_cells": 0,
+                  "expansions": 2, "budget_reached": False}
+        with mock.patch.object(pe, "run_kicad_drc", return_value={"violation_count": 0}), \
+                mock.patch.object(pe, "route_and_verify_pcb", side_effect=full) as route, \
+                mock.patch.object(pe.rt, "run_hidden", return_value=mock.Mock(returncode=0, stdout=json.dumps(counts))):
+            report = pe.evaluate_placement_trials(text, moves, router="router", pin_rules=pins, workers=4)
+        self.assertEqual(route.call_count, 4)
+        self.assertIn("10", report["rejected"])
+        self.assertEqual(report["evaluation_expansions"], 416)
+        rows = report["candidates"]
+        self.assertEqual(rows["9"]["excess_soft_mm"], 2)
+        self.assertEqual(len(rows["6"]["lost_groups"]), 1)
+        self.assertFalse(rows["6"]["verified"])
+        self.assertFalse(rows["7"]["verified"])
+        self.assertTrue(rows["input"]["verified"])
+        for result in report["comparisons"].values():
+            self.assertEqual(result["selected"], "input")
+
+
 class LiveKiCadPlacementEvalTests(unittest.TestCase):
     def setUp(self):
         self.router, self.kicad_cli, self.require = _live_env()
@@ -747,6 +859,32 @@ class LiveKiCadPlacementEvalTests(unittest.TestCase):
             if self.require:
                 self.fail(msg)
             self.skipTest(msg)
+
+    def test_trial_ranks_are_the_same_with_one_and_four_workers(self):
+        for count in (2, 200):
+            text = _trial_board(count)
+            moves = {"b": [{"ref": "R1", "x_mm": 7}], "a": [{"ref": "R1", "x_mm": 7}]}
+            kwargs = dict(router=self.router, kicad_cli=self.kicad_cli,
+                          pro_dict=pe._make_kicad_pro("trial", pe.DEFAULT_RULES))
+            serial = pe.evaluate_placement_trials(text, moves, workers=1, **kwargs)
+            parallel = pe.evaluate_placement_trials(text, dict(reversed(list(moves.items()))), workers=4, **kwargs)
+            self.assertEqual(serial, parallel)
+            for pitch in ("coarse", "normal"):
+                result = serial["comparisons"][pitch]
+                self.assertEqual(result["top_two"], ["a", "b"])
+                self.assertEqual(result["selected"], "input")
+            for row in serial["candidates"].values():
+                self.assertEqual(row["lost_groups"], [])
+                self.assertEqual(row["kicad_drc_total"], 0)
+                self.assertEqual(row["kicad_unconnected"], 0)
+                self.assertTrue(row["verified"])
+
+    def test_trial_rechecks_refilled_copper(self):
+        report = pe.evaluate_placement_trials(_pour_and_keepout(), {}, router=self.router,
+                                               kicad_cli=self.kicad_cli,
+                                               pro_dict=pe._make_kicad_pro("zones", pe.DEFAULT_RULES))
+        self.assertTrue(report["candidates"]["input"]["pours_ok"])
+        self.assertEqual(report["comparisons"]["normal"]["selected"], "input")
 
     def test_live_pour_and_keepout_round_trip(self):
         text = _pour_and_keepout()

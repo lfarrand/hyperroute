@@ -1,0 +1,42 @@
+{
+  "head": {
+    "docType": "3",
+    "editorVersion": "6.5.44",
+    "x": 4000,
+    "y": 3000,
+    "c_para": {
+      "name": "hr_easyeda_std_review",
+      "license": "CC0-1.0"
+    }
+  },
+  "canvas": "CA~1000~1000~#000000~yes~#FFFFFF~10~1000~1000~line~0.5~mm~1~45~visible~0.5~4000~3000~0~yes",
+  "layers": [
+    "1~TopLayer~#FF0000~true~true~true~",
+    "2~BottomLayer~#0000FF~true~false~true~",
+    "3~TopSilkLayer~#FFCC00~true~false~true~",
+    "4~BottomSilkLayer~#66CC33~true~false~true~",
+    "10~BoardOutLine~#FF00FF~true~false~true~",
+    "11~Multi-Layer~#C0C0C0~true~false~true~",
+    "21~Inner1~#999966~true~false~true~Signal",
+    "22~Inner2~#008000~true~false~true~Plane",
+    "23~Inner3~#800080~false~false~false~Signal"
+  ],
+  "shape": [
+    "TRACK~0.4~10~~4000 3000 4100 3000~gge_ol_bot~0",
+    "TRACK~0.4~10~~4100 3000 4100 2920~gge_ol_right~0",
+    "TRACK~0.4~10~~4100 2920 4000 2920~gge_ol_top~0",
+    "TRACK~0.4~10~~4000 2920 4000 3000~gge_ol_left~0",
+    "LIB~4020~2960~package`SOIC-2`value`AMP1~0~~gge_u1~11111111111111111111111111111111~~0#@$TEXT~P~4020~2960~0.5~0~~3~~4~U1#@$PAD~RECT~4020~2970~6~4~1~SIG_A~1~0~~0~gge_u1_p1~0~~Y~0#@$PAD~RECT~4020~2950~6~4~1~GND~2~0~~90~gge_u1_p2~0~~Y~0",
+    "LIB~4080~2960~package`SMD-2-BOT`value`BUF2~0~~gge_u2~22222222222222222222222222222222~~0#@$TEXT~P~4080~2960~0.5~0~~4~~4~U2#@$PAD~OVAL~4080~2970~6~4~2~SIG_A~1~0~~0~gge_u2_p1~0~~Y~0#@$PAD~ELLIPSE~4080~2950~5~5~2~GND~2~0~~0~gge_u2_p2~0~~Y~0",
+    "LIB~4050~2980~package`HDR-SLOT-2`value`CONN~0~~gge_j1~33333333333333333333333333333333~~0#@$TEXT~P~4050~2980~0.5~0~~3~~4~J1#@$PAD~OVAL~4045~2980~12~6~11~GND~1~1.5~~0~gge_j1_p1~8~~Y~0#@$PAD~ELLIPSE~4055~2980~7~7~11~SIG_B~2~1.5~~0~gge_j1_p2~0~~Y~0",
+    "LIB~4060~2935~package`QFN-16`url`https://easyeda.com/api/components/000000000000000000000000deadbeef~0~~gge_u9~000000000000000000000000deadbeef~~0#@$TEXT~P~4060~2935~0.5~0~~3~~4~U9",
+    "HOLE~4010~2990~4~gge_mh1~0",
+    "TRACK~1~1~SIG_A~4020 2970 4040 2970~gge_tr1~1",
+    "ARC~1~1~SIG_A~M 4040 2970 A 10 10 0 0 0 4050 2960~~gge_arc1~0",
+    "VIA~4050~2960~3~SIG_A~0.75~gge_via1~1",
+    "COPPERAREA~1~22~GND~M 4005 2995 L 4095 2995 L 4095 2925 L 4005 2925 Z~1~solid~gge_pour_gnd~spoke~no~M 4005 2995 L 4095 2995 L 4095 2925 L 4005 2925 Z~0",
+    "SOLIDREGION~22~~M 4040 2970 L 4060 2970 L 4060 2950 L 4040 2950 Z~cutout~gge_plane_cut1~0",
+    "SOLIDREGION~10~~M 4085 2990 L 4095 2990 L 4095 2980 L 4085 2980 Z~npth~gge_board_cut1~0",
+    "CUSTOMSPIRAL~1~4030~2940~5~3~gge_unk1"
+  ]
+}

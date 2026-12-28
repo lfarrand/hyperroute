@@ -33,6 +33,7 @@ import importlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 from xml.sax.saxutils import escape
@@ -216,17 +217,26 @@ def _inside(kdb, points):
     return sum(p.x for p in hull) // len(hull), sum(p.y for p in hull) // len(hull)
 
 
-def extract_groups(kdb, manifest_path, items, origin, layer_count):
+def extract_groups(kdb, manifest_path, items, origin, layer_count, *, work_dir=None):
     """Return, for each item, the set of extracted copper nets that its points are on.
 
     An empty set means that the files have no copper at any point of the item.
     """
     with open(manifest_path, encoding="utf-8") as f:
-        xml, copper, drills = project_xml(json.load(f))
+        manifest = json.load(f)
+    directory = os.path.dirname(os.path.abspath(manifest_path))
+    if work_dir:
+        # A package may have its own manifest. Never write a project into that package.
+        for index, entry in enumerate(manifest["files"]):
+            if entry["role"] in ("copper", "drill"):
+                source = os.path.join(directory, entry["path"])
+                entry["path"] = f"layer-{index}{os.path.splitext(source)[1]}"
+                shutil.copyfile(source, os.path.join(work_dir, entry["path"]))
+    xml, copper, drills = project_xml(manifest)
     found = sorted(entry["copper_index"] for entry in copper)
     if found != list(range(layer_count)):
         raise CheckError(f"the board has {layer_count} copper layers, the files have {found}")
-    project = os.path.join(os.path.dirname(manifest_path), "klayout.pcb")
+    project = os.path.join(work_dir or directory, "klayout.pcb")
     with open(project, "w", encoding="utf-8", newline="\n") as f:
         f.write(xml)
     layout = kdb.Layout()
@@ -269,6 +279,35 @@ def extract_groups(kdb, manifest_path, items, origin, layer_count):
                 groups[int(text[1:])].add(number)
             number += 1
     return groups
+
+
+def check_ipc_package(kdb, gerber_dir, ipc_path, work_dir):
+    """Compare the plotted copper with IPC-D-356, without a board or a KiCad DRC report."""
+    manifest = fab.prepare_gerber_manifest(gerber_dir, work_dir)
+    with open(manifest, encoding="utf-8") as f:
+        layers = len(json.load(f)["copper_layers"])
+    with open(ipc_path, encoding="utf-8") as f:
+        points = fab.parse_ipcd356_netlist(f.read())["test_points"]
+    if not layers or not any(tp.net and tp.net != "N/C" for tp in points):
+        raise CheckError("A copper layer and a named IPC-D-356 net are required.")
+
+    items = []
+    for tp in points:
+        access = range(layers) if tp.layer_index is None else [tp.layer_index]
+        if any(layer >= layers for layer in access):
+            raise CheckError(f"{tp.pad_id()} has an invalid layer {tp.access_code}")
+        # IPC and Gerber have the same Y axis. extract_groups takes board coordinates.
+        point = (round(tp.x_um * 1000), -round(tp.y_um * 1000))
+        net = tp.net
+        if not net or net == "N/C":
+            net = "" if tp.is_via else f"N/C {tp.pad_id()}"
+        items.append({"kind": "via" if tp.is_via else "pad", "name": tp.pad_id(),
+                      "net": net, "at": dict.fromkeys(access, point), "hole": None})
+
+    direct = os.path.dirname(manifest) == os.path.abspath(gerber_dir)
+    groups = extract_groups(kdb, manifest, items, (0, 0), layers, work_dir=work_dir if direct else None)
+    return {"test_points": len(items), "extracted_nets": len(set().union(*groups)),
+            **report_faults(items, *find_faults(items, groups))}
 
 
 # ---------------------------------------------------------------------------

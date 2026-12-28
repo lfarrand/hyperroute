@@ -1073,6 +1073,8 @@ void add_copper_link(CopperLinks& links, int a, int b, bool certain, int part) {
     links[static_cast<std::size_t>(b)].push_back({a, certain, part});
 }
 
+void find_copper_contacts(CopperGraph& graph) { find_contacts(graph); }
+
 CopperGraph build_copper_graph(const KiCadPcb& pcb) { return GraphBuilder(pcb).build(); }
 
 std::vector<CopperReach> search_copper_graph(const CopperGraph& graph, const CopperLinks& links,

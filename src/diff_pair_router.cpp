@@ -168,6 +168,7 @@ struct PairRoutingRules {
     double via_drill_um = 300.0;
     double via_drill_r_um = 150.0;
     double via_annular_um = 100.0;
+    double via_gap_um = 200.0;
     double via_pitch_um = 750.0;
     double half_via_pitch_um = 375.0;
     double hole_clearance_um = 250.0;
@@ -839,6 +840,19 @@ KiCadDesignRules apply_kicad_defaults_if_needed(const KiCadDesignRules& rules, b
     return eff;
 }
 
+// A permitted transition can require a larger via than the default for this pair.
+double paired_via_pitch(const PairRoutingRules& r, double dia, double drill) {
+    const double min_cu_pitch = dia + std::max(r.clearance_um, r.via_gap_um) + r.routed_margin_um;
+    const double min_hh_pitch = drill + r.hole_to_hole_other_um + r.routed_margin_um;
+    const double min_hc_pitch = 0.5 * (dia + drill) + r.hole_clearance_um + r.routed_margin_um;
+    const double min_trk_via_pitch =
+        std::max(r.half_w_um + 0.5 * dia + r.clearance_um + r.routed_margin_um,
+                 r.half_w_um + 0.5 * drill + r.hole_clearance_um + r.routed_margin_um);
+    const double pitch = std::max({min_cu_pitch, min_hh_pitch, min_hc_pitch, min_trk_via_pitch, r.pitch_um});
+    // Round up cleanly to 10 um for crisp deterministic KiCad coordinates.
+    return std::ceil(pitch / 10.0 - 1e-9) * 10.0;
+}
+
 struct ViaTransitionSpec {
     bool permitted = false;
     std::string via_type = "through";
@@ -1270,18 +1284,9 @@ bool prepare_pair_rules_and_validate(const NativeBoardContext& board, DiffPairIn
     out_rules.via_dia_um = dia;
     out_rules.via_r_um = 0.5 * dia;
 
-    const double desired_via_gap = intent.preferred_via_gap_um.value_or(
+    out_rules.via_gap_um = intent.preferred_via_gap_um.value_or(
         class_via_gap > 0.0 ? class_via_gap : out_rules.gap_um);
-    const double min_cu_pitch = dia + std::max(out_rules.clearance_um, desired_via_gap) + out_rules.routed_margin_um;
-    const double min_hh_pitch = drill + out_rules.hole_to_hole_other_um + out_rules.routed_margin_um;
-    const double min_hc_pitch = 0.5 * (dia + drill) + out_rules.hole_clearance_um + out_rules.routed_margin_um;
-    const double min_trk_via_pitch =
-        std::max(out_rules.half_w_um + 0.5 * dia + out_rules.clearance_um + out_rules.routed_margin_um,
-                 out_rules.half_w_um + 0.5 * drill + out_rules.hole_clearance_um + out_rules.routed_margin_um);
-    out_rules.via_pitch_um =
-        std::max({min_cu_pitch, min_hh_pitch, min_hc_pitch, min_trk_via_pitch, out_rules.pitch_um});
-    // Round up cleanly to 10 um for crisp deterministic KiCad coordinates.
-    out_rules.via_pitch_um = std::ceil(out_rules.via_pitch_um / 10.0 - 1e-9) * 10.0;
+    out_rules.via_pitch_um = paired_via_pitch(out_rules, dia, drill);
     out_rules.half_via_pitch_um = 0.5 * out_rules.via_pitch_um;
 
     res.effective_via_diameter_um = out_rules.via_dia_um;
@@ -2801,9 +2806,11 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
                 if (l2 == l) continue;
                 if (follow_guide) {
                     if (last || l2 != follow_guide->layers[stage + 1]) continue;
-                    const double spacing = norm(follow_guide->vias[stage].pos - p0);
+                    const auto& lead = follow_guide->vias[stage];
+                    const double pitch = paired_via_pitch(r, 2 * lead.copper_r, 2 * lead.drill_r);
+                    const double spacing = norm(lead.pos - p0);
                     // Permit one grid step above the minimum pitch.
-                    if (spacing + kEpsUm < r.via_pitch_um || spacing > r.via_pitch_um + gf.pitch + kEpsUm) continue;
+                    if (spacing + kEpsUm < pitch || spacing > pitch + gf.pitch + kEpsUm) continue;
                 }
                 const ViaTransitionSpec vt = evaluate_via_transition(board, intent, r, l, l2);
                 if (!vt.permitted) continue;

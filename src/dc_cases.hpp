@@ -25,6 +25,7 @@ struct DcCaseReports {
     std::string json;
     std::string html;
     std::vector<std::string> warnings;
+    bool strict_current_failed = false;
 };
 
 // Check the initial state and each state that the permitted events can reach.

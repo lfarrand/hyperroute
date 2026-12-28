@@ -527,9 +527,9 @@ TEST_CASE("ThermalDcBoard overload catches stale fills and respects pour holes",
     // Via hitting the hole edge -> stale.
     b.vias.push_back({"SIG", {7000, 5000}, 200.0, 400.0, 0, 1, -1.0, "v2"});
     // Pads (circle, capsule, polygon) hitting the solid pour -> stale.
-    b.pads.push_back({"SIG", "U1", "1", 1, -1, -1, kr::Shape::circle({3000, 5000}, 400.0), {3000, 5000}});
-    b.pads.push_back({"SIG", "U1", "2", 1, -1, -1, kr::Shape::capsule({4000, 5000}, {5000, 5000}, 300.0), {4500, 5000}});
-    b.pads.push_back({"SIG", "U1", "3", 1, -1, -1, kr::Shape::rect(15000, 4000, 16000, 6000), {15500, 5000}});
+    b.pads.push_back({"SIG", "U1", "1", 1, -1, -1, kr::Shape::circle({3000, 5000}, 400.0), {3000, 5000}, 0.0, -1.0, {}});
+    b.pads.push_back({"SIG", "U1", "2", 1, -1, -1, kr::Shape::capsule({4000, 5000}, {5000, 5000}, 300.0), {4500, 5000}, 0.0, -1.0, {}});
+    b.pads.push_back({"SIG", "U1", "3", 1, -1, -1, kr::Shape::rect(15000, 4000, 16000, 6000), {15500, 5000}, 0.0, -1.0, {}});
     // Other-net pour overlapping the solid pour -> stale (tested both filtered and unfiltered).
     kr::CopperPour p2;
     p2.net = "VCC";
@@ -557,7 +557,7 @@ TEST_CASE("audit_board, diff_pair_inspector, and diff_channel_audit report zone_
     vc.name = "rail";
     vc.net = "GND";
     vc.reference = {"J1", "1"};
-    vc.terminals.push_back({"J2", "1", -1.0});
+    vc.terminals.push_back({"J2", "1", -1.0, {}, false, {}, {}, {}});
     opt.vmin_signoff_cases.push_back(vc);
     const auto audit = kr::audit_board(stale_pcb, nullptr, opt);
     REQUIRE_FALSE(audit.zone_fill_check.ok);

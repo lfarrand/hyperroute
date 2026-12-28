@@ -117,3 +117,40 @@ For phase profiling, configure a separate build directory with `-DKR_NATIVE_GPU_
 Set `HR_GPU_DEFER_INIT=1` to test delaying the native runtime until worker zero has completed ten million fine A* expansions and reaches a window eligible for pricing. A shorter route can finish entirely on the CPU without opening a device. The threshold uses completed work and is experimental. With an explicit vendor selection, initialization errors surface when the first qualifying window needs the engine. Use `--compare-deferred` with the benchmark command to rotate CPU, eager GPU and deferred GPU. Its journal records whether the device opened in each trial.
 
 To compare a change to the host search loop, add `--compare-router <second-executable>` to the benchmark command. Both executables must have the same native module beside them. Each board runs on the CPU and the selected GPU with both executables, in rotated order. The journal identifies the second executable's rows with the `candidate-` prefix. Resume checks both executables and the shared module against the original hashes.
+
+## Experimental PEX transients (item 405)
+
+The library entry point is `simulate_pex_transient` in `kr/spice_gpu.hpp`.
+Supply an Item 403 `PexResult`, terminal current samples in amperes at
+`dt, 2dt, ...`, and the names of the voltage probes. Add source and load
+resistances to the extracted network. The initial state is zero. The solver
+uses fixed-step backward Euler and returns Class D analysis only. It has no
+connection to the router or its command line.
+
+- The default is CPU. Configure with `-DKR_SPICE_VULKAN=ON` and select
+  `SpiceBackend::Vulkan` for FP64 compute. This needs Vulkan headers, the
+  loader and `glslc`. The device must support `shaderFloat64` and a coherent,
+  host-visible device-local allocation for the workspace.
+- For NVIDIA, install CUDA and cuDSS 0.8 or later separately. Set
+  `CUDSS_ROOT` to the local installation, configure with `-DKR_SPICE_CUDSS=ON`
+  and select `SpiceBackend::Cudss`. The CPU assembles the CSR matrix for
+  cuDSS. Do not distribute the proprietary runtime with HyperRoute.
+- Below 5,000 unknowns the CPU is mandatory. A larger `min_nodes` raises this
+  threshold. Check `used`, `refusal` and `diagnostic` for the actual path.
+  Each GPU request runs the CPU reference first. The CPU trace replaces a
+  failed solve or a result above 1 mV RMS or 5 mV peak on any probe.
+- The symmetric direct solver uses minimum-degree batches and level-scheduled
+  scalar LDLᵀ. Set `pcg_iterations` to zero for direct solves. Otherwise a
+  passive block first tries Jacobi PCG. A failed residual check selects the
+  direct solve. Pure CPU shunt callbacks supply nonlinear current and slope.
+  Chord mode reuses a slope until its linearized current error requires a
+  fresh Jacobian. The charge error is an estimate only. The solver does not
+  change the time step.
+- This experiment supports positive R, L and C, including coupling capacitors.
+  Mutual inductors, arbitrary SPICE decks and general compact-model interfaces
+  are outside this API. Use the Item 404 runner for those decks.
+
+Run the `[spice_gpu]` tests in `kr_tests`. Set `KR_REQUIRE_SPICE_VULKAN=1`
+to reject CPU fallback on the large cases. Set `KR_TEST_NGSPICE=1` for KLU
+comparisons. Software Vulkan can check the algorithm. Vendor qualification
+and exclusive-slot timing remain open.

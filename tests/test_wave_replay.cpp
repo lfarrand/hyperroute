@@ -168,6 +168,32 @@ TEST_CASE("wave replay: the CPU gives the results of the live run for every wave
     CHECK(via_sites > 0);
 }
 
+TEST_CASE("wave replay: a search keeps the backward heuristic of an earlier search", "[wave_replay][item535]") {
+    const Board b = crossing_board();
+    const RouterOptions o = options();
+    auto rec = record(b, o, 1);
+    REQUIRE(rec.wave);
+    auto& wave = *rec.wave;
+    // Replay N10 in penalised mode. A previous search of the same window has already
+    // built the backward map. The path and cost stay the same, but the map saves 14 expansions.
+    const auto it = std::find_if(wave.searches.begin(), wave.searches.end(),
+                                 [&](const WaveSearch& s) { return s.net == b.net_index("N10"); });
+    REQUIRE(it != wave.searches.end());
+    WaveSearch search = *it;
+    REQUIRE_FALSE(search.sources.empty());
+    wave.penalised = true;
+    wave.searches = {search};
+    REQUIRE(replay_wave(b, o, wave).ok());
+    search.heuristic_sources = search.sources;
+    search.result.expansions -= 14;
+    wave.searches = {search};
+    const WaveRecord back = decode_wave(encode_wave(wave));
+    REQUIRE(back.searches.front().heuristic_sources == search.sources);
+    const WaveReplay replay = replay_wave(b, o, back);
+    for (const auto& line : replay.differences) UNSCOPED_INFO(line);
+    CHECK(replay.ok());
+}
+
 TEST_CASE("wave replay: searches in a corridor", "[wave_replay]") {
     const Board b = crossing_board();
     RouterOptions o = options();

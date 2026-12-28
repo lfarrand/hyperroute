@@ -315,6 +315,7 @@ std::string near_panel(const KiCadPcb& pcb, const Panel& panel, const PadShapes&
         const Box& box = shapes.at(&pad).bbox;
         const std::string text = shortened(pad.pad_number, 8);
         const double letters = 0.62 * static_cast<double>(characters(text));
+        if (letters == 0.0) return;
         const double size = std::clamp(std::min({height(box) * 0.8, width(box) * 0.9 / letters, std::min(pad.size_um.x, pad.size_um.y)}),
                                        9 * px, 26 * px);
         const Vec2 c = center(box);

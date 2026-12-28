@@ -23,6 +23,12 @@
 
 namespace kr {
 
+// Append routed copper to an unmodified direct reader input. Pass the board used
+// for routing and its original binary bytes. Returns a new binary image only
+// after native read-back, clearance and pad connectivity checks. Throws
+// std::invalid_argument with a native.* refusal code on unsupported edits.
+std::string write_native_copper(std::string_view source, const Board& board, const RouteResult& route);
+
 struct CrossFormatLockedWireSpec {
     std::string net;
     std::string layer;

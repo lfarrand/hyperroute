@@ -90,6 +90,38 @@ TEST_CASE("A no-connect mark and a part that is not fitted give no open pin", "[
     CHECK(absent.pins_checked == 4);  // The two resistors.
 }
 
+TEST_CASE("Only fitted parts in the selected assembly connect pins", "[open-pins][item529]") {
+    const auto pcb = kr::read_kicad_pcb(board(
+        R"((variants (variant (name "A")) (variant (name "B"))))" +
+        part("U1", 10, pad("1", "A", "input") + R"((variant (name "A") (dnp no)) (variant (name "B") (dnp no)))",
+             "smd dnp") +
+        part("R1", 20, pad("1", "A", "passive") + R"((variant (name "A") (dnp yes)))")));
+    kr::BoardAuditOptions options;
+    auto& selected = options.assembly_variant.emplace();
+    selected.project_json = R"({"schematic":{"variants":["A","B"]}})";
+    selected.variant = "A";
+    const auto a = kr::audit_board(pcb, nullptr, options).open_pins;
+    REQUIRE(a.findings.size() == 1);
+    CHECK(a.findings.front().reference == "U1");
+    CHECK(a.pins_checked == 1);
+    selected.variant = "B";
+    const auto b = kr::audit_board(pcb, nullptr, options).open_pins;
+    CHECK(b.findings.empty());
+    CHECK(b.pins_checked == 2);
+}
+
+TEST_CASE("Each typed copper pad without a number has a separate entry", "[open-pins][item529]") {
+    const auto pads = pad("", "N", "passive", 2) + pad("", "", "input", 1) + pad("", "", "", 3);
+    const auto report = audit(board(part("U1", 10, pads)));
+    REQUIRE(report.unnumbered.size() == 2);
+    CHECK(report.unnumbered.front().pin_type == "input");
+    CHECK(report.unnumbered.back().pin_type == "passive");
+    CHECK(report.pins_checked == 0);
+    CHECK(std::string(report.status()) == "not_run");
+    CHECK(report.reason().find("2 typed pad(s) without a number") != std::string::npos);
+    CHECK(audit(board(part("U1", 10, pads, "smd dnp"))).unnumbered.empty());
+}
+
 TEST_CASE("Pads with one number in one part are one pin", "[open-pins]") {
     const auto two = pad("7", "ALONE", "input", 1) + pad("7", "ALONE", "input", 0);
     const auto report = audit(board(part("U1", 10, two)));
@@ -255,5 +287,10 @@ TEST_CASE("Open pin reports keep the verdict and are identical at one and four t
     // The summary gives the number of the pins that the check did not examine.
     const auto partial = run(board(part("U1", 10, pad("1", "", "") + pad("2", "", "", 1) + pad("3", "", "input", 2))), "1");
     CHECK(partial.summary.find("open_inputs=1 (partial, 2 pins without a type), ") != std::string::npos);
+    const auto missing = run(board(part("U1", 10, pad("", "N", "input") + pad("2", "", "passive", 1)
+                                                     + pad("3", "", "", 2))), "1");
+    CHECK(missing.json.find("\"unnumbered\":[") != std::string::npos);
+    CHECK(missing.html.find("pin.missing_number") != std::string::npos);
+    CHECK(missing.summary.find("partial, 1 pins without a type, 1 typed pads without a number") != std::string::npos);
     fs::remove_all(dir);
 }

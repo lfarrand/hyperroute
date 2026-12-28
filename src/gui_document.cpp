@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_document.hpp"
+#include "kr/gui_schematic_view.hpp"
 
 #include "file_set.hpp"
 #include "kr/board_input.hpp"
@@ -371,6 +372,309 @@ void GuiDocument::save_as(const fs::path& board) {
     saved_ = history_[cursor_];
     cancel();
     ++revision_;
+}
+
+namespace {
+std::string probe_id(std::string id) {
+    for (char& c : id)
+        if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
+    return id;
+}
+
+std::string field(const KiCadSExpr& node, std::string_view name) {
+    const auto* child = node.find(name);
+    return child && child->size() > 1 ? child->atom_at(1) : "";
+}
+}  // namespace
+
+void GuiCrossProbe::open(const fs::path& schematic) {
+    GuiCrossProbe next;
+    KiCadSExpr netlist;
+    const auto board = fs::path(schematic).replace_extension(".kicad_pcb");
+    if (fs::exists(board)) {
+        GuiDocument doc;
+        doc.open(board);
+        next.pcb_.load(doc.snapshot(), true);
+        const auto bytes = read_file(fs::path(schematic).replace_extension(".net"));
+        netlist = bytes ? parse_kicad_sexpr(*bytes) : KiCadSExpr{};
+        if (bytes && (netlist.head() != "export" || !netlist.find("components") || !netlist.find("nets")))
+            throw std::invalid_argument("Use a KiCad S-expression netlist.");
+    }
+    // Retain the sheet cameras when the user reloads the same file.
+    clear();
+    viewer_.open(schematic);
+    next.viewer_ = std::move(viewer_);
+    next.index(netlist);
+    *this = std::move(next);
+}
+
+void GuiCrossProbe::index(const KiCadSExpr& netlist) {
+    // A PCB path starts below the root UUID. A netlist component can list several unit UUIDs.
+    using Key = std::pair<std::string, std::string>;
+    std::map<Key, const KiCadSExpr*> units;
+    std::map<Key, std::vector<std::string>> names;
+    if (const auto* components = netlist.find("components")) {
+        for (const auto* comp : components->find_all("comp")) {
+            const auto* sheet = comp->find("sheetpath");
+            const auto* ids = comp->find("tstamps");
+            if (!sheet || !ids) continue;
+            const auto prefix = probe_id(field(*sheet, "tstamps"));
+            if (prefix.empty() || prefix.back() != '/') continue;
+            for (std::size_t i = 1; i < ids->size(); ++i) {
+                const Key key{prefix + probe_id(ids->atom_at(i)), field(*comp, "ref")};
+                auto [it, unique] = units.emplace(key, ids);
+                if (!unique) it->second = nullptr;
+            }
+        }
+        for (const auto* net : netlist.find("nets")->find_all("net"))
+            for (const auto* node : net->find_all("node"))
+                names[{field(*node, "ref"), field(*node, "pin")}].push_back(field(*net, "name"));
+    }
+    std::map<Key, std::vector<Pin>> symbols;
+    const auto& sheets = viewer_.sheets();
+    for (std::size_t i = 0; i < sheets.size(); ++i) {
+        const auto prefix = sheets[i].path.substr(sheets.front().path.size()) + "/";
+        for (std::size_t j = 0; j < sheets[i].pins.size(); ++j) {
+            const auto& pin = sheets[i].pins[j];
+            if (pin.unit > 0 && !pin.symbol_id.empty() && !pin.number.empty() && !pin.reference.empty())
+                symbols[{prefix + probe_id(pin.symbol_id), pin.reference}].emplace_back(i, j);
+        }
+    }
+    std::map<Pin, std::vector<Contact>> candidates;
+    const auto& parts = pcb_.board().footprints;
+    const auto identity = [&](const KiCadFootprint& fp) {
+        const auto& node = pcb_.board().root.items.at(fp.top_level_index);
+        return Key{probe_id(field(node, "path")), fp.reference};
+    };
+    std::map<Key, std::size_t> counts;
+    for (const auto& fp : parts) ++counts[identity(fp)];
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const auto& fp = parts[i];
+        const auto key = identity(fp);
+        const auto& path = key.first;
+        std::vector<std::string> paths{path};
+        bool duplicate = counts.at(key) != 1;
+        if (netlist.is_list) {
+            if (!units.contains(key)) continue;
+            const auto* ids = units.at(key);
+            duplicate |= !ids;
+            if (ids) {
+                const auto prefix = path.substr(0, path.rfind('/') + 1);
+                paths.clear();
+                for (std::size_t j = 1; j < ids->size(); ++j)
+                    paths.push_back(prefix + probe_id(ids->atom_at(j)));
+            }
+        }
+        std::map<std::string, std::vector<Pin>> numbers;
+        for (const auto& id : paths)
+            for (auto pin : symbols[{id, fp.reference}])
+                numbers[sheets[pin.first].pins[pin.second].number].push_back(pin);
+        for (std::size_t j = 0; j < fp.pads.size(); ++j) {
+            const auto& pad = fp.pads[j];
+            const auto& pins = numbers[pad.pad_number];
+            if (pins.empty()) continue;
+            const auto& expected = names[{fp.reference, pad.pad_number}];
+            if (netlist.is_list && expected.empty()) continue;
+            if (duplicate || pins.size() != 1 || (netlist.is_list &&
+                (expected.size() != 1 || expected.front() != pad.net_name))) {
+                for (auto pin : pins) pins_[pin] = {};
+                pads_[{i, j}] = std::nullopt;
+                continue;
+            }
+            auto pin = pins.front();
+            candidates[pin].push_back({pin, {i, j}, pad.net_name});
+        }
+    }
+    for (const auto& [pin, group] : candidates) {
+        const auto& first = group.front();
+        // Several physical pads are valid only on one footprint and one net.
+        if (pins_.contains(pin) || std::any_of(group.begin(), group.end(), [&](const Contact& c) {
+                return c.pad.first != first.pad.first || c.net != first.net;
+            })) {
+            pins_[pin] = {};
+            for (const auto& c : group) pads_[c.pad] = std::nullopt;
+            continue;
+        }
+        pins_[pin] = group;
+        for (const auto& c : group) {
+            pads_[c.pad] = c;
+            if (!c.net.empty()) nets_[c.net].push_back(c);
+        }
+    }
+}
+
+std::size_t GuiCrossProbe::sheet() {
+    return static_cast<std::size_t>(&viewer_.current() - viewer_.sheets().data());
+}
+
+void GuiCrossProbe::layer(std::size_t index, bool show) {
+    pcb_.show(index, show);
+    if (show) pcb_.activate(index);
+}
+
+void GuiCrossProbe::clear() {
+    if (prior_) {
+        for (std::size_t i = 0; i < prior_->visible.size(); ++i)
+            if (pcb_.visible(i) != prior_->visible[i]) pcb_.show(i, prior_->visible[i]);
+        pcb_.activate(prior_->active);
+        for (std::size_t i = 0; i < prior_->cameras.size(); ++i) {
+            viewer_.visit(i);
+            viewer_.current().camera = prior_->cameras[i];
+        }
+        viewer_.visit(prior_->sheet);
+        prior_.reset();
+    }
+    focus_.reset();
+    colors_.clear();
+    status_ = Status::Clear;
+}
+
+void GuiCrossProbe::fail(Status status) {
+    clear();
+    status_ = status;
+}
+
+void GuiCrossProbe::select(const Contact& c, bool add, bool part) {
+    if (!prior_) {
+        prior_ = View{sheet(), pcb_.active(), {}, {}};
+        for (std::size_t i = 0; i < pcb_.layers().size(); ++i) prior_->visible.push_back(pcb_.visible(i));
+        for (const auto& s : viewer_.sheets()) prior_->cameras.push_back(s.camera);
+    }
+    for (std::size_t i = 0; i < pcb_.layers().size(); ++i)
+        if (!pcb_.visible(i)) pcb_.show(i, true);
+    if (!add || part) colors_.clear();
+    if (!part && !c.net.empty()) {
+        // Use a fixed order. Keep white for parts and black for objects without a selection.
+        colors_.try_emplace(c.net, 0);
+        constexpr Color palette[] = {0x00d9ff, 0xffb532, 0xe67bff, 0x6aff79, 0xff6682, 0x928aff};
+        std::size_t i = 0;
+        Color extra = 0;
+        for (auto& entry : colors_) {
+            if (i < std::size(palette)) entry.second = palette[i++];
+            else {
+                do {
+                    extra = (extra + 0x9e3779) & 0xffffff;
+                } while (extra == part_color || std::find(std::begin(palette), std::end(palette), extra)
+                                                 != std::end(palette));
+                entry.second = extra;
+            }
+        }
+    }
+    status_ = Status::Selected;
+    part_ = part;
+    focus_ = c;
+    viewer_.visit(c.pin.first);
+    auto& s = viewer_.current();
+    if (s.camera.scale) s.camera.center = s.pins[c.pin.second].contact;
+}
+
+void GuiCrossProbe::from_pin(Pin pin, bool add, bool part) {
+    const auto it = pins_.find(pin);
+    if (it == pins_.end()) return fail(Status::Absent);
+    if (it->second.empty()) return fail(Status::Ambiguous);
+    select(it->second.front(), add, part);
+}
+
+std::string_view GuiCrossProbe::net(const GuiPcbObject& obj) const {
+    const auto& b = pcb_.board();
+    switch (obj.kind) {
+    case GuiPcbKind::Segment: return b.segments.at(obj.index).net_name;
+    case GuiPcbKind::Arc: return b.arcs.at(obj.index).net_name;
+    case GuiPcbKind::Via: return b.vias.at(obj.index).net_name;
+    case GuiPcbKind::Zone: return b.zones.at(obj.index).net_name;
+    case GuiPcbKind::Pad: return b.footprints.at(obj.index).pads.at(obj.pad).net_name;
+    default: return {};
+    }
+}
+
+void GuiCrossProbe::from_board(const GuiPcbObject& obj, bool add) {
+    const bool part = obj.kind == GuiPcbKind::Part;
+    if (part || obj.kind == GuiPcbKind::Pad) {
+        const auto it = pads_.lower_bound({obj.index, part ? 0 : obj.pad});
+        if (it == pads_.end() || it->first.first != obj.index || (!part && it->first.second != obj.pad))
+            return fail(Status::Absent);
+        if (!it->second) return fail(Status::Ambiguous);
+        select(*it->second, add, part);
+    } else {
+        const auto it = nets_.find(net(obj));
+        if (it == nets_.end()) return fail(Status::Absent);
+        select(it->second.front(), add, false);
+    }
+}
+
+void GuiCrossProbe::step(std::string_view name) {
+    if (!focus_) return;
+    if (!name.empty() && name != focus_->net) {
+        if (colors_.contains(name)) select(nets_.find(name)->second.front(), true, false);
+        return;
+    }
+    const auto& c = *focus_;
+    const auto& group = c.net.empty() || part_ ? pins_.at(c.pin) : nets_.at(c.net);
+    auto it = std::find_if(group.begin(), group.end(), [&](const Contact& other) { return other.pad == c.pad; });
+    if (++it == group.end()) it = group.begin();
+    select(*it, true, part_);
+}
+
+GuiCrossProbe::Color GuiCrossProbe::highlight(Pin pin) const {
+    const auto it = pins_.find(pin);
+    if (!focus_ || it == pins_.end() || it->second.empty()) return 0;
+    const auto& c = it->second.front();
+    if (part_) return c.pad.first == focus_->pad.first ? part_color : 0;
+    if (c.net.empty()) return pin == focus_->pin ? part_color : 0;
+    const auto color = colors_.find(c.net);
+    return color == colors_.end() ? 0 : color->second;
+}
+
+GuiCrossProbe::Color GuiCrossProbe::highlight(const GuiPcbObject& obj) const {
+    if (!focus_) return 0;
+    if (obj.kind == GuiPcbKind::Part) return obj.index == focus_->pad.first ? part_color : 0;
+    if (part_) return obj.kind == GuiPcbKind::Pad && obj.index == focus_->pad.first ? part_color : 0;
+    if (obj.kind == GuiPcbKind::Pad && net(obj).empty()) {
+        const auto it = pads_.find({obj.index, obj.pad});
+        return it != pads_.end() && it->second && it->second->pin == focus_->pin ? part_color : 0;
+    }
+    const auto color = colors_.find(net(obj));
+    return color == colors_.end() ? 0 : color->second;
+}
+
+void GuiCrossProbe::pick_sheet(schematic::Point cursor, double tolerance, bool add) {
+    const auto hits = viewer_.current().hits(cursor, tolerance);
+    if (hits.empty()) return clear();
+    if (hits.size() != 1) return fail(Status::Ambiguous);
+    from_pin({sheet(), hits.front()}, add);
+}
+
+void GuiCrossProbe::pick_board(Vec2 pixel, bool add) {
+    const auto& camera = pcb_.camera();
+    if (!camera.contains(pixel)) return;
+    const auto world = camera.world(pixel);
+    const GuiPcbObject* hit = nullptr;
+    bool conflict = false;
+    double best = 3;
+    int priority = -1;
+    for (auto id : pcb_.draw_order()) {
+        const auto& obj = pcb_.object(id);
+        if (obj.kind == GuiPcbKind::Edge) continue;
+        const int rank = obj.kind == GuiPcbKind::Zone ? 0 : obj.kind == GuiPcbKind::Part ? 1 :
+                         obj.kind == GuiPcbKind::Pad ? 3 : 2;
+        const auto distance = dist_point_shape(world, obj.shape) * camera.scale;
+        if (distance > 3 || (rank == 0 && distance > 0)) continue;
+        // A zone cannot hide a track. A nearby pad cannot hide a direct hit on a track.
+        if (rank == 0 && priority > 0) continue;
+        if (rank > 0 && priority == 0) best = 3;
+        if (distance > best || (distance == best && rank < priority)) continue;
+        if (rank == priority && distance == best) {
+            if (rank == 1 || rank == 3)
+                conflict |= hit->index != obj.index || hit->pad != obj.pad;
+            else conflict |= net(*hit) != net(obj);
+        } else conflict = false;
+        hit = &obj;
+        priority = rank;
+        best = distance;
+    }
+    if (conflict) return fail(Status::Ambiguous);
+    if (!hit) return clear();
+    from_board(*hit, add);
 }
 
 }  // namespace kr

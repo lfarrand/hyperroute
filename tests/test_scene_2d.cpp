@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 
+#include "test_environment.hpp"
 #include "kr/scene_2d.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -48,14 +49,14 @@ Scene fixture(View view) {
 
 // The Node test also runs these exact packets with the script that the server embeds.
 void emit(bool valid, const std::string& bytes) {
-    if (!std::getenv("KR_EMIT_2D")) return;
+    if (!krtest::environment("KR_EMIT_2D")) return;
     std::cout << "verify(" << (valid ? "true" : "false") << ",[";
     for (unsigned char b : bytes) std::cout << unsigned(b) << ',';
     std::cout << "]);\n";
 }
 
 TEST_CASE("2D scene readers preserve the display and reject invalid references", "[scene_2d]") {
-    if (std::getenv("KR_EMIT_2D"))
+    if (krtest::environment("KR_EMIT_2D"))
         std::cout << "\n// BEGIN HR2D\n" << kr::detail::scene_2d_js();
     Scene empty;
     empty.layers.push_back({"empty"});
@@ -152,6 +153,6 @@ TEST_CASE("2D scene readers preserve the display and reject invalid references",
     auto duplicate = b;
     duplicate[4 * (coords + 50) + 10] = 'B';
     reject(duplicate);
-    if (std::getenv("KR_EMIT_2D")) std::cout << "// END HR2D\n";
+    if (krtest::environment("KR_EMIT_2D")) std::cout << "// END HR2D\n";
 }
 }  // namespace

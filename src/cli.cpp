@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli.hpp"
+#include "kr/approved_floorplan.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -15,7 +16,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <locale>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <sstream>
@@ -39,16 +42,21 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/footprint_gen.hpp"
+#include "kr/fdtd_discontinuity_extract.hpp"
 #include "kr/package_3d.hpp"
+#include "kr/gerber_netlist_cert.hpp"
 #include "kr/gerber_reader.hpp"
 #include "aperture_check.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
+#include "kr/interval_verify.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/schematic_writer.hpp"
+#include "kr/schematic_lint.hpp"
+#include "kr/text_collision_audit.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
@@ -56,12 +64,14 @@
 #include "kr/part_data.hpp"
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
+#include "kr/part_heights.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/router.hpp"
+#include "kr/router_session_daemon.hpp"
 #include "router_surface.hpp"
 #include "kr/variant_portfolio.hpp"
 #include "kr/routing_plan.hpp"
@@ -110,6 +120,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 (CPU backend; reads a Specctra DSN, writes a Specctra session)
 
 Usage:
+  hyperroute session [idle_timeout_ms]
   hyperroute --doctor[=json]
   hyperroute --live-board FILE.kicad_pcb [--live-port N]
   hyperroute --input board.dsn --output board.ses [options]
@@ -123,6 +134,7 @@ Usage:
              [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
+  hyperroute --certify-gerber-netlist MANIFEST
   hyperroute --inspect-gerber PATH [--report out.json]
   hyperroute --inspect-gerber DIR --check-apertures BOARD.kicad_pcb
   hyperroute --gen-footprint SPEC [--package-3d] [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
@@ -153,7 +165,8 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-out out.json [--floorplan fp.json] [--floorplan-svg out.svg]
              [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
-  hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
+  hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
+  hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
              [--place-weights MODE] [--place-decoupling on|off] [--place-seed N]
              [--place-gap-um N] [--place-grid-um N] [--layout-templates templates.json]
              [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
@@ -162,6 +175,7 @@ Usage:
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --spice test.cir [--spice-schematic root.kicad_sch] [--spice-pex board.spice]
              [--spice-engine native|ngspice] [--report out.json] [--report-html out.html]
+  hyperroute --pcb-in board.kicad_pcb --fdtd-extract spec.json --output out.s2p
   hyperroute --pcb-in board.kicad_pcb --extract-pex out.spice [--pex-fmax-mhz N]
              [--pex-nets LIST]... [--pex-reduce-r-ohm N] [--pex-reduce-tau-ps N]
              [--pex-no-coupling] [--report manifest.json]
@@ -170,12 +184,16 @@ Usage:
   hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
              [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
   hyperroute --input board.ses --check-ses-target altium|allegro [--report out.json]
+  hyperroute --lint-schematic FILE.kicad_sch
+  hyperroute --preflight-schematic-plan FILE.json [--sch-out FILE.kicad_sch]
+  hyperroute --text-collisions FILE [--report out.json]
   hyperroute --sch-create spec.json --sch-out out_dir [--report out.json]
   hyperroute --sch-in root.kicad_sch --sch-edit edit.json [--sch-out out_path] [--report out.json]
   hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb --sch-sync forward|backward
              [--pcb-out synced.kicad_pcb] [--sch-out out_dir] [--report sync.json]
 
 Options:
+  --placement-trial N    limit trial searches to N expansions and print counts only
   --grid-um N            routing grid pitch in micrometres (default: automatic)
   --edge-clearance-um N  copper to board-edge clearance (default 500)
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
@@ -220,6 +238,8 @@ Options:
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
                          micrometres (default 0 = dedicated via per pad)
+  --relax-thermal-gap    try a smaller gap at full spoke width on outer pads first
+  --current-plane LAYER  assume a continuous plane next to a trace for current sizing (repeatable)
   --plane-solid-nets NAMES  comma-separated (or @FILE, repeatable) net names emitted with solid
                          pad connections (connect_pads yes) instead of thermal relief spokes
   --net-current SPEC     declare continuous current for a net (repeatable, e.g. +5V:3.0A or
@@ -275,6 +295,7 @@ Options:
   --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
+  --verify-intervals FILE  check tolerance ranges and copper currents in a JSON file and write JSON to stdout
   --dc-cases FILE        simulate loads and check optional current limits on --pcb-in (JSON to --report or stdout)
                          (exit 0 on success or 4 for a bad input or failed simulation)
   --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
@@ -328,6 +349,8 @@ Options:
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
+  --copper-weight OZ     board audit only: read foil and mask from the stackup (auto), or give
+                         positive ounces for missing foil. Unknown rows make the audit incomplete.
   --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
                          clearances, track width, copper spacing, via ring, copper-to-edge distance,
                          surcharges, width-eroded Gerber connectivity, critical/advisory
@@ -491,6 +514,10 @@ Options:
                          default off)
   --autoroute            run the deterministic multi-stage RoutingPlan orchestrator (plan item 72)
                          with stage improvement gate and rollback on regression
+  --seed-routing-plan    print a pending draft for --pcb-in. Use --output FILE to save it.
+                         Supply --input board.dsn to bind the export for a routing run.
+  --require-approved-plan FILE
+                         check all decisions against --pcb-in and --input before routing.
   --plan FILE            load and strictly validate a schema_version=1 JSON routing plan and
                          execute it via the multi-stage orchestrator (rejects unknown keys)
   --save-plan FILE       write the active schema_version=1 JSON routing plan atomically to FILE
@@ -514,6 +541,8 @@ Options:
                          undersized areas.
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
   --place-report FILE    write the placement report or the layout reuse delta as JSON
+  --check-heights FILE   Check the part heights against a JSON plan. Write JSON to standard output.
+  --place-heights FILE   With --place missing|all, keep tall parts and parts of unknown height out of restricted areas.
   --place-only           run placement and legality checks without routing or thermal solve
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
                          copper or placement rule of the .kicad_dru file is not applied in full
@@ -635,6 +664,7 @@ Options:
                          .kicad_pcb (--input): pass a channel name or 'all' with --plan FILE,
                          or a standalone channel JSON file; writes versioned JSON to stdout
                          or --report (plan item 189)
+  --certify-gerber-netlist MANIFEST  Check the plot against the schematic pins. Write JSON.
   --inspect-gerber PATH  Read a Gerber and drill folder or job/manifest file (plan item 147).
                          Write physical islands, plated drill contacts, connected groups and
                          attribute conflicts as JSON to stdout or --report.
@@ -664,6 +694,8 @@ Options:
                          an independent expected-truth JSON manifest.
   --check-ses-target TARGET  Check a Specctra .ses file against the documented import list for
                          altium or allegro (write JSON to --report or stdout).
+  --text-collisions FILE Check visible text on each schematic sheet or PCB fabrication face.
+                         Write JSON with SVG crops to --report or stdout.
   --sch-create FILE      Create deterministic KiCad 10 .kicad_sch files from a JSON specification.
                          Write the files to --sch-out DIR and the summary to --report FILE or stdout.
   --sch-edit FILE        Apply repeatable edits from a JSON file to --sch-in without changing
@@ -674,6 +706,7 @@ Options:
   --sch-sync DIR         Synchronize --sch-in and --pcb-in: forward (schematic to board, writes
                          --pcb-out) or backward (board to schematic, writes --sch-out or in place).
                          Write every added, removed or modified net and footprint as JSON.
+  --fdtd-extract FILE    Compare board launches with a straight control. Write Touchstone and JSON.
   --extract-pex FILE     Extract post-layout parasitic R, L and C networks from --pcb-in or
                          --input (.kicad_pcb) to a SPICE .subckt file (plan item 403).
                          Write the JSON manifest to --report or stdout.
@@ -687,6 +720,9 @@ Options:
                          RC nodes with time constant below N ps while conserving total C (0 = off).
   --pex-no-coupling      With --extract-pex: omit mutual inductance (K) and coupling capacitance (CC).
 )" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
+  --spice-max-points N   Retain waveform extrema in at most N rows (default 200000).
+  --spice-tune SPEC      Search ref,series,min,max,metric,node,target with E12, E24 or E96.
+  --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
   --spice-engine NAME    Select native (default) or ngspice. Only ngspice supports .sp, .pz and .disto.
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
@@ -1068,6 +1104,7 @@ void print_audit_summary(std::ostream& out,
         << ", open_inputs=" << ures.board_audit.open_pins.findings.size()
         << " (" << ures.board_audit.open_pins.status();
     if (const int n = ures.board_audit.open_pins.pins_without_type) out << ", " << n << " pins without a type";
+    if (const auto n = ures.board_audit.open_pins.unnumbered.size()) out << ", " << n << " typed pads without a number";
     out << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
     const auto& stubs = ures.board_audit.via_stubs;
@@ -1076,6 +1113,8 @@ void print_audit_summary(std::ostream& out,
     const auto& fab = ures.board_audit.fab_profile;
     out << ", fab_profile=" << fab.profile.id << "@" << fab.profile.version;
     out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
+    if (ures.board_audit.fab_weight_mask)
+        out << ", fab_warnings=" << ures.board_audit.fab_weight_mask->warnings.size();
     for (const auto& limit : fab.unverified_board_limits) out << ", fab_unverified_limit=" << limit;
     out << ", " << detail::single_line(density_summary(ures.board_audit.copper_density));
     if (!ures.board_audit.net_bounds.empty()) {
@@ -1165,6 +1204,46 @@ std::string json_str(const std::string& s) {
     }
     o << '"';
     return o.str();
+}
+
+int check_heights(const KiCadPcb& pcb, const HeightPlan& plan, std::ostream& out) {
+    const auto placement = extract_placement_board(pcb);
+    const auto heights = resolve_part_heights(pcb, placement, plan);
+    const auto board = build_placer_board_from_placement(placement, pcb);
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17) << "{\"parts\":[";
+    std::size_t known = 0, above = 0;
+    bool incomplete = false;
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        const auto& part = board.parts[i];
+        const auto& h = heights.at(part);
+        json << (i ? "," : "") << "{\"ref\":" << json_str(part.ref) << ",\"uuid\":" << json_str(part.uuid)
+             << ",\"side\":\"" << (part.side == PlacerSide::Front ? "Front" : "Back")
+             << "\",\"source\":" << json_str(h.source) << ",\"height_mm\":";
+        if (h.mm) {
+            ++known;
+            json << *h.mm;
+        } else {
+            json << "null";
+        }
+        json << ",\"checks\":[";
+        bool first = true;
+        for (std::size_t j = 0; j < heights.areas.size(); ++j) {
+            const auto& area = heights.areas[j];
+            if (!height_area_applies(part, area)) continue;
+            const bool over = h.mm && *h.mm > area.max_mm;
+            if (over) ++above;
+            if (!h.mm) incomplete = true;
+            json << (first ? "" : ",") << "{\"area\":" << j << ",\"max_mm\":" << area.max_mm
+                 << ",\"result\":\"" << (!h.mm ? "unknown" : over ? "above" : "within") << "\"}";
+            first = false;
+        }
+        json << "]}";
+    }
+    json << "],\"known\":" << known << ",\"total\":" << board.parts.size() << ",\"above\":" << above << "}\n";
+    out << json.str();
+    return above ? kExitDrcFailed : incomplete ? kExitPartial : kExitOk;
 }
 
 int run_coordinate_query(const std::string& input, const std::string& spec, bool via, const RouterOptions& opt,
@@ -2974,6 +3053,10 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
+        if (result.strict_current_failed) {
+            err << "error: A barrel current exceeds its limit or has no assessment.\n";
+            return kExitSimulationFailed;
+        }
     } catch (const UnsupportedSupplyMemory& e) {
         const char* code = "supply.unsupported_memory";
         err << "error: " << mode << ": " << code << ": " << e.what() << '\n';
@@ -2992,21 +3075,8 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
 
 // Report any net class track width, clearance, via size or via drill below the board minimum of the project.
 // Keeps the router's value in use unchanged (plan item 385).
-void warn_net_class_below_minimums(const Board& board, const std::string& rules_path, const RouterOptions& opt,
-                                   bool project_optional, std::ostream& err) {
-    if (project_optional) {
-        std::error_code ec;
-        const fs::path pro = fs::path(rules_path).replace_extension(".kicad_pro");
-        if (!fs::exists(pro, ec) || ec) return;
-    }
-    KiCadDesignRules rules;
-    try {
-        rules = load_kicad_design_rules(rules_path);
-    } catch (const std::exception& e) {
-        err << "warning: net class minimums are not checked, because the project of '" << rules_path
-            << "' cannot be read: " << e.what() << "\n";
-        return;
-    }
+void warn_net_class_below_minimums(const Board& board, const KiCadDesignRules& rules, const RouterOptions& opt,
+                                   std::ostream& err) {
     for (const NetClassMinimumConflict& c : find_net_class_below_minimum(board, rules, opt)) {
         err << "warning: " << c.message << "\n";
     }
@@ -3434,9 +3504,71 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     const auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--certify-gerber-netlist") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --certify-gerber-netlist with one manifest\n";
+                return kExitUsage;
+            }
+            auto cert = certify_gerber_netlist_file(args.back());
+            out << cert.json;
+            using Verdict = GerberNetlistCertificate::Verdict;
+            if (cert.verdict == Verdict::Certified) return kExitOk;
+            return cert.verdict == Verdict::Failed ? kExitDrcFailed : kExitPartial;
+        }
+        if (a == "--lint-schematic" || a == "--preflight-schematic-plan") {
+            const bool plan = a == "--preflight-schematic-plan";
+            const bool write = plan && args.size() == 4 && args[2] == "--sch-out" &&
+                               !args[3].empty() && !args[3].starts_with("-");
+            if (&a != &args.front() || (args.size() != 2 && !write) ||
+                args[1].empty() || args[1].starts_with("-")) {
+                err << "error: " << a << " needs one input file. Only a plan accepts --sch-out FILE.kicad_sch.\n";
+                return kExitUsage;
+            }
+            try {
+                if (write && !check_no_path_alias(args[3], "--sch-out", {args[1]}, err)) return kExitUsage;
+                const auto bytes = read_file(args[1]);
+                const auto result = plan ? preflight_schematic_plan(bytes, write ? args[3] : "")
+                                         : lint_schematic(bytes);
+                out << result.json() << '\n';
+                return result.passed() ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << a << ": " << e.what() << '\n';
+                return kExitError;
+            }
+        }
+        if (a == "--verify-intervals") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --verify-intervals FILE alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto report = verify_intervals(read_file(args.back()));
+                out << report.json;
+                return report.passed ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
+        if (a == "--fdtd-extract") {
+            std::map<std::string, std::string> files;
+            for (std::size_t i = 0; i + 1 < args.size(); i += 2) files.emplace(args[i], args[i + 1]);
+            if (args.size() != 6 || !files.contains("--pcb-in") || !files.contains(a) || !files.contains("--output")) {
+                err << "error: use --pcb-in BOARD --fdtd-extract SPEC --output FILE.sNp\n";
+                return kExitUsage;
+            }
+            try {
+                fdtd_extract_files(files.at("--pcb-in"), files.at(a), files.at("--output"));
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
+                return kExitSimulationFailed;
+            }
+        }
         if (a == "--doctor" || a == "--doctor=json") {
             if (args.size() != 1) {
                 err << "error: use --doctor alone\n";
@@ -3486,6 +3618,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool draw_floorplan_signals = true;
     std::string_view preview_conflict;
     std::string check_floorplan_file;
+    std::string height_file;
+    bool height_check = false;
     std::string_view check_floorplan_conflict;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
@@ -3531,6 +3665,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
     bool fab_profile_set = false;
+    std::optional<FabWeightMaskOptions> fab_weight_mask;
     std::string fab_limits_file;
     std::optional<double> transition_limit_um;
     std::optional<double> return_cap_frequency_hz;
@@ -3578,6 +3713,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input_supplement;
     std::string truth_manifest;
     std::string check_ses_target;
+    std::string text_collisions;
     std::string sch_create;
     std::string sch_edit;
     std::string sch_in;
@@ -3585,9 +3721,39 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string sch_sync;
     bool pour_layer_cost = false;
     std::string query_spec;
+    bool seed_plan = false, seed_conflict = false, approval_conflict = false;
+    std::string approval_file;
     bool query_via = false, query_conflict = false;
+    long long trial_budget = 0;
+    bool trial_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--seed-routing-plan") {
+            if (seed_plan) seed_conflict = true;
+            seed_plan = true;
+            continue;
+        }
+        if (a == "--require-approved-plan") {
+            if (!approval_file.empty() || i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --require-approved-plan needs one file.\n";
+                return kExitUsage;
+            }
+            approval_file = args[++i];
+            continue;
+        }
+        // Other operations can start a route before the DSN reader runs.
+        if (a != "--input" && a != "--output" && a != "--pcb-in") {
+            seed_conflict = true;
+            if (a != "--pcb-out" && a != "--report" && a != "--threads" && a != "--grid-um" &&
+                a != "--max-iterations" && a != "--plan" && a != "--autoroute" && a != "--verbose" &&
+                a != "--edge-clearance-um" && a != "--hole-clearance-um" && a != "--hole-to-hole-um" &&
+                a != "--min-clearance-um")
+                approval_conflict = true;
+        }
+        if (a != "--placement-trial" && a != "--input" && a != "--grid-um" && a != "--max-iterations" &&
+            a != "--edge-clearance-um" && a != "--min-clearance-um" && a != "--hole-clearance-um" &&
+            a != "--hole-to-hole-um")
+            trial_conflict = true;
         if (a == "--route-surface") {
             route_surface = true;
             other_options = true;
@@ -3638,7 +3804,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
             a != "--place-parallel" && a != "--place-feedback" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
-            a != "--place-gap-um" && a != "--place-grid-um" &&
+            a != "--place-gap-um" && a != "--place-grid-um" && a != "--place-heights" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
             a != "--region-switching-clock-mm" && a != "--region-digital-analog-mm" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
@@ -3669,7 +3835,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (a == "--spice" || a == "--spice-engine" || a == "--spice-schematic" || a == "--spice-pex" ||
-            a == "--spice-ibis") {
+            a == "--spice-ibis" || a == "--spice-max-points" || a == "--spice-tune" || a == "--lint-spice-model") {
             if (i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-') || spice.contains(a)) {
                 err << "error: Specify " << a << " once with a value.\n";
                 return kExitUsage;
@@ -3988,6 +4154,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             inspect_channel_spec = args[++i];
             continue;
         }
+        if (a == "--check-heights" || a == "--place-heights") {
+            if (!height_file.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: Give one height plan file.\n";
+                return kExitUsage;
+            }
+            height_check = a == "--check-heights";
+            height_file = args[i];
+            list_file_inputs.emplace_back(height_file);
+            continue;
+        }
         if (a == "--check-floorplan") {
             if (!check_floorplan_file.empty() || ++i >= args.size() || args[i].empty() ||
                 args[i].starts_with('-')) {
@@ -4165,6 +4341,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.neckdown_um = v;
             continue;
         }
+        if (a == "--placement-trial") {
+            const std::string_view value = ++i < args.size() ? std::string_view(args[i]) : std::string_view("");
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, trial_budget);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || trial_budget <= 0) {
+                err << "error: --placement-trial needs a positive integer.\n";
+                return kExitUsage;
+            }
+            continue;
+        }
         if (a == "--max-iterations") {
             if (!need(v, 1, kMaxCount)) return kExitUsage;
             opt.max_iterations = static_cast<int>(v);
@@ -4257,6 +4443,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--plane-share") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_share_um = v;
+            continue;
+        }
+        if (a == "--relax-thermal-gap") {
+            opt.relax_thermal_gap = true;
+            continue;
+        }
+        if (a == "--current-plane") {
+            if (i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --current-plane needs a copper layer name.\n";
+                return kExitUsage;
+            }
+            opt.current_planes.push_back(args[++i]);
             continue;
         }
         if (a == "--plane-solid-nets") {
@@ -4575,6 +4773,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             max_drill_mm = v;
+            continue;
+        }
+        if (a == "--copper-weight") {
+            double oz = 0;
+            if (fab_weight_mask || i + 1 >= args.size() ||
+                (args[i + 1] != "auto" && (!to_double(args[i + 1], oz) || oz <= 0))) {
+                err << "error: --copper-weight needs one positive weight in ounces or auto\n";
+                return kExitUsage;
+            }
+            fab_weight_mask.emplace();
+            if (args[++i] != "auto") fab_weight_mask->copper_weight_oz = oz;
+            audit_board_flag = true;
             continue;
         }
         if (a == "--fab-profile") {
@@ -5390,6 +5600,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             check_ses_target = args[++i];
             continue;
         }
+        if (a == "--text-collisions") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("-") ||
+                !text_collisions.empty()) {
+                err << "error: --text-collisions needs one drawing file\n";
+                return kExitUsage;
+            }
+            text_collisions = args[++i];
+            continue;
+        }
         if (a == "--sch-create") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --sch-create needs a JSON specification file\n";
@@ -5669,6 +5888,101 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
     }
+    if (!height_file.empty()) {
+        if (pcb_in.empty() || (height_check ? args.size() != 4 :
+            (place_mode == PlacementMode::Off || !preview_conflict.empty() || !reuse_duplicate.empty()))) {
+            err << "error: Use --pcb-in with --check-heights alone or --place-heights with --place missing|all.\n";
+            return kExitUsage;
+        }
+        if (height_check) {
+            try {
+                return check_heights(read_kicad_pcb_file(pcb_in), parse_height_plan(read_file(height_file)), out);
+            } catch (const std::exception& e) {
+                err << "error: --check-heights: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
+    }
+    if (fab_weight_mask && (pcb_in.empty() || !pcb_out.empty() || !input.empty() || !output.empty() || !fab_limits_file.empty() ||
+                            !inspect_gerber_path.empty() || autoroute || place_set || add_teardrops || repair_hygiene)) {
+        err << "error: --copper-weight requires a read-only --pcb-in audit with a built-in profile\n";
+        return kExitUsage;
+    }
+    if (!text_collisions.empty()) {
+        if (!native_path_error.empty() || args.size() != (report.empty() ? 2u : 4u)) {
+            err << "error: use --text-collisions with only an optional --report path\n";
+            return kExitUsage;
+        }
+        try {
+            const auto audit = audit_text_collisions(text_collisions);
+            if (!check_no_path_alias(report, "--report", audit.inputs, err)) return kExitUsage;
+            if (report.empty()) out << audit.json();
+            else if (!write_atomic_bytes(report, audit.json(), audit.inputs, "text collision report", err))
+                return kExitError;
+            return audit.passed() ? kExitOk : kExitDrcFailed;
+        } catch (const std::exception& e) {
+            err << "error: --text-collisions: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
+    if (std::count(args.begin(), args.end(), "--require-approved-plan") != (approval_file.empty() ? 0 : 1) ||
+        std::count(args.begin(), args.end(), "--seed-routing-plan") != (seed_plan ? 1 : 0)) {
+        err << "error: Use each floorplan switch once. Supply all option values.\n";
+        return kExitUsage;
+    }
+    if (seed_plan || !approval_file.empty()) {
+        if (seed_plan && pcb_in.empty()) pcb_in.swap(input);
+        if (!native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
+            lower_extension(pcb_in) != ".kicad_pcb" || (!input.empty() && lower_extension(input) != ".dsn") ||
+            (seed_plan && (seed_conflict || !approval_file.empty())) ||
+            (!seed_plan && (approval_conflict || input.empty() || output.empty()))) {
+            err << "error: Use --seed-routing-plan with a PCB and optional DSN and JSON output.\n"
+                   "For --require-approved-plan, supply --pcb-in, --input DSN and --output SES for a route.\n";
+            return kExitUsage;
+        }
+        if (seed_plan) {
+            const std::vector<fs::path> inputs{pcb_in, input};
+            if (!output.empty() && (lower_extension(output) != ".json" ||
+                                    !check_no_path_alias(output, "--output", inputs, err))) {
+                err << "error: Select a separate JSON output file.\n";
+                return kExitUsage;
+            }
+            try {
+                const auto pcb = read_kicad_pcb(read_file(pcb_in));
+                const auto json = format_routing_floorplan(seed_routing_plan(pcb, input.empty() ? "" : read_file(input)));
+                if (output.empty()) out << json;
+                else if (!write_atomic_bytes(output, json, inputs, "routing floorplan", err)) return kExitError;
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --seed-routing-plan: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
+        for (const auto& path : {output, pcb_out, report}) {
+            if (!path.empty() && same_file(path, approval_file)) {
+                err << "error: Protect the routing floorplan from output writes.\n";
+                return kExitUsage;
+            }
+        }
+        list_file_inputs.emplace_back(approval_file);
+    }
+    if (trial_budget) {
+        if (trial_conflict || input.empty() || !native_path_error.empty() || !max_iterations_set || opt.grid_um <= 0) {
+            err << "error: --placement-trial needs --input, --grid-um and --max-iterations."
+                   " Only clearance options are also permitted.\n";
+            return kExitUsage;
+        }
+        try {
+            const auto trial = run_placement_trial(read_dsn(read_file(input)), opt, trial_budget);
+            out << "{\"passes\":" << trial.passes << ",\"failed_connections\":" << trial.failed_connections
+                << ",\"contested_cells\":" << trial.contested_cells << ",\"expansions\":" << trial.expansions
+                << ",\"budget_reached\":" << (trial.budget_reached ? "true" : "false") << "}\n";
+            return 0;
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
     if (require_complete) {
         if (input.empty() || output.empty() || opt.checkpoint || !resume_file.empty() ||
             !swap_was_is_file.empty() || no_verify_against_input || !eco_in_file.empty() ||
@@ -5724,11 +6038,34 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (!spice.empty()) {
         std::set<std::string> allowed{"--spice", "--spice-engine", "--spice-schematic", "--spice-pex",
-                                      "--spice-ibis", "--threads", "--report", "--report-html"};
+                                      "--spice-ibis", "--spice-max-points", "--spice-tune", "--lint-spice-model",
+                                      "--threads", "--report", "--report-html"};
         for (std::size_t i = 0; i < args.size(); i += 2) {
             if (!allowed.erase(args[i]) || i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-')) {
                 err << "error: Invalid or repeated option for --spice: " << args[i] << '\n';
                 return kExitUsage;
+            }
+        }
+        if (spice.contains("--lint-spice-model")) {
+            if (args.size() != 2) {
+                err << "error: Use --lint-spice-model alone.\n";
+                return kExitUsage;
+            }
+            const auto& file = spice.at("--lint-spice-model");
+            const auto sidecar = file + ".source.json";
+            try {
+                if (!check_no_path_alias(sidecar, "--lint-spice-model", {file}, err)) return kExitUsage;
+                const auto existing = fs::exists(sidecar);
+                const auto source = existing ? read_file(sidecar) : std::string{};
+                if (existing && source.empty()) throw std::runtime_error("Empty source record");
+                const auto record = lint_spice_model(read_file(file), source);
+                if (source != record && !write_atomic_bytes(sidecar, record, {file}, "SPICE model source", err))
+                    return kExitError;
+                out << record;
+                return 0;
+            } catch (const std::exception& e) {
+                err << "error: --lint-spice-model: " << e.what() << '\n';
+                return kExitSimulationFailed;
             }
         }
         if (!spice.contains("--spice")) {
@@ -5737,6 +6074,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         try {
             SpiceOptions settings;
+            if (spice.contains("--spice-tune")) settings.tune = spice.at("--spice-tune");
+            if (spice.contains("--spice-max-points")) {
+                const auto& value = spice.at("--spice-max-points");
+                const auto end = value.data()+value.size();
+                const auto parsed = std::from_chars(value.data(), end, settings.max_points);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || settings.max_points < 2) {
+                    err << "error: --spice-max-points needs an integer of at least 2.\n";
+                    return kExitUsage;
+                }
+            }
             if (spice.contains("--spice-engine")) settings.engine = spice.at("--spice-engine");
             std::vector<fs::path> paths{spice.at("--spice")};
             ExtractedSchematicNetlist schematic;
@@ -7585,6 +7932,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.place_decoupling = place_decoupling;
         lopt.place_designators = place_designators;
         lopt.placer_options.seed = place_seed;
+        if (!height_file.empty()) {
+            try {
+                const auto plan = parse_height_plan(read_file(height_file));
+                lopt.placer_options.height_limits = std::make_shared<PartHeights>(
+                    resolve_part_heights(pcb_doc, extract_placement_board(pcb_doc), plan));
+            } catch (const std::exception& e) {
+                err << "error: --place-heights: " << e.what() << "\n";
+                return kExitUsage;
+            }
+        }
         if (place_gap_um) {
             lopt.placer_options.courtyard_margin_um = *place_gap_um;
             lopt.placer_options.courtyard_margin_source = "option";
@@ -8183,6 +8540,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
         uopt.board_audit.fab_profile = fab_profile;
+        uopt.board_audit.fab_weight_mask = fab_weight_mask;
         if (parsed_plan && !parsed_plan->zone_families.empty()) {
             uopt.board_audit.zone_families = parsed_plan->zone_families;
         }
@@ -8219,6 +8577,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
         }
         if (parsed_plan) {
+            uopt.board_audit.si.gate_loops = parsed_plan->gate_loops;
+            uopt.board_audit.sense_taps = parsed_plan->sense_taps;
             uopt.board_audit.channels = parsed_plan->channels;
             uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
             uopt.board_audit.protection_checks = parsed_plan->protection_checks;
@@ -8599,12 +8959,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
 
+    if (!opt.current_planes.empty() && (pcb_in.empty() || opt.net_currents.empty())) {
+        err << "error: --current-plane needs --pcb-in and a current demand.\n";
+        return kExitUsage;
+    }
     std::optional<KiCadPcb> pcb_in_doc;
     std::optional<detail::SurfaceRouting> surface;
     if (!pcb_in.empty()) {
         try {
             pcb_in_doc = read_board(pcb_in);
             opt.stackup = pcb_in_doc->stackup;
+            for (const auto& layer : opt.current_planes) {
+                if (!opt.stackup->find_copper(layer)) {
+                    err << "error: The stackup has no copper layer " << layer << ".\n";
+                    return kExitUsage;
+                }
+            }
             opt.layer_copper_thickness_um = extract_stackup_copper_thickness_um(pcb_in_doc->stackup);
             // Also register user layer aliases (e.g. "Top_layer" -> F.Cu thickness) so DSNs
             // exported with user-renamed layers still resolve stackup copper thickness.
@@ -8635,6 +9005,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     Board board;
     try {
         raw_dsn_bytes = read_primary(input);
+        if (!approval_file.empty()) {
+            try {
+                require_approved_plan(pcb_in_doc.value(), read_file(approval_file), raw_dsn_bytes);
+            } catch (const std::exception& e) {
+                err << "error: --require-approved-plan: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
         board = read_dsn(raw_dsn_bytes);
     } catch (const ParseError& e) {
         err << "error: " << input << ": " << e.what() << "\n";
@@ -8824,8 +9202,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     std::unique_ptr<DruRuleEngine> compiled_dru;
     if (pcb_in_doc) {
-        if (!clamp_net_class_min)
-            warn_net_class_below_minimums(board, pcb_in, opt, /*project_optional=*/false, err);
         RuleJob rule_job;
         rule_job.stages = {RuleStage::Routing};
         if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
@@ -8838,7 +9214,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             rule_job.features.push_back(RuleFeature::DiffPairStage);
         if (const auto code = stop_for_custom_rules(*pcb_in_doc, rule_job)) return *code;
         try {
-            if (!clamp_net_class_min) native_design_rules = load_kicad_design_rules(pcb_in);
+            if (!clamp_net_class_min) {
+                native_design_rules = load_kicad_design_rules(pcb_in);
+                warn_net_class_below_minimums(board, native_design_rules, opt, err);
+            }
         } catch (const std::exception& e) {
             err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
             return fail("preflight.rules", pcb_in, e.what());
@@ -8916,8 +9295,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     } else {
         // DSN path without --pcb-in: check companion .kicad_pro minimums and report any
         // companion .kicad_dru custom rules that did not reach the router (plan item 385).
-        if (!clamp_net_class_min)
-            warn_net_class_below_minimums(board, input, opt, /*project_optional=*/true, err);
+        if (!clamp_net_class_min) {
+            std::optional<std::string> project;
+            try {
+                project = load_companion_project(input);
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << "\n";
+                return fail("preflight.rules", input, e.what());
+            }
+            if (project) {
+                try {
+                    warn_net_class_below_minimums(board, parse_kicad_project_rules(*project), opt, err);
+                } catch (const std::exception& e) {
+                    err << "warning: cannot check the net class minimums of '" << input << "': " << e.what() << "\n";
+                }
+            }
+        }
         const std::string dsn_dru = load_companion_dru_text(input);
         if (!dsn_dru.empty()) {
             const DsnCustomRuleReport dsn_rep = analyze_dsn_custom_rules(dsn_dru, board, opt, floors);
@@ -9096,10 +9489,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             std::string companion_pro_bytes;
             bool companion_pro_exists = false;
             if (!pcb_in.empty()) {
-                const fs::path pro_path = fs::path(pcb_in).replace_extension(".kicad_pro");
-                if (fs::exists(pro_path)) {
+                if (auto project = load_companion_project(pcb_in)) {
                     companion_pro_exists = true;
-                    companion_pro_bytes = read_file(pro_path.string());
+                    companion_pro_bytes = std::move(*project);
                 }
             }
             if (native_plan || (pcb_in_doc && !opt.skip_nets.empty())) {
@@ -9254,8 +9646,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         pour_check = {};
         if (pcb_in_doc && detail::has_skipped_pour(board, opt, res)) {
             try {
-                const auto pro = fs::path(pcb_in).replace_extension(".kicad_pro");
-                const NativePlanInputs inputs{*pcb_in_doc, {}, {}, fs::exists(pro) ? read_file(pro.string()) : "",
+                const NativePlanInputs inputs{*pcb_in_doc, {}, {}, load_companion_project(pcb_in).value_or(""),
                                               load_companion_dru_text(pcb_in)};
                 const auto text = edited ? *edited : pcb_in_doc->write_with_edits(build_non_native_pcb_edits(*pcb_in_doc, board, res, opt));
                 pour_check = check_pour_connections(board, inputs, "kicad-cli", text, opt.cancel);
@@ -9417,6 +9808,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 if (parsed_plan) uopt.board_audit.ground_joins = parsed_plan->ground_joins;
                 if (parsed_plan) {
+                    uopt.board_audit.si.gate_loops = parsed_plan->gate_loops;
+                    uopt.board_audit.sense_taps = parsed_plan->sense_taps;
                     uopt.board_audit.parallel_runs.spec = parsed_plan->parallel_runs;
                     for (const auto& st : parsed_plan->stages) {
                         if (st.kind == PlanStageKind::LengthMatch) {

@@ -19,6 +19,7 @@
 #include "kr/channel_arrays.hpp"
 #include "kr/cli.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/part_heights.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placement_reuse.hpp"
@@ -895,4 +896,114 @@ TEST_CASE("Gap rules: an overlap on the side opposite to the footprint has a mes
     CHECK(run_cli({"--pcb-in", pcb, "--place", "all", "--place-only"}, out, err) == kExitDrcFailed);
     CHECK_THAT(err.str(), ContainsSubstring("back courtyards of 'R1' and 'R2' overlap"));
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Part heights use the field, part data and model in that order", "[height345]") {
+    const auto pcb = read_kicad_pcb(pcb_text({
+        {"Z1", 5, 10, R"((property "Height" " 2.5 mm ") (property "MPN" "P") (model "a.step"))"},
+        {"A1", 10, 10, R"((property "Height" "4 mil") (property "MPN" "P") (model "a.step"))"},
+        {"B1", 15, 10, R"((model "a.step") (model "b.step" (scale (xyz 1 1 2)) (offset (xyz 0 0 1))))"},
+        {"C1", 20, 10, R"((model "a.step") (model "missing.step"))"},
+        {"D1", 25, 10, R"((model "a.step" (rotate (xyz 90 0 0))))"},
+        {"E1", 30, 10, R"((property "Height" "nan") (model "a.step" (hide yes)))"},
+        {"F1", 35, 10, R"((property "Height_mm" "3.2"))"},
+        {"G1", 40, 10, R"((model "a.step" (scale (xy 1 1))))"}
+    }));
+    const auto plan = parse_height_plan(R"({"parts_mm":{"P":4},"model_top_mm":{"a.step":5,"b.step":3}})");
+    auto placement = extract_placement_board(pcb);
+    REQUIRE_THROWS_AS(resolve_part_heights(pcb, placement, plan), std::invalid_argument);
+    placement.parts.pop_back();
+    const auto heights = resolve_part_heights(pcb, placement, plan);
+    REQUIRE(heights.parts.size() == 7);
+    CHECK(heights.parts[0].mm == 2.5);
+    CHECK(heights.parts[0].source == "field:Height");
+    CHECK(heights.parts[1].mm == 4);
+    CHECK(heights.parts[1].source == "parts_mm:P");
+    CHECK(heights.parts[2].mm == 7);
+    CHECK(heights.parts[2].source == "model_top_mm:b.step");
+    for (std::size_t i = 3; i <= 5; ++i) {
+        CHECK_FALSE(heights.parts[i].mm);
+        CHECK(heights.parts[i].source == "unknown");
+    }
+    CHECK(heights.parts[6].mm == 3.2);
+    const auto board = build_placer_board_from_placement(placement, pcb);
+    REQUIRE(board.parts.front().ref == "A1");
+    CHECK(heights.at(board.parts.front()).mm == 4);
+    CHECK_FALSE(heights.at(PlacerPart{}).mm);
+}
+
+TEST_CASE("Height limits apply to the whole rotated part on its own side", "[height345]") {
+    const auto pcb = read_kicad_pcb(pcb_text({
+        {"A", 10, 10, R"((property "Height" "4"))"},
+        {"B", 15, 10, R"((property "Height" "3"))"},
+        {"C", 20, 10, R"((property "Height" "2"))"},
+        {"D", 25, 10, R"((property "Height" "2"))", "B"},
+        {"E", 30, 10}
+    }));
+    const auto p = extract_placement_board(pcb);
+    auto board = build_placer_board_from_placement(p, pcb);
+    const auto plan = parse_height_plan(R"({"areas":[
+        {"side":"Front","box_mm":[10.5,9,32,11],"max_mm":3},
+        {"side":"Back","box_mm":[10.5,9,32,11],"max_mm":1}]})");
+    const auto h = resolve_part_heights(pcb, p, plan);
+    REQUIRE(board.parts.size() == 5);
+    CHECK_FALSE(height_pose_allowed(board.parts[0], h));
+    CHECK(height_pose_allowed(board.parts[1], h));
+    CHECK(height_pose_allowed(board.parts[2], h));
+    CHECK_FALSE(height_pose_allowed(board.parts[3], h));
+    CHECK_FALSE(height_pose_allowed(board.parts[4], h));
+    CHECK(verify_placement_legality(board).ok);
+    PlacerOptions opt;
+    opt.height_limits = std::make_shared<PartHeights>(h);
+    CHECK(verify_placement_legality(board, {}, opt).hard_fence_violation_count == 3);
+    const auto before = board;
+    REQUIRE(legalize_placement(board, {}, opt, before));
+    CHECK(verify_placement_legality(board, {}, opt).ok);
+    auto part = before.parts[0];
+    part.local_body_um = {-800, -100, 800, 100};
+    part.angle_deg = 90;
+    CHECK(height_pose_allowed(part, h));
+    part.angle_deg = 0;
+    CHECK_FALSE(height_pose_allowed(part, h));
+    part.side = PlacerSide::Back;
+    CHECK_FALSE(height_area_applies(part, h.areas[0]));
+}
+
+TEST_CASE("The height plan rejects invalid limits and keys", "[height345]") {
+    for (const auto* text : {
+             "[", "[]", R"({"area":[]})", R"({"areas":[{}]})", R"({"areas":[],"areas":[]})",
+             R"({"parts_mm":{"P":0}})", R"({"model_top_mm":{"P":"4"}})",
+             R"({"areas":[{"side":"Both","box_mm":[0,0,1,1],"max_mm":2}]})",
+             R"({"areas":[{"side":"Back","box_mm":[2,0,1,1],"max_mm":2}]})",
+             R"({"areas":[{"side":"Back","box_mm":[0,0,1,1],"max_mm":-1}]})"})
+        CHECK_THROWS_AS(parse_height_plan(text), std::invalid_argument);
+}
+
+TEST_CASE("The height report lists each excess and each unknown height", "[height345][cli]") {
+    const auto dir = std::filesystem::temp_directory_path() / "kr_height345";
+    std::filesystem::create_directories(dir);
+    const auto file = (dir / "input.kicad_pcb").string();
+    const auto plan = (dir / "limits.json").string();
+    std::ofstream(file) << pcb_text({{"A", 10, 10, R"((property "Height" "4"))", "F", 0, 2, 2, true},
+                                     {"B", 20, 10, "", "B"}});
+    std::ofstream(plan) << R"({"areas":[{"side":"Front","box_mm":[5,5,25,15],"max_mm":2},
+        {"side":"Front","box_mm":[5,5,25,15],"max_mm":3},{"side":"Back","box_mm":[5,5,25,15],"max_mm":0}]})";
+    std::ostringstream out, err;
+    CHECK(run_cli({"--pcb-in", file, "--check-heights", plan}, out, err) == kExitDrcFailed);
+    CHECK_THAT(out.str(), ContainsSubstring(R"("above":2)") && ContainsSubstring(R"("known":1)") &&
+                          ContainsSubstring(R"("height_mm":null)") && ContainsSubstring(R"("result":"unknown")"));
+    CHECK(run_cli({"--pcb-in", file, "--place-heights", plan}, out, err) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", file, "--place", "all", "--place-only", "--place-heights", plan}, out, err)
+          == kExitDrcFailed);
+    std::ofstream(plan) << R"({"areas":[{"side":"Back","box_mm":[5,5,25,15],"max_mm":1}]})";
+    CHECK(run_cli({"--pcb-in", file, "--check-heights", plan}, out, err) == kExitPartial);
+    std::ofstream(plan) << "{}";
+    CHECK(run_cli({"--pcb-in", file, "--check-heights", plan}, out, err) == kExitOk);
+    std::ofstream(plan) << "{";
+    CHECK(run_cli({"--pcb-in", file, "--check-heights", plan}, out, err) == kExitError);
+    CHECK(run_cli({"--pcb-in", file, "--place", "all", "--place-only", "--place-heights", plan}, out, err)
+          == kExitUsage);
+    CHECK(run_cli({"--check-heights"}, out, err) == kExitUsage);
+    std::filesystem::remove(file);
+    std::filesystem::remove(plan);
 }

@@ -55,7 +55,7 @@ struct ViaCurrentReport {
 // Barrel length (um) from the middle of the first copper layer to the middle of the last.
 double stackup_via_span_um(const ThermalDcStackup& stackup, int top_layer, int bot_layer);
 
-// Compare each via of one solved net with its limit. `dc` must be a result for `stackup`.
+// Check each via and each PTH barrel that the DC solver reports for this stackup.
 ViaCurrentReport check_via_currents(const ThermalDcStackup& stackup, const DcNetSolveResult& dc,
                                     double delta_t_c = kDefaultDeltaTC);
 

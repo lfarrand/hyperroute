@@ -16,6 +16,7 @@
 #include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/dru_rules.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
@@ -73,6 +74,46 @@ krtest::BoardSpec simple_two_pad_board() {
 }
 
 }  // namespace
+
+TEST_CASE("The router refuses a project that it cannot read", "[item529][project-read]") {
+    TempDir385 d;
+    const auto dsn = d.write("b.dsn", krtest::make_dsn(simple_two_pad_board()));
+    const auto pcb = d.write("b.kicad_pcb", R"((kicad_pcb (version 20260206) (generator "test")
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))))");
+    const auto project = d.at("b.kicad_pro");
+    REQUIRE_FALSE(load_companion_project(pcb));
+    REQUIRE_NOTHROW(DruRuleEngine::compile_from_files(pcb));
+    SECTION("The path is a directory") {
+        REQUIRE(fs::create_directory(project));
+    }
+#ifndef _WIN32
+    SECTION("The file has mode 000") {
+        d.write("b.kicad_pro", "{}");
+        fs::permissions(project, fs::perms::none);
+        if (std::ifstream(project)) SKIP("This user can read a file with mode 000.");
+    }
+    SECTION("The target of the link is absent") {
+        fs::create_symlink(d.at("absent"), project);
+    }
+#endif
+    REQUIRE_THROWS_WITH(DruRuleEngine::compile_from_files(pcb), ContainsSubstring("b.kicad_pro"));
+    const auto route = run_cli_385({"--input", dsn, "--output", d.at("out.ses")});
+    CHECK(route.code == kExitError);
+    CHECK_THAT(route.err, ContainsSubstring("b.kicad_pro"));
+    CHECK_FALSE(fs::exists(d.at("out.ses")));
+    const auto audit = run_cli_385({"--pcb-in", pcb, "--audit-board"});
+    CHECK(audit.code == kExitError);
+    CHECK_THAT(audit.err, ContainsSubstring("b.kicad_pro"));
+}
+
+TEST_CASE("A project with invalid JSON still gives a warning for a DSN check", "[item529]") {
+    TempDir385 d;
+    const auto dsn = d.write("b.dsn", krtest::make_dsn(simple_two_pad_board()));
+    d.write("b.kicad_pro", "{");
+    const auto route = run_cli_385({"--input", dsn, "--output", d.at("out.ses")});
+    CHECK(route.code == kExitOk);
+    CHECK_THAT(route.err, ContainsSubstring("cannot check the net class minimums"));
+}
 
 // ---------------------------------------------------------------------------
 // Fault 1: KiCad 10.0.9 copper connectivity rule

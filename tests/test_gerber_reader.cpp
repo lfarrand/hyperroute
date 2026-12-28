@@ -1180,3 +1180,82 @@ TEST_CASE("gerber: drill reader preserves cut boundaries and never substitutes r
         CHECK(res.drill_cuts[0].plating == GerberDrillPlating::Unknown);
     }
 }
+
+TEST_CASE("531 Gerber pruning matches exhaustive ordered scans on a sparse panel", "[gerber]") {
+    std::vector<Box> boxes;
+    for (int i = 0; i < 4096; ++i) {
+        const int id = (i * 193) % 4096;
+        const double x = 1000 * (id % 64), y = 1000 * (id / 64);
+        boxes.push_back({x, y, x + 900, y + 900});
+    }
+    boxes.push_back({0, 0, 64000, 64000});
+    boxes.push_back({});
+    const detail::GerberBoxIndex tree(boxes.size(), [&](auto i) { return boxes[i]; });
+    std::size_t tested = 0;
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
+        const double margin = i % 2 ? 100 : 99.999;
+        const auto q = boxes[i].inflated(margin);
+        std::vector<std::size_t> expected;
+        for (auto j = i + 1; j < boxes.size(); ++j) {
+            const auto& b = boxes[j];
+            if (q.x0 <= b.x1 && b.x0 <= q.x1 && q.y0 <= b.y1 && b.y0 <= q.y1) expected.push_back(j);
+        }
+        REQUIRE(tree.query(boxes[i], margin, i + 1, &tested) == expected);
+    }
+    // Count leaf entries. A scan would visit more than eight million pairs.
+    CHECK(tested < 128 * boxes.size());
+}
+
+TEST_CASE("531 Gerber retains explicit budgets and diagnoses a zero-diameter drill hit", "[gerber]") {
+    auto pkg = make_minimal_2layer_pkg();
+    pkg.budget.primitives = 1;
+    CHECK_THROWS_AS(read_gerber_package(pkg), std::length_error);
+    InputBudget budget;
+    CHECK_THROWS_WITH(parse_excellon_drill("M48\nMETRIC\nT1C0.000\n%\nT1\nX1Y2\nM30\n",
+                                           "rounded.drl", budget, 2),
+                      ContainsSubstring("rounded.drl (T1C0.000)"));
+}
+
+TEST_CASE("531 Gerber reuses temporary edge storage but bounds all surviving copper", "[gerber]") {
+    auto pkg = make_minimal_2layer_pkg();
+    for (const auto* layer : {"f.gtl", "b.gbl"}) {
+        auto& text = pkg.files.at(layer);
+        text.insert(text.find("M02*"), "X5000000Y5000000D03*\nX5000000Y5000000D03*\n");
+    }
+    // Each layer has three coincident 160-edge disks but keeps just one.
+    pkg.budget.primitives = 800;
+    const auto result = read_gerber_package(pkg);
+    REQUIRE(result.islands.size() == 2);
+    CHECK(result.islands.front().outer_um.size() == 160);
+    CHECK(result.islands.back().outer_um.size() == 160);
+    pkg.budget.primitives = 550;
+    CHECK_THROWS_AS(read_gerber_package(pkg), std::length_error);
+    auto single = make_minimal_2layer_pkg();
+    single.budget.primitives = 250;
+    CHECK_THROWS_AS(read_gerber_package(single), std::length_error);
+}
+
+TEST_CASE("531 Gerber keeps contact order and discards strict joins after a registration error", "[gerber]") {
+    auto pkg = make_minimal_2layer_pkg();
+    auto& drill = pkg.files.at("pth.drl");
+    drill.insert(drill.find("M30"), "X5.25Y5.00\n");
+    const auto registered = read_gerber_package(pkg);
+    REQUIRE(registered.groups.size() == 1);
+    const std::vector<int> expected{0, 1};
+    CHECK(registered.groups.front().hole_indices == expected);
+    const auto physical = build_gerber_physical_connectivity(registered);
+    REQUIRE(physical.physical_groups.size() == 1);
+    CHECK(physical.physical_groups.front().hole_indices == expected);
+    const auto eroded = evaluate_gerber_eroded_connectivity(registered, 90);
+    REQUIRE(eroded.eroded_groups.size() == 1);
+    CHECK(eroded.eroded_groups.front().hole_indices == expected);
+
+    drill.insert(drill.find("M30"), "X15.00Y5.00\n");
+    const auto missed = read_gerber_package(pkg);
+    REQUIRE(missed.groups.size() == 2);
+    for (const auto& group : missed.groups) CHECK(group.hole_indices.empty());
+    const auto contacts = build_gerber_physical_connectivity(missed);
+    CHECK_FALSE(contacts.drill_registration_ok);
+    REQUIRE(contacts.physical_groups.size() == 1);
+    CHECK(contacts.physical_groups.front().hole_indices == expected);
+}

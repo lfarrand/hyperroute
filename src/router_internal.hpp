@@ -230,7 +230,7 @@ struct ClearanceStorageStats {
 // Horizontal row spans of grid cells whose centres lie within `r` (um) of the origin cell.
 DiskSpans make_disk_spans(double r, double g, int nx, int ny);
 
-// Horizontal row spans of grid cells strictly closer than `spacing` (um) for own-via spacing.
+// Horizontal row spans of grid cells strictly too close (um) for own-via spacing.
 DiskSpans make_via_spacing_spans(double spacing, double g, int nx, int ny);
 
 // Bounded row-span builders for track and via stamp classes.
@@ -291,7 +291,7 @@ struct NetPlan {
     int via = -1;             // via padstack index, -1 = no vias
     double via_dia = 0;       // via land diameter (um), 0 when via < 0
     double via_drill = 0;     // via drill diameter (um), 0 when via < 0 or unknown
-    double via_spacing = 0;   // min centre distance between this net's own vias
+    double via_spacing = 0;   // upper bound on the required center distance between this net's own vias
     int via_class = -1;       // index into GridRouter::via_classes_
     int track_stamp_class = -1;  // index into GridRouter::track_stamp_classes_
     int neck_stamp_class = -1;   // index into GridRouter::track_stamp_classes_
@@ -680,13 +680,40 @@ private:
     //   check of that grid edge (exact_ok). Slots are class_slot_'s.
     // - A disk class is a disk of cells: per node, the disk test of that cell
     //   (static_and_wire_ok).
+    // Keep one pointer per 4 KiB of possible answers. Workers publish complete
+    // blocks and never replace them. The directory owns them until all workers stop.
+    class ClassTable {
+        using Value = std::atomic<int32_t>;
+        using Block = detail::PageVec<Value>;
+        static constexpr std::size_t kBlock = 1024;
+        struct Slot {
+            mutable std::atomic<Block*> block{nullptr};
+            ~Slot() { delete block.load(std::memory_order_relaxed); }
+        };
+        detail::PageVec<Slot> slots_;
+        detail::PageAllocator<Value> alloc_;
+        std::size_t size_ = 0;
+        Block* publish(const Slot& slot, std::size_t start) const;
+
+    public:
+        void init(std::size_t size, detail::PagePool& pool, const char* index, const char* values);
+        Value& operator[](std::size_t i) const {
+            const auto& slot = slots_[i / kBlock];
+            Block* block = slot.block.load(std::memory_order_acquire);
+            if (!block) block = publish(slot, i - i % kBlock);
+            return (*block)[i % kBlock];
+        }
+        // The search can use its contiguous fast path only for a single block.
+        Value* data() { return slots_.size() == 1 ? &(*this)[0] : nullptr; }
+        std::size_t capacity() const;
+    };
     struct ExactClass {
         double w = 0, c = 0;
-        detail::PageVec<std::atomic<int32_t>> val;
+        ClassTable val;
     };
     struct DiskClass {
         int disk_id = -1;  // index into GridRouter::clearance_disks_
-        detail::PageVec<std::atomic<int32_t>> val;
+        ClassTable val;
     };
     detail::PageVec<int32_t> class_slot_{paged<int32_t>("class_slot")};  // per node, -1 = none
     // A zone per class (plan item 10). kStaticNearWide marks the cells within the widest class's
@@ -840,7 +867,19 @@ private:
     // Plan item 66 (PR 2): span-aware static items, exact routed partial vias, and helpers
     // (populated and used ONLY when RouterOptions::allow_partial_vias is enabled).
     bool partial_vias_active_ = false;
-    bool extra_via_hole_check() const { return opt_.hole_to_hole_other_net_um > opt_.hole_to_hole_um; }
+    bool extra_via_hole_check() const {
+        return policy_.custom_hole_bound > 0 || opt_.hole_to_hole_other_net_um > opt_.hole_to_hole_um;
+    }
+    double via_hole_gap(bool same, Vec2 a, Vec2 b, double ra, double rb, int lo = -1, int hi = -1) const {
+        const double base = opt_.hole_gap(same);
+        if (policy_.custom_hole_bound <= base) return base;
+        return detail::HoleSpacingScope{{a, ra}, {b, rb}, lo, hi}.minimum(policy_, same, base, rm_);
+    }
+    double own_via_spacing(const NetPlan& p, int x, int y, int ox, int oy) const {
+        if (policy_.custom_hole_bound <= 0 || p.via_drill <= 0) return p.via_spacing;
+        const double r = p.via_dia / 2;
+        return std::max(p.via_dia, p.via_drill + via_hole_gap(true, center(x, y), center(ox, oy), r, r));
+    }
     struct SpanStaticItem {
         StaticItem::Kind kind = StaticItem::Kind::Pad;
         LayerSpan span;
@@ -897,9 +936,9 @@ private:
                                                     int& hi) const;
     PartialExactVia make_partial_exact_via(int net, const Conn& c, std::size_t j, int ux, int uy, int ul,
                                            double qhw) const;
-    static bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
+    bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
                                          double hw, double vd_half, double vdrill, bool is_via, bool check_track,
-                                         double extra_margin, double hole_c, double hole2_c);
+                                         double extra_margin, double hole_c) const;
     static bool partial_item_hits_seg(const PartialExactVia& it, int l, int x0, int y0, const Vec2& seg_b, double g,
                                       double pc, double hw, double hole_c);
     void partial_exact_via_reset();
@@ -1600,6 +1639,8 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    friend class ConflictReplay;
+    friend struct ConflictReplayTest;
     friend struct PhaseProfileTest;
     void close_phase_profile();
     std::chrono::steady_clock::time_point profile_now() const {
@@ -1655,6 +1696,7 @@ private:
     void plan_fanout(int net, NetPlan& p) const;
 
     void choose_grid(RouteResult& res);
+    void init_net_disks(NetPlan& p);
 
     // Offset (mod g) that puts the most routable pad centres on grid points.
     Vec2 best_offset(double g, int* score = nullptr) const;
@@ -1804,6 +1846,7 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    void reserve_bga_power(RouteResult& res);
     void plan_directional_escapes(RouteResult& res);
     void plan_qfn_underpad_escapes(RouteResult& res);
     bool plan_graphic_access();
@@ -2621,8 +2664,8 @@ private:
 
     bool in_neck(const Ctx& cx, int n) const { return (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagNeck) != 0; }
 
-    // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
-    bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;
+    // Check nearby vias on the path to this node.
+    bool recent_via_near(const Ctx& cx, int n, int x, int y, const NetPlan& p) const;
 
     void mark_own_vias(Ctx& cx, int net, const std::vector<int>& path);
     // Mark site (x, y) too close to one of the current net's vias, keeping cx.own_hash.
@@ -3582,19 +3625,30 @@ private:
     void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth,
                               const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
 
-    // Failure diagnostics for one incomplete net (RouterOptions::explain_unrouted). Each
-    // unjoined pad's connection is searched again with sharing allowed but heavily
-    // penalised, so the path found crosses as little other copper as the board allows;
-    // the nets whose copper it still crosses are its blockers. Every net (this one
-    // included) stays stamped as it was, and no NetState changes.
-    std::vector<UnroutedExplain> explain_net(int net, const std::vector<std::pair<std::size_t, std::string>>& reasons,
-                                             const std::vector<uint8_t>& joined);
+    // A worker owns one job at a time. Only the routing thread stamps trial paths
+    // and runs the scoped solver, after the batch (immediately for serial runs).
+    struct ExplainWitness {
+        std::size_t pad;
+        std::size_t index;
+        Conn path;
+        std::vector<ContendedResource> cells;
+    };
+    struct ExplainJob {
+        int net;
+        std::vector<std::pair<std::size_t, std::string>> reasons;
+        std::vector<uint8_t> joined;
+        std::vector<int> tree;
+        std::vector<UnroutedExplain> explanations;
+        std::vector<ExplainWitness> witnesses;
+    };
+    void explain_net(Ctx& cx, ExplainJob& job);
+    void finish_explain_witness(const ExplainJob& job, const ExplainWitness& witness, UnroutedExplain& e);
 
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
     // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
     // any cell in that vertex's conflict disk.
-    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e,
-                      std::vector<ContendedResource>* grid_cells = nullptr);
+    void explain_path(const Ctx& cx, int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                      UnroutedExplain& e, std::vector<ContendedResource>* grid_cells);
 
     // Plan item 229: cached board-level logical obstacle index for bare-board proof attribution
     // (built lazily on the first bare-board proof; untouched during normal routing).

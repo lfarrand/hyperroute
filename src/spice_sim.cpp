@@ -47,6 +47,7 @@ using Words = std::vector<std::string>;
 constexpr double thermal = 4 * 1.380649e-23 * 300.15;
 constexpr double pi = std::numbers::pi;
 constexpr std::size_t max_points = 100000;
+constexpr std::size_t max_transient_points = 4000000;
 
 void require(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error(message);
@@ -595,7 +596,8 @@ std::vector<double> grid(const Circuit& c) {
     const double span = c.stop-c.start;
     const double count = log ? std::log10(c.stop/c.start)*c.step :
                          c.sweep == "lin" ? c.step-1 : span/c.step;
-    require(std::isfinite(count) && count < max_points, "SPICE sweep exceeds 100000 points");
+    const auto limit = c.mode == "tran" ? max_transient_points : max_points;
+    require(std::isfinite(count) && count < static_cast<double>(limit), "SPICE sweep exceeds point limit");
     if (log && c.optional_analysis())
         require(count >= 1-1e-10 && std::abs(count-std::round(count)) < 1e-10,
                 "End the decade sweep on a sample");
@@ -606,6 +608,7 @@ std::vector<double> grid(const Circuit& c) {
                        c.start+n*(c.sweep == "lin" ? span/(c.step-1) : c.step));
     }
     if (c.mode == "tran" && c.stop-axis.back() > c.step*1e-10) axis.push_back(c.stop);
+    require(axis.size() <= limit, "SPICE sweep exceeds point limit");
     return axis;
 }
 
@@ -613,6 +616,8 @@ struct Stats {
     std::string version = "native-mna-1", solver = "dense-lu";
     std::string status;
     std::size_t factors = 0;
+    std::size_t accepted = 0;
+    std::string tuning;
     double worst = 0;
 };
 
@@ -884,6 +889,11 @@ void network_plot(std::istream& raw, const Circuit& c, SpiceResult& result, cons
     }
 }
 
+void reserve_samples(SpiceResult& result, std::size_t rows) {
+    require(result.probes.size() <= 8000000/rows, "SPICE sweep exceeds eight million probe samples");
+    for (auto& probe : result.probes) probe.samples.reserve(rows);
+}
+
 void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const std::string& log,
                int harmonic = 0) {
     std::size_t cols = 0, rows = 0;
@@ -898,7 +908,7 @@ void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const s
     if (harmonic) require(plot == (harmonic == 2 ? "DISTORTION - 2nd harmonic" : "DISTORTION - 3rd harmonic"),
                           "Missing distortion harmonic " + std::to_string(harmonic));
     const auto max_cols = c.optional_analysis() ? 2*c.size+24 : c.size+3;
-    require(cols && rows && rows <= 1000000 && cols <= max_cols, "Invalid ngspice result size\n" + log);
+    require(cols && rows && rows <= (c.mode == "tran" ? max_transient_points : 1000000) && cols <= max_cols, "Invalid ngspice result size\n" + log);
     std::map<std::string, std::size_t> columns;
     for (std::size_t i = 0; i < cols; ++i) {
         std::string line, name;
@@ -912,6 +922,7 @@ void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const s
     std::string label;
     require((raw >> label) && label == "Values:", log);
     if (c.optional_analysis()) return network_plot(raw, c, result, plot, columns, rows);
+    reserve_samples(result, rows);
     const double last = result.axis.back();
     result.axis.clear();
     Vector row(cols);
@@ -1010,43 +1021,158 @@ void measure(const Circuit& c, const std::vector<double>& axis, SpiceProbe& prob
         m["dc_voltage"] = y.back().real();
     } else if (c.mode == "noise") {
         m["spot_noise"] = y.front().real();
-        double area = 0;
-        for (std::size_t i = 1; i < y.size(); ++i)
-            area += (axis[i]-axis[i-1])*(std::norm(y[i])+std::norm(y[i-1]))/2;
-        m["rms_noise"] = std::sqrt(area);
+        m["rms_noise"] = SpiceWaveform(axis, y).rms_noise();
     } else if (c.mode == "tran") {
-        double low = y.front().real(), high = low, final = y.back().real();
-        std::size_t settled = 0;
-        for (std::size_t i = 0; i < y.size(); ++i) {
-            low = std::min(low, y[i].real());
-            high = std::max(high, y[i].real());
-            if (std::abs(y[i].real()-final) > 0.02*std::abs(final-y.front().real())) settled = i+1;
-        }
+        std::vector<double> volts;
+        volts.reserve(y.size());
+        for (auto v : y) volts.push_back(v.real());
+        const SpiceWaveform wave(axis, volts);
+        const auto [low, high] = std::minmax_element(volts.begin(), volts.end());
+        const double first = volts.front(), final = volts.back();
         m["final_voltage"] = final;
-        m["overshoot"] = high-std::max(y.front().real(), final);
-        m["undershoot"] = std::min(y.front().real(), final)-low;
-        m["crosstalk_peak"] = std::max(std::abs(low-y.front().real()), std::abs(high-y.front().real()));
-        m["settling_time"] = axis[settled];
+        m["ripple"] = wave.ripple();
+        m["overshoot"] = wave.overshoot();
+        m["undershoot"] = std::min(first, final)-*low;
+        m["crosstalk_peak"] = std::max(std::abs(*low-first), std::abs(*high-first));
+        m["settling_time"] = wave.settling_time(final, 0.02*std::abs(final-first)).value();
     } else {
-        const double gain = std::abs(y[0]);
-        m["gain"] = gain;
-        double phase = std::arg(y[0]);
-        m["phase_deg"] = phase*180/pi;
-        for (std::size_t i = 1; i < y.size(); ++i) {
-            const double a = std::abs(y[i-1]), b = std::abs(y[i]);
-            const double delta = std::remainder(std::arg(y[i])-std::arg(y[i-1]), 2*pi);
-            const auto fraction = [&](double level) {
-                return b > 0 ? std::log(level/a)/std::log(b/a) : (a-level)/a;
-            };
-            const double half = gain/std::sqrt(2.);
-            if (a > half && b <= half && half > 0 && !m.contains("bandwidth"))
-                m["bandwidth"] = axis[i-1]*std::pow(axis[i]/axis[i-1], fraction(half));
-            if (a > 1 && b <= 1 && !m.contains("phase_margin"))
-                m["phase_margin"] = 180+(phase+delta*fraction(1))*180/pi;
-            phase += delta;
-        }
+        const SpiceWaveform wave(axis, y, c.sweep == "dec");
+        m["gain"] = std::abs(y.front());
+        m["phase_deg"] = std::arg(y.front())*180/pi;
+        if (auto hz = wave.bandwidth()) m["bandwidth"] = *hz;
+        if (auto degrees = wave.phase_margin()) m["phase_margin"] = *degrees;
     }
     for (const auto& [key, value] : m) require(std::isfinite(value), "Non-finite metric: " + key);
+}
+
+// Select whole rows. Every plotted trace contributes its extrema to the same
+// axis, so a spike on one channel never shifts another channel in time.
+void decimate(SpiceResult& result, std::size_t limit, bool phasors) {
+    const auto n = result.axis.size();
+    if (n <= limit) return;
+    const auto per_bin = result.probes.size() * (phasors ? 4u : 2u);
+    require(per_bin && limit >= per_bin, "Increase --spice-max-points to fit all probe extrema");
+    const bool endpoints = limit >= per_bin+2;
+    const auto bins = (limit - (endpoints ? 2 : 0))/per_bin;
+    std::vector<std::size_t> keep;
+    keep.reserve(limit);
+    if (endpoints) keep.push_back(0);
+    for (std::size_t bin = 0; bin < bins; ++bin) {
+        const auto begin = bin*n/bins, end = (bin+1)*n/bins;
+        const auto start = keep.size();
+        for (const auto& probe : result.probes) {
+            const auto select = [&](auto ordinate) {
+                const auto& y = probe.samples;
+                const auto [lo, hi] = std::minmax_element(y.begin()+begin, y.begin()+end,
+                    [&](Complex a, Complex b) { return ordinate(a) < ordinate(b); });
+                keep.push_back(static_cast<std::size_t>(lo-y.begin()));
+                keep.push_back(static_cast<std::size_t>(hi-y.begin()));
+            };
+            if (phasors) {
+                select([](Complex v) { return std::abs(v); });
+                select([](Complex v) { return std::arg(v); });
+            } else select([](Complex v) { return v.real(); });
+        }
+        std::sort(keep.begin()+start, keep.end());
+    }
+    if (endpoints) keep.push_back(n-1);
+    keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
+    const auto reduce = [&](auto& data) {
+        for (std::size_t i = 0; i < keep.size(); ++i) data[i] = data[keep[i]];
+        data.resize(keep.size());
+        data.shrink_to_fit();
+    };
+    reduce(result.axis);
+    for (auto& probe : result.probes) reduce(probe.samples);
+}
+
+// IEC 60063 preferred numbers. Use decimal conversion once, as for a deck
+// literal, so inclusive bounds do not depend on repeated decade scaling.
+std::vector<double> standard_values(const std::string& series, double low, double high) {
+    constexpr int e24[] = {10,11,12,13,15,16,18,20,22,24,27,30,33,36,39,43,47,51,56,62,68,75,82,91};
+    constexpr int e96[] = {
+        100,102,105,107,110,113,115,118,121,124,127,130,133,137,140,143,
+        147,150,154,158,162,165,169,174,178,182,187,191,196,200,205,210,
+        215,221,226,232,237,243,249,255,261,267,274,280,287,294,301,309,
+        316,324,332,340,348,357,365,374,383,392,402,412,422,432,442,453,
+        464,475,487,499,511,523,536,549,562,576,590,604,619,634,649,665,
+        681,698,715,732,750,768,787,806,825,845,866,887,909,931,953,976};
+    require(series == "e12" || series == "e24" || series == "e96", "Select E12, E24 or E96");
+    require(low >= 1e-18 && low <= high && high <= 1e15, "Invalid tuning range");
+    const auto codes = series == "e96" ? std::span<const int>(e96) : std::span<const int>(e24);
+    std::vector<double> values;
+    for (int decade = -18; decade <= 15; ++decade) {
+        const auto exponent = std::to_string(decade - (series == "e96" ? 2 : 1));
+        for (std::size_t i = 0; i < codes.size(); i += series == "e12" ? 2 : 1) {
+            const double value = number(std::to_string(codes[i]) + "e" + exponent);
+            if (value >= low && value <= high) values.push_back(value);
+        }
+    }
+    require(!values.empty() && values.size() <= 256, "Select a range with 1 to 256 standard values");
+    return values;
+}
+
+SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, Stats& stats) {
+    SpiceResult result;
+    result.axis = grid(circuit);
+    for (const auto& node : circuit.probes) result.probes.push_back({node, {}, {}});
+    if (options.engine == "native") {
+        reserve_samples(result, result.axis.size());
+        native(circuit, result, stats);
+    } else ngspice(circuit, result, stats);
+    stats.accepted = result.axis.size();
+    if (!circuit.optional_analysis())
+        for (auto& probe : result.probes) measure(circuit, result.axis, probe);
+    decimate(result, options.max_points, circuit.mode == "ac" || circuit.optional_analysis());
+    return result;
+}
+
+SpiceResult tune(Circuit& circuit, const SpiceOptions& options, Stats& stats) {
+    std::istringstream input(lower(options.tune));
+    Words fields;
+    for (std::string field; std::getline(input, field, ',');) fields.push_back(field);
+    require(fields.size() == 7 && !options.tune.ends_with(',') && !circuit.optional_analysis(),
+            "Use ref,series,min,max,metric,node,target with .op, .dc, .ac, .tran or .noise");
+    const auto& ref = fields[0];
+    require(circuit.devices.contains(ref) && ref.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_+-./:") ==
+            std::string::npos, "Unknown or invalid tuning component");
+    auto& part = circuit.parts[circuit.devices.at(ref)];
+    require(part.kind == 'r' || part.kind == 'c' || part.kind == 'l', "Tune only R, C or L");
+    for (const auto& other : circuit.parts)
+        require(other.kind != 'k' || (other.p != part.branch && other.q != part.branch),
+                "Cannot tune a coupled inductor");
+    const auto candidates = standard_values(fields[1], number(fields[2]), number(fields[3]));
+    const auto target = number(fields[6]);
+    SpiceResult best;
+    double error = 0, selected = 0;
+    for (double value : candidates) {
+        part.value = value;
+        Stats trial;
+        auto result = solve_circuit(circuit, options, trial);
+        const auto& probes = result.probes;
+        const auto it = std::find_if(probes.begin(), probes.end(), [&](const auto& p) { return p.node == fields[5]; });
+        require(it != probes.end(), "Missing tuning probe");
+        if (!it->metrics.contains(fields[4])) continue;  // A corner can lie outside the sweep.
+        const double distance = std::abs(it->metrics.at(fields[4])-target);
+        require(std::isfinite(distance), "Tuning error exceeds the numeric range");
+        if (selected == 0 || distance < error) {
+            error = distance;
+            selected = value;
+            stats = trial;
+            best = std::move(result);
+        }
+    }
+    require(selected > 0, "No standard value produced the requested metric");
+    part.value = selected;
+    std::ostringstream record;
+    record.imbue(std::locale::classic());
+    record << std::setprecision(17) << ",\"tuning\":{\"component\":" << std::quoted(ref)
+           << ",\"series\":" << std::quoted(fields[1]) << ",\"metric\":" << std::quoted(fields[4])
+           << ",\"node\":" << std::quoted(fields[5]) << ",\"target\":" << target
+           << ",\"candidates\":" << candidates.size() << ",\"value\":" << selected
+           << ",\"absolute_error\":" << error << '}';
+    stats.tuning = record.str();
+    return best;
 }
 
 void plot(std::ostream& html, const SpiceProbe& probe, const std::vector<double>& x,
@@ -1091,7 +1217,7 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     metadata << ",\"sheets\":[";
     for (std::size_t i = 0; i < options.sheet_hashes.size(); ++i)
         metadata << (i ? "," : "") << std::quoted(options.sheet_hashes[i]);
-    metadata << "]}";
+    metadata << "]}" << stats.tuning;
     if (c.optional_analysis()) {
         metadata << std::setprecision(17) << ",\"frequency_unit\":\"" << (c.mode == "pz" ? "rad/s" : "Hz") << '"';
         if (c.mode == "disto") {
@@ -1113,12 +1239,13 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
         }
         metadata << ",\"status\":" << std::quoted(stats.status);
     }
-    metadata << ",\"convergence\":{\"accepted_points\":" << result.axis.size() << ",\"failures\":"
+    metadata << ",\"convergence\":{\"accepted_points\":" << stats.accepted << ",\"reported_points\":"
+             << result.axis.size() << ",\"failures\":"
              << (stats.status == "unavailable" ? "null" : stats.status == "failed" ? "1" : "0");
     if (native_engine) metadata << ",\"factorizations\":" << stats.factors << ",\"max_scaled_residual\":" << stats.worst;
     metadata << '}';
     if (!c.buffers.empty()) metadata << ibis::metadata(options.ibis, c.buffers);
-    json << std::setprecision(12) << "{\"schema_version\":1," << metadata.str() << ",\"units\":\""
+    json << std::setprecision(17) << "{\"schema_version\":1," << metadata.str() << ",\"units\":\""
          << units << "\",\"axis\":[";
     html << std::setprecision(12) << "<!doctype html><meta charset=\"utf-8\"><title>SPICE analysis</title>"
          << "<style>body{max-width:54rem;margin:auto;font:16px system-ui;color:#172e42}"
@@ -1127,7 +1254,6 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     for (std::size_t i = 0; i < result.axis.size(); ++i) json << (i ? "," : "") << result.axis[i];
     json << "],\"probes\":[";
     for (auto& probe : result.probes) {
-        if (!c.optional_analysis()) measure(c, result.axis, probe);
         if (c.mode == "pz") {
             const auto root = probe.samples.front();
             html << "<p>" << probe.node << " = (" << root.real() << ", " << root.imag() << ") rad/s</p>";
@@ -1171,6 +1297,118 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     result.html = html.str() + (result.passed ? "<strong>PASS</strong>\n" : "<strong>FAIL</strong>\n");
 }
 }  // namespace
+
+SpiceWaveform::SpiceWaveform(std::span<const double> x, std::span<const double> y, bool log_x)
+    : axis(x), real(y), log_axis(log_x) {
+    validate(y.size());
+}
+
+SpiceWaveform::SpiceWaveform(std::span<const double> x, std::span<const Complex> y, bool log_x)
+    : axis(x), samples(y), log_axis(log_x) {
+    validate(y.size());
+}
+
+void SpiceWaveform::validate(std::size_t size) const {
+    require(size && size == axis.size(), "Invalid waveform dimensions");
+    for (std::size_t i = 0; i < size; ++i) {
+        if (!std::isfinite(axis[i]) || (log_axis && axis[i] <= 0) || !std::isfinite(std::abs(value(i))) ||
+            (i && (axis[i] == axis[i-1] || (axis[i] > axis[i-1]) != (axis.back() > axis.front()))))
+            throw std::runtime_error("Expected finite samples on a strictly monotone SPICE axis");
+    }
+}
+
+SpiceWaveform::Complex SpiceWaveform::value(std::size_t i) const {
+    return real.empty() ? samples[i] : Complex(real[i]);
+}
+
+double SpiceWaveform::scalar(std::size_t i) const {
+    return real.empty() ? std::abs(samples[i]) : real[i];
+}
+
+double SpiceWaveform::position(std::size_t i, double fraction) const {
+    const double a = axis[i-1], b = axis[i];
+    if (fraction == 1) return b;
+    return log_axis ? std::exp(std::lerp(std::log(a), std::log(b), fraction)) : std::lerp(a, b, fraction);
+}
+
+SpiceWaveform::Complex SpiceWaveform::at(double x) const {
+    const bool up = axis.back() >= axis.front();
+    const auto it = std::lower_bound(axis.begin(), axis.end(), x,
+                                     [up](double a, double b) { return up ? a < b : a > b; });
+    require(it != axis.end() && (it != axis.begin() || *it == x), "Outside the SPICE axis");
+    const auto i = static_cast<std::size_t>(it - axis.begin());
+    if (*it == x) return value(i);
+    const auto scale = [&](double v) { return log_axis ? std::log(v) : v; };
+    const double a = scale(axis[i-1]), f = (scale(x)-a)/(scale(*it)-a);
+    return value(i-1)*(1-f) + value(i)*f;
+}
+
+std::optional<double> SpiceWaveform::crossing(double level, SpiceEdge edge) const {
+    require(std::isfinite(level), "Invalid crossing level");
+    for (std::size_t i = 1; i < axis.size(); ++i) {
+        const double a = scalar(i-1), b = scalar(i);
+        if ((edge != SpiceEdge::fall && a < level && level <= b) ||
+            (edge != SpiceEdge::rise && a > level && level >= b))
+            return position(i, (level-a)/(b-a));
+    }
+    return {};
+}
+
+std::optional<double> SpiceWaveform::falling_gain(double level, bool margin) const {
+    double phase = std::arg(value(0));
+    for (std::size_t i = 1; i < axis.size(); ++i) {
+        const double a = std::abs(value(i-1)), b = std::abs(value(i));
+        const double delta = std::remainder(std::arg(value(i))-std::arg(value(i-1)), 2*pi);
+        if (a > level && b <= level && level > 0) {
+            // Interpolate in dB except at a zero, where log gain is undefined.
+            const double f = b > 0 ? std::log(level/a)/std::log(b/a) : (a-level)/a;
+            return margin ? 180+(phase+delta*f)*180/pi : position(i, f);
+        }
+        phase += delta;
+    }
+    return {};
+}
+
+std::optional<double> SpiceWaveform::bandwidth() const {
+    // Half power is a drop of 10*log10(2) dB.
+    return falling_gain(std::abs(value(0))/std::sqrt(2.), false);
+}
+
+std::optional<double> SpiceWaveform::phase_margin() const {
+    return falling_gain(1, true);
+}
+
+double SpiceWaveform::ripple() const {
+    double low = scalar(0), high = low;
+    for (std::size_t i = 1; i < axis.size(); ++i) {
+        low = std::min(low, scalar(i));
+        high = std::max(high, scalar(i));
+    }
+    return high-low;
+}
+
+double SpiceWaveform::overshoot() const {
+    double high = scalar(0);
+    for (std::size_t i = 1; i < axis.size(); ++i) high = std::max(high, scalar(i));
+    return high-std::max(scalar(0), scalar(axis.size()-1));
+}
+
+std::optional<double> SpiceWaveform::settling_time(double target, double tolerance) const {
+    require(std::isfinite(target) && std::isfinite(tolerance) && tolerance >= 0, "Invalid settling band");
+    for (std::size_t i = axis.size(); i-- > 0;) {
+        if (std::abs(scalar(i)-target) <= tolerance) continue;
+        if (i+1 == axis.size()) return {};
+        return axis[i+1];
+    }
+    return axis.front();
+}
+
+double SpiceWaveform::rms_noise() const {
+    double area = 0;
+    for (std::size_t i = 1; i < axis.size(); ++i)
+        area += std::abs(axis[i]-axis[i-1])*(std::norm(value(i))+std::norm(value(i-1)))/2;
+    return std::sqrt(area);
+}
 
 SpicePulse simulate_spice_pulse(std::string_view deck, double v_min, double v_max) {
     const auto c = compile(deck, {});
@@ -1273,13 +1511,10 @@ SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
     };
     if (options.schematic) hash(options.schematic->root_sha256);
     for (const auto& digest : options.sheet_hashes) hash(digest);
-    const auto circuit = compile(deck, options);
-    SpiceResult result;
-    result.axis = grid(circuit);
-    for (const auto& node : circuit.probes) result.probes.push_back({node, {}, {}});
+    require(options.max_points >= 2, "Specify at least two SPICE points");
+    auto circuit = compile(deck, options);
     Stats stats;
-    if (options.engine == "native") native(circuit, result, stats);
-    else ngspice(circuit, result, stats);
+    auto result = options.tune.empty() ? solve_circuit(circuit, options, stats) : tune(circuit, options, stats);
     reports(circuit, options, deck, stats, result);
     return result;
 }

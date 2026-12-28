@@ -116,7 +116,7 @@ function recordStudioFrames(rec,draw,stop,report){
 // Focus is a fraction of the distance to the target. The aperture diameter is in millimeters.
 function studioLens(host,change){
   const controls=document.createElement('span');
-  controls.style.cssText='display:inline-flex;align-items:center;gap:6px';
+  controls.style.cssText='display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px';
   controls.innerHTML=`<button type="button" aria-pressed="false" title="Depth of field for perspective views">Depth of field</button>
     <label>Focus <input type="range" min="70" max="130" value="100" title="Focus distance (% of target)"></label>
     <label>Aperture <input type="range" min=".1" max="4" step=".1" value="1" title="Lens diameter (mm)"></label>`;
@@ -1572,7 +1572,7 @@ void main() {
     if (cfg.onFly) cfg.onFly(0, true);
     function tick(now) {
       if (flyPlay !== fp || !active) return;
-      const u = Math.min(1.0, (now - fp.start) / fp.duration);
+      const u = reducedMotion.matches ? 1 : Math.min(1.0, (now - fp.start) / fp.duration);
       applyFlyCamera(u);
       sampleIdx = 0;
       renderStep();
@@ -1580,14 +1580,16 @@ void main() {
       if (u >= 1.0) { stopFlythrough(false); return; }
       fp.raf = requestAnimationFrame(tick);
     }
-    fp.raf = requestAnimationFrame(tick);
-    return true;
+    if (reducedMotion.matches) tick(fp.start);
+    else fp.raf = requestAnimationFrame(tick);
+    return !!flyPlay;
   }
 
   function stopVideo(discard) {
     if (!recording) return;
     const rec = recording;
     recording = null;
+    canvas.classList.remove('recording');
     flyProgress = -1.0;
     cam.yaw = rec.startYaw;
     if (rec.saved) Object.assign(cam, rec.saved);
@@ -1634,6 +1636,7 @@ void main() {
       }
     };
     recording = rec;
+    canvas.classList.add('recording');
     recordStudioFrames(rec,()=>{
       renderStep();
       if (cfg.onVideo) cfg.onVideo(rec.frame+1,rec.total,true,recKind);
@@ -1716,7 +1719,7 @@ void main() {
     transAnim = anim;
     function step(now) {
       if (transAnim !== anim || !active) return;
-      const raw = Math.min(1.0, (now - anim.start) / anim.duration);
+      const raw = reducedMotion.matches ? 1 : Math.min(1.0, (now - anim.start) / anim.duration);
       const t = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
       cam.yaw = from.yaw + (to.yaw - from.yaw) * t;
       cam.pitch = from.pitch + (to.pitch - from.pitch) * t;
@@ -1734,7 +1737,8 @@ void main() {
       }
       anim.raf = requestAnimationFrame(step);
     }
-    anim.raf = requestAnimationFrame(step);
+    if (reducedMotion.matches) step(anim.start);
+    else anim.raf = requestAnimationFrame(step);
   }
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('mousedown', e => {
@@ -1751,7 +1755,10 @@ void main() {
     if (!active || !mode || recording) return;
     const dx = e.clientX - lx, dy = e.clientY - ly;
     lx = e.clientX; ly = e.clientY;
-    if (mode === 1) {
+    moveCamera(dx, dy, mode === 2);
+  });
+  function moveCamera(dx, dy, pan) {
+    if (!pan) {
       if (cam.projMode === 4 || cam.projMode === 5) cam.projMode = 0;
       cam.yaw -= dx * 0.007;
       cam.pitch = Math.max(0.005, Math.min(Math.PI - 0.005, cam.pitch - dy * 0.007));
@@ -1763,17 +1770,27 @@ void main() {
       cam.ty += (-dx * sy + dy * cy * sgn) * panScale;
     }
     resetAccum();
-  });
+  }
   canvas.addEventListener('wheel', e => {
     if (!active || recording) return;
     e.preventDefault();
-    const f = e.deltaY < 0 ? 0.88 : 1.136;
+    zoomCamera(e.deltaY < 0);
+  }, { passive: false });
+  function zoomCamera(inward) {
+    const f = inward ? 0.88 : 1.136;
     cam.dist = Math.max(0.45, Math.min(8.0, cam.dist * f));
     cam.orthoHalf = Math.max(0.25, Math.min(5.0, cam.orthoHalf * f));
     resetAccum();
-  }, { passive: false });
+  }
 
   return {
+    navigate(dx, dy, pan, zoom) {
+      if (!active || recording) return;
+      stopTransition();
+      stopFlythrough(false);
+      if (zoom) zoomCamera(zoom > 0);
+      else moveCamera(dx * 24, dy * 24, pan);
+    },
     setActive(on) {
       active = !!on;
       if (active) resetAccum();

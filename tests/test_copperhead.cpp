@@ -13,6 +13,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "test_environment.hpp"
 #include "kr/audit_report.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
@@ -152,13 +153,13 @@ FloorplanSpec check_rule(const KiCadPcb& pcb, Board& board, const RouteResult& c
                          PlacerBoard& parts, std::ostream& out) {
     FloorplanSpec floorplan;
     // The test supplies one constraint at a time. The unit for distance is the millimeter.
-    const char* rule = std::getenv("KR_MICROBOARD_RULE");
-    if (!rule || !*rule) return floorplan;
-    if (std::string_view(rule) == "capacity") {
+    const auto rule = krtest::environment("KR_MICROBOARD_RULE");
+    if (!rule || rule->empty()) return floorplan;
+    if (*rule == "capacity") {
         check_capacity(board, out);
         return floorplan;
     }
-    std::istringstream input_rule(rule);
+    std::istringstream input_rule(*rule);
     std::string kind, name;
     double mm = 0;
     REQUIRE(static_cast<bool>(input_rule >> kind >> name >> mm));
@@ -312,27 +313,27 @@ TEST_CASE("The verification adapter preserves rounded corners and rejects missin
 
 // Only the Python tests read the expected results.
 TEST_CASE("Check the copper and placement of a native microboard", "[.microboard]") {
-    const char* input = std::getenv("KR_MICROBOARD");
-    const char* output = std::getenv("KR_MICROBOARD_REPORT");
-    REQUIRE(input != nullptr);
-    REQUIRE(output != nullptr);
-    const auto pcb = read_kicad_pcb_file(input);
-    const auto rules = load_kicad_design_rules(input);
+    const auto input = krtest::environment("KR_MICROBOARD");
+    const auto output = krtest::environment("KR_MICROBOARD_REPORT");
+    REQUIRE(input);
+    REQUIRE(output);
+    const auto pcb = read_kicad_pcb_file(*input);
+    const auto rules = load_kicad_design_rules(*input);
     REQUIRE(rules.find_net_class("Default") != nullptr);
     REQUIRE(pcb.arcs.empty());
     REQUIRE(pcb.zones.empty());
     const auto placement = extract_placement_board(pcb);
     // Check native copper and the original DSN geometry independently.
-    const char* dsn = std::getenv("KR_MICROBOARD_DSN");
-    auto board = dsn && *dsn ? read_dsn(read_file(dsn)) : build_verifier_board_from_kicad_pcb(pcb, placement, &rules);
+    const auto dsn = krtest::environment("KR_MICROBOARD_DSN");
+    auto board = dsn && !dsn->empty() ? read_dsn(read_file(*dsn)) : build_verifier_board_from_kicad_pcb(pcb, placement, &rules);
     REQUIRE_FALSE(board.boundaries.empty());
     REQUIRE(board.fixed_wires.empty());
     REQUIRE(board.fixed_vias.empty());
-    if (dsn && *dsn) check_import(board, pcb);
+    if (dsn && !dsn->empty()) check_import(board, pcb);
 
     const auto candidate = import_copper(board, pcb);
 
-    std::ofstream out(output);
+    std::ofstream out(*output);
     out << "board\t" << board.layers.size() << '\t' << pcb.segments.size() << '\t' << pcb.vias.size() << '\n';
     for (const auto& v : verify_routes(board, candidate, {})) {
         out << "violation\t" << board.nets.at(v.net_a).name << '\t'

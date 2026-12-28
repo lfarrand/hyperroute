@@ -13,6 +13,7 @@
 #include <random>
 #include <sstream>
 
+#include "test_environment.hpp"
 #include "fixtures.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
@@ -3250,9 +3251,9 @@ TEST_CASE("router: a board from KR_SELF_CHECK_DSN routes with every self-check c
     //   KR_SELF_CHECK_DSN=out/video.dsn kr_tests "[selfcheck-board]"
     // The rules are the KiCad demos' (tools/kicad_roundtrip.py project_rules: edge 10, minimum
     // clearance 100, hole clearance 0, hole to hole 250 um). KR_SELF_CHECK_THREADS sets threads.
-    const char* path = std::getenv("KR_SELF_CHECK_DSN");
+    const auto path = krtest::environment("KR_SELF_CHECK_DSN");
     if (!path) SKIP("KR_SELF_CHECK_DSN is not set");
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(*path, std::ios::binary);
     REQUIRE(f);
     std::stringstream text;
     text << f.rdbuf();
@@ -3264,7 +3265,7 @@ TEST_CASE("router: a board from KR_SELF_CHECK_DSN routes with every self-check c
     o.hole_to_hole_um = 250;
     o.explain_unrouted = true;
     o.self_check = true;
-    if (const char* t = std::getenv("KR_SELF_CHECK_THREADS")) o.threads = std::atoi(t);
+    if (const auto t = krtest::environment("KR_SELF_CHECK_THREADS")) o.threads = std::atoi(t->c_str());
     RouteResult r = route_board(b, o);
     const SelfCheck& s = r.work.self_check;
     int reverse_only = 0;
@@ -4332,7 +4333,7 @@ TEST_CASE("wide_batch routes congested multi-net boards cleanly and deterministi
     CHECK(verify_routes(b, r1, o1).empty());
     CHECK(verify_routes(b, r4, o4).empty());
     for (std::size_t i = 0; i < b.nets.size(); ++i) {
-        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, i));
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, static_cast<int>(i)));
         REQUIRE(r1.nets[i].wires.size() == r4.nets[i].wires.size());
         REQUIRE(r1.nets[i].vias.size() == r4.nets[i].vias.size());
         for (std::size_t w = 0; w < r1.nets[i].wires.size(); ++w) {
@@ -4379,7 +4380,7 @@ TEST_CASE("wide_batch exercises second_chance, cleanup, and small-tail fallback 
     CHECK(verify_routes(b, r1, o).empty());
     CHECK(verify_routes(b, r4, o).empty());
     for (std::size_t i = 0; i < b.nets.size(); ++i)
-        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, i));
+        if (r1.nets[i].complete()) CHECK(copper_connected(b, r1, static_cast<int>(i)));
     std::ostringstream s1, s4;
     write_ses(s1, b, r1, "wb2", "wb2.dsn");
     write_ses(s4, b, r4, "wb2", "wb2.dsn");

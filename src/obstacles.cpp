@@ -268,6 +268,9 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.clearance = opt.hole_clearance_um;
             it.multilayer = true;
             it.drill = vp.drill;
+            it.via_radius = vp.diameter / 2;
+            it.drill_first = layer < 0 ? 0 : raw_span.from;
+            it.drill_last = layer < 0 ? nl - 1 : raw_span.to;
             it.shape = Shape::circle(v.pos, vp.drill / 2);
             items.push_back(std::move(it));
         };
@@ -1269,14 +1272,20 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                 need = via ? std::max(s.clearance, s.mask_via_clearance) : s.clearance;
                 break;
             case StaticItem::Kind::Pad:
-            case StaticItem::Kind::FixedCopper:
+            case StaticItem::Kind::FixedCopper: {
+                const bool same = s.net == net;
+                const HoleSpacingScope scope{{shape.a, shape.r}, {s.shape.a, s.via_radius},
+                    layer >= 0 ? layer : s.drill_first, layer >= 0 ? layer : s.drill_last};
+                const double gap = pol && via && drill > 0 && s.drill > 0
+                    ? scope.minimum(*pol, same, opt.hole_gap(same), opt.clearance_margin_um)
+                    : opt.hole_gap(same);
                 if (via && drill > 0 && s.drill > 0 &&
-                    norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + opt.hole_gap(s.net == net) - kTol) {
+                    norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + gap - kTol) {
                     out.push_back({describe_static(b, "via holes too close", net, s.net), net, s.net, shape.a});
                     return;
                 }
                 if (s.pad_hole && via && drill > 0 &&
-                    dist_point_shape(shape.a, s.shape) < drill / 2 + opt.hole_gap(s.net == net) - kTol) {
+                    dist_point_shape(shape.a, s.shape) < drill / 2 + gap - kTol) {
                     out.push_back({describe_static(b, "via hole too close to pad hole", net, s.net), net, s.net, shape.a});
                     return;
                 }
@@ -1298,6 +1307,7 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                                                               opt.clearance_margin_um, ta, tb);
                 }
                 break;
+            }
         }
         const double d = dist_shape_shape(shape, s.shape);
         if (too_close_exact(d, need, kTol)) {
@@ -1315,17 +1325,21 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
     });
 }
 
-double bucket_grid(const Box& area, double bucket, int& nx, int& ny) {
+static double bounded_bucket_grid(const Box& area, double bucket, int& nx, int& ny, double limit) {
     if (!(bucket > 0) || !std::isfinite(bucket)) bucket = 1000;
     const double w = area.x1 - area.x0, h = area.y1 - area.y0;
     nx = ny = 1;
     if (!std::isfinite(w) || !std::isfinite(h) || w < 0 || h < 0) return bucket;
     // Counted in doubles: an extent of many kilometres must not overflow an int on the way.
     auto count = [&](double extent) { return std::ceil(extent / bucket) + 1; };
-    while (count(w) * count(h) > kMaxBuckets) bucket *= 2;
+    while (count(w) * count(h) > limit) bucket *= 2;
     nx = static_cast<int>(count(w));
     ny = static_cast<int>(count(h));
     return bucket;
+}
+
+double bucket_grid(const Box& area, double bucket, int& nx, int& ny) {
+    return bounded_bucket_grid(area, bucket, nx, ny, kMaxBuckets);
 }
 
 void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
@@ -1333,9 +1347,16 @@ void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
     area_ = Box{};
     for (const auto& b : boxes_) area_.add(b);
     if (area_.empty()) area_ = Box{0, 0, 1, 1};
-    bucket_ = bucket_grid(area_, bucket, nx_, ny_);  // bounded for huge sparse layouts
+    // Allow 16 offsets per item (64 bytes), with a small floor for tiny boards.
+    // Double the pitch as before so an outlier cannot force a large empty table.
+    const double limit = std::clamp(16.0 * static_cast<double>(boxes.size()), 64.0, kMaxBuckets);
+    visit_pitch_ = bucket_grid(area_, bucket, visit_nx_, visit_ny_);
+    bucket_ = visit_pitch_;
+    nx_ = visit_nx_;
+    ny_ = visit_ny_;
+    if (nx_ * ny_ > limit) bucket_ = bounded_bucket_grid(area_, visit_pitch_, nx_, ny_, limit);
     const std::size_t ncells = static_cast<std::size_t>(nx_) * ny_;
-    cell_off_.assign(ncells + 1, 0u);
+    cell_off_ = std::vector<uint32_t>(ncells + 1, 0u);
     own_ = QueryScratch{};
     for (std::size_t i = 0; i < boxes_.size(); ++i) {
         const Box& b = boxes_[i];
@@ -1359,6 +1380,20 @@ void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
                 cell_items_[cur[row + static_cast<std::size_t>(x)]++] = static_cast<int>(i);
         }
     }
+}
+
+// A larger bucket can change which item an early-exit query sees first.
+// The original row-major scan first saw each hit at the lower corner of
+// its intersection with q. Items in that bucket were in input order.
+void SpatialIndex::collect_ordered(const Box& q, QueryScratch& s) const {
+    s.ordered.clear();
+    visit(q, s, [&](int i) {
+        const Box& b = boxes_[i];
+        const int x = std::clamp(floor_to_cell((std::max(q.x0, b.x0) - area_.x0) / visit_pitch_), 0, visit_nx_ - 1);
+        const int y = std::clamp(floor_to_cell((std::max(q.y0, b.y0) - area_.y0) / visit_pitch_), 0, visit_ny_ - 1);
+        s.ordered.emplace_back(y * visit_nx_ + x, i);
+    });
+    std::sort(s.ordered.begin(), s.ordered.end());
 }
 
 int SpatialIndex::cx(double x) const {
@@ -1874,6 +1909,32 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
         // tracking tight per-net and per-pair bounds so low-voltage nets stay fast.
         ctx.net_max_dru_clearance = ctx.net_max_clearance;
         const double hole_bound = std::max(ctx.dru->hole_clearance_bound_um(), ctx.dru->hole_to_hole_bound_um());
+        ctx.area_pad_holes = ctx.dru->area_pad_holes();
+        const bool area_holes = ctx.dru->has_area_hole_rules();
+        if (area_holes || ctx.dru->net_hole_distances())
+            ctx.custom_hole_bound = ctx.dru->hole_to_hole_bound_um() + opt.clearance_margin_um;
+        if (area_holes) {
+            // A DSN pad may have no native counterpart. Prefer the native land
+            // when clearance and drill data are in separate records.
+            std::set<std::pair<double, double>> native;
+            for (const auto& pad : ctx.area_pad_holes) {
+                const Vec2 p = (pad.drill.a + pad.drill.b) * 0.5;
+                native.emplace(p.x, p.y);
+            }
+            for (const auto& pc : b.pad_clearances) {
+                for (const auto& drill : pc.holes) {
+                    const Vec2 p = to_kicad(drill.kind == Shape::Kind::Circle ? drill.a : (drill.a + drill.b) * 0.5);
+                    if (native.contains({p.x, p.y})) continue;
+                    DruRuleEngine::AreaPadHole pad;
+                    pad.label = pc.uuid;
+                    pad.net = pc.net >= 0 && pc.net < ctx.nn ? ctx.board_to_dru_net[static_cast<std::size_t>(pc.net)] : -1;
+                    pad.drill = kicad_shape_to_dsn(drill);
+                    for (const auto& land : pc.copper) pad.copper.push_back(kicad_shape_to_dsn(land.shape));
+                    if (pad.copper.empty()) pad.copper.push_back(pad.drill);
+                    ctx.area_pad_holes.push_back(std::move(pad));
+                }
+            }
+        }
         double netless_obs_bound = 0.0;
         for (const auto& obs : ctx.dru->netless_pad_obstacles()) {
             netless_obs_bound = std::max({netless_obs_bound, obs.copper_clearance_um, obs.hole_clearance_um});
@@ -2396,19 +2457,32 @@ bool PolicyContext::check_dru_via(int net, Vec2 pos, double diameter_um, double 
                 return false;
             }
         }
-        if (drill_um > 0.0) {
+        if (drill_um > 0.0 && area_pad_holes.empty()) {
             const double bound = dru->hole_to_hole_bound_um() + 1.0;
             for (const auto& obs : dru->netless_pad_obstacles()) {
                 if (obs.drill_um <= 0.0) continue;
                 const double hole_radii = 0.5 * (drill_um + 2.0 * margin_um + obs.drill_um);
                 if (norm(obs.hole_position_um - kpos) > hole_radii + bound) continue;
-                const HoleClearanceCheck h2h =
-                    dru->check_hole_to_hole_spacing(kpos, drill_um + 2.0 * margin_um, obs.hole_position_um,
-                                                    obs.drill_um, dl0, dn < 0);
-                if (!h2h.clear) {
+                const HoleSpacingScope scope{{pos, vr}, {to_kicad(obs.hole_position_um), obs.hole_shape.r}, lo, hi};
+                const double gap = scope.minimum(*this, dn < 0, 0, 0);
+                if (norm(obs.hole_position_um - kpos) < hole_radii + gap - 1e-3) {
                     if (reason) *reason = "DRU via hole-to-hole clearance: " + obs.footprint_ref + "." + obs.pad_number;
                     return false;
                 }
+            }
+        }
+    }
+    // Both search and verification reach this check, including a plated hole
+    // that does not need an extra copper-clearance obstacle.
+    if (drill_um > 0 && !area_pad_holes.empty()) {
+        const double bound = dru->hole_to_hole_bound_um() + margin_um;
+        for (const auto& pad : area_pad_holes) {
+            const double wall = dist_point_shape(kpos, pad.drill) - drill_um / 2;
+            if (wall >= bound) continue;
+            const HoleSpacingScope scope{{pos, vr}, {}, lo, hi};
+            if (wall < scope.minimum(*this, dn == pad.net, 0, margin_um, &pad) - 1e-3) {
+                if (reason) *reason = "DRU via hole-to-hole clearance: " + pad.label;
+                return false;
             }
         }
     }
@@ -2422,14 +2496,6 @@ double PolicyContext::dru_hole_clearance(int net, int layer, Vec2 pos, double ba
     if (dn < 0) return base_hole_um;
     const ResolvedScalarRule hr = dru->query_hole_clearance(dn, dl, to_kicad(pos));
     return std::max(base_hole_um, hr.effective_um + margin_um);
-}
-
-double PolicyContext::dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, bool same_net, double base_h2h_um,
-                                       double margin_um) const {
-    if (!dru_active || !dru) return base_h2h_um;
-    const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
-    const ResolvedScalarRule h2h = dru->query_hole_to_hole(dl, to_kicad(pos_a), to_kicad(pos_b), same_net);
-    return std::max(base_h2h_um, h2h.effective_um + margin_um);
 }
 
 EscalatedNetFloorMap build_escalated_floors_from_result(const Board& b, const RouteResult& r,

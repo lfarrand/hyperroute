@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "license": "CC0-1.0",
+  "document_kind": "easyeda_standard_pcb",
+  "doc_type": "3",
+  "editor_version": "6.5.44",
+  "unit_scale_um": 254.0,
+  "origin_raw": [4000.0, 3000.0],
+  "copper_layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+  "plane_layers": ["In2.Cu"],
+  "outline_bbox_um": [0.0, 0.0, 25400.0, 20320.0],
+  "board_cutout_bboxes_um": [
+    [21590.0, 2540.0, 24130.0, 5080.0]
+  ],
+  "components": [
+    {"designator": "J1", "g_id": "gge_j1", "layer": "F.Cu", "mirrored": false, "resolved": true, "pos_um": [12700.0, 5080.0]},
+    {"designator": "U1", "g_id": "gge_u1", "layer": "F.Cu", "mirrored": false, "resolved": true, "pos_um": [5080.0, 10160.0]},
+    {"designator": "U2", "g_id": "gge_u2", "layer": "B.Cu", "mirrored": true, "resolved": true, "pos_um": [20320.0, 10160.0]},
+    {"designator": "U9", "g_id": "gge_u9", "layer": "F.Cu", "mirrored": false, "resolved": false, "pos_um": [15240.0, 16510.0], "remote_reference": "https://easyeda.com/api/components/000000000000000000000000deadbeef"}
+  ],
+  "pads": [
+    {"component": "J1", "number": "1", "g_id": "gge_j1_p1", "net": "GND", "pos_um": [11430.0, 5080.0], "width_um": 3048.0, "height_um": 1524.0, "layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"], "is_slot": true, "hole_radius_um": 381.0, "hole_length_um": 2032.0, "slot_start_um": [10795.0, 5080.0], "slot_end_um": [12065.0, 5080.0], "plated": true},
+    {"component": "J1", "number": "2", "g_id": "gge_j1_p2", "net": "SIG_B", "pos_um": [13970.0, 5080.0], "width_um": 1778.0, "height_um": 1778.0, "layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"], "is_slot": false, "hole_radius_um": 381.0, "hole_length_um": 0.0, "plated": true},
+    {"component": "U1", "number": "1", "g_id": "gge_u1_p1", "net": "SIG_A", "pos_um": [5080.0, 7620.0], "width_um": 1524.0, "height_um": 1016.0, "layers": ["F.Cu"], "is_slot": false, "hole_radius_um": 0.0, "hole_length_um": 0.0, "plated": true},
+    {"component": "U1", "number": "2", "g_id": "gge_u1_p2", "net": "GND", "pos_um": [5080.0, 12700.0], "width_um": 1524.0, "height_um": 1016.0, "layers": ["F.Cu"], "is_slot": false, "hole_radius_um": 0.0, "hole_length_um": 0.0, "plated": true},
+    {"component": "U2", "number": "1", "g_id": "gge_u2_p1", "net": "SIG_A", "pos_um": [20320.0, 7620.0], "width_um": 1524.0, "height_um": 1016.0, "layers": ["B.Cu"], "is_slot": false, "hole_radius_um": 0.0, "hole_length_um": 0.0, "plated": true},
+    {"component": "U2", "number": "2", "g_id": "gge_u2_p2", "net": "GND", "pos_um": [20320.0, 12700.0], "width_um": 1270.0, "height_um": 1270.0, "layers": ["B.Cu"], "is_slot": false, "hole_radius_um": 0.0, "hole_length_um": 0.0, "plated": true}
+  ],
+  "holes": [
+    {"g_id": "gge_mh1", "pos_um": [2540.0, 2540.0], "radius_um": 1016.0}
+  ],
+  "tracks": [
+    {"g_id": "gge_tr1", "net": "SIG_A", "layer": "F.Cu", "width_um": 254.0, "start_um": [5080.0, 7620.0], "end_um": [10160.0, 7620.0], "locked": true}
+  ],
+  "arcs": [
+    {"g_id": "gge_arc1", "net": "SIG_A", "layer": "F.Cu", "width_um": 254.0, "start_um": [10160.0, 7620.0], "end_um": [12700.0, 10160.0], "center_um": [10160.0, 10160.0], "radius_um": 2540.0}
+  ],
+  "vias": [
+    {"g_id": "gge_via1", "net": "SIG_A", "pos_um": [12700.0, 10160.0], "diameter_um": 762.0, "drill_um": 381.0, "locked": true}
+  ],
+  "pours": [
+    {"g_id": "gge_pour_gnd", "net": "GND", "layer": "In2.Cu", "has_actual_fill": true, "outline_bbox_um": [1270.0, 1270.0, 24130.0, 19050.0], "cutout_count": 1, "cutout_bbox_um": [10160.0, 7620.0, 15240.0, 12700.0]}
+  ],
+  "unknown_shapes": [
+    {"command": "CUSTOMSPIRAL", "g_id": "gge_unk1"}
+  ],
+  "unresolved_parts": [
+    {"designator": "U9", "g_id": "gge_u9", "remote_reference": "https://easyeda.com/api/components/000000000000000000000000deadbeef"}
+  ],
+  "missing_rules": ["trackWidth", "clearance", "viaDiameter", "viaHoleDiameter"],
+  "operation_allowed": {
+    "inspect": true,
+    "connectivity": false,
+    "thermal": false,
+    "route": false
+  }
+}

@@ -260,7 +260,7 @@ TEST_CASE("global router: end-to-end routing is DRC-clean, connected, determinis
     CHECK(r1.connections_routed == 4);
     CHECK(r1.nets_dropped_by_verifier == 0);
     CHECK(verify_routes(b, r1, o).empty());
-    for (std::size_t i = 0; i < b.nets.size(); ++i) CHECK(krtest::copper_connected(b, r1, i));
+    for (std::size_t i = 0; i < b.nets.size(); ++i) CHECK(krtest::copper_connected(b, r1, static_cast<int>(i)));
     CHECK(r1.work.global_nodes > 0);
     CHECK(r1.work.global_expansions > 0);
     CHECK(r1.work.global_seconds >= 0.0);

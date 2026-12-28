@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "gui_runner.hpp"
+#include "gui_xray_canvas.hpp"
 #include "imgui.h"
 #include "kr/gui_quick_view.hpp"
 #include "kr/gui_theme.hpp"
@@ -19,6 +20,7 @@ enum class GuiQuickSplitMode {
     Split2D3D = 0,
     Only2D = 1,
     Only3D = 2,
+    Xray = 3,
 };
 
 struct GuiQuickViewState {
@@ -27,6 +29,7 @@ struct GuiQuickViewState {
     GuiQuickBoardSync sync;
     GuiCamera2D cam2d;
     GuiCamera3D cam3d;
+    XrayCanvas xray;
     GuiQuickSplitMode split_mode = GuiQuickSplitMode::Split2D3D;
     bool needs_fit = true;
 };

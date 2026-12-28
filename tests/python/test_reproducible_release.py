@@ -478,7 +478,6 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
             "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=src",
             "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build",
             "-Wl,--build-id=none",
-            "-Wl,-no_uuid",
             "-Wl,-oso_prefix,${CMAKE_CURRENT_BINARY_DIR}/",
             "ZERO_AR_DATE=1",
             "/experimental:deterministic",
@@ -489,6 +488,8 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
             "/pathmap:${_kr_src_native}=src",
         ):
             self.assertIn(token, text)
+        # Modern macOS arm64 dyld rejects binaries without LC_UUID (SIGABRT / -6).
+        self.assertNotIn("-Wl,-no_uuid", text)
         # Verify prefix-map order for GCC (src before bin) and MSVC (bin before src)
         self.assertLess(
             text.index("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=src"),
@@ -498,6 +499,21 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
             text.index("/pathmap:${_kr_bin_native}=build"),
             text.index("/pathmap:${_kr_src_native}=src"),
         )
+
+    def test_cpp_tests_do_not_use_file_macro_for_paths(self):
+        # Reproducible builds remap __FILE__ via -ffile-prefix-map and /pathmap,
+        # which breaks fixture lookups from out-of-tree build directories.
+        offenders = []
+        non_ascii_cases = []
+        for cpp in sorted((Path(ROOT) / "tests").glob("*.cpp")):
+            text = cpp.read_text(encoding="utf-8")
+            if "__FILE__" in text:
+                offenders.append(cpp.name)
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if "TEST_CASE(" in line and any(ord(ch) > 127 for ch in line):
+                    non_ascii_cases.append(f"{cpp.name}:{lineno}")
+        self.assertEqual(offenders, [], "Use KR_SOURCE_DIR instead of __FILE__ in C++ tests")
+        self.assertEqual(non_ascii_cases, [], "Use ASCII characters in Catch2 TEST_CASE names for Windows ctest")
 
     def test_release_workflow_two_builds_and_verify_gate(self):
         text = Path(ROOT, ".github", "workflows", "release.yml").read_text(encoding="utf-8")

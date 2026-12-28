@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "fixtures.hpp"
@@ -184,7 +185,7 @@ std::string session_of(const Board& b, const RouteResult& r) {
     return os.str();
 }
 
-const PhaseProfile& find_phase(const RouteResult& r, const std::string& name) {
+const PhaseProfile& find_phase(const RouteResult& r, std::string_view name) {
     const auto it = std::find_if(r.phases.begin(), r.phases.end(), [&](const PhaseProfile& p) { return p.name == name; });
     REQUIRE(it != r.phases.end());
     return *it;

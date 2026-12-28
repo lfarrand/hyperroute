@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -2000,7 +2001,7 @@ TEST_CASE("power_planes PR3: P1-4 starved-thermal PTH pad detection and native (
     // Verify lossless KiCadEditSet pad (zone_connect 2) write & round-trip!
     KiCadPcb pcb = read_kicad_pcb(pcb_text);
     KiCadEditSet edits;
-    edits.set_pad_zone_connect.push_back({"J3", "35", 2});
+    edits.set_pad_zone_connect.push_back({"J3", "35", 2, std::nullopt});
     const std::string patched = pcb.write_with_edits(edits);
     KiCadPcb reparsed = read_kicad_pcb(patched);
     const KiCadPad* p35 = reparsed.find_pad("J3", "35");
@@ -2009,7 +2010,7 @@ TEST_CASE("power_planes PR3: P1-4 starved-thermal PTH pad detection and native (
     CHECK(*p35->zone_connect == 2);
     // Re-patching an existing (zone_connect ...) updates in-place cleanly without duplicating it.
     KiCadEditSet edits2;
-    edits2.set_pad_zone_connect.push_back({"J3", "35", 1});
+    edits2.set_pad_zone_connect.push_back({"J3", "35", 1, std::nullopt});
     KiCadPcb reparsed2 = read_kicad_pcb(reparsed.write_with_edits(edits2));
     const KiCadPad* p35_2 = reparsed2.find_pad("J3", "35");
     REQUIRE(p35_2 != nullptr);
@@ -2338,7 +2339,7 @@ TEST_CASE("power_planes PR3 review regressions: threads #1-#19 and MSVC 19.52 Bo
 
         // Ambiguous without position_um throws instead of silently modifying every duplicate pad.
         KiCadEditSet amb;
-        amb.set_pad_zone_connect.push_back({"J1", "MP", 2});
+        amb.set_pad_zone_connect.push_back({"J1", "MP", 2, std::nullopt});
         CHECK_THROWS_AS(pcb.write_with_edits(amb), std::invalid_argument);
 
         // Unmatched pad throws instead of silently claiming repair.
@@ -2778,6 +2779,48 @@ TEST_CASE("power_planes item93: geodesic split planes around concave cutout, cas
     CHECK(os1.str() == os4.str());
 }
 
+TEST_CASE("power_planes: CLI writes a relaxed thermal to the native pad", "[power_planes][cli][item535]") {
+    BoardSpec s;
+    s.w = 34000;
+    s.h = 18000;
+    s.width = 350;
+    s.comps = {{"TP1", "G1", 5000, 9000}, {"TP1", "G2", 16000, 9000}, {"TP1", "G3", 27000, 9000}};
+    s.nets = {{"GND", {"G1-1", "G2-1", "G3-1"}}};
+    // Block the east and west spokes. The north and south gaps admit a 280 um spoke, but not 350 um.
+    s.extra_library = "    (image Stop (pin Block 1 0 0))\n"
+                      "    (padstack Block (shape (circle B.Cu 200)) (attach off))\n";
+    s.comps.push_back({"Stop", "E", 17200, 9000});
+    s.comps.push_back({"Stop", "W", 14800, 9000});
+    s.comps.push_back({"Stop", "N", 15525, 10050});
+    s.comps.push_back({"Stop", "S", 15525, 7950});
+    for (const auto* ref : {"E", "W", "N", "S"}) s.nets.push_back({ref, {std::string(ref) + "-1"}});
+
+    TempDir d("thermal");
+    const auto pcb = d.write("in.kicad_pcb", R"pcb((kicad_pcb (version 20240108) (generator pcbnew)
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+      (net 0 "") (net 1 "GND")
+      (footprint "Test:Pad" (layer "F.Cu") (at 16 -9)
+        (property "Reference" "G2" (at 0 0) (layer "F.SilkS"))
+        (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND")))))pcb");
+    const auto routed = d.at("out.kicad_pcb");
+    const auto report = d.at("report.json");
+    std::ostringstream out, err;
+    const int rc = run_cli({"--input", d.write("board.dsn", make_dsn(s)), "--output", d.at("board.ses"),
+                            "--plane", "GND:B.Cu", "--pcb-in", pcb, "--pcb-out", routed, "--report", report,
+                            "--threads", "1"}, out, err);
+    INFO(err.str());
+    REQUIRE(rc == kExitOk);
+    std::ifstream file(report);
+    const std::string json{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    CHECK_THAT(json, ContainsSubstring(R"("thermal_pad_overrides": [{"ref": "G2", "pin": "1", "net": "GND", "layer": "B.Cu")"));
+    const auto board = read_kicad_pcb_file(routed);
+    REQUIRE(board.footprints.size() == 1);
+    REQUIRE(board.footprints.front().pads.size() == 1);
+    const auto& pad = board.footprints.front().pads.front();
+    CHECK(pad.thermal_gap_um == 160.0);
+    CHECK(pad.thermal_bridge_width_um == 280.0);
+}
+
 TEST_CASE("power_planes item93: bounded outer-layer starved-thermal local clearance relaxation before solid fallback",
           "[power_planes][kicad_pcb][item93]") {
     BoardSpec s;
@@ -3029,4 +3072,101 @@ TEST_CASE("power_planes item93: ambiguous thermal edit, DSN alias stripping, and
     CHECK(rep_text.find("\"thermal_pad_overrides\"") != std::string::npos);
     CHECK(rep_text.find("\"split_bridge_channels\"") != std::string::npos);
     std::filesystem::remove_all(tmp);
+}
+
+TEST_CASE("An outer pad keeps full spokes when a smaller gap gives clearance", "[power_planes][item533][gap533]") {
+    BoardSpec s;
+    s.comps = {{"TP1", "G1", 3000, 5000}, {"TP1", "G2", 10000, 5000}};
+    s.nets = {{"GND", {"G1-1", "G2-1"}}, {"SIG", {}}};
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions opt;
+    opt.plane_specs = {"GND:B.Cu"};
+    opt.relax_thermal_gap = true;
+    auto report = plan_power_planes(b, opt);
+    REQUIRE(report.zones.size() == 1);
+    auto& zone = report.zones[0];
+    zone.thermal_gap_um = 800;
+    zone.thermal_bridge_width_um = 350;
+    zone.min_thickness_um = 150;
+    zone.clearance_um = 200;
+    RouteResult result;
+    result.nets.resize(b.nets.size());
+    auto& wires = result.nets.at(static_cast<std::size_t>(b.net_index("SIG"))).wires;
+    // Each track blocks the end of a full spoke at the initial gap.
+    for (double d : {-2020.0, 2020.0}) {
+        wires.push_back({1, 200, {{9300, 5000 + d}, {10700, 5000 + d}}});
+        wires.push_back({1, 200, {{10000 + d, 4300}, {10000 + d, 5700}}});
+    }
+    verify_and_stitch_power_planes(b, opt, opt, result, report);
+    REQUIRE(report.thermal_pad_overrides.size() == 1);
+    const auto& pad = report.thermal_pad_overrides.front();
+    CHECK(pad.ref == "G2");
+    CHECK(pad.valid_spokes_before == 0);
+    CHECK(pad.valid_spokes_after >= 2);
+    CHECK(pad.thermal_gap_um == 520);
+    CHECK(pad.thermal_bridge_width_um == 350);
+    CHECK(report.solid_pad_overrides.empty());
+    CHECK(report.zones.front().clearance_um == 200);
+
+    // The live test uses the same copper and the actual pad edit.
+    const std::string original = R"pcb((kicad_pcb (version 20241229) (generator "hyperroute_test")
+  (general (thickness 1.6))
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "GND") (net 2 "SIG")
+  (gr_rect (start 0 0) (end 20 10) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+  (footprint "Test:Pad" (layer "F.Cu") (at 10 5)
+    (property "Reference" "G2" (at 0 0) (layer "F.SilkS") hide)
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8)
+      (layers "*.Cu" "*.Mask") (net 1 "GND") (thermal_bridge_angle 0)))
+  (footprint "Test:Pad" (layer "F.Cu") (at 3 5)
+    (property "Reference" "G1" (at 0 0) (layer "F.SilkS") hide)
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8)
+      (layers "*.Cu" "*.Mask") (net 1 "GND") (thermal_bridge_angle 0)))
+  (segment (start 9.3 2.98) (end 10.7 2.98) (width 0.2) (layer "B.Cu") (net 2))
+  (segment (start 9.3 7.02) (end 10.7 7.02) (width 0.2) (layer "B.Cu") (net 2))
+  (segment (start 7.98 4.3) (end 7.98 5.7) (width 0.2) (layer "B.Cu") (net 2))
+  (segment (start 12.02 4.3) (end 12.02 5.7) (width 0.2) (layer "B.Cu") (net 2))
+  (zone (net 1) (net_name "GND") (layer "B.Cu") (hatch edge 0.5)
+    (connect_pads (clearance 0.2)) (min_thickness 0.15)
+    (fill yes (thermal_gap 0.8) (thermal_bridge_width 0.35))
+    (polygon (pts (xy 0 0) (xy 20 0) (xy 20 10) (xy 0 10))))))pcb";
+    KiCadEditSet edits;
+    edits.set_pad_thermal_relief.push_back({pad.ref, pad.pin, pad.thermal_gap_um,
+                                           pad.thermal_bridge_width_um, Vec2{10000, 5000}});
+    const auto edited = read_kicad_pcb(original).write_with_edits(edits);
+    CHECK_THAT(edited, ContainsSubstring("(thermal_gap 0.52)"));
+    CHECK(edited.find("(zone_connect 2)") == std::string::npos);
+    if (const char* dir = std::getenv("KR_THERMAL_FIXTURE_DIR")) {
+        REQUIRE((std::ofstream(fs::path(dir) / "before.kicad_pcb") << original).good());
+        REQUIRE((std::ofstream(fs::path(dir) / "after.kicad_pcb") << edited).good());
+    }
+}
+
+TEST_CASE("The current plane option needs a known layer and a demand", "[power_planes][cli][item533]") {
+    TempDir dir("current_plane");
+    BoardSpec s;
+    s.layers = 4;
+    s.comps = {{"TP1", "J1", 4000, 5000}, {"TP1", "J2", 16000, 5000}};
+    s.nets = {{"+5V", {"J1-1", "J2-1"}}};
+    const auto input = dir.write("board.dsn", make_dsn(s));
+    const auto pcb = dir.write("board.kicad_pcb", sample_kicad_4layer(true, 0.070));
+    const auto report = dir.at("result.json");
+    auto run = [&](std::vector<std::string> options) {
+        std::vector<std::string> args{"--input", input, "--output", dir.at("board.ses"),
+                                      "--report", report, "--threads", "1", "--relax-thermal-gap"};
+        args.insert(args.end(), options.begin(), options.end());
+        std::ostringstream out, err;
+        const auto code = run_cli(args, out, err);
+        CAPTURE(code, err.str());
+        return code;
+    };
+    CHECK(run({"--current-plane"}) == kExitUsage);
+    CHECK(run({"--current-plane", "In1.Cu"}) == kExitUsage);
+    CHECK(run({"--current-plane", "In9.Cu", "--pcb-in", pcb, "--net-current", "+5V:2A"}) == kExitUsage);
+    REQUIRE(run({"--current-plane", "In1.Cu", "--current-plane", "In2.Cu", "--pcb-in", pcb,
+                 "--net-current", "+5V:2A"}) == kExitOk);
+    std::ifstream file(report);
+    const std::string json((std::istreambuf_iterator<char>(file)), {});
+    CHECK_THAT(json, ContainsSubstring("Estimate only. Assume a continuous plane"));
+    CHECK_THAT(json, ContainsSubstring("distance=200 um"));
 }

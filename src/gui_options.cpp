@@ -584,6 +584,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("floorplan_svg", "--floorplan-svg", "Floorplan Region Preview SVG", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
             .out_path().filter("SVG Graphic (*.svg)").hint("regions.svg")
             .desc("Render board outlines, input poses, and inferred regions to an SVG file."));
+    add(SpecBuilder("check_heights", "--check-heights", "Check Part Heights", C::PlacementFloorplan, "Placement Engine", T::FilePath)
+            .filter("Height Plan (*.json)").hint("heights.json")
+            .desc("Check the part heights on the board of --pcb-in. Use only these two options."));
+    add(SpecBuilder("place_heights", "--place-heights", "Apply Height Limits", C::PlacementFloorplan, "Placement Engine", T::FilePath)
+            .filter("Height Plan (*.json)").hint("heights.json")
+            .desc("Apply the height limits with --place missing or --place all."));
     add(SpecBuilder("check_floorplan", "--check-floorplan", "Check Floorplan Rules", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
             .filter("Floorplan JSON (*.json)").hint("floorplan.json")
             .desc("Measure every rule of a JSON floorplan on --pcb-in without modifying the board."));
@@ -692,6 +698,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 8. Fabrication & Release
     // -----------------------------------------------------------------------
+    add(SpecBuilder("copper_weight", "--copper-weight", "Copper Weight", C::FabAssembly, "Fabrication Limits", T::String)
+            .hint("auto").desc("For a board audit, enter auto for the stackup or ounces for missing copper thickness."));
     add(SpecBuilder("fab_profile", "--fab-profile", "Fabrication Capability Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
             .choices({"", "2026-standard-multilayer", "2026-standard-2layer", "jlcpcb_2l_standard",
                       "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi", "oshpark_2l", "oshpark_4l"}, "")
@@ -758,6 +766,9 @@ std::vector<GuiOptionSpec> build_catalog() {
             .adv().filter("Manifest JSON (*.json)").hint("expected_truth.json")
             .desc("Compare extracted canonical facts against an independent expected-truth manifest."));
 
+    add(SpecBuilder("text_collisions", "--text-collisions", "Check Drawing Text", C::FabAssembly, "Schematic Authoring & Sync", T::FilePath)
+            .filter("KiCad (*.kicad_sch;*.kicad_pcb)")
+            .desc("Check each sheet or fabrication face. The JSON report includes local SVG images."));
     add(SpecBuilder("sch_create", "--sch-create", "Create KiCad Schematic JSON", C::FabAssembly, "Schematic Authoring & Sync", T::FilePath)
             .filter("Schematic Spec JSON (*.json)").hint("schematic_spec.json")
             .desc("Create deterministic KiCad 10 .kicad_sch files from a JSON specification."));
@@ -1045,8 +1056,16 @@ std::vector<GuiOptionSpec> build_catalog() {
             .filter("PEX (*.spice;*.cir)").desc("Connect the extracted ports to the schematic pins."));
     add(SpecBuilder("spice_ibis", "--spice-ibis", "SPICE IBIS", C::AuditsSignoff, "SPICE", T::FilePath)
             .filter("IBIS (*.ibs)").desc("Use local buffers at extracted pins for native transient analysis."));
+    add(SpecBuilder("spice_max_points", "--spice-max-points", "SPICE Point Limit", C::AuditsSignoff, "SPICE", T::Int)
+            .def_int(200000, 2.0, 4000000.0).desc("Keep probe extrema within the report point limit."));
+    add(SpecBuilder("spice_tune", "--spice-tune", "Tune Component", C::AuditsSignoff, "SPICE", T::String)
+            .hint("R1,E24,1k,2k,bandwidth,out,1k").desc("Specify ref,series,min,max,metric,node,target."));
+    add(SpecBuilder("lint_spice_model", "--lint-spice-model", "Check Model", C::AuditsSignoff, "SPICE", T::FilePath)
+            .desc("Check a local model alone and write its .source.json record."));
     add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
             .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
+    add(SpecBuilder("fdtd_extract", "--fdtd-extract", "FDTD Sweep", C::AuditsSignoff, "Signal Integrity", T::FilePath)
+            .filter("JSON (*.json)").desc("Compare --pcb-in with a straight line. Use --output for the Touchstone file."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
             .out_path()
             .filter("SPICE Subcircuit (*.spice;*.cir)")
@@ -1072,6 +1091,34 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("pex_no_coupling", "--pex-no-coupling", "PEX Disable Mutual Coupling", C::AuditsSignoff, "Post-Layout PEX", T::BoolFlag)
             .adv()
             .desc("Omit mutual inductance (K) and mutual coupling capacitance (CC) during parasitic extraction."));
+    add(SpecBuilder("certify_gerber_netlist", "--certify-gerber-netlist", "Certify Gerber Netlist", C::FabAssembly, "Fabrication Output", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Verify Gerber copper connectivity against the reference netlist from one manifest."));
+    add(SpecBuilder("current_plane", "--current-plane", "Adjacent Current Plane", C::PowerPlanes, "Current & Thermal", T::RepeatableList)
+            .adv()
+            .hint("In1.Cu")
+            .desc("Name a continuous copper plane next to a trace for IPC-2152 current-sizing estimates (repeatable)."));
+    add(SpecBuilder("relax_thermal_gap", "--relax-thermal-gap", "Relax Starved Thermal Gap", C::PowerPlanes, "Thermal Reliefs", T::BoolFlag)
+            .adv()
+            .desc("Try 80% and 65% thermal gap at full spoke width on starved outer pads while preserving clearances."));
+    add(SpecBuilder("lint_schematic", "--lint-schematic", "Lint Schematic", C::AuditsSignoff, "Schematic Checks", T::FilePath)
+            .filter("KiCad Schematic (*.kicad_sch)")
+            .desc("Check schematic geometry and connectivity errors on one standalone sheet."));
+    add(SpecBuilder("preflight_schematic_plan", "--preflight-schematic-plan", "Preflight Schematic Plan", C::AuditsSignoff, "Schematic Checks", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Check schematic geometry and block plan nets before writing a sheet."));
+    add(SpecBuilder("verify_intervals", "--verify-intervals", "Verify Interval Checks", C::AuditsSignoff, "Interval Checks", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Check tolerance ranges and copper capacities in one standalone JSON file."));
+    add(SpecBuilder("seed_routing_plan", "--seed-routing-plan", "Seed Routing Plan Draft", C::PlacementFloorplan, "Floorplan Approval", T::BoolFlag)
+            .desc("Create a version 1 pending floorplan draft from --pcb-in without routing."));
+    add(SpecBuilder("require_approved_plan", "--require-approved-plan", "Require Approved Plan", C::PlacementFloorplan, "Floorplan Approval", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Require a matching approved floorplan record before routing."));
+    add(SpecBuilder("placement_trial", "--placement-trial", "Placement Routing Trial Budget", C::PlacementFloorplan, "Placement", T::Int)
+            .adv()
+            .def_int(0, 0.0, 1e9)
+            .desc("Print JSON routing-trial counts for one DSN and stop at the first check after N fine expansions."));
 
     return out;
 }
@@ -1724,11 +1771,15 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         add_err("supply_order", "Use --supply-order with --pcb-in and optional --plan and report files.");
     const bool dc_mode = supply_order || !state.value("dc_cases").str_val.empty();
     const bool spice_mode = !state.value("spice").str_val.empty();
-    if (!spice_mode && (state.is_modified("spice_engine") || state.is_modified("spice_schematic") ||
+    const bool lint_model = !state.value("lint_spice_model").str_val.empty();
+    if (lint_model && spice_mode) add_err("lint_spice_model", "Check the model separately from the deck.");
+    if (!spice_mode && (state.is_modified("spice_max_points") || state.is_modified("spice_tune") ||
+                        state.is_modified("spice_ibis") || state.is_modified("spice_engine") || state.is_modified("spice_schematic") ||
                         state.is_modified("spice_pex")))
         add_err("spice", "Select a deck for --spice.");
     const bool pex_mode = !state.value("extract_pex").str_val.empty();
-    const bool sch_mode = !state.value("sch_create").str_val.empty() ||
+    const bool sch_mode = !state.value("text_collisions").str_val.empty() ||
+                          !state.value("sch_create").str_val.empty() ||
                           !state.value("sch_edit").str_val.empty() ||
                           !state.value("sch_sync").str_val.empty();
     if (!pex_mode && (state.is_modified("pex_fmax_mhz") || !state.value("pex_nets").list_val.empty() ||
@@ -1742,6 +1793,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool place_active = state.value("place").str_val != "off" ||
                               !state.value("floorplan").str_val.empty() ||
                               !state.value("floorplan_svg").str_val.empty() ||
+                              !state.value("check_heights").str_val.empty() ||
                               !state.value("check_floorplan").str_val.empty() ||
                               !state.value("reuse_layout").str_val.empty();
     const bool native_input_op = state.value("preflight").bool_val ||
@@ -1759,7 +1811,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !list_pairs && !live_board_mode &&
-        !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !match_mode && !save_plan_only) {
+        !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {

@@ -182,6 +182,7 @@ struct SizingAssumptions {
     double plane_coupling_factor = 1.0;
     double adjacent_plane_distance_um = 0.0;
     std::string adjacent_plane_layer;
+    std::string plane_coupling_note;
     double empirical_k = kItem17EmpiricalDefaultK;
     ValidRange valid_range;
     std::vector<std::string> notes;
@@ -202,6 +203,9 @@ struct CurrentSizingConfig {
     std::optional<double> adjacent_plane_copper_um;
     std::vector<std::string> reference_plane_layers;
     ValidRange valid_range;
+    bool adjacent_only = false;
+
+    void use_current_planes(const std::vector<std::string>& layers);
 };
 
 struct AdjacentPlaneCoupling {
@@ -223,7 +227,8 @@ AdjacentPlaneCoupling resolve_adjacent_plane_coupling(
     std::string_view trace_layer,
     const std::vector<std::string>& reference_plane_layers = {},
     std::optional<double> explicit_distance_um = std::nullopt,
-    std::optional<double> explicit_plane_copper_um = std::nullopt);
+    std::optional<double> explicit_plane_copper_um = std::nullopt,
+    bool adjacent_only = false);
 
 struct LayerSpecInput {
     std::string layer_name;
@@ -346,6 +351,7 @@ struct ViaBarrelSpec {
     ThicknessSource span_source = ThicknessSource::ExplicitOverride;
     std::string from_layer;
     std::string to_layer;
+    bool copper_filled = false;
 };
 
 struct ViaBarrelAmpacityResult {

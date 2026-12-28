@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <queue>
 #include <set>
 #include <sstream>
@@ -1360,6 +1361,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
                     const KiCadStackup promo_stackup = build_effective_stackup(board, opt);
                     for (const auto& dem : rd.demands) {
                         CurrentSizingConfig scfg;
+                        scfg.use_current_planes(opt.current_planes);
                         scfg.delta_t_c = dem.temp_rise_c;
                         scfg.ambient_temp_c = dem.ambient_temp_c;
                         const TraceSizingResult tsr = required_width_for_layer_um(
@@ -1494,6 +1496,7 @@ PowerPlanePlanReport plan_power_planes(const Board& board, const RouterOptions& 
             }
             for (const auto& dem : rd.demands) {
                 CurrentSizingConfig scfg;
+                scfg.use_current_planes(opt.current_planes);
                 scfg.delta_t_c = dem.temp_rise_c;
                 scfg.ambient_temp_c = dem.ambient_temp_c;
                 const TraceSizingResult tsr =
@@ -1990,6 +1993,7 @@ NetWidthStepPlan plan_net_width_steps(
     plan.branches.reserve(rd.demands.size());
     for (const EffectiveThermalDemand& dem : rd.demands) {
         CurrentSizingConfig cfg = base_cfg;
+        cfg.use_current_planes(opt.current_planes);
         cfg.delta_t_c = dem.temp_rise_c;
         cfg.ambient_temp_c = dem.ambient_temp_c;
         BranchWidthStep bstep = compute_layer_width_steps(
@@ -2634,10 +2638,6 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             const double spoke_w = std::max(150.0, pz.thermal_bridge_width_um);
             const double spoke_gap = std::max(150.0, pz.thermal_gap_um);
             const double cell_area_mm2 = (pg.cell_um * pg.cell_um) * 1e-6;
-            const int main_cells =
-                (zr.main_island >= 0 && static_cast<std::size_t>(zr.main_island) < zr.island_cells.size())
-                    ? zr.island_cells[static_cast<std::size_t>(zr.main_island)]
-                    : 0;
 
             std::vector<ForeignSeg> layer_fsegs;
             std::vector<ForeignVia> layer_fvias;
@@ -2663,8 +2663,12 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                 const double hy = 0.5 * (pbb.y1 - pbb.y0);
                 const Vec2 pc{0.5 * (pbb.x0 + pbb.x1), 0.5 * (pbb.y0 + pbb.y1)};
 
-                auto eval_spokes = [&](double test_gap, double test_spoke_w,
+                auto eval_spokes = [&](const ZoneRaster& copper, double test_gap, double test_spoke_w,
                                        std::array<bool, 4>& out_ok, bool allow_moat_reach) -> int {
+                    const int main_cells =
+                        (copper.main_island >= 0 && static_cast<std::size_t>(copper.main_island) < copper.island_cells.size())
+                            ? copper.island_cells[static_cast<std::size_t>(copper.main_island)]
+                            : 0;
                     int main_hits = 0;
                     out_ok = {false, false, false, false};
                     for (std::size_t d_idx = 0; d_idx < kCardDirs.size(); ++d_idx) {
@@ -2749,11 +2753,11 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                             const int gx = static_cast<int>(std::floor((tp.x - pg.x0) / pg.cell_um));
                             const int gy = static_cast<int>(std::floor((tp.y - pg.y0) / pg.cell_um));
                             if (gx >= 0 && gx < pg.nx && gy >= 0 && gy < pg.ny) {
-                                const int cid = zr.comp_id[pg.cidx(gx, gy)];
+                                const int cid = copper.comp_id[pg.cidx(gx, gy)];
                                 if (cid >= 0) {
-                                    const int ic = zr.island_cells[static_cast<std::size_t>(cid)];
+                                    const int ic = copper.island_cells[static_cast<std::size_t>(cid)];
                                     const double i_area = static_cast<double>(ic) * cell_area_mm2;
-                                    if (cid == zr.main_island || (main_cells > 0 && ic * 4 >= main_cells) ||
+                                    if (cid == copper.main_island || (main_cells > 0 && ic * 4 >= main_cells) ||
                                         (main_cells == 0 && i_area >= 1.5)) {
                                         hits_main = true;
                                     }
@@ -2766,7 +2770,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                 };
 
                 std::array<bool, 4> spoke_ok = {false, false, false, false};
-                const int valid_main_spokes = eval_spokes(spoke_gap, spoke_w, spoke_ok, /*allow_moat_reach=*/false);
+                const int valid_main_spokes = eval_spokes(zr, spoke_gap, spoke_w, spoke_ok, /*allow_moat_reach=*/false);
                 zr.valid_pad_spokes[pi] = spoke_ok;
 
                 if (valid_main_spokes < 2) {
@@ -2779,7 +2783,11 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                     if (is_outer_zone) {
                         const double min_safe_gap = std::max(125.0, std::min(spoke_gap, pz.min_thickness_um));
                         const double min_safe_spoke = std::max(150.0, std::min(spoke_w, pz.min_thickness_um));
-                        static constexpr std::array<std::pair<double, double>, 2> kRelaxLadder = {{
+                        // First try a smaller gap at full spoke width if the user requests it.
+                        // Keep the clearance to other nets and the hole clearance in each test.
+                        static constexpr std::array<std::pair<double, double>, 4> kRelaxLadder = {{
+                            {0.80, 1.00},
+                            {0.65, 1.00},
                             {0.80, 0.80},
                             {0.65, 0.65},
                         }};
@@ -2787,11 +2795,21 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                             raw_opt.net_currents.empty() ? ReconciledNetDemands{}
                                                          : reconcile_net_current_demands(board, ni, raw_opt);
                         for (const auto& [fg, fw] : kRelaxLadder) {
+                            if (fw == 1.0 && !raw_opt.relax_thermal_gap) continue;
                             const double cand_gap = std::max(min_safe_gap, spoke_gap * fg);
                             const double cand_spoke = std::max(min_safe_spoke, spoke_w * fw);
                             if (cand_gap >= spoke_gap - 1.0 && cand_spoke >= spoke_w - 1.0) continue;
                             std::array<bool, 4> r_ok = {false, false, false, false};
-                            const int r_spokes = eval_spokes(cand_gap, cand_spoke, r_ok, /*allow_moat_reach=*/true);
+                            // The original gap can isolate a spoke. Check the copper that the
+                            // smaller gap restores before we accept the full width.
+                            std::optional<ZoneRaster> trial;
+                            if (fw == 1.0) {
+                                trial = zr;
+                                trial->relaxed_pad_thermals[pi] = {cand_gap, cand_spoke};
+                                rasterize_zone(zidxs[r], *trial, false);
+                            }
+                            const int r_spokes = eval_spokes(trial ? *trial : zr, cand_gap, cand_spoke,
+                                                             r_ok, !trial);
                             if (r_spokes < 2) continue;
 
                             // Ensure relaxed spokes still satisfy any declared pad current demand.

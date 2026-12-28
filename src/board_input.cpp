@@ -22,6 +22,7 @@ const char* board_format_name(BoardFormatKind kind) {
         case BoardFormatKind::AllegroBrd: return "allegro";
         case BoardFormatKind::EagleXml: return "eagle";
         case BoardFormatKind::GerberJob: return "gerber";
+        case BoardFormatKind::EasyEdaStandard: return "easyeda_std";
         case BoardFormatKind::Unknown: return "unknown";
     }
     return "unknown";
@@ -68,6 +69,7 @@ BoardFormatKind detect_board_format(const std::filesystem::path& path, std::stri
     if (ext == ".brd" && (prefix.empty() || detect_brd_dialect(prefix) == BrdDialect::AllegroBinary))
         return BoardFormatKind::AllegroBrd;
     if (ext == ".gbrjob") return BoardFormatKind::GerberJob;
+    if (ext == ".epro" || ext == ".epcb") return BoardFormatKind::EasyEdaStandard;
     if (ext == ".json") {
         std::string_view trimmed = prefix;
         while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.remove_prefix(1);
@@ -75,6 +77,13 @@ BoardFormatKind detect_board_format(const std::filesystem::path& path, std::stri
             trimmed.find("FilesAttributes") != std::string_view::npos ||
             trimmed.find("copper_layers") != std::string_view::npos) {
             return BoardFormatKind::GerberJob;
+        }
+        if (trimmed.find("\"docType\"") != std::string_view::npos ||
+            trimmed.find("\"CA~") != std::string_view::npos ||
+            trimmed.find("\"editorVersion\"") != std::string_view::npos ||
+            trimmed.find("\"epro\"") != std::string_view::npos ||
+            trimmed.find("\"proVersion\"") != std::string_view::npos) {
+            return BoardFormatKind::EasyEdaStandard;
         }
     }
     return BoardFormatKind::Unknown;

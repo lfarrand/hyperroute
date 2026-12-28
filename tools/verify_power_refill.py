@@ -532,8 +532,9 @@ def parse_kicad_pcb_text(text: str) -> dict[str, Any]:
             if tb and tb.float_at(1) is not None:
                 thermal_bridge_mm = tb.float_at(1)
 
-        poly_n = zn.find("polygon")
-        outline = _extract_pts_mm(poly_n.find("pts") if poly_n else None)
+        # Use the DSN reader's arc and ring rules. Leave the (often large) fills out of this parse.
+        polygons = " ".join(text[p.start:p.end] for p in zn.find_all("polygon"))
+        outer, holes = ns._zone_rings(ns.parse_sexpr(f"(zone {polygons})")[0])
 
         filled_polys: list[dict[str, Any]] = []
         for fp_n in zn.find_all("filled_polygon"):
@@ -562,7 +563,8 @@ def parse_kicad_pcb_text(text: str) -> dict[str, Any]:
                 "clearance_mm": clearance_mm,
                 "thermal_gap_mm": thermal_gap_mm,
                 "thermal_bridge_width_mm": thermal_bridge_mm,
-                "outline": outline,
+                "outline": [(x / 1e6, y / 1e6) for x, y in outer],
+                "cutouts": [[(x / 1e6, y / 1e6) for x, y in ring] for ring in holes],
                 "filled_polygons": filled_polys,
                 "start": zn.start,
                 "end": zn.end,
@@ -618,6 +620,13 @@ def point_in_polygon(x: float, y: float, poly: list[tuple[float, float]]) -> boo
                 inside = not inside
         j = i
     return inside
+
+
+def _in_zone(item: dict[str, Any], zone: dict[str, Any]) -> bool:
+    x, y = item["x_mm"], item["y_mm"]
+    return (not zone["outline"] or point_in_polygon(x, y, zone["outline"])) and not any(
+        point_in_polygon(x, y, ring) for ring in zone.get("cutouts", ())
+    )
 
 
 def _point_in_any_filled(x: float, y: float, filled_polys: list[dict[str, Any]]) -> bool:
@@ -1441,7 +1450,7 @@ def _evaluate_board_state(
             for pad_idx, pad in enumerate(board["pads"]):
                 if pad["net"] != znet or lyr not in pad["layers"]:
                     continue
-                if z["outline"] and not point_in_polygon(pad["x_mm"], pad["y_mm"], z["outline"]):
+                if not _in_zone(pad, z):
                     continue
 
                 # Thread #32: distinguish absent override (None) from explicit (zone_connect 0) and connect_pads no/thru_hole_only.
@@ -1786,11 +1795,11 @@ def _evaluate_board_state(
                     (p["x_mm"], p["y_mm"])
                     for p in net_pads
                     if lyr in p["layers"]
-                    and (not z["outline"] or point_in_polygon(p["x_mm"], p["y_mm"], z["outline"]))
+                    and _in_zone(p, z)
                 ] + [
                     (v["x_mm"], v["y_mm"])
                     for v in net_vias
-                    if not z["outline"] or point_in_polygon(v["x_mm"], v["y_mm"], z["outline"])
+                    if _in_zone(v, z)
                 ]
                 neck = measure_pour_neck_width_um(own_fpolys, terms)
                 if neck is None:

@@ -683,7 +683,47 @@ static std::vector<std::size_t> hole_component(const std::vector<Shape>& holes, 
     return comp;
 }
 
+// A shared rim is not copper. A track can cross from one cutout into another, or
+// leave the outline through a cutout. The depth in one hole is then insufficient.
+static bool windows_may_touch(const Shape& s) {
+    if (s.kind != Shape::Kind::Polygon || s.holes.empty()) return false;
+    for (const auto& h : s.holes)
+        if (h.kind != Shape::Kind::Polygon) return false;
+
+    // Keep the ordinary distance calculation for separate, internal windows.
+    for (std::size_t i = 0; i < s.holes.size(); ++i) {
+        const Box box = s.holes[i].bbox();
+        for (std::size_t j = 0; j < i; ++j)
+            if (boxes_overlap(box, s.holes[j].bbox())) return true;
+        for (std::size_t j = 0; j < s.pts.size(); ++j) {
+            Box edge;
+            edge.add(s.pts[j]);
+            edge.add(s.pts[(j + 1) % s.pts.size()]);
+            if (boxes_overlap(box, edge)) return true;
+        }
+    }
+    return false;
+}
+
+static bool in_windowed_polygon(Vec2 p, const Shape& s) {
+    return point_in_polygon(p, s.pts) &&
+           std::none_of(s.holes.begin(), s.holes.end(), [&](const Shape& h) { return point_in_polygon(p, h.pts); });
+}
+
+static void shape_boundary(const Shape& s, std::vector<BSeg>& out_segs, std::vector<BArc>& out_arcs);
+
+static double windowed_distance(Vec2 a, Vec2 b, const Shape& s) {
+    if (in_windowed_polygon(a, s) || in_windowed_polygon(b, s)) return 0.0;
+    std::vector<BSeg> edges;
+    std::vector<BArc> arcs;
+    shape_boundary(s, edges, arcs);
+    double best = 1e300;
+    for (const auto& e : edges) best = std::min(best, dist_segment_segment(a, b, e.a, e.b));
+    return best;
+}
+
 double dist_point_shape(Vec2 p, const Shape& s) {
+    if (windows_may_touch(s)) return windowed_distance(p, p, s);
     double d = dist_point_solid(p, s);
     if (s.holes.empty()) return d;
     if (s.holes.size() == 1) return std::max(d, point_interior_depth(p, s.holes[0]));
@@ -756,6 +796,7 @@ static double segment_interior_depth(Vec2 a, Vec2 b, const Shape& h) {
 }
 
 double dist_segment_shape(Vec2 a, Vec2 b, const Shape& s) {
+    if (windows_may_touch(s)) return windowed_distance(a, b, s);
     double d = dist_segment_solid(a, b, s);
     if (s.holes.empty()) return d;
     if (s.holes.size() == 1) return std::max(d, segment_interior_depth(a, b, s.holes[0]));
@@ -862,6 +903,7 @@ bool segment_closer_than(Vec2 a, Vec2 b, const Shape& s, double limit) {
 // outer boundary pieces not strictly inside any hole, plus exposed hole-union boundary pieces
 // that lie inside or on the outer shape.
 static void shape_boundary(const Shape& s, std::vector<BSeg>& out_segs, std::vector<BArc>& out_arcs) {
+    const auto first_edge = out_segs.size();
     auto in_any_hole = [&](Vec2 p) {
         for (const auto& h : s.holes)
             if (point_interior_depth(p, h) > kZeroGap) return true;
@@ -910,6 +952,20 @@ static void shape_boundary(const Shape& s, std::vector<BSeg>& out_segs, std::vec
             const Vec2 mid = seg.a + d * (0.5 * (ts[i] + ts[i + 1]));
             if (dist_point_solid(mid, s) <= kZeroGap) out_segs.push_back({seg.a + d * ts[i], seg.a + d * ts[i + 1]});
         }
+    }
+    if (windows_may_touch(s)) {
+        // The splits above make the neighbours constant along each open edge.
+        // Test both sides so that reversed or duplicate rings give the same answer.
+        auto hidden = [&](BSeg edge) {
+            const Vec2 d = edge.b - edge.a;
+            const double length = norm(d);
+            if (length <= kZeroGap) return true;
+            const Vec2 step = Vec2{-d.y, d.x} * (2 * kZeroGap / length);
+            const Vec2 mid = (edge.a + edge.b) * 0.5;
+            return in_windowed_polygon(mid + step, s) == in_windowed_polygon(mid - step, s);
+        };
+        out_segs.erase(std::remove_if(out_segs.begin() + static_cast<std::ptrdiff_t>(first_edge),
+                                      out_segs.end(), hidden), out_segs.end());
     }
     for (const auto& arc : harcs) {
         std::vector<double> angs{arc.a0, arc.a1};

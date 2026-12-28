@@ -96,6 +96,7 @@ ViaCurrentReport check_via_currents(const ThermalDcStackup& stackup, const DcNet
 
         ViaBarrelSpec spec;
         spec.drill_um = via.drill_um;
+        spec.copper_filled = via.copper_filled;
         spec.plating_thickness_um = via.plating_um;
         spec.barrel_span_length_um = stackup_via_span_um(stackup, via.top_layer, via.bot_layer);
         spec.span_source = ThicknessSource::Stackup;
@@ -119,12 +120,12 @@ ViaCurrentReport check_via_currents(const ThermalDcStackup& stackup, const DcNet
             ++report.above_limit;
             std::ostringstream msg;
             msg.imbue(std::locale::classic());
-            msg << std::fixed << std::setprecision(3) << "Via " << via.id << " on net " << dc.net
+            msg << std::fixed << std::setprecision(3) << (via.pth ? "PTH pad " : "Via ") << via.id << " on net " << dc.net
                 << " at (" << via.pos_um.x / 1000.0 << ", " << via.pos_um.y / 1000.0 << ") mm carries "
                 << via.current_a << " A. The limit is " << *row.limit_a << " A for a rise of "
                 << delta_t_c << " C.";
             ViaCurrentFinding finding;
-            finding.code = "dc.via_barrel_current";
+            finding.code = via.pth ? "dc.pth_barrel_current" : "dc.via_barrel_current";
             finding.severity = "error";
             finding.net = dc.net;
             finding.via_id = via.id;
@@ -152,7 +153,10 @@ std::string format_via_current_json(const ViaCurrentReport& report) {
         const auto& row = report.vias[i];
         const auto& via = row.via;
         if (i) o << ',';
-        o << "{\"id\":" << json_text(via.id) << ",\"x_um\":" << json_number(via.pos_um.x)
+        o << "{\"id\":" << json_text(via.id);
+        if (via.pth) o << ",\"kind\":\"pth\"";
+        if (via.copper_filled) o << ",\"copper_filled\":true";
+        o << ",\"x_um\":" << json_number(via.pos_um.x)
           << ",\"y_um\":" << json_number(via.pos_um.y)
           << ",\"from_layer\":" << json_text(row.top_layer_name)
           << ",\"to_layer\":" << json_text(row.bot_layer_name)
@@ -207,7 +211,8 @@ std::string render_via_current_html(const ViaCurrentReport& report) {
           << "<th>Status</th></tr></thead><tbody>";
         for (const auto& row : report.vias) {
             const auto& via = row.via;
-            o << "<tr><td><code>" << html_text(via.id) << "</code></td><td>" << via.pos_um.x / 1000.0
+            o << "<tr><td><code>" << (via.pth ? "PTH " : "")
+              << html_text(via.id) << (via.copper_filled ? " (copper fill)" : "") << "</code></td><td>" << via.pos_um.x / 1000.0
               << "</td><td>" << via.pos_um.y / 1000.0 << "</td><td>" << html_text(row.top_layer_name)
               << " to " << html_text(row.bot_layer_name) << "</td><td>" << via.drill_um / 1000.0
               << "</td><td>" << via.plating_um << "</td><td>" << via.current_a << "</td><td>";

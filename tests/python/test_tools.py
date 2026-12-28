@@ -550,7 +550,7 @@ class FileIdentity(unittest.TestCase):
                                                                     "min_hole_to_hole": 0.2}}}}, f)
             dst = os.path.join(d, "out", "a.routed.kicad_pcb")
             os.makedirs(os.path.dirname(dst))
-            open(os.path.join(d, "out", "a.routed.kicad_dru"), "w").write("stale")
+            (Path(d) / "out" / "a.routed.kicad_dru").write_text("stale")
             kr.copy_project_rules(src, dst)
             self.assertTrue(os.path.exists(os.path.join(d, "out", "a.routed.kicad_pro")))
             self.assertFalse(os.path.exists(os.path.join(d, "out", "a.routed.kicad_dru")))  # stale one removed
@@ -695,7 +695,8 @@ class Scoring(unittest.TestCase):
 FAKE_ROUTER = """import sys, time
 dsn, ses, mode = sys.argv[1], sys.argv[2], sys.argv[3]
 if mode in ("ok", "partial-exit", "slow-with-file"):
-    open(ses, "w").write("(session x)")
+    with open(ses, "w") as f:
+        f.write("(session x)")
 if mode == "slow-with-file" or mode == "slow":
     time.sleep(30)
 sys.exit(3 if mode in ("partial-exit", "fail") else 0)
@@ -835,9 +836,10 @@ class RunPipeline(unittest.TestCase):
         fake = os.path.join(self.tmp.name, "hyperroute")
         with open(fake, "w") as f:
             f.write("#!%s\nimport json, sys\na = sys.argv\n"
-                    "open(a[a.index('--output') + 1], 'w').write('(session x)')\n"
+                    "with open(a[a.index('--output') + 1], 'w') as f: f.write('(session x)')\n"
+                    "with open(a[a.index('--report') + 1], 'w') as f: "
                     "json.dump({'unrouted_nets': ['/told'], 'pins_not_found': [{'net': '/pin', 'pin': 'U9-1'}]},"
-                    " open(a[a.index('--report') + 1], 'w'))\nsys.exit(2)\n" % sys.executable)
+                    " f)\nsys.exit(2)\n" % sys.executable)
         os.chmod(fake, 0o755)
         plain_drc = kr.drc
 
@@ -1081,7 +1083,7 @@ class Table(unittest.TestCase):
                             "--router", "build/hyperroute", "--router", "fr=/x/fr.jar", "--router", "ar=ar {dsn} -o {ses}",
                             "/b/ok.kicad_pcb", "/b/slow.kicad_pcb", "/b/broken.kicad_pcb", "--", "--time-limit-s", "5"]
                 self.assertEqual(bench.main(), 0)
-                rows = json.load(open(js))
+                rows = json.loads(Path(js).read_text(encoding="utf-8"))
                 self.assertEqual(len(rows), 9)
                 self.assertEqual([r["label"] for r in rows[:3]], ["hyperroute", "fr", "ar"])
                 self.assertEqual(rows[0]["clearance_min_ratio"], 1.005)
@@ -1092,7 +1094,7 @@ class Table(unittest.TestCase):
                 self.assertEqual(rows[3]["label"], "hyperroute")
                 self.assertEqual(rows[3]["route_seconds"], 960)
                 self.assertIn("boom", rows[6]["error"])
-                self.assertIn("| hyperroute | 1/3 | 8/10 (80.0%)", open(md, encoding="utf-8").read())
+                self.assertIn("| hyperroute | 1/3 | 8/10 (80.0%)", Path(md).read_text(encoding="utf-8"))
         finally:
             bench.run_tree, sys.argv = saved_rt, saved_argv
         kr_cmd, timeout = calls[0]
@@ -1139,7 +1141,7 @@ class Table(unittest.TestCase):
                 self.assertEqual([os.path.relpath(c[3], folder) for c in calls],
                                  ["plain.kicad_pcb", os.path.join("sub", "ruled.kicad_pcb")])
                 self.assertFalse(any("--keep-pours" in c for c in calls))
-                rows = json.load(open(js))
+                rows = json.loads(Path(js).read_text(encoding="utf-8"))
                 self.assertEqual([(r["corpus"], r["manifest"]["board"], r.get("synthetic")) for r in rows],
                                  [("my-boards", "plain", None), ("my-boards", "ruled", None)])
                 self.assertEqual(rows[1]["manifest"]["largest_clearance_mm"], 2.5)
@@ -1154,7 +1156,7 @@ class Table(unittest.TestCase):
                 code, text = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--boards", folder + os.sep])
                 self.assertEqual(code, 0)
                 self.assertEqual(["--keep-pours" in c for c in calls], [False, True])
-                rows = json.load(open(js))
+                rows = json.loads(Path(js).read_text(encoding="utf-8"))
                 self.assertEqual([(r["corpus"], r["synthetic"], r["corpus_source"]) for r in rows],
                                  [("my-boards", True, "made up")] * 2)
                 self.assertIn("SYNTHETIC", text)
@@ -1165,7 +1167,7 @@ class Table(unittest.TestCase):
                 code, text = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--keep-pours",
                                   "--boards", folder])
                 self.assertEqual(["--keep-pours" in c for c in calls], [True, True])
-                self.assertEqual([r["manifest"]["keep_pours"] for r in json.load(open(js))], [True, True])
+                self.assertEqual([r["manifest"]["keep_pours"] for r in json.loads(Path(js).read_text(encoding="utf-8"))], [True, True])
                 self.assertEqual(text.count(", kept |"), 2)
                 self.assertNotIn("stripped", text)
                 self.assertEqual([b["keep_pours"] for b in corpus.load(folder)["boards"]], [False, True])  # disk untouched
@@ -1185,7 +1187,7 @@ class Table(unittest.TestCase):
                 # a board given by path beside the folder carries no manifest entry
                 other = write_board(os.path.join(d, "elsewhere"), "other")
                 code, _ = run(["--router", "build/hyperroute", "--out", d, "--json", js, "--boards", folder, other])
-                self.assertEqual([("corpus" in r, "synthetic" in r) for r in json.load(open(js))],
+                self.assertEqual([("corpus" in r, "synthetic" in r) for r in json.loads(Path(js).read_text(encoding="utf-8"))],
                                  [(False, False), (True, True), (True, True)])
                 # the same board name twice: results are filed by name, so refuse
                 with self.assertRaises(SystemExit):
@@ -1283,7 +1285,7 @@ class Table(unittest.TestCase):
             md, js = os.path.join(d, "all.md"), os.path.join(d, "all.json")
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(bench.merge_main(paths, md, js), 0)
-            text = open(md).read()
+            text = Path(md).read_text(encoding="utf-8")
             self.assertEqual(out.getvalue(), text)
             self.assertIn("| a | fastroute | 8/10 |", text)
             # totals are over all three boards for every router, whatever its run reached
@@ -1292,7 +1294,7 @@ class Table(unittest.TestCase):
             self.assertIn("| krt | 0/3 | 0/30 (0.0%) |", text)
             self.assertFalse(os.path.exists(js + ".tmp"))
             self.assertIn("| fastroute | tip v1-2-gabc |", text)
-            self.assertEqual(json.load(open(js)), bench.merge_rows([ours, theirs, failed]))
+            self.assertEqual(json.loads(Path(js).read_text(encoding="utf-8")), bench.merge_rows([ours, theirs, failed]))
             # through the command line, with nothing routed
             p = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "bench.py"), "--merge"] + paths + ["--md", md],
                                capture_output=True, text=True)
@@ -1451,7 +1453,7 @@ class Table(unittest.TestCase):
                 sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--explain-unrouted", "--router",
                             "build/hyperroute", "--router", "fr=/x/fr.jar", "/b/ok.kicad_pcb"]
                 self.assertEqual(bench.main(), 0)
-                text = open(md, encoding="utf-8").read()
+                text = Path(md).read_text(encoding="utf-8")
                 self.assertEqual(text.count("| +5V | J7-1 |"), 1)                 # hyperroute's row only
                 self.assertIn("| ok | fr | 2 | 0 | 4 | 2 |  | 3.0 | 6.0 |  |", text)
                 self.assertEqual(["--explain-unrouted" in c for c in calls], [True, False])
@@ -1464,7 +1466,7 @@ class Table(unittest.TestCase):
                 sys.argv = ["bench.py", "--out", os.path.join(d, "o"), "--md", md, "--router", "build/hyperroute", "/b/ok.kicad_pcb"]
                 self.assertEqual(bench.main(), 0)
                 self.assertNotIn("--explain-unrouted", calls[0])
-                self.assertNotIn("nets in the way", open(md, encoding="utf-8").read())
+                self.assertNotIn("nets in the way", Path(md).read_text(encoding="utf-8"))
         finally:
             bench.run_tree, sys.argv = saved_rt, saved_argv
 
@@ -1570,7 +1572,7 @@ class Table(unittest.TestCase):
                 js = os.path.join(d, "r.json")
                 sys.argv = ["bench.py", "--out", d, "--json", js, "--route-timeout", "100", "--others", man, "/b/ok.kicad_pcb"]
                 self.assertEqual(bench.main(), 0)
-                rows = json.load(open(js))
+                rows = json.loads(Path(js).read_text(encoding="utf-8"))
                 self.assertEqual(rows[0]["router_version"], "0.1.14 (19c3b75)")
                 sys.argv = ["bench.py", "/b/ok.kicad_pcb"]
                 with self.assertRaises(SystemExit):
@@ -2456,7 +2458,7 @@ class RuleCorpus(unittest.TestCase):
         fake = FakeBoardPcbnew([["GND", "VCC", "/A"], ["VCC", "/A", "/B", "/B", "VCC", "VCC", "VCC"]])
         with tempfile.TemporaryDirectory() as d:
             src = os.path.join(d, "b.kicad_pcb")
-            open(src, "w").write("(kicad_pcb)")
+            Path(src).write_text("(kicad_pcb)")
             with open(os.path.join(d, "b.kicad_pro"), "w") as f:
                 json.dump({"net_settings": {"classes": [], "netclass_patterns": []}}, f)
             out = os.path.join(d, "out")
@@ -2468,7 +2470,7 @@ class RuleCorpus(unittest.TestCase):
             with open(os.path.join(out, "b-rules.kicad_pro")) as f:
                 self.assertEqual(len(json.load(f)["net_settings"]["netclass_patterns"]), 3)
             src2 = os.path.join(d, "noproject.kicad_pcb")
-            open(src2, "w").write("(kicad_pcb)")
+            Path(src2).write_text("(kicad_pcb)")
             _, chosen = rule_corpus.make_variant(src2, out, pcbnew=FakeBoardPcbnew([["GND", "GND"]]))
             self.assertEqual(chosen, {"power": [], "hv": []})
         self.assertEqual(rule_corpus.main(["x"]), 64)
@@ -6735,7 +6737,7 @@ class CompareRoutes(unittest.TestCase):
             self.assertFalse(os.path.exists(cmp_md) or os.path.exists(cmp_js))
             with self.assertRaises(RuntimeError):
                 run_study.run_compare_checked(
-                    [sys.executable, "-c", f"open({cmp_js!r}, 'w').write('partial'); import sys; sys.exit(1)"],
+                    [sys.executable, "-c", f"from pathlib import Path; Path({cmp_js!r}).write_text('partial'); import sys; sys.exit(1)"],
                     (cmp_md, cmp_js),
                 )
             self.assertFalse(os.path.exists(cmp_js))
@@ -6750,7 +6752,7 @@ class CompareRoutes(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 run_study.run_drc_checked([sys.executable, "-c", "import sys; sys.exit(0)"], drc_js)
             rc, parsed = run_study.run_drc_checked(
-                [sys.executable, "-c", f"open({drc_js!r}, 'w').write('{{\"violations\": []}}')"],
+                [sys.executable, "-c", f"from pathlib import Path; Path({drc_js!r}).write_text('{{\"violations\": []}}')"],
                 drc_js,
             )
             self.assertEqual((rc, parsed), (0, {"violations": []}))

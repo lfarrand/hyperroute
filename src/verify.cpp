@@ -71,6 +71,7 @@ struct SpanStaticItem {
     bool outer_edge = false;
     ViaKind via_kind = ViaKind::Through;
     double fixed_via_drill = 0;
+    double via_radius = 0;
 };
 
 struct SpanRItem {
@@ -188,6 +189,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         it.is_fixed_via = true;
         it.via_kind = fkind;
         it.fixed_via_drill = vp.drill;
+        it.via_radius = vp.diameter / 2;
         it.shape = Shape::circle(v.pos, vp.diameter / 2);
         items.push_back(it);
         if (vp.drill > 0) {
@@ -647,6 +649,13 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 const bool copper_hit = spans_overlap(it.span, s.span);
                 const bool drill_hit = spans_overlap(it.drill_span, s.span);
                 if (!copper_hit && !drill_hit) return;
+                auto hole_gap = [&] {
+                    const double base = opt.hole_gap(it.net == s.net);
+                    if (s.pad_hole || !pol_on || !pol->custom_hole_bound) return base;
+                    const detail::HoleSpacingScope scope{{it.shape.a, it.shape.r}, {s.shape.a, s.via_radius},
+                        std::max(it.drill_span.from, s.span.from), std::min(it.drill_span.to, s.span.to)};
+                    return scope.minimum(*pol, it.net == s.net, base, opt.clearance_margin_um);
+                };
                 double need = 0;
                 switch (s.kind) {
                     case StaticItem::Kind::Edge:
@@ -688,7 +697,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                             } else {
                                 const double drill_req =
                                     (it.drill > 0.0 && s.fixed_via_drill > 0.0)
-                                        ? (it.drill + s.fixed_via_drill) / 2.0 + opt.hole_gap(s.net == it.net)
+                                        ? (it.drill + s.fixed_via_drill) / 2.0 + hole_gap()
                                         : 0.0;
                                 const double req = std::max({min_stagger, it.shape.r + s.shape.r, drill_req});
                                 if (dist < req - kTol)
@@ -698,12 +707,12 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                             return;
                         }
                         if (drill_hit && it.via && it.drill > 0 && s.drill > 0 &&
-                            norm(it.shape.a - s.shape.a) < (it.drill + s.drill) / 2 + opt.hole_gap(s.net == it.net) - kTol) {
+                            norm(it.shape.a - s.shape.a) < (it.drill + s.drill) / 2 + hole_gap() - kTol) {
                             out.push_back({describe(b, "via holes too close", it.net, s.net), it.net, s.net, it.shape.a});
                             return;
                         }
                         if (drill_hit && s.pad_hole && it.via && it.drill > 0 &&
-                            dist_point_shape(it.shape.a, s.shape) < it.drill / 2 + opt.hole_gap(s.net == it.net) - kTol) {
+                            dist_point_shape(it.shape.a, s.shape) < it.drill / 2 + hole_gap() - kTol) {
                             out.push_back({describe(b, "via hole too close to pad hole", it.net, s.net),
                                            it.net, s.net, it.shape.a});
                             return;
@@ -787,6 +796,13 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 const bool copper_hit = spans_overlap(a.span, o.span);
                 const bool drill_hit = spans_overlap(a.drill_span, o.drill_span);
                 if (!copper_hit && !drill_hit) return;
+                auto hole_gap = [&] {
+                    const double base = opt.hole_gap(a.net == o.net);
+                    if (!pol_on || !pol->custom_hole_bound) return base;
+                    const detail::HoleSpacingScope scope{{a.shape.a, a.shape.r}, {o.shape.a, o.shape.r},
+                        std::max(a.drill_span.from, o.drill_span.from), std::min(a.drill_span.to, o.drill_span.to)};
+                    return scope.minimum(*pol, a.net == o.net, base, rm);
+                };
                 if (a.via && o.via && a.net == o.net && a.kind == ViaKind::Micro && o.kind == ViaKind::Micro &&
                     spans_adjacent(a.drill_span, o.drill_span)) {
                     bool allow_stack = true;
@@ -800,7 +816,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                                            a.net, o.net, a.shape.a});
                     } else {
                         const double drill_req =
-                            (a.drill > 0.0 && o.drill > 0.0) ? (a.drill + o.drill) / 2.0 + opt.hole_gap(a.net == o.net) : 0.0;
+                            (a.drill > 0.0 && o.drill > 0.0) ? (a.drill + o.drill) / 2.0 + hole_gap() : 0.0;
                         const double req = std::max({min_stagger, a.shape.r + o.shape.r, drill_req});
                         if (dist < req - kTol)
                             out.push_back({describe(b, "staggered micro-vias too close", a.net, o.net),
@@ -809,7 +825,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                     return;
                 }
                 if (drill_hit && a.via && o.via && a.drill > 0 && o.drill > 0 &&
-                    norm(a.shape.a - o.shape.a) < (a.drill + o.drill) / 2 + opt.hole_gap(a.net == o.net) - kTol) {
+                    norm(a.shape.a - o.shape.a) < (a.drill + o.drill) / 2 + hole_gap() - kTol) {
                     out.push_back({describe(b, "via holes too close", a.net, o.net), a.net, o.net, a.shape.a});
                     return;
                 }
@@ -999,12 +1015,12 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                 break;
             case StaticItem::Kind::Pad:
             case StaticItem::Kind::FixedCopper: {
-                const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
                 const bool same_net = s.net == net;
-                const double eff_h2h = pol_on
-                                           ? pol->dru_hole_to_hole(eff_l, shape.a, s.shape.a, same_net,
-                                                                   opt.hole_gap(same_net), opt.clearance_margin_um)
-                                           : opt.hole_gap(same_net);
+                const detail::HoleSpacingScope scope{{shape.a, shape.r}, {s.shape.a, s.via_radius},
+                    layer >= 0 ? layer : s.drill_first, layer >= 0 ? layer : s.drill_last};
+                const double eff_h2h = pol_on && via && drill > 0 && s.drill > 0
+                    ? scope.minimum(*pol, same_net, opt.hole_gap(same_net), opt.clearance_margin_um)
+                    : opt.hole_gap(same_net);
                 // new via hole vs an existing via hole: hole-to-hole applies to any nets
                 if (via && drill > 0 && s.drill > 0 && norm(shape.a - s.shape.a) < (drill + s.drill) / 2 + eff_h2h - kTol) {
                     if (hits) hits->push_back({&s, "hole_to_hole", norm(shape.a - s.shape.a) - (drill + s.drill) / 2, eff_h2h});
@@ -1148,10 +1164,9 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
             const RItem& o = items[j];
             if (a.layer >= 0 && o.layer >= 0 && a.layer != o.layer) return;
             if (a.via && o.via && a.drill > 0 && o.drill > 0) {
-                const int eff_l = a.layer >= 0 ? a.layer : (o.layer >= 0 ? o.layer : 0);
                 const bool same_net = a.net == o.net;
-                const double h2h = pol_on ? pol.dru_hole_to_hole(eff_l, a.shape.a, o.shape.a, same_net,
-                                                                 opt.hole_gap(same_net), rm)
+                const detail::HoleSpacingScope scope{{a.shape.a, a.shape.r}, {o.shape.a, o.shape.r}};
+                const double h2h = pol_on ? scope.minimum(pol, same_net, opt.hole_gap(same_net), rm)
                                           : opt.hole_gap(same_net);
                 if (norm(a.shape.a - o.shape.a) < (a.drill + o.drill) / 2 + h2h - kTol) {
                     out.push_back({describe(b, "via holes too close", a.net, o.net), a.net, o.net, a.shape.a});

@@ -96,7 +96,26 @@ E choice(const Value& v, const char* key, std::initializer_list<E> values, const
     throw std::invalid_argument(std::string("invalid ") + key + " " + name);
 }
 
+// Use the protection check selector (REF.PIN) or the original version 1 object.
+// A string carries no bounds. Its min/max fields use the names in the report.
+PadRef voltage_selector(const Value& v) {
+    if (v.kind != Kind::String) return parse_pad_ref(v);
+    PadRef pad;
+    if (!split_protection_pin(identifier(v.str_val), pad.ref, pad.pin))
+        throw std::invalid_argument("expected REF.PIN");
+    return pad;
+}
+
 PadRef parse_voltage_pin(const Value& check, const char* key, MicrovoltBounds& bounds) {
+    const auto low = std::string(key) + "_min_uv";
+    const auto high = std::string(key) + "_max_uv";
+    const auto it = check.obj_val.find(key);
+    if (it != check.obj_val.end() && it->second.kind == Kind::String) {
+        bounds = {microvolts(check, low.c_str()), microvolts(check, high.c_str())};
+        return voltage_selector(it->second);
+    }
+    if (check.obj_val.contains(low) || check.obj_val.contains(high))
+        throw std::invalid_argument("use REF.PIN with " + low + " or " + high);
     const auto& v = get(check, key, Kind::Object);
     fields(v, {"ref", "pin", "min_uv", "max_uv"});
     bounds = {microvolts(v, "min_uv"), microvolts(v, "max_uv")};
@@ -107,7 +126,9 @@ PinVoltageLimit parse_voltage_limit(const Value& check, const char* key) {
     PinVoltageLimit limit;
     if (!check.obj_val.contains(key)) return limit;
     const auto& v = get(check, key, Kind::Object);
-    fields(v, {"uv", "source"});
+    fields(v, {"uv", "source", "not_applicable"});
+    if (v.obj_val.contains("not_applicable"))
+        limit.not_applicable = get(v, "not_applicable", Kind::Bool).bool_val;
     limit.uv = microvolts(v, "uv");
     if (v.obj_val.contains("source")) limit.source = name_of(v, "source");
     return limit;
@@ -119,7 +140,7 @@ PinDriveSpec parse_drive(const Value& v) {
     if (v.obj_val.contains("path"))
         drive.path = choice(v, "path", {DrivePath::DirectStrap, DrivePath::PullUp}, drive_path_name);
     if (v.obj_val.contains("source"))
-        drive.source = parse_pad_ref(get(v, "source", Kind::Object));
+        drive.source = voltage_selector(v.obj_val.at("source"));
     if (v.obj_val.contains("resistor")) drive.resistor = name_of(v, "resistor");
     if (v.obj_val.contains("state"))
         drive.state = choice(v, "state", {DriveState::Unknown, DriveState::Active, DriveState::Inactive},
@@ -143,14 +164,16 @@ std::vector<PinVoltageCheckSpec> parse_pin_voltage_states(const Value& states) {
         const auto& checks = get(states, name, Kind::Array).arr_val;
         if (checks.empty()) throw std::invalid_argument(std::string("no pin voltage checks in ") + name);
         for (const auto& check : checks) {
-            fields(check, {"input", "supply", "reference", "drive", "maximum", "above_supply"});
+            fields(check, {"input", "input_min_uv", "input_max_uv", "supply", "supply_min_uv",
+                           "supply_max_uv", "reference", "drive", "maximum", "above_supply"});
             PinVoltageCheckSpec spec;
             spec.state = state;
             spec.input = parse_voltage_pin(check, "input", spec.input_bounds);
-            if (check.obj_val.contains("supply"))
+            if (check.obj_val.contains("supply") || check.obj_val.contains("supply_min_uv") ||
+                check.obj_val.contains("supply_max_uv"))
                 spec.supply = parse_voltage_pin(check, "supply", spec.supply_bounds);
             if (check.obj_val.contains("reference"))
-                spec.reference = parse_pad_ref(get(check, "reference", Kind::Object));
+                spec.reference = voltage_selector(check.obj_val.at("reference"));
             if (check.obj_val.contains("drive"))
                 spec.drive = parse_drive(get(check, "drive", Kind::Object));
             spec.maximum = parse_voltage_limit(check, "maximum");
@@ -1151,12 +1174,36 @@ DcCaseReports simulate_dc_cases(
     Value root;
     std::string error;
     if (!detail::StrictJsonParser(input).parse(root, error)) throw std::invalid_argument(error);
-    fields(root, {"schema_version", "grid_pitch_um", "thresholds_a_mm", "via_wall_um", "ambient_c", "cases"});
+    fields(root, {"schema_version", "grid_pitch_um", "thresholds_a_mm", "via_wall_um", "ambient_c", "cases",
+                  "audit_pth", "strict_via_current", "copper_filled_vias"});
     if (get(root, "schema_version", Kind::Number).num_val != 1)
         throw std::invalid_argument("expected schema_version 1");
     ThermalDcOptions opt;
     opt.compute_bottlenecks = false;
     opt.named_dc_case = true;
+    const bool strict = root.obj_val.contains("strict_via_current") &&
+                        get(root, "strict_via_current", Kind::Bool).bool_val;
+    const bool audit_pth = root.obj_val.contains("audit_pth") && get(root, "audit_pth", Kind::Bool).bool_val;
+    opt.audit_pth = audit_pth || strict;
+    bool strict_failed = false;
+    std::vector<std::size_t> filled;
+    if (root.obj_val.contains("copper_filled_vias")) {
+        std::set<std::string> ids;
+        for (const auto& value : get(root, "copper_filled_vias", Kind::Array).arr_val) {
+            if (value.kind != Kind::String || !ids.insert(identifier(value.str_val)).second)
+                throw std::invalid_argument("Expected unique via IDs in copper_filled_vias.");
+        }
+        std::set<std::string> found;
+        for (std::size_t i = 0; i < board.vias.size(); ++i) {
+            const auto& via = board.vias[i];
+            const auto id = via.id.empty() ? "via_" + std::to_string(i) : via.id;
+            if (!ids.contains(id)) continue;
+            if (!found.insert(id).second) throw std::invalid_argument("The via ID is ambiguous.");
+            filled.push_back(i);
+        }
+        if (filled.size() != ids.size())
+            throw std::invalid_argument("Each copper fill ID must identify one via.");
+    }
     if (root.obj_val.contains("grid_pitch_um"))
         opt.cell_size_um = get(root, "grid_pitch_um", Kind::Number).num_val;
     std::optional<double> root_via_wall_um;
@@ -1207,9 +1254,29 @@ DcCaseReports simulate_dc_cases(
         if (!names.insert(name).second) throw std::invalid_argument("duplicate case " + name);
         json << "{\"name\":" << std::quoted(name) << ',';
         try {
+            // Only a pure pin case can skip the solver. Never discard partial DC data.
+            if (c.obj_val.size() == 2 && c.obj_val.contains("pin_voltage_states")) {
+                const auto checks = check_pin_voltages(
+                    board, parse_pin_voltage_states(get(c, "pin_voltage_states", Kind::Object)));
+                json << "\"ok\":true,\"passed\":" << (pin_voltages_passed(checks) ? "true" : "false")
+                     << ",\"pin_voltage_limits\":" << format_pin_voltage_json(checks) << '}';
+                if (html)
+                    page << "<section><h2>" << escape(name) << "</h2>" << render_pin_voltage_html(checks)
+                         << "</section>";
+                continue;
+            }
             auto copy = board;
-            const auto parsed = set_terminals(
+            auto parsed = set_terminals(
                 copy, c, name, opt.cell_size_um, root_via_wall_um, root_ambient_c, has_cache);
+            parsed.vmin_spec.audit_pth = opt.audit_pth;
+            parsed.vmin_spec.strict_via_current = strict;
+            for (const auto i : filled) {
+                auto& via = copy.vias[i];
+                if (via.plating_um <= 0.0) via.plating_um = copy.materials.via_plating_um;
+                via.filled = true;
+                via.bore_fill_sigma_s_m = copy.materials.copper_sigma_20c_s_m;
+                via.bore_fill_k_w_mk = copy.materials.copper_k_w_mk;
+            }
             const auto current_checks = check_current_limits(c, parsed.vmin_spec);
             std::vector<std::string> checked_nets{parsed.vmin_spec.net};
             if (parsed.vmin_spec.include_return_drop && !parsed.vmin_spec.return_net.empty()) {
@@ -1249,6 +1316,12 @@ DcCaseReports simulate_dc_cases(
             const auto via_currents =
                 vmin_res ? vmin_res->via_currents
                          : std::vector{check_via_currents(copy.stackup, result.dc_results.at(0))};
+            if (strict) {
+                const bool pass = std::all_of(via_currents.begin(), via_currents.end(),
+                                              [](const auto& v) { return v.passed(); });
+                strict_failed |= !pass;
+                json << "\"strict_via_current_passed\":" << (pass ? "true" : "false") << ',';
+            }
             report_case(copy, result, limits, name, current_checks,
                         vmin_res ? &(*vmin_res) : nullptr, via_currents,
                         zone_fill_check, json, html ? &page : nullptr);
@@ -1260,6 +1333,6 @@ DcCaseReports simulate_dc_cases(
     }
     json << "]}\n";
     if (html) page << "</html>\n";
-    return {json.str(), page.str(), std::move(warnings)};
+    return {json.str(), page.str(), std::move(warnings), strict_failed};
 }
 }  // namespace kr

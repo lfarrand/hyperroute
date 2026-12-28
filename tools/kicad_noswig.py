@@ -14,6 +14,7 @@ Conventions:
     unrelated footprints, graphics, rules, and formatting stay verbatim.
 """
 from collections import defaultdict
+from pathlib import Path
 import fnmatch
 import json
 import math
@@ -3897,6 +3898,56 @@ KICAD10_MAX_SCHEMATIC_VERSION = 20260306
 SCHEMATIC_SCHEMA_MISMATCH_CODE = "schematic_schema_mismatch"
 
 
+def _sheet_files(root):
+    for sheet in root.find_all("sheet"):
+        for prop in sheet.find_all("property"):
+            if prop.atom(1).strip().lower() in ("sheetfile", "sheet file"):
+                yield prop
+
+
+def stage_erc_sheets(src_pcb, dst_pcb, sheet_root):
+    """Copy the sheets to one folder. Change only the file names in the copies."""
+    source = Path(src_pcb).with_suffix(".kicad_sch")
+    if not source.is_file():
+        return False
+    project = source.parent.resolve()
+    allowed = Path(sheet_root).resolve()
+    if not allowed.is_dir():
+        raise ValueError("The permitted sheet folder does not exist.")
+    target = Path(dst_pcb).with_suffix(".kicad_sch")
+    names = {source.resolve(): target.name}
+    queue = list(names)
+    copies = {}
+    for path in queue:
+        if not path.is_relative_to(project) and not path.is_relative_to(allowed):
+            raise ValueError("A sheet is outside the permitted folders.")
+        if path.suffix.lower() != ".kicad_sch" or not path.is_file():
+            raise ValueError("A sheet is absent or has an incorrect file type.")
+        text = path.read_bytes().decode("utf-8")
+        roots = parse_sexpr(text)
+        if len(roots) != 1 or roots[0].head != "kicad_sch":
+            raise ValueError("The file is not a KiCad schematic.")
+        # Start at the end to keep the character positions of the other file names.
+        for prop in reversed(list(_sheet_files(roots[0]))):
+            name = prop.atom(2).replace("\\", "/")
+            if not name or "$" in name:
+                raise ValueError("A sheet file name is empty or contains a variable.")
+            child = (path.parent / name).resolve()
+            if child not in names:
+                names[child] = f"{target.stem}.sheet-{len(names)}.kicad_sch"
+                queue.append(child)
+            token = prop.items[2]
+            text = text[:token.start] + _quote_kicad_str(names[child]) + text[token.end:]
+        copies[names[path]] = text
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Write the first sheet last. A partial copy cannot start an ERC.
+    for name in reversed(copies):
+        with (target.parent / name).open("xb") as out:
+            out.write(copies[name].encode("utf-8"))
+    return True
+
+
 def parse_schematic_header_and_sheets(text):
     """Extract (version YYYYMMDD), (generator_version ...), and hierarchical sub-sheet paths."""
     roots = parse_sexpr(text)
@@ -3912,16 +3963,8 @@ def parse_schematic_header_and_sheets(text):
     gen_node = root.find("generator_version")
     gen_ver = gen_node.atom(1) if (gen_node is not None and len(gen_node.items) >= 2) else ""
 
-    subsheets = []
-    seen = set()
-    for sheet in root.find_all("sheet"):
-        for prop in sheet.find_all("property"):
-            key = prop.atom(1).strip().lower()
-            if key in ("sheetfile", "sheet file"):
-                val = prop.atom(2).strip()
-                if val and val not in seen:
-                    seen.add(val)
-                    subsheets.append(val)
+    names = (prop.atom(2).strip() for prop in _sheet_files(root))
+    subsheets = list(dict.fromkeys(name for name in names if name))
     return {
         "version": version,
         "generator_version": gen_ver,
@@ -3998,6 +4041,10 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
 
         cur_dir = os.path.dirname(cur)
         for sub in parsed["subsheets"]:
+            # KiCad can expand a variable or use an absolute path outside the copy.
+            if sub.startswith(("/", "\\")) or ":" in sub or "$" in sub:
+                outside.append("absolute path or variable in a sheet file name")
+                continue
             sub_parts = [p for p in sub.replace("\\", "/").split("/") if p]
             cand = os.path.realpath(os.path.join(cur_dir, *sub_parts)) if sub_parts else ""
             try:

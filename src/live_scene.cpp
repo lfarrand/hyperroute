@@ -1490,21 +1490,21 @@ function openSceneViewer(token) {
   panel.innerHTML=`
     <style>
       #scene-viewer{box-sizing:border-box;position:fixed;inset:0;width:100%;height:100%;
-        max-width:none;max-height:none;padding:0;border:0;margin:0;background:#070a10;color:#eef0f5}
+        max-width:none;max-height:none;padding:0;border:0;margin:0;background:var(--bg);color:var(--text)}
       #scene-viewer canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
       #scene-viewer canvas:active{cursor:grabbing}
       #scene-viewer nav{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
-        width:max-content;max-width:97vw;display:flex;flex-direction:column;align-items:center;
-        gap:6px;padding:7px 10px;background:#121722e8;backdrop-filter:blur(8px);border:1px solid #3c4658;
+        width:max-content;max-width:97vw;max-height:46vh;overflow:auto;display:flex;flex-direction:column;align-items:center;
+        gap:6px;padding:7px 10px;background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--border);
         border-radius:12px;font:12px system-ui;box-shadow:0 8px 28px #0009}
       #scene-viewer nav[hidden]{display:none}
       #scene-viewer .scene-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px}
       #scene-viewer .proj-group{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;
-        background:#1b2230;border:1px solid #303a4c;border-radius:7px}
-      #scene-viewer .proj-label{font-size:10px;text-transform:uppercase;letter-spacing:.45px;
-        color:#8e9bb0;padding:0 4px 0 3px;user-select:none}
-      #scene-viewer select{background:#212836;color:inherit;border:1px solid #3f495c;border-radius:5px;padding:4px 6px}
-      #scene-viewer label{display:flex;align-items:center;gap:5px;color:#cdd4e0}
+        background:var(--control);border:1px solid var(--border);border-radius:7px}
+      #scene-viewer .proj-label{font-size:12px;text-transform:uppercase;letter-spacing:.45px;
+        color:var(--muted);padding:0 4px 0 3px;user-select:none}
+      #scene-viewer select{background:var(--control);color:inherit;border:1px solid var(--border);border-radius:5px;padding:4px 6px}
+      #scene-viewer label{display:flex;align-items:center;gap:5px;color:var(--text)}
       #scene-viewer input{width:76px;accent-color:#b99af8}
       #scene-viewer button{padding:4px 8px;border-radius:5px;font-size:12px}
       #scene-viewer [aria-pressed=true]{background:#42365a;border-color:#9678c8;color:#fff}
@@ -1513,61 +1513,80 @@ function openSceneViewer(token) {
       #scene-viewer #scene-flythrough{background:#244b3c;color:#defced;border-color:#3f8a6e;font-weight:600}
       #scene-viewer #scene-video[aria-pressed=true],#scene-viewer #scene-flythrough-video[aria-pressed=true],
       #scene-viewer #scene-flythrough[aria-pressed=true]{background:#7a2630;border-color:#c9505e;color:#fff}
-      #scene-viewer #scene-warning{color:#ffd191}
+      #scene-viewer #scene-warning{color:var(--warn)}
       #scene-viewer #scene-notes{flex-basis:100%;padding:6px;max-height:22vh;overflow:auto;line-height:1.5}
-      #scene-viewer #scene-ref{position:absolute;top:16px;left:16px;background:#121722e8;padding:7px 13px;
-        border:1px solid #3c4658;border-radius:8px;font:600 15px system-ui}
+      #scene-viewer #scene-ref{position:absolute;top:16px;left:16px;background:var(--panel);padding:7px 13px;
+        border:1px solid var(--border);border-radius:8px;font:600 15px system-ui}
       #scene-viewer #scene-ref:empty{display:none}
-      #scene-viewer #scene-proj-badge{position:absolute;top:16px;right:16px;background:#121722d8;padding:5px 11px;
-        border:1px solid #3c4658;border-radius:8px;font:12px system-ui;color:#c3cede;pointer-events:none}
+      #scene-viewer #scene-proj-badge{position:absolute;top:16px;right:16px;background:var(--panel);padding:5px 11px;
+        border:1px solid var(--border);border-radius:8px;font:12px system-ui;color:var(--muted);pointer-events:none}
       #scene-viewer #scene-proj-badge:empty{display:none}
-      #scene-viewer #scene-inspector{position:absolute;top:14px;right:14px;bottom:104px;width:336px;max-width:92vw;
-        background:#121722f2;backdrop-filter:blur(8px);border:1px solid #3c4658;border-radius:10px;
-        display:flex;flex-direction:column;overflow:hidden;font:12px/1.4 system-ui;color:#e6ecf5;z-index:6;
+      #scene-viewer #scene-inspector{position:absolute;top:14px;right:14px;bottom:calc(28px + var(--nav-height, 180px));width:336px;max-width:92vw;
+        background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--border);border-radius:10px;
+        display:flex;flex-direction:column;overflow:hidden;font:12px/1.4 system-ui;color:var(--text);z-index:6;
         box-shadow:0 8px 28px #000a}
       #scene-viewer #scene-inspector[hidden]{display:none}
       #scene-inspector .si-head{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;
-        border-bottom:1px solid #2b3446;font-weight:700;font-size:12px;letter-spacing:.3px}
+        border-bottom:1px solid var(--border);font-weight:700;font-size:12px;letter-spacing:.3px}
       #scene-inspector .si-details{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 11px;
-        border-bottom:1px solid #2b3446;background:#0e131d}
-      #scene-inspector .si-kv{font-size:11px;color:#8e9bb0}
-      #scene-inspector .si-kv b{display:block;color:#eef2f8;font-size:12px;font-weight:600}
-      #scene-inspector .si-bom-bar{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-bottom:1px solid #2b3446}
-      #scene-inspector .si-bom-bar input{width:100%;background:#0c1018;color:#eef2f8;border:1px solid #303a4c;
+        border-bottom:1px solid var(--border);background:var(--field)}
+      #scene-inspector .si-kv{font-size:12px;color:var(--muted)}
+      #scene-inspector .si-kv b{display:block;color:var(--text);font-size:12px;font-weight:600}
+      #scene-inspector .si-bom-bar{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-bottom:1px solid var(--border)}
+      #scene-inspector .si-bom-bar input{width:100%;background:var(--field);color:var(--text);border:1px solid var(--border);
         border-radius:5px;padding:4px 8px;font:inherit}
       #scene-inspector .si-cats{display:flex;flex-wrap:wrap;gap:4px}
-      #scene-inspector .si-cats button{padding:2px 7px;font-size:11px;border-radius:999px;background:#1b2230;
-        color:#cdd4e0;border:1px solid #303a4c}
+      #scene-inspector .si-cats button{padding:2px 7px;font-size:12px;border-radius:999px;background:var(--control);
+        color:var(--text);border:1px solid var(--border)}
       #scene-inspector .si-cats button[aria-pressed=true]{background:#42365a;border-color:#9678c8;color:#fff}
       #scene-inspector .si-list{flex:1;overflow:auto;padding:6px 8px}
-      #scene-inspector .si-grp{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:#8e9bb0;margin:6px 2px 3px;font-weight:700}
-      #scene-inspector .si-row{border:1px solid #293244;border-radius:6px;margin-bottom:5px;background:#161c28;overflow:hidden}
+      #scene-inspector .si-grp{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:6px 2px 3px;font-weight:700}
+      #scene-inspector .si-row{border:1px solid var(--border);border-radius:6px;margin-bottom:5px;background:var(--panel);overflow:hidden}
       #scene-inspector .si-row.selected{border-color:#f5b841;box-shadow:0 0 0 1px #f5b841}
       #scene-inspector .si-row-btn{width:100%;text-align:left;background:transparent;border:none;color:inherit;
         padding:5px 7px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font:inherit}
       #scene-inspector .si-row-top{display:flex;justify-content:space-between;gap:6px;font-weight:600}
-      #scene-inspector .si-row-sub{font-size:11px;color:#9aa7bd;word-break:break-word}
-      #scene-inspector .si-refs{display:flex;flex-wrap:wrap;gap:4px;padding:4px 7px 6px;border-top:1px solid #252e3f;background:#101520}
+      #scene-inspector .si-row-sub{font-size:12px;color:var(--muted);word-break:break-word}
+      #scene-inspector .si-refs{display:flex;flex-wrap:wrap;gap:4px;padding:4px 7px 6px;border-top:1px solid var(--border);background:var(--field)}
       #scene-inspector .si-refs[hidden]{display:none}
-      #scene-inspector .si-ref-chip{padding:1px 6px;font-size:11px;border-radius:4px;background:#202838;color:#e6ecf5;border:1px solid #364156}
+      #scene-inspector .si-ref-chip{padding:1px 6px;font-size:12px;border-radius:4px;background:var(--control);color:var(--text);border:1px solid var(--border)}
       #scene-inspector .si-ref-chip.selected{background:#5c4514;border-color:#f5b841;color:#fff}
       #scene-error{position:fixed;left:16px;bottom:40px;padding:12px 16px;border:1px solid #78694f;
         background:#28231e;color:#ffe1ad;border-radius:8px;max-width:min(90vw,600px);max-height:40vh;overflow:auto}
-      #scene-viewer output{font-variant-numeric:tabular-nums;min-width:68px;color:#b9bbcc;text-align:center}
+      #scene-viewer output{font-variant-numeric:tabular-nums;min-width:68px;color:var(--muted);text-align:center}
+      #scene-viewer :focus-visible{outline:3px solid var(--ring);outline-offset:-3px}
+      #scene-viewer canvas:focus-visible{outline-color:#ffdc70;outline-offset:-5px}
+      #scene-viewer button[aria-pressed=true]:focus-visible{outline-color:white}
+      #scene-viewer #scene-video:focus-visible,#scene-viewer #scene-flythrough:focus-visible,
+      #scene-viewer #scene-flythrough-video:focus-visible{outline-color:white}
+      #scene-viewer .si-row-btn[aria-pressed=true]:focus-visible{outline-color:var(--ring)}
+      #scene-viewer #scene-save:focus-visible{outline-color:#191028}
+      #scene-viewer .si-list{min-height:96px}
+      #scene-viewer #scene-inspector{overflow:auto}
+      #scene-viewer #scene-bom-search{width:100%}
+      #scene-viewer .proj-group{flex-wrap:wrap;max-width:100%}
+      @media (prefers-contrast: more){#scene-viewer nav,#scene-viewer #scene-inspector{box-shadow:none}}
+      @media (forced-colors: active){
+        #scene-inspector .si-row.selected{border:2px solid Highlight}
+        #scene-viewer canvas:focus-visible{outline-color:Highlight}
+      }
+      @media (prefers-reduced-motion: reduce){#scene-viewer{transition:none}}
     </style>
-    <canvas aria-label="3D board. Drag to turn. Shift-drag to move. Click to focus. Press H for the controls."></canvas>
+    <canvas tabindex="0" aria-label="3D board. Arrows orbit, Shift and arrows pan, plus and minus zoom, F or 0 fits, Escape clears selection. Press H for the controls."></canvas>
     <span id="scene-ref" aria-live="polite"></span>
     <span id="scene-proj-badge" aria-live="polite"></span>
     <aside id="scene-inspector" hidden aria-label="Board details and grouped BOM">
       <div class="si-head"><span>Board Details &amp; BOM</span><button id="scene-bom-close" type="button">Close</button></div>
       <div class="si-details" id="scene-details-grid"></div>
       <div class="si-bom-bar">
-        <input id="scene-bom-search" type="text" placeholder="Filter ref, value, footprint, MPN...">
+        <input id="scene-bom-search" aria-label="Filter scene parts" type="text" placeholder="Filter ref, value, footprint, MPN...">
+        <div id="scene-filter-status" aria-live="polite"></div>
         <div class="si-cats" id="scene-bom-cats"></div>
       </div>
       <div class="si-list" id="scene-bom-list"></div>
     </aside>
     <nav aria-label="Scene controls">
+      <div class="scene-row"><span id="scene-actions" class="camera-actions"></span><button id="scene-fit">Fit (F)</button></div>
       <div class="scene-row" role="group" aria-label="Graphical projections">
         <span class="proj-group"><span class="proj-label">Multiview</span>
           <button data-proj="plan" data-view="top" title="Top-down orthographic plan view">Plan</button>
@@ -1608,7 +1627,7 @@ function openSceneViewer(token) {
         <button id="scene-video" aria-pressed="false" title="Record offline 360 degree studio turntable video">Save Video</button>
         <button id="scene-flythrough" aria-pressed="false" title="Play bottom-up layer and component assembly fly-through">Fly-through</button>
         <button id="scene-flythrough-video" aria-pressed="false" title="Record offline bottom-up layer and component fly-through video">Fly-through Video</button>
-        <output>Load…</output><button id="scene-hide" title="Press H to show the controls">Hide (H)</button>
+        <output aria-live="polite">Load…</output><button id="scene-hide" title="Press H to show the controls">Hide (H)</button>
         <button id="scene-bom-btn" aria-pressed="false" title="Show board details and grouped BOM">BOM &amp; Details</button>
         <button id="scene-to-2d" title="Smooth transition to 2D layout view">2D Layout</button>
         <button id="scene-close">Layers / X-ray</button>
@@ -1618,6 +1637,7 @@ function openSceneViewer(token) {
 )SCENE";
         js += R"SCENE(  document.body.append(panel);
   const canvas=panel.querySelector('canvas'), nav=panel.querySelector('nav');
+  new ResizeObserver(()=>panel.style.setProperty('--nav-height',nav.offsetHeight+'px')).observe(nav);
   const status=panel.querySelector('output'), select=panel.querySelector('#scene-mask');
   const stageSel=panel.querySelector('#scene-stage');
   const ref=panel.querySelector('#scene-ref'), parts=panel.querySelector('#scene-parts');
@@ -1743,7 +1763,7 @@ function openSceneViewer(token) {
     save.disabled=true;
     function tick(now) {
       if (flyPlay!==fp || !panel.open) return;
-      const u=Math.min(1, (now-fp.start)/fp.duration);
+      const u=reducedMotion.matches ? 1 : Math.min(1, (now-fp.start)/fp.duration);
       const st=scene.setFlythrough(u);
       scene.render(0);
       badge.textContent=st.label;
@@ -1751,13 +1771,15 @@ function openSceneViewer(token) {
       if (u>=1) { stopFlythrough(false); return; }
       fp.raf=requestAnimationFrame(tick);
     }
-    fp.raf=requestAnimationFrame(tick);
+    if (reducedMotion.matches) tick(fp.start);
+    else fp.raf=requestAnimationFrame(tick);
   }
   flyBtn.onclick=toggleFlythrough;
   function stopVideo(discard=false) {
     if (!recording) return;
     const rec=recording;
     recording=null;
+    canvas.classList.remove('recording');
     videoBtn.setAttribute('aria-pressed','false');
     videoBtn.textContent='Save Video';
     flyVideoBtn.setAttribute('aria-pressed','false');
@@ -1807,6 +1829,7 @@ function openSceneViewer(token) {
       }
     };
     recording=rec;
+    canvas.classList.add('recording');
     if (isFly) {
       flyVideoBtn.setAttribute('aria-pressed','true');
       flyVideoBtn.textContent='Stop Fly-through';
@@ -1867,12 +1890,14 @@ function openSceneViewer(token) {
       return;
     }
     status.value=samples===96?'Ready':samples+'/96';
+    if (samples===96) status.setAttribute('aria-busy','false');
     if (samples++<96) pending=requestAnimationFrame(paint);
     else if (saving) canvas.toBlob(download,'image/png');
   }
   function change() {
 )SCENE";
         js += R"SCENE(    if (recording || flyPlay || handoff) return;
+    status.setAttribute('aria-busy','true');
     status.value='0/96';
     samples=0;
     if (!pending) pending=requestAnimationFrame(paint);
@@ -1880,6 +1905,7 @@ function openSceneViewer(token) {
   function renderSceneInspector() {
     const bridge=window.__hrViewerBridge;
     if (!bridge) return;
+    const focused=inspector.contains(document.activeElement) ? document.activeElement.dataset : {};
     const d=bridge.getDetails();
     detailsGrid.innerHTML='';
     if (d) {
@@ -1900,6 +1926,10 @@ function openSceneViewer(token) {
       }
     }
     const grouped=bridge.getGroupedBom(bomSearch.value);
+    const filterStatus=panel.querySelector('#scene-filter-status');
+    const count=sceneBomCat==='All' ? grouped.totalParts : grouped.counts[sceneBomCat];
+    const message=count ? sceneBomCat+': '+count+' parts' : 'No matching parts.';
+    if (filterStatus.textContent!==message) filterStatus.textContent=message;
     const selRefs=bridge.getSelectedRefs();
     bomCatsEl.innerHTML='';
     for (const cat of ['All','ICs','Passives','Connectors','Other']) {
@@ -1930,6 +1960,8 @@ function openSceneViewer(token) {
         btn.type='button';
         btn.className='si-row-btn';
         btn.dataset.bomGroupKey=g.key;
+        btn.setAttribute('aria-pressed',String(anySel));
+        if (g.refs.length>1) btn.setAttribute('aria-expanded',String(sceneExpanded.has(g.key)));
         const topRow=document.createElement('div');
         topRow.className='si-row-top';
         const refSpan=document.createElement('span');
@@ -1964,6 +1996,7 @@ function openSceneViewer(token) {
             chip.type='button';
             chip.className='si-ref-chip'+(selRefs.has(r)?' selected':'');
             chip.dataset.bomRef=r;
+            chip.setAttribute('aria-pressed',String(selRefs.has(r)));
             chip.textContent=r;
             chip.onclick=ev=>{
               ev.stopPropagation();
@@ -1982,12 +2015,20 @@ function openSceneViewer(token) {
         bomListEl.append(row);
       }
     }
+    for (const key of ['sceneBomCat','bomGroupKey','bomRef']) {
+      if (focused[key]!==undefined) {
+        Array.from(inspector.querySelectorAll('button')).find(b=>b.dataset[key]===focused[key])?.focus();
+      }
+    }
   }
   function toggleInspector(force) {
     const show=(force!==undefined) ? !!force : inspector.hidden;
     inspector.hidden=!show;
     bomBtn.setAttribute('aria-pressed', String(show));
-    if (show) renderSceneInspector();
+    if (show) {
+      renderSceneInspector();
+      bomSearch.focus();
+    } else bomBtn.focus();
   }
   bomBtn.onclick=()=>toggleInspector();
   panel.querySelector('#scene-bom-close').onclick=()=>toggleInspector(false);
@@ -2016,7 +2057,7 @@ function openSceneViewer(token) {
       handoff=h;
       function tick(now) {
         if (handoff!==h || !panel.open) { resolve(); return; }
-        const raw=Math.min(1, (now-h.start)/h.duration);
+        const raw=reducedMotion.matches ? 1 : Math.min(1, (now-h.start)/h.duration);
         const t=raw<.5 ? 4*raw*raw*raw : 1-Math.pow(-2*raw+2, 3)/2;
         scene.cam.yaw=from.yaw+(goal.yaw-from.yaw)*t;
         scene.cam.pitch=from.pitch+(goal.pitch-from.pitch)*t;
@@ -2040,7 +2081,8 @@ function openSceneViewer(token) {
         }
         h.raf=requestAnimationFrame(tick);
       }
-      h.raf=requestAnimationFrame(tick);
+      if (reducedMotion.matches) tick(h.start);
+      else h.raf=requestAnimationFrame(tick);
     });
   }
   function transitionTo3D(durationMs) {
@@ -2061,7 +2103,7 @@ function openSceneViewer(token) {
       handoff=h;
       function tick(now) {
         if (handoff!==h || !panel.open) { resolve(); return; }
-        const raw=Math.min(1, (now-h.start)/h.duration);
+        const raw=reducedMotion.matches ? 1 : Math.min(1, (now-h.start)/h.duration);
         const t=raw<.5 ? 4*raw*raw*raw : 1-Math.pow(-2*raw+2, 3)/2;
         scene.cam.yaw=startPose.yaw+(goal.yaw-startPose.yaw)*t;
         scene.cam.pitch=startPose.pitch+(goal.pitch-startPose.pitch)*t;
@@ -2085,7 +2127,8 @@ function openSceneViewer(token) {
         }
         h.raf=requestAnimationFrame(tick);
       }
-      h.raf=requestAnimationFrame(tick);
+      if (reducedMotion.matches) tick(h.start);
+      else h.raf=requestAnimationFrame(tick);
     });
   }
   to2dBtn.onclick=()=>{ transitionTo2D(); };
@@ -2100,7 +2143,10 @@ function openSceneViewer(token) {
     change();
   }
   window.addEventListener('resize',resize);
-  function hide() { nav.hidden=!nav.hidden; }
+  function hide() {
+    nav.hidden=!nav.hidden;
+    if (nav.hidden && nav.contains(document.activeElement)) canvas.focus();
+  }
   panel.querySelector('#scene-hide').onclick=hide;
   panel.querySelector('#scene-close').onclick=()=>panel.close();
   for (const btn of projButtons)
@@ -2161,22 +2207,37 @@ function openSceneViewer(token) {
     else scene.zoom(e.deltaY*unit*(e.ctrlKey ? .008 : .0013));
     change();
   },{passive:false});
-  panel.onkeydown=e=>{
-    if (e.key.toLowerCase()==='h') { hide(); return; }
-    if (!scene||recording||flyPlay||e.target.matches('input,select')||e.ctrlKey||e.metaKey) return;
-    const x=Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft');
-    const y=Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp');
+  function sceneAction(key,shift) {
+    if (!scene||recording||flyPlay||handoff) return false;
+    const x=Number(key==='ArrowRight')-Number(key==='ArrowLeft');
+    const y=Number(key==='ArrowDown')-Number(key==='ArrowUp');
     if (x||y) {
-      if (e.shiftKey) scene.pan(30*x,30*y);
+      if (shift) scene.pan(30*x,30*y);
       else {
         if (scene.cam.mode==='multiview') { scene.preset('3-point'); updateProjUi(); }
         scene.cam.yaw-=.06*x; scene.cam.pitch+=.06*y;
       }
-    } else if (['+','=','-'].includes(e.key)) scene.zoom(e.key==='-' ? .1 : -.1);
-    else return;
+    } else if (['+','=','-'].includes(key)) scene.zoom(key==='-' ? .1 : -.1);
+    else if (key==='0'||key.toLowerCase()==='f') {
+      scene.preset('3-point');
+      updateProjUi();
+    } else if (key==='Escape') {
+      if (!scene.cam.selectedRef && !window.__hrViewerBridge?.getSelectedRefs().size) return false;
+      window.__hrSceneBridge.clearSelection();
+      window.__hrViewerBridge?.onScenePartPicked('');
+    } else return false;
     movingUntil=performance.now()+150;
-    e.preventDefault();
     change();
+    return true;
+  }
+  cameraButtons(panel.querySelector('#scene-actions'),sceneAction,true);
+  panel.querySelector('#scene-fit').onclick=()=>sceneAction('f');
+  panel.onkeydown=e=>{
+    if (editing(e)) return;
+    if (e.key.toLowerCase()==='h') {
+      if (!e.repeat) hide();
+      e.preventDefault();
+    } else if (sceneAction(e.key,e.shiftKey)) e.preventDefault();
   };
 
   button.onclick=()=>{
@@ -2240,14 +2301,21 @@ function openSceneViewer(token) {
       if (missing.length || code) {
         const note=document.createElement('button');
         note.id='scene-warning';
+        note.setAttribute('aria-live','polite');
+        note.setAttribute('aria-controls','scene-notes');
+        nav.append(note);
         note.textContent=(code?'KiCad returned '+code+'. ':'')+missing.length+' without a model';
         const list=document.createElement('div');
         list.id='scene-notes';
         list.textContent=(code?scene.info.message+' Check the terminal. ':'')+
                          (missing.length?'No model for '+missing.join(', ')+'.':'');
         list.hidden=!code;
-        note.onclick=()=>{ list.hidden=!list.hidden; };
-        nav.append(note,list);
+        note.setAttribute('aria-expanded',String(!list.hidden));
+        note.onclick=()=>{
+          list.hidden=!list.hidden;
+          note.setAttribute('aria-expanded',String(!list.hidden));
+        };
+        nav.append(list);
       }
       change();
     } catch (error) {

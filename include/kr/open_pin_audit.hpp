@@ -12,8 +12,10 @@
 
 namespace kr {
 
+struct AssemblyVariantReport;
+
 // An open input has no defined level, so it is a fault. An open pin that can drive is a note.
-enum class OpenPinIssue { Input, Output };
+enum class OpenPinIssue { Input, Output, MissingNumber };
 
 const char* open_pin_code_name(OpenPinIssue issue);
 
@@ -28,14 +30,16 @@ struct OpenPinReport {
     int pins_without_type = 0;  // Pins of fitted parts that the check cannot judge.
     std::vector<OpenPinFinding> findings;  // OpenPinIssue::Input
     std::vector<OpenPinFinding> notes;     // OpenPinIssue::Output
+    std::vector<OpenPinFinding> unnumbered;  // One entry for each typed pad without a number.
 
     const char* status() const {
-        return pins_checked == 0 ? "not_run" : pins_without_type > 0 ? "partial" : "complete";
+        if (pins_checked == 0) return "not_run";
+        return pins_without_type > 0 || !unnumbered.empty() ? "partial" : "complete";
     }
     std::string reason() const;  // Why the status is not "complete"; otherwise empty.
 };
 
 // Pads with one number in one part are one pin. The check reads the nets of the pads, not the copper.
-OpenPinReport audit_open_pins(const KiCadPcb& pcb);
+OpenPinReport audit_open_pins(const KiCadPcb& pcb, const AssemblyVariantReport* assembly = nullptr);
 
 }  // namespace kr

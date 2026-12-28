@@ -1017,8 +1017,8 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
                                    {KeepAwaySelector::Kind::Class, "Default"}, 300.0, 500.0, 5.0});
     opt.layer_cost_multipliers.push_back({"In1.Cu", 3.0});
     opt.widen_kept.push_back({"SIG", 350.0});
-    opt.net_currents.push_back(NetCurrentSpec{"SIG", 2.0});
-    opt.net_currents.push_back(NetCurrentSpec{"BUS0", 1.0});
+    opt.net_currents.push_back(NetCurrentSpec{"SIG", 2.0, 0.0, kDefaultAmbientTC, {}, {}});
+    opt.net_currents.push_back(NetCurrentSpec{"BUS0", 1.0, 0.0, kDefaultAmbientTC, {}, {}});
     NativeCheckpointOptionContext octx;
     octx.native_plan = false;
     octx.autoroute = true;

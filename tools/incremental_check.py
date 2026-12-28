@@ -34,6 +34,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import kicad_roundtrip as kr  # noqa: E402
+from session_copper import dsn_items, session_items  # noqa: E402
 
 
 def move_part(src, dst, ref, dx_mm, dy_mm, reader=None):
@@ -143,53 +144,18 @@ def copper_shift(a, b, tol=KICAD_ROUNDING_NM):
     return worst
 
 
-_NUM = r"-?[\d.]+"
-_WIRE = re.compile(r'\(wire\s+\((?:path|polyline_path)\s+(\S+)\s+(' + _NUM + r')((?:\s+' + _NUM + r')+)\s*\)')
-_VIA = re.compile(r'\(via ("[^"]*"|\S+)\s+(' + _NUM + r')\s+(' + _NUM + r')')
-_NET = r'("[^"]*"|\S+)'
-
-
-def _resolution(text):
-    """The value of a Specctra file's (resolution UNIT VALUE): coordinates in the session are
-    integers of 1/VALUE of the unit the DSN writes them in."""
-    m = re.search(r"\(resolution \S+ (" + _NUM + r")\)", text)
-    return float(m.group(1)) if m else 1.0
-
-
-def _items(matches_wires, matches_vias, scale):
-    out = [("wire", w.group(1).strip('"'), round(float(w.group(2)) * scale),
-            tuple(round(float(c) * scale) for c in w.group(3).split())) for w in matches_wires]
-    out += [("via", v.group(1).strip('"'), round(float(v.group(2)) * scale), round(float(v.group(3)) * scale))
-            for v in matches_vias]
-    return sorted(out)
-
-
 def session_copper(ses):
-    """Wires and vias per net in a session, in its resolution units: {net: sorted [tuple]}."""
-    with open(ses) as f:
-        text = f.read()
-    out = {}
-    body = text[text.find("(network_out"):]
-    for m in re.finditer(r"\(net " + _NET + r"\n(.*?)\n\s*\)", body, re.S):
-        out[m.group(1).strip('"')] = _items(_WIRE.finditer(m.group(2)), _VIA.finditer(m.group(2)), 1.0)
-    return out
+    """Group session copper by net. Keep duplicates, but ignore item order."""
+    with open(ses, encoding="utf-8") as f:
+        items, _ = session_items(f.read())
+    return {net: sorted(copper) for net, copper in items.items()}
 
 
 def dsn_copper(dsn):
-    """The DSN's wiring per net, in the session's units: {net: sorted [tuple]}."""
-    with open(dsn) as f:
-        text = f.read()
-    scale = _resolution(text)
-    wiring = text[text.find("(wiring"):]
-    wires, vias = {}, {}
-    # KiCad wraps a long path over several lines.
-    for m in re.finditer(r"\(wire\s+(\((?:path|polyline_path)\s.*?\))\s*\(net " + _NET + r"\)", wiring, re.S):
-        wires.setdefault(m.group(2).strip('"'), []).append(_WIRE.match("(wire " + m.group(1)))
-        if wires[m.group(2).strip('"')][-1] is None:
-            raise ValueError("unreadable wire in the DSN: " + m.group(0)[:200])
-    for m in re.finditer(r"(\(via (?:\"[^\"]*\"|\S+)\s+" + _NUM + r"\s+" + _NUM + r")\s*\(net " + _NET + r"\)", wiring):
-        vias.setdefault(m.group(2).strip('"'), []).append(_VIA.match(m.group(1)))
-    return {n: _items(wires.get(n, []), vias.get(n, []), scale) for n in set(wires) | set(vias)}
+    """Use the same path direction and rounding as the shared session reader."""
+    with open(dsn, encoding="utf-8") as f:
+        items = dsn_items(f.read())
+    return {net: sorted(copper) for net, copper in items.items()}
 
 
 def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, router_args=(),

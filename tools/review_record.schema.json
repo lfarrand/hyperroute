@@ -10,6 +10,22 @@
     "schema": {"const": "hyperroute-review-record"},
     "schema_version": {"const": 1},
     "board": {"type": "string"},
+    "gerber_freshness": {
+      "type": "object",
+      "required": ["status", "export_mode"],
+      "properties": {
+        "status": {"enum": ["fresh", "stale", "incomplete", "age_unknown"]},
+        "export_mode": {"enum": ["default", "board", null]},
+        "drill_units": {"enum": ["mm", "in"]},
+        "changed_layers": {"$ref": "#/$defs/strings"},
+        "missing": {"$ref": "#/$defs/strings"},
+        "extra": {"$ref": "#/$defs/strings"},
+        "errors": {"$ref": "#/$defs/strings"},
+        "age_unknown": {"$ref": "#/$defs/strings"},
+        "missing_holes": {"type": "array", "items": {"type": "object"}},
+        "extra_holes": {"type": "array", "items": {"type": "object"}}
+      }
+    },
     "schematic_parity": {
       "type": "object",
       "additionalProperties": false,
@@ -225,7 +241,7 @@
               "pin": {"type": "string"},
               "pin_name": {"type": ["string", "null"]},
               "pin_type": {"type": ["string", "null"]},
-              "board": {"enum": ["pin.open_input", "pin.open_output", null]},
+              "board": {"enum": ["pin.open_input", "pin.open_output", "pin.missing_number", null]},
               "x_mm": {"type": ["number", "null"]},
               "y_mm": {"type": ["number", "null"]},
               "erc": {

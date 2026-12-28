@@ -31,7 +31,7 @@ int severity_rank(Text severity) {
 
 // How far the value is outside its limit. A larger number is worse.
 double excess(const FindingRecord& f) {
-    if (!f.measured || !f.limit) return 0.0;
+    if (!f.measured || !f.limit || !std::isfinite(*f.measured) || !std::isfinite(*f.limit)) return 0.0;
     const double m = std::abs(*f.measured), l = std::abs(*f.limit);
     if (f.limit_kind == "target") return l > 0.0 ? std::abs(*f.measured - *f.limit) / l : m;
     const double small = std::min(m, l);
@@ -39,12 +39,14 @@ double excess(const FindingRecord& f) {
 }
 
 std::tuple<bool, double, double> place(const std::optional<Vec2>& p) {
-    return p ? std::tuple(true, p->x, p->y) : std::tuple(false, 0.0, 0.0);
+    if (!p || !std::isfinite(p->x) || !std::isfinite(p->y)) return std::tuple(false, 0.0, 0.0);
+    return std::tuple(true, p->x, p->y);
 }
 
 auto facts(const FindingRecord& f) {
+    const auto value = [](std::optional<double> v) { return v && std::isfinite(*v) ? v : std::nullopt; };
     return std::tuple(Text(f.object), Text(f.layer), place(f.position_um), place(f.end_um), Text(f.message),
-                      Text(f.check), Text(f.net), Text(f.other), f.measured, f.limit, Text(f.units),
+                      Text(f.check), Text(f.net), Text(f.other), value(f.measured), value(f.limit), Text(f.units),
                       Text(f.reference), Text(f.pad), Text(f.limit_kind), Text(f.severity));
 }
 
@@ -58,7 +60,10 @@ struct Ranked {
 bool before(const Ranked& a, const Ranked& b) {
     if (a.rank != b.rank) return a.rank < b.rank;
     if (a.severity != b.severity) return a.severity < b.severity;
-    if (a.excess != b.excess) return a.excess > b.excess;
+    // A zero gap has infinite excess. Keep it before all finite ratios.
+    const bool finite_a = std::isfinite(a.excess), finite_b = std::isfinite(b.excess);
+    if (finite_a != finite_b) return !finite_a;
+    if (finite_a && a.excess != b.excess) return a.excess > b.excess;
     return facts(a.finding) < facts(b.finding);
 }
 

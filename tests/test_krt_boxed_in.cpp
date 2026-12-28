@@ -135,7 +135,7 @@ TEST_CASE("krt boxed-in: 0.8mm 350um BGA routes cardinally adjacent interior bal
 TEST_CASE("krt boxed-in: blocked control at 0.65mm and 0.50mm BGA pitch stays open with 0 violations", "[krt_boxed_in]") {
     // 0.65mm pitch 350um pad (haasoscope U1): center-to-neighbor-edge = 475um < 510um.
     // 0.50mm pitch 230um pad (orangecrab U3): center-to-neighbor-edge = 385um < 510um.
-    for (const auto [pitch, dia] : std::vector<std::pair<double, double>>{{650.0, 350.0}, {500.0, 230.0}}) {
+    for (const auto& [pitch, dia] : std::vector<std::pair<double, double>>{{650.0, 350.0}, {500.0, 230.0}}) {
         Board b = read_dsn(make_dsn(make_bga_board(3, pitch, dia, {{1, 1}})));
         const RouterOptions opt = bga_opts(1);
         RouteResult r = route_board(b, opt);

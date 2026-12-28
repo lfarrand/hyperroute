@@ -803,6 +803,8 @@ bool shape_in_polygon(const Shape& s, const std::vector<Vec2>& ring) {
     return true;
 }
 
+}  // namespace
+
 bool shapes_strictly_overlap(const Shape& s, const Shape& t) {
     const Box bs = s.bbox();
     const Box bt = t.bbox();
@@ -839,6 +841,8 @@ bool shapes_strictly_overlap(const Shape& s, const Shape& t) {
     }
     return false;
 }
+
+namespace {
 
 bool courtyards_overlap(const PlacementCourtyard& a, const PlacementCourtyard& b) {
     if (a.empty() || b.empty()) return false;
@@ -2108,35 +2112,29 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board, co
         if (!ko.forbid_footprints || ko.outline_um.size() < 3) continue;
         const Shape ko_shape = Shape::polygon(ko.outline_um);
         const auto hits = [&](const Shape& s) {
-            return shapes_strictly_overlap(s, ko_shape) &&
-                   std::none_of(ko.cutouts_um.begin(), ko.cutouts_um.end(),
-                                [&](const auto& ring) { return shape_in_polygon(s, ring); });
+            if (!shapes_strictly_overlap(s, ko_shape)) return false;
+            if (ko.cutouts_um.empty()) return true;
+            for (const auto& ring : ko.cutouts_um)
+                if (shape_in_polygon(s, ring)) return false;
+
+            // Area of (courtyard intersect keepout) minus the union of the cutouts.
+            // A courtyard can span two windows or cross an opening in the outside edge.
+            std::vector<Shape> shapes;
+            for (const auto& ring : ko.cutouts_um) shapes.push_back(Shape::polygon(ring));
+            const double holes = solid_union_area(shapes);
+            shapes.push_back(s);
+            const double part_area = solid_union_area(shapes);
+            shapes.back() = ko_shape;
+            const double keepout_area = solid_union_area(shapes);
+            shapes.push_back(s);
+            return (part_area - holes) - (solid_union_area(shapes) - keepout_area) > kZeroGap;
         };
         for (const auto& part : board.parts) {
             if (!ko.applies_to_side(part.side)) continue;
-            bool collides = false;
+            // KiCad tests only the courtyard. Pads have a separate rule.
             const auto& cy = part.active_courtyard();
-            if (!cy.empty() && !cy.shapes_world.empty()) {
-                for (const auto& s : cy.shapes_world) {
-                    if (hits(s)) {
-                        collides = true;
-                        break;
-                    }
-                }
-            } else if (!part.pads.empty()) {
-                for (const auto& pad : part.pads) {
-                    for (const auto& s : pad.copper_shapes_world) {
-                        if (hits(s)) {
-                            collides = true;
-                            break;
-                        }
-                    }
-                    if (collides) break;
-                }
-            } else {
-                collides = point_strictly_in_polygon({part.x_um, part.y_um}, ko.outline_um) &&
-                           point_in_polygon({part.x_um, part.y_um}, ko.outline_um, ko.cutouts_um);
-            }
+            if (cy.empty()) continue;
+            const bool collides = std::any_of(cy.shapes_world.begin(), cy.shapes_world.end(), hits);
             if (collides) {
                 report.legal = false;
                 const std::string ko_label = !ko.name.empty() ? ko.name : ko.uuid;

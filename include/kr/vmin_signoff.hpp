@@ -104,6 +104,8 @@ struct VminCaseSpec {
     bool coupled_thermal = true;
     std::map<std::string, double> power_w;
     std::vector<PinVoltageCheckSpec> pin_voltage_checks;
+    bool audit_pth = false;
+    bool strict_via_current = false;
 };
 
 struct PinVminResult {

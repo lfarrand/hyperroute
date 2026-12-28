@@ -268,41 +268,22 @@ class Cache(unittest.TestCase):
         self.assertEqual([p.name for p in self.folder.iterdir()], ["x.json"])
 
 
-class Reply:
-    def __init__(self, status: int = 200, body: bytes = b"%PDF-1.4 x", location: str = "") -> None:
-        self.status, self.body, self.location = status, io.BytesIO(body), location
-
-    def read(self, n: int) -> bytes:
-        return self.body.read(n)
-
-    def getheader(self, name: str):
-        return self.location if name == "Location" else None
-
-
 class Download(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name) / "sheets"
-        self.requests: list = []
+        self.service = mock.Mock()
 
-    def get(self, url: str, *replies: Reply, mpn: str = "ZX100/A"):
-        queue = list(replies)
+    def get(self, url, data=b"%PDF-1.4 x"):
+        self.service.request.return_value = (200, {}, data)
+        return lt.download_pdf(url, self.folder, "ZX100/A", service=self.service)
 
-        def connect(host, timeout):
-            connection = mock.Mock()
-            connection.request.side_effect = lambda m, target, headers: self.requests.append((host, target, headers))
-            connection.getresponse.side_effect = lambda: queue.pop(0)
-            return connection
-        return lt.download_pdf(url, self.folder, mpn, connect=connect)
-
-    def test_wrapped_address_and_redirect(self) -> None:
-        path, url = self.get("https://a.example/x?gotoUrl=http%253A%252F%252Fb.example%252Flit%252Fzx100",
-                             Reply(302, location="/lit/ds/zx100.pdf?ts=1"), Reply())
-        self.assertEqual((path.name, url), ("ZX100_A.pdf", "https://b.example/lit/ds/zx100.pdf?ts=1"))
+    def test_approve_the_unwrapped_address(self) -> None:
+        path, url = self.get("https://a.example/x?gotoUrl=http%253A%252F%252Fb.example%252Flit%252Fzx100")
+        self.assertEqual((path.name, url), ("ZX100_A.pdf", "https://b.example/lit/zx100"))
         self.assertEqual(path.read_bytes(), b"%PDF-1.4 x")
-        self.assertEqual([r[:2] for r in self.requests], [("b.example", "/lit/zx100"), ("b.example", "/lit/ds/zx100.pdf?ts=1")])
-        self.assertEqual(self.requests[0][2], {"Accept": "application/pdf", "User-Agent": "hyperroute-part-data"})
+        self.service.request.assert_called_once_with(None, pdf=url, timeout=lt.DOWNLOAD_TIMEOUT_S)
         self.assertEqual([p.name for p in self.folder.iterdir()], ["ZX100_A.pdf"])
 
     def test_refused_addresses(self) -> None:
@@ -310,37 +291,18 @@ class Download(unittest.TestCase):
                     "ftp://a.example/x", "file:///etc/passwd", "https://u:p@a.example/x", "https://a.example:8443/x",
                     "https://a.example:bad/x", "https:///x", "https://a.example/a b", "https://a.example/\r\nX: y"):
             with self.subTest(url=url), self.assertRaisesRegex(lt.TemplateError, "address"):
-                self.get(url, Reply())
-        for host in ("127.0.0.1", "10.0.0.1", "::1", "169.254.169.254"):
-            with self.subTest(host=host), self.assertRaisesRegex(lt.TemplateError, "not a public address"), \
-                    mock.patch.object(lt.socket, "getaddrinfo", return_value=[(0, 0, 0, "", (host, 443))]):
-                lt._public_address("a.example")
-        with mock.patch.object(lt.socket, "getaddrinfo", side_effect=OSError), self.assertRaisesRegex(lt.TemplateError, "Cannot find"):
-            lt._public_address("a.example")
-        self.assertEqual(self.requests, [])
-
-    def test_the_checked_address_is_used(self) -> None:
-        with (mock.patch.object(lt.socket, "getaddrinfo", return_value=[(0, 0, 0, "", ("93.184.216.34", 443))]),
-              mock.patch.object(lt.socket, "create_connection") as create):
-            connection = lt._open("a.example", 5)
-            connection._context = mock.Mock()
-            connection.connect()
-        create.assert_called_once_with(("93.184.216.34", 443), 5)
-        connection._context.wrap_socket.assert_called_once_with(create.return_value, server_hostname="a.example")
+                self.get(url)
+        self.service.request.assert_not_called()
 
     def test_failures_leave_no_file(self) -> None:
-        for replies, message in (((Reply(403),), "HTTP 403"), ((Reply(body=b"<html>"),), "did not give a PDF"),
-                                 (tuple(Reply(301, location="/again") for _ in range(9)), "too many redirects")):
-            with self.subTest(message=message), self.assertRaisesRegex(lt.TemplateError, message):
-                self.get("https://a.example/x", *replies)
+        with mock.patch.object(lt.os, "replace", side_effect=OSError), self.assertRaises(OSError):
+            self.get("https://a.example/x")
+        self.assertEqual(list(self.folder.iterdir()), [])
+        self.folder.rmdir()
+        with self.assertRaisesRegex(lt.TemplateError, "did not give a PDF"):
+            self.get("https://a.example/x", b"<html>")
         with mock.patch.object(lt, "MAX_PDF_BYTES", 4), self.assertRaisesRegex(lt.TemplateError, "larger than"):
-            self.get("https://a.example/x", Reply())
-        broken = Reply()
-        broken.read = mock.Mock(side_effect=TimeoutError)
-        with self.assertRaisesRegex(lt.TemplateError, "Cannot read from a.example"):
-            self.get("https://a.example/x", broken)
-        with mock.patch.object(lt.time, "monotonic", side_effect=[0.0, 1e6]), self.assertRaisesRegex(lt.TemplateError, "not complete"):
-            self.get("https://a.example/x", Reply())
+            self.get("https://a.example/x")
         self.assertFalse(self.folder.exists())
         for mpn in ("", "..."):
             with self.assertRaises(lt.TemplateError):

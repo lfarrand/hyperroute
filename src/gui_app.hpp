@@ -58,6 +58,8 @@ public:
     GuiAppMode app_mode() const { return app_mode_; }
     void set_app_mode(GuiAppMode mode) { app_mode_ = mode; }
     bool open_quick_board(const std::string& path);
+    bool show_xray(const std::string& net);
+    XrayCanvas& xray() { return quick_view_.xray; }
     void set_category(GuiCategory cat) { active_category_ = cat; }
     void set_search_query(const std::string& q) { search_query_ = q; }
     void set_show_advanced(bool adv) { show_advanced_ = adv; }

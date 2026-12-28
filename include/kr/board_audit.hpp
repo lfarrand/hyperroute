@@ -42,6 +42,7 @@
 #include "kr/emc_audit.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
+#include "kr/fab_weight_mask_rules.hpp"
 #include "kr/finding_witness.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/geometry.hpp"
@@ -745,6 +746,7 @@ struct BoardAuditOptions {
     ViaStubOptions via_stubs{};
     EmcAuditOptions emc{};
     bool post_route = false;  // Preserve the router's verdict policy for its optional report.
+    std::optional<FabWeightMaskOptions> fab_weight_mask;
 };
 
 // Courtyard and board edge gaps compared with the custom rules (plan item 332).
@@ -805,6 +807,7 @@ struct BoardAuditReport {
     PassiveEntryReport passive_entry;
     ViaStubReport via_stubs{};
     EmcAuditReport emc{};
+    std::optional<FabWeightMaskAudit> fab_weight_mask;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

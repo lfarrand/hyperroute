@@ -1,0 +1,77 @@
+#version 450
+
+// Each group processes one start. Each sum has one writer and a fixed input order.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) buffer Data { vec4 data[]; };
+layout(push_constant) uniform Step {
+    uint count, inputBase, outputBase;
+    float gamma, densityWeight, stepSize;
+    vec2 extent;
+} s;
+
+// The two components hold the front and back densities.
+shared vec2 density[256];
+
+vec2 center(uint cell) {
+    return (vec2(cell % 16, cell / 16) + 0.5) * (s.extent / 16.0);
+}
+
+float deposit(vec2 delta, vec4 shape, float area) {
+    vec2 d = delta / shape.zw;
+    return area * exp(-0.5 * dot(d, d));
+}
+
+vec2 pinPosition(uint pin, uint base) {
+    vec4 p = data[pin];
+    return data[base + uint(p.z)].xy + p.xy;
+}
+
+// Use a separate shift for each exponential sum to prevent overflow.
+vec2 wireGradient(vec4 link, uint base) {
+    vec2 at = pinPosition(uint(link.x), base);
+    vec2 lo = at, hi = at;
+    for (uint j = uint(link.y); j < uint(link.z); ++j) {
+        vec2 p = pinPosition(j, base);
+        lo = min(lo, p);
+        hi = max(hi, p);
+    }
+    vec2 positive = vec2(0), negative = vec2(0);
+    for (uint j = uint(link.y); j < uint(link.z); ++j) {
+        vec2 p = pinPosition(j, base);
+        positive += exp((p - hi) / s.gamma);
+        negative += exp((lo - p) / s.gamma);
+    }
+    return link.w * (exp((at - hi) / s.gamma) / positive - exp((lo - at) / s.gamma) / negative);
+}
+
+void main() {
+    uint start = gl_WorkGroupID.x * s.count;
+    uint base = s.inputBase + start;
+    for (uint cell = gl_LocalInvocationIndex; cell < 256; cell += 64) {
+        vec2 sum = vec2(0);
+        for (uint i = 0; i < s.count; ++i) {
+            vec4 shape = data[2*i], part = data[2*i+1];
+            vec2 delta = center(cell) - data[base+i].xy - shape.xy;
+            sum[uint(part.z)] += deposit(delta, shape, part.w);
+        }
+        density[cell] = sum;
+    }
+    barrier();
+    for (uint i = gl_LocalInvocationIndex; i < s.count; i += 64) {
+        vec4 pos = data[base+i];
+        if (pos.z != 0.0) {
+            vec4 shape = data[2*i], part = data[2*i+1];
+            vec2 gradient = vec2(0);
+            for (uint j = uint(part.x); j < uint(part.y); ++j)
+                gradient += wireGradient(data[j], base);
+            // Differentiate half the sum of the squares of the cell densities.
+            for (uint cell = 0; cell < 256; ++cell) {
+                vec2 delta = center(cell) - pos.xy - shape.xy;
+                float scale = s.densityWeight * density[cell][uint(part.z)] * deposit(delta, shape, part.w);
+                gradient += scale * delta / (shape.zw * shape.zw);
+            }
+            pos.xy = clamp(pos.xy - s.stepSize * gradient / max(1.0, length(gradient)), vec2(0), s.extent);
+        }
+        data[s.outputBase+start+i] = pos;
+    }
+}

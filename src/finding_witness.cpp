@@ -1143,10 +1143,14 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
     const KiCadPcb& pcb,
     const BoardGeometrySnapshot& geom,
     const ElectricalIntentInputs& inputs) {
-    std::vector<ElectricalIntentObligation> out;
+    auto out = inputs.solver_results;
+    const auto has_result = [&](ElectricalIntentDomain domain) {
+        return std::any_of(inputs.solver_results.begin(), inputs.solver_results.end(),
+                           [domain](const auto& row) { return row.domain == domain; });
+    };
 
     // 1. Power-stage bridges (Item 192)
-    if (inputs.power_bridges.empty()) {
+    if (inputs.power_bridges.empty() && !has_result(ElectricalIntentDomain::PowerStageBridge)) {
         ElectricalIntentObligation ob;
         ob.domain = ElectricalIntentDomain::PowerStageBridge;
         ob.rule_id = "electrical-intent.power-stage-bridge";
@@ -1229,7 +1233,7 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
     }
 
     // 2. Gate-drive and switching-return loops (Item 193)
-    if (inputs.gate_returns.empty()) {
+    if (inputs.gate_returns.empty() && !has_result(ElectricalIntentDomain::GateReturnLoop)) {
         ElectricalIntentObligation ob;
         ob.domain = ElectricalIntentDomain::GateReturnLoop;
         ob.rule_id = "electrical-intent.gate-return-loop";
@@ -1308,7 +1312,7 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
     }
 
     // 3. Kelvin sense taps (Item 194)
-    if (inputs.kelvin_senses.empty()) {
+    if (inputs.kelvin_senses.empty() && !has_result(ElectricalIntentDomain::KelvinSenseTap)) {
         ElectricalIntentObligation ob;
         ob.domain = ElectricalIntentDomain::KelvinSenseTap;
         ob.rule_id = "electrical-intent.kelvin-sense-tap";
@@ -1398,7 +1402,7 @@ std::vector<ElectricalIntentObligation> evaluate_electrical_intent_obligations(
     }
 
     // 4. Switching commutation loops (Item 196)
-    if (inputs.commutation_loops.empty()) {
+    if (inputs.commutation_loops.empty() && !has_result(ElectricalIntentDomain::CommutationLoop)) {
         ElectricalIntentObligation ob;
         ob.domain = ElectricalIntentDomain::CommutationLoop;
         ob.rule_id = "electrical-intent.commutation-loop";
@@ -2183,7 +2187,9 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
     }
 
     // 7. Electrical-intent contract obligations (2026-12-20 Cathode extension)
-    bundle.obligations = evaluate_electrical_intent_obligations(pcb, bundle.geometry, opt.electrical_intent);
+    auto inputs = opt.electrical_intent;
+    inputs.add_solver_results(board_audit);
+    bundle.obligations = evaluate_electrical_intent_obligations(pcb, bundle.geometry, inputs);
     return bundle;
 }
 

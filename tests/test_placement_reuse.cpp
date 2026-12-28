@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <string_view>
 
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
@@ -30,7 +31,7 @@ std::string change(std::string text, const std::string& from, const std::string&
     return text;
 }
 
-const PlacementPart& part(const PlacementBoard& board, const std::string& ref) {
+const PlacementPart& part(const PlacementBoard& board, std::string_view ref) {
     const auto* p = board.find_part(ref);
     REQUIRE(p);
     return *p;
@@ -61,7 +62,7 @@ TEST_CASE("Reuse rejects an unsupported floorplan version even with empty lists"
 
 TEST_CASE("Reuse does not apply the connector rules for --place", "[reuse][connector]") {
     FloorplanSpec fp;
-    fp.connectors.push_back({"J1", "left", std::nullopt});
+    fp.connectors.push_back({"J1", "left", std::nullopt, {}});
     const auto result = reuse_layout(reference(), target(), ReuseVariant::Keep, fp);
     CHECK_FALSE(result.ok());
     CHECK_THAT(result.error, ContainsSubstring("--place"));

@@ -347,6 +347,17 @@ def _extract_pts(pts_node):
     return pts
 
 
+def _zone_rings(polygons):
+    """Use the native reader's ring order and bounded arc chords for zone geometry."""
+    def node(value):
+        if isinstance(value, list):
+            return ns.SExpr(True, "", [node(v) for v in value], 0, 0)
+        return ns.SExpr(False, value, [], 0, 0)
+
+    outer, holes = ns._zone_rings(node(["zone", *polygons]))
+    return [[(x / 1e6, y / 1e6) for x, y in ring] for ring in (outer, *holes)]
+
+
 def _resolve_net(net_node, nets_by_id):
     """Resolve KiCad 6-10 `(net N "name")`, `(net N)`, or KiCad 10 inline `(net "name")`."""
     if not net_node or len(net_node) < 2:
@@ -501,6 +512,7 @@ class ZoneFill:
     polygons: list
     outline: list
     uuid: str = ""
+    cutouts: list = field(default_factory=list)
 
 
 @dataclass
@@ -839,8 +851,7 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
         zuid_n = _child(z_n, "uuid") or _child(z_n, "tstamp")
         zuid = str(zuid_n[1]) if (zuid_n and len(zuid_n) > 1) else ""
 
-        poly_n = _child(z_n, "polygon")
-        outline = _extract_pts(_child(poly_n, "pts")) if poly_n else []
+        outline, *cutouts = _zone_rings(_children(z_n, "polygon"))
 
         # Collect filled polygons grouped by layer (a zone may span multiple layers).
         filled_by_layer = defaultdict(list)
@@ -854,7 +865,8 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
         if filled_by_layer:
             for flayer in sorted(filled_by_layer.keys()):
                 polys = filled_by_layer[flayer]
-                zones.append(ZoneFill(net=znet, layer=flayer, polygons=polys, outline=outline, uuid=zuid))
+                zones.append(ZoneFill(net=znet, layer=flayer, polygons=polys, outline=outline, uuid=zuid,
+                                      cutouts=cutouts))
                 if zuid and zuid not in uuid_index:
                     cx = sum(p[0] for p in polys[0]) / len(polys[0])
                     cy = sum(p[1] for p in polys[0]) / len(polys[0])
@@ -864,7 +876,8 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
             zls_n = _child(z_n, "layers")
             zlayers = [str(zl_n[1])] if (zl_n and len(zl_n) > 1) else _expand_layers(zls_n[1:] if zls_n else (), copper_layers)
             for flayer in zlayers:
-                zones.append(ZoneFill(net=znet, layer=flayer, polygons=[], outline=outline, uuid=zuid))
+                zones.append(ZoneFill(net=znet, layer=flayer, polygons=[], outline=outline, uuid=zuid,
+                                      cutouts=cutouts))
 
     bbox, is_empty = _compute_board_bbox(outline_paths, outline_circles, pads, segments, arcs, vias, zones)
     return BoardData(
@@ -2118,9 +2131,9 @@ def _extract_raw_zones(board):
         l_n = _child(z_n, "layers") or _child(z_n, "layer") or ["layer"]
         zlayers = _expand_layers(l_n[1:], board.copper_layers) or [board.copper_layers[0]]
         poly_nodes = _children(z_n, "polygon")
-        outline_pts = _extract_pts(_child(poly_nodes[0], "pts")) if poly_nodes else []
+        rings = _zone_rings(poly_nodes)
         outline_key = (net, tuple(l_n[1:]), tuple(_record(p, geometry=True) for p in poly_nodes))
-        outlines.append((outline_key, (net, zlayers, outline_pts)))
+        outlines.append((outline_key, (net, zlayers, rings)))
 
         for fp_n in _children(z_n, "filled_polygon") + _children(z_n, "fill_segments"):
             fl_n = _child(fp_n, "layer") or l_n
@@ -2132,7 +2145,7 @@ def _extract_raw_zones(board):
         set_rec = _record(z_n, ("net", "net_name", "layer", "layers", "polygon",
                                 "filled_polygon", "fill_segments"), geometry=True)
         if len(set_rec) > 1:
-            settings.append(((net, set_rec), (net, zlayers[0], outline_pts)))
+            settings.append(((net, set_rec), (net, zlayers[0], rings)))
     return outlines, fills, settings
 
 
@@ -2511,21 +2524,22 @@ def compute_interactive_diff(before_board, after_board, *, before_drc=None, afte
                 zones_out.append([layer_index.get(flayer, 0), status_code, cid, 1, _flat_pts(fpts)])
 
     for status_code, status_lbl, items in ((1, "removed", zo_r), (2, "added", zo_a)):
-        for net, zlayers, opts in sorted(items, key=lambda it: (it[0], tuple(it[1]), len(it[2]))):
+        for net, zlayers, rings in sorted(items, key=lambda it: (it[0], tuple(it[1]), len(it[2]))):
             flayer = zlayers[0] if zlayers else (layers[0] if layers else "F.Cu")
             cid = add_change(
                 "Routing", "zones", status_lbl,
                 f"{status_lbl.title()} zone outline on {net or 'no-net'}",
                 f"Zone boundary {status_lbl} on {', '.join(zlayers)}",
-                flayer, _pts_bbox(opts, pad=0.5),
+                flayer, _pts_bbox([pt for ring in rings for pt in ring], pad=0.5),
             )
-            if len(opts) >= 3:
-                zones_out.append([layer_index.get(flayer, 0), status_code, cid, 0, _flat_pts(opts)])
+            for ring in rings:
+                if len(ring) >= 3:
+                    zones_out.append([layer_index.get(flayer, 0), status_code, cid, 0, _flat_pts(ring)])
 
     if zs_r or zs_a:
         by_net_zs = defaultdict(list)
-        for net, flayer, opts in zs_r + zs_a:
-            by_net_zs[(net, flayer)].append(opts)
+        for net, flayer, rings in zs_r + zs_a:
+            by_net_zs[(net, flayer)].extend(rings)
         for (net, flayer), opt_list in sorted(by_net_zs.items()):
             pts = [p for opts in opt_list for p in opts]
             cid = add_change(
@@ -2678,7 +2692,7 @@ _INTERACTIVE_DIFF_CSS = """\
   align-items: center;
   gap: 8px 10px;
   padding: 8px 10px;
-  background: #f8fafc;
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 12px;
@@ -2688,7 +2702,7 @@ _INTERACTIVE_DIFF_CSS = """\
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--card);
 }
 .idiff-seg button {
   border: none;
@@ -2696,31 +2710,31 @@ _INTERACTIVE_DIFF_CSS = """\
   padding: 4px 10px;
   font: inherit;
   font-weight: 600;
-  color: #475569;
+  color: var(--muted);
   cursor: pointer;
 }
 .idiff-seg button[aria-pressed="true"] {
-  background: #1e293b;
-  color: #ffffff;
+  background: var(--text);
+  color: var(--card);
 }
 .idiff-btn {
   border: 1px solid var(--border);
-  background: #ffffff;
-  color: #1e293b;
+  background: var(--card);
+  color: var(--text);
   border-radius: 5px;
   padding: 4px 9px;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
-.idiff-btn:hover { background: #f1f5f9; }
+.idiff-btn:hover { background: var(--surface); }
 .idiff-layers {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 10px;
   align-items: center;
   font-size: 12px;
-  color: #334155;
+  color: var(--muted);
 }
 .idiff-layers label {
   display: inline-flex;
@@ -2753,7 +2767,7 @@ _INTERACTIVE_DIFF_CSS = """\
   border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 5px;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 12px;
   pointer-events: none;
 }
 .idiff-side {
@@ -2761,32 +2775,33 @@ _INTERACTIVE_DIFF_CSS = """\
   flex-direction: column;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--card);
   height: 602px;
   overflow: hidden;
 }
+#diff-filter-status { font: 12px system-ui; padding: 4px 10px; }
 .idiff-cats {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--bg);
 }
 .idiff-cat-btn {
   border: 1px solid var(--border);
-  background: #ffffff;
-  color: #334155;
+  background: var(--card);
+  color: var(--muted);
   border-radius: 999px;
   padding: 2px 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 .idiff-cat-btn[aria-pressed="true"] {
-  background: #1e293b;
-  color: #ffffff;
-  border-color: #1e293b;
+  background: var(--text);
+  color: var(--card);
+  border-color: var(--text);
 }
 #diff-change-list {
   flex: 1;
@@ -2794,11 +2809,11 @@ _INTERACTIVE_DIFF_CSS = """\
   padding: 8px;
 }
 .idiff-group-head {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #64748b;
+  color: var(--muted);
   margin: 8px 2px 4px;
 }
 .idiff-group-head:first-child { margin-top: 0; }
@@ -2806,19 +2821,20 @@ _INTERACTIVE_DIFF_CSS = """\
   display: block;
   width: 100%;
   text-align: left;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--card);
   border-radius: 6px;
   padding: 6px 8px;
   margin-bottom: 5px;
   cursor: pointer;
   font: inherit;
-  color: #0f172a;
+  color: var(--text);
 }
-.diff-row:hover { background: #f8fafc; border-color: #cbd5e1; }
+.diff-row:hover { background: var(--bg); border-color: #cbd5e1; }
 .diff-row.selected {
-  background: #fffbeb;
-  border-color: #d97706;
+  background: var(--selection);
+  border-left: 5px solid;
+  border-color: var(--focus);
   box-shadow: 0 0 0 1px #d97706;
 }
 .diff-row-top {
@@ -2830,15 +2846,15 @@ _INTERACTIVE_DIFF_CSS = """\
   font-weight: 600;
 }
 .diff-row-sub {
-  font-size: 11px;
-  color: #475569;
+  font-size: 12px;
+  color: var(--muted);
   margin-top: 2px;
 }
 .diff-badge {
   display: inline-block;
   padding: 0 5px;
   border-radius: 4px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -2848,9 +2864,9 @@ _INTERACTIVE_DIFF_CSS = """\
 #diff-selection-info {
   padding: 8px 10px;
   border-top: 1px solid var(--border);
-  background: #f8fafc;
-  font-size: 11.5px;
-  color: #334155;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--muted);
   min-height: 36px;
 }
 @media (max-width: 960px) {
@@ -3223,7 +3239,7 @@ _INTERACTIVE_DIFF_JS = """\
           ctx.setLineDash([]);
           if (ref) {
             ctx.fillStyle = statusColor(st, sel, false);
-            ctx.font = '600 11px ui-monospace,Consolas,monospace';
+            ctx.font = '600 12px ui-monospace,Consolas,monospace';
             ctx.fillText(ref, sx0 + 2, sy0 - 3);
           }
         }
@@ -3366,8 +3382,15 @@ _INTERACTIVE_DIFF_JS = """\
     return bestId;
   }
 
+  function setTabStop(rows) {
+    const current = Array.from(rows).find(row => Number(row.dataset.changeId) === selectedId)
+      || (listEl.contains(document.activeElement) ? document.activeElement : rows[0]);
+    for (const row of rows) row.tabIndex = row === current ? 0 : -1;
+  }
+
   function updateRowSelection(scrollIntoView) {
     const rows = listEl.querySelectorAll('.diff-row');
+    setTabStop(rows);
     for (const row of rows) {
       const isSel = Number(row.dataset.changeId) === selectedId;
       row.classList.toggle('selected', isSel);
@@ -3423,12 +3446,14 @@ _INTERACTIVE_DIFF_JS = """\
       any = true;
       const h = document.createElement('div');
       h.className = 'idiff-group-head';
+      h.setAttribute('role', 'presentation');
       h.textContent = cat + ' (' + items.length + ')';
       listEl.appendChild(h);
       for (const ch of items) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'diff-row';
+        btn.setAttribute('role', 'option');
         btn.dataset.changeId = String(ch.id);
         btn.dataset.category = ch.cat;
         btn.dataset.changeType = ch.type;
@@ -3460,6 +3485,9 @@ _INTERACTIVE_DIFF_JS = """\
       empty.textContent = 'No changes in this category.';
       listEl.appendChild(empty);
     }
+    const rows = listEl.querySelectorAll('.diff-row');
+    setTabStop(rows);
+    document.getElementById('diff-filter-status').textContent = activeCat + ': ' + rows.length + ' changes';
   }
 
   function setView(mode) {
@@ -3471,6 +3499,7 @@ _INTERACTIVE_DIFF_JS = """\
 
   function setCategory(cat) {
     activeCat = cat;
+    if (selectedId >= 0 && cat !== 'All' && D.changes[selectedId].cat !== cat) selectChange(-1);
     for (const b of catBtns) b.setAttribute('aria-pressed', String(b.dataset.diffCat === cat));
     renderList();
   }
@@ -3538,7 +3567,39 @@ _INTERACTIVE_DIFF_JS = """\
     }
   });
   canvas.addEventListener('dblclick', fitAll);
-  window.addEventListener('keydown', e => { if (e.key === 'Escape') selectChange(-1); });
+  function pan(key) {
+    cam.cx -= 30 * (Number(key === 'ArrowRight') - Number(key === 'ArrowLeft')) / cam.scale;
+    cam.cy -= 30 * (Number(key === 'ArrowDown') - Number(key === 'ArrowUp')) / cam.scale;
+    render();
+  }
+  for (const b of document.querySelectorAll('[data-diff-pan]')) b.onclick = () => pan(b.dataset.diffPan);
+  document.getElementById('diff-clear').onclick = () => selectChange(-1);
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.target.isContentEditable ||
+        e.target.matches?.('input,select,textarea')) return;
+    const key = e.key;
+    if (key === 'Escape') selectChange(-1);
+    else if (e.target === canvas) {
+      if (key === '0' || key.toLowerCase() === 'f') fitAll();
+      else if (key === '+' || key === '=') document.getElementById('diff-zoom-in').click();
+      else if (key === '-') document.getElementById('diff-zoom-out').click();
+      else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) pan(key);
+      else return;
+    } else if (listEl.contains(e.target)) {
+      const rows = Array.from(listEl.querySelectorAll('.diff-row'));
+      const index = rows.indexOf(e.target);
+      if (index < 0) return;
+      let next;
+      if (key === 'Home') next = 0;
+      else if (key === 'End') next = rows.length - 1;
+      else if (key === 'ArrowUp' || key === 'ArrowLeft') next = Math.max(0, index - 1);
+      else if (key === 'ArrowDown' || key === 'ArrowRight') next = Math.min(rows.length - 1, index + 1);
+      else return;
+      rows[next].click();
+      rows[next].focus();
+    } else return;
+    e.preventDefault();
+  });
   window.addEventListener('resize', render);
 
   window.__hrInteractiveDiff = {
@@ -3613,12 +3674,17 @@ def _render_interactive_diff_panel(idiff):
         '<button type="button" data-diff-view="after" aria-pressed="false">After</button>'
         '</div>\n'
         '<button type="button" class="idiff-btn" id="diff-fit">Fit</button>\n'
-        '<button type="button" class="idiff-btn" id="diff-zoom-in">+</button>\n'
-        '<button type="button" class="idiff-btn" id="diff-zoom-out">&minus;</button>\n'
+        '<button type="button" class="idiff-btn" id="diff-zoom-in" aria-label="Zoom in">+</button>\n'
+        '<button type="button" class="idiff-btn" id="diff-zoom-out" aria-label="Zoom out">&minus;</button>\n'
+        '<button type="button" class="idiff-btn" id="diff-clear">Clear selection</button>\n'
+        '<button class="idiff-btn" data-diff-pan="ArrowLeft" aria-label="Pan left">←</button>\n'
+        '<button class="idiff-btn" data-diff-pan="ArrowUp" aria-label="Pan up">↑</button>\n'
+        '<button class="idiff-btn" data-diff-pan="ArrowDown" aria-label="Pan down">↓</button>\n'
+        '<button class="idiff-btn" data-diff-pan="ArrowRight" aria-label="Pan right">→</button>\n'
         f'<div class="idiff-layers">{"".join(layer_inputs)}</div>\n'
         '</div>\n'
         '<div class="idiff-canvas-box">\n'
-        '<canvas id="diff-canvas" aria-label="Interactive revision diff canvas"></canvas>\n'
+        '<canvas id="diff-canvas" tabindex="0" aria-label="Interactive revision diff canvas. Arrows pan, plus and minus zoom, F or 0 fits, Escape clears selection."></canvas>\n'
         '<div id="diff-hud" class="idiff-hud">x: 0.00 mm, y: 0.00 mm</div>\n'
         '</div>\n'
         '<div class="legend" style="margin-top:0;padding-top:6px;border-top:none;">'
@@ -3630,8 +3696,9 @@ def _render_interactive_diff_panel(idiff):
         '</div>\n'
         '<div class="idiff-side">\n'
         f'<div class="idiff-cats">{"".join(cat_buttons)}</div>\n'
+        '<output id="diff-filter-status" aria-live="polite"></output>\n'
         '<div id="diff-change-list" role="listbox" aria-label="Revision changes"></div>\n'
-        '<div id="diff-selection-info">Select a change row or click a highlighted object on the board.</div>\n'
+        '<div id="diff-selection-info" aria-live="polite">Select a change row or click a highlighted object on the board.</div>\n'
         '</div>\n'
         '</div>\n'
         f'<script type="application/json" id="interactive-diff-data">{payload}</script>\n'
@@ -4082,10 +4149,44 @@ _REPORT_CSS = """\
 :root {
   --bg: #f8fafc;
   --card: #ffffff;
-  --border: #dbe2ea;
+  --border: #94a3b8;
   --text: #0f172a;
   --muted: #475569;
-  --subtle: #64748b;
+  --subtle: #475569;
+  --surface: #eef2f7;
+  --selection: #fff4cd;
+  --focus: #004599;
+}
+@media (prefers-color-scheme: light) { :root { color-scheme: light; } }
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111827;
+    --card: #192436;
+    --border: #77879d;
+    --text: #f1f5f9;
+    --muted: #cbd5e1;
+    --subtle: #bccade;
+    --surface: #27374a;
+    --selection: #453508;
+    --focus: #ffdc70;
+  }
+}
+body { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+canvas:focus-visible { outline-color: #ffdc70; }
+button[aria-pressed="true"] { text-decoration: underline; }
+button[aria-pressed="true"]:focus-visible { outline-color: var(--card); }
+.idiff-toolbar button, .idiff-cats button, #diff-change-list button { border-color: var(--muted); }
+@media (prefers-contrast: more) {
+  :root { --muted: var(--text); --subtle: var(--text); --border: var(--text); }
+}
+@media (forced-colors: active) {
+  :root { --focus: Highlight; --border: CanvasText; }
+  button[aria-selected="true"] { border-left: 5px solid Highlight; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none; transition: none; scroll-behavior: auto; }
 }
 * { box-sizing: border-box; }
 body {
@@ -4118,12 +4219,12 @@ header.report-header h1 {
   color: var(--muted);
 }
 .meta-pill {
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 12px;
-  color: #334155;
+  color: var(--muted);
 }
 section.panel {
   background: var(--card);
@@ -4155,7 +4256,7 @@ section.panel h2 {
 .card {
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--card);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -4166,7 +4267,7 @@ section.panel h2 {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 12px;
-  background: #f8fafc;
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
   font-size: 12.5px;
   font-weight: 600;
@@ -4176,8 +4277,8 @@ section.panel h2 {
   padding: 8px 12px 10px;
   border-top: 1px solid #eef2f6;
   font-size: 12px;
-  color: #334155;
-  background: #fcfdff;
+  color: var(--muted);
+  background: var(--surface);
 }
 .pcb-svg { display: block; height: auto; }
 .legend {
@@ -4188,7 +4289,7 @@ section.panel h2 {
   padding-top: 12px;
   border-top: 1px solid #eef2f6;
   font-size: 12.5px;
-  color: #334155;
+  color: var(--muted);
 }
 .swatch-item { display: inline-flex; align-items: center; gap: 6px; }
 .swatch {
@@ -4202,7 +4303,7 @@ section.panel h2 {
   display: inline-block;
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -4212,11 +4313,11 @@ section.panel h2 {
 .sev-info, .sev-minor { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
 .layer-tag {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #e2e8f0;
-  color: #1e293b;
+  background: var(--surface);
+  color: var(--text);
 }
 .pass-banner {
   border: 1px solid #bbf7d0;
@@ -4238,12 +4339,12 @@ section.panel h2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   padding: 10px;
-  background: #ffffff;
+  background: var(--card);
 }
 .diff-half-label {
   font-size: 12px;
   font-weight: 700;
-  color: #334155;
+  color: var(--muted);
   margin-bottom: 4px;
 }
 .diff-summary-bar {
@@ -4252,11 +4353,11 @@ section.panel h2 {
   gap: 10px 18px;
   margin-bottom: 14px;
   padding: 8px 12px;
-  background: #f8fafc;
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 12.5px;
-  color: #334155;
+  color: var(--muted);
 }
 .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 @media (max-width: 780px) {
@@ -4320,7 +4421,7 @@ def build_report_html(
             f'<div class="card" data-panel="overview" data-layer="{_esc(layer)}">'
             f'<div class="card-head">'
             f'<span><span class="layer-tag">{_esc(layer)}</span> &middot; {_esc(ltype)}</span>'
-            f'<span class="mono" style="font-weight:400;color:#64748b;">{l_zones} zones &middot; {l_segs} tracks &middot; {l_pads} pads</span>'
+            f'<span class="mono" style="font-weight:400;color:var(--muted);">{l_zones} zones &middot; {l_segs} tracks &middot; {l_pads} pads</span>'
             f'</div>'
             f'<div class="card-body">{svg}</div>'
             f'</div>'
@@ -4335,7 +4436,7 @@ def build_report_html(
         legend_items.append(
             f'<span class="swatch-item" data-rail="{_esc(net)}" data-color="{col}">'
             f'<span class="swatch" style="background:{col};"></span>'
-            f'<strong class="mono">{_esc(net)}</strong> <span style="color:#64748b;">({detail})</span>'
+            f'<strong class="mono">{_esc(net)}</strong> <span style="color:var(--muted);">({detail})</span>'
             f'</span>'
         )
     legend_items.append(
@@ -4369,12 +4470,12 @@ def build_report_html(
                 f'<span><span class="badge sev-{_esc(f.severity)}">{_esc(f.severity)}</span> '
                 f'<span class="mono">{_esc(f.finding_class)}</span>{count_note}</span>'
                 f'<span><span class="layer-tag">{_esc(f.layer)}</span> '
-                f'<span class="mono" style="font-weight:400;color:#64748b;">({_fmt(f.x, 2)}, {_fmt(f.y, 2)}) mm</span></span>'
+                f'<span class="mono" style="font-weight:400;color:var(--muted);">({_fmt(f.x, 2)}, {_fmt(f.y, 2)}) mm</span></span>'
                 f'</div>'
                 f'<div class="card-body">{svg}</div>'
                 f'<div class="card-caption">'
                 f'<strong>{_esc(f.rule_label)}:</strong> {_esc(f.description)}<br/>'
-                f'<span style="color:#64748b;">Nets: <span class="mono">{_esc(nets_str)}</span> &middot; '
+                f'<span style="color:var(--muted);">Nets: <span class="mono">{_esc(nets_str)}</span> &middot; '
                 f'Pads: <span class="mono">{_esc(pads_str)}</span> &middot; Source: {_esc(f.source)}</span>'
                 f'</div>'
                 f'</div>'
@@ -4496,7 +4597,7 @@ def build_report_html(
         f'<style>\n{_REPORT_CSS}{extra_css}</style>\n'
         '</head>\n'
         '<body>\n'
-        '<div class="container">\n'
+        '<main class="container">\n'
         '<header class="report-header">\n'
         f'<h1>{_esc(report_title)}</h1>\n'
         f'<div class="meta-row">{"".join(pills)}</div>\n'
@@ -4506,7 +4607,7 @@ def build_report_html(
         f'{panel2_html}\n'
         f'{panel3_html}\n'
         f'{panel4_html}'
-        '</div>\n'
+        '</main>\n'
         '</body>\n'
         '</html>\n'
     )

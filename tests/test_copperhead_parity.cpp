@@ -381,6 +381,19 @@ TEST_CASE("Item 115-2: utilization gate, per-part floorplan keys, and tiered can
     CHECK(pass_chk.rules_checked == 3);
     CHECK(pass_chk.findings.empty());
 
+    // The second pad is nearer. Its net also matches the pin selector.
+    auto multi = rule_board;
+    multi.parts[0].pins.insert(multi.parts[0].pins.begin(), {"1", "vin", {-1000.0, 0.0}, 200.0, false});
+    const auto near_pad = evaluate_part_floorplan_rules(multi, parsed_fp);
+    CHECK(near_pad.ok);
+    REQUIRE_FALSE(near_pad.measurements.empty());
+    CHECK(near_pad.measurements.back().measured_mm == Approx(1.2));
+    multi.parts[2].pos_um.x = 9000;
+    const auto too_far = evaluate_part_floorplan_rules(multi, parsed_fp);
+    REQUIRE(too_far.findings.size() == 1);
+    CHECK(too_far.findings.front().measured_mm == Approx(3.0));
+    CHECK(too_far.measurements.back().measured_mm == too_far.findings.front().measured_mm);
+
     // Move C1 far away and J1 to center -> both should fail.
     rule_board.parts[1].pos_um = {15000.0, 10000.0};
     rule_board.parts[2].pos_um = {25000.0, 18000.0};
@@ -842,13 +855,13 @@ TEST_CASE("Item 115 edge cases, error paths, and branch coverage", "[copperhead_
         b.parts.push_back(c1);
 
         FloorplanSpec sp;
-        sp.part_rules.push_back({"MISSING", std::nullopt, "", 2.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"U1", Vec2{1000, 1000}, "east", 1.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"U1", std::nullopt, "north", 1.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"U1", std::nullopt, "south", 1.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "NO_PART", "1", 3.0, 0});
-        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "NO_PIN", 3.0, 0});
-        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "VIN", 2.0, 0});
+        sp.part_rules.push_back({"MISSING", std::nullopt, "", 2.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"U1", Vec2{1000, 1000}, "east", 1.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"U1", std::nullopt, "north", 1.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"U1", std::nullopt, "south", 1.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "NO_PART", "1", 3.0, 0, {}});
+        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "NO_PIN", 3.0, 0, {}});
+        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "VIN", 2.0, 0, {}});
 
         const PartFloorplanCheckReport chk = evaluate_part_floorplan_rules(b, sp);
         CHECK(!chk.ok);

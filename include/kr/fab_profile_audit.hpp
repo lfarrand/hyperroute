@@ -43,6 +43,7 @@ enum class FabFindingCode {
     BelowMinPlatedSlotLengthRatio,
     BelowMinPlatedSlotWidth,
     BelowMinPthAnnularRing,
+    BelowMinSurfacePadWidth,
     BelowMinTrackWidth,
     BelowMinViaAnnularRing,
     BelowMinViaDrill,
@@ -58,6 +59,7 @@ enum class FabFindingCode {
     SmallViaSurcharge,
     ViaToCopper,
     ViaToVia,
+    CopperTouching,
 };
 
 const char* fab_finding_code_name(FabFindingCode code);
@@ -138,6 +140,8 @@ struct FabCapabilityProfile {
     // via_protection_not_confirmed for each via type that the list contains.
     bool via_protection_confirmed = true;
     std::string via_protection_source = "JLCPCB help page, 10 November 2026";
+    // Only a profile with a dated limit requests the surface-pad check.
+    std::optional<double> min_surface_pad_width_um;
     bool offers(ViaProtectionType type) const;
     // Only a filled and capped via can go in a soldered pad.
     bool permits_via_in_pad(const ViaProtection& resolved) const {

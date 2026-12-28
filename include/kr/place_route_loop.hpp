@@ -52,6 +52,19 @@ namespace kr {
 
 inline constexpr int kPlaceRouteLoopSchemaVersion = 1;
 
+// Item 552. Keep only counts from the last negotiation pass. Never return trial copper.
+struct PlacementTrial {
+    int passes = 0;
+    int failed_connections = 0;
+    long long contested_cells = 0;  // Count each grid node once per net.
+    long long expansions = 0;
+    bool budget_reached = false;
+    bool operator==(const PlacementTrial&) const = default;
+};
+
+// Use only the grid pitch, pass limit and clearance rules from options.
+PlacementTrial run_placement_trial(const Board& board, const RouterOptions& options, long long budget);
+
 inline constexpr const char* kPlaceRouteLoopSimulationNote =
     "Every temperature reported here is simulated (not validated against a hardware "
     "measurement); use for relative comparison and assumption-bounded verification only.";
