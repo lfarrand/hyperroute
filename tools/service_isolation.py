@@ -14,7 +14,7 @@ import ssl
 import subprocess
 import sys
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 
 class ServiceError(RuntimeError):
@@ -22,9 +22,10 @@ class ServiceError(RuntimeError):
 
 
 class HttpError(ServiceError):
-    def __init__(self, status):
+    def __init__(self, status, retry_after=None):
         super().__init__(f"HTTP {status}")
         self.status = status
+        self.retry_after = retry_after
 
 
 class SystemVault:
@@ -75,7 +76,10 @@ class Endpoint:
                 raise ServiceError("Select a loopback address for a local service.")
         elif parts.scheme != "https" or host in ("127.0.0.1", "::1", "localhost"):
             raise ServiceError("Use HTTPS or select a local service.")
-        if self.protocol not in ("mcp", "zenode", "pdf") or (self.model and self.protocol != "zenode"):
+        if self.protocol in ("digikey", "mouser", "farnell", "stock"):
+            if not self.keyed or self.local or self.model:
+                raise ServiceError("Stock requests need a key and a remote HTTPS address.")
+        elif self.protocol not in ("mcp", "zenode", "pdf") or (self.model and self.protocol != "zenode"):
             raise ServiceError("Invalid protocol or model.")
         if self.protocol == "pdf" and (self.keyed or self.local or port not in (443, None)):
             raise ServiceError("Use a public HTTPS address for the PDF.")
@@ -150,7 +154,7 @@ class Service:
             self._cancel()
             self._credential(self._vault.remove, self.endpoint.origin)
 
-    def request(self, fields, *, session=None, timeout=15, pdf=None):
+    def request(self, fields, *, session=None, timeout=15, pdf=None, before_send=None):
         with self._lock:
             consent, generation = self._consent, self._generation
             endpoint = self.endpoint if pdf is None else Endpoint(pdf, "pdf")
@@ -159,8 +163,18 @@ class Service:
         if endpoint.model:
             fields = dict(fields, model=endpoint.model)
         body = json.dumps(fields, allow_nan=False, sort_keys=True) if pdf is None else None
+        target = urlsplit(endpoint.url).path or "/"
+        key_field = {"mouser": "apiKey", "farnell": "callInfo.apiKey"}.get(endpoint.protocol)
         headers = {"Accept": "application/json", "User-Agent": "HyperRoute-PartData/0.1"}
-        if pdf is None:
+        if endpoint.protocol == "digikey":
+            headers["X-DIGIKEY-Client-Id"] = fields["client_id"]
+            headers["X-DIGIKEY-Locale-Site"] = fields["site"]
+            target += "/" + quote(fields["mpn"], safe="") + "/productdetails"
+            body = None
+        elif endpoint.protocol == "farnell":
+            target += "?" + urlencode(fields)
+            body = None
+        elif pdf is None:
             headers["Content-Type"] = "application/json"
         else:
             headers["Accept"] = "application/pdf"
@@ -173,11 +187,14 @@ class Service:
         shown = dict(headers)
         if "Mcp-Session-Id" in shown:
             shown["Mcp-Session-Id"] = "[session]"
-        if endpoint.keyed:
+        if key_field:
+            target += ("&" if "?" in target else "?") + key_field + "="
+        elif endpoint.keyed:
             shown["Authorization"] = "Bearer [system key]"
-        preview = json.dumps(dict(origin=endpoint.origin, url=endpoint.url, protocol=endpoint.protocol,
+        url = endpoint.url if pdf else endpoint.origin + target + ("[system key]" if key_field else "")
+        preview = json.dumps(dict(origin=endpoint.origin, url=url, protocol=endpoint.protocol,
                                   method="GET" if body is None else "POST", headers=shown,
-                                  fields=json.loads(body) if body else None), sort_keys=True, indent=2)
+                                  fields=fields if pdf is None else None), sort_keys=True, indent=2)
         if consent(preview) is not True:
             raise ServiceError("The user did not approve this request.")
         with self._lock:
@@ -187,11 +204,16 @@ class Service:
             key = self._credential(self._vault.read, endpoint.origin)
             if not key or not re.fullmatch(r"[!-~]+", key):
                 raise ServiceError("No valid key for this origin.")
-            headers["Authorization"] = "Bearer " + key
-        packet = json.dumps([vars(endpoint), headers, body, timeout]).encode()
+            if key_field:
+                target += quote(key, safe="")
+            else:
+                headers["Authorization"] = "Bearer " + key
+        packet = json.dumps([vars(endpoint), headers, body, timeout, None if pdf else target]).encode()
         with self._lock:
             if generation != self._generation or self._active is not None:
                 raise ServiceError("Request cancelled.")
+            if before_send is not None:
+                before_send(endpoint.origin)
             # Use a private pipe. Do not pass keys in the command or the environment.
             env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
             child = subprocess.Popen([sys.executable, "-I", "-S", str(Path(__file__).resolve())],
@@ -218,10 +240,10 @@ class Service:
         status, response_headers = json.loads(meta)
         if 300 <= status < 400:
             raise ServiceError("The service tried to redirect the request.")
-        if not 200 <= status < 300:
-            raise HttpError(status)
-        if endpoint.keyed and _contains_key(output, key):
+        if endpoint.keyed and (_contains_key(output, key) or (key_field and _contains_key(output, quote(key, safe="")))):
             raise ServiceError("The service returned a credential.")
+        if not 200 <= status < 300:
+            raise HttpError(status, response_headers.get("retry-after"))
         return status, response_headers, data
 
 
@@ -282,18 +304,24 @@ def _read_events(response, limit):
     return bytes(data)
 
 
-def _send(endpoint, headers, body, timeout):
+def _send(endpoint, headers, body, timeout, target=None):
     parts = urlsplit(endpoint.url)
-    target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+    if target is None:
+        target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
     connection = _Connection(endpoint, timeout)
     try:
         connection.request("POST" if body else "GET", target, body=body, headers=headers)
         response = connection.getresponse()
         # Never read a redirect target or copy an error page into a report.
         if not 200 <= response.status < 300:
-            return response.status, {}, b""
+            retry = response.getheader("Retry-After") if response.status in (429, 503) else None
+            return response.status, {"retry-after": retry} if retry else {}, b""
         allowed = ("content-type", "mcp-session-id", "x-zenode-records", "x-zenode-spend-cents")
+        if endpoint.protocol in ("digikey", "mouser", "farnell", "stock"):
+            allowed += ("cache-control", "age", "date", "expires")
         reply = {k.lower(): v for k, v in response.getheaders() if k.lower() in allowed}
+        if "cache-control" in reply:
+            reply["cache-control"] = response.getheader("Cache-Control")
         limit = (64 if endpoint.protocol == "pdf" else 8) * 1024 * 1024
         if endpoint.protocol == "mcp" and reply.get("content-type", "").startswith("text/event-stream"):
             data = _read_events(response, limit)
@@ -307,6 +335,6 @@ def _send(endpoint, headers, body, timeout):
 
 
 if __name__ == "__main__":
-    config, headers, body, timeout = json.load(sys.stdin.buffer)
-    status, reply, data = _send(Endpoint(**config), headers, body, timeout)
+    config, headers, body, timeout, target = json.load(sys.stdin.buffer)
+    status, reply, data = _send(Endpoint(**config), headers, body, timeout, target)
     sys.stdout.buffer.write(json.dumps([status, reply]).encode() + b"\n" + data)

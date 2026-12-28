@@ -98,6 +98,7 @@ def main(build, host):
         raise RuntimeError("The tests need a private network namespace with loopback only")
     negative_control()
     checked([sys.executable, "tests/python/test_service_isolation.py", "OfflineServices"], no_sockets=True)
+    checked([sys.executable, "tests/python/test_distributor_stock.py"], no_sockets=True)
     router = build / "hyperroute"
     tests = build / "tests" / "kr_tests"
     os.environ.update(KR_ROUTER=str(router), HYPERROUTE_BIN=str(router), KR_REQUIRE_LIVE="1")
