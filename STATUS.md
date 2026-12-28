@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 585.
 
-- Done: 354.
+- Done: 465.
 
-- Not done: 231.
+- Not done: 120.
 
-- In progress: 36.
+- In progress: 56.
 
-- Open: 194.
+- Open: 63.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**28 December 2026 (Merge Train 22).** Merge Train 22 lands 111 completed items (237, 265, 274, 275, 276, 345, 350, 367, 391, 397, 417, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 450, 452, 453, 454, 456, 465, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 481, 482, 483, 484, 485, 486, 488, 493, 494, 498, 501, 502, 504, 506, 507, 508, 509, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 533, 534, 535, 537, 538, 539, 540, 542, 543, 544, 545, 548, 549, 550, 551, 552, 554, 555, 556, 557), advances 21 items to `in progress` pending exclusive PC, hardware, corpus sweep or Lee review gates (211, 217, 230, 264, 271, 279, 280, 295, 331, 333, 405, 418, 490, 510, 531, 532, 536, 541, 546, 547, 553), and adds the Quick Start X-Ray view. Verified across six gates on `12afb1457`: Windows MSVC 19.52 `/W4 /WX` with `-DKR_BUILD_GUI=ON` (`0` warnings, `6,523` GUI/golden assertions), Linux `ub-1` GCC 13 `-O3 -Werror` (`3,662 / 3,662` CTest, `10 / 10` live KiCad 10.0.9 Python suites, `21 / 21` KRT boards plus demos with `0` new DRC violations, regression, determinism and incremental checks), `ub-2` Clang-21 coverage (`95.22%` line, `97.41%` function across `src/` and `include/`), `ub-5` Clang-21 ASan+UBSan (`7,196,163` assertions, `0` errors), WSL GCC 14 `-O3 -Werror` (`573` targets, `0` warnings), and WSL Clang-18 TSan (`249 / 249`, `0` races).
 
 **28 December 2026. All-PR review-thread and post-PR-470 follow-up audit (Phase BT, items 574 to 585).** The [all-PR audit](docs/research/pr-followup-audit-2026-12-28/NOTES.md) inspected all 473 pull requests (`#1` to `#476`) across open, draft, merged and closed states, including descriptions, comments, reviews and inline review threads, against Merge Train 21 (`2a50b5dd8`) and read-only `merge-train-22`. Phase BT adds 12 items (Wave 18, items 574 to 585): items 574 to 583 track verified live defects from unresolved review threads on merged pull requests (`#69`, `#78`, `#207`, `#211`, `#213`, `#215`, `#217`, `#218`, `#220`, `#224`, `#226`, `#229`, `#231`), item 584 tracks macOS GUI `.app`/`.icns` bundle checks and CI `KR_BUILD_GUI` coverage and `clang-tidy` (`#474`, `#476`), and item 585 tracks the first KiCad 10.0.9 routing benchmark baseline on all 19 complex boards in `bench/corpus/complex` (`#471`).
 
@@ -1909,23 +1911,16 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 526 -->
-    - **526** Read zone outer-polygon arcs and fix common-edge rule-area and cutout checks.
     <!-- 345 -->
-    - **345** Check part heights against height limits.
     <!-- 421 -->
-    - **421** Highlight nets, parts and pins across the schematic and PCB (follows 416, 419, 451).
     <!-- 518 -->
-    - **518** Build a native OS shell and window chrome around the GPU canvas (follows 416).
     <!-- 430 -->
-    - **430** Isolate optional services and protect user credentials.
     <!-- 263 -->
     - **263** Give each process profile a version, its conditions and a source (in progress).
     <!-- 529 -->
-    - **529** Refuse unreadable `.kicad_pro` files and fix open-pin variant, nameless-pad, and external-sheet limits.
     <!-- 284 -->
     - **284** Seal a second set of hold-out boards.
     <!-- 535 -->
-    - **535** Enable `-Wall -Wextra` on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene.
     <!-- 144 -->
     <!-- 234 -->
     <!-- 255 -->
@@ -1962,25 +1957,20 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 94 -->
     - **94** Post-smoothing clear-path recovery, regional GND co-negotiation, KiCad 10.0.9 escape parity and negotiable escape lanes (in progress).
     <!-- 417 -->
-    - **417** Build and render the 3D scene on a dedicated thread (follows 416).
     <!-- 92 -->
     - **92** KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export (in progress; follows 7).
     <!-- 377 -->
     - **377** Read round corners, polygon arcs and curves in each outline reader (in progress).
     <!-- 418 -->
-    - **418** Search the open board as the user types (follows 416).
+    - **418** Search the open board as the user types (in progress; follows 416).
     <!-- 508 -->
-    - **508** Verify freshness of exported Gerber and drill files against the saved board (follows 446).
     <!-- 513 -->
-    - **513** Measure SPICE waveforms, decimate peaks, tune standard values and lint imported models (follows 479).
     <!-- 135 -->
     - **135** Verified incumbent-plus-variant portfolio and conservative selector (in progress).
     <!-- 274 -->
-    - **274** Check the stated causes against a reviewed sample (in progress).
     <!-- 532 -->
-    - **532** Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count.
+    - **532** Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count (in progress).
     <!-- 523 -->
-    - **523** Align embedded browser viewers and HTML reports with cross-platform HIG and accessibility (follows 451).
     <!-- 123 -->
     - **123** Pre-run time and memory estimate (`--estimate`) (in progress).
     <!-- 300 -->
@@ -1994,31 +1984,24 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 311 -->
     - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 423 -->
-    - **423** Draw a trace only between pins of the same net (follows 416).
 
 3. **Wave 3.** Search, zone contacts and repeatable checks.
     <!-- 519 -->
-    - **519** Add native OS menus, platform shortcut maps and command discovery (follows 416, 518).
     <!-- 530 -->
-    - **530** Populate `ElectricalIntentInputs` from Phase Z solvers and fix finding labels, ordering, `attach_to_pin`, and Train 11–12 review items.
     <!-- 171 -->
     - **171** Replay preview, cancellation and undo sequences (in progress; follows 92).
     <!-- 207 -->
     - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 525 -->
-    - **525** Replace the version-only second-checker pass in `tools/fab_output_check.py` with a real netlist check.
     <!-- 538 -->
-    - **538** Check that a field mesh preserves the board connections (follows 526).
     <!-- 218 -->
     - **218** Merge the open pull requests in a fixed order (in progress).
     <!-- 497 -->
     - **497** Fit a serpentine in a trapezoid at any angle.
     <!-- 426 -->
-    - **426** Draw local rule areas on the board (follows 416, 526).
     <!-- 275 -->
-    - **275** Route selected nets in a stated order and list what did not change (follows 92).
     <!-- 547 -->
-    - **547** Compare KouRoute on the public boards with KiCad as the referee.
+    - **547** Compare KouRoute on the public boards with KiCad as the referee (in progress).
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (in progress).
     <!-- 84 -->
@@ -2032,37 +2015,28 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 313 -->
     - **313** Return a routed session to Altium and Allegro through their Specctra import (in progress).
     <!-- 333 -->
-    - **333** Check the gap between package types against a named assembler profile (follows 263).
+    - **333** Check the gap between package types against a named assembler profile (in progress; follows 263).
     <!-- 420 -->
-    - **420** Edit schematic objects and locate electrical errors (follows 419, 529).
     <!-- 432 -->
-    - **432** Compare part attributes with manufacturer evidence (follows 430).
 
 4. **Wave 4.** Edge clearance, electrical evidence and CPU fields.
     <!-- 527 -->
-    - **527** Use KiCad 10.0.9 default via tenting in `src/board_audit.cpp` and keep via protection in the IPC plugin.
     <!-- 444 -->
-    - **444** Customize desktop themes and board colors (follows 416).
     <!-- 367 -->
-    - **367** Use return vias and solid reference planes in the search.
     <!-- 539 -->
-    - **539** Solve the electric and magnetic fields on the CPU (follows 538).
     <!-- 509 -->
-    - **509** Solve relational two-sided placement groups and emit placement UNSAT certificates.
     <!-- 373 -->
     - **373** Let each confirmed fabrication limit change the verdict, and correct three audit defects (in progress; follows 377).
     <!-- 321 -->
     - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 437 -->
-    - **437** Show current review markers after each local save (follows 421, 530).
     <!-- 453 -->
-    - **453** Reuse component models and sheet scenes across edits (follows 417, 419, 451).
     <!-- 495 -->
     - **495** Compare Kelvin with the other routers under the same checks.
     <!-- 20 -->
     - **20** v0.2 release (follows 7).
     <!-- 211 -->
-    - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
+    - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (in progress; follows 207).
     <!-- 212 -->
     - **212** Static build and zone raster with exact integers on the GPU (follows 206).
     <!-- 224 -->
@@ -2070,34 +2044,24 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 257 -->
     - **257** Measure if any permitted permutation closes an open connection.
     <!-- 276 -->
-    - **276** Show the copper difference of one job and check that Undo restores the board (follows 171).
     <!-- 285 -->
     - **285** Measure review time on machine routes against the designer's routes.
     <!-- 297 -->
     - **297** Add NEON kernels for the exact clearance checks (follows 296).
     <!-- 431 -->
-    - **431** Refresh distributor stock for an exact part (follows 430).
     <!-- 469 -->
-    - **469** Insert a via and continue the active trace (follows 423).
     <!-- 487 -->
     <!-- 554 -->
-    - **554** Conserve charge in a ceramic capacitor during a load step (follows 407).
 
 5. **Wave 5.** Ports, placement and verified copper.
     <!-- 540 -->
-    - **540** Measure reflection at a board port with specified losses (follows 539).
     <!-- 520 -->
-    - **520** Replace custom file pickers and standardize native dialogs, button order and safe recovery (follows 92, 518).
     <!-- 510 -->
-    - **510** Prune covered candidate runs and stage trial moves in placement legalization.
+    - **510** Prune covered candidate runs and stage trial moves in placement legalization (in progress).
     <!-- 537 -->
-    - **537** Check an antenna and its feed against the reference layout.
     <!-- 424 -->
-    - **424** Draw and change copper zone polygons (follows 416, 526).
     <!-- 429 -->
-    - **429** Set electrical classes on individual pins and traces (follows 367, 416).
     <!-- 552 -->
-    - **552** Rank legal placements with a short routing trial.
     <!-- 83 -->
     - **83** CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) (in progress).
     <!-- 137 -->
@@ -2107,37 +2071,30 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 236 -->
     - **236** Remove the local blockers at the 13 pads that have a bare-board exit.
     <!-- 237 -->
-    - **237** Bridge power-pour islands and connect the pour nets (follows 17, 396).
     <!-- 271 -->
-    - **271** Report the features that put a board in a higher price class (follows 263).
+    - **271** Report the features that put a board in a higher price class (in progress; follows 263).
     <!-- 280 -->
-    - **280** Offer the results of the portfolio as a set by via count (follows 135).
+    - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
     - **290** Measure and reduce the cost of custom rules for each search edge.
     <!-- 295 -->
-    - **295** Keep one engine process for an editor session (follows 92).
+    - **295** Keep one engine process for an editor session (in progress; follows 92).
     <!-- 433 -->
-    - **433** Compare alternative parts and show a circular status indicator (follows 431, 432).
     <!-- 450 -->
-    - **450** Locate text collisions on sheets and assembly drawings (follows 419, 451).
     <!-- 555 -->
-    - **555** Use measured capacitor impedance in the rail sweep (follows 407).
 
 6. **Wave 6.** Transfer, access and performance checks.
     <!-- 542 -->
-    - **542** Locate reflections and coupling between board ports (follows 407, 540).
     <!-- 546 -->
-    - **546** Test CPU vector instructions and GPU kernels for field updates (follows 540).
+    - **546** Test CPU vector instructions and GPU kernels for field updates (in progress; follows 540).
     <!-- 521 -->
-    - **521** Support OS appearance, high contrast, reduced motion, 200% text scaling and non-expiring feedback (follows 416, 444, 518).
     <!-- 428 -->
-    - **428** Place functional blocks and preview a route (follows 416).
     <!-- 264 -->
-    - **264** Report test access for each net (follows 263, 345, 527).
+    - **264** Report test access for each net (in progress; follows 263, 345, 527).
     <!-- 213 -->
     - **213** Wave tables on Metal shared memory and on HIP (follows 208).
     <!-- 230 -->
-    - **230** Connect power and ground pads in a BGA field before signal routing (follows 17).
+    - **230** Connect power and ground pads in a BGA field before signal routing (in progress; follows 17).
     <!-- 249 -->
     - **249** Use the surface distance check when the router accepts a path (in progress).
     <!-- 260 -->
@@ -2155,17 +2112,13 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 384 -->
     - **384** Correct seven faults in the board readers and the DSN export (in progress).
     <!-- 405 -->
-    - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS.
+    - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (in progress).
     <!-- 422 -->
-    - **422** Synchronize the schematic and PCB from the desktop (follows 420, 421).
     <!-- 440 -->
-    - **440** Open commands and compare fabrication rules in the workbench (follows 263, 271, 418, 426, 433, 437, 519).
 
 7. **Wave 7.** Discontinuities, groups and refill acceptance.
     <!-- 515 -->
-    - **515** Extract 3D discontinuity S-parameters with a portable CPU and GPU FDTD solver (follows 407, 542, 546).
     <!-- 550 -->
-    - **550** Keep mirrored groups of two-pad parts together during placement (follows 345, 509).
     <!-- 179 -->
     - **179** Validate thermal placement and the closed loop on routed copper (follows 17, 177).
     <!-- 216 -->
@@ -2179,47 +2132,33 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 298 -->
     - **298** Act on the IBS cache-miss profile (follows 82).
     <!-- 331 -->
-    - **331** Select the fabrication limits from copper weight, mask color and margin level (follows 263).
+    - **331** Select the fabrication limits from copper weight, mask color and margin level (in progress; follows 263).
     <!-- 397 -->
-    - **397** Check programming and recovery access for each fitted variant (follows 264, 345).
     <!-- 425 -->
-    - **425** Preview and apply a checked zone refill (follows 396, 424).
     <!-- 427 -->
-    - **427** Measure distances in the 2D and 3D views (follows 417).
     <!-- 439 -->
-    - **439** Isolate objects and attach numbered notes to the canvas (follows 416, 421).
     <!-- 442 -->
-    - **442** Export a progressive studio render offline (follows 417).
     <!-- 556 -->
-    - **556** Calculate ripple loss and temperature rise for each ceramic capacitor (follows 555).
 
 8. **Wave 8.** Native input, accessible previews and revision checks.
     <!-- 522 -->
-    - **522** Expose OS accessibility trees and keyboard-only navigation for the shell and 2D/3D canvases (follows 416, 417, 418, 419, 420, 428, 518, 519, 520).
     <!-- 551 -->
-    - **551** Allow space for pad escape vias when placing small parts.
     <!-- 553 -->
-    - **553** Replay the locations of conflicts between negotiation passes.
+    - **553** Replay the locations of conflicts between negotiation passes (in progress).
     <!-- 262 -->
     - **262** Try a joint selection of pins and escape paths on one small array (follows 258).
     <!-- 279 -->
-    - **279** Preview a suggested path that has marked conflicts, and never apply it (follows 273).
+    - **279** Preview a suggested path that has marked conflicts, and never apply it (in progress; follows 273).
     <!-- 370 -->
     - **370** Route from the board file without a DSN (follows 377, 384, 526).
     <!-- 441 -->
-    - **441** Show engine activity and query the current selection (follows 409, 417, 430).
     <!-- 454 -->
-    - **454** Compare each sheet image with the KiCad plot (follows 419, 451).
     <!-- 463 -->
     - **463** Calculate variant costs from supplier quantity breaks.
     <!-- 471 -->
-    - **471** Keep selected nets from a route preview (follows 275, 276, 425).
     <!-- 476 -->
-    - **476** Inspect noise at the receiver on a selected trace (follows 421, 429).
     <!-- 478 -->
-    - **478** Save probe and parameter sweeps with the schematic (follows 419, 421, 513).
     <!-- 486 -->
-    - **486** Compare converted boards with original fabrication files (follows 446, 508).
 
 9. **Wave 9.** Default selection and design comparisons.
     <!-- 96 -->
@@ -2229,63 +2168,42 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 261 -->
     - **261** Swap complete differential pairs inside a declared group (in progress; follows 260).
     <!-- 391 -->
-    - **391** Apply hole spacing without a net condition before final verification.
     <!-- 435 -->
-    - **435** Select similar objects and edit shared properties (follows 418, 420).
     <!-- 438 -->
-    - **438** Restore a local design as a new revision (follows 321, 422).
     <!-- 472 -->
-    - **472** Convert a route request into a local preview (follows 409, 430, 441, 471).
     <!-- 482 -->
-    - **482** Keep several board layouts for one schematic (follows 422).
     <!-- 488 -->
-    - **488** Export one checked fabrication package per assembly variant (follows 421).
     <!-- 490 -->
-    - **490** Open a local assembly scene in Blender (follows 417, 455).
+    - **490** Open a local assembly scene in Blender (in progress; follows 417, 455).
     <!-- 493 -->
-    - **493** Read EasyEDA Standard boards without an online service.
     <!-- 494 -->
-    - **494** Locate a board pad in the actual Gerber layers (follows 416, 421, 446, 451, 508).
     <!-- 496 -->
     - **496** Route a complete net with straight tangents and arcs.
     <!-- 505 -->
     - **505** Compare TopoR Lite on the PC with KiCad as the referee.
     <!-- 528 -->
-    - **528** Restrict pull-up drive checks to two-pad parts, check copper continuity, and allow one-sided voltage limits (follows 460).
     <!-- 557 -->
-    - **557** Trace a net or sheet through local Git history (follows 321, 454, 523).
 
 10. **Wave 10.** Release evidence and workbench integration.
     <!-- 524 -->
-    - **524** Add automated cross-platform HIG and accessibility conformance checks to CI (follows 519, 520, 521, 522, 523, 535).
     <!-- 217 -->
-    - **217** Placement on a GPU with a result for each device.
+    - **217** Placement on a GPU with a result for each device (in progress).
     <!-- 226 -->
     - **226** Release v0.3 (follows 20, 92, 137, 218, 225).
     <!-- 265 -->
-    - **265** Add test points for nets without access, inside a fixed limit (follows 264).
     <!-- 434 -->
-    - **434** Request optional AI suggestions for parts and electrical classes (follows 421, 429, 430, 432, 433).
     <!-- 443 -->
-    - **443** Edit library parts and check a STEP enclosure (follows 402, 417, 420, 427).
     <!-- 477 -->
-    - **477** Locate the copper that causes a load voltage loss (follows 417, 429).
     <!-- 483 -->
-    - **483** Merge independent edits to a board or schematic (follows 321, 438, 449).
     <!-- 498 -->
-    - **498** Calculate the via price range for each route variant (follows 280).
     <!-- 533 -->
-    - **533** Add PTH barrel currents, strict via-current verdicts, adjacent-plane IPC-2152 modifiers, and outer-layer thermal clearance relaxation.
     <!-- 534 -->
-    - **534** Join collinear pieces in `--widen-kept`, mirror paired vias in `LeadAndFollow`, allow multi-span skew tuning, and expose `PageStats` on `LargePagesReport`.
     <!-- 536 -->
-    - **536** Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files.
+    - **536** Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files (in progress).
     <!-- 541 -->
-    - **541** Separate mesh error from measurement error on an RF coupon (follows 540).
+    - **541** Separate mesh error from measurement error on an RF coupon (in progress; follows 540).
     <!-- 545 -->
-    - **545** Inspect and resume a local field calculation (follows 416, 417, 540).
     <!-- 470 -->
-    - **470** Show each clearance error and short on the actual copper (follows 423, 437, 440).
 
 11. **Wave 11.** Device results, electrical certificates and collaboration.
     <!-- 202 -->
@@ -2293,59 +2211,36 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 339 -->
     - **339** Add a cost for long parallel runs to the search.
     <!-- 350 -->
-    - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300).
     <!-- 436 -->
-    - **436** Drag a trace around obstacles or move permitted copper (follows 423).
     <!-- 452 -->
-    - **452** Select objects under other objects in a dense view (follows 416, 439, 451).
     <!-- 456 -->
-    - **456** Check plug travel and cable bends inside a case (follows 345, 443, 455).
     <!-- 475 -->
-    - **475** Preview impedance rules for each signal layer (follows 423, 429).
     <!-- 481 -->
-    - **481** Check circuit claims against a specific data sheet page (follows 409, 432, 437).
     <!-- 484 -->
-    - **484** Arrange schematic symbols without a net change (follows 420, 450).
     <!-- 506 -->
-    - **506** Certify Gerber-to-schematic netlist isomorphism in exact integer nanometres.
     <!-- 507 -->
-    - **507** Verify engineering tolerance corners and PDN flow cuts in exact integer intervals (follows 461).
     <!-- 516 -->
-    - **516** Coordinate concurrent workspace edits with spatial leases, per-actor undo and crash-safe batches (follows 92, 171, 409, 483).
     <!-- 543 -->
-    - **543** Check radiation against the power through a closed surface (follows 540).
 
 12. **Wave 12.** Delay, dense views and repair.
     <!-- 408 -->
     - **408** Support first-class named xSignals through series passives and differential pairs.
     <!-- 465 -->
-    - **465** Read large boards one record at a time for display (follows 451).
     <!-- 467 -->
-    - **467** Place one footprint at a time from the schematic (follows 416, 419, 421).
     <!-- 485 -->
-    - **485** Import a local part archive into a project library (follows 443, 449, 455).
     <!-- 517 -->
-    - **517** Preserve B-rep face normals, zoom-refine STEP meshes and preview illustrative SMD solder fillets (follows 402, 417, 453).
     <!-- 531 -->
-    - **531** Measure copper drawings and chamfered or trapezoid pads in insulation checks and optimize large-board Gerber audits.
+    - **531** Measure copper drawings and chamfered or trapezoid pads in insulation checks and optimize large-board Gerber audits (in progress).
     <!-- 544 -->
-    - **544** Identify matching parts that control antenna response (follows 537, 540).
     <!-- 549 -->
-    - **549** Price a via from the congestion history across its span (follows 94).
 
 13. **Wave 13.** Placement, floorplan approval and refill repair.
     <!-- 468 -->
-    - **468** Align pad centers and show the gap during a move (follows 467).
     <!-- 474 -->
-    - **474** Move a pair or a part with its connected traces (follows 436, 467).
     <!-- 501 -->
-    - **501** Apply a verified pin or gate swap to the schematic (follows 260).
     <!-- 511 -->
-    - **511** Gate routing on hash-bound human-approved corridor and power-plane floorplans (follows 428).
     <!-- 514 -->
-    - **514** Model and audit rigid-flex stackup zones, bend lines, stiffeners and coverlay (follows 377).
     <!-- 548 -->
-    - **548** Repair new copper from KiCad findings after a refill (follows 395).
     <!-- 569 -->
     - **569** Check the total uncoupled length of a pair against the KiCad rule (follows 447).
 
@@ -2353,17 +2248,13 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 499 -->
     - **499** Use minimum and nominal values for clearance and width.
     <!-- 504 -->
-    - **504** Move a part automatically with its attached tracks after routing (follows 500).
     <!-- 512 -->
-    - **512** Preflight declarative schematic block plans and lint schematic geometry before writes (follows 450).
     <!-- 570 -->
     - **570** Round both legs of a differential pair about one center (follows 569).
 
 15. **Wave 15.** Group editing, conflict drafts and the version hold.
     <!-- 473 -->
-    - **473** Route a group of traces with one gesture (follows 423, 469, 470).
     <!-- 502 -->
-    - **502** Show a complete draft with all conflicts in the preview (follows 279).
     <!-- 571 -->
     - **571** Match data paths to a strobe with a signed offset (follows 569).
     <!-- 162 -->
