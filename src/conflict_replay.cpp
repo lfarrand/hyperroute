@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "kr/board_input.hpp"
 #include "router_internal.hpp"
 
 namespace kr::grid_router {
@@ -30,6 +31,26 @@ ConflictReplay::ConflictReplay(std::string_view board_sha256, std::string_view r
 std::size_t ConflictReplay::storage_bytes() const {
     return sizeof(*this) + board_.capacity() + rules_.capacity() + 2 +
            passes_.capacity() * sizeof(Pass) + cells_.capacity() * sizeof(ConflictCell);
+}
+
+RouteResult ConflictReplay::route(const Board& board, const RouterOptions& options) {
+    require_routing_input(board);
+    if (options.wave_capture) check_wave_options(options);
+    GridRouter router(board, detail::with_margin(options), options);
+    router.opt_.progress = [&](const Progress& progress) {
+        if (progress.phase == "negotiate" && last_pass_ == 0)
+            rules_ = input_sha256(rules_ + ":" + std::to_string(router.wave_fingerprint()));
+        observe(router, progress);
+        if (options.progress) options.progress(progress);
+    };
+    auto result = router.run();
+    // The outer driver can start a second grid to settle disputed mask apertures.
+    // Never return the first attempt as the selected route in that case.
+    if (!result.contested_mask_apertures.empty())
+        throw std::invalid_argument("Conflict replay cannot capture a mask aperture retry.");
+    if (options.on_checkpoint && !result.stopped_early)
+        options.on_checkpoint(result, "final", result.iterations);
+    return result;
 }
 
 bool ConflictReplay::complete(int pass) const {

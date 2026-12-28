@@ -904,6 +904,9 @@ std::vector<GuiOptionSpec> build_catalog() {
             .adv().def_int(40000000, 0.0, 9.0e18)
             .desc("With --no-wide-batch, limit expansions per conflict removed (0 = disabled)."));
 
+    add(SpecBuilder("conflict_replay", "--conflict-replay", "Save Negotiation Conflicts", C::AdvancedPerf, "Wave Replay & Profiling", T::FilePath)
+            .adv().out_path().filter("JSON (*.json)").hint("conflicts.json")
+            .desc("Save conflict locations for offline review of one DSN route without a time limit."));
     add(SpecBuilder("record_wave", "--record-wave", "Record Negotiation Wave File", C::AdvancedPerf, "Wave Replay & Profiling", T::FilePath)
             .adv().out_path().filter("Wave File (*.bin;*.wave)").hint("wave1.bin")
             .desc("Write frozen occupancy maps, searches, and results of one wave to FILE."));

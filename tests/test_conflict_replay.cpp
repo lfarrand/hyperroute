@@ -1,26 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <type_traits>
 
 #include "fixtures.hpp"
+#include "kr/board_input.hpp"
+#include "kr/cli.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/gui_options.hpp"
 #include "kr/ses_writer.hpp"
+#include "kr/wave_replay.hpp"
+#include "native_checkpoint.hpp"
 #include "route_checks.hpp"
 #include "router_internal.hpp"
+#include "strict_json.hpp"
 
 namespace kr::grid_router {
 namespace {
 
 const std::string board_id(64, 'a'), rules_id(64, 'b');
 
-Board crossing(int layers = 2) {
+std::string crossing_dsn(int layers = 2) {
     krtest::BoardSpec s;
     s.layers = layers;
     s.w = layers == 12 ? 120000 : 20000;
@@ -31,7 +41,7 @@ Board crossing(int layers = 2) {
         s.comps.push_back({"SMD1", "R" + id, s.w - 2000, 8000.0 - 3000 * i});
         s.nets.push_back({"N" + id, {"L" + id + "-1", "R" + id + "-1"}});
     }
-    return read_dsn(krtest::make_dsn(s));
+    return krtest::make_dsn(s);
 }
 
 std::string json(const ConflictReplay& replay) {
@@ -76,8 +86,8 @@ struct ConflictReplayTest {
     }
 };
 
-TEST_CASE("Conflict locations agree with the router for tracks and vias", "[conflict-replay]") {
-    const auto b = crossing();
+TEST_CASE("Conflict locations agree with the router for tracks and vias", "[conflict-replay][conflict_replay]") {
+    const auto b = read_dsn(crossing_dsn());
     RouterOptions o;
     o.threads = 1;
     o.grid_um = 200;
@@ -105,8 +115,8 @@ TEST_CASE("Conflict locations agree with the router for tracks and vias", "[conf
         CHECK(saved.find(text) != std::string::npos);
 }
 
-TEST_CASE("A 12-layer board cannot increase the record capacity", "[conflict-replay]") {
-    const auto b = crossing(12);
+TEST_CASE("A 12-layer board cannot increase the record capacity", "[conflict-replay][conflict_replay]") {
+    const auto b = read_dsn(crossing_dsn(12));
     RouterOptions o;
     o.threads = 1;
     o.grid_um = 300;
@@ -126,9 +136,9 @@ TEST_CASE("A 12-layer board cannot increase the record capacity", "[conflict-rep
     CHECK(bytes < 128 * 1024);
 }
 
-TEST_CASE("Conflict capture leaves session bytes and expansions unchanged", "[conflict-replay]") {
+TEST_CASE("Conflict capture leaves session bytes and expansions unchanged", "[conflict-replay][conflict_replay]") {
     static_assert(!std::is_convertible_v<ConflictReplay, RouteResult>);
-    const auto b = crossing();
+    const auto b = read_dsn(crossing_dsn());
     RouterOptions o;
     o.threads = 1;
     o.grid_um = 200;
@@ -157,7 +167,7 @@ TEST_CASE("Conflict capture leaves session bytes and expansions unchanged", "[co
     CHECK(pass > 0);
 }
 
-TEST_CASE("The conflict record distinguishes an empty pass from a missing pass", "[conflict-replay]") {
+TEST_CASE("The conflict record distinguishes an empty pass from a missing pass", "[conflict-replay][conflict_replay]") {
     Board board;
     RouterOptions o;
     GridRouter r(board, o, o);
@@ -172,6 +182,95 @@ TEST_CASE("The conflict record distinguishes an empty pass from a missing pass",
     std::ostringstream failed;
     failed.setstate(std::ios::badbit);
     CHECK_THROWS_AS(rec.write_json(failed), std::runtime_error);
+}
+
+TEST_CASE("The GUI saves conflict diagnostics to an output file", "[gui_options][conflict_replay]") {
+    const auto* spec = gui_find_option_by_flag("--conflict-replay");
+    REQUIRE(spec);
+    CHECK(spec->type == GuiOptionType::FilePath);
+    CHECK(spec->is_output_path);
+}
+
+TEST_CASE("A single-grid recording cannot substitute the first mask claim attempt", "[conflict_replay]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 3000, 2000}, {"SMD1", "U2", 17000, 2000},
+               {"SMD1", "U3", 3000, 3000}, {"SMD1", "U4", 17000, 3000}};
+    s.nets = {{"A", {"U1-1", "U2-1"}}, {"B", {"U3-1", "U4-1"}}};
+    s.extra_structure =
+        R"((keepout "kr_graphic|mask|LOGO1|F.Mask|claim" (polygon F.Cu 0 9000 -500 11000 -500 11000 4000 9000 4000 9000 -500) (rule (clearance 0))))";
+    const auto board = read_dsn(krtest::make_dsn(s));
+    RouterOptions options;
+    options.threads = 1;
+    ConflictReplay replay(board_id, rules_id);
+    CHECK_THROWS_WITH(replay.route(board, options), "Conflict replay cannot capture a mask aperture retry.");
+}
+
+TEST_CASE("CLI conflict capture preserves the session and the wave identity", "[cli][conflict_replay]") {
+    namespace fs = std::filesystem;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = fs::temp_directory_path() / ("kr-conflicts-" + std::to_string(stamp));
+    REQUIRE(fs::create_directory(dir));
+    const auto path = [&](const char* name) { return (dir / name).string(); };
+    const auto bytes = [&](const char* name) {
+        std::ifstream in(dir / name, std::ios::binary);
+        REQUIRE(in.good());
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto parse = [&](const char* name) {
+        detail::JsonValue value;
+        std::string error;
+        const auto text = bytes(name);
+        REQUIRE(detail::StrictJsonParser(text).parse(value, error));
+        return value.obj_val;
+    };
+    const auto dsn = crossing_dsn();
+    std::ofstream(path("board.dsn"), std::ios::binary) << dsn;
+    const auto run = [&](std::vector<std::string> flags) {
+        std::vector<std::string> args{"--input", path("board.dsn"), "--output", path("board.ses"),
+                                      "--report", path("report.json"), "--grid-um", "200", "--threads", "1"};
+        args.insert(args.end(), flags.begin(), flags.end());
+        std::ostringstream out, err;
+        const int code = run_cli(args, out, err);
+        return std::pair{code, err.str()};
+    };
+    const auto plain = run({});
+    REQUIRE((plain.first == kExitOk || plain.first == kExitPartial));
+    CHECK(plain.second.find("conflict replay storage") == std::string::npos);
+    const auto ses = bytes("board.ses");
+    const auto expansions = parse("report.json").at("expansions").int_val;
+    const auto file = path("conflicts.json");
+    const auto recorded = run({"--conflict-replay", file, "--progress", "--record-wave", path("wave.bin")});
+    INFO(recorded.second);
+    REQUIRE(recorded.first == plain.first);
+    CHECK(recorded.second.find("\"progress\": \"negotiate\"") != std::string::npos);
+    CHECK(recorded.second.find("conflict replay storage") != std::string::npos);
+    CHECK(bytes("board.ses") == ses);
+    CHECK(parse("report.json").at("expansions").int_val == expansions);
+    const auto record = parse("conflicts.json");
+    CHECK(record.at("schema").str_val == "kr.conflicts.v1");
+    CHECK(record.at("board_sha256").str_val == input_sha256(dsn));
+    CHECK_FALSE(record.at("passes").arr_val.empty());
+    const auto wave = decode_wave(bytes("wave.bin"));
+    RouterOptions options;
+    options.grid_um = 200;
+    options.threads = 1;
+    const auto options_hash = input_sha256(build_native_checkpoint_options_json(options, {}));
+    CHECK(record.at("rules_sha256").str_val == input_sha256(options_hash + ":" + std::to_string(wave.fingerprint)));
+    CHECK(run({"--conflict-replay", file, "--checkpoint"}).first == plain.first);
+    CHECK(bytes("board.ses") == ses);
+    const auto changed = run({"--conflict-replay", file, "--min-clearance-um", "320"});
+    REQUIRE((changed.first == kExitOk || changed.first == kExitPartial));
+    CHECK(parse("conflicts.json").at("rules_sha256").str_val != record.at("rules_sha256").str_val);
+    for (const auto& target : {"board.dsn", "board.ses", "other.kicad_pcb", "report.json"})
+        CHECK(run({"--conflict-replay", path(target)}).first == kExitUsage);
+    CHECK(run({"--conflict-replay"}).first == kExitUsage);
+    CHECK(run({"--conflict-replay", file, "--record-wave", file}).first == kExitUsage);
+    CHECK(run({"--conflict-replay", file, "--time-limit-s", "1"}).first == kExitUsage);
+    CHECK(run({"--conflict-replay", file, "--autoroute"}).first == kExitUsage);
+    CHECK(run({"--conflict-replay", file, "--conflict-replay", file}).first == kExitUsage);
+    CHECK(run({"--conflict-replay", path("absent/out.json")}).first == kExitError);
+    CHECK(bytes("board.dsn") == dsn);
+    fs::remove_all(dir);
 }
 
 }  // namespace kr::grid_router

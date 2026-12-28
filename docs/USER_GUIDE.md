@@ -3481,6 +3481,30 @@ An empty object means that the phase made no attempts. `null` means that the pha
 count attempts. The endgame, second chance and repair phases count them, and so does the
 `--conflict-repair` phase.
 
+**Review conflicts between passes.** Use a separate file for the record. Keep the two SHA-256
+values from the original run with the board and its rules.
+
+```
+hyperroute --input board.dsn --output board.ses --conflict-replay conflicts.json
+python3 tools/conflict_replay.py conflicts.json --board-sha256 BOARD --rules-sha256 RULES --html review.html --json changes.json
+```
+
+Replace `BOARD` and `RULES` with the expected `board_sha256` and `rules_sha256` values.
+The first identifies the exact DSN bytes. The second includes the routing options and,
+when negotiation starts, the grid fingerprint from wave replay. The reader rejects a mismatch.
+Open the HTML file offline. Use the pass links to see new, persistent and cleared conflicts.
+Each row gives a grid position, layer, net, track or via, and the number of other nets.
+Only the session contains copper for import.
+
+The recorder reserves space for 65,536 cells in total and 4,096 passes. The CLI reports
+the reserved bytes on standard error. A complete empty pass has a count of zero.
+A truncated or missing pass has an unknown count. The reader omits comparisons across a gap
+and shows the next complete snapshot. A partial via with unknown owners can cause a gap.
+
+Use one DSN route without a time limit. Plans, portfolios, automatic planes, power width fallback,
+bus lane trials, fab tier retries, live view, stage hashes and wave replay cannot use this option.
+If two nets claim one mask opening and the router needs another grid, capture stops with an error.
+
 `--record-wave FILE` and `--replay-wave FILE` are for the developers of search kernels.
 Negotiation routes the nets in waves. All searches of a wave read the same frozen maps.
 The first command writes the maps, the searches and their results of one wave to a file.

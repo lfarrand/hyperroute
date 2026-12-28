@@ -21,12 +21,12 @@
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
 #ifdef _WIN32
-    // The narrow CRT argument can lose characters in viewer and triage paths.
+    // The narrow CRT argument can lose characters in viewer, replay and triage paths.
     // Keep the existing encoding of every other option.
     const bool triage = !args.empty() && (args.front() == "--sim-triage" ||
         (args.size() >= 3 && args.front() == "--pcb-in" && args[2] == "--sim-triage"));
     for (int i = 1; i + 1 < argc; ++i) {
-        if (!triage && args[i - 1] != "--live-board") continue;
+        if (!triage && args[i - 1] != "--live-board" && args[i - 1] != "--conflict-replay") continue;
         int count = 0;
         auto** wide = CommandLineToArgvW(GetCommandLineW(), &count);
         if (!wide || count != argc) {

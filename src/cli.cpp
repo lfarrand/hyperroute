@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli.hpp"
+#include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
 #include <algorithm>
@@ -624,6 +625,7 @@ Options:
                          repeatable, or @FILE)
   --drop-dangling        remove existing copper of the nets being routed that no longer reaches a
                          pad, back to the first junction (listed in --report)
+  --conflict-replay FILE save negotiation conflicts as separate JSON for one untimed DSN route
   --record-wave FILE     write the frozen state of one negotiation wave, its searches and their
                          results to FILE. The routes do not change
   --wave-index N         which wave to record, from 1 (default 1)
@@ -3749,6 +3751,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<ReuseVariant> reuse_variant;
     std::string preroute_file, box_spec;
     std::string record_wave_file, replay_wave_file;
+    std::string conflict_replay_file;
     WaveCapture wave_capture;
     bool wave_index_set = false;
     std::string plan_file, save_plan_file, plan_report_path, resume_file;
@@ -4245,8 +4248,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (a == "--preroute") list_file_inputs.emplace_back(value);
             continue;
         }
-        if (a == "--record-wave" || a == "--replay-wave") {
-            auto& value = a == "--record-wave" ? record_wave_file : replay_wave_file;
+        if (a == "--record-wave" || a == "--replay-wave" || a == "--conflict-replay") {
+            auto& value = a == "--conflict-replay" ? conflict_replay_file :
+                          a == "--record-wave" ? record_wave_file : replay_wave_file;
             if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
                 err << "error: Specify one file for " << a << ".\n";
                 return kExitUsage;
@@ -6027,6 +6031,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const auto message = "unknown option '" + detail::single_line(a) + "'" + option_hint(a);
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
+        return kExitUsage;
+    }
+    // The observer belongs to one GridRouter. The outer driver can run several,
+    // or publish a final live snapshot after it selects the winning route.
+    if (!conflict_replay_file.empty() &&
+        (input.empty() || output.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+         !floorplan_file.empty() || place_mode != PlacementMode::Off || autoroute || !plan_file.empty() ||
+         !replay_wave_file.empty() || variant_portfolio || opt.portfolio > 1 || opt.bus_lane_orders ||
+         opt.auto_planes || opt.power_width_fallback || !opt.gate_loops.empty() || fab_tier_set ||
+         opt.live || opt.stage_hashes || opt.time_limit_s > 0)) {
+        err << "error: --conflict-replay needs one DSN route without a time limit, retries, live view or stage hashes.\n";
         return kExitUsage;
     }
     if (!height_file.empty()) {
@@ -9084,6 +9099,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     const bool plan_native_ckpt_active =
         (autoroute || parsed_plan.has_value()) && !pcb_in.empty() && !pcb_out.empty() &&
         (opt.checkpoint || !resume_file.empty());
+    std::optional<fs::path> conflict_path;
     {
         std::vector<fs::path> other_outputs = {out_path};
         if (!pcb_out.empty()) other_outputs.emplace_back(pcb_out);
@@ -9094,6 +9110,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!emc_html_path.empty()) other_outputs.emplace_back(emc_html_path);
         std::vector<fs::path> forbid_plan_outs = route_protected_inputs;
         forbid_plan_outs.insert(forbid_plan_outs.end(), other_outputs.begin(), other_outputs.end());
+        if (!conflict_replay_file.empty()) {
+            const auto& path = conflict_path.emplace(std::u8string(conflict_replay_file.begin(), conflict_replay_file.end()));
+            const auto suffix = lower_extension(path);
+            if (suffix == ".ses" || suffix == ".dsn" || suffix == ".kicad_pcb" || conflict_replay_file == "-") {
+                err << "error: --conflict-replay needs a separate diagnostic file.\n";
+                return kExitUsage;
+            }
+            for (const auto& other : forbid_plan_outs) {
+                if (same_file(path, other) || same_output_name(path, other)) {
+                    err << "error: --conflict-replay must not alias an input or output.\n";
+                    return kExitUsage;
+                }
+            }
+            forbid_plan_outs.push_back(path);
+        }
         if (!check_no_path_alias(save_plan_file, "--save-plan", forbid_plan_outs, err) ||
             !check_no_path_alias(plan_report_path, "--plan-report", forbid_plan_outs, err) ||
             !check_no_path_alias(record_wave_file, "--record-wave", forbid_plan_outs, err)) {
@@ -9796,6 +9827,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             print_bypass_trials(prep.bypass_trials);
             res = prep.result;
             plan_exec_report = std::move(prep);
+        } else if (conflict_path) {
+            NativeCheckpointOptionContext ctx;
+            ctx.rule_floors = floors;
+            ctx.via_spans = via_spans;
+            ctx.guide_layers = guide_layers;
+            ctx.clamp_net_class_min = clamp_net_class_min;
+            ctx.normalize_existing = normalize;
+            ctx.pour_layer_cost = pour_layer_cost;
+            if (fab_profile) ctx.fab_profile = fab_profile->id;
+            grid_router::ConflictReplay replay(input_sha256(raw_dsn_bytes),
+                input_sha256(build_native_checkpoint_options_json(route_opt, ctx)));
+            res = replay.route(board, route_opt);
+            std::ostringstream json;
+            replay.write_json(json);
+            if (!write_atomic_bytes(*conflict_path, json.str(), route_protected_inputs, "conflict replay", err))
+                return fail("output.write", conflict_replay_file, "Cannot write the conflict record.");
+            if (!report.empty()) status.completed.push_back(conflict_replay_file);
+            err << "conflict replay storage: " << replay.storage_bytes() << " bytes\n";
         } else {
             res = route_board(board, route_opt);
         }
