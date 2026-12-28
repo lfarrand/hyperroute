@@ -2987,15 +2987,24 @@ HoleClearanceCheck linear_obstacle_check(const DruRuleEngine& eng, Vec2 a, Vec2 
     for (const auto& obs : eng.netless_pad_obstacles()) {
         const std::string name = obs.footprint_ref + "." + obs.pad_number;
         if (obs.has_copper && (layer < 0 || (obs.layer_mask & (std::uint64_t{1} << layer)) != 0)) {
-            ClearanceQuery q;
-            q.net_a = net;
-            q.layer_idx = layer;
-            q.type_a = DruItemType::Track;
-            q.type_b = obs.pad_type == "thru_hole" ? DruItemType::PTH : DruItemType::Pad;
-            q.segment_um = std::make_pair(a, b);
-            q.point_b_um = obs.position_um;
-            q.footprint_ref_b = obs.footprint_ref;
-            q.pad_uuid_b = obs.uuid;
+            ClearanceQuery q{
+                .net_a = net,
+                .net_b = -1,
+                .layer_idx = layer,
+                .type_a = DruItemType::Track,
+                .type_b = obs.pad_type == "thru_hole" ? DruItemType::PTH : DruItemType::Pad,
+                .point_um = std::nullopt,
+                .segment_um = std::make_pair(a, b),
+                .pad_uuid_a = {},
+                .pad_uuid_b = obs.uuid,
+                .footprint_ref_a = {},
+                .footprint_ref_b = obs.footprint_ref,
+                .point_b_um = obs.position_um,
+                .segment_b_um = std::nullopt,
+                .layer_mask_a = 0,
+                .layer_mask_b = 0,
+                .single_net = false,
+            };
             const double req = std::max(obs.copper_clearance_um, eng.query_clearance(q).effective_um);
             if (test(obs.copper_shape, req, "netless_pad:" + name)) return res;
         }
